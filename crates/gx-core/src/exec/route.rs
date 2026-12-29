@@ -202,6 +202,8 @@ impl Exec<'_> {
             Opcode::Plot => self.plot_step(g, at)?,
             // CR 701.49: venture into the dungeon.
             Opcode::Venture => self.venture_step(g, at)?,
+            // CR 701.51b: the card an "open an Attraction" puts onto the battlefield.
+            Opcode::OpenAttraction => self.open_attraction_step(g, at)?,
             // CR 611.2a, 305.2: a player rule until end of turn.
             Opcode::GrantRule => self.grant_rule_step(g, at)?,
             // CR 603.2h: the once-each-turn action's test and its record.

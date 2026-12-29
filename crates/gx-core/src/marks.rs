@@ -115,7 +115,7 @@ pub mod link {
     pub const RING_LEVEL: u16 = 0x7F54;
     /// The seat mask this source dealt combat damage to this turn, written by
     /// the settlement of a combat `DamageDealt` row (CR 510.2, 120.3a;
-    /// D-M1S-1). Per-turn: the row's existence is the turn. The range's first
+    /// D-M1S-1), only when `Program::reads_combat_seats`. Per-turn: the row's existence is the turn. The range's first
     /// id, `0x7E01`, stays free: `tests/link_turn_class.rs` holds it as the
     /// per-turn stand-in that equals no registered id.
     pub const DAMAGE_SEAT: u16 = 0x7E02;
@@ -431,6 +431,10 @@ pub mod link {
     pub const SPENT_GC: u16 = 0x7F6C;
     /// Snow mana spent to cast it (`mana::spent`).
     pub const SPENT_SNOW: u16 = 0x7F6D;
+    /// Id on a spell and the permanent it becomes, one `LINK_BY_VALUE` row for each question of
+    /// `Program::mana_sources` some mana spent to cast it answers (CR 106.3, 601.2h): value `question << 13 |
+    /// units` (`mana::spent`).
+    pub const MANA_FROM: u16 = 0x7FC5;
     /// Id on a card exiled by its warp delayed trigger (CR 702.185a, 702.185b):
     /// value `owner | turn << 3` as [`FORETOLD`]'s (`control::cast::origin::exile_permit`),
     /// so its owner may cast it from exile on a later turn. Staged with the
@@ -768,6 +772,7 @@ pub mod link {
         (SPENT_BR, "SPENT_BR"),
         (SPENT_GC, "SPENT_GC"),
         (SPENT_SNOW, "SPENT_SNOW"),
+        (MANA_FROM, "MANA_FROM"),
         (WARPED, "WARPED"),
         (LOYALTY, "LOYALTY"),
     ];

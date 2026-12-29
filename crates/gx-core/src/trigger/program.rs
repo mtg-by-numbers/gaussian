@@ -10,6 +10,7 @@ pub(crate) mod chapter;
 pub(crate) mod control_change;
 mod created;
 mod energy;
+mod given_cascade;
 mod keyword;
 
 use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
@@ -136,6 +137,8 @@ pub(super) fn declared_cause(cause: u8) -> bool {
             | act_kind::CREWS
             | act_kind::SADDLES
             | act_kind::ENLISTS
+            | act_kind::REVEALS_DRAWN
+            | act_kind::VISITED
     )
 }
 
@@ -814,11 +817,12 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     t.filter.is_any() || created::ignores_filter(t.on) || {
         let aims = cast_aims(g, (&v, prog), t, (e.source, ctl), si);
+        let given = given_cascade::bits(g, d, prog, t, at);
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch, ctl), e.source);
-        c.worn |= aims;
+        (c.worn, c.sig) = (c.worn | aims, c.sig | given);
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
         let attached = attached_to(t, e, &r);
@@ -826,7 +830,6 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             controller: ctl,
             source: e.source,
             attached,
-            source_card: 0,
             mark: crate::target::mark_of(g, &t.filter, e.source),
             protector: crate::chosen::protector_cx(g, &t.filter, e.source),
             source_name: crate::filter_cx::source_name(g, &v, prog, &t.filter, e.source, 0),

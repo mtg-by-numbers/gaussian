@@ -477,6 +477,7 @@ fn a_name_chosen_in_a_resolution_is_kept_or_refused() {
                 cond: None,
             })),
             until: Duration::EndOfTurn,
+            next_spell: false,
         }))
     };
     let on_cast = |f: Filter| {

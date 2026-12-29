@@ -1,0 +1,47 @@
+# "Each permanent with fading you control" is each that has the ability as the counters are put (CR 702.32a, 613.1f).
+scenario a-real-artifact-puts-fade-counters-on-permanents-that-have-fading
+cites 702.32a
+source cr-rule 702.32a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Sand Glass" oracle b8944199-9d33-4126-b529-b52e9f0116ff
+def "Short Lizard" oracle 34a160bc-5d7e-483c-b24c-ab30b7d313b0
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+
+[setup]
+card p1 battlefield "Sand Glass" as @g
+card p1 battlefield "Short Lizard" as @fades
+card p1 battlefield "Short Lizard" as @lost
+card p1 battlefield "Plain Cub" as @no
+card p2 battlefield "Short Lizard" as @theirs
+card p2 hand "Bog Hex" as @hex
+mana p1 {U}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g ability 0
+p1 pass
+p2 cast @hex target @lost
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g graveyard
+now-counter @fades fade 1
+now-counter @lost fade 0
+now-counter @no fade 0
+now-counter @theirs fade 0

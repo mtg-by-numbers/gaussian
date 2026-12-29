@@ -19,6 +19,9 @@ pub mod zone_code {
     pub const EXILE: u8 = 5;
     /// The command zone.
     pub const COMMAND: u8 = 6;
+    /// The owner's junkyard, a pile in the command zone (CR 718.6a): only the rules entry of
+    /// `gx_view::repl_index::junkyard` names it.
+    pub const JUNKYARD: u8 = 7;
 }
 
 /// Position codes of a `zone` operand's high byte (02 slot table).

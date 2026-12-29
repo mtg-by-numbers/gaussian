@@ -390,7 +390,7 @@ impl Active {
                 // Engine point (CR 508.1g): wrong, an attack on its planeswalker is free.
                 Scope::AttackingYouOrYours => match d {
                     Defending::Player(s) => s == row.ctl,
-                    Defending::Permanent { seat, walker } => {
+                    Defending::Permanent { seat, walker, .. } => {
                         !gx_state::mutant::on("tax-ignores-walkers") && walker && seat == row.ctl
                     }
                 },

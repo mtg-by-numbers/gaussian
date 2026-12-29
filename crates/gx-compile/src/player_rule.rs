@@ -32,10 +32,13 @@
 //! | `Rule::MayStayTapped`, of the permanent itself | [`kind::KEEP_TAPPED`] | 502.3 | built (a condition refuses `engine:player rule scope`) |
 //! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
 //! | `Rule::ManaBecomes(c)` | [`kind::RETAIN_MANA`], `n` the mana type over [`retain::BECOMES`] | 500.5, 106.4, 614.1a | built for colourless; a colour refuses `engine:unspent mana becomes a colour`: with a second type about, the player chooses which rule applies (616.1), and nothing asks |
+//! | `Rule::RevealFirstDraw` | [`kind::REVEAL_FIRST_DRAW`], `n` the bits of [`first_draw`] | 121.2, 701.20a | built (a condition refuses `engine:player rule scope`) |
+//! | `Rule::AttacksWithOne { you }` | [`kind::ATTACKS_WITH_ONE`], `n` 1 if `you` | 508.1d | built (a condition refuses `engine:player rule scope`) |
 //! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
 //! | `PlayFromTop`, `CastFromHandFree`, `PlayFromGraveyardPerType` | the play permissions of [`crate::routine::m1p::permit`] | 601.3, 118.9 | built |
 //! | `Change::PlayRevealed { hand, alone }`, for you, your opponents or every player | [`kind::SHOWN`], `n` the players and the cards | 401.5, 402.3, 701.20 | built; any other player set refuses `engine:revealed players` |
 //! | `Change::LookFaceDown` | [`kind::SHOWN`], `n` `FACE_DOWN` with `ALONE` | 708.5 | built |
+//! | `Change::LookExiled` | [`kind::SHOWN`], `n` `EXILED` with `ALONE`, the cards as a permission to play them has them | 406.3, 607.2a | built |
 //! | [`Repl::CantCast`](gx_ir::ability::Repl::CantCast) | [`kind::CANT_CAST`], `n` the players it binds, the filter the spells | 101.2, 601.3 | built ([`ban`]); any other player set refuses `engine:cast ban players` |
 //!
 //! But for a cast ban and revealed cards the subject must be the source's controller ("you"): the reader walks the
@@ -53,7 +56,7 @@ use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
 use gx_prog::player_rule::{
-    PlayerRule, from_exile, gate, kind, loyalty, retain, taps_as, ward, whom,
+    PlayerRule, first_draw, from_exile, gate, kind, loyalty, retain, taps_as, ward, whom,
 };
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
@@ -86,13 +89,19 @@ fn enters_rule(c: &Change) -> PlayerRule {
 }
 
 /// The rule `x` that changes what happens to the player: what their unspent mana becomes (CR 500.5, 106.4),
-/// what radiation does (CR 122.1i), how much they see as they surveil (CR 701.25b).
+/// what radiation does (CR 122.1i), how much they see as they surveil (CR 701.25b), whether the first card
+/// they draw is revealed (CR 121.2), whether they have to attack with a creature (CR 508.1d).
 fn changed(x: &Rule) -> Result<PlayerRule, Refusal> {
     Ok(match x {
         Rule::ManaBecomes(Some(_)) => return Err("engine:unspent mana becomes a colour".into()),
         // The type after the five colours: colourless.
         Rule::ManaBecomes(_) => of_kind(kind::RETAIN_MANA, retain::BECOMES + 5),
         Rule::SurveilMore(n) => of_kind(kind::SURVEIL_MORE, *n),
+        Rule::RevealFirstDraw { own_turn, may } => of_kind(
+            kind::REVEAL_FIRST_DRAW,
+            (u8::from(*own_turn) * first_draw::OWN_TURN) | (u8::from(*may) * first_draw::MAY),
+        ),
+        Rule::AttacksWithOne { you } => of_kind(kind::ATTACKS_WITH_ONE, u8::from(*you)),
         _ => of_kind(kind::RADIATION_GAINS, 0),
     })
 }
@@ -102,18 +111,18 @@ fn changed(x: &Rule) -> Result<PlayerRule, Refusal> {
 fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     Ok(match c {
         Change::Rule(x) => match &**x {
-            Rule::NoMaxHandSize => PlayerRule {
-                kind: if crate::toggle::on("no-max-hand-grants-nothing") {
-                    kind::NONE
-                } else {
-                    kind::HAND_SIZE
-                },
-                ..PlayerRule::NONE
-            },
+            Rule::NoMaxHandSize if crate::toggle::on("no-max-hand-grants-nothing") => {
+                PlayerRule::NONE
+            }
+            Rule::NoMaxHandSize => of_kind(kind::HAND_SIZE, 0),
             Rule::HandSizeBy(n) => of_kind(kind::HAND_SIZE, *n as u8),
             Rule::HandSizeIs(v) => hand_size(v)?,
             Rule::KeepsAtZeroLife => of_kind(kind::KEEPS_AT_ZERO_LIFE, 0),
-            Rule::ManaBecomes(_) | Rule::RadiationGainsLife | Rule::SurveilMore(1..) => changed(x)?,
+            Rule::ManaBecomes(_)
+            | Rule::RadiationGainsLife
+            | Rule::SurveilMore(1..)
+            | Rule::RevealFirstDraw { .. }
+            | Rule::AttacksWithOne { .. } => changed(x)?,
             // The amount shares its byte with the condition (`gate`).
             Rule::DamageFloor(n) if *n < 32 => of_kind(kind::DAMAGE_FLOOR, *n),
             Rule::UntapLimit(n, f) if (1..32).contains(n) => PlayerRule {
@@ -123,22 +132,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             },
             Rule::CantPlayLands => of_kind(kind::CANT_PLAY_LANDS, 0),
             Rule::CantActivateSome(which, of) => unusable_rule(*which, of, st)?,
-            Rule::LoyaltyMay(may, of) => PlayerRule {
-                kind: kind::LOYALTY_GRANT,
-                n: match may {
-                    Loyalty::AnyTime => loyalty::ANY_TIME,
-                    Loyalty::Twice => loyalty::TWICE,
-                    Loyalty::EquipAnyTime => loyalty::EQUIP_ANY_TIME,
-                    Loyalty::PowerUpAgain => loyalty::POWER_UP_AGAIN,
-                    Loyalty::ExhaustUnused => loyalty::EXHAUST_UNUSED,
-                },
-                filter: crate::filter::compile_with(
-                    of,
-                    Site::Other,
-                    st,
-                    crate::filter::fills::UNUSABLE,
-                )?,
-            },
+            Rule::LoyaltyMay(may, of) => loyalty_grant(*may, of, st)?,
             // The bits over the count hold the condition (`gate`): a count that reaches them refuses.
             Rule::ExtraLands(n) if *n > 0 && gx_prog::player_rule::gate::plain(*n) == *n => {
                 of_kind(kind::EXTRA_LANDS, *n)
@@ -182,10 +176,34 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             }
         }
         Change::PlayRevealed { .. } | Change::LookFaceDown => shown_rule(c, whom::CONTROLLER),
+        Change::LookExiled(cards) => PlayerRule {
+            kind: kind::SHOWN,
+            n: gx_prog::player_rule::shown::EXILED | gx_prog::player_rule::shown::ALONE,
+            filter: crate::routine::m1p::permit::exiled(cards, st)?,
+        },
         Change::CastEnters { .. } => enters_rule(c),
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
+    })
+}
+
+/// When, or how many times more, the seat may activate the abilities of the permanents `of` names (CR 606.3).
+fn loyalty_grant(
+    may: Loyalty,
+    of: &gx_ir::filter::Filter,
+    st: &Subtypes,
+) -> Result<PlayerRule, Refusal> {
+    Ok(PlayerRule {
+        kind: kind::LOYALTY_GRANT,
+        n: match may {
+            Loyalty::AnyTime => loyalty::ANY_TIME,
+            Loyalty::Twice => loyalty::TWICE,
+            Loyalty::EquipAnyTime => loyalty::EQUIP_ANY_TIME,
+            Loyalty::PowerUpAgain => loyalty::POWER_UP_AGAIN,
+            Loyalty::ExhaustUnused => loyalty::EXHAUST_UNUSED,
+        },
+        filter: crate::filter::compile_with(of, Site::Other, st, crate::filter::fills::UNUSABLE)?,
     })
 }
 
@@ -1039,6 +1057,7 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
             | kind::HEXPROOF
             | kind::RETAIN_MANA
             | kind::CANT_ACTIVATE
+            | kind::ATTACKS_WITH_ONE
     );
     // CR 607.2d, 109.5: the reader of these rules fills what the filter asks of the permanent.
     let filled = rule.kind == kind::CANT_ACTIVATE;
@@ -1079,8 +1098,20 @@ pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Resul
     if s.changes.is_empty() {
         return Err("engine:player rule scope".to_owned());
     }
+    let from = out.len();
     for c in &s.changes {
-        out.push(for_players(one(c, st)?, who)?);
+        let rule = for_players(one(c, st)?, who)?;
+        match out[from..].last_mut() {
+            // CR 305.9, 601.3: "play lands and cast spells from among those cards" is one permission.
+            Some(was)
+                if matches!(s.changes[0], Change::LookExiled(_))
+                    && was.kind == kind::PLAY_FROM_EXILE
+                    && (was.kind, was.filter) == (rule.kind, rule.filter) =>
+            {
+                was.n |= rule.n;
+            }
+            _ => out.push(rule),
+        }
     }
     if out.len() > MAX_PER_FACE {
         return Err("engine:player rules".to_owned());

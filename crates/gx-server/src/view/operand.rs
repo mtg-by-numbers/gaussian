@@ -6,7 +6,7 @@
 
 use core::mem::offset_of;
 
-use gx_core::control::choose::departed;
+use gx_core::control::choose::{self as choose_frame, departed};
 use gx_core::control::{FrameKind, Topic, frame_at};
 use gx_core::legal::operand::{self as legal_operand, Ref};
 use gx_state::event::EmitStore;
@@ -27,7 +27,7 @@ const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
 /// for an object choice (targets, hand, permanent, or legend choices:
 /// CR 601.2c, 701.9, 701.21, 704.5j), `"src"` (the object, its `"card"` only
 /// where the seat may know it) for each of them but a target, and `"target"`
-/// for `Topic::Target`. A source of damage that has ceased to exist (CR 609.7a) is
+/// for `Topic::Target` and for what an entering object attacks or enchants. A source of damage that has ceased to exist (CR 609.7a) is
 /// written as it last was, with `"gone":1`; its `"o"` is the slot of the ability on the
 /// stack that refers to it. A library choice (CR 701.23a) names its slot likewise.
 pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
@@ -73,7 +73,7 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
         // `"card"` only where the seat may know it (CR 101.4a, 400.2).
         ref_of(o, f, "src", Ref::Object(slot));
     }
-    if topic == Topic::Target {
+    if topic == Topic::Target || topic == Topic::Plain && placing(f.g) {
         ref_of(o, f, "target", legal_operand::target(n));
     }
 }
@@ -81,7 +81,8 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
 /// The slot of the object that option `n` of the open question about `topic` picks, if it picks one.
 pub(super) fn offered(g: &mut St, topic: Topic, n: u32) -> Option<u16> {
     match topic {
-        Topic::Target => match legal_operand::target(n) {
+        Topic::Plain if !placing(g) => None,
+        Topic::Target | Topic::Plain => match legal_operand::target(n) {
             Ref::Object(slot) => Some(slot),
             Ref::Seat(_) => None,
         },
@@ -92,6 +93,13 @@ pub(super) fn offered(g: &mut St, topic: Topic, n: u32) -> Option<u16> {
         Topic::Library => u16::try_from(n).ok(),
         _ => None,
     }
+}
+
+/// Whether the open question is what an entering object attacks or enchants (CR 508.4, 303.4f): its options are players
+/// and permanents, as those of a target are.
+fn placing(g: &mut St) -> bool {
+    let top = EmitStore::regions(g).control.top;
+    choose_frame::placed(g, top).is_some()
 }
 
 /// What the engine adds to a slot to make an object operand, delegated to

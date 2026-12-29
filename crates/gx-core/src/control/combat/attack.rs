@@ -35,6 +35,7 @@ use gx_state::zone::status;
 use super::checks::{self, Active, company::NOBODY};
 use super::company::{Fit, Whole};
 use super::pay::Layout as PayLayout;
+use super::with_one::WithOne;
 use super::{SlotSet, TARGET_OBJ, Unit, afford, kw, operand, split, ty};
 use crate::control::cast::origin::{exile_permit, permit::Point};
 use crate::control::step::{propose_one, stage};
@@ -299,6 +300,8 @@ pub(super) struct Scan {
     pub(super) walkers: SlotSet,
     pub(super) active: Active,
     pub(super) base_cost: Pips,
+    /// What the attacking player has to do with some creature of theirs (CR 508.1d).
+    pub(super) one: WithOne,
 }
 
 impl Scan {
@@ -310,7 +313,9 @@ impl Scan {
         let walkers = walkers(cx, seat, field);
         let active = checks::Active::collect(cx);
         let base_cost = checks::declared_attack_cost(cx, &active);
+        let one = WithOne::of(cx, seat);
         Self {
+            one,
             seat,
             walkers,
             active,
@@ -546,15 +551,16 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // CR 508.1d, 701.15b: a required attacker goes where it obeys the most.
     let pref = (super::require::required(cx, u) || scan.active.has_attack_reqs())
         .then(|| super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active));
-    let ok = |t: u32| {
-        pref.as_ref().is_none_or(|p| p.allows(t))
-            && fit.is_none_or(|f| f.allows(pref.as_ref().map_or(0, |p| p.obeyed(t))))
+    let ok = |t: u32, on: u8| {
+        // A creature may obey fewer of its own requirements for one of its player's: `fit` judges that.
+        (scan.one.weighs() || pref.as_ref().is_none_or(|p| p.allows(t)))
+            && fit.is_none_or(|f| f.allows(pref.as_ref().map_or(0, |p| p.obeyed(t)), on))
     };
     for s in 0..n as u8 {
         if s == scan.seat
             || super::attack_ext::wrong_range(scan.seat, s, n)
             || live & (1 << s) == 0
-            || !ok(s as u32)
+            || !ok(s as u32, scan.one.place(cx, s as u32))
             || !scan.active.may_attack(cx, u, checks::Defending::Player(s))
         {
             continue;
@@ -569,7 +575,8 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     for p in super::members(&scan.walkers, 0) {
         let t = TARGET_OBJ + p as u32;
-        if !ok(t) {
+        let on = scan.one.place(cx, t);
+        if !ok(t, on) {
             continue;
         }
         let Some(w) = super::unit(cx, p) else {
@@ -583,6 +590,7 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             checks::Defending::Permanent {
                 seat: w.controller,
                 walker: true,
+                ctl: w.controller,
             },
         );
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
@@ -628,14 +636,15 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         if !w
             .fit(cx, &scan, &u, (slot as usize + 1, &NOBODY))?
-            .allows(n)
+            .allows(n, scan.one.place(cx, t))
         {
             return Ok(false);
         }
     } else if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
         return Ok(false);
     }
-    if (super::require::required(cx, &u) || scan.active.has_attack_reqs())
+    if !scan.one.weighs()
+        && (super::require::required(cx, &u) || scan.active.has_attack_reqs())
         && !super::require::pref(cx, &u, seat, &scan.walkers, &scan.active).allows(t)
     {
         return Ok(false);
@@ -664,6 +673,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let def = checks::Defending::Permanent {
         seat: d,
         walker: w.types & ty::PLANESWALKER != 0,
+        ctl: w.controller,
     };
     let cost = scan.active.attack_cost(&u, def);
     Ok(scan.active.may_attack(cx, &u, def)

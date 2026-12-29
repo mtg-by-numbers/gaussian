@@ -81,7 +81,7 @@ pub(super) fn entries_kept(
     facts: &Facts<'_>,
     (buf, lay): (&[u8], &Layout),
     (ch, copies): (&[u8], bool),
-    prev_mask: u8,
+    (prev_mask, attractions): (u8, bool),
     si: usize,
     head: u16,
 ) -> bool {
@@ -91,6 +91,7 @@ pub(super) fn entries_kept(
     if commander_here(slot, facts.n)
         || super::unearth::unearth_here(facts, slot, si)
         || super::rebound::here(prog, facts, slot, si)
+        || (attractions && super::junkyard::here(prog, slot, facts.n))
         || yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot)
         || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, slot))
     {

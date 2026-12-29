@@ -122,11 +122,18 @@ pub const PROTECTION_CHOSEN: u8 = 1 << 7;
 /// [`PROTECTION_ARG`] and [`LANDWALK_ARG`] share; a part grants one keyword with a quality.
 pub const HEXPROOF_ARG: u32 = 48;
 
-/// The colour byte a layer-6 `AddKeywords` part with `arg` grants hexproof from, if it does (CR
-/// 702.11d, 613.1f).
-pub fn granted_hexproof_byte(arg: u64) -> Option<u8> {
-    let byte = (arg >> HEXPROOF_ARG) as u8;
-    (arg & kw::HEXPROOF_FROM != 0 && byte != 0).then_some(byte)
+/// Where such a part holds the one card type it grants hexproof from, as its bit number plus one, 0
+/// for none: `arg` bits 56 to 63 (CR 702.11d), the byte [`PROTECTION_ID_ARG`] shares.
+pub const HEXPROOF_TYPE_ARG: u32 = 56;
+
+/// The colour byte and the card type (its bit number plus one, 0 for none) that a layer-6
+/// `AddKeywords` part with `arg` grants hexproof from, if it does (CR 702.11d, 613.1f).
+pub fn granted_hexproof(arg: u64) -> Option<(u8, u8)> {
+    let (byte, ty) = (
+        (arg >> HEXPROOF_ARG) as u8,
+        (arg >> HEXPROOF_TYPE_ARG) as u8,
+    );
+    (arg & kw::HEXPROOF_FROM != 0 && (byte, ty) != (0, 0)).then_some((byte, ty))
 }
 
 /// Bit 5 of `Program::hexproof_from`'s colour byte: hexproof from colourless

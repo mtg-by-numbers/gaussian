@@ -1088,6 +1088,12 @@ fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(),
         rows.pair1_if = Some(k);
         return Ok(());
     }
+    // The number recorded of the object its cost took is X of the spell (`layout::paid::mark_entry`).
+    if of_paid(n) && rows.pair1_if.is_none() && rows.counters[1].0 == 0 {
+        rows.counters[1] = (id, 0, true);
+        rows.pair1_if = Some(k);
+        return Ok(());
+    }
     let n = match n {
         Value::Fixed(n) => u8::try_from(*n).ok().filter(|&n| n > 0),
         _ => None,
@@ -1116,6 +1122,12 @@ fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(),
         _ => return Err("engine:enter counters".into()),
     }
     Ok(())
+}
+
+/// Whether `n` is the mana value of the object a cost of the spell took (CR 608.2h).
+pub(crate) fn of_paid(n: &Value) -> bool {
+    use gx_ir::filter::{ObjRef, Prop};
+    matches!(n, Value::Expr(e) if matches!(**e, gx_ir::arith::Expr::Of(Prop::ManaValue, ObjRef::Paid(_))))
 }
 
 /// Adds `n` (or X) counters of `id` to the first pair of that id and form,

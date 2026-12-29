@@ -16,7 +16,7 @@
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
 use core::cell::Cell;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{ObjectDeed, TriggerEvent};
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
@@ -191,6 +191,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::BecomesBlocked(_)
         | TriggerEvent::AttacksUnblocked(_)
         | TriggerEvent::BecomesMonstrous(_)
+        | TriggerEvent::Visited(_)
         | TriggerEvent::Connives(_)
         | TriggerEvent::Explores(_)
         | TriggerEvent::Fights(_)
@@ -550,12 +551,17 @@ fn paid_then_defender(v: &Value) -> bool {
 }
 
 /// Refuses the trigger `x` on `event`, a player who becomes a target, when it names that player: the
-/// event's player is who targets, not "that player".
+/// event's player is who targets, not "that player". So too one on a card revealed as it is drawn that names it.
 pub(super) fn names_no_targeted_player(event: &TriggerEvent, x: &Value) -> Result<(), Refusal> {
     match event {
         TriggerEvent::PlayerBecomesTarget { .. } if holds(x, "EventSubject") => {
             Err(shape("the player that becomes the target"))
         }
+        // The subject of the event as the parser has it is the card; here it is the permanent whose rule it is.
+        TriggerEvent::ActsOn {
+            deed: ObjectDeed::RevealsDrawn,
+            ..
+        } if holds(x, "EventSubject") => Err(shape("the card revealed as it was drawn")),
         _ => Ok(()),
     }
 }

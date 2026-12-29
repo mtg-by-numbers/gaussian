@@ -785,11 +785,10 @@ fn parts(v: &Value, seen: &mut Seen) {
                 keep(&mut seen.carries, *p);
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
-            Expr::Least(_, s)
-            | Expr::ManaSymbols(_, s)
-            | Expr::CountersIn(_, s)
-            | Expr::DoorsOf(s)
-            | Expr::LargestGroup(s, _) => obj_set(s, seen),
+            Expr::Least(_, s) | Expr::ManaSymbols(_, s) => obj_set(s, seen),
+            Expr::CountersIn(_, s) | Expr::DoorsOf(s) | Expr::LargestGroup(s, _) => {
+                obj_set(s, seen)
+            }
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttackedThisCombat(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
@@ -834,8 +833,9 @@ fn parts(v: &Value, seen: &mut Seen) {
                     keep(&mut seen.counted, (*k, i));
                 }
             }
-            Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) => obj_info(*o, seen),
-            Expr::ManaSpentMaxColour(o) | Expr::CrewedBy(o) | Devoured(o) => obj_info(*o, seen),
+            Expr::ManaSpent(o, _) | Expr::ManaSpentFrom(o, _) => obj_info(*o, seen),
+            Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => obj_info(*o, seen),
+            Expr::CrewedBy(o) | Devoured(o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }
@@ -1114,6 +1114,8 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         | KeywordAct::Did(p, _)
         | KeywordAct::AttackNextTurn { player: p, .. }
         | KeywordAct::GetCitysBlessing(p)
+        | KeywordAct::OpenAttraction(p)
+        | KeywordAct::RollToVisit(p)
         | KeywordAct::SkipNext { player: p, .. }
         | KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
         KeywordAct::BecomeDayNight(_)

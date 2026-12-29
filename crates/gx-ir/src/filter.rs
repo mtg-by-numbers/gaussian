@@ -830,6 +830,24 @@ pub enum KeywordFamily {
     Warp,
     /// Disturb (CR 702.146a): the face has the keyword, which its back face has not.
     Disturb,
+    /// Doctor's companion (CR 702.124m).
+    DoctorsCompanion,
+    /// Partner, partner with a name and partner with a text (CR 702.124n), no other partner ability.
+    Partner,
+    /// Awaken (CR 702.113a).
+    Awaken,
+    /// Fading (CR 702.32a).
+    Fading,
+    /// Level up (CR 702.87a).
+    LevelUp,
+    /// Modular (CR 702.43a).
+    Modular,
+    /// Freerunning (CR 702.173a).
+    Freerunning,
+    /// Rampage (CR 702.23a).
+    Rampage,
+    /// Hexproof, or hexproof from a quality (CR 702.11d).
+    AnyHexproof,
 }
 
 /// A set of objects (CR 109).

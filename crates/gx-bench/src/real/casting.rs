@@ -279,7 +279,7 @@ macro_rules! madness_methods {
             $s.casting.madness_x($s.dfc.row_of(card, f))
         }
         fn has_miracle(&$s) -> bool {
-            $s.casting.any_miracle()
+            $s.casting.any_miracle() || $s.players.first_draw()
         }
         fn miracle(&$s, card: u16, f: u8) -> bool {
             $s.casting.miracle($s.dfc.row_of(card, f))

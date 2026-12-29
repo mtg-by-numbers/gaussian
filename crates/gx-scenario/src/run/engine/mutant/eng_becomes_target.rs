@@ -237,8 +237,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BecomesTargetOfAnything,
-        &["603.1", "603.2e"],
+        &["603.1", "603.2e", "607.2d"],
         &[
+            "a-real-basic-land-drawn-first-in-a-turn-draws-a-card-and-no-other-land-does",
             "a-trigger-on-becoming-the-target-of-a-spell-does-not-hear-an-ability",
             "a-real-creature-hears-only-its-players-auras-on-its-players-creatures",
         ],

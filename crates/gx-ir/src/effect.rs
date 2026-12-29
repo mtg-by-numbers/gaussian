@@ -11,6 +11,8 @@ pub enum ExiledGain {
     Suspend,
     /// "It becomes plotted" (CR 702.170d): its owner may cast it on a later turn.
     Plotted,
+    /// The controller may look at it, however long the effect that says so lasts (CR 406.3).
+    Look,
 }
 
 /// An effect that gives a player a static ability about players for a time (CR 611.2a, 611.2c):
@@ -24,6 +26,9 @@ pub struct SeatAbility {
     pub ability: crate::ability::Ability,
     /// How long it lasts.
     pub until: crate::continuous::Duration,
+    /// It is about the next spell of its filter that the player casts, so that cast ends it too (CR 601.2i,
+    /// 611.2a): "the next spell you cast this turn costs {1} less to cast".
+    pub next_spell: bool,
 }
 
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};

@@ -464,6 +464,38 @@ pub(super) fn mark_spell(
     Ok(true)
 }
 
+/// Records the mana value of the permanent that a cost of the spell returned, as X of it, when the permanent it
+/// becomes enters with so many counters (CR 400.7j, 608.2h, 614.1c).
+pub(super) fn mark_entry(row: &mut super::Row, e: &gx_ir::enter::Entry) -> Result<(), Refusal> {
+    use gx_ir::value::Value;
+    let of = |n: &Value| match n {
+        Value::When(_, n) => crate::enter::of_paid(n),
+        n => crate::enter::of_paid(n),
+    };
+    if !e.counters.iter().any(|(_, n)| of(n)) {
+        return Ok(());
+    }
+    if row.x != 0 {
+        return Err("compile:paid object with x".into());
+    }
+    if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    // Wrong compile (scenario mutant `ReturnedCreatureUnrecorded`): the number is not written.
+    if !crate::toggle::on("returned-creature-unrecorded") {
+        row.casting.records.push(gx_prog::casting::Casting {
+            flags: 0,
+            alt: spell::Leg {
+                kind: gx_prog::spell_legs::RECORD_PAID,
+                n: u16::from(leg::MOVE) << 8 | u16::from(gx_prog::filter::prop::MANA_VALUE),
+                filter: gx_prog::filter::Filter::ANY,
+            },
+            ..Default::default()
+        });
+    }
+    Ok(())
+}
+
 /// Refuses `compile:paid object outside activation` when a body outside an
 /// activated ability reads a paid object: only an activation has cost parts
 /// (CR 400.7j).

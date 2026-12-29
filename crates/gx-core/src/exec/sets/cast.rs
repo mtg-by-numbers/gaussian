@@ -39,7 +39,11 @@ const FLAGS: u16 = cast_flag::FREE
     | cast_flag::SORCERY_FACE
     | cast_flag::PERMANENT_FACE
     | cast_flag::FACE_FILTER
-    | cast_flag::INTO_EXILE;
+    | cast_flag::INTO_EXILE
+    | cast_flag::EXILE_FILTER;
+
+/// What [`cast_flag::EXILE_FILTER`] is never without.
+const EXILES_SOME: u16 = cast_flag::INTO_EXILE | cast_flag::FACE_FILTER;
 
 /// The flags [`cast_flag::BY`] is never beside: another reader of `c`, and what only the
 /// controller of the text does.
@@ -48,6 +52,13 @@ const NOT_BY: u16 = cast_flag::TRANSFORMED
     | cast_flag::SUSPEND
     | cast_flag::PLAY
     | cast_flag::FACE_FILTER;
+
+/// Whether `CAST` knows `flags`, and each of them beside the others.
+const fn known(flags: u16) -> bool {
+    let by = flags & cast_flag::BY != 0 && flags & NOT_BY != 0;
+    let some = flags & cast_flag::EXILE_FILTER != 0 && flags & EXILES_SOME != EXILES_SOME;
+    flags & !FLAGS == 0 && !by && !some
+}
 
 impl Exec<'_> {
     /// `CAST` (CR 608.2g, 118.9; 05 "Cast during resolution"): the first
@@ -75,11 +86,52 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let done = self.cast_from::<J, L, G>(g, d, log, routine, ins, pc);
+        let mut done = self.cast_from::<J, L, G>(g, d, log, routine, ins, pc);
+        if let Err(ExecError::Cast {
+            card, flags, face, ..
+        }) = &mut done
+            && *flags & cast_flag::EXILE_FILTER != 0
+        {
+            let some = self.exiled_too(g, d, routine, (*card, *face), ins, pc)?;
+            *flags &= !(cast_flag::EXILE_FILTER | (u16::from(!some) * cast_flag::INTO_EXILE));
+        }
         if done.is_ok() {
             self.caster = None;
         }
         done
+    }
+
+    /// Whether card `o`, cast as `face`, is a spell the [`cast_flag::EXILE_FILTER`] of `ins` is about.
+    #[inline(never)]
+    fn exiled_too<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (o, face): (u32, u8),
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        // A question first: the op runs again with its answer.
+        if matches!(face, cast_flag::ASK_FACE | cast_flag::CHECK_MAY) {
+            return Ok(true);
+        }
+        let k = usize::from(Self::imm(ins.args[2]));
+        let of_face = Self::filter_at(routine, ins.args[2], pc, op)?;
+        let f = (routine.consts.get(k + of_face.words()..))
+            .and_then(gx_prog::filter::Filter::decode)
+            .ok_or(ExecError::Operand { pc, op })?;
+        // Engine point (CR 715.3a, wrong): the card in the graveyard is asked, and not the spell.
+        let face = match gx_state::mutant::on("cast-exile-asks-the-card") {
+            true => 0,
+            false => face,
+        };
+        let would = self.as_spell(g, d, (o, face), (pc, op))?;
+        Ok(self.face_passes(g, d, &f, (o, face), would))
     }
 
     /// [`Self::cast`] by the seat it finds.
@@ -98,8 +150,7 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let flags = Self::imm(b);
-        let by = flags & cast_flag::BY != 0;
-        if flags & !FLAGS != 0 || by && flags & NOT_BY != 0 {
+        if !known(flags) {
             return Err(ExecError::Unsupported(op));
         }
         let Some((cap, asked)) = self.cast_terms(g, d, routine, (flags, c), pc, op)? else {
@@ -627,10 +678,13 @@ impl Exec<'_> {
     {
         let prog = self.work.derive.prog;
         let si = ObjRef::from_u32(o).slot as usize;
-        let Some(card) = g.regions().slots.get(si).map(|s| s.card) else {
+        let Some((card, owner)) = g.regions().slots.get(si).map(|s| (s.card, s.owner())) else {
             return false;
         };
-        let e = would.unwrap_or_else(|| gx_view::chars::face_entry(prog, card, face));
+        let mut e = would.unwrap_or_else(|| gx_view::chars::face_entry(prog, card, face));
+        // A face does not say whose card it is.
+        let sig = u128::from_le_bytes(e.signature);
+        e.signature = crate::control::cast::origin_sig::owned(sig, owner).to_le_bytes();
         self.entry_passes(g, d, f, o, &e)
     }
 

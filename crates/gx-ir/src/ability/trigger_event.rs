@@ -661,6 +661,9 @@ pub enum TriggerEvent {
         /// What the other object must be; the body names it [`ObjRef::EventOther`](crate::filter::ObjRef).
         others: Filter,
     },
+    /// An Attraction is visited (CR 701.52a, 702.159a): one of its lit-up numbers was the result as its controller
+    /// rolled to visit; the event's amount is that number.
+    Visited(Filter),
 }
 
 /// What a creature does to another object that a trigger of [`TriggerEvent::ActsOn`] hears.
@@ -672,6 +675,9 @@ pub enum ObjectDeed {
     Saddles,
     /// It enlists a creature: that one is tapped for its enlist cost (CR 702.154c).
     Enlists,
+    /// It has its controller reveal a card as they draw it ([`Rule::RevealFirstDraw`](crate::rule::Rule), CR
+    /// 607.2d).
+    RevealsDrawn,
 }
 
 /// What a player does or has happen to them that a trigger of [`TriggerEvent::Does`] hears.
@@ -706,6 +712,14 @@ pub enum PlayerDeed {
     BecomesMonarch,
     /// They collect evidence (CR 701.59a), as an instruction or as a cost.
     CollectsEvidence,
+    /// They roll a die (CR 706.1), an occurrence for each die; the event's amount is its result.
+    RollsADie,
+    /// They roll to visit their Attractions (CR 701.52a); the event's amount is the result.
+    RollsToVisit,
+    /// They open an Attraction (CR 701.51c).
+    OpensAttraction,
+    /// They claim the prize of an Attraction (CR 702.159b).
+    ClaimsPrize,
 }
 
 /// Where a [`TriggerEvent::PlaysLand`] takes the land from (CR 305.1).

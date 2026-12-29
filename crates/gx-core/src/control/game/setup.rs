@@ -11,6 +11,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::attraction;
 
 use super::{OPENING_HAND, Options, Setup, pc};
 use crate::control::{Ctx, FrameKind, GameStore, StepError, step};
@@ -204,6 +205,32 @@ pub(super) fn shuffle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         &ev,
         cx.env.staging.get(..len).unwrap_or(&[]),
     )?;
+    Ok(())
+}
+
+/// Puts the Attractions of seat `s`'s shuffled cards into its Attraction deck, in the order the shuffle gave them
+/// (CR 718.2, 103.3): one shuffle of all its cards puts each part of them into a random order. So the decklist is one
+/// list, and an Attraction is in the library only until the deal.
+pub(super) fn part_attractions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: u16,
+    s: usize,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    if !attraction::any(prog) || gx_state::mutant::on("attractions-stay-in-the-library") {
+        return Ok(());
+    }
+    let mut k = 0;
+    while let Some(o) = nth_of(cx.g, zone::library(s), k) {
+        let r = cx.g.regions();
+        let slot = r.slots.get(usize::from(o.slot));
+        if slot.is_some_and(|x| attraction::has_back(prog, x)) {
+            let to = pack_dest(zone::attraction_deck(s), Pos::Bottom);
+            cx.emit_with(&Event::zone_move(b, o.to_u32(), to, Cause::Effect), &[])?;
+        } else {
+            k += 1;
+        }
+    }
     Ok(())
 }
 

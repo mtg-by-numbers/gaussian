@@ -495,6 +495,7 @@ impl Program for OracleBook {
         fn has_spell_copy(&self) -> bool;
         fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool;
         fn has_damage_pairs(&self) -> bool;
+        fn reads_combat_seats(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
         fn reads_counters_put(&self) -> bool;
         fn reads_fought(&self) -> bool;
@@ -530,6 +531,7 @@ impl Program for OracleBook {
         fn side_flags(&self) -> u32;
         fn side_filter(&self, table: u8, key: u32) -> Option<&Filter>;
         fn cast_extra(&self, card: u16, face: u8, record: u8) -> Option<&CastExtra>;
+        fn words(&self, card: u16, face: u8) -> u16;
         fn pick_rules(&self, routine: u16) -> Option<&PickRules>;
         fn permit_printed(&self, card: u16, face: u8, record: u8) -> Option<u16>;
         fn permit_made(&self, routine: u16, index: u8) -> Option<u16>;
@@ -601,6 +603,7 @@ impl Program for OracleBook {
         fn mana_only(&self) -> &[gx_prog::mana_only::Row];
         fn mana_tells_copies_apart(&self) -> bool;
         fn mana_riders(&self) -> &[gx_prog::mana_rider::Row];
+        fn mana_sources(&self) -> &[gx_prog::filter::Filter];
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;
@@ -659,6 +662,8 @@ impl Program for OracleBook {
         fn repl_cond(&self, card: u16, face: u8, k: u16) -> Option<(&gx_prog::spell::Cond, u16)>;
         fn repl_body(&self, k: u8) -> Option<&gx_prog::repl::body::Body>;
         fn has_repl_routines(&self) -> bool;
+        fn attraction_subtype(&self) -> u16;
+        fn lights(&self, card: u16, face: u8) -> u8;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;
         fn final_chapter(&self, card: u16, face: u8) -> u8;

@@ -79,6 +79,7 @@ pub(crate) mod reselect;
 pub use reselect::{Defender, defenders};
 mod rule;
 pub mod solver;
+mod with_one;
 
 pub use exclude::{can_skip, has_slot, options_excluding, set_slot};
 

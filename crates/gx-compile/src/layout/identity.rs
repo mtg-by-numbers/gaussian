@@ -318,6 +318,9 @@ pub fn kinds_of(c: &Card) -> gx_prog::card::Kinds {
     if c.supertypes.contains(&Supertype::Legendary) {
         k = k.or(Kinds::LEGENDARY);
     }
+    if c.lights != 0 {
+        k = k.or(Kinds::ATTRACTION);
+    }
     // Wrong compile (CR 305.8): a land with a basic land type is basic.
     let land_typed = c.is(CardType::Land)
         && ["Plains", "Island", "Swamp", "Mountain", "Forest"]

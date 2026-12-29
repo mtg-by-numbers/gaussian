@@ -168,6 +168,7 @@ fn a_modifier_of_the_spell_itself_is_refused() {
     use gx_front::ir::costred::{CostMod, Scale};
     use gx_front::ir::filter::ObjRef;
     let card = Card {
+        lights: 0,
         types: vec![CardType::Creature],
         supertypes: vec![],
         subtypes: vec![],

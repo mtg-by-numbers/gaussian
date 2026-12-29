@@ -334,6 +334,8 @@ pub struct StaticRow {
     /// The way to cast its card that a given static is (CR 702.34a); `None` for a printed one,
     /// whose record lives on `Row::casting`.
     pub casting: Option<gx_prog::casting::Casting>,
+    /// The keywords a given static says its object has (CR 113.10; `gx_prog::side::WORDS`).
+    pub words: u16,
 }
 
 impl StaticRow {
@@ -1080,6 +1082,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayRevealed { .. }
         | Change::PlayFromExile { .. }
         | Change::LookFaceDown
+        | Change::LookExiled(_)
         | Change::CastEnters { .. }
         | Change::NoLifeGain
         | Change::NoLifeLoss => crate::routine::m1p::change(c)?,

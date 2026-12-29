@@ -25,7 +25,7 @@ fn row(scope: Scope, rule: Rule) -> Result<Vec<Check>, String> {
 
 #[test]
 fn can_t_attack_you_is_a_check_of_the_source() {
-    let c = row(Scope::This, Rule::CantAttackYou { walkers: false, owner: false }).unwrap();
+    let c = row(Scope::This, Rule::CantAttackYou { what: gx_ir::rule::Attacked::Player, owner: false }).unwrap();
     assert_eq!(c.len(), 1);
     assert_eq!(c[0].kind, Kind::CantAttackYou);
     assert_eq!(c[0].scope, CheckScope::SelfOnly);
@@ -34,7 +34,7 @@ fn can_t_attack_you_is_a_check_of_the_source() {
 
 #[test]
 fn the_planeswalker_form_sets_its_flag_and_an_attached_scope_holds() {
-    let c = row(Scope::Attached, Rule::CantAttackYou { walkers: true, owner: false }).unwrap();
+    let c = row(Scope::Attached, Rule::CantAttackYou { what: gx_ir::rule::Attacked::PlayerOrPlaneswalkers, owner: false }).unwrap();
     assert_eq!(c[0].scope, CheckScope::Attached);
     assert_eq!(c[0].flags & flags::OR_PLANESWALKERS, flags::OR_PLANESWALKERS);
 }
@@ -55,7 +55,7 @@ fn unless_carries_the_permanent_filter() {
 fn a_condition_no_flag_serves_refuses() {
     let s = StaticAbility {
         scope: Scope::This,
-        changes: vec![Change::Rule(Box::new(Rule::CantAttackYou { walkers: false, owner: false }))],
+        changes: vec![Change::Rule(Box::new(Rule::CantAttackYou { what: gx_ir::rule::Attacked::Player, owner: false }))],
         cond: Some(gx_ir::statics::StaticCond::Monarch),
     };
     assert_eq!(
@@ -69,7 +69,7 @@ fn a_condition_no_flag_serves_refuses() {
 #[test]
 fn an_effect_on_attacks_is_about_the_creatures_of_its_players() {
     let rule = Rule::CantAttackYou {
-        walkers: false,
+        what: gx_ir::rule::Attacked::Player,
         owner: false,
     };
     let c = gx_compile::combat::attack_where_effect(&rule, &Subtypes::default()).unwrap();

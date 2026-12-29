@@ -193,18 +193,52 @@ fn an_effect_until_a_players_next_combat_ends_shows_whose_and_whether_this_one_c
     let o = w.mk(0, zone::battlefield(N), 0, BEAR);
     w.em(Event::new(K::TurnBegin, 1).with_seat(1), &[]);
     let (turn, phase) = (w.0.turn_plan.turn_no, w.0.combat[combat_at::PHASE_IX]);
-    for until in [dur::combat_phase(1, phase, turn), 1] {
+    let active = w.0.turn_plan.active;
+    for until in [
+        dur::combat_phase(active, phase, turn),
+        dur::OF_ITS_CONTROLLER,
+    ] {
         let mut r = World::rec(o, o, 105, layer::L6, 0, dur::END_OF_COMBAT_OF);
         r.until = until;
         w.ce(r, &[]);
     }
     w.pull();
-    for (seat, whose) in [(0, 1), (1, 0)] {
+    for seat in [0, 1] {
         let mut seen = Vec::new();
         SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
             .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
         let row = |n| (dur::END_OF_COMBAT_OF, n, Named::None);
-        assert_eq!(seen, [row(whose | 1 << 8), row(whose)]);
+        assert_eq!(seen, [row(1), row(0)]);
+    }
+}
+
+/// CR 611.2a: of an effect that waits for the next turn of a player a seat sees whose turn, counted from itself.
+#[test]
+fn an_effect_for_a_players_next_turn_shows_whose() {
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    let mut r = World::rec(o, o, 105, layer::L6, 0, dur::DURING_NEXT_TURN_OF);
+    r.until = 1;
+    w.ce(r, &[]);
+    w.pull();
+    for (seat, whose) in [(0, 1), (1, 0)] {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
+        assert_eq!(seen, [(dur::DURING_NEXT_TURN_OF, whose, Named::None)]);
+    }
+    // Of its object's controller, whoever that is by then: each seat sees that.
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    r = World::rec(o, o, 105, layer::L6, 0, dur::DURING_NEXT_TURN_OF);
+    r.until = dur::OF_ITS_CONTROLLER;
+    w.ce(r, &[]);
+    w.pull();
+    for seat in [0, 1] {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num)));
+        assert_eq!(seen, [(dur::DURING_NEXT_TURN_OF, dur::OF_ITS_CONTROLLER)]);
     }
 }
 

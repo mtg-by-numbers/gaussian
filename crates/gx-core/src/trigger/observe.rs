@@ -22,6 +22,8 @@ use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filt
 
 /// The candidate entries for `ev`: one AND of the kind bit, the class
 /// bit for a `ZoneMove`, then its bucket (08 "Per-event cost").
+// inline(always): called apart it costs `trigger_wipe` 1.0% of its instructions (4 seats, batch 25).
+#[inline(always)]
 pub(super) fn candidates<G: EmitStore + ?Sized>(
     g: &mut G,
     idx: &TrigIndex<'_>,
@@ -228,6 +230,8 @@ pub(super) fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) 
 }
 
 /// The subject filter (08 "Observe": `sig_test` and the residual ops).
+// inline(always): called apart it costs `trigger_wipe` 0.6% of its instructions (4 seats, batch 25).
+#[inline(always)]
 pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,

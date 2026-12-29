@@ -226,7 +226,13 @@ fn number_of(m: &CostMod) -> Result<(u16, u16), Refusal> {
 
 /// The row of a modifier that an effect gives a player: a [`Scale::Number`] is what the record of the
 /// effect keeps ([`flag::PER_NUMBER`]; CR 608.2h).
-pub(crate) fn seat_row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+/// `next`: it is used up by the next spell it covers ([`flag::NEXT_SPELL`]; CR 601.2i, 611.2a).
+pub(crate) fn seat_row(
+    m: &CostMod,
+    next: bool,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
     let kept = match m.scale {
         Scale::Fixed => false,
         Scale::Number(_) if !m.increase && m.who == Who::You => true,
@@ -242,6 +248,13 @@ pub(crate) fn seat_row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<()
             return Err("engine:cost modifier number".into());
         }
         r.flags |= flag::PER_NUMBER;
+    }
+    if let Some(r) = rows.mods.last_mut().filter(|_| next) {
+        // What was a target, or the zone it was cast from, is not asked of a spell that was cast.
+        if r.flags & flag::TARGETING != 0 || r.filter.reads_cast_from() || r.grant != 0 {
+            return Err("engine:next spell cost".into());
+        }
+        r.flags |= flag::NEXT_SPELL;
     }
     Ok(())
 }

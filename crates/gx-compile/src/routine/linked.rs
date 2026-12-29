@@ -33,9 +33,11 @@ pub(crate) mod partner;
 use super::{Compiled, Text};
 use crate::count::amount::link_of;
 use crate::filter::{Lit, Refusal, Subtypes};
+use gx_ir::casting::Casting;
 use gx_ir::value::Value;
 use gx_prog::count::{COUNT_YARD, REL_HOST, amount_linked, amount_of, set_arg, set_link};
 use gx_prog::filter::{atom, cmp};
+use gx_prog::keyword_set::{COUNTER_SHIFT, LINKED};
 
 /// The low byte of `MOVE_SET`'s zone operand for exile (`gx-core::exec::codes`).
 pub(super) const EXILE: u16 = 5;
@@ -115,6 +117,10 @@ pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
             Op::GrantActivatedOf(a) if *a & COUNT_YARD == 0 => {
                 *a = set_arg(*a as u16, mapped(set_link(*a)));
             }
+            Op::GrantKeywordsOf(a) if *a & LINKED != 0 => {
+                let link = mapped((*a >> COUNTER_SHIFT) as u8);
+                *a = *a & !(0xFF << COUNTER_SHIFT) | u64::from(link) << COUNTER_SHIFT;
+            }
             Op::ModPtCount(a)
             | Op::SetPtCount(a)
             | Op::SetPowerCount(a)
@@ -157,6 +163,7 @@ impl Drop for Face {
 /// exiles compiled while the guard lives.
 pub(crate) fn face(c: &Card) -> Result<Face, Refusal> {
     refuse_hidden_pick(c)?;
+    refuse_delved(c)?;
     Ok(Face {
         link: FACE.replace(card_link(c.abilities.iter())),
         created: CREATED.replace(
@@ -186,7 +193,11 @@ fn refuse_hidden_pick(c: &Card) -> Result<(), Refusal> {
         let mut bodies = c.abilities.iter().filter_map(body);
         bodies.any(|b| crate::walk::all(&b.effects).into_iter().any(f))
     };
-    let hides = |e: &Effect| matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTopFaceDown { .. }));
+    let hides = |e: &Effect| match e {
+        Effect::Library(l) => matches!(**l, Library::ExileTopFaceDown { .. }),
+        Effect::ChooseCards(x) => x.to == Some(Destination::ExileFaceDown),
+        _ => false,
+    };
     let picks = |e: &Effect| match e {
         Effect::ChooseCards(x) => picked(&x.set).is_some(),
         Effect::PlayCards(x) => picked(&x.set).is_some(),
@@ -194,6 +205,21 @@ fn refuse_hidden_pick(c: &Card) -> Result<(), Refusal> {
     };
     if any(hides) && any(picks) {
         return Err("engine:pick among cards exiled face down".into());
+    }
+    Ok(())
+}
+
+/// Refuses the keywords of the cards exiled with an object that has delve (CR 607.2a, 702.66a): those are the
+/// cards exiled as it was cast, and a cost writes no link.
+fn refuse_delved(c: &Card) -> Result<(), Refusal> {
+    let delve = |a: &Ability| matches!(a, Ability::Casting(c) if matches!(**c, Casting::Delve));
+    let reads = |a: &Ability| {
+        let Ability::Static(s) = a else { return false };
+        (s.changes.iter())
+            .any(|c| matches!(c, Change::GainKeywordsOf(of) if picked(&of.set).is_some()))
+    };
+    if c.abilities.iter().any(delve) && c.abilities.iter().any(reads) {
+        return Err("engine:linked exile of a payment".into());
     }
     Ok(())
 }
@@ -258,8 +284,11 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         if let Ability::Static(s) = a {
             return s.changes.iter().find_map(|c| match c {
                 Change::GainActivatedOf(of) => picked(of).map(|p| p.0),
+                Change::GainKeywordsOf(of) => picked(&of.set).map(|p| p.0),
                 // CR 607.2a, 601.3: and one that lets a player play those cards.
-                Change::PlayFromExile { cards, .. } => picked(cards).map(|p| p.0),
+                Change::PlayFromExile { cards, .. } | Change::LookExiled(cards) => {
+                    picked(cards).map(|p| p.0)
+                }
                 // CR 607.2a, 613.4: and one whose size is worked out from those cards.
                 c => link_of(c),
             });

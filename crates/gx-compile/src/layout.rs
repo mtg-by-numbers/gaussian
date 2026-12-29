@@ -55,7 +55,8 @@ mod reads;
 mod tested;
 pub mod upto;
 pub use keyword::{
-    HEXPROOF_ARG, LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
+    HEXPROOF_ARG, HEXPROOF_TYPE_ARG, LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit,
+    granted_bits, keyword_bit,
 };
 pub(crate) mod paid;
 pub(crate) mod quality;
@@ -472,6 +473,11 @@ pub struct Row {
     /// Whether this face has read ahead (CR 702.155a, 715.3b): it enters with
     /// the lore count its controller chose, not one.
     pub read_ahead: bool,
+    /// The keywords the face names that no signature bit holds (`gx_prog::side::WORDS`).
+    pub keyword_words: u16,
+    /// The lit numbers of an Attraction's column, number `n` at bit `n - 1` (CR 718.1;
+    /// `Program::lights`); 0 for any other card.
+    pub lights: u8,
     /// A split card's face 0 only: `fused::FUSE` (1) when it has fuse and
     /// `fused::AFTERMATH` (2) when its right half has aftermath (CR 702.102a,
     /// 702.127a); `gx_view::ce::part::split::{FUSE, AFTERMATH}`.
@@ -830,6 +836,7 @@ fn compile_rows(
         regs: 1,
         tokens: crate::tokens::rows(c, st)?,
         effects: crate::effects::rows_with(c, st, &mut granted)?,
+        keyword_words: filter::family::words(&c.abilities),
         identity: crate::cmdr::identity(c),
         proto: crate::proto::from_card(c)?,
         mech: crate::mech::Mech {
@@ -855,6 +862,7 @@ fn compile_rows(
     }
     crate::pay::row(c, st, &mut row.cost_rows)?;
     chapter::finish(c, &mut row)?;
+    row.lights = c.lights;
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {

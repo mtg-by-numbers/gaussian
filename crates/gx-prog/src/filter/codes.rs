@@ -245,6 +245,9 @@ pub mod mana_spent {
     pub const COLOURS: u8 = 0x80;
     /// Greatest number of mana of any single colour (WUBRG) spent to cast it.
     pub const MAX_COLOUR: u8 = 0x81;
+    /// Mana made by the sources of question `k` of `Program::mana_sources`: `FROM + k`, `k` below
+    /// [`crate::mana_rider::SOURCES`] (CR 106.3, 601.2h).
+    pub const FROM: u8 = 0x82;
     /// Flag in [`crate::spell::Cond::tally_id`] high byte: read the event's
     /// subject object rather than the ability's source (CR 603.2).
     pub const EVENT_SUBJECT: u16 = 0x0100;

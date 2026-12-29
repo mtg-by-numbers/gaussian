@@ -171,7 +171,7 @@ fn fill_from_rows<B: ?Sized>(
         fill_crewed(c, f, r, cx, cand);
     }
     if f.reads_seat_history() {
-        fill_seat_history(c, r, (cand, cx.controller));
+        fill_seat_history(c, f, r, (cand, cx.controller));
         fill_pair(c, f, r, (cand, cx.source, cx.controller));
         fill_exiled_with(c, f, r, (cand, cx.source, cx.origin));
     }
@@ -185,6 +185,7 @@ fn fill_from_rows<B: ?Sized>(
 #[inline(never)]
 fn fill_seat_history<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
     r: &gx_state::event::emit::Regions<'_, B>,
     (cand, you): (u32, u8),
 ) {
@@ -206,7 +207,7 @@ fn fill_seat_history<B: ?Sized>(
         if rec.link == DAMAGE_SEAT_ANY {
             c.seat_history |= bits(DAMAGED, rec.value as u8, you);
         }
-        if rec.link == combat_id {
+        if rec.link == combat_id && f.reads_combat_seats() {
             c.seat_history |= bits(COMBAT_DAMAGED, rec.value as u8, you);
         }
         if rec.link == COUNTERS_PUT {

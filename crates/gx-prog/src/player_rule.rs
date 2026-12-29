@@ -211,6 +211,12 @@ pub mod kind {
     pub const RADIATION_GAINS: u8 = 42;
     /// The seat looks at [`PlayerRule::n`](super::PlayerRule::n) more cards each time it surveils (CR 701.25b).
     pub const SURVEIL_MORE: u8 = 43;
+    /// The seat attacks with at least one creature each combat if able (CR 508.1d): anybody if `n` is 0, the
+    /// controller of the rule or a planeswalker of theirs if it is 1.
+    pub const ATTACKS_WITH_ONE: u8 = 40;
+    /// The seat reveals the first card it draws each turn as it draws it (CR 121.2, 701.20a): `n` is the bits
+    /// of [`first_draw`](super::first_draw).
+    pub const REVEAL_FIRST_DRAW: u8 = 44;
 
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
@@ -228,6 +234,14 @@ pub mod kind {
     /// ([`super::spells`]): it can't be countered (CR 101.2), or it may be cast as though it had flash
     /// ([`super::spells::AS_FLASH`], CR 601.3e). A turn row only, used up by that cast (CR 601.2i, 611.2a).
     pub const NEXT_SPELL: u8 = 27;
+}
+
+/// The bits of a [`kind::REVEAL_FIRST_DRAW`] rule's `n`.
+pub mod first_draw {
+    /// Only in the seat's own turns.
+    pub const OWN_TURN: u8 = 1;
+    /// The seat may reveal the card; without it, it does.
+    pub const MAY: u8 = 2;
 }
 
 /// Whom a rule binds, relative to the controller of the permanent with the rule (CR 109.5, 102.3):
@@ -370,6 +384,9 @@ pub mod shown {
     /// The face-down creatures that other players control, always with [`ALONE`]: the seat sees them
     /// (CR 708.5).
     pub const FACE_DOWN: u8 = 0x10;
+    /// The cards in exile that the filter passes, or with no filter those exiled with this, always with
+    /// [`ALONE`]: the seat sees them (CR 406.3, 607.2a).
+    pub const EXILED: u8 = 0x20;
 }
 
 /// The bits of a [`kind::CANT_BE_TARGETED`] rule's `n`: the low seven are the place in the face's

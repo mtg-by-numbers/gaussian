@@ -408,6 +408,8 @@ pub enum Repl {
         objects: Filter,
         /// Where it goes instead.
         to: crate::effect::Destination,
+        /// Not a card discarded to pay for its own cycling: "and it wasn't cycled" (CR 702.29a).
+        uncycled: bool,
     },
     /// "If this would be put into a graveyard from anywhere, (reveal it and)
     /// shuffle it into its owner's library instead" (CR 614.1a, 113.6,

@@ -4,7 +4,7 @@
 //! Design: [11-copy-faces.md](../../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::ability::{PlayerDeed, TriggerEvent};
-use gx_ir::effect::Body;
+use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
@@ -198,7 +198,7 @@ pub(super) fn trigger_row_with(
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     manatrig::target_x(ev, &targets)?;
     let (mut this, rest) = this_of(objects);
-    let filter = subject_filter(rest, on, ev, st)?;
+    let filter = subject_filter(cast_from(rest, on, body), on, ev, st)?;
     let many = batch || once || limited || nth.is_some();
     let other = other_object((ev, body), on == On::Die && !many, held, st)?;
     let once_ix = once_ix.filter(|_| limited);
@@ -210,7 +210,7 @@ pub(super) fn trigger_row_with(
     // The group of a held delayed trigger is its held members (`gx-core::trigger::held`), no batch.
     let group = (c.reads_group || reads) && !held && !row;
     let (on, counters) = counters::grouped(ev, on, (group, counters))?;
-    this |= event_bits(ev, batch, counters::limit(ev, nth, once), group);
+    this |= event_bits(ev, batch, counters::limit(ev, nth, once), group) | gives_cascade(ev, body);
     // CR 107.3e: the row's amount is the X of the spell cast; a cycle row's always is ([`routine::cast_x`]).
     this |= (u8::from(c.reads_cast_x) * this::SPELL_X) | atkwith::named(ev, &c, &targets);
     let count = ((nth, once, counters, own_attack(ev)), (which, batch));
@@ -261,6 +261,22 @@ pub(super) fn trigger_row_with(
         run_word: routine::ability_run_index(body)?,
         ..TriggerRow::default()
     })
+}
+
+/// `rest` of the spells a cast row names, without the zone they are cast from if the condition of its `body`
+/// asks for the same one (CR 601.2a, 603.4): the event's object does not say it, and the count of the turn's
+/// casts reads it from the whole filter ([`nth::cond`]).
+fn cast_from(rest: Filter, on: On, body: &Body) -> Filter {
+    use gx_ir::{effect::Effect, flow::Cond};
+    let asked = |z| {
+        let own = Cond::SpellCastFrom(z);
+        let is = |e: &Effect| matches!(e, Effect::Intervening(Cond::OnEvent(c)) if **c == own);
+        body.effects.iter().any(is)
+    };
+    match rest {
+        Filter::CastFrom(z) if on == On::Cast && asked(z) => Filter::Any,
+        f => f,
+    }
 }
 
 /// The row's filter over the event's object, `rest` of the objects the event names.
@@ -492,6 +508,18 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
         }
 }
 
+/// The mark of a row that gives cascade to the spells it hears (CR 702.85a): only cascade, of the
+/// abilities given to a spell as it is cast, reveals until a card that it may cast.
+fn gives_cascade(ev: &TriggerEvent, body: &Body) -> u8 {
+    use gx_ir::library::Library;
+    let casts = |e: &Effect| {
+        matches!(e, Effect::Library(l)
+            if matches!(**l, Library::RevealUntilRest { cast_free: Some(_), .. }))
+    };
+    let gives = matches!(ev, TriggerEvent::CastGiven { .. }) && body.effects.iter().any(casts);
+    u8::from(gives) * this::GIVES_CASCADE
+}
+
 /// "Any object", the filter of a row about no object.
 static ANY: Filter = Filter::Any;
 /// "This object" (CR 109.2), the filter of a row about its own source.
@@ -569,6 +597,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
         T::BecomesAttached { .. } | T::BecomesUnattached(_) | T::ActsOn { .. } => pair_parts(ev)?,
         T::BecomesRenowned(_) | T::Evolves(_) | T::BecomesMonstrous(_) => became(ev)?,
+        T::Visited(_) => became(ev)?,
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
         T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
             keyword_parts(ev)?
@@ -663,6 +692,8 @@ fn became(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
     let (on, f) = match ev {
         TriggerEvent::BecomesRenowned(f) => (On::Designated(designated::RENOWNED), f),
         TriggerEvent::Evolves(f) => (On::ObjectActs(acts_on::EVOLVED), f),
+        // CR 702.159a: its visit ability, or one that hears a visit.
+        TriggerEvent::Visited(f) => (On::ObjectActs(acts_on::VISITED), f),
         TriggerEvent::BecomesMonstrous(f) => (On::BecomesMonstrous, f),
         _ => unreachable!(),
     };
@@ -716,6 +747,7 @@ fn deed_on(deed: PlayerDeed) -> On {
         PlayerDeed::CompletesDungeon => On::CompletesDungeon,
         PlayerDeed::Shuffles => On::Shuffles,
         PlayerDeed::WinsFlip => On::WinsFlip,
+        PlayerDeed::RollsADie => On::RollsDie,
         PlayerDeed::BecomesMonarch => On::Designated(gx_prog::spell::designated::MONARCH),
         _ => crate::routine::acts::kind_of(deed).map_or(On::Room, On::Acts),
     }
@@ -824,6 +856,7 @@ fn acts_on(deed: gx_ir::ability::ObjectDeed) -> On {
         D::Crews => id::CREWS,
         D::Saddles => id::SADDLES,
         D::Enlists => id::ENLISTS,
+        D::RevealsDrawn => id::REVEALS_DRAWN,
     })
 }
 

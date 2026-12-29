@@ -1,0 +1,39 @@
+# The game starts. The Attractions of the first player are no part of the library: they are on an Attraction
+# deck of their own, and seven of the ten other cards are drawn.
+scenario a-real-attraction-deck-is-apart-from-the-library
+cites 718.2 103.3a
+source cr-rule 718.2
+seats 4
+format commander
+start game
+tag attraction oracle multiplayer
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+def "Stand-in Booth" oracle a837fe34-ae85-4bb6-af5a-4dec30b18f52
+def "Stand-in Tent" oracle 71da6074-227a-4561-be1f-13477266f2be
+
+[setup]
+card p1 library "Stand-in Ride" as @a
+card p1 library "Stand-in Booth" as @b
+card p1 library "Stand-in Tent" as @c
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+zone @a attraction-deck
+zone @b attraction-deck
+zone @c attraction-deck
+count p1 hand 7
+count p1 library 3

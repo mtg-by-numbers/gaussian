@@ -77,6 +77,8 @@ pub struct RealBook {
     class: class::Levels,
     /// The Saga chapter facts (`Program::has_sagas` and its readers).
     sagas: saga::Sagas,
+    /// The Attractions' lit numbers (`Program::lights`).
+    lights: saga::Lights,
     /// The Case gates (`Program::has_cases` and the solved gates).
     cases: case::Cases,
     copy: copyex::CopyExcepts,
@@ -300,6 +302,10 @@ impl Program for RealBook {
             _ => 0,
         }
     }
+    #[rustfmt::skip]
+    fn attraction_subtype(&self) -> u16 { self.lights.subtype }
+    #[rustfmt::skip]
+    fn lights(&self, card: u16, f: u8) -> u8 { self.lights.of_card(self.dfc.row_of(card, f)) }
     fn has_sagas(&self) -> bool {
         self.sagas.any()
     }
@@ -434,6 +440,9 @@ impl Program for RealBook {
     }
     fn cast_extra(&self, card: u16, f: u8, record: u8) -> Option<&gx_prog::side::CastExtra> {
         self.side.cast_extra(self.dfc.row_of(card, f), record)
+    }
+    fn words(&self, card: u16, f: u8) -> u16 {
+        self.side.words(self.dfc.row_of(card, f))
     }
     fn pick_rules(&self, routine: u16) -> Option<&gx_prog::side::PickRules> {
         self.side.pick_rules(routine)
@@ -594,6 +603,9 @@ impl Program for RealBook {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         self.mana.riders()
     }
+    fn mana_sources(&self) -> &[gx_prog::filter::Filter] {
+        self.mana.sources()
+    }
     mana::typed_methods!(self);
     rule::again_methods!(self);
     fn has_rules(&self) -> bool {
@@ -741,6 +753,7 @@ impl RealBook {
         let side = side::Side::of(&rows, &statics)?;
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
+        let lights = saga::Lights::of(&rows, &st)?;
         let enter = enter::Entries::of(&rows);
         let cmdr = cmdr::Identities::of(&rows);
         let cost_mods = costred::CostMods::of(&rows);
@@ -749,7 +762,7 @@ impl RealBook {
         let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
         let flat = flat::FlatBook::of(&rows, &casting, &dfc, &class, &cases, &statics);
         let (mana, rules) = (
-            mana::RestrictedMana::of(&rows, st.mana_only()),
+            mana::RestrictedMana::of(&rows, &st)?,
             rule::Rules::of(&rows),
         );
         let combat = rule::Combat::of(&rows);
@@ -776,6 +789,7 @@ impl RealBook {
             statics,
             class,
             sagas,
+            lights,
             cases,
             copy,
             watches,

@@ -23,6 +23,8 @@ pub const EXTRA_NAME_CAP: u16 = 0x3FFF;
 pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
     mana: std::cell::RefCell<Vec<gx_prog::mana_only::Row>>,
+    /// What the program's cards ask about where mana came from ([`Self::mana_source`]).
+    sources: std::cell::RefCell<Vec<gx_prog::filter::Filter>>,
     granted: std::cell::RefCell<Vec<(gx_prog::filter::Filter, u8)>>,
     /// The program's mana riders: row `r` of `Program::mana_riders` is the
     /// `r`th distinct [`RiderKey`] compiled with this table.
@@ -84,6 +86,36 @@ impl Subtypes {
     /// card, each as a program of its own would. Never between two cards of one program, whose classes would mix.
     pub fn next_judged(&self) {
         self.mana.borrow_mut().clear();
+        self.sources.borrow_mut().clear();
+    }
+
+    /// The query code of the mana that came from what `f` names (CR 106.3): `FROM + k` for question `k` of the
+    /// program, one for each distinct filter in compile order. A filter that reads more of the source than what
+    /// it is refuses `engine:mana source`, a ninth question `compile:mana sources`.
+    pub fn mana_source(&self, f: &gx_ir::filter::Filter) -> Result<u8, Refusal> {
+        let f = super::compile_with(f, super::Site::Other, self, 0)?;
+        if gx_prog::mana_only::Row::spells(f).tells_copies_apart() {
+            return Err("engine:mana source".to_owned());
+        }
+        let mut list = self.sources.borrow_mut();
+        let k = list.iter().position(|x| *x == f).unwrap_or(list.len());
+        if k >= gx_prog::mana_rider::SOURCES {
+            return Err("compile:mana sources".to_owned());
+        }
+        if k == list.len() {
+            list.push(f);
+        }
+        Ok(gx_prog::filter::mana_spent::FROM + k as u8)
+    }
+
+    /// The questions about where mana came from (`Program::mana_sources`).
+    pub fn mana_sources(&self) -> Vec<gx_prog::filter::Filter> {
+        self.sources.borrow().clone()
+    }
+
+    /// What the mana of class `c`, 1 to 63, may be spent on, as a row of the program's table (CR 106.6).
+    pub fn mana_class_row(&self, c: u8) -> Result<gx_prog::mana_only::Row, Refusal> {
+        crate::routine::mana::class::as_row(c, self)
     }
 
     /// Notes that rider `key` of the face being compiled has the granted trigger `k`

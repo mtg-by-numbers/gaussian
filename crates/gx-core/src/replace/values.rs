@@ -22,6 +22,7 @@ const _: () = assert!(
     routine::ZONE_BATTLEFIELD == crate::exec::zone_code::BATTLEFIELD as u16
         && routine::ZONE_HAND == crate::exec::zone_code::HAND as u16
         && routine::ZONE_EXILE == crate::exec::zone_code::EXILE as u16
+        && routine::ZONE_JUNKYARD == crate::exec::zone_code::JUNKYARD as u16
 );
 
 /// What a [`routine::PREVENT`] row of argument `arg` leaves of `n` damage
@@ -153,6 +154,7 @@ pub(super) fn redirect_zone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, code: 
         z::GRAVEYARD => zone::graveyard(owner),
         z::EXILE => zone::exile(n),
         z::COMMAND => zone::command(n),
+        z::JUNKYARD => zone::junkyard(owner),
         _ => return None,
     })
 }

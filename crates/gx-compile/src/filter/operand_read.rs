@@ -130,6 +130,9 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             Expr::ManaSpent(ObjRef::Source, mask) => {
                 Ok(read(kind::MANA_SPENT, 0, 0, u64::from(*mask)))
             }
+            Expr::ManaSpentFrom(ObjRef::Source, f) => {
+                Ok(read(kind::MANA_SPENT, 0, 0, u64::from(st.mana_source(f)?)))
+            }
             Expr::ManaSpentColours(ObjRef::Source) => {
                 Ok(read(kind::MANA_SPENT, 0, 0, u64::from(mana_spent::COLOURS)))
             }

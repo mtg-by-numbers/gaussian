@@ -300,6 +300,7 @@ pub mod edge {
                 | LOYALTY_ACTIVATED
                 | EXHAUST_BEGUN
                 | EXTRA_TURN_BEGAN
+                | VISITED
         )
     }
 
@@ -388,6 +389,8 @@ pub mod edge {
     /// An exhaust ability begun to be activated (CR 702.177b), a mana ability too, for the player who
     /// activates it; the filter is any.
     pub const EXHAUST_BEGUN: u8 = 31;
+    /// An Attraction visited (CR 701.52a), for the player who rolled: each Attraction once a turn; the filter is any.
+    pub const VISITED: u8 = 32;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {

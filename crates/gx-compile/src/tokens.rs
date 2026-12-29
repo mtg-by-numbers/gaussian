@@ -111,6 +111,7 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
         pt: f.pt,
         abilities: f.abilities.clone(),
         paragraphs: Vec::new(),
+        lights: 0,
     };
     let mut row = layout::compile(&card, st).map_err(|e| format!("engine:token ability {e}"))?;
     // A printed devoid keeps the row colourless (CR 702.114a, 604.3), and
@@ -162,6 +163,7 @@ fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
         pt: None,
         abilities: abilities.to_vec(),
         paragraphs: Vec::new(),
+        lights: 0,
     };
     let mut row = layout::compile(&card, st).map_err(|e| format!("engine:emblem ability {e}"))?;
     // CR 114.4, 602.2: its activated ability works in the command zone, where the emblem is. A
@@ -213,6 +215,7 @@ fn ring_emblem(st: &Subtypes) -> Result<Face, Refusal> {
         pt: None,
         abilities: Vec::new(),
         paragraphs: Vec::new(),
+        lights: 0,
     };
     let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
     let key = TokenFace {

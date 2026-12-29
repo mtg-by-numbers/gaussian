@@ -313,8 +313,46 @@ impl Exec<'_> {
             return Ok(());
         };
         let w = crate::mana::with_snow(w, self.source_is_snow(g, d, pc)?);
+        let w = self.with_source(g, d, w, pc)?;
         self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
         Ok(())
+    }
+
+    /// Mana word `w` with what the program's cards ask of its source (CR 106.3), `ctx.source` as it is, as it
+    /// was when the ability's costs were paid, or its held LKI row (CR 113.7a).
+    #[inline]
+    fn with_source<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        w: u32,
+        pc: u16,
+    ) -> Result<u32, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if self.work.derive.prog.mana_sources().is_empty() {
+            return Ok(w);
+        }
+        let src = self.ctx_of(Ctx::Source);
+        let from = if src < SEAT_LIMIT {
+            0
+        } else if let Some(si) = super::live(g, src) {
+            self.work
+                .derive
+                .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                .map_err(super::derive_err(pc))?;
+            crate::mana::spent::answers_of(self.work.derive.prog, &*d, si as u16)
+        } else if let Some(from) = self.source_from {
+            from
+        } else {
+            let e = crate::act::held_lki(g, self.group, src);
+            e.map_or(0, |e| {
+                crate::mana::spent::answers(self.work.derive.prog, &e)
+            })
+        };
+        // No class says so of this mana: a capacity stall, never a unit that keeps quiet about it.
+        crate::mana::spent::of_source(self.work.derive.prog, w, from).ok_or(ExecError::Staging(pc))
     }
 
     /// Whether `ctx.source` carries the Snow supertype in layered `chars` or

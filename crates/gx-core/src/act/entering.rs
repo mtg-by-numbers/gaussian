@@ -896,6 +896,7 @@ pub(crate) fn names_moved(ev: &Event) -> bool {
         k if k == K::LinkSet as u8 => chosen::names_made_object(ev),
         k if k == K::SetFace as u8 => ev.cause == gx_state::event::emit::face_change::MELD,
         k if k == K::ZoneMove as u8 => meld::is_meld_cease(ev),
+        k if k == K::DeclareAttacker as u8 => super::joins::asked(ev),
         _ => false,
     }
 }
@@ -920,6 +921,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         Some(K::LinkSet) if chosen::names_made_object(ev) => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
+        Some(K::DeclareAttacker) if super::joins::asked(ev) => made(g, rows, at, ev.a),
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
@@ -943,7 +945,8 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (matches!(kind_of(ev.kind), Some(K::AddCounters | K::Designate))
                 && ev.a != 0
                 && made_with(g, rows, at, ev.a))
-            || (chosen::names_made_object(ev) && made(g, rows, at, ev.a))
+            || ((chosen::names_made_object(ev) || super::joins::asked(ev))
+                && made(g, rows, at, ev.a))
             || meld::names_made(g, rows, at, ev)
     })
 }

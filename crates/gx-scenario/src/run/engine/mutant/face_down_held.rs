@@ -23,13 +23,22 @@ group! {
     PlayGrantHidesTheCards,
     /// What another player may play is the controller's to play (CR 601.3).
     PlayGrantToTheController,
+    /// Nobody may look at a card exiled face down that its exiler may look at without playing it (CR 406.3).
+    ExiledCardsUnseen,
+    /// "That player" of a trigger in an opponent's turn is its own controller (wrong lowering, CR 102.1).
+    TheirTurnNamesYou,
+    /// Every player looks at the cards exiled with a permanent that shows them to its controller (CR 406.3).
+    ExiledLookedAtByAll,
+    /// A listed card is priced as if the player who may cast it owned it (CR 601.2f).
+    ListedOwnerUnread,
 }
 
 /// The `gx_state::mutant::on` name the engine point turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::FaceDownExileShownToItsOwner,
-    "face-down-exile-shown-to-its-owner",
-)];
+pub const POINTS: &[(M, &str)] = &[
+    (M::FaceDownExileShownToItsOwner, "face-down-exile-shown-to-its-owner"),
+    (M::ExiledLookedAtByAll, "exiled-looked-at-by-all"),
+    (M::ListedOwnerUnread, "listed-owner-unread"),
+];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -75,8 +84,42 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["406.3"],
         &["a-real-look-at-an-opponents-cards-hides-one-that-one-player-may-cast"],
     ),
-    (M::PlayGrantHidesTheCards, &["406.3"], &["a-real-spell-lets-two-players-play-what-each-of-them-exiled"]),
+    (
+        M::PlayGrantHidesTheCards,
+        &["406.3"],
+        &[
+            "a-real-spell-lets-two-players-play-what-each-of-them-exiled",
+            "a-real-equipment-hides-a-card-of-the-damaged-player-for-its-controller",
+            "a-real-warlock-hides-a-card-for-one-turn-and-its-player-goes-on-seeing-it",
+            "a-real-instant-hides-three-cards-until-its-players-next-upkeep",
+        ],
+    ),
     (M::PlayGrantToTheController, &["406.3"], &["a-real-spell-lets-two-players-play-what-each-of-them-exiled"]),
+    (
+        M::ExiledCardsUnseen,
+        &["406.3"],
+        &[
+            "a-real-planeswalker-hides-a-card-until-its-token-leaves",
+        ],
+    ),
+    (
+        M::TheirTurnNamesYou,
+        &["406.3"],
+        &["a-real-faerie-hides-a-card-of-the-player-whose-turn-it-is"],
+    ),
+    (
+        M::ExiledLookedAtByAll,
+        &["406.3"],
+        &[
+            "a-real-creature-has-the-player-it-damaged-exile-a-card-for-its-controller",
+            "a-real-enchantment-shows-its-player-seven-cards-to-play-from-exile",
+        ],
+    ),
+    (
+        M::ListedOwnerUnread,
+        &["406.3"],
+        &["a-real-creature-makes-another-players-hidden-card-castable-with-one-mana-less"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -91,6 +134,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LookTakeFaceDownUnseen, "gx-compile::routine::m1p_look"),
     (M::PlayGrantHidesTheCards, "gx-compile::routine::cast_permit"),
     (M::PlayGrantToTheController, "gx-compile::routine::cast_permit"),
+    (M::ExiledCardsUnseen, "gx-compile::routine::cast_permit"),
+    (M::TheirTurnNamesYou, "gx-front::lower::atkdef"),
+    (M::ExiledLookedAtByAll, "gx-core::control::cast::origin::top_permit::look"),
+    (M::ListedOwnerUnread, "gx-core::control::cast::costmods"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -103,6 +150,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::LookTakeFaceDownUnseen => Some("look-take-face-down-unseen"),
         M::PlayGrantHidesTheCards => Some("play-grant-hides-the-cards"),
         M::PlayGrantToTheController => Some("play-grant-to-the-controller"),
-        M::FaceDownExileShownToItsOwner => None,
+        M::ExiledCardsUnseen => Some("exiled-cards-unseen"),
+        M::TheirTurnNamesYou => Some("their-turn-names-you"),
+        M::FaceDownExileShownToItsOwner | M::ExiledLookedAtByAll | M::ListedOwnerUnread => None,
     }
 }

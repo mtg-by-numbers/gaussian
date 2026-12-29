@@ -207,6 +207,35 @@ fn enter_counter_per_kick_compiles_to_the_kicks_mode() {
     assert_eq!(row.enter.entry().counted().map(|c| c.cmp), Some(counted::KICKS));
 }
 
+/// CR 106.3: each distinct question of where mana came from has a code of its own in the program, a ninth
+/// refuses, and one that reads more than what the source is refuses too.
+#[test]
+fn each_question_about_the_source_of_mana_has_its_own_code() {
+    use gx_ir::filter::{Filter, Relation};
+    let st = Subtypes::default();
+    let of = |n: usize| Filter::Subtype(format!("Kind {n}"));
+    let first = st.mana_source(&of(0));
+    assert_eq!((first, st.mana_source(&of(1))), (Ok(q::FROM), Ok(q::FROM + 1)));
+    assert_eq!(st.mana_source(&of(0)), Ok(q::FROM));
+    assert!((2..8).all(|n| st.mana_source(&of(n)).is_ok()));
+    assert_eq!(st.mana_source(&of(8)).err().as_deref(), Some("compile:mana sources"));
+    assert_eq!(st.mana_sources().len(), 8);
+    let yours = Filter::Controller(Relation::You);
+    assert_eq!(st.mana_source(&yours).err().as_deref(), Some("engine:mana source"));
+}
+
+/// The classes of restricted mana by card type say the same as a row of the program's table (CR 106.6).
+#[test]
+fn a_class_by_card_type_is_a_row_of_the_table_too() {
+    let st = Subtypes::default();
+    // Creature spells alone; creature spells and abilities of any source.
+    let (one, two) = (st.mana_class_row(2 << 3), st.mana_class_row(2 << 3 | 1));
+    let (one, two) = (one.expect("a row"), two.expect("a row"));
+    assert!(one.spells.is_some() && one.abilities.is_none() && one.costs == 0);
+    assert_eq!((two.spells, two.any_zone), (one.spells, true));
+    assert!(two.abilities.is_some());
+}
+
 /// CR 602.2b: the mana kept is the mana spent to cast the permanent, so its activated ability can't ask it
 /// ("if three colours of mana were spent to activate this ability").
 #[test]

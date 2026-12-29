@@ -292,6 +292,10 @@ pub enum Keyword {
     /// 702.94a: miracle, the cost the player who draws it as their first card of a turn and
     /// reveals it may cast it for.
     Miracle(ManaCost),
+    // given abilities (D-LABEL append)
+    /// The printed or given word of a keyword that no signature bit holds, as [`Self::Kicker`] marks
+    /// kicker: a marker beside the abilities it stands for.
+    Word(crate::filter::KeywordFamily),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

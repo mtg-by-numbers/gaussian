@@ -54,7 +54,7 @@ const GRANTABLE: [&str; 23] = [
 /// The ability under any `WithPresentation` wrapper (CR 207.2c: ability words
 /// and reminder wrappers have no rules meaning), plus whether a wrapper was
 /// peeled off.
-fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
+pub(super) fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
     let mut wrapped = false;
     while kind(a) == Some("WithPresentation") {
         let Some(next) = args(a).get("ability") else {
@@ -111,6 +111,13 @@ pub(super) fn expand(
             out.remove(0);
         }
         return Ok(out);
+    }
+    // CR 613.1f, 113.10: a given keyword with a word is that word too, beside its ability.
+    if kind(c) == Some("GrantAbility")
+        && let Some(w) = mechanic_name(args(c)).and_then(super::family_filter::word)
+    {
+        let word = Change::GrantAbility(Box::new(Ability::Keyword(Keyword::Word(w))));
+        return Ok(vec![one(c)?, word]);
     }
     if kind(c) == Some("LandTypes") {
         return super::cda::every_basic(args(c));

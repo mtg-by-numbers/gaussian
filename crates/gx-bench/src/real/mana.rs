@@ -12,6 +12,7 @@
 //!
 //! Cost: built once with the program; a read is one flag.
 
+use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
@@ -26,45 +27,48 @@ pub struct RestrictedMana {
     apart: bool,
     /// The program's mana riders (`Program::mana_riders`, CR 106.6, 603.7a).
     riders: Vec<gx_prog::mana_rider::Row>,
+    /// What the cards ask about where mana came from (`Program::mana_sources`, CR 106.3).
+    sources: Vec<gx_prog::filter::Filter>,
     /// The rank, from 1, of each creature subtype id, empty when no card adds mana of the
     /// type its source chose (`Program::creature_rank`, `chosen_type_mana`; CR 106.6).
     ranks: Vec<u8>,
 }
 
-/// Whether a routine's `ops` add a unit of a restriction class: an
-/// `ADD_MANA` whose constant is past the `adds` pairs (always class 0) and
-/// is a word with a class byte, or whose counted amount may be made of one.
-fn restricted(ops: &[Op], adds: usize, words: &[u32]) -> bool {
-    ops.iter().any(|&op| {
-        let Some(ins) = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana) else {
-            return false;
+/// The words with a class byte or the type of a choice that a routine's `ops` add: each `ADD_MANA` whose
+/// constant is past the `adds` pairs (always class 0). A counted amount is made of the routine's words: for one,
+/// every word with a class byte.
+fn added<'a>(ops: &'a [Op], adds: usize, words: &'a [u32]) -> impl Iterator<Item = u32> + 'a {
+    let classed = |w: &u32| mana::class(mana::key_of(*w)) != 0;
+    ops.iter().flat_map(move |&op| {
+        let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana);
+        let of = match ins.and_then(|i| i.args.get(1).copied()) {
+            Some(Arg::Const(k)) => (usize::from(k).checked_sub(adds))
+                .and_then(|i| words.get(i..=i))
+                .map(|w| (w, true)),
+            Some(Arg::Reg(_)) => Some((words, false)),
+            _ => None,
         };
-        let classed = |w: &u32| mana::class(mana::key_of(*w)) != 0;
-        match ins.args.get(1) {
-            Some(Arg::Const(k)) => usize::from(*k)
-                .checked_sub(adds)
-                .and_then(|i| words.get(i))
-                .is_some_and(classed),
-            // A counted amount is made of the routine's words: one of them carries the class.
-            Some(Arg::Reg(_)) => words.iter().any(classed),
-            _ => false,
-        }
+        let (list, all) = of.unwrap_or((&[], true));
+        list.iter().copied().filter(move |w| all || classed(w))
     })
+}
+
+/// [`added`] of every routine of row `r`.
+fn row_adds(r: &Row) -> impl Iterator<Item = u32> + '_ {
+    let abilities = r.abilities.iter();
+    let triggers = r.triggers.iter();
+    added(&r.ops, r.adds.len(), &r.words)
+        .chain(abilities.flat_map(|a| added(&a.ops, a.adds.len(), &a.words)))
+        .chain(triggers.flat_map(|t| added(&t.ops, t.adds.len(), &t.words)))
 }
 
 impl RestrictedMana {
     /// The mana facts of `rows`: whether any routine adds a restricted unit,
-    /// and what it may be spent on (`only`).
-    pub fn of(rows: &[Row], only: Vec<gx_prog::mana_only::Row>) -> Self {
-        let any = rows.iter().any(|r| {
-            restricted(&r.ops, r.adds.len(), &r.words)
-                || r.abilities
-                    .iter()
-                    .any(|a| restricted(&a.ops, a.adds.len(), &a.words))
-                || r.triggers
-                    .iter()
-                    .any(|t| restricted(&t.ops, t.adds.len(), &t.words))
-        });
+    /// and what it may be spent on (`Subtypes::mana_only`), with the rows that say where a unit came from
+    /// ([`Self::mark`]).
+    pub fn of(rows: &[Row], st: &Subtypes) -> Result<Self, String> {
+        let class = |w: u32| mana::class(mana::key_of(w));
+        let any = rows.iter().flat_map(row_adds).any(|w| class(w) != 0);
         // Row `r` is the first face's rider of that class; its trigger's routine is
         // `trigger_routine(face + 1, index)` (`RealBook::trigger_by_routine`).
         let mut riders: Vec<gx_prog::mana_rider::Row> = Vec::new();
@@ -89,16 +93,85 @@ impl RestrictedMana {
                     arg: x.arg,
                     grant: x.grant,
                     routine,
+                    mark: Default::default(),
                 };
             }
         }
-        Self {
+        let only = st.mana_only();
+        let out = Self {
             any,
             apart: only.iter().any(gx_prog::mana_only::Row::tells_copies_apart),
             only,
             riders,
+            sources: st.mana_sources(),
             ranks: Vec::new(),
+        };
+        if out.sources.is_empty() {
+            return Ok(out);
         }
+        out.mark(rows, st)
+    }
+
+    /// Beside each class of mana that `rows` add, plain mana's first, a row for each set of answers its source may
+    /// give to what the cards ask (`gx_prog::mana_rider::Mark`, CR 106.3): among the riders for plain mana and
+    /// the riders' own, among the restrictions for the rest. More than the tables hold refuse
+    /// `compile:mana sources`. Mana that persists, and mana of the creature type its source chose, has no such
+    /// row: a unit of it whose source gave an answer is a capacity stall as it is made.
+    fn mark(mut self, rows: &[Row], st: &Subtypes) -> Result<Self, String> {
+        use gx_prog::mana_rider::{self as rider, Mark, PERSIST_COMBAT_ROW};
+        let full = || "compile:mana sources".to_owned();
+        let words = rows.iter().flat_map(row_adds).map(mana::key_of);
+        let fixed = words.filter(|&k| !mana::of_type(mana::attr(k)));
+        let mut classes: Vec<u8> = fixed.map(mana::class).chain([0]).collect();
+        classes.sort_unstable();
+        classes.dedup();
+        // The rows 126 and 127 stand past the rest; the marked ones go before them.
+        let mut next = (self.riders.len()).min(usize::from(PERSIST_COMBAT_ROW));
+        if self.riders.len() > next {
+            let used = |r: &rider::Row| *r != rider::Row::default();
+            let own = self.riders.iter().take(next).rposition(used);
+            let named = rows
+                .iter()
+                .flat_map(|r| &r.riders)
+                .map(|x| usize::from(x.row));
+            let named = named.filter(|&r| r < usize::from(PERSIST_COMBAT_ROW)).max();
+            next = own.max(named).map_or(0, |k| k + 1);
+        }
+        let sets = u8::MAX >> 8usize.saturating_sub(self.sources.len());
+        for of in classes.into_iter().filter(|&c| !rider::persists(c)) {
+            for from in 1..=sets {
+                let mark = Mark { of, from };
+                if of != 0 && !rider::is_rider(of) {
+                    let row = match of.checked_sub(gx_prog::mana_only::FIRST) {
+                        Some(k) => *self.only.get(usize::from(k)).ok_or_else(full)?,
+                        None => st.mana_class_row(of)?,
+                    };
+                    self.only.push(gx_prog::mana_only::Row { mark, ..row });
+                    continue;
+                }
+                let row = match rider::row_of(of) {
+                    Some(r) => *self.riders.get(usize::from(r)).ok_or_else(full)?,
+                    None => rider::Row {
+                        test: rider::MARKED,
+                        ..Default::default()
+                    },
+                };
+                if next >= usize::from(PERSIST_COMBAT_ROW) {
+                    return Err(full());
+                }
+                if next >= self.riders.len() {
+                    self.riders.resize(next + 1, Default::default());
+                }
+                self.riders[next] = rider::Row { mark, ..row };
+                next += 1;
+            }
+        }
+        if self.only.len() > gx_prog::mana_only::ROWS {
+            return Err(full());
+        }
+        // Such a unit is of a class that is not 0, whatever it pays (`Program::has_restricted_mana`).
+        self.any = true;
+        Ok(self)
     }
 
     /// Ranks the creature types the program names when some card adds mana of the type its source
@@ -109,24 +182,8 @@ impl RestrictedMana {
     /// stall. At most 26 rows of restricted mana beside them, else
     /// `compile:chosen mana types`. `mech` names each subtype id's card types and the basic lands.
     pub fn typed(mut self, rows: &[Row], mech: &super::mech::Facts) -> Result<Self, String> {
-        let typed = |ops: &[Op], adds: usize, words: &[u32]| {
-            ops.iter().any(|&op| {
-                let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana);
-                matches!(ins.as_ref().and_then(|i| i.args.get(1)), Some(Arg::Const(k))
-                    if usize::from(*k).checked_sub(adds).and_then(|i| words.get(i))
-                        .is_some_and(|w| mana::of_type(mana::attr(mana::key_of(*w)))))
-            })
-        };
-        let on = rows.iter().any(|r| {
-            typed(&r.ops, r.adds.len(), &r.words)
-                || r.abilities
-                    .iter()
-                    .any(|a| typed(&a.ops, a.adds.len(), &a.words))
-                || r.triggers
-                    .iter()
-                    .any(|t| typed(&t.ops, t.adds.len(), &t.words))
-        });
-        if !on {
+        let typed = |w: u32| mana::of_type(mana::attr(mana::key_of(w)));
+        if !rows.iter().flat_map(row_adds).any(typed) {
             return Ok(self);
         }
         if self.only.len() > gx_core::mana::typed::FIXED_MAX {
@@ -177,6 +234,11 @@ impl RestrictedMana {
     /// The program's mana riders (`Program::mana_riders`).
     pub fn riders(&self) -> &[gx_prog::mana_rider::Row] {
         &self.riders
+    }
+
+    /// What the cards ask about where mana came from (`Program::mana_sources`).
+    pub fn sources(&self) -> &[gx_prog::filter::Filter] {
+        &self.sources
     }
 
     /// What the program's restricted mana may be spent on (`Program::mana_only`).

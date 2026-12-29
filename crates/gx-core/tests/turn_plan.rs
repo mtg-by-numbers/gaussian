@@ -495,5 +495,5 @@ fn the_bounded_plan_runs_the_turn_the_rule_gives() {
         long += u32::from(added > 8);
     }
     assert!(long > 500, "{long} turns with more than eight added");
-    assert!(full < 400, "{full} turns without room");
+    assert!(full <= 160, "{full} turns without room");
 }

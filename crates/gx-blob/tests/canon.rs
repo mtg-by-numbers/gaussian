@@ -253,7 +253,12 @@ macro_rules! suite {
                     w.key(FIRST as usize) != w.key(FIRST as usize + 1)
                 };
                 use gx_state::event::emit::dur;
-                for kind in [dur::END_OF_YOUR_NEXT_TURN, dur::UNTIL_STEP, dur::END_OF_COMBAT_OF] {
+                for kind in [
+                    dur::END_OF_YOUR_NEXT_TURN,
+                    dur::UNTIL_STEP,
+                    dur::END_OF_COMBAT_OF,
+                    dur::DURING_NEXT_TURN_OF,
+                ] {
                     assert!(run(kind, [5, 9]) && run(kind, [9, 5]), "{kind}: the number tells them apart");
                     assert!(!run(kind, [5, 5]), "{kind}: and nothing else does");
                 }

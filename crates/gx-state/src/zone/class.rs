@@ -109,12 +109,21 @@ const fn is_reserved(k: ZoneKind) -> bool {
     )
 }
 
+/// An Attraction deck and a junkyard are piles in the command zone, no zones of their own (CR 718.2, 718.6a).
+const fn command_pile(k: ZoneKind) -> ZoneKind {
+    match k {
+        ZoneKind::AttractionDeck | ZoneKind::Junkyard => ZoneKind::Command,
+        k => k,
+    }
+}
+
 /// The class of a move by `cause` from a `from` zone to a `to` zone (03 "Bucket keys").
 pub const fn classify(cause: u8, from: ZoneKind, to: ZoneKind) -> ZoneClass {
     use ZoneKind as K;
     if cause == Cause::Cease as u8 {
         return ZoneClass::Cease;
     }
+    let (from, to) = (command_pile(from), command_pile(to));
     if is_reserved(from) || is_reserved(to) {
         return ZoneClass::Other;
     }

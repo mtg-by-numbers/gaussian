@@ -8,9 +8,11 @@
 //! | `EffectOn { subject: EachSpell(type, Cast by you), effects: [SpellEffect / CantBeCountered], until: EndOfTurn }` | `Effect::TurnRule(Rule::SpellsCantBeCountered(type, false))` | 101.2, 611.2c |
 //! | `EffectOn { subject: EachSpell(cast by you, or from your hand), effects: [SpellEffect / Cascade], until: EndOfTurn }` | a delayed trigger on each such cast of the turn | 702.85a, 603.7b |
 //! | `EffectOn { subject: you, effects: [FuturePlayerEffect / the next spell of a filter as though it had flash] }`, or `EffectOn { subject: NextSpell(your next of a filter this turn), effects: [SpellEffect / MayCastAsThoughItHadFlash] }` | `Effect::TurnRule(Rule::NextSpellFlash(filter))` | 601.3e, 611.2a |
+//! | `EffectOn { subject: NextSpell(your next of a filter), effects: [SpellEffect / DecreaseManaCostX] }` | `Effect::SeatAbility` of a `CostMod`, `next_spell` | 601.2f, 611.2a |
 //! | `EffectOn { subject: Objects, effects: [SpellOrPermanentEffect / SetColor], until }` | the continuous effect that sets the colours | 105.3, 611.2c |
 //! | `EffectOn { subject: Objects, effects: [PermanentRule / AttacksEachCombatIfAble], until }` | the continuous effect of `Rule::MustAttack`; until the end of its controller's next combat phase: `Rule::MustAttackThatCombat` | 508.1d, 611.2a |
 //! | `EffectOn { subject, effects: [ExiledCardEffect / IsPlotted] }` | `Effect::ExiledGains(cards, Plotted)` | 702.170d |
+//! | a look of the controller at the cards alone, in that form (`player_rule::looked::alone`) | `Effect::ExiledGains(cards, Look)` | 406.3 |
 //!
 //! `cards` is what the exile of the same body put into exile: `InZone(Exile, Transition(After, r))`,
 //! for a card a replacement sent elsewhere is no exiled card (CR 400.7, 614.6). The release names
@@ -54,6 +56,8 @@ fn gain(a: &Value) -> Option<ExiledGain> {
     }
     match (field(t, "form").str()?, field(t, "operands").arr()?) {
         ("IsPlotted", []) => Some(ExiledGain::Plotted),
+        // CR 406.3: the form of a look alone (`player_rule::looked::alone`).
+        ("IsLookedAt", []) => Some(ExiledGain::Look),
         ("AddAbility" | "AddAbilityIfItDoesntHaveIt", [x]) => {
             let m = args(args(x));
             let suspend = kind(x) == Some("Ability")
@@ -69,6 +73,7 @@ fn gain(a: &Value) -> Option<ExiledGain> {
 /// `EffectOn` (CR 702.62a, 702.170d).
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let one = shield(a).or_else(|| cascades(a)).or_else(|| next_flash(a));
+    let one = one.or_else(|| super::costred::next_spell_x(a));
     if let Some(e) = one.or_else(|| lasting(a)) {
         return e;
     }
@@ -439,7 +444,12 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let body = x.get("body")?;
     let ins = body.get("instructions")?.arr()?;
-    let (new, from): (Vec<Value>, Vec<&Value>) = plain(ins)?.into_iter().unzip();
+    let looked = super::player_rule::looked::alone(a, ins);
+    let said = looked.as_deref().unwrap_or(ins);
+    // A look in the form is all there may be to say.
+    let as_said = || said.iter().map(|i| (i.clone(), i)).collect();
+    let form = plain(said).or_else(|| looked.is_some().then(as_said))?;
+    let (new, from): (Vec<Value>, Vec<&Value>) = form.into_iter().unzip();
     let body = with(body, "instructions", Value::Arr(new));
     let copy = with(a, "args", with(x, "body", body));
     let since = fields::mark();
@@ -449,8 +459,22 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
     for (i, c) in from.iter().zip(new.arr().unwrap_or(&[])) {
         fields::read_rewritten(since, i, c);
     }
+    if looked.is_some() {
+        let own = |c: &Value| said.iter().position(|i| std::ptr::eq(i, c));
+        for (i, c) in from.iter().zip(new.arr().unwrap_or(&[])) {
+            if let Some(i) = own(i).and_then(|k| ins.get(k)) {
+                fields::read_rewritten(since, i, c);
+            }
+        }
+    }
     if r.is_ok() {
         ins.iter().for_each(credit);
+        for (i, _) in ins.iter().zip(said).filter(|(i, c)| i != c) {
+            fields::consume(
+                i,
+                "CR 406.3: the cards the move exiled, for as long as they stay",
+            );
+        }
     }
     Some(r)
 }

@@ -29,6 +29,29 @@ pub struct Sagas {
     subtype: u16,
 }
 
+/// The lit numbers of every row's Attraction column (CR 718.1), by card id - 1.
+pub struct Lights {
+    /// The subtype id of `Attraction` (`Program::attraction_subtype`), 0 when no row has lights.
+    pub subtype: u16,
+    lit: Vec<u8>,
+}
+
+impl Lights {
+    /// The lights of `rows` (card id = index + 1), numbering `Attraction` in `st` when a row has some.
+    pub fn of(rows: &[Row], st: &Subtypes) -> Result<Self, String> {
+        let any = rows.iter().any(|r| r.lights != 0);
+        let subtype = if any { st.id("Attraction")? } else { 0 };
+        let lit = rows.iter().map(|r| r.lights).collect();
+        Ok(Self { subtype, lit })
+    }
+
+    /// The lit numbers of card id `card` (`Program::lights`), 0 for none.
+    pub fn of_card(&self, card: u16) -> u8 {
+        let at = usize::from(card).checked_sub(1);
+        at.and_then(|k| self.lit.get(k)).copied().unwrap_or(0)
+    }
+}
+
 impl Sagas {
     /// The Saga facts of `rows` (card id = index + 1), numbering `Saga` in `st`
     /// when some row has a chapter ability.

@@ -60,6 +60,8 @@ pub struct Row {
     pub any_zone: bool,
     /// The [`cost`] bits of the costs it pays whatever its filters say.
     pub costs: u16,
+    /// Where the unit came from, for a row that is another class but for that.
+    pub mark: crate::mana_rider::Mark,
 }
 
 impl Row {
@@ -69,6 +71,7 @@ impl Row {
         abilities: None,
         any_zone: false,
         costs: 0,
+        mark: crate::mana_rider::Mark { of: 0, from: 0 },
     };
 
     /// Mana for the spells of `f` alone.
@@ -88,6 +91,7 @@ impl Row {
             abilities: Some(Filter::ANY),
             any_zone: true,
             costs: cost::ALL,
+            ..Row::NONE
         }
     }
 }

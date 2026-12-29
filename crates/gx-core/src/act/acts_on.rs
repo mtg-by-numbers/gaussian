@@ -12,7 +12,9 @@ const _: () = assert!(
     id::CREWS == act_kind::CREWS
         && id::SADDLES == act_kind::SADDLES
         && id::ENLISTS == act_kind::ENLISTS
+        && id::REVEALS_DRAWN == act_kind::REVEALS_DRAWN
         && id::EVOLVED == act_kind::EVOLVED
+        && id::VISITED == act_kind::VISITED
 );
 
 /// Whether some trigger of the program hears an act that is written only then.

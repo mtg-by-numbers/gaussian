@@ -268,7 +268,8 @@ fn code_of(z: Zone) -> u8 {
         Zone::Graveyard => zone_code::GRAVEYARD,
         Zone::Stack => zone_code::STACK,
         Zone::Exile => zone_code::EXILE,
-        Zone::Command => zone_code::COMMAND,
+        Zone::Command | Zone::AttractionDeck => zone_code::COMMAND,
+        Zone::Junkyard => zone_code::JUNKYARD,
     }
 }
 
@@ -316,6 +317,8 @@ impl<G: Layout> Game<G> {
             Zone::Stack => zone::stack(n),
             Zone::Exile => zone::exile(n),
             Zone::Command => zone::command(n),
+            Zone::AttractionDeck => zone::attraction_deck(seat),
+            Zone::Junkyard => zone::junkyard(seat),
         }
     }
 
@@ -329,6 +332,8 @@ impl<G: Layout> Game<G> {
             zone::ZoneKind::Stack => Zone::Stack,
             zone::ZoneKind::Exile => Zone::Exile,
             zone::ZoneKind::Command => Zone::Command,
+            zone::ZoneKind::AttractionDeck => Zone::AttractionDeck,
+            zone::ZoneKind::Junkyard => Zone::Junkyard,
             _ => return None,
         })
     }

@@ -113,6 +113,7 @@ pub struct Players {
     loyalty: bool,
     retains: bool,
     flash: bool,
+    first_draw: bool,
 }
 
 impl Players {
@@ -126,6 +127,10 @@ impl Players {
         let flash = gx_prog::player_rule::kind::FLASH_FOR;
         Self {
             flash: rows.iter().flat_map(all).any(|p| p.what() == flash),
+            first_draw: rows
+                .iter()
+                .flat_map(all)
+                .any(|p| p.what() == gx_prog::player_rule::kind::REVEAL_FIRST_DRAW),
             any: rows.iter().any(|r| all(r).next().is_some()),
             retains: rows
                 .iter()
@@ -151,6 +156,12 @@ impl Players {
     /// Whether some card gives more freedom with loyalty abilities (`Program::has_loyalty_grants`, CR 606.3).
     pub fn loyalty(&self) -> bool {
         self.loyalty
+    }
+
+    /// Whether some card has the first card a player draws in a turn revealed (`Program::has_miracle`,
+    /// CR 121.2).
+    pub fn first_draw(&self) -> bool {
+        self.first_draw
     }
 
     /// Whether some card has a retained-mana rule (`Program::has_retain_mana`,

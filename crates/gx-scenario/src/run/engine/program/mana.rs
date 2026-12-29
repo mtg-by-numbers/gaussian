@@ -238,6 +238,7 @@ pub(super) fn riders() -> &'static [gx_prog::mana_rider::Row] {
         arg: 0,
         grant: HASTE_EOT,
         routine: 0,
+        mark: gx_prog::mana_rider::Mark { of: 0, from: 0 },
     };
     std::slice::from_ref(&R)
 }

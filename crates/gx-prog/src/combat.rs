@@ -44,7 +44,8 @@ pub enum Kind {
     /// ([`Check::pips`]`[0]`, at least 1).
     MaxBlockers = 7,
     /// Creatures in scope attack the controller of the permanent the source is
-    /// attached to each combat if able (CR 508.1d).
+    /// attached to each combat if able (CR 508.1d). An effect's row over [`Scope::ThatPlayers`] has the player
+    /// who made it in that place.
     AttackHostController = 8,
     /// Creatures in scope that pass [`Check::who`] can't attack the source's
     /// controller, nor with [`flags::OR_PLANESWALKERS`] a planeswalker that
@@ -232,6 +233,9 @@ pub mod flags {
     /// A [`super::Kind::CantAttackYou`] check, which has no other use for this bit, names its
     /// source's owner and not its controller (CR 108.3, 508.1c).
     pub const OWNER: u8 = DEFENDER_CONTROLS;
+    /// A [`super::Kind::CantAttackYou`] check covers each permanent its controller controls, a planeswalker or
+    /// a battle, and not that player (CR 310.9, 508.1b, 508.1c).
+    pub const PERMANENTS: u8 = 128;
 }
 
 impl Check {

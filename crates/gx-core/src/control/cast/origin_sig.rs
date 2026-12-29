@@ -23,11 +23,14 @@ pub(crate) fn with_origin(sig: u128, from: u8, owner: Option<u8>) -> u128 {
     };
     let sig = sig | from_bits << sig::CAST_FROM;
     match owner {
-        Some(o) => {
-            (sig & !(0xff << sig::OWNER)) | u128::from(seat_bit(usize::from(o))) << sig::OWNER
-        }
+        Some(o) => owned(sig, o),
         None => sig,
     }
+}
+
+/// `sig` of a card of `owner` (CR 108.3).
+pub(crate) fn owned(sig: u128, owner: u8) -> u128 {
+    (sig & !(0xff << sig::OWNER)) | u128::from(seat_bit(usize::from(owner))) << sig::OWNER
 }
 
 /// `sig` of the card in `slot`, with the zone it would be cast from and its owner (CR 601.2a, 404.1).

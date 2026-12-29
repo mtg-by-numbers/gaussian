@@ -92,13 +92,13 @@ pub(super) fn hidden(a: &Value) -> bool {
 }
 
 /// Whether the cast of `PlayCards` `a` is free (CR 118.9), else at its cost, and whether the spell
-/// is exiled instead of being put into a graveyard (CR 614.1a); any other term is refused.
-pub(super) fn terms(a: &Value) -> Result<(bool, bool), Refusal> {
-    priced(plain_terms(a))
+/// is exiled instead of being put into a graveyard (CR 614.1a) if it is one of some; any other term is refused.
+pub(super) fn terms(a: &Value) -> Result<(bool, Option<Filter>), Refusal> {
+    priced(a, plain_terms(a))
 }
 
-/// [`terms`] of the `cost` and `into_exile` of `plain`.
-fn priced(plain: Option<(&Value, &Value)>) -> Result<(bool, bool), Refusal> {
+/// [`terms`] of the `cost` and `into_exile` of `plain`, those of `a`.
+fn priced(a: &Value, plain: Option<(&Value, &Value)>) -> Result<(bool, Option<Filter>), Refusal> {
     let Some((cost, into_exile)) = plain else {
         return Err(shape("play cards terms"));
     };
@@ -107,14 +107,21 @@ fn priced(plain: Option<(&Value, &Value)>) -> Result<(bool, bool), Refusal> {
         Some("Normal") => false,
         _ => return Err(shape("play cards cost")),
     };
+    if let Some(f) = a.get(EXILED) {
+        return Ok((free, Some(super::filter::filter(f)?)));
+    }
     match into_exile {
-        Value::Bool(exiled) => Ok((free, *exiled)),
+        Value::Bool(exiled) => Ok((free, exiled.then_some(Filter::Any))),
         _ => Err(shape("play cards into exile")),
     }
 }
 
 /// The member of a `PlayCards` that [`of_copies`] adds: how many copies of each card.
 const COPIES: &str = "copies";
+
+/// The member of a `PlayCards` that [`of_copies`] adds: which of the spells it casts are exiled instead of
+/// being put into a graveyard, where an instruction of its own says it (CR 614.1a).
+const EXILED: &str = "exiled";
 
 /// How many copies of each card of the `PlayCards` `a` are cast in place of the cards (CR 707.12);
 /// `None` when the cards themselves are.
@@ -127,6 +134,9 @@ pub(super) fn times(a: &Value) -> Result<Option<gx_ir::value::Value>, Refusal> {
 /// whose [`COPIES`] member says how many of each. Nothing of the game can tell the copies made as
 /// they are cast from copies made just before. `None` for an ability that copies no cards, or whose
 /// copies something else reads too.
+///
+/// The instruction after a cast that has its spells of some kind exiled where they would go to a graveyard is
+/// joined into it the same way ([`EXILED`]).
 pub(super) fn of_copies(a: &Value) -> Option<Result<Ability, Refusal>> {
     let copy = joined(a)?;
     let since = crate::fields::mark();
@@ -143,10 +153,25 @@ fn copies_cards(x: &Value) -> bool {
     kind(x) == Some("Effect") && kind(field(args(x), "operation")) == Some("CopyCards")
 }
 
-/// `v` with the first instruction list in it that copies cards joined ([`join`]).
+/// Whether instruction `x` replaces where a spell goes from the stack.
+fn moves_spells(x: &Value) -> bool {
+    let op = field(args(x), "operation");
+    let moves = field(args(op), "event").get("ZoneChange");
+    kind(x) == Some("Effect")
+        && kind(op) == Some("CreateReplacement")
+        && moves.is_some_and(|z| field(z, "from").str() == Some("Stack"))
+}
+
+/// Whether [`join`] may take instruction `x` out of its list.
+fn joins(x: &Value) -> bool {
+    copies_cards(x) || moves_spells(x)
+}
+
+/// `v` with the first instruction list in it that copies cards, or says where a spell it casts goes, joined
+/// ([`join`]).
 fn joined(v: &Value) -> Option<Value> {
     match v {
-        Value::Arr(xs) if xs.iter().any(copies_cards) => join(xs).map(Value::Arr),
+        Value::Arr(xs) if xs.iter().any(joins) => join(xs).map(Value::Arr),
         Value::Arr(xs) => {
             let (i, new) = xs
                 .iter()
@@ -173,7 +198,7 @@ fn joined(v: &Value) -> Option<Value> {
 fn read_joined(since: crate::fields::Mark, old: &Value, new: &Value) {
     match (old, new) {
         (Value::Arr(o), Value::Arr(n)) if o.len() == n.len() + 1 => {
-            let j = o.iter().position(copies_cards).unwrap_or(0);
+            let j = o.iter().position(joins).unwrap_or(0);
             for (i, x) in o.iter().enumerate() {
                 match n.get(i - usize::from(i > j)) {
                     Some(y) if i != j => crate::fields::read_rewritten(since, x, y),
@@ -196,7 +221,10 @@ fn read_joined(since: crate::fields::Mark, old: &Value, new: &Value) {
 /// The instructions `ins` without their first `CopyCards` by "you", when the only reader of its
 /// copies is a cast in the instruction after it.
 fn join(ins: &[Value]) -> Option<Vec<Value>> {
-    let j = ins.iter().position(copies_cards)?;
+    let j = ins.iter().position(joins)?;
+    if moves_spells(ins.get(j)?) {
+        return exile_joined(ins, j);
+    }
     let made = args(ins.get(j)?);
     let (copy, n) = (args(field(made, "operation")), field(made, "result").int()?);
     let who = field(copy, "actor");
@@ -210,6 +238,58 @@ fn join(ins: &[Value]) -> Option<Vec<Value>> {
     *cast = cast_of(cast, n, copy, &mut left);
     let is = |v: &Value| kind(v) == Some("Copies") && args(v).int() == Some(n);
     (left == 1 && !out.iter().any(|x| any_node(x, &is))).then_some(out)
+}
+
+/// The instructions `ins` without `ins[j]`, which has the spell that the cast before it casts exiled instead of
+/// being put into a graveyard, if it is one of some: that cast has them as its [`EXILED`].
+fn exile_joined(ins: &[Value], j: usize) -> Option<Vec<Value>> {
+    let a = args(field(args(ins.get(j)?), "operation"));
+    let z = field(a, "event").get("ZoneChange")?;
+    let [to] = field(field(a, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let exile = field(args(field(args(to), "operation")), "change").get("SetDestination");
+    // Neither the replacement nor the move it changes is named by what follows.
+    let named = |x: &Value| {
+        let n = field(args(x), "result").int();
+        n.is_none_or(|n| ins.iter().any(|y| super::player_rule::top::mentions(y, n)))
+    };
+    if named(ins.get(j)?) || named(to) {
+        return None;
+    }
+    let lasting = field(a, "duration").str() == Some("Indefinite")
+        && field(a, "limit").str() == Some("UntilExpired")
+        && field(z, "to").str() == Some("Graveyard")
+        && exile.and_then(Value::str) == Some("Exile");
+    let mut out = ins.to_vec();
+    out.remove(j);
+    let cast = out.get_mut(j.checked_sub(1)?)?;
+    let (step, n) = (args(cast), field(args(cast), "result").int()?);
+    let op = field(step, "operation");
+    let of = field(z, "objects");
+    let all = args(of).arr().filter(|_| kind(of) == Some("AllOf"))?;
+    let those = |f: &Value| {
+        let set = args(args(f));
+        kind(f) == Some("InSet")
+            && kind(args(f)) == Some("Transition")
+            && field(set, "phase").str() == Some("After")
+            && field(set, "result").int() == Some(n)
+    };
+    let rest: Vec<Value> = all.iter().filter(|f| !those(f)).cloned().collect();
+    if !lasting
+        || kind(op) != Some("PlayCards")
+        || field(args(op), "action").str() != Some("CastSpell")
+        || rest.len() + 1 != all.len()
+    {
+        return None;
+    }
+    let op = with(
+        op,
+        "args",
+        with(args(op), EXILED, with(of, "args", Value::Arr(rest))),
+    );
+    *cast = with(cast, "args", with(step, "operation", op));
+    Some(out)
 }
 
 /// Whether `is` holds for `v` or a node in it.
@@ -279,7 +359,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         .then(|| super::filter::player_ref(args(actor)).ok())
         .flatten()
         .ok_or_else(|| shape("play cards actor"))?;
-    let (free, into_exile) = priced(terms_beside(a, Some("cast_filter")))?;
+    let (free, into_exile) = priced(a, terms_beside(a, Some("cast_filter")))?;
     let count = a.get("count").unwrap_or(&Value::Null);
     let any = count.str() == Some("AnyNumber");
     let up_to = count

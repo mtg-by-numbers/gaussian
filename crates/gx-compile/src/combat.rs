@@ -742,6 +742,16 @@ pub fn attack_where_effect(x: &Rule, st: &Subtypes) -> Result<Check, Refusal> {
     Ok(c)
 }
 
+/// The check of a resolved effect that has the creatures of the player whom its record holds attack the
+/// player who made it (CR 508.1d, 611.2c).
+pub fn attack_me_effect() -> Check {
+    Check {
+        kind: Kind::AttackHostController,
+        scope: CheckScope::ThatPlayers,
+        ..Check::NONE
+    }
+}
+
 /// The check a [`Rule::CantAttackYou`], [`Rule::CantBlockUnless`] or [`Rule::CantAttackUnless`]
 /// (`CantAttackIf`) over the
 /// static scope `sc` compiles to (CR 508.1c, 802.3a), gated by `flags`
@@ -751,13 +761,15 @@ pub fn attack_where_effect(x: &Rule, st: &Subtypes) -> Result<Check, Refusal> {
 pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(sc, st).map_err(|_| "engine:attack where scope".to_owned())?;
     let (kind, flags, by) = match x {
-        Rule::CantAttackYou { walkers, owner } => (
+        Rule::CantAttackYou { what, owner } => (
             Kind::CantAttackYou,
             flags
-                | if *walkers {
-                    gx_prog::combat::flags::OR_PLANESWALKERS
-                } else {
-                    0
+                | match what {
+                    gx_ir::rule::Attacked::Player => 0,
+                    gx_ir::rule::Attacked::PlayerOrPlaneswalkers => {
+                        gx_prog::combat::flags::OR_PLANESWALKERS
+                    }
+                    gx_ir::rule::Attacked::Permanents => gx_prog::combat::flags::PERMANENTS,
                 }
                 | if *owner {
                     gx_prog::combat::flags::OWNER

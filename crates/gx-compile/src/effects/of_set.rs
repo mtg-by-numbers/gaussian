@@ -19,7 +19,7 @@ use gx_ir::effect::Recipient;
 use gx_ir::filter::{CardType, Filter, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::keyword_set::{COUNTER_SHIFT, EXILED, MORE, QUALITIES};
+use gx_prog::keyword_set::{COUNTER_SHIFT, EXILED, LINKED, MORE, QUALITIES};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 
 /// The bits that a quality's byte takes in what a record keeps.
@@ -31,11 +31,8 @@ fn list(ks: &[Keyword]) -> Result<u64, Refusal> {
         Ok(m | match k {
             Keyword::Landwalk(0) => kw::LANDWALK,
             Keyword::Protection(0) => kw::PROTECTION,
-            // CR 702.11e: every "hexproof from" is an ability of hexproof, and nothing gives one from a card
-            // type (CR 702.11d) yet: the game would stop.
-            Keyword::Hexproof => {
-                return Err("engine:hexproof of a set, from a card type".to_owned());
-            }
+            // CR 702.11e: every "hexproof from" is an ability of hexproof.
+            Keyword::Hexproof => kw::HEXPROOF | kw::HEXPROOF_FROM,
             // Nothing but its bit says what a grant of it gives.
             k => match keyword_bit(k.clone()) {
                 0 => return Err("engine:keyword of a set".to_owned()),
@@ -49,9 +46,14 @@ fn list(ks: &[Keyword]) -> Result<u64, Refusal> {
 }
 
 /// The word of a static that gives the keywords of `of` (`gx_view`'s `GrantKeywordsOf`): of creature
-/// cards in every graveyard, or in exile, each with a counter of one kind or not.
+/// cards in every graveyard, or in exile, each with a counter of one kind or not; or of the cards exiled
+/// with its source, whose link `routine::linked` maps to the ability's paragraph (CR 607.2a, 603.11).
 pub(crate) fn static_word(of: &KeywordsOf, st: &Subtypes) -> Result<u64, Refusal> {
     let no = || Refusal::from("engine:keywords of this set");
+    if let Some((link, Filter::Any)) = crate::routine::linked::picked(&of.set) {
+        note(of, st);
+        return Ok(list(&of.keywords)? | LINKED | u64::from(link) << COUNTER_SHIFT);
+    }
     let ObjSet::Zone {
         zone,
         players: None | Some(PlayerSet::All),
@@ -128,7 +130,7 @@ pub(super) fn tables(x: &Continuous, of: &KeywordsOf) -> Result<Vec<Vec<EffectPa
         return Err("engine:keywords of a set past a record".to_owned());
     }
     let mut out = vec![first];
-    let more = list & (kw::LANDWALK | kw::PROTECTION);
+    let more = list & QUALITIES;
     if more != 0 {
         out.push(vec![part(more, MORE)]);
     }
@@ -143,12 +145,22 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let whole = match &x.on {
-        Recipient::Objects(ObjSet::One(ObjRef::Source)) => 0,
-        Recipient::Objects(s) if *s == of.set => SET_SCOPE,
+    // The set that is asked, and before it the one that is given what it has where that is another.
+    let (whole, asked) = match &x.on {
+        Recipient::Objects(ObjSet::One(ObjRef::Source)) => (0, 0),
+        Recipient::Objects(s) if *s == of.set => (SET_SCOPE, 0),
+        Recipient::Objects(
+            s @ ObjSet::Zone {
+                zone: Zone::Battlefield,
+                ..
+            },
+        ) => {
+            fill(s, 0, c, t)?;
+            (SET_SCOPE, 1)
+        }
         _ => return Err("engine:keywords of a set for another".to_owned()),
     };
-    fill(&of.set, c, t)?;
+    fill(&of.set, asked, c, t)?;
     let (r, last) = X_REGS;
     if t.next > r {
         return Err("engine:effect X registers".into());
@@ -156,7 +168,7 @@ pub(super) fn line(
     c.regs = c.regs.max(last + 1);
     let add = |t: &mut Text<'_>, part: usize| {
         let a = part as u16 | whole;
-        t.lines.push(format!("KEYWORDS_OF r{r}, s0, #{a}"));
+        t.lines.push(format!("KEYWORDS_OF r{r}, s{asked}, #{a}"));
         t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
     };
     add(t, part);
@@ -185,10 +197,10 @@ pub(super) fn line(
     Ok(())
 }
 
-/// Fills `s0` with the permanents of `s` as they are now.
-fn fill(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Fills set register `to` with the permanents, or the cards in graveyards, of `s` as they are now.
+fn fill(s: &ObjSet, to: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let ObjSet::Zone {
-        zone: Zone::Battlefield,
+        zone: Zone::Battlefield | Zone::Graveyard,
         ..
     } = s
     else {
@@ -199,12 +211,12 @@ fn fill(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let f = filter_ref(c, &f, t)?;
     let seats = eval_guards(&seats, c, t)?;
     let r = t.reg()?;
-    t.lines.push("SET_OP s0, s0, #0".into());
+    t.lines.push(format!("SET_OP s{to}, s{to}, #0"));
     let head = t.lines.len();
     t.lines.push(String::new());
     let mut skips = emit_skips(t, r, &excluded)?;
     skips.extend(emit_guards(r, &[], None, &seats, t)?);
-    t.lines.push(format!("SET_ADD s0, r{r}, #0"));
+    t.lines.push(format!("SET_ADD s{to}, r{r}, #0"));
     let next = t.lines.len();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.lines.len();

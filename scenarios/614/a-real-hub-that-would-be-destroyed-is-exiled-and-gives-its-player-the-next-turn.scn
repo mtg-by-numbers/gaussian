@@ -1,0 +1,63 @@
+# The artifact (fe2afa18) is exiled instead of going to the graveyard and its controller p2 takes an extra turn after this one, p1's (CR 614.6).
+# With it gone the turn is not skipped, and after it p2 takes the turn that was due.
+scenario a-real-hub-that-would-be-destroyed-is-exiled-and-gives-its-player-the-next-turn
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Still Hub" oracle fe2afa18-54d0-4595-af27-256398793a42
+def "Wreck" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p2 battlefield "Still Hub" as @h
+card p1 battlefield "Red Land"
+card p1 hand "Wreck" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @k target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h exile
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 priority upkeep

@@ -65,6 +65,9 @@ pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<
         act_kind::SCRIED => edge::SCRIED,
         act_kind::SURVEILED => edge::SURVEILLED,
         act_kind::INVESTIGATED => edge::INVESTIGATED,
+        // An Attraction visited earlier this turn is counted already.
+        act_kind::VISITED if ev.c() != 0 => return,
+        act_kind::VISITED => edge::VISITED,
         _ => return,
     };
     // Engine point (CR 701.22, 701.25): wrong, a scry and a surveil are one action.

@@ -26,8 +26,9 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ActOnAnotherUnwritten,
-        &["702.122b", "702.154c", "702.171c"],
+        &["702.122b", "702.154c", "702.171c", "607.2d"],
         &[
+            "a-real-creature-card-drawn-first-in-a-turn-is-shown-and-draws-a-card",
             "a-real-creature-that-crews-gives-the-vehicle-first-strike",
             "a-real-attacker-that-enlists-a-creature-scries",
             "a-real-creature-that-saddles-or-crews-gives-flying",

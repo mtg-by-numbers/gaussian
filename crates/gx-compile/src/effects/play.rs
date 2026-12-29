@@ -1,8 +1,8 @@
 //! `gx-compile::effects::play`: "you may play/cast a card of a set" (CR 608.2g, 608.2d, 118.9).
 
 use super::{
-    CAST_ANY, CAST_BY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY,
-    CAST_ONE, CAST_PERMANENT_FACE, CAST_SORCERY_FACE, filter_ref,
+    CAST_ANY, CAST_BY, CAST_EXILE_FILTER, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE,
+    CAST_INTO_EXILE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE, CAST_SORCERY_FACE, filter_ref,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
@@ -23,12 +23,22 @@ struct Asked<'a> {
     card: Filter,
 }
 
-/// The last two operands of `CAST` for what `x` asks of the face, computed before the op.
+/// The last two operands of `CAST` for what `x` asks of the face, computed before the op. `exiled` is the test
+/// of the spells it exiles, whose words stand behind those of the filter of the face.
 fn face_operands(
     x: &Asked<'_>,
+    exiled: Option<&Filter>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(u16, String), Refusal> {
+    if let Some(f) = exiled {
+        if x.cap.is_some() {
+            return Err("engine:play cards set".into());
+        }
+        let face = filter_ref(c, x.face.as_ref().unwrap_or(&Filter::Any), t)?;
+        filter_ref(c, f, t)?;
+        return Ok((x.kind | CAST_FACE_FILTER | CAST_EXILE_FILTER, face));
+    }
     match &x.face {
         Some(f) => Ok((CAST_FACE_FILTER, filter_ref(c, f, t)?)),
         None => Ok((x.kind, face_cap(x.cap, c, t)?)),
@@ -229,10 +239,25 @@ fn face_cap(v: Option<&Value>, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
 }
 
 /// The flags of `CAST` that `x` itself says, and `CAST_MAY` when `may`.
-pub(crate) fn asked_flags(x: &PlayCards, may: bool) -> u16 {
+fn flags(x: &PlayCards, may: bool) -> u16 {
     (u16::from(x.free) * CAST_FREE)
         | (u16::from(may) * CAST_MAY)
-        | (u16::from(x.into_exile) * CAST_INTO_EXILE)
+        | (u16::from(x.into_exile.is_some()) * CAST_INTO_EXILE)
+}
+
+/// The test of the spells that the cast `x` exiles, where it is not all of them.
+fn exiles_some(x: &PlayCards) -> Option<&Filter> {
+    // Wrong compile (scenario mutant, CR 614.1a): every spell cast this way is exiled.
+    let all = crate::toggle::on("cast-exiles-every-spell");
+    x.into_exile.as_ref().filter(|f| **f != Filter::Any && !all)
+}
+
+/// [`flags`] of a cast of one card the text names, which has no test of the spells it exiles.
+pub(crate) fn asked_flags(x: &PlayCards, may: bool) -> Result<u16, Refusal> {
+    match exiles_some(x) {
+        Some(_) => Err("engine:play cards set".into()),
+        None => Ok(flags(x, may)),
+    }
 }
 
 /// The flag and operand `c` of a `CAST` of `x` whose cap or filter is `cap`: the player the text
@@ -318,7 +343,7 @@ pub(crate) fn cast_among(
         free_set(t, "play cards")?
     };
     let asked = asked_of(x, f);
-    let (kind, cap) = face_operands(&asked, c, t)?;
+    let (kind, cap) = face_operands(&asked, exiles_some(x), c, t)?;
     let (by, cap) = cast_by(x, may, cap, t)?;
     // Scoped wrong compile (CR 702.60a): at most one of the cards is cast.
     let (count, times) = if any && crate::toggle::on("ripple-casts-one") {
@@ -328,7 +353,7 @@ pub(crate) fn cast_among(
     } else {
         (CAST_ONE, x.count)
     };
-    let flags = asked_flags(x, may) | count | kind | by;
+    let flags = flags(x, may) | count | kind | by;
     // `CAST_ONE` empties the register, so each is asked of what is still there.
     for _ in 0..times {
         t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));

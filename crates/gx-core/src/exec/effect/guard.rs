@@ -150,6 +150,7 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::END_OF_YOUR_NEXT_TURN
                 | dur::END_OF_COMBAT_OF
                 | dur::UNTIL_PAID
+                | dur::DURING_NEXT_TURN_OF
         )
     })
 }
@@ -173,8 +174,8 @@ pub(super) fn resolve_regs(
 }
 
 /// The number or the name that the record of a player's ability keeps (`gx_prog::player_rule::kept`):
-/// `None` for an object without a name or a value that wasn't found, so nothing is made. A number that
-/// the register can't hold is the error `bad`, never a smaller one.
+/// `None` for an object without a name or a value that wasn't found, so nothing is made. A number below
+/// 0 is 0 (CR 107.1b); one that the register can't hold is the error `bad`, never a smaller one.
 fn kept(
     first: &Part,
     bad: super::super::ExecError,
@@ -187,7 +188,15 @@ fn kept(
     let [one, two] = gx_prog::table::name::each(v);
     let name = |id: u32| u16::try_from(id).ok().filter(|&id| id != 0);
     Ok(match first.t as u8 {
-        NUMBER => Some(u16::try_from(v).map_err(|_| bad)?),
+        NUMBER => {
+            // Engine point (CR 107.1b): wrong, a number below 0 loses its sign.
+            let n = if gx_state::mutant::on("kept-number-loses-its-sign") {
+                (v as i32).unsigned_abs()
+            } else {
+                super::super::amount(v)
+            };
+            Some(u16::try_from(n).map_err(|_| bad)?)
+        }
         NAME => name(one),
         SECOND_NAME => name(two),
         _ => None,

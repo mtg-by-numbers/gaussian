@@ -1,0 +1,42 @@
+# An attack on the enchantment's controller costs mana, so it is not required (CR 508.1d, ruling of 2017-09-29), though the player has the
+# mana for it. The creature may attack another player or stay at home.
+scenario a-real-rule-to-attack-has-nobody-pay-for-it
+cites 802.3a
+source cr-rule 802.3a
+seats 4
+format commander
+tag oracle multiplayer combat static cost
+def "Rich Lure" oracle f624c0f1-1c09-4b7a-b140-11329f27e3c7
+def "Paid Way" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Rich Lure" as @t
+card p1 battlefield "Paid Way" as @x
+card p2 battlefield "Plain Bear" as @a
+card p2 battlefield "Card Wood" as @m
+card p2 battlefield "Card Wood" as @n
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered attack @a p1
+offered attack @a p3
+offered choose done
+
+[actions]
+p2 attack @a p3
+
+[expect]
+attacking @a

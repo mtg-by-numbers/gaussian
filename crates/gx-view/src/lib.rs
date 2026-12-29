@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod act_sets;
+pub mod attraction;
 pub mod cast_cand;
 pub mod ce;
 pub mod chars;

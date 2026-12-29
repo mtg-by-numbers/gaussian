@@ -68,7 +68,7 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
                     )
                 }) || (0..st.parts).any(|i| {
                     super::part_of(prog, st.routine, i).is_some_and(|p| {
-                        p.op == super::part::Op::GrantActivatedOf
+                        p.op.reads_linked(p.arg)
                             || p.seat_codes() & head::dyn_code::LINKED_CREATURE_CARD != 0
                     })
                 })

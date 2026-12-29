@@ -69,6 +69,8 @@ pub(super) enum Fold {
     /// Mana spent to cast the source (`false`) or the event's subject (`true`),
     /// query byte `arg`, compared with a number (CR 601.2h, 207.2c, 603.4).
     ManaSpent(bool, u8, Cmp, i32),
+    /// The same of the mana whose source passes the filter (CR 106.3).
+    ManaFrom(bool, Filter, Cmp, i32),
     /// Mana spent to cast the event's subject compared with the number that a flag of
     /// `gx_prog::filter::mana_spent` names: the source's power or toughness (increment, CR
     /// 702.191a), or the spell's own mana value (CR 202.3e, 603.4).
@@ -104,6 +106,16 @@ fn source_row(k: &C) -> Cond {
         C::AltCostPaid(k) => alt::row(*k),
         _ => tribute::row(),
     }
+}
+
+/// Whether an event of `on` has an amount that its row can test (`cond::EVENT_DAMAGE`; CR 603.2): damage, the card an
+/// explore showed, or the result of a die (CR 706.2).
+fn tells(on: On) -> bool {
+    use gx_prog::enter::acts::ROLLED_TO_VISIT;
+    matches!(
+        on,
+        On::Damage | On::Explores | On::RollsDie | On::Acts(ROLLED_TO_VISIT)
+    )
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -145,6 +157,9 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         // CR 601.2h, 207.2c, 603.4: mana spent to cast the source or the event's subject.
         Expr::ManaSpent(o @ (ObjRef::Source | ObjRef::EventSubject), mask) => {
             Fold::ManaSpent(*o == ObjRef::EventSubject, *mask, op, n)
+        }
+        Expr::ManaSpentFrom(o @ (ObjRef::Source | ObjRef::EventSubject), f) => {
+            Fold::ManaFrom(*o == ObjRef::EventSubject, (**f).clone(), op, n)
         }
         Expr::ManaSpentColours(o @ (ObjRef::Source | ObjRef::EventSubject)) => Fold::ManaSpent(
             *o == ObjRef::EventSubject,
@@ -230,6 +245,7 @@ fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
         Fold::Declared(on) => Fold::Declared(!on),
         Fold::MaxSpeed(s, neg) => Fold::MaxSpeed(s, !neg),
         Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
+        Fold::ManaFrom(ev, f, op, n) => Fold::ManaFrom(ev, f, negate(op), n),
         Fold::CastX(op, n) => Fold::CastX(negate(op), n),
         Fold::ManaVs(with, op) => Fold::ManaVs(with, negate(op)),
         Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
@@ -326,6 +342,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Renowned(_)
                         | Fold::Declared(_)
                         | Fold::ManaSpent(..)
+                        | Fold::ManaFrom(..)
                         | Fold::ManaVs(..)
                         | Fold::CastX(..)
                         | Fold::MaxSpeed(..),
@@ -645,7 +662,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Kicked(mask) => kicked_row(mask, false, on)?,
         Fold::NotKicked(mask) => kicked_row(mask, true, on)?,
-        Fold::Life(cond::EVENT_DAMAGE, ..) if !matches!(on, Some(On::Damage | On::Explores)) => {
+        Fold::Life(cond::EVENT_DAMAGE, ..) if !on.is_some_and(tells) => {
             return Err("engine:intervening if Compare".into());
         }
         Fold::Life(kind, op, n) => Cond {
@@ -693,6 +710,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
         Fold::ManaSpent(ev, arg, op, n) => mana_spent_row(ev, arg, op, n)?,
+        Fold::ManaFrom(ev, f, op, n) => mana_spent_row(ev, st.mana_source(&f)?, op, n)?,
         Fold::ManaVs(with, op) => mana_vs_row(with, op),
         Fold::CastX(op, n) => Cond {
             kind: cond::CAST_X,

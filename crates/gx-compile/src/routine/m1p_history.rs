@@ -183,6 +183,7 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::CastOf(Together::TotalValue) => watch_tally::edge::CAST_VALUES,
         WatchEdge::CastOf(Together::GreatestValue) => watch_tally::edge::CAST_GREATEST,
         WatchEdge::CastOf(Together::CardTypes) => watch_tally::edge::CAST_TYPES,
+        WatchEdge::Visited => watch_tally::edge::VISITED,
         WatchEdge::Moved { from, to } => watch_tally::edge::moved(
             from.map_or(watch_tally::edge::ANY_ZONE, zone_code),
             zone_code(to),

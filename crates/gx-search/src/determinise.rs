@@ -92,6 +92,8 @@ pub struct Redeal {
     pub(crate) dealt: Box<[u16]>,
     /// Each run's length.
     pub(crate) runs: [usize; deal::OWNERS],
+    /// How many cards of each run, its last ones, are an Attraction deck: dealt among themselves (CR 718.2).
+    apart: [usize; deal::OWNERS],
     /// Before the sort, the identity units of the dealt slots but their
     /// origin, as keys; after a deal, the source slot of each dealt slot's
     /// unit (`heads[t x S + k]` was read from, `dealt[t x S + k]` written to).
@@ -152,6 +154,7 @@ impl Redeal {
         Self {
             dealt: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
             runs: [0; deal::OWNERS],
+            apart: [0; deal::OWNERS],
             heads: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
             wide: vec![0; lay::S].into_boxed_slice(),
             sorted_units: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
@@ -452,6 +455,7 @@ impl Redeal {
     /// `SeatRoot::of`.
     fn copy_sorted_from(&mut self, src: &Redeal) {
         self.runs = src.runs;
+        self.apart = src.apart;
         for (t, &c) in self.runs.iter().enumerate() {
             if c == 0 {
                 continue;

@@ -442,6 +442,27 @@ fn a_count_past_the_largest_deck_is_refused() {
     assert!(link::link(p, &[past]).is_err_and(|r| r.by_reason.contains_key(link::OVERSIZE)));
 }
 
+/// CR 718.2: the Attractions of a list do not count toward its size, and are held up to their own number.
+#[test]
+fn attractions_do_not_count_toward_the_largest_deck() {
+    use gx_prog::format::deck::ATTRACTIONS_MAX;
+    let Some(p) = pool() else { return skip() };
+    let c = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
+    let card = oracle_of(p, &c, c.decks[0][0]);
+    let ride = "2155f3d8-c876-42bc-b546-a476425a4133";
+    let link = |cards: u32, rides: u32| {
+        let main = vec![(card.clone(), cards), (ride.to_owned(), rides)];
+        let commanders = Vec::new();
+        link::link(p, &[link::List { main, commanders }])
+    };
+    let l = link(link::MAX_DECK, 15).unwrap_or_else(|r| panic!("{r:?}"));
+    assert_eq!(l.decks[0].len(), 115);
+    for (cards, rides) in [(link::MAX_DECK + 1, 15), (1, ATTRACTIONS_MAX + 1), (1, u32::MAX)] {
+        let r = link(cards, rides).err().expect("too large a list links");
+        assert!(r.by_reason.contains_key(link::OVERSIZE), "{r:?}");
+    }
+}
+
 /// Times `Pool::all()` on a fresh pool for before/after batching comparison.
 #[test]
 #[ignore]

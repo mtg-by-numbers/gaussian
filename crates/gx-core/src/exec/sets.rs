@@ -122,6 +122,9 @@ pub mod cast_flag {
     /// "If that spell would be put into a graveyard, exile it instead" (CR 614.1a): the spell gets
     /// `facts::id::INTO_EXILE` as its cast commits (`control::cast::origin::rebound`).
     pub const INTO_EXILE: u16 = 16384;
+    /// Beside [`INTO_EXILE`] and [`FACE_FILTER`]: only a spell that passes a filter of its own gets it, asked of
+    /// the face as it is cast; the filter's words are behind those of the face's.
+    pub const EXILE_FILTER: u16 = 32768;
     /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
     /// to filter `mode`'s mask to legally and affordably playable options
     /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.

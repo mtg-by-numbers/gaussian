@@ -1,0 +1,34 @@
+# The Attraction is visited: two cards are milled, then one card chosen at random in the graveyard is returned
+# to the hand.
+scenario a-real-visit-mills-two-and-returns-one
+cites 702.159a
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Tunnel" oracle f104a6a2-1d98-48c7-90f8-eed94eab0ca0
+
+[setup]
+card p1 battlefield "Stand-in Tunnel" as @a
+card p1 graveyard "Filler Card" as @g
+tape die 6 6
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+tape pick 3 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 2
+count p1 hand 2
+zone @g hand
+tape-empty

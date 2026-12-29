@@ -12,14 +12,50 @@ const fn fold(bits: u16) -> u8 {
 /// Whether a candidate whose [`Candidate::family`](super::Candidate::family) is `byte` passes a
 /// family atom of mask `value`.
 pub(super) const fn holds(byte: u8, value: i16) -> bool {
-    byte & fold(value as u16) != 0
+    match word_of(value) {
+        Some(_) => byte & HAS_WORD != 0,
+        None => byte & fold(value as u16) != 0,
+    }
+}
+
+/// The bit of a candidate's byte that says it has the one word its filter asks for. It is
+/// kicker's too: the compiler refuses a filter that asks for both.
+const HAS_WORD: u8 = atom::family::KICKER;
+
+/// The word ([`atom::family::word`]) a family atom of value `value` asks for.
+const fn word_of(value: i16) -> Option<u8> {
+    let v = value as u16;
+    if v & atom::family::WORD != 0 {
+        Some((v & !atom::family::WORD) as u8)
+    } else {
+        None
+    }
 }
 
 impl Filter {
     /// The families this filter asks for ([`atom::family`]).
     pub fn asked_families(&self) -> u16 {
         let atoms = self.atoms.iter().take(usize::from(self.atoms_n));
-        (atoms.filter(|a| a.kind == atom::FAMILY)).fold(0, |m, a| m | a.value as u16)
+        (atoms.filter(|a| a.kind == atom::FAMILY && word_of(a.value).is_none()))
+            .fold(0, |m, a| m | a.value as u16)
+    }
+
+    /// The words this filter asks for ([`atom::family::word`]), a bit for each.
+    pub fn asked_words(&self) -> u16 {
+        let atoms = self.atoms.iter().take(usize::from(self.atoms_n));
+        (atoms.filter(|a| a.kind == atom::FAMILY))
+            .filter_map(|a| word_of(a.value))
+            .fold(0, |m, w| m | 1 << w)
+    }
+
+    /// The words `has` as [`Candidate::family`](super::Candidate::family) holds them for this
+    /// filter, which asks for one at most.
+    pub fn word_byte(&self, has: u16) -> u8 {
+        if has & self.asked_words() != 0 {
+            HAS_WORD
+        } else {
+            0
+        }
     }
 
     /// The families `has` as [`Candidate::family`](super::Candidate::family) holds them for this

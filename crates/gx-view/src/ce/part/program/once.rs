@@ -103,8 +103,9 @@ macro_rules! items {
         fn has_activated_trigger(&self) -> bool {
             false
         }
-        /// Whether some card has miracle (CR 702.94a): the first card drawn in a turn is looked at
-        /// only then. False by default.
+        /// Whether some card has miracle (CR 702.94a) or a rule that has a player reveal the first card
+        /// they draw in a turn (`REVEAL_FIRST_DRAW`, CR 121.2): that card is looked at only then. False
+        /// by default.
         fn has_miracle(&self) -> bool {
             false
         }

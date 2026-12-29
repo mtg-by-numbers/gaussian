@@ -66,7 +66,7 @@ use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_prog::op::REGS;
 
 /// Part indices each effect owns in its routine's table.
@@ -106,6 +106,12 @@ pub const WHILE_CONTROLLED_AND_TAPPED: u16 = 14;
 pub const END_OF_ITS_NEXT_COMBAT: u16 = 15;
 /// `ADD_EFFECT`'s duration for "until you pay for its end" (`ce::dur::UNTIL_PAID`, CR 116.2c, 611.2a).
 pub const UNTIL_PAID: u16 = 19;
+/// `ADD_EFFECT`'s duration for "during the next turn of" a player (`ce::dur::DURING_NEXT_TURN_OF`, CR 611.2a);
+/// the register that holds the player rides in the high byte, or [`OF_ITS_CONTROLLER`].
+pub const DURING_NEXT_TURN_OF: u16 = 20;
+/// The high byte of [`DURING_NEXT_TURN_OF`] for whoever controls the effect's one object as a turn begins
+/// (`ce::dur::OF_ITS_CONTROLLER`, CR 109.4).
+pub const OF_ITS_CONTROLLER: u16 = 0xFF;
 /// `ADD_EFFECT`'s duration for "until the next" step (`ce::dur::UNTIL_STEP`, CR 611.2a); the step's code
 /// rides in the high byte.
 pub const UNTIL_STEP: u16 = 2;
@@ -145,6 +151,9 @@ pub const CAST_PERMANENT_FACE: u16 = 2048;
 /// `CAST`'s `b` bit: the spell is exiled instead of being put into a graveyard
 /// (`gx_core::exec::cast_flag::INTO_EXILE`; CR 614.1a).
 pub const CAST_INTO_EXILE: u16 = 16384;
+/// `CAST`'s `b` bit beside that one and [`CAST_FACE_FILTER`]: only a spell that passes a filter of its own is
+/// exiled, whose words are behind those of the face's (`gx_core::exec::cast_flag::EXILE_FILTER`; CR 614.1a).
+pub const CAST_EXILE_FILTER: u16 = 32768;
 
 /// The registers an X pump's two numbers are loaded into just before its
 /// `ADD_EFFECT`, which copies them into the record (CR 611.2d): the last
@@ -384,6 +393,7 @@ fn parts(
                 Change::NoLifeGain
                 | Change::NoLifeLoss
                 | Change::LookFaceDown
+                | Change::LookExiled(_)
                 | Change::CastEnters { .. } => {
                     return m1p::small::not_built();
                 }
@@ -1021,7 +1031,19 @@ fn moved_recipient(
 /// routine (count of earlier ones).
 pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let dur = live::dur_code(x.duration)?;
+    // CR 611.2a: what waits is a change of the rules; a value would be found now and hold later.
+    if matches!(x.duration, Duration::DuringNextTurnOf(_))
+        && !x.changes.iter().all(|c| matches!(c, Change::Rule(_)))
+    {
+        return Err("engine:next turn effect changes".to_owned());
+    }
+    // CR 611.2a, 109.4: "that creature ... during its controller's next turn", an effect on it alone.
+    if let Duration::DuringNextTurnOf(PlayerRef::ControllerOf(o)) = x.duration
+        && let Some(one) = live::on_that(x, o)
+    {
+        return line(&one, c, t);
+    }
+    let dur = live::duration(x.duration, live::one_of(&x.on), c, t)?;
     crate::routine::follow::check_until_cast(x.duration, t)?;
     // CR 611.2b: the counter is read on the one object the effect affects.
     if matches!(x.duration, Duration::WhileAffectedHasCounter(_))

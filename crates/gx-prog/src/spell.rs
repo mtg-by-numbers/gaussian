@@ -630,6 +630,9 @@ pub enum On {
     /// A player does the act of this `act_kind`, one from 23 on (CR 603.2): the `Act` row that
     /// [`crate::enter::DESIGNATE_ACT`] records, `seat` the player and `b` its amount. Appended.
     Acts(u8),
+    /// A player rolls a die (CR 706.1): its `Chance`, one for each die, with the result as the amount (CR 706.2).
+    /// Appended.
+    RollsDie,
 }
 
 /// The designations of [`On::Designated`], with the ids of `gx-state` (held equal by `gx-scenario`).
@@ -648,8 +651,12 @@ pub mod acts_on {
     pub const SADDLES: u8 = 33;
     /// It enlists a creature (CR 702.154c).
     pub const ENLISTS: u8 = 34;
+    /// It has its controller reveal the first card they drew in a turn (CR 607.2d).
+    pub const REVEALS_DRAWN: u8 = 38;
     /// It evolves (CR 702.100b): an act on no other object.
     pub const EVOLVED: u8 = 25;
+    /// It, an Attraction, is visited (CR 701.52a, 702.159a): an act on no other object.
+    pub const VISITED: u8 = 40;
 }
 
 /// Sorts of activated abilities (`Program::ability_sort`), 0 for one no trigger names, and the word of
@@ -749,7 +756,7 @@ pub mod this;
 mod cond_row;
 pub use cond_row::{
     ATTACKS_TURN, BECAME_TAPPED, BLOCKED, Cond, DONE_THIS_TURN, GOT_CHARGE, GOT_COUNTER,
-    GOT_PLUS_ONE, TARGETED_TURN, first_tapped, first_targeted, first_time, mana_spent,
+    GOT_PLUS_ONE, TARGETED_TURN, WAS_VISITED, first_tapped, first_targeted, first_time, mana_spent,
     obj_turn_nth, tally_nth, turn_history,
 };
 

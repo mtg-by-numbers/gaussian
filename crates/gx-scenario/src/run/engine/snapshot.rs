@@ -476,7 +476,13 @@ impl<G: Layout> Game<G> {
         let by_slot = self.handles_by_slot();
         let mut zones = Vec::new();
         for s in 0..self.seats {
-            for z in [Zone::Library, Zone::Hand, Zone::Graveyard] {
+            for z in [
+                Zone::Library,
+                Zone::Hand,
+                Zone::Graveyard,
+                Zone::AttractionDeck,
+                Zone::Junkyard,
+            ] {
                 zones.push((z, Some(s), self.zone_read(z, usize::from(s), &by_slot)?));
             }
         }

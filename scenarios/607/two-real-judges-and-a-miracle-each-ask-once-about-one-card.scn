@@ -1,0 +1,70 @@
+# The miracle card and each of the two permanents that let the player show it asks once, one after the other. Only the permanent that got
+# a yes makes its token, and miracle has its trigger beside it (CR 702.94a).
+scenario two-real-judges-and-a-miracle-each-ask-once-about-one-card
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer draw reveal trigger miracle token
+def "Card Asker" oracle db07a3f9-c6d1-4cae-a899-12b3e8d94018
+def "Twin Glass" oracle 3bed1944-58dc-4679-9aee-7be4d94fb55c
+def "Loud Storm" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card Asker" as @j
+card p1 battlefield "Card Asker" as @k
+card p1 battlefield "Twin Glass" as @w
+card p1 library "Loud Storm" as @c1
+card p1 library "Plain Bear" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-known @c1 p2
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+known @c1 p2
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 priority
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

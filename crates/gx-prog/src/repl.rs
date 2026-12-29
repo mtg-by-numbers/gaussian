@@ -113,6 +113,10 @@ pub mod qual {
     pub const SCRIES: u8 = 40;
     /// [`CREATED`], of the first tokens the player creates in the turn (CR 614.1a, 111.2).
     pub const CREATED_FIRST: u8 = 41;
+    /// A move from exile, or of a spell that was cast from exile, any cause (CR 400.7, 601.2a).
+    pub const FROM_EXILE: u8 = 42;
+    /// Any move but the discard that pays for the card's own cycling (CR 702.29a).
+    pub const UNCYCLED: u8 = 43;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).
@@ -231,6 +235,8 @@ pub mod routine {
     /// resolves (CR 702.27a, buyback): a zone replacement of the spell's own move. The object is on
     /// the stack, where no cost takes it, so nothing is left for a cost to find.
     pub const SPELL_TO_HAND: u16 = 4;
+    /// `arg` of [`ZONE_REPL`]: the entering permanent enters tapped and attacking (CR 508.4, 614.1d).
+    pub const ATTACKING: u16 = 5;
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
     pub const DREDGE: u16 = 0x100;
 
@@ -269,6 +275,9 @@ pub mod routine {
     /// The exec zone code of exile (`gx-core::exec::zone_code::EXILE`), for
     /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
     pub const ZONE_EXILE: u16 = 5;
+    /// The exec zone code of the owner's junkyard (`gx-core::exec::zone_code::JUNKYARD`; CR 718.6a), for
+    /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
+    pub const ZONE_JUNKYARD: u16 = 7;
 
     /// The bits of a [`REPEAT`] argument that make it a token rider: no copy
     /// count reaches them (a `u8`). The rest of the argument is the source

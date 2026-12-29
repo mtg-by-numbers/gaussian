@@ -31,6 +31,28 @@ pub enum AsThough {
     HasShadow,
 }
 
+/// What of a player a [`Rule::CantAttackYou`] keeps creatures from attacking (CR 508.1b, 508.1c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Attacked {
+    /// That player.
+    Player,
+    /// That player and each planeswalker they control.
+    PlayerOrPlaneswalkers,
+    /// Each permanent they control, a planeswalker or a battle, and not that player (CR 310.9).
+    Permanents,
+}
+
+impl Attacked {
+    /// Its part of [`Rule::key`].
+    const fn key(self) -> i32 {
+        match self {
+            Self::Player => 0,
+            Self::PlayerOrPlaneswalkers => 1,
+            Self::Permanents => 4,
+        }
+    }
+}
+
 /// One rule-changing effect.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
@@ -85,11 +107,11 @@ pub enum Rule {
     /// The objects attack the controller of the permanent the source is
     /// attached to each combat if able (CR 508.1d).
     MustAttackHostController,
-    /// Creatures can't attack the source's controller, or with `owner` its owner, nor with
-    /// `walkers` a planeswalker that player controls (CR 508.1c, 802.3a).
+    /// Creatures can't attack what `what` says of the source's controller, or with `owner` of its owner
+    /// (CR 508.1c, 802.3a).
     CantAttackYou {
-        /// Whether the planeswalkers that player controls are covered too.
-        walkers: bool,
+        /// The player, the permanents of that player, or both.
+        what: Attacked,
         /// Whether that player is the source's owner and not its controller (CR 108.3).
         owner: bool,
     },
@@ -243,6 +265,19 @@ pub enum Rule {
     RadiationGainsLife,
     /// The player looks at that many more cards each time they surveil (CR 701.25b).
     SurveilMore(u8),
+    /// The player reveals the first card they draw each turn as they draw it (CR 121.2, 701.20a).
+    RevealFirstDraw {
+        /// Only on each of their own turns.
+        own_turn: bool,
+        /// They may; without it they do.
+        may: bool,
+    },
+    /// The player attacks with at least one creature each combat if able (CR 508.1d): the controller of the
+    /// rule or a planeswalker they control if `you`, or else anybody.
+    AttacksWithOne {
+        /// Only an attack on the rule's controller or a planeswalker of theirs does.
+        you: bool,
+    },
     /// The spells and abilities that a player controls, those of the filter if there is one, can't cause
     /// the player to do this (CR 101.2, 614.17). What the player pays is caused by what it is paid for.
     CantBeCaused(Act, crate::flow::CausedBy, Option<Filter>),
@@ -365,9 +400,7 @@ impl Rule {
             Self::MustBeBlocked => (11, 0),
             Self::MustBeBlockedByAllMatching(f) => (12, hash_of(f)),
             Self::MustAttackHostController => (13, 0),
-            Self::CantAttackYou { walkers, owner } => {
-                (14, i32::from(*walkers) | i32::from(*owner) << 1)
-            }
+            Self::CantAttackYou { what, owner } => (14, what.key() | i32::from(*owner) << 1),
             Self::CantAttackUnless(f) => (15, hash_of(f)),
             Self::Goad => (16, 0),
             Self::IgnoreDefender => (17, 0),
@@ -416,6 +449,10 @@ impl Rule {
             Self::ManaBecomes(c) => (54, hash_of(c)),
             Self::RadiationGainsLife => (55, 0),
             Self::SurveilMore(n) => (56, i32::from(*n)),
+            Self::RevealFirstDraw { own_turn, may } => {
+                (57, i32::from(*own_turn) << 1 | i32::from(*may))
+            }
+            Self::AttacksWithOne { you } => (58, i32::from(*you)),
         };
         (4, a, b, None)
     }

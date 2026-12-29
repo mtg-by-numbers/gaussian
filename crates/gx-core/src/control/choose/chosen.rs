@@ -338,6 +338,35 @@ pub fn asks_host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         && (host_of(cx, usize::from(f.at)).is_some() || copy_of(cx, usize::from(f.at)).is_some())
 }
 
+/// The entering object that a question is about ([`placed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Placed {
+    /// The object; a token has its slot from the batch that waits, and is there after it (CR 111.2).
+    pub object: ObjRef,
+    /// The card of a token.
+    pub token: Option<u16>,
+}
+
+/// The entering object for which the frame at byte `at` asks what it attacks (CR 508.4) or enchants (CR 303.4f);
+/// `None` for any other question. Every option of such a question is a target operand (`legal::operand::target`).
+/// Read-only: only a session calls it. Cost: two frame headers, and for a question of its kind the staged rows.
+pub fn placed<G: EmitStore>(g: &mut G, at: u16) -> Option<Placed> {
+    let r = g.regions();
+    let f = super::super::frame_at(r.frames, r.control.used, at)
+        .filter(|f| f.kind == FrameKind::Choose)?;
+    let base = usize::from(f.at);
+    (r.frames.get(base + super::CKIND)? & 0x0f == kind::TYPE).then_some(())?;
+    let b: [u8; 2] = r
+        .frames
+        .get(base + DEST..base + DEST + 2)?
+        .try_into()
+        .ok()?;
+    let to = super::super::frame_at(r.frames, r.control.used, u16::from_le_bytes(b))
+        .filter(|d| d.kind == FrameKind::Replace)?;
+    let (object, token) = super::super::replace::subject(g, to)?;
+    Some(Placed { object, token })
+}
+
 /// Whether the `Choose` frame `f` asks which permanent a permanent may enter as
 /// a copy of (CR 614.1c, 707.2), where answer 0 is none; for an Aura's host
 /// (CR 303.4f) answer 0 is the first seat. Read-only: nothing in the engine calls it.

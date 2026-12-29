@@ -3,13 +3,13 @@
 //!
 //! One question, asked in two ways ([`Found`]). A static ability's part
 //! ([`GrantKeywordsOf`](crate::ce::part::Op::GrantKeywordsOf)) asks it of cards in graveyards or in
-//! exile each time its layer applies it (CR 611.3a); such a card has what its face says. The effect of
-//! a resolving spell or ability asks it once of permanents, as they are then (`gx_core::exec`'s
-//! `KEYWORDS_OF`; CR 611.2c, 608.2h), and its record keeps the answer ([`gx_prog::keyword_set`]).
+//! exile, or of those exiled with its source (CR 607.2a), each time its layer applies it (CR 611.3a); such a
+//! card has what its face says. The effect of a resolving spell or ability asks it once of permanents or of
+//! cards in graveyards, as they are then (`gx_core::exec`'s `KEYWORDS_OF`; CR 611.2c, 608.2h), and its record
+//! keeps the answer ([`gx_prog::keyword_set`]).
 //!
 //! A keyword with a quality is gained with each quality that one of them has. A quality that no part
-//! can give, "hexproof from" a card type or one that a permanent's own choice names, is a counted
-//! stall, never a keyword less.
+//! can give, one that a permanent's own choice names, is a counted stall, never a keyword less.
 //!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Keywords of a set").
 
@@ -18,10 +18,13 @@ use super::super::{
     ability_face, ch_flag, copies, field, get, has, keywords, kw, printed_face, protection, sig,
     sig_of,
 };
+use crate::ce::linked;
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::{self, DeriveError, View};
 use crate::sba_cand::counters_of;
-use gx_prog::keyword_set::{BYTE, COUNTER_SHIFT, EXILED, MORE_PROTECTION, QUALITIES, pack};
+use gx_prog::keyword_set::{
+    BYTE, COUNTER_SHIFT, EXILED, LINKED, MORE_HEXPROOF, MORE_PROTECTION, QUALITIES, pack,
+};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::{self, status};
@@ -42,8 +45,10 @@ pub struct Found {
     basics: u8,
     /// The other landwalks, a bit for each `landwalk_variant`.
     variants: u8,
-    /// The qualities of "hexproof from".
+    /// The colours of "hexproof from".
     hexproof: u8,
+    /// Its card types, a bit for each.
+    hexproof_types: u16,
     /// The colours of protection, and everything.
     protection: u8,
     /// The filters of protection, by `Program::granted_protection_filter`'s id.
@@ -59,6 +64,7 @@ impl Found {
             basics: 0,
             variants: 0,
             hexproof: 0,
+            hexproof_types: 0,
             protection: 0,
             filters: [0; 4],
         }
@@ -76,7 +82,7 @@ impl Found {
             self.walk(f.landwalk);
         }
         if self.asks(kw::HEXPROOF_FROM) {
-            self.hexproof(prog.hexproof_from(card, face))?;
+            self.hexproof(prog.hexproof_from(card, face));
         }
         if self.asks(kw::PROTECTION) {
             self.protection |= f.protection & QUALITY;
@@ -90,8 +96,30 @@ impl Found {
         Ok(())
     }
 
+    /// Adds what the object in slot `si` of a game of `n` seats has now: a permanent what it prints or was given (CR 613.1f),
+    /// a card elsewhere what its face says, while it has its abilities.
+    pub fn object(
+        &mut self,
+        prog: &dyn Program,
+        (v, slots, n): (&View<'_>, &[Slot], usize),
+        si: usize,
+    ) -> Result<(), DeriveError> {
+        let Some(s) = slots.get(si).filter(|s| s.zone != zone::battlefield(n)) else {
+            return self.permanent(prog, (v, slots), si);
+        };
+        // Engine point (CR 113.10): wrong, a card that is no permanent has no keyword.
+        let none = gx_state::mutant::on("keywords-of-permanents-alone")
+            || get(v, si).is_some_and(|x| x.flags & ch_flag::LOST_ALL != 0)
+            || s.card == 0
+            || s.status & status::FACE_DOWN != 0;
+        if none {
+            return Ok(());
+        }
+        self.face(prog, (s.card, printed_face(prog, s.card, s.face)))
+    }
+
     /// Adds what the permanent in slot `si` has now, printed or given (CR 613.1f).
-    pub fn permanent(
+    fn permanent(
         &mut self,
         prog: &dyn Program,
         (v, slots): (&View<'_>, &[Slot]),
@@ -123,9 +151,9 @@ impl Found {
         let own = (face & copy_val::PROFILE == 0).then(|| (copy_val::card(x.copy), face));
         if now & kw::HEXPROOF_FROM != 0 {
             let (given, printed) = super::hexproofs(spill, at, n);
-            self.hexproof |= given;
+            self.hexproof(given);
             if let Some((card, face)) = own.filter(|_| printed) {
-                self.hexproof(prog.hexproof_from(card, face))?;
+                self.hexproof(prog.hexproof_from(card, face));
             }
         }
         let p = protection(&x);
@@ -157,10 +185,9 @@ impl Found {
         }
     }
 
-    /// CR 702.11d: no part gives "hexproof from" a card type.
-    fn hexproof(&mut self, (qualities, types): (u8, u16)) -> Result<(), DeriveError> {
-        self.hexproof |= qualities;
-        if types == 0 { Ok(()) } else { Err(STALL) }
+    fn hexproof(&mut self, (colours, types): (u8, u16)) {
+        self.hexproof |= colours;
+        self.hexproof_types |= types;
     }
 
     fn filter(&mut self, id: u8) {
@@ -206,12 +233,15 @@ impl Found {
     }
 
     /// The words of the qualities that stand beside no other: each landwalk past the first that is of
-    /// no basic type, and each filter of protection.
+    /// no basic type, each card type of "hexproof from" and each filter of protection.
     pub fn more(&self) -> impl Iterator<Item = u32> + '_ {
         let walks = self.variants & self.variants.wrapping_sub(1);
         let walks = (1..8u32)
             .filter(move |v| walks >> v & 1 != 0)
             .map(|v| v << LANDWALK_VARIANT_SHIFT);
+        let types = (0..16u32)
+            .filter(|t| self.hexproof_types >> t & 1 != 0)
+            .map(|t| MORE_HEXPROOF | (t + 1) << 8);
         let has = |id: &u32| {
             self.filters
                 .get(*id as usize / 64)
@@ -220,7 +250,7 @@ impl Found {
         let filters = (1..=u32::from(u8::MAX))
             .filter(has)
             .map(|id| MORE_PROTECTION | id << 8 | u32::from(PROTECTION_FILTERED));
-        walks.chain(filters)
+        walks.chain(types).chain(filters)
     }
 
     /// The argument of each `AddKeywords` part that gives what was found.
@@ -247,16 +277,27 @@ impl Found {
 }
 
 impl Walk<'_, '_> {
-    /// What the `GrantKeywordsOf` part `p` finds now: creature cards in every graveyard, or in exile,
-    /// each with a counter when it names one. A face-down card has no keywords (CR 406.3).
+    /// What the `GrantKeywordsOf` part `p` of the object `src` finds now: creature cards in every
+    /// graveyard, or in exile, each with a counter when it names one; or the cards exiled with `src`.
+    /// A face-down card has no keywords (CR 406.3).
     #[cold]
     #[inline(never)]
-    pub(in crate::chars) fn keywords_of(&self, p: &Part) -> Result<Found, DeriveError> {
+    pub(in crate::chars) fn keywords_of(&self, p: &Part, src: u32) -> Result<Found, DeriveError> {
         let mut out = Found::none(p.arg);
-        let counter = (p.arg >> COUNTER_SHIFT) as u8;
+        let linked = p.arg & LINKED != 0;
+        // Engine point (CR 607.2a): wrong, every creature card in exile counts as exiled with it.
+        if linked && !gx_state::mutant::on("keywords-of-any-exiled-card") {
+            self.linked_keywords(&mut out, (src, (p.arg >> COUNTER_SHIFT) as u8))?;
+            return Ok(out);
+        }
+        let counter = if linked {
+            0
+        } else {
+            (p.arg >> COUNTER_SHIFT) as u8
+        };
         let exile = zone::exile(self.f.n);
         for (si, s) in self.f.slots.iter().enumerate() {
-            let there = if p.arg & EXILED != 0 {
+            let there = if p.arg & (EXILED | LINKED) != 0 {
                 s.zone == exile
             } else {
                 // Engine point (CR 404.2): wrong, the first player's alone.
@@ -285,6 +326,20 @@ impl Walk<'_, '_> {
         Ok(out)
     }
 
+    /// Adds to `out` what the cards exiled with `src` under `link` say, each while it has its abilities (CR 607.2a).
+    fn linked_keywords(&self, out: &mut Found, (src, link): (u32, u8)) -> Result<(), DeriveError> {
+        for (si, _) in linked::members(self.f, src, link) {
+            let is = |w: super::super::ChEntry| w.flags & ch_flag::LOST_ALL == 0;
+            if let Some(s) = self.f.slots.get(si)
+                && s.status & status::FACE_DOWN == 0
+                && self.entry(si).is_some_and(is)
+            {
+                out.face(self.prog, (s.card, printed_face(self.prog, s.card, s.face)))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Applies the `GrantKeywordsOf` part `p` of entry `e`, controlled by `ctl`, to the members `mem`:
     /// a keyword part for each thing found.
     #[cold]
@@ -296,7 +351,7 @@ impl Walk<'_, '_> {
         ctl: u8,
         e: &CeEntry,
     ) -> Result<(), DeriveError> {
-        let found = self.keywords_of(p)?;
+        let found = self.keywords_of(p, e.src)?;
         for arg in found.args() {
             let one = Part {
                 op: Op::AddKeywords,

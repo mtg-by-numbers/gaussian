@@ -27,12 +27,14 @@ enum LiveExclude {
     Picked(u8),
 }
 
-/// The player a live set's controller test names: a target, or the controller of a target
+/// The player a live set's controller test names: a target, the event's, the one a loop is at, or the controller of a target
 /// (CR 109.4, 115.1, 611.2c).
 fn seat_of(r: Relation) -> Option<PlayerRef> {
     match r {
         Relation::TargetPlayer(i) => Some(PlayerRef::Target(i)),
         Relation::EventSubject => Some(PlayerRef::EventSubject),
+        // The player of this pass of a loop over players: the register has them as the effect is made.
+        Relation::Bound(k) => Some(PlayerRef::Bound(k)),
         Relation::ControllerOf(o @ ObjRef::Target(_)) => Some(PlayerRef::ControllerOf(o)),
         _ => None,
     }
@@ -134,7 +136,52 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
         D::UntilPaid(_) => super::UNTIL_PAID,
         D::EndOfItsNextCombat => super::END_OF_ITS_NEXT_COMBAT,
         D::UntilNextEndStep => super::UNTIL_STEP | super::END_STEP << 8,
+        // Only [`duration`] has the player at hand.
+        D::DuringNextTurnOf(_) => return Err("engine:next turn effect".to_owned()),
     })
+}
+
+/// The one object an effect is on.
+pub(super) fn one_of(on: &Recipient) -> Option<ObjRef> {
+    match on {
+        Recipient::Target(i) => Some(ObjRef::Target(*i)),
+        Recipient::Objects(ObjSet::One(o)) => Some(*o),
+        _ => None,
+    }
+}
+
+/// `x`, for a time that is of the controller of `o`, as an effect on that one object; `None` when it is one already.
+/// The event's object is a group of one there, and the record names it alone.
+pub(super) fn on_that(x: &Continuous, o: ObjRef) -> Option<Continuous> {
+    let group = Recipient::Objects(ObjSet::EventGroup);
+    (o == ObjRef::EventSubject && x.on == group).then(|| Continuous {
+        on: Recipient::Objects(ObjSet::One(o)),
+        ..x.clone()
+    })
+}
+
+/// [`dur_code`] of any duration: one of a player's turn loads that player first, and names the register. The
+/// controller of the effect's one object `on` is found as a turn begins, and of any other object refused.
+pub(super) fn duration(
+    d: gx_ir::continuous::Duration,
+    on: Option<ObjRef>,
+    c: &mut crate::routine::Compiled,
+    t: &mut crate::routine::Text<'_>,
+) -> Result<u16, Refusal> {
+    let gx_ir::continuous::Duration::DuringNextTurnOf(p) = d else {
+        return dur_code(d);
+    };
+    if let PlayerRef::ControllerOf(o) = p {
+        return match on == Some(o) {
+            true => Ok(super::DURING_NEXT_TURN_OF | super::OF_ITS_CONTROLLER << 8),
+            false => Err("engine:next turn effect of another's controller".to_owned()),
+        };
+    }
+    let of = crate::routine::player(&p, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("LOAD r{r}, {of}"));
+    c.regs = c.regs.max(r + 1);
+    Ok(super::DURING_NEXT_TURN_OF | u16::from(r) << 8)
 }
 
 /// `ADD_EFFECT` scoped to the members of set register `reg` (CR 611.2c).
@@ -226,6 +273,7 @@ pub(super) fn scope(
                 | Kind::AssignAsUnblocked
                 | Kind::CantBeBlockedBy
                 | Kind::CantAttackYou
+                | Kind::AttackHostController
         )
     });
     let unfiltered = kinds().any(|k| k != Kind::CantBeBlockedBy);
@@ -250,12 +298,13 @@ pub(super) fn scope(
     Ok(parts)
 }
 
-/// Has the rule of `p` read the player or the object that `bits` name: `false` for a ban on attacks, whose
+/// Has the rule of `p` read the player or the object that `bits` name: `false` for a ban on attacks or an order to attack, whose
 /// check reads its own register.
 fn bind(p: &mut EffectPart, bits: u16) -> Result<bool, Refusal> {
     let refused = || "engine:live effect changes".to_owned();
     if let Some(c) = p.block.as_deref() {
-        let own = c.kind == gx_prog::combat::Kind::CantAttackYou && p.from_regs;
+        use gx_prog::combat::Kind;
+        let own = matches!(c.kind, Kind::CantAttackYou | Kind::AttackHostController) && p.from_regs;
         return own.then_some(false).ok_or_else(refused);
     }
     let Op::Rule(ref mut b) = p.op else {

@@ -25,12 +25,19 @@ pub const COUNTER_SHIFT: u32 = 48;
 /// Set in a static's word when the set is creature cards in exile, not in all graveyards.
 pub const EXILED: u64 = 1 << 56;
 
+/// Set in a static's word when the set is the cards exiled with its source (CR 607.2a), of any type: the
+/// byte at [`COUNTER_SHIFT`] is then the number of the link.
+pub const LINKED: u64 = 1 << 57;
+
 /// The `ext` of a part whose record keeps one quality alone: the two bytes of an argument from
-/// [`BYTE`] on, and [`MORE_PROTECTION`].
+/// [`BYTE`] on, and [`MORE_PROTECTION`] or [`MORE_HEXPROOF`].
 pub const MORE: u16 = 0xFF;
 
 /// The bit of a [`MORE`] record's word that says protection, not landwalk.
 pub const MORE_PROTECTION: u32 = 1 << 16;
+
+/// The bit of a [`MORE`] record's word that says "hexproof from" a card type (CR 702.11d).
+pub const MORE_HEXPROOF: u32 = 1 << 17;
 
 /// The bits of `bits` that `list` names, packed from the lowest one of `list` on.
 pub fn pack(list: u64, bits: u64) -> u32 {
@@ -63,6 +70,8 @@ pub fn given(arg: u64, ext: u16, word: u32) -> u64 {
     if ext == MORE {
         let of = if word & MORE_PROTECTION != 0 {
             kw::PROTECTION
+        } else if word & MORE_HEXPROOF != 0 {
+            kw::HEXPROOF_FROM
         } else {
             kw::LANDWALK
         };
@@ -111,6 +120,8 @@ mod tests {
         assert_eq!(given(kw::PROTECTION, 8, 0xFF), 0);
         let id = given(0, MORE, MORE_PROTECTION | 0x0940);
         assert_eq!(id, kw::PROTECTION | 0x0940 << BYTE);
+        let artifact = given(0, MORE, MORE_HEXPROOF | 0x0300);
+        assert_eq!(artifact, kw::HEXPROOF_FROM | 0x0300 << BYTE);
         assert_eq!(given(0, MORE, 0), 0);
     }
 }

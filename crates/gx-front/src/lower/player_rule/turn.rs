@@ -66,13 +66,14 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
 
 /// How long an ability given to a player lasts (CR 611.2a).
 fn lasts(d: &Value) -> Option<Duration> {
-    use crate::lower::effects::{while_you_control_source, your_next_turn};
+    use crate::lower::effects::{next_turn_of, while_you_control_source, your_next_turn};
     Some(match d.str() {
         Some("EndOfTurn") => Duration::EndOfTurn,
         Some("EndOfCombat") => Duration::EndOfCombat,
         Some("Indefinite") => Duration::Indefinite,
         None if your_next_turn(d) => Duration::UntilYourNextTurn,
         None if while_you_control_source(d) => Duration::WhileYouControlSource,
+        None => Duration::DuringNextTurnOf(next_turn_of(d)?),
         _ => return None,
     })
 }
@@ -153,6 +154,7 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
         seat,
         ability,
         until,
+        next_spell: false,
     }))))
 }
 
@@ -179,6 +181,7 @@ fn legend_rule_off(a: &Value) -> Option<Result<Effect, Refusal>> {
             seat: PlayerRef::You,
             ability,
             until,
+            next_spell: false,
         }))
     };
     Some(ability.map(given))

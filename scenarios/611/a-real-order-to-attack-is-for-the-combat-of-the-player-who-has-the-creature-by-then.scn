@@ -1,9 +1,9 @@
 # Four seats. A creature of p4 has to attack in the next combat phase of its controller (Oracle id dc2b1863), and p2 takes it for
-# good (Oracle id 77db8db4). Who the controller is was settled as the ability resolved (CR 608.2h, 611.2c): the creature
-# may stay home in the turn of p2. The combat phase of p4 ends the effect though p4 has no creature then.
-scenario a-real-order-to-attack-is-for-the-combat-of-the-player-who-had-the-creature-then
-cites 611.2c 608.2h
-source cr-rule 611.2c
+# good (Oracle id 77db8db4). The controller is whoever has it as such a phase goes on (CR 611.2a, 109.4): it has to attack in
+# the turn of p2, and in the next one it may stay home.
+scenario a-real-order-to-attack-is-for-the-combat-of-the-player-who-has-the-creature-by-then
+cites 611.2a
+source cr-rule 611.2a
 seats 4
 format commander
 tag combat requirement duration control oracle multiplayer
@@ -44,6 +44,27 @@ controller @bear p2
 
 [actions]
 p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @bear p3
+
+[actions]
+p2 attack @bear p3
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 begin-combat
 p1 pass
 p2 pass
 p3 pass

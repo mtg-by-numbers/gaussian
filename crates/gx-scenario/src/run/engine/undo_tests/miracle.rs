@@ -23,3 +23,15 @@ fn the_draws_waiting_under_a_miracle_question_are_undone_saved_and_loaded() {
         "702/a-real-miracle-question-stands-between-the-two-draws-a-replacement-made",
     );
 }
+
+#[test]
+fn the_questions_of_two_permanents_and_a_miracle_about_one_card_are_undone_saved_and_loaded() {
+    each_action_undone_and_forked("607/two-real-judges-and-a-miracle-each-ask-once-about-one-card");
+}
+
+#[test]
+fn the_question_of_a_permanent_between_two_draws_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "607/a-real-judge-asks-between-the-two-draws-that-one-was-replaced-by",
+    );
+}

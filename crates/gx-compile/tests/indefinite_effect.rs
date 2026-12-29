@@ -82,6 +82,8 @@ fn code(d: Duration) -> u16 {
         Duration::EndOfItsNextCombat => 15,
         // `ce::dur::UNTIL_PAID` (CR 116.2c, 611.2a).
         Duration::UntilPaid(_) => 19,
+        // `ce::dur::DURING_NEXT_TURN_OF` (CR 611.2a), the register of its player above it.
+        Duration::DuringNextTurnOf(_) => 20 | 1 << 8,
         // `ce::dur::UNTIL_STEP` (CR 611.2a), the end step's code 10 above it.
         Duration::UntilNextEndStep => 2 | 10 << 8,
     }
@@ -108,6 +110,26 @@ fn every_duration_compiles_to_its_own_code() {
         assert!(!seen.contains(&got), "{d:?} shares a code");
         seen.push(got);
     }
+}
+
+/// "During its controller's next turn" of a rule names that player's register; a value that would be found now and
+/// hold later is refused (CR 611.2a, 611.2c).
+#[test]
+fn a_players_next_turn_takes_a_rule_and_no_value() {
+    let d = Duration::DuringNextTurnOf(gx_ir::filter::PlayerRef::You);
+    let mut card = spell(d);
+    let no = compile(&card, &Subtypes::default()).err();
+    assert_eq!(no.as_deref(), Some("engine:next turn effect changes"));
+    let Ability::Spell(body) = &mut card.abilities[0] else {
+        panic!("a spell")
+    };
+    let Effect::Continuous(x) = &mut body.effects[0] else {
+        panic!("an effect")
+    };
+    x.changes = vec![Change::Rule(Box::new(gx_ir::rule::Rule::CantAttack))];
+    let row = compile(&card, &Subtypes::default()).expect("compiles");
+    let add = row.ops.iter().find(|o| o.is(Opcode::AddEffect));
+    assert_eq!(add.expect("an ADD_EFFECT").c & 0xff, code(d) & 0xff);
 }
 
 /// "Until this card is cast from exile" is refused where the source is not in exile as the effect begins:

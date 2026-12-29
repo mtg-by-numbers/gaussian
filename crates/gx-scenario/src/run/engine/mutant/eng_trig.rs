@@ -165,13 +165,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::MiracleOnAnyDraw,
-        &["702.94", "702.94a"],
-        &["a-real-miracle-card-drawn-second-in-the-turn-asks-nothing"],
+        &["702.94", "702.94a", "607.2d"],
+        &[
+            "a-real-miracle-card-drawn-second-in-the-turn-asks-nothing",
+            "a-real-creature-card-drawn-first-in-a-turn-is-shown-and-draws-a-card",
+            "a-real-basic-land-drawn-first-in-a-turn-draws-a-card-and-no-other-land-does",
+            "a-real-judge-lets-its-player-show-the-first-card-of-any-turn",
+        ],
     ),
     (
         M::MiracleAskedAfterEveryDraw,
-        &["702.94a"],
-        &["a-real-miracle-question-stands-between-the-two-draws-a-replacement-made"],
+        &["702.94a", "607.2d"],
+        &[
+            "a-real-miracle-question-stands-between-the-two-draws-a-replacement-made",
+            "a-real-judge-asks-between-the-two-draws-that-one-was-replaced-by",
+        ],
     ),
     (
         M::MiracleRevealWithoutTrigger,

@@ -553,13 +553,19 @@ fn add_records(
             let Some(rec) = f.ce.get(k) else {
                 break;
             };
-            let turn_of = match rec.dur_kind {
-                dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_YOUR_NEXT_TURN => Some(rec.controller()),
-                dur::END_OF_COMBAT_OF => Some(dur::combat_seat(rec.until)),
-                _ => None,
+            let of = |s: u8| 1u8.checked_shl(s.into()).unwrap_or(0);
+            let turns_of = match rec.dur_kind {
+                dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_YOUR_NEXT_TURN => of(rec.controller()),
+                // Anyone may control the object by then.
+                dur::END_OF_COMBAT_OF => u8::MAX,
+                dur::DURING_NEXT_TURN_OF if rec.until == dur::OF_ITS_CONTROLLER => u8::MAX,
+                dur::DURING_NEXT_TURN_OF => of(rec.until as u8),
+                _ => 0,
             };
-            if let Some(seat) = turn_of.filter(|&s| s < 8) {
-                b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(seat));
+            b.special |= u32::from(turns_of) << head::special::NEXT_TURN_SHIFT;
+            // CR 611.2a: an effect of a turn to come applies to nothing now.
+            if dur::asleep(rec.dur_kind) {
+                continue;
             }
             let parts = record_parts(rec, prog);
             // CR 613.6: each part of the effect applies in its own layer. Engine
@@ -646,7 +652,7 @@ fn push_static_parts(
         if p.op.is_anew() || walk_full {
             flags |= flag::FULL_WALK;
             // CR 607.2a: a row that links a card to the source may be written after the card moved.
-            if p.op == part::Op::GrantActivatedOf && p.arg & part::COUNT_YARD == 0 {
+            if p.op.reads_linked(p.arg) {
                 b.dyn_codes |= head::dyn_code::LINKED_CREATURE_CARD;
             }
         }
@@ -898,8 +904,8 @@ fn finish_orders(
 
 mod durations;
 pub use durations::{
-    Point, Watch, is_that_combat, lapse_reads, never_ends, next_turn_seats, reads_chars,
-    records_unseen, until_step, watch,
+    Point, Watch, combat_settled, is_that_combat, lapse_reads, never_ends, next_turn_seats,
+    reads_chars, records_unseen, until_step, wakes, watch,
 };
 
 /// Whether any entry needs a layer the walk does not build (1b,

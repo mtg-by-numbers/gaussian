@@ -74,10 +74,12 @@ fn has_layer6(d: &impl Buffer) -> bool {
 /// is not combat damage to a seat. Nothing replaces or prevents a record, so it is
 /// written with the batch and takes no row of the staging, where it was a third of
 /// what a large attack needs (#6576); read after the rows before it, so one source's
-/// damage to two seats at once keeps both.
+/// damage to two seats at once keeps both. Only a program with a filter that asks gets one
+/// (`Program::reads_combat_seats`): the rows are a third of what the link pool holds after a large attack.
 #[inline]
-pub(super) fn seat_record<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<Event> {
-    if ev.b >= crate::exec::SEAT_LIMIT || ev.c() == 0 || ev.flags() & DEALT_COMBAT == 0 {
+fn seat_record<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event) -> Option<Event> {
+    let hit = ev.b < crate::exec::SEAT_LIMIT && ev.c() != 0 && ev.flags() & DEALT_COMBAT != 0;
+    if !hit || !prog.reads_combat_seats() {
         return None;
     }
     // Engine point (CR 510.2, 120.3a): the record is never written.
@@ -99,7 +101,7 @@ pub(super) fn seat_records<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     ev: &Event,
 ) -> [Option<Event>; 2] {
-    [seat_record(g, ev), any_record(g, prog, ev)]
+    [seat_record(g, prog, ev), any_record(g, prog, ev)]
 }
 
 /// The record of damage of any kind to a seat (CR 120.3a), [`link::DAMAGE_SEAT_ANY`]:

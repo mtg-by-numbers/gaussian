@@ -397,12 +397,35 @@ pub(super) fn act(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<Stri
                 let have = Value::Count(Box::new(x.from.clone()));
                 return super::test(&C::Compare(have, Cmp::Ge, n), c, t);
             }
-            Effect::Draw(..) | Effect::If { .. } | Effect::Library(_) => {}
+            Effect::Draw(who, n) => return can_draw(who, n, t),
+            Effect::If { .. } | Effect::Library(_) => {}
             _ => return Err("compile:act that can be impossible".into()),
         }
     }
     let d = t.reg()?;
     t.lines.push(format!("LOAD r{d}, #1"));
+    Ok(format!("r{d}"))
+}
+
+/// The register that says whether the player `who` can draw `n` cards now (CR 121.2b, 121.3; an empty library stops
+/// nobody): the choice of a number of cards to draw, which leaves out what an effect forbids, of which only `n` is
+/// not left out already. Nobody is asked, one answer or none is left.
+fn can_draw(who: &PlayerSet, n: &Value, t: &mut Text<'_>) -> Result<String, Refusal> {
+    use gx_prog::op::{OPTION_BARRED, OPTION_BASE, OPTION_DRAWS, OPTION_LIVE, OPTION_MAX};
+    let refused = || Refusal::from("compile:act that can be impossible");
+    let (PlayerSet::One(p), Value::Fixed(n)) = (who, n) else {
+        return Err(refused());
+    };
+    let n = u16::try_from(*n).map_err(|_| refused())?;
+    if !(1..OPTION_MAX).contains(&n) || t.batched {
+        return Err(refused());
+    }
+    let seat = crate::routine::player(p, t)?;
+    let d = t.reg()?;
+    let fewer = ((1u32 << n) - 1) << OPTION_BARRED;
+    t.lines.push(format!("ADD r{d}, {seat}, #{fewer}"));
+    let options = (OPTION_BASE + n + 1) | OPTION_LIVE | OPTION_DRAWS;
+    t.lines.push(format!("CHOOSE_VALUE r{d}, #{options}, r{d}"));
     Ok(format!("r{d}"))
 }
 

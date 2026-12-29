@@ -90,6 +90,10 @@ pub const CYCLE: u8 = 0x10;
 /// bit with [`PER_SOURCE`] (only on `On::Damage`), [`CYCLE`] (only on `On::Discard`) and a
 /// counters-put row's mark (only on `On::Enter`): every test of it also tests `On::Cast`.
 pub const SPELL_X: u8 = 0x10;
+/// A cast row (`On::Cast`) with [`SPELL_SOURCE`] whose ability is cascade: the spell it hears has
+/// cascade (CR 702.85a, 113.10). It shares a bit with [`PER_RECIPIENT`] and [`FOR_MANA`] (other rows
+/// only): every test of it also tests `On::Cast`.
+pub const GIVES_CASCADE: u8 = 0x20;
 /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
 pub const BATCH: u8 = 0x40;
 /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

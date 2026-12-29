@@ -1,5 +1,5 @@
 //! `gx-core::exec` `KEYWORDS_OF` (CR 113.10, 611.2c, 613.1f): the keywords of a list that the
-//! permanents of a set register have as the effect is made, for the `ADD_EFFECT` that gives them.
+//! objects of a set register, permanents or cards in graveyards, have as the effect is made, for the `ADD_EFFECT` that gives them.
 //!
 //! The parts of the effect name the list ([`gx_prog::keyword_set`]); the answer goes into the two
 //! registers those parts read, and none leaves both dead, so nothing is made. A quality that doesn't
@@ -57,7 +57,7 @@ impl Exec<'_> {
         for si in 0..r.slots.len() {
             let there = r.frames.get(reg + si / 8).filter(|_| si / 8 < t.len);
             if there.is_some_and(|b| b >> (si % 8) & 1 != 0) {
-                let of = found.permanent(prog, (&d.view(), r.slots), si);
+                let of = found.object(prog, (&d.view(), r.slots, r.n), si);
                 of.map_err(derive_err(pc))?;
                 // Engine point (CR 113.10): wrong, the first one that has any is enough.
                 let one = gx_state::mutant::on("keywords-of-one-permanent");

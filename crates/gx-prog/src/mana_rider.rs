@@ -29,6 +29,8 @@ pub const MANA_VALUE_AT_LEAST: u8 = 3;
 /// cleanup step's end-of-turn stage ([`PERSIST_ROW`]; CR 106.4, 500.5, 514.2), or until the
 /// combat phase ends ([`PERSIST_COMBAT_ROW`]; CR 511.3, 702.189a).
 pub const PERSISTS: u8 = 4;
+/// [`Row::test`]: a unit that counts no spell and is plain but for where it came from ([`Row::mark`]).
+pub const MARKED: u8 = 5;
 /// The row of the unit that persists until end of turn ([`Row::arg`] 1).
 pub const PERSIST_ROW: u8 = 127;
 /// The row of the unit that persists until end of combat ([`Row::arg`] 2). The rows a program's
@@ -55,7 +57,7 @@ pub const HASTE_INDEF: u8 = 2;
 /// One rider of a program (CR 106.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Row {
-    /// The spell test ([`ANY_CREATURE`], [`CREATURE_SUBTYPE`], [`SHARES_COMMANDER_TYPE`], [`MANA_VALUE_AT_LEAST`]).
+    /// The spell test ([`ANY_CREATURE`], [`CREATURE_SUBTYPE`], [`SHARES_COMMANDER_TYPE`], [`MANA_VALUE_AT_LEAST`], [`MARKED`]).
     pub test: u8,
     /// The test's operand: a subtype id, or a mana value.
     pub arg: u16,
@@ -64,6 +66,49 @@ pub struct Row {
     /// The trigger row's routine, pended once for each unit spent on a spell the
     /// row counts for (CR 603.7a); `0` for none.
     pub routine: u16,
+    /// Where the unit came from, for a row that is another class but for that.
+    pub mark: Mark,
+}
+
+/// What a unit says of the object whose ability made it, for the cards that ask it ("mana from a Treasure",
+/// CR 106.3, 601.2h): beside a class that some routine adds stand rows that are the same but for this.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mark {
+    /// The class it is but for this: 0 for plain mana.
+    pub of: u8,
+    /// The questions of `Program::mana_sources` that its source passed, bit `k` for question `k`; 0 for a row
+    /// that says nothing of the source.
+    pub from: u8,
+}
+
+/// The most questions a program asks about where mana came from: a bit of [`Mark::from`] each.
+pub const SOURCES: usize = 8;
+
+/// The class of the mana that is of class `of` and whose source passed the questions `from`, `None` when the
+/// tables hold no such row.
+#[must_use]
+pub fn marked(riders: &[Row], only: &[crate::mana_only::Row], of: u8, from: u8) -> Option<u8> {
+    if from == 0 {
+        return Some(of);
+    }
+    let mark = Mark { of, from };
+    let k = (riders.iter().position(|r| r.mark == mark)).map(|k| class(k as u8));
+    k.or_else(|| {
+        Some(crate::mana_only::class(
+            only.iter().position(|r| r.mark == mark)? as u8,
+        ))
+    })
+}
+
+/// The questions that the source of a unit of class `c` passed ([`Mark::from`]).
+#[must_use]
+pub fn from_of(riders: &[Row], only: &[crate::mana_only::Row], c: u8) -> u8 {
+    let mark = match (row_of(c), c.checked_sub(crate::mana_only::FIRST)) {
+        (Some(r), _) => riders.get(usize::from(r)).map(|r| r.mark),
+        (None, Some(k)) => only.get(usize::from(k)).map(|r| r.mark),
+        (None, None) => None,
+    };
+    mark.map_or(0, |m| m.from)
 }
 
 /// Whether class byte `c` names a rider mana unit (bit 7 set).
@@ -91,6 +136,25 @@ pub const fn row_of(c: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_marked_class_is_found_by_what_it_stands_for() {
+        let rider = |of, from| Row {
+            mark: Mark { of, from },
+            ..Row::default()
+        };
+        let riders = [Row::default(), rider(0, 1), rider(0, 3)];
+        let only = [crate::mana_only::Row {
+            mark: Mark { of: 16, from: 1 },
+            ..crate::mana_only::Row::NONE
+        }];
+        assert_eq!(marked(&riders, &only, 0, 0), Some(0));
+        assert_eq!(marked(&riders, &only, 0, 3), Some(class(2)));
+        assert_eq!(marked(&riders, &only, 16, 1), Some(64));
+        assert_eq!(marked(&riders, &only, 0, 2), None);
+        let from = [0, 0x80, 0x81, 0x82, 64, 16].map(|c| from_of(&riders, &only, c));
+        assert_eq!(from, [0, 0, 1, 3, 1, 0]);
+    }
 
     #[test]
     fn round_trip_encoding() {

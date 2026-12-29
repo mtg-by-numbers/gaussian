@@ -56,6 +56,7 @@ pub struct Side {
     filters: [SideTable<Filter>; side::FILTERS as usize],
     cast_extra: SideTable<CastExtra>,
     pick_rules: SideTable<PickRules>,
+    words: SideTable<u16>,
     pub(super) permits: Permits,
 }
 
@@ -71,6 +72,7 @@ impl Side {
             ],
             cast_extra: SideTable::of(cast_extra::rows(rows))?,
             pick_rules: SideTable::of(pick_rules::rows(rows))?,
+            words: SideTable::of(words(rows))?,
             permits: Permits::of(permit::rows(rows)?)?,
         };
         let empty = (0u8..)
@@ -78,6 +80,7 @@ impl Side {
             .chain([
                 (side::CAST_EXTRA, s.cast_extra.is_empty()),
                 (side::PICK_RULES, s.pick_rules.is_empty()),
+                (side::WORDS, s.words.is_empty()),
                 (side::PERMIT, s.permits.is_empty()),
                 (side::GIVEN_RULES, !statics.any_granted_rules()),
                 (side::TARGET_WATCH, !trigger_other::asks_targeted(rows)),
@@ -129,6 +132,12 @@ impl Side {
         self.cast_extra.get(side::key(card, 0, record))
     }
 
+    /// `Program::words` of card row `card`.
+    #[inline]
+    pub fn words(&self, card: u16) -> u16 {
+        self.words.get(side::key(card, 0, 0)).copied().unwrap_or(0)
+    }
+
     /// `Program::pick_rules`.
     #[inline]
     pub fn pick_rules(&self, routine: u16) -> Option<&PickRules> {
@@ -142,4 +151,13 @@ impl Side {
         self.permits = permits;
         self
     }
+}
+
+/// The [`side::WORDS`] rows: the words of each card row that names one.
+fn words(rows: &[Row]) -> Vec<(u32, u16)> {
+    (1u16..)
+        .zip(rows)
+        .filter(|(_, r)| r.keyword_words != 0)
+        .map(|(card, r)| (side::key(card, 0, 0), r.keyword_words))
+        .collect()
 }

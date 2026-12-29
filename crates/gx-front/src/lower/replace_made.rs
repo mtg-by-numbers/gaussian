@@ -934,6 +934,7 @@ fn printed(a: &Value) -> Option<Effect> {
         Repl::DrawInstead { instead, .. } => matches!(instead, DrawnInstead::Run(_)),
         Repl::DamageBody(b) => !b.steps.is_empty() && ins.last().is_some_and(unread),
         Repl::TextInstead(..) => true,
+        Repl::MovedThen { then, .. } => then.iter().all(|s| matches!(s.act, BodyAct::Run(_))),
         _ => false,
     };
     if !own && !ins.iter().all(unread) {

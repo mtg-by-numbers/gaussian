@@ -1,0 +1,49 @@
+# An artifact copies an Attraction with 2 and 6 lit up until the end of the turn. A creature enters and its
+# controller rolls a 2 to visit: the copy is visited and its controller draws a card.
+scenario a-real-copy-of-an-attraction-has-its-lights
+cites 702.159a 707.2
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Shape" oracle 6a84eda1-7e72-4b5a-849f-b6e177565aeb
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+def "Stand-in Barker" oracle a43d9793-b2ee-427c-95ca-285611aa1a4d
+
+[setup]
+card p1 battlefield "Stand-in Shape" as @c
+card p1 hand "Stand-in Barker" as @r
+mana p1 {B}{C}{C}{C}{C}{C}
+card p2 battlefield "Stand-in Ride" as @a
+tape die 6 2
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @c ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p2 hand 0
+tape-empty

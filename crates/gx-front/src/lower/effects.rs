@@ -352,6 +352,13 @@ fn its_next_combat(d: &Value) -> bool {
     d.obj().is_some_and(|o| o.len() == 1) && d.get("UntilNext").is_some_and(of)
 }
 
+/// The player whose next turn `d`, "during that player's next turn", is (CR 611.2a, 500.7).
+pub(crate) fn next_turn_of(d: &Value) -> Option<gx_ir::filter::PlayerRef> {
+    let p = d.get("DuringNextTurn")?;
+    let one = d.obj().is_some_and(|o| o.len() == 1);
+    one.then(|| super::filter::player_ref(p).ok()).flatten()
+}
+
 /// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
 /// the battlefield" (CR 611.2b, 610.3). It ends as the source phases out (CR
 /// 702.26f), which [`until_source_leaves`] does not.
@@ -536,6 +543,9 @@ pub(crate) fn spell_change(a: &Value) -> Option<Value> {
 
 /// The effect of a `ChangeSpell` ([`spell_change`]).
 pub(crate) fn spell_effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(e) = super::costred::next_spell(a) {
+        return e;
+    }
     if let Some(e) = super::mech::kw3::cast_grant::next_spell(a) {
         return e;
     }
@@ -587,6 +597,7 @@ pub(super) fn clock(d: &Value) -> Option<Duration> {
         }
         _ if next_end_step(d) => Some(Duration::UntilNextEndStep),
         _ if its_next_combat(d) => Some(Duration::EndOfItsNextCombat),
+        _ if let Some(p) = next_turn_of(d) => Some(Duration::DuringNextTurnOf(p)),
         _ => your_next_turn(d).then_some(Duration::UntilYourNextTurn),
     }
 }

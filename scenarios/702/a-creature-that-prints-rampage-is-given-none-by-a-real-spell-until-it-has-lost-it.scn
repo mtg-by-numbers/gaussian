@@ -1,0 +1,84 @@
+# A creature with rampage 1 of its own is given no second one (CR 702.23a). One that lost its abilities has none, and is
+# given rampage 2 (CR 613.1f).
+scenario a-creature-that-prints-rampage-is-given-none-by-a-real-spell-until-it-has-lost-it
+cites 702.23a
+source cr-rule 702.23a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Quick Blows" oracle 63c7248e-a7a2-4e32-b4d2-55dbc63e51e5
+def "Hill Host" oracle 1bda7f60-f986-455b-9d56-bbd494e27c17
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Hill Host" as @m
+card p1 battlefield "Hill Host" as @lost
+card p1 hand "Quick Blows" as @r1
+card p1 hand "Quick Blows" as @r2
+card p2 battlefield "Plain Cub" as @a
+card p2 battlefield "Plain Cub" as @b
+card p2 battlefield "Plain Cub" as @c
+card p2 battlefield "Plain Cub" as @d
+card p2 hand "Bog Hex" as @hex
+mana p2 {U}{U}
+autopay
+card p1 battlefield "White Field" x 8
+card p2 battlefield "Tide Flat" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 cast @hex target @lost
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @r1 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r2 target @lost
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack @lost p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @m
+p2 block @b @m
+p2 block @c @lost
+p2 block @d @lost
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @m 4 4
+stats @lost 3 3

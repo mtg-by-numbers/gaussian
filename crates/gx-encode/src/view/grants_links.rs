@@ -12,7 +12,7 @@ use gx_prog::chosen;
 use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur, secret};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
-use gx_state::store::d06_layers::CeEntry;
+use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::{copy_val, layer};
@@ -26,8 +26,8 @@ pub enum GrantedAbility {
     Routine(u16),
     Protection(u8),
     Landwalk(u8),
-    /// The colour byte of every granted "hexproof from [quality]" (CR 702.11d).
-    HexproofFrom(u8),
+    /// The colour byte and the card types of every granted "hexproof from [quality]" (CR 702.11d).
+    HexproofFrom(u8, u16),
 }
 /// Scope of an active continuous effect ([`ActiveCe`]), using listed positions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -130,8 +130,8 @@ impl SeatView<'_> {
                 chars::granted_landwalks(sp, head, count)
                     .for_each(|w| f(GrantedAbility::Landwalk(w)));
                 let (from, _) = chars::granted_hexproofs(sp, head, count);
-                if from != 0 {
-                    f(GrantedAbility::HexproofFrom(from));
+                if from != (0, 0) {
+                    f(GrantedAbility::HexproofFrom(from.0, from.1));
                 }
             }
         }
@@ -160,8 +160,9 @@ impl SeatView<'_> {
         false
     }
 
-    /// Active continuous effects visible to this seat in walk order. Static
-    /// entries whose source is hidden from this seat are skipped. Zero alloc.
+    /// Active continuous effects visible to this seat in walk order, then those made that do nothing yet
+    /// ([`dur::asleep`], CR 611.2a), oldest first. Static entries whose source is hidden from this seat are
+    /// skipped. Zero alloc.
     pub fn continuous_effects(&self, mut f: impl FnMut(ActiveCe)) {
         if let Some(v) = self.b.chars.as_ref() {
             for e in ce::entries(v) {
@@ -170,6 +171,32 @@ impl SeatView<'_> {
                 }
             }
         }
+        // One entry an effect, which names its first part: that is the whole of what it will do.
+        let mut after = None;
+        while let Some((at, r)) = self.next_asleep(after) {
+            let e = CeEntry {
+                src: r.src,
+                scope: r.scope,
+                routine: r.routine,
+                part: r.part,
+                layer: r.layer,
+                record: at.1,
+                ..CeEntry::ZERO
+            };
+            if let Some(waits) = self.project_ce(&e) {
+                f(waits);
+            }
+            after = Some(at);
+        }
+    }
+
+    /// The effect that does nothing yet next after `after` by time and row, with its own.
+    fn next_asleep(&self, after: Option<(u32, u16)>) -> Option<((u32, u16), &CeRecord)> {
+        let rows = self.b.ce();
+        used_rows(self.b.ce_free(), rows.len())
+            .filter_map(|k| rows.get(k).map(|r| ((r.ts, k as u16), r)))
+            .filter(|&(at, r)| dur::asleep(r.dur_kind) && after.is_none_or(|a| at > a))
+            .min_by_key(|&(at, _)| at)
     }
 
     fn project_ce(&self, e: &CeEntry) -> Option<ActiveCe> {
@@ -216,11 +243,16 @@ impl SeatView<'_> {
             dur::END_OF_YOUR_NEXT_TURN => {
                 out.until_num = u32::from(r.until == self.b.turn.turn_no);
             }
-            // Whose combat phase, and whether it was made in the one that goes on, which is not the last.
+            // Whose turn it waits for: a player's, or that of whoever controls its object by then.
+            dur::DURING_NEXT_TURN_OF if r.until == dur::OF_ITS_CONTROLLER => {
+                out.until_num = r.until;
+            }
+            dur::DURING_NEXT_TURN_OF => out.until_num = u32::from(self.rel(r.until as u8)),
+            // Whether it was made in the combat phase that goes on, which is not its last.
             dur::END_OF_COMBAT_OF => {
-                let seat = dur::combat_seat(r.until);
-                let now = dur::combat_phase(seat, self.b.phase, self.b.turn.turn_no);
-                out.until_num = u32::from(self.rel(seat)) | u32::from(r.until == now) << 8;
+                let turn = &self.b.turn;
+                let now = dur::combat_phase(turn.active, self.b.phase, turn.turn_no);
+                out.until_num = u32::from(r.until == now);
             }
             _ => {}
         }
@@ -562,7 +594,9 @@ impl SeatView<'_> {
                 GrantedAbility::Routine(r) => (1u64 << 32) | u64::from(r),
                 GrantedAbility::Protection(p) => (2u64 << 32) | u64::from(p),
                 GrantedAbility::Landwalk(l) => (3u64 << 32) | u64::from(l),
-                GrantedAbility::HexproofFrom(c) => (4u64 << 32) | u64::from(c),
+                GrantedAbility::HexproofFrom(c, t) => {
+                    (4u64 << 32) | u64::from(t) << 8 | u64::from(c)
+                }
             };
             h.mix(w);
             n += 1;

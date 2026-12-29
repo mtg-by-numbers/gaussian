@@ -1,0 +1,109 @@
+# Five creatures enter one after the other and each opens the next Attraction of the deck; the last has another
+# choice and takes this one.
+scenario a-real-creature-after-another-opens-the-next-attraction
+cites 701.51b
+source cr-rule 701.51b
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Usher" oracle 66d4a218-5404-4389-b495-eaeda9a34401
+def "Stand-in Bearer" oracle 8772e5cc-d3f3-4d68-86e7-6c105f39930a
+def "Stand-in Weaver" oracle ad6dd363-e1b7-4df4-b9b6-4f5c1fae3bc6
+def "Stand-in Sweeper" oracle ae4b00ab-25ad-4177-8b86-af8b84d67ef3
+def "Stand-in Robot" oracle f73ba6ae-87c1-4e5d-ae52-59d11d7d6ba6
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+
+[setup]
+card p1 hand "Stand-in Usher" as @a
+card p1 hand "Stand-in Bearer" as @b
+card p1 hand "Stand-in Weaver" as @c
+card p1 hand "Stand-in Sweeper" as @d
+card p1 hand "Stand-in Robot" as @e
+mana p1 {R}{W}{G}{B}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 attraction-deck "Stand-in Ride" as @v
+card p1 attraction-deck "Stand-in Ride" as @w
+card p1 attraction-deck "Stand-in Ride" as @x
+card p1 attraction-deck "Stand-in Ride" as @y
+card p1 attraction-deck "Stand-in Ride" as @z
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v battlefield
+zone @w attraction-deck
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+zone @x attraction-deck
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+zone @y attraction-deck
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y battlefield
+zone @z attraction-deck
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z battlefield
+stack 0

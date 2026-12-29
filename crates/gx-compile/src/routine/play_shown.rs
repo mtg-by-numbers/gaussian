@@ -121,7 +121,7 @@ fn cast_object(
     };
     // Wrong compile (CR 118.9): drops free-cast flag so the card costs its mana cost.
     let paid = crate::toggle::on("exiled-play-cards-not-free");
-    let asked = crate::effects::asked_flags(x, may && !any) & !(u16::from(paid) * CAST_FREE);
+    let asked = crate::effects::asked_flags(x, may && !any)? & !(u16::from(paid) * CAST_FREE);
     t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
     t.lines.push(format!("SET_ADD s{pick}, {card}, #0"));
     crate::effects::copy_cards(x, pick, c, t)?;
@@ -170,14 +170,14 @@ pub(super) fn cast(
     let (cap, flags) = match cap {
         // CR 118.9, 608.2g: one cast of the card, the caster's choice.
         None => {
-            let asked = crate::effects::asked_flags(x, may);
+            let asked = crate::effects::asked_flags(x, may)?;
             (NO_CAP.to_owned(), asked | CAST_ONE)
         }
         Some(v) => {
             let (cap, _) = super::m1p::reveal::cast_cap(Some(v), c, t)?;
             let cap = cap.ok_or_else(|| Refusal::from("engine:play cards set"))?;
             // "You may cast a spell from among them": one choice among them all, or none (CR 608.2c).
-            (cap, crate::effects::asked_flags(x, true) | CAST_ONE)
+            (cap, crate::effects::asked_flags(x, true)? | CAST_ONE)
         }
     };
     let (by, cap) = crate::effects::cast_by(x, may, cap, t)?;

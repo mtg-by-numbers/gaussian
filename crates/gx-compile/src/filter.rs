@@ -32,7 +32,7 @@ mod arrived;
 mod clause;
 mod counters;
 mod dnf;
-mod family;
+pub(crate) mod family;
 pub(crate) mod host;
 use dnf::dnf;
 pub use dnf::peel_types;

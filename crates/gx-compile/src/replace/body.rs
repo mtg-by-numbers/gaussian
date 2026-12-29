@@ -89,6 +89,7 @@ pub(super) fn behind_move(
     let ok = |s: &BodyStep| match s.act {
         BodyAct::Put(_, BodyOn::Affected) | BodyAct::GainLife => s.times == 0,
         BodyAct::Put(_, BodyOn::Source) => true,
+        BodyAct::Run(_) => steps.len() == 1,
         _ => false,
     };
     if !steps.iter().all(ok) {

@@ -213,6 +213,10 @@ pub enum KeywordAct {
     /// `n` +1/+1 counters are put on the ability's source, which evolves when one or more are (CR 702.100a,
     /// 702.100b).
     Evolve(Value),
+    /// The player opens an Attraction (CR 701.51b).
+    OpenAttraction(PlayerRef),
+    /// The player rolls to visit their Attractions (CR 701.52a).
+    RollToVisit(PlayerRef),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

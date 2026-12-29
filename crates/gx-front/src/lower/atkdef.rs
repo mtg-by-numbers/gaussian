@@ -39,11 +39,15 @@ const NONE: u8 = 0;
 const DEFENDER: u8 = 1;
 /// [`IN_BODY`]: a batch of attackers no creature blocks (CR 509.1h, 603.2c).
 const UNBLOCKED: u8 = 2;
+/// [`IN_BODY`]: a trigger on what its controller does in an opponent's turn ([`in_opponents_turn`]).
+const THEIR_TURN: u8 = 3;
 
 std::thread_local! {
     /// Whether the ability being lowered is a batched attack-defender trigger
     /// (CR 508.3a, 603.2c): read only by `ControllerOf(EventSubject)`.
     static IN_BODY: Cell<u8> = const { Cell::new(NONE) };
+    /// Whether the next body is one of [`THEIR_TURN`].
+    static THEIRS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Restores the previous [`IN_BODY`] flag when dropped, so an early `?` return
@@ -72,6 +76,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::AttacksUnblocked(_) if crate::toggle::on("unblocked-batch-per-attacker") => {
             UNBLOCKED
         }
+        _ if THEIRS.take() => THEIR_TURN,
         _ => NONE,
     };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
@@ -82,7 +87,36 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// `ControllerOf(EventSubject)` is the attacking player
 /// ([`PlayerRef::ActivePlayer`]).
 pub fn reads_event_subject() -> bool {
-    IN_BODY.with(Cell::get) != NONE
+    matches!(IN_BODY.with(Cell::get), DEFENDER | UNBLOCKED)
+}
+
+/// Runs `f`, which lowers the body of a trigger on the event `ev`. Where the event is your own
+/// first cast in the turn of an opponent, the only player beside you is the one whose turn it is, so "that player" is
+/// the active player (CR 102.1, 608.2c), though the release writes the word for the player of the event, who is you.
+pub fn in_opponents_turn<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
+    let theirs = ev.get("Filtered").is_some_and(|x| {
+        super::period::of_opponents(field(x, "condition")) && by_you(field(x, "event"))
+    });
+    // Wrong lowering (scenario mutant): that player is you.
+    THEIRS.set(theirs && !crate::toggle::on("their-turn-names-you"));
+    let out = f();
+    THEIRS.set(false);
+    out
+}
+
+/// Whether the event `ev`, or the one it counts, is something the ability's controller does.
+fn by_you(ev: &Value) -> bool {
+    let Some([(k, x)]) = ev.obj() else {
+        return false;
+    };
+    let who = field(x, "players");
+    k == "NthEachTurn" && by_you(field(x, "event"))
+        || kind(who) == Some("One") && kind(args(who)) == Some("AbilityController")
+}
+
+/// Whether "that player" is the one whose turn it is ([`in_opponents_turn`]).
+pub fn reads_turn_player() -> bool {
+    IN_BODY.with(Cell::get) == THEIR_TURN
 }
 
 /// Whether the body being lowered is a batch of unblocked attackers' (CR 509.1h,

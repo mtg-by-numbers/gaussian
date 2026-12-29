@@ -344,6 +344,15 @@ fn a_permission_over_exile_compiles_to_one_rule() {
         ..PlayerRule::NONE
     };
     assert_eq!(row.player_rules, [want]);
+    // CR 406.3: a look at them is a rule over the same cards.
+    let row = compile(you(), Change::LookExiled(in_exile(linked.clone()))).unwrap();
+    use gx_prog::player_rule::shown;
+    let want = PlayerRule {
+        kind: kind::SHOWN,
+        n: shown::EXILED | shown::ALONE,
+        ..PlayerRule::NONE
+    };
+    assert_eq!(row.player_rules, [want]);
     let counted = Filter::Counters {
         kind: 0,
         cmp: gx_front::ir::value::Cmp::Gt,

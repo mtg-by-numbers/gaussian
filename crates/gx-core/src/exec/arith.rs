@@ -14,7 +14,14 @@ use super::{Exec, ExecError, Routine};
 /// Tag in `FrameResolve::aux` marking a suspended `FLIP`/`ROLL` destination register.
 pub(crate) const CHANCE_TAG: u32 = 0x2000_0000;
 
-struct ChanceObs(Option<Event>);
+#[derive(Default)]
+pub(crate) struct ChanceObs(Option<Event>);
+impl ChanceObs {
+    /// The last roll that no reroll replaced.
+    pub(crate) fn last(&self) -> Option<Event> {
+        self.0
+    }
+}
 impl crate::act::observe::Observe for ChanceObs {
     fn look_back(
         &mut self,

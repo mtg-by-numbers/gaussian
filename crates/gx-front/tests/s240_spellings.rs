@@ -92,7 +92,7 @@ fn s240_graveyard_replacement_card_filters_lower() {
             c.abilities,
             vec![Ability::Replacement(Repl::ToGraveyardInstead {
                 objects: want,
-                to: Destination::Exile,
+                to: Destination::Exile, uncycled: false,
             })]
         );
     }

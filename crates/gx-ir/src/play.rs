@@ -2,7 +2,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{ObjSet, PlayerRef};
+use crate::filter::{Filter, ObjSet, PlayerRef};
 use crate::value::Value;
 
 /// Cast `count` objects of `set` during a resolution, without paying their
@@ -20,6 +20,7 @@ pub struct PlayCards {
     pub by: PlayerRef,
     /// How many objects to cast.
     pub count: u8,
-    /// "If that spell would be put into a graveyard, exile it instead" (CR 614.1a).
-    pub into_exile: bool,
+    /// "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), of a spell that is
+    /// one of these as it is cast; `None` for no spell.
+    pub into_exile: Option<Filter>,
 }

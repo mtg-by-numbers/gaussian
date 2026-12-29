@@ -1,0 +1,68 @@
+# The Attraction is visited twice in a turn: the first time it makes a Balloon, the second time the Balloon is
+# sacrificed and the chosen creature gains flying.
+scenario a-real-visit-gives-up-a-balloon
+cites 702.159a
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Blower" oracle abb6f51b-2a14-44ac-8c19-e135c9deb1ea
+def "Stand-in Barker" oracle a43d9793-b2ee-427c-95ca-285611aa1a4d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Blower" as @a
+card p1 battlefield "Stand-in Bear" as @f
+card p1 hand "Stand-in Barker" as @r
+card p1 hand "Stand-in Barker" as @q
+mana p1 {B}{B}{C}{C}{C}{C}{C}{C}
+tape die 6 2
+tape die 6 2
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose target @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t "Balloon"
+
+[actions]
+p1 choose @t
+
+[expect]
+tokens p1 0
+has-keyword @f flying
+tape-empty

@@ -173,6 +173,33 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::origin::permit::use_up(cx, r.one)
 }
 
+/// The row that takes the card of the `PushSpell` row `ev` out of its zone: `ev`, but for a card in exile with the
+/// Attraction back, which is never put on the stack (CR 718.6). That one is proposed as the move it is, and the
+/// entry of the rule (`gx_view::repl_index::junkyard`) sends it to its owner's junkyard.
+/// Cost: the zone of the card, and one flag test for a card cast from exile.
+fn to_the_junkyard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ev: gx_state::event::Event,
+) -> gx_state::event::Event {
+    use gx_state::zone::{self, Cause, Pos, pack_dest};
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let there = |s: &gx_state::store::d01_store_identity_zones::Slot| {
+        s.zone == zone::exile(r.n)
+            && gx_view::attraction::any(prog)
+            && gx_view::repl_index::junkyard::here(prog, s, r.n)
+    };
+    let si = usize::from(ObjRef::from_u32(ev.a).slot);
+    // Engine point (CR 718.6): wrong, an Attraction card is put on the stack as any other.
+    if !r.slots.get(si).is_some_and(there) || gx_state::mutant::on("attraction-is-put-on-the-stack")
+    {
+        return ev;
+    }
+    let stack = pack_dest(zone::stack(r.n), Pos::Top);
+    // There is no cause for a cast: `Effect` stands for it, as in the fold of a `PushSpell`.
+    gx_state::event::Event::zone_move(0, ev.a, stack, Cause::Effect)
+}
+
 /// Proposes a `PushSpell` row `ev` (CR 601.2a) through `act` for the `Cast`
 /// frame at `at`. Only for `PushSpell` (not `CastCommitted`, which uses
 /// `step::propose_one`): a commander cast from a graveyard or exile with its
@@ -220,6 +247,7 @@ pub fn push_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     // prepared as the copy becomes a spell, in the cast's own batch.
     let unprepare =
         super::origin::prepared::unprepare(cx.g, ObjRef::from_u32(ev.a), (ev.c() >> 8) as u8);
+    let ev = to_the_junkyard(cx, ev);
     let step = crate::control::step::stage;
     let mut n = 0;
     if up {

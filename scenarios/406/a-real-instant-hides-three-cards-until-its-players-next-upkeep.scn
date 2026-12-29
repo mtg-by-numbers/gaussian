@@ -1,0 +1,68 @@
+# Its player sees the three cards and may play them until the next turn begins. In that upkeep, before the ability that puts the others into
+# the graveyard resolves, none may be played (ruling of 2004-10-04).
+scenario a-real-instant-hides-three-cards-until-its-players-next-upkeep
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag oracle multiplayer exile spell trigger
+def "Three Ahead" oracle 6b3110a5-fd38-4d09-9073-c8a6f3f17840
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Three Ahead" as @s
+card p1 library "Hot Spark" as @c1
+card p1 library "Hot Spark" as @c2
+card p1 library "Plain Bear" as @c3
+card p1 library "Plain Ox" as @c4
+mana p1 {U}{U}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 exile
+known @c1 p1
+not-known @c1 p2
+not-known @c1 p3
+known @c3 p1
+not-known @c4 p1
+castable-impulse @c1
+
+[actions]
+p1 cast @c1 as impulse target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+p1 op ADD_MANA p1 598784
+
+[expect]
+stack 1
+known @c2 p1
+not-castable-impulse @c2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+zone @c3 graveyard
+zone @c1 graveyard
+life p3 37

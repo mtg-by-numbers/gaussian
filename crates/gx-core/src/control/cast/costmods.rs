@@ -78,8 +78,8 @@ pub(super) struct Active {
     /// Some kept filter tests the commander marker (CR 903.3), so candidates
     /// read it.
     commanders: bool,
-    /// Some kept filter tests the zone the spell is cast from (CR 601.2a), so
-    /// candidates are given it.
+    /// Some kept filter tests the zone the spell is cast from (CR 601.2a) or who
+    /// owns it (CR 108.3), so candidates are given both.
     cast_from: bool,
     /// Some kept modifier spares its own source ([`flag::OTHER`]), so the
     /// candidate names the object a spell is (CR 601.2f).
@@ -183,6 +183,42 @@ impl Row {
             prog.cost_mods(self.card, face)
         };
         mods.get(usize::from(self.meta >> 4))
+    }
+
+    /// Whether the filter of `m`, the modifier the row names, passes the spell `c` with the entry `entry`.
+    #[inline]
+    fn covers(
+        &self,
+        prog: &dyn Program,
+        m: &gx_prog::costmod::CostMod,
+        c: &Candidate,
+        entry: Option<&ChEntry>,
+    ) -> bool {
+        let mut fx = FilterCx {
+            controller: self.ctl,
+            source: 0,
+            attached: 0,
+            source_card: 0,
+            ..FilterCx::default()
+        };
+        crate::chosen::set_cx(&mut fx, self.chosen);
+        // CR 205.3m, 702.73a: every creature type (layer-4 flag on the stack,
+        // changeling keyword in hand); skip the copy and lookup otherwise.
+        let all_creature = match entry {
+            Some(e) => e.flags & ch_flag::ALL_CREATURE_TYPES != 0,
+            None => c.sig & (u128::from(chars::kw::CHANGELING) << sig::KEYWORDS) != 0,
+        };
+        let expanded;
+        let cand = if m.filter.reads_subtypes() && all_creature {
+            expanded = Candidate {
+                subtypes: chars::filter_subtypes(prog, c.subtypes, true, &m.filter),
+                ..*c
+            };
+            &expanded
+        } else {
+            c
+        };
+        pf::test(&m.filter, cand, &fx)
     }
 
     /// CR 601.2f: "other" spells exclude the card that works the modifier,
@@ -421,7 +457,9 @@ impl Active {
         self.n += 1;
         self.subtypes |= m.filter.reads_subtypes();
         self.commanders |= m.filter.reads_commander();
-        self.cast_from |= m.filter.reads_cast_from();
+        // Engine point (CR 601.2f): wrong, a listed card is priced as if the player who casts it owned it.
+        self.cast_from |= m.filter.reads_cast_from()
+            || m.filter.reads_owner() && !gx_state::mutant::on("listed-owner-unread");
         self.others |= m.flags & flag::OTHER != 0;
         self.counts |= m.flags & flag::PER_FILTER != 0
             && m.counted.chars_reads & gx_state::event::chars_field::CHARS_PT != 0
@@ -430,7 +468,7 @@ impl Active {
         Ok(())
     }
 
-    /// Whether a kept filter reads the commander marker or the zone a spell is cast from, or a condition or
+    /// Whether a kept filter reads the commander marker, the zone a spell is cast from or its owner, or a condition or
     /// a row counts what the card may be among, so two copies of a card are not priced alike (CR 903.3, 601.2a).
     fn per_zone(&self) -> bool {
         self.commanders || self.cast_from || self.counts
@@ -447,6 +485,44 @@ impl Active {
             .iter()
             .take(self.n)
             .any(|r| r.of(prog).is_some_and(|m| m.grant != 0))
+    }
+
+    /// The first effect at index `from` or later that lowers the cost of `caster`'s next spell of a kind
+    /// that `o`, their spell on the stack, is ([`flag::NEXT_SPELL`]), by the question [`Self::apply`] asks.
+    pub(super) fn next_used<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (caster, o): (u8, ObjRef),
+        mut from: usize,
+    ) -> Result<Option<usize>, StepError> {
+        let prog = cx.env.derive.prog;
+        loop {
+            let r = cx.g.regions();
+            let next = player_rules::seat_records_at(prog, (r.ce, r.ce_free), caster)
+                .filter(|&(k, _)| k >= from)
+                .find_map(|(k, (_, card, g))| {
+                    let of = |(_, m): &(u8, &gx_prog::costmod::CostMod)| {
+                        m.flags & flag::NEXT_SPELL != 0 && m.flags & side(true) != 0
+                    };
+                    let (at, m) = (0u8..).zip(g.cost_mods).find(of)?;
+                    Some((k, card, at, m))
+                });
+            let Some((k, card, at, m)) = next else {
+                return Ok(None);
+            };
+            let mut a = Active::NONE;
+            let row = Row {
+                card,
+                meta: SEAT_FACE | at << 4,
+                ctl: caster,
+                ..a.rows[0]
+            };
+            a.keep(row, m)?;
+            let (c, e) = a.object_candidate(cx, o)?;
+            if row.covers(prog, m, &c, e.as_ref()) {
+                return Ok(Some(k));
+            }
+            from = k + 1;
+        }
     }
 
     /// The (increase, reduction, coloured-only reduction) pips of the
@@ -467,35 +543,11 @@ impl Active {
             if self.off & 1 << i != 0 || r.spares(m.flags, c) {
                 continue;
             }
-            let mut fx = FilterCx {
-                controller: r.ctl,
-                source: 0,
-                attached: 0,
-                source_card: 0,
-                ..FilterCx::default()
-            };
-            crate::chosen::set_cx(&mut fx, r.chosen);
-            // CR 205.3m, 702.73a: every creature type (layer-4 flag on the stack,
-            // changeling keyword in hand); skip the copy and lookup otherwise.
-            let all_creature = match entry {
-                Some(e) => e.flags & ch_flag::ALL_CREATURE_TYPES != 0,
-                None => c.sig & (u128::from(chars::kw::CHANGELING) << sig::KEYWORDS) != 0,
-            };
-            let expanded;
-            let cand = if m.filter.reads_subtypes() && all_creature {
-                expanded = Candidate {
-                    subtypes: chars::filter_subtypes(prog, c.subtypes, true, &m.filter),
-                    ..*c
-                };
-                &expanded
-            } else {
-                c
-            };
             let any_spell = m.grant != 0 && super::convoke::grant_any_spell();
             let times = if m.flags & flag::TARGETING != 0 {
                 self.hits.get(i).copied().unwrap_or(0)
             } else {
-                u8::from(any_spell || pf::test(&m.filter, cand, &fx))
+                u8::from(any_spell || r.covers(prog, m, c, entry))
             };
             if times == 0 {
                 continue;

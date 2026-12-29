@@ -144,8 +144,13 @@ impl Kept {
     }
 }
 
-/// The row of the ability `a`, by the owner of the printed one.
-fn row(a: &Ability, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refusal> {
+/// The row of the ability of `x`, by the owner of the printed one.
+fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refusal> {
+    let a = &x.ability;
+    // CR 601.2i, 611.2a: only a change of a cost is used up by a cast; the others are rows of the turn.
+    if x.next_spell && !matches!(a, Ability::CostMod(_)) {
+        return Err("engine:seat ability of the next spell".into());
+    }
     let mut face = crate::layout::Row::default();
     match a {
         Ability::Replacement(Repl::CantCast { who, .. }) if kept.is_some() => {
@@ -177,7 +182,7 @@ fn row(a: &Ability, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refu
             crate::player_rule::row(s, st, &mut face.player_rules)?;
         }
         // CR 608.2h, 611.2d: a number is found once, as the effect is made ([`Kept::Amount`]).
-        Ability::CostMod(m) => crate::costred::seat_row(m, st, &mut face.cost_mods)?,
+        Ability::CostMod(m) => crate::costred::seat_row(m, x.next_spell, st, &mut face.cost_mods)?,
         _ => return Err("engine:seat ability".into()),
     }
     let rules = &face.player_rules;
@@ -220,7 +225,7 @@ pub(super) fn parts(
     granted: &mut Vec<Granted>,
 ) -> Result<Vec<EffectPart>, Refusal> {
     let kept = Kept::of(x);
-    let r = row(&x.ability, kept, st)?;
+    let r = row(x, kept, st)?;
     // The effect would have to keep the choice of this resolution, which goes with its object
     // (CR 608.2c, 611.2a).
     if chooses
@@ -239,7 +244,7 @@ pub(super) fn parts(
 /// `ADD_EFFECT` of no object, its operand the player who has the ability; what the record keeps
 /// ([`Kept`]) is in the first X register.
 pub(crate) fn line(x: &SeatAbility, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let dur = super::live::dur_code(x.until)?;
+    let dur = super::live::duration(x.until, None, c, t)?;
     let kept = Kept::of(x);
     let value = kept.map(|k| k.load(x, c, t)).transpose()?;
     let seat = crate::routine::player(&x.seat, t)?;

@@ -26,7 +26,7 @@ fn an_effect_for_a_players_next_combat_is_undone_saved_and_loaded() {
         "611/a-real-order-to-attack-is-for-the-second-combat-of-the-turn-it-was-made-in",
     );
     each_action_undone_and_forked(
-        "611/a-real-order-to-attack-is-for-the-combat-of-the-player-who-had-the-creature-then",
+        "611/a-real-order-to-attack-is-for-the-combat-of-the-player-who-has-the-creature-by-then",
     );
     each_action_undone_and_forked(
         "725/a-real-order-to-attack-ends-with-the-combat-in-which-the-turn-is-ended",

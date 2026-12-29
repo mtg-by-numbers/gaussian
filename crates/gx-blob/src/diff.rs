@@ -410,6 +410,8 @@ fn zone_name(z: u8, n: usize) -> &'static str {
         ZoneKind::Stack => "stack",
         ZoneKind::Exile => "exile",
         ZoneKind::Command => "command",
+        ZoneKind::AttractionDeck => "attraction deck",
+        ZoneKind::Junkyard => "junkyard",
         ZoneKind::None => "none",
         _ => "reserved",
     }

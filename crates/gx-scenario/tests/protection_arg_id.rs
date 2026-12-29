@@ -21,6 +21,10 @@ fn landwalk_arg_and_variants_agree_across_crates() {
         gx_view::chars::HEXPROOF_ARG
     );
     assert_eq!(
+        gx_compile::layout::HEXPROOF_TYPE_ARG,
+        gx_view::chars::HEXPROOF_TYPE_ARG
+    );
+    assert_eq!(
         gx_compile::layout::LANDWALK_ARG,
         gx_view::chars::LANDWALK_ARG
     );

@@ -1,0 +1,69 @@
+# With exactly three mana the damaged player's card, whose price is four, is offered and cast: its player doesn't own it. A card of the
+# same name in that player's own hand costs four and isn't offered (CR 601.2f).
+scenario a-real-creature-makes-another-players-hidden-card-castable-with-one-mana-less
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag oracle multiplayer exile trigger combat cost
+def "Odd Broker" oracle 7923ef4a-b1be-4f6a-b17b-4eab101390de
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Hill" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Odd Broker" as @a
+card p1 hand "Red Giant" as @o
+card p2 library "Red Giant" as @x
+card p1 battlefield "Card Hill" as @m1
+card p1 battlefield "Card Hill" as @m2
+card p1 battlefield "Card Hill" as @m3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @o
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+zone @x exile
+known @x p1
+not-known @x p2
+not-known @x p3
+not-castable @o
+castable-as @x held-any
+
+[actions]
+p1 cast @x as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+count p1 battlefield 5

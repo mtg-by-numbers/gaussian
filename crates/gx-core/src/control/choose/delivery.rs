@@ -21,6 +21,19 @@ use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, priority, s
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
+/// Closes the answered frame `f`, the topmost, or makes it the next question about the same drawn card
+/// ([`miracle::again`]).
+#[inline]
+pub(super) fn close<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    if miracle::is(cx.g, f.at as usize) && miracle::again(cx, f)? {
+        return Ok(());
+    }
+    cx.pop()
+}
+
 /// Delivers every collected pick at once: object picks, in ascending slot
 /// order, become the destination's rows in `env.staged` (returns how many,
 /// for one `act` batch); yes or no answers go to the destination in APNAP

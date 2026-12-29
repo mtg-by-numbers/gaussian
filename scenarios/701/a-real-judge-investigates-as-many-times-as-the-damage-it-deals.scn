@@ -1,0 +1,49 @@
+# Two creatures deal combat damage to a player. The judge's own damage is the number of clues, and no more.
+scenario a-real-judge-investigates-as-many-times-as-the-damage-it-deals
+cites 701.16a
+source cr-rule 701.16a
+seats 4
+format commander
+tag oracle multiplayer combat trigger token
+def "Card Asker" oracle db07a3f9-c6d1-4cae-a899-12b3e8d94018
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card Asker" as @j
+card p1 battlefield "Plain Bear" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @j p2
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 artifact

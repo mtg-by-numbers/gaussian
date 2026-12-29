@@ -58,6 +58,11 @@ fn push(g: &mut St, kind: FrameKind, pc: u16, obj: Option<usize>) -> u16 {
 
 /// The slot of the `"source"` of the decision `seat` answers at frame `at`.
 fn source(g: &mut St, seat: u8, kind: DecisionKind, at: u16) -> Option<i64> {
+    line(g, seat, kind, at).get("source").and_then(|s: &Value| wire::int(s, "o"))
+}
+
+/// What is written of the decision `seat` answers at frame `at`.
+fn line(g: &mut St, seat: u8, kind: DecisionKind, at: u16) -> Value {
     let p = Posed {
         decision: Decision {
             seat,
@@ -90,8 +95,7 @@ fn source(g: &mut St, seat: u8, kind: DecisionKind, at: u16) -> Option<i64> {
     );
     o.end_obj();
     let line = o.finish();
-    let v = wire::read(&line).unwrap_or_else(|e| panic!("bad json {line}: {e}"));
-    v.get("source").and_then(|s: &Value| wire::int(s, "o"))
+    wire::read(&line).unwrap_or_else(|e| panic!("bad json {line}: {e}"))
 }
 
 #[test]
@@ -126,4 +130,48 @@ fn a_declaration_of_attackers_names_no_object() {
     let mut g = game(zone::stack(N));
     let at = push(&mut g, FrameKind::DeclareAttackers, 0, None);
     assert_eq!(source(&mut g, 1, DecisionKind::DeclareAttackers, at), None);
+}
+
+/// CR 508.4: two creatures that enter attacking at one time are two questions, so each names its own: by its number
+/// when the seat knows it, and a token, which is not there yet (CR 111.2), by its card.
+#[test]
+fn what_an_entering_creature_attacks_names_that_creature() {
+    use gx_state::event::EventKind as K;
+    use gx_state::store::d04_control_stack::FrameChoose;
+    use gx_state::store::d07_replacement::ReplaceFrame;
+    let about = |token: Option<u32>| {
+        let mut g = game(zone::graveyard(2));
+        let me = g.obj(ASKED as u16).expect("live").to_u32();
+        let replace = usize::from(push(&mut g, FrameKind::Replace, 0, None));
+        let move_to = pack_dest(zone::battlefield(N), Pos::Top);
+        let enters = match token {
+            None => Event::zone_move(0, me, move_to, Cause::Effect),
+            Some(card) => Event::zone_move(0, me, move_to, Cause::Create).with_b(card | 2 << 24),
+        };
+        // The marker of what attacks a defender that is not chosen yet (`gx-core::act::joins`).
+        let mut asks = Event::new(K::DeclareAttacker, 0).with_a(me).with_flags(1 | 4);
+        asks.cause = 0xa6;
+        let r = g.regions();
+        // The fields behind the two sets, which grow with the slots; a frame with no rows ends where they start.
+        let rows = replace + frame_size(FrameKind::Replace, r.slots.len(), 0);
+        let count = offset_of!(ReplaceFrame, rows) - offset_of!(ReplaceFrame, count);
+        r.frames[rows - count] = 2;
+        for (i, row) in [enters, asks].iter().enumerate() {
+            let at = rows + 16 * i;
+            r.frames[at..at + 16].copy_from_slice(&row.to_bytes());
+        }
+        r.control.used += 32;
+        let size = &mut r.frames[replace + frame::SIZE..][..2];
+        size.copy_from_slice(&((rows + 32 - replace) as u16).to_le_bytes());
+        let at = push(&mut g, FrameKind::Choose, 0, None);
+        let f = &mut g.regions().frames[usize::from(at)..];
+        f[offset_of!(FrameChoose, ckind)] = gx_core::control::choose::kind::TYPE;
+        f[offset_of!(FrameChoose, dest)..][..2].copy_from_slice(&(replace as u16).to_le_bytes());
+        let v = line(&mut g, 2, DecisionKind::Choose, at);
+        assert_eq!(v.get("operand").and_then(Value::str), Some("target"));
+        let about = v.get("about").expect("the question names what enters");
+        (wire::int(about, "o"), wire::int(about, "card"))
+    };
+    assert_eq!(about(None), (Some(i64::from(ASKED)), Some(142)));
+    assert_eq!(about(Some(77)), (None, Some(77)));
 }

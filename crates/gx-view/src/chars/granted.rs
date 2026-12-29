@@ -89,6 +89,16 @@ pub fn flashback(prog: &dyn crate::ce::part::Program, spill: &[u8], e: &ChEntry)
     })
 }
 
+/// The keywords an effect gave the object of `e` that no signature bit holds, as `Program::words`
+/// (CR 113.10, 613.1f).
+#[cold]
+#[inline(never)]
+pub fn words(prog: &dyn crate::ce::part::Program, spill: &[u8], e: &ChEntry) -> u16 {
+    routines(spill, e.spill, e.granted)
+        .filter_map(|r| prog.granted_static(r))
+        .fold(0, |m, g| m | g.words)
+}
+
 /// The byte at `at` of a 16-byte `ChSpill` entry; 0 past its end.
 fn byte_at(e: &[u8], at: usize) -> u8 {
     e.get(at).copied().unwrap_or(0)
@@ -485,6 +495,8 @@ pub(super) fn quality(op: crate::ce::part::Op, arg: u64) -> Option<Quality> {
 /// Set in a [`chars_spill_kind::GRANTED_HEXPROOF`] word when the object had no "hexproof from" as
 /// the grant came: what its face prints was lost before, or is nothing (CR 613.1f).
 const HEXPROOF_ANEW: u16 = 1 << 8;
+/// Where such a word holds a card type, as its bit number plus one, 0 for none (CR 702.11d).
+const HEXPROOF_TYPE: u32 = 9;
 
 /// A [`Quality`] part applied to `slot`: an `AddKeywords` part records its landwalk or its hexproof
 /// byte in walk order, a `RemoveKeywords` part drops the bytes recorded so far of the keyword it
@@ -503,12 +515,13 @@ fn quality_part(
             let k = chars_spill_kind::GRANTED_LANDWALK;
             push(table, &mut n, slot, (k, u16::from(byte)))?;
         }
-        if let Some(byte) = super::keyword::granted_hexproof_byte(arg) {
+        if let Some((byte, ty)) = super::keyword::granted_hexproof(arg) {
             // Engine point (wrong): a grant gives the lost printed quality back.
             let had = had || gx_state::mutant::on("granted-hexproof-restores-the-printed");
             let anew = if had { 0 } else { HEXPROOF_ANEW };
             let k = chars_spill_kind::GRANTED_HEXPROOF;
-            push(table, &mut n, slot, (k, u16::from(byte) | anew))?;
+            let word = u16::from(byte) | u16::from(ty) << HEXPROOF_TYPE | anew;
+            push(table, &mut n, slot, (k, word))?;
         }
         return Ok(());
     }
@@ -903,18 +916,24 @@ pub fn landwalks(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u8>
         .map(|(_, byte)| byte as u8)
 }
 
-/// The colour byte of every "hexproof from [quality]" granted in the committed chain at `head`
-/// holding `count` (CR 702.11d, 613.1f), and whether what the face prints counts beside them.
+/// The colour byte and the card types of every "hexproof from [quality]" granted in the committed
+/// chain at `head` holding `count` (CR 702.11d, 613.1f), as `Program::hexproof_from` has them, and
+/// whether what the face prints counts beside them.
 #[cold]
-pub fn hexproofs(spill: &[u8], head: u16, count: u8) -> (u8, bool) {
+pub fn hexproofs(spill: &[u8], head: u16, count: u8) -> ((u8, u16), bool) {
     // Engine point (wrong): a granted quality bars nothing.
     if gx_state::mutant::on("granted-hexproof-from-ignored") {
-        return (0, true);
+        return ((0, 0), true);
     }
+    // Engine point (CR 702.11d): wrong, a granted card type bars nothing.
+    let of_type = !gx_state::mutant::on("granted-hexproof-type-unread");
     chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_HEXPROOF)
-        .fold((0, true), |(all, printed), (_, w)| {
-            (all | w as u8, printed && w & HEXPROOF_ANEW == 0)
+        .fold(((0, 0), true), |((all, types), printed), (_, w)| {
+            let ty = u32::from(w >> HEXPROOF_TYPE).checked_sub(1);
+            let ty = ty.filter(|_| of_type).and_then(|t| 1u16.checked_shl(t));
+            let all = (all | w as u8, types | ty.unwrap_or(0));
+            (all, printed && w & HEXPROOF_ANEW == 0)
         })
 }
 

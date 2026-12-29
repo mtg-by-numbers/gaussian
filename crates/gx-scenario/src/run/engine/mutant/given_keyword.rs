@@ -50,6 +50,12 @@ group! {
     KeywordsOfOnePermanent,
     /// An effect finds what the others print, not what they have (CR 613.1f).
     KeywordsFoundAsPrinted,
+    /// An object has the keywords of every creature card in exile, not of those exiled with it (wrong, CR 607.2a).
+    KeywordsOfAnyExiledCard,
+    /// The keywords of the creature cards in a graveyard are not found by an effect (wrong, CR 611.2c).
+    KeywordsOfPermanentsAlone,
+    /// "Hexproof from" a card type that was given bars nothing (wrong, CR 702.11d).
+    GrantedHexproofTypeUnread,
 }
 
 const KEPT: &str =
@@ -117,6 +123,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KeywordsOfOneGraveyard, "keywords-of-one-graveyard"),
     (M::KeywordsOfOnePermanent, "keywords-of-one-permanent"),
     (M::KeywordsFoundAsPrinted, "keywords-found-as-printed"),
+    (M::KeywordsOfAnyExiledCard, "keywords-of-any-exiled-card"),
+    (M::KeywordsOfPermanentsAlone, "keywords-of-permanents-alone"),
+    (M::GrantedHexproofTypeUnread, "granted-hexproof-type-unread"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -222,6 +231,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KeywordsOfOneGraveyard, &["611.3a"], &[YARDS]),
     (M::KeywordsOfOnePermanent, &["608.2h"], &[ATTACKER]),
     (M::KeywordsFoundAsPrinted, &["613.1f"], &[GIVEN]),
+    (M::KeywordsOfAnyExiledCard, &["607.2a"], &["a-real-creature-has-the-keywords-of-each-card-exiled-with-it-while-it-is-that-object"]),
+    (M::KeywordsOfPermanentsAlone, &["611.2c"], &["a-real-enchantment-gives-hexproof-from-a-card-type-out-of-a-graveyard"]),
+    (M::GrantedHexproofTypeUnread, &["702.11d"], &["a-real-enchantment-gives-hexproof-from-a-card-type-out-of-a-graveyard", "a-real-creature-gives-its-side-the-keywords-it-has-as-each-combat-begins", "a-real-creature-gains-the-keywords-its-side-has-and-no-other-does", "a-real-creature-has-the-hexproof-and-protection-of-cards-exiled-with-a-blood-counter"]),
 ];
 
 /// The module each mutation breaks.
@@ -248,6 +260,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KeywordsOfOneGraveyard, "gx-view::chars::granted::keywords_of"),
     (M::KeywordsOfOnePermanent, "gx-core::exec::route"),
     (M::KeywordsFoundAsPrinted, "gx-view::chars::granted::keywords_of"),
+    (M::KeywordsOfAnyExiledCard, "gx-view::chars::granted::keywords_of"),
+    (M::KeywordsOfPermanentsAlone, "gx-view::chars::granted::keywords_of"),
+    (M::GrantedHexproofTypeUnread, "gx-view::chars::granted"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -266,7 +281,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::KeywordsOfOneCard
         | M::KeywordsOfOneGraveyard
         | M::KeywordsOfOnePermanent
-        | M::KeywordsFoundAsPrinted => None,
+        | M::KeywordsFoundAsPrinted
+        | M::KeywordsOfAnyExiledCard
+        | M::KeywordsOfPermanentsAlone
+        | M::GrantedHexproofTypeUnread => None,
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),
         M::PermanentsAlone => Some("protection-from-permanents-alone"),
         M::ProwessIsAWord => Some("granted-prowess-is-a-word"),

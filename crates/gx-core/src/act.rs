@@ -632,7 +632,10 @@ where
             // CR 614.1c, 614.12, 614.17c, 607.2: "as this enters, choose ..."
             // is posed only for moves that survived phase 1 onto the
             // battlefield, and before phases 2 to 4 write the batch.
-            if (choosing || rows.rows().iter().any(entering::late::is_create))
+            // What a replacement effect makes attack asks whom (CR 508.4; `joins::arrive`).
+            if (choosing
+                || rows.result & replace::result::MODIFIED != 0
+                || rows.rows().iter().any(entering::late::is_create))
                 && rows.rows().iter().any(entering::chosen::pending)
             {
                 take_batch(g, batch)?;

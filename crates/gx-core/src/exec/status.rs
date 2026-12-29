@@ -174,6 +174,11 @@ impl Exec<'_> {
                 if op == Opcode::Designate && id as u8 == RING_TEMPT_STEP {
                     return self.ring_tempt_level::<J, L, G>(g, d, log, s, v as u16, pc);
                 }
+                // CR 701.52a: what the roll visits is found and staged with it.
+                let act = u16::from(gx_prog::enter::DESIGNATE_ACT);
+                if op == Opcode::Designate && id == act && v as u8 == act_kind::ROLLED_TO_VISIT {
+                    return self.roll_to_visit(g, d, (s, v >> 8, pc));
+                }
                 if op == Opcode::Designate
                     && let Some(r) = self.seat_act(g, (id as u8, s, v), pc)
                 {
@@ -197,7 +202,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         if id == u16::from(gx_prog::enter::DESIGNATE_ACT) && op == Opcode::Designate {
-            return self.obj_did(x, v, pc);
+            return self.obj_did(g, (x, v), pc);
         }
         if op == Opcode::Undesignate && id as u8 == OBJ_SUSPECT {
             return self.unsuspect(g, x, pc);
@@ -247,12 +252,20 @@ impl Exec<'_> {
 
     /// `DESIGNATE obj, DESIGNATE_ACT, kind`: stages the `Act` of `kind`, `a` the object and `seat` the ability's
     /// controller (CR 603.2, 702.100b).
-    fn obj_did(&mut self, obj: u32, kind: u32, pc: u16) -> Result<(), ExecError> {
+    fn obj_did<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (obj, kind): (u32, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
         let kind = u8::try_from(kind).ok().filter(|&k| act_kind::recorded(k));
         let op = Opcode::Designate;
         let Some(kind) = kind else {
             return Err(ExecError::Operand { pc, op });
         };
+        if kind == act_kind::OPENED {
+            return self.opened(g, obj, pc);
+        }
         let ev = Event::new(K::Act, 0)
             .with_a(obj)
             .with_seat(self.ctx_of(Ctx::Controller) as u8)
@@ -363,6 +376,10 @@ impl Exec<'_> {
                 if !act_kind::recorded(kind) {
                     let op = Opcode::Designate;
                     return Some(Err(ExecError::Operand { pc, op }));
+                }
+                let heard = crate::act::acts_on::heard(self.work.derive.prog);
+                if kind == act_kind::CLAIMED && !heard {
+                    return Some(Ok(()));
                 }
                 let ev = Event::new(K::Act, 0)
                     .with_b(amount)

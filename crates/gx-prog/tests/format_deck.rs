@@ -206,6 +206,37 @@ fn commander_deck_size_is_exact() {
     assert_eq!(run(CMD, &[A], NONE, &m, &[]), Err(DeckError::Size(99)));
 }
 
+/// CR 718.2, 718.2a: Attractions are a deck of their own, ten cards or more with different names.
+#[test]
+fn attractions_are_a_deck_of_their_own() {
+    let mut p = pool();
+    for i in 60..80 {
+        p[usize::from(FILLER) + i].kinds = Kinds::ATTRACTION;
+    }
+    let with = |n: u16, k: u16| {
+        let mut m = wu99();
+        m.extend((0..n).map(|i| (FILLER + 60 + i, k)));
+        run_pool(&p, row(CMD), &[A], NONE, &m, &[])
+    };
+    assert_eq!(with(0, 1), Ok(()));
+    assert_eq!(with(10, 1), Ok(()));
+    assert_eq!(with(9, 1), Err(DeckError::Attractions(9)));
+    assert_eq!(with(5, 2), Err(DeckError::Copies(CardId(FILLER + 60))));
+    // One place counts them, and it trusts no number.
+    let of = |main: &[(u16, u32)]| {
+        let lines = main.iter().map(|&(c, n)| (CardId(c), n));
+        gx_prog::format::deck::count(&p, 1, lines)
+    };
+    let n = of(&[(ISLAND, 99), (FILLER + 60, 15)]).unwrap();
+    assert_eq!((n.size, n.attractions), (100, 15));
+    assert!(n.fits(100) && !n.fits(99));
+    let n = of(&[(ISLAND, 1), (FILLER + 60, u32::MAX), (FILLER + 61, 1)]).unwrap();
+    assert_eq!((n.size, n.attractions), (2, u32::MAX));
+    assert!(!n.fits(100));
+    let n = of(&[(ISLAND, u32::MAX)]).unwrap();
+    assert!(!n.fits(100));
+}
+
 #[test]
 fn commander_rejects_off_identity_and_names_the_card() {
     let mut m = wu99();

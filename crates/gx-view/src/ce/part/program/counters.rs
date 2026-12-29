@@ -129,6 +129,18 @@ macro_rules! items {
         fn reads_pairs(&self) -> bool {
             false
         }
+        /// The program's subtype id of `Attraction` (CR 718.1) when some card of it has lit
+        /// numbers, else 0: gates every Attraction path with one test. 0 by default.
+        fn attraction_subtype(&self) -> u16 {
+            0
+        }
+        /// The lit numbers printed on `(card, face)`, number `n` at bit `n - 1` (CR 718.1): not 0
+        /// exactly for a card with the Attraction back. 0 by default. The lights of an object are
+        /// [`crate::attraction::lights`].
+        fn lights(&self, card: u16, face: u8) -> u8 {
+            let _ = (card, face);
+            0
+        }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.
         fn has_sagas(&self) -> bool {
@@ -217,6 +229,13 @@ macro_rules! items {
         /// damage pairs (CR 120.3): gates `LinkSet` writes in `damage_results`.
         fn has_damage_pairs(&self) -> bool {
             false
+        }
+        /// Whether some filter of the program asks which players an object dealt combat damage this
+        /// turn (CR 510.2, 120.3a; `Filter::reads_combat_seats`): only then is each hit of a player
+        /// recorded, one link row for each creature. True by default: a program that cannot say keeps
+        /// the record.
+        fn reads_combat_seats(&self) -> bool {
+            true
         }
     };
 }

@@ -1,0 +1,26 @@
+# A 5 is rolled to visit an Attraction with 2 and 6 lit up: it isn't visited.
+scenario a-real-number-that-is-not-lit-up-visits-nothing
+cites 702.159a
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+
+[setup]
+card p1 battlefield "Stand-in Ride" as @a
+tape die 6 5
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+stack 0
+count p1 hand 1
+tape-empty

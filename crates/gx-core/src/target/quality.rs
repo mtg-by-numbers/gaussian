@@ -114,7 +114,7 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         q::LOST_LIFE => crate::exec::tally::read(cx.g, usize::from(seat), tally::LIFE_LOST)
             .is_some_and(|n| n != 0),
         q::DAMAGED => crate::act::toxic::any_seats(cx.g, fx.source) >> seat & 1 != 0,
-        q::COMBAT_DAMAGED => crate::marks::damage_seats(cx.g, fx.source) >> seat & 1 != 0,
+        q::COMBAT_DAMAGED => crate::marks::combat_seats(cx.g, f, fx.source) >> seat & 1 != 0,
         _ => false,
     }
 }

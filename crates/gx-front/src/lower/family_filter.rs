@@ -4,9 +4,9 @@
 //! granted toxic counts and the number is not asked). A family with no bit is
 //! one fact of the face the object has ([`Filter::HasFamily`]): convoke
 //! (CR 702.51a), flashback (CR 702.34a), unearth (CR 702.84a), morph (CR
-//! 702.37a), suspend (CR 702.62a), kicker (CR 702.33a), warp (CR 702.185a) and disturb (CR 702.146a). Hexproof refuses: its family includes
-//! "hexproof from" (CR 702.11d), which has a bit of its own; every other
-//! family refuses by name, `KeywordFamily::<name>`.
+//! 702.37a), suspend (CR 702.62a), kicker (CR 702.33a), warp (CR 702.185a), disturb (CR 702.146a), or a
+//! word the object prints or was given ([`word`]). Hexproof is that of "hexproof from" too (CR
+//! 702.11d); every other family refuses by name, `KeywordFamily::<name>`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
@@ -29,8 +29,28 @@ pub(super) fn filter(name: &str) -> Result<Filter, Refusal> {
         "Kicker" => fact(KeywordFamily::Kicker),
         "Warp" => fact(KeywordFamily::Warp),
         "Disturb" => fact(KeywordFamily::Disturb),
-        _ => Err(format!("KeywordFamily::{name}")),
+        "DoctorsCompanion" => fact(KeywordFamily::DoctorsCompanion),
+        "Partner" => fact(KeywordFamily::Partner),
+        "Freerunning" => fact(KeywordFamily::Freerunning),
+        "Cascade" => Ok(Filter::Keyword(Keyword::Cascade)),
+        "Protection" => Ok(Filter::Keyword(Keyword::Protection(0))),
+        // CR 702.11d: "hexproof from [quality]" is a hexproof ability.
+        "Hexproof" => fact(KeywordFamily::AnyHexproof),
+        _ => word(name).map_or_else(|| Err(format!("KeywordFamily::{name}")), fact),
     }
+}
+
+/// The family of the keyword `name` that the IR carries as other abilities, beside which
+/// [`Keyword::Word`] says that they are that keyword.
+pub(super) fn word(name: &str) -> Option<KeywordFamily> {
+    Some(match name {
+        "Awaken" => KeywordFamily::Awaken,
+        "Fading" => KeywordFamily::Fading,
+        "LevelUp" => KeywordFamily::LevelUp,
+        "Modular" => KeywordFamily::Modular,
+        "Rampage" => KeywordFamily::Rampage,
+        _ => return None,
+    })
 }
 
 /// The filter of "with an activated ability", of the kind `a` names (`HasActivatedAbility`): "with a

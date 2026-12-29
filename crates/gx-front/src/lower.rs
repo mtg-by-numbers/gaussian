@@ -15,6 +15,7 @@
 pub mod ability;
 mod act_cond;
 pub(crate) mod activators;
+mod attraction;
 mod backup;
 pub mod cache;
 pub mod case;
@@ -200,6 +201,7 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
         card.subtypes
             .push(filter::subtype(s.str().unwrap_or("?")).to_owned());
     }
+    card.lights = lights(c, &card)?;
     // CR 204.2: a colour indicator lowers in `lower_face_in`; refuse a bad one here.
     faces::indicator_bits(c)?;
     card.cost = match ch.get("mana_cost") {
@@ -243,6 +245,24 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
         card.pt = station_box(c);
     }
     Ok(card)
+}
+
+/// The lit numbers of the Attraction `card` (CR 718.1), number `n` at bit `n - 1`. One whose lights the data does not
+/// say is refused: it is no Attraction that nothing visits.
+fn lights(c: &Value, card: &Card) -> Result<u8, Refusal> {
+    if !card.subtypes.iter().any(|s| s == "Attraction") {
+        return Ok(0);
+    }
+    let lit = c.get("attraction_lights").and_then(Value::arr);
+    let bits = lit
+        .unwrap_or(&[])
+        .iter()
+        .try_fold(0u8, |b, n| match n.int() {
+            Some(n @ 1..=6) => Some(b | 1 << (n - 1)),
+            _ => None,
+        });
+    bits.filter(|&b| b != 0)
+        .ok_or_else(|| shape("attraction lights"))
 }
 
 /// The power and toughness a Spacecraft's counter stages print: the first
@@ -446,6 +466,13 @@ impl Lowered {
     #[must_use]
     pub fn is_meld_result(&self) -> bool {
         self.layout == Layout::Meld && self.meld.is_none()
+    }
+
+    /// Whether a deck picker may fill a deck with this card: no melded card, and no Attraction, which is in a deck of
+    /// its own and does not count toward the deck's size (CR 718.2).
+    #[must_use]
+    pub fn fills_a_deck(&self) -> bool {
+        !self.is_meld_result() && self.card.lights == 0
     }
 }
 

@@ -155,7 +155,7 @@ mod delivery;
 pub use cands::pick_shape;
 pub(crate) use cands::picked_slot;
 use cands::{answers, any_left, framed, open, open_marked, open_one};
-pub use chosen::{asks_copy, asks_host, entry_link};
+pub use chosen::{Placed, asks_copy, asks_host, entry_link, placed};
 pub use delivery::deliver;
 use delivery::deliver_all;
 pub(in crate::control) use delivery::forget_leavers;
@@ -487,7 +487,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Flow::Continue);
     }
     let n = deliver_all(cx, f)?;
-    cx.pop()?;
+    delivery::close(cx, f)?;
     // The object picks are one batch through `act`, after the pop, so a
     // batch that waits in a `Replace` frame sits above the destination
     // (CR 514.1, 101.4; D4, W4-2).

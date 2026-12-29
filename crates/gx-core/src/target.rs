@@ -517,7 +517,7 @@ pub fn mark_of<G: gx_state::event::EmitStore + ?Sized>(
     source: u32,
 ) -> u16 {
     if f.reads_mark() {
-        crate::marks::damage_seats(g, source)
+        crate::marks::combat_seats(g, f, source)
     } else {
         0
     }
@@ -766,17 +766,18 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     use gx_view::ce::part::copy_val;
     let face = copy_val::face(entry.copy);
     let (given, printed) = if entry.granted == 0 {
-        (0, true)
+        ((0, 0), true)
     } else {
         chars::granted_hexproofs(cx.d.view().chars_spill, entry.spill, entry.granted)
     };
-    let (mut hf_colours, hf_types) = if printed && face & copy_val::PROFILE == 0 {
+    let (mut hf_colours, mut hf_types) = if printed && face & copy_val::PROFILE == 0 {
         let prog = cx.env.derive.prog;
         hexproof_quality_points(prog.hexproof_from(copy_val::card(entry.copy), face))
     } else {
         (0, 0)
     };
-    hf_colours |= given;
+    hf_colours |= given.0;
+    hf_types |= given.1;
     let w = colours & 0x1f;
     if hf_colours & w != 0 {
         return Ok(true);

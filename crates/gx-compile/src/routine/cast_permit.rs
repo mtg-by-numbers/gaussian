@@ -7,6 +7,7 @@
 //! | `Library::MayPlayLinked { link, until, cast_only, owned }` | `LINKED_SET s0, #link`; for each card (that the controller owns, when `owned`) `PERMIT o, ctx.controller, #i` | 607.2a, 305.1, 601.3, 611.2a |
 //! | `PlayGrant(x)` | `PERMIT o, seat, #i` for each card of the set (a move's, or one an `ExileUntil` or a pick kept), `i` the permission in `Compiled::permits` | 601.3, 611.2a |
 //! | the same over the cards exiled with the source | one `PERMIT ctx.self, seat, #i` with [`Permit::exiled_with`]: cards exiled later in the turn are covered too; one card of them, [`Permit::one`] | 607.2a, 611.2c, 601.3 |
+//! | `ExiledGains(set, Look)` | `LOOK_AT o, ctx.controller` for each card of the set | 406.3 |
 //! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
 //!
 //! The operand is an object the `Resolve` frame has already rechecked
@@ -210,7 +211,8 @@ fn grant_exiled_with(
     Ok(())
 }
 
-/// Compiles `ExiledGains`: each card of `set` still in exile gains suspend or becomes plotted.
+/// Compiles `ExiledGains`: each card of `set` still in exile gains suspend, becomes plotted or is
+/// seen by the controller.
 pub(super) fn gains(
     set: &ObjSet,
     gain: ExiledGain,
@@ -218,6 +220,14 @@ pub(super) fn gains(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let flag = match gain {
+        // Wrong compile (scenario mutant, CR 406.3): the player may not look at the cards.
+        ExiledGain::Look if crate::toggle::on("exiled-cards-unseen") => return Ok(()),
+        ExiledGain::Look => {
+            let who = super::value::player(&gx_ir::filter::PlayerRef::You, t)?;
+            return super::each_obj::each_obj(set, false, false, t, c, |o| {
+                format!("LOOK_AT {o}, {who}")
+            });
+        }
         ExiledGain::Suspend => exiled_gains::SUSPEND,
         ExiledGain::Plotted => exiled_gains::PLOTTED,
     };

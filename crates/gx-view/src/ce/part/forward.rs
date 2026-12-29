@@ -228,6 +228,9 @@ macro_rules! forward_program {
         fn cast_extra(&$s, card: u16, face: u8, record: u8) -> Option<&gx_prog::side::CastExtra> {
             $inner.cast_extra(card, face, record)
         }
+        fn words(&$s, card: u16, face: u8) -> u16 {
+            $inner.words(card, face)
+        }
         fn pick_rules(&$s, routine: u16) -> Option<&gx_prog::side::PickRules> {
             $inner.pick_rules(routine)
         }
@@ -446,6 +449,9 @@ macro_rules! forward_program {
         }
         fn mana_riders(&$s) -> &[gx_prog::mana_rider::Row] {
             $inner.mana_riders()
+        }
+        fn mana_sources(&$s) -> &[gx_prog::filter::Filter] {
+            $inner.mana_sources()
         }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
@@ -684,6 +690,12 @@ macro_rules! forward_program {
         fn rare_scan(&$s) -> u32 {
             $inner.rare_scan()
         }
+        fn attraction_subtype(&$s) -> u16 {
+            $inner.attraction_subtype()
+        }
+        fn lights(&$s, card: u16, face: u8) -> u8 {
+            $inner.lights(card, face)
+        }
         fn has_sagas(&$s) -> bool {
             $inner.has_sagas()
         }
@@ -734,6 +746,9 @@ macro_rules! forward_program {
         }
         fn has_damage_pairs(&$s) -> bool {
             $inner.has_damage_pairs()
+        }
+        fn reads_combat_seats(&$s) -> bool {
+            $inner.reads_combat_seats()
         }
         fn has_crimes(&$s) -> bool {
             $inner.has_crimes()

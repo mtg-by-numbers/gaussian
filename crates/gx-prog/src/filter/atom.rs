@@ -926,6 +926,35 @@ pub mod family {
     /// Disturb (CR 702.146a): a casting record that lets the owner cast it transformed from their
     /// graveyard.
     pub const DISTURB: u16 = 1 << 10;
+    /// Hexproof, or hexproof from a quality (CR 702.11d), as the object has them now.
+    pub const ANY_HEXPROOF: u16 = 1 << 11;
+    /// With this bit the value is no mask: its low bits are one [`word`].
+    pub const WORD: u16 = 1 << 15;
+
+    /// The keywords that a face names in a side table, and no signature bit or record shows: the
+    /// numbers of their bits (`gx_prog::side::WORDS`).
+    pub mod word {
+        /// Doctor's companion (CR 702.124m).
+        pub const DOCTORS_COMPANION: u8 = 0;
+        /// Partner in each of its three forms (CR 702.124n).
+        pub const PARTNER: u8 = 1;
+        /// Awaken (CR 702.113a).
+        pub const AWAKEN: u8 = 2;
+        /// Fading (CR 702.32a).
+        pub const FADING: u8 = 3;
+        /// Level up (CR 702.87a).
+        pub const LEVEL_UP: u8 = 4;
+        /// Modular (CR 702.43a).
+        pub const MODULAR: u8 = 5;
+        /// Freerunning (CR 702.173a).
+        pub const FREERUNNING: u8 = 6;
+        /// Rampage (CR 702.23a).
+        pub const RAMPAGE: u8 = 7;
+        /// How many there are.
+        pub const COUNT: u8 = 8;
+        // A face's words fill one u16, and no number reaches the bit that marks one.
+        const _: () = assert!(COUNT <= 16 && (COUNT as u16) < super::WORD);
+    }
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).

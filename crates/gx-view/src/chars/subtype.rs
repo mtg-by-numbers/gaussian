@@ -514,6 +514,12 @@ pub fn candidate_here(
     }
 }
 
+/// Engine point (CR 702.29b, 702.77b): reinforce is seen on a card in a hand alone, cycling on none.
+#[inline]
+pub(super) fn seen_in_a_hand_alone() -> bool {
+    gx_state::mutant::on("printed-ability-hand-only")
+}
+
 /// Fills `c.printed` from the program when `f` tests printed ability kinds
 /// (CR 702.29b, 702.77b: the ability exists in every zone, so the slot's zone
 /// does not matter): one bit test for a filter that does not.
@@ -526,10 +532,11 @@ pub fn fill_printed(
 ) {
     if f.reads_printed()
         && let Some(s) = slot
-        && !(gx_state::mutant::on("printed-ability-hand-only")
-            && s.zone != gx_state::zone::hand(usize::from(s.owner())))
+        && !(seen_in_a_hand_alone() && s.zone != gx_state::zone::hand(usize::from(s.owner())))
     {
-        c.printed = prog.printed_abilities(s.card, s.face) & !atom::printed::NOW;
+        // Cycling can be lost, so the entry answers for it ([`super::abilities`]).
+        c.printed =
+            prog.printed_abilities(s.card, s.face) & !(atom::printed::NOW | atom::printed::CYCLING);
         // CR 712.1: the compiler asks it of cards alone, and a copied face changes nothing of them.
         if layout::double_faced(prog.layout(s.card)) {
             c.printed |= atom::printed::TWO_FACES;
@@ -588,6 +595,20 @@ pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
 /// The [`family`] bits of the face `(card, face)` has, of a card or a spell with that face up.
 pub fn families(prog: &dyn Program, card: u16, face: u8) -> u16 {
     u16::from(low_families(prog, card, face)) | late_families(prog, card, face)
+}
+
+/// What a filter `f` asks of the families and the words of the face `(card, face)`, for a card or a
+/// spell that has no entry: it has what the face says ([`fill_family`] for one that has an entry).
+pub fn face_family(prog: &dyn Program, f: &pf::Filter, card: u16, face: u8) -> u8 {
+    let mut of = families(prog, card, face);
+    if prog.face(card, face).keywords & (kw::HEXPROOF | kw::HEXPROOF_FROM) != 0 {
+        of |= family::ANY_HEXPROOF;
+    }
+    let words = match f.asked_words() {
+        0 => 0,
+        _ => f.word_byte(prog.words(card, face)),
+    };
+    f.family_byte(of) | words
 }
 
 /// Warp and disturb: a casting record of the face says it (CR 702.185a, 702.146a).
@@ -728,12 +749,46 @@ pub(super) fn fill_families(
             let kept = u16::from(family::HAS_X | family::ADVENTURE);
             of |= if lost { printed & kept } else { printed };
         }
+        // CR 702.11d, 613.1f: a layered keyword, so never what the face prints. Engine point: only
+        // the plain one counts.
+        let from = match gx_state::mutant::on("any-hexproof-misses-hexproof-from") {
+            true => 0,
+            false => kw::HEXPROOF_FROM,
+        };
+        if super::keywords(e) & (kw::HEXPROOF | from) != 0 {
+            of |= family::ANY_HEXPROOF;
+        }
         c.family = f.family_byte(of);
         // CR 702.34a: a card given flashback has it.
         if e.granted != 0 && super::granted::flashback(prog, spill, e) {
             c.family |= f.family_byte(u16::from(family::FLASHBACK));
         }
+        if f.asked_words() != 0 {
+            c.family |= f.word_byte(words_now(prog, spill, e));
+        }
     }
+}
+
+/// The words ([`family::word`]) the object of `e` has now: those of its face while it has its
+/// abilities, and those it was given (CR 113.10, 613.1f).
+#[cold]
+#[inline(never)]
+fn words_now(prog: &dyn Program, spill: &[u8], e: &ChEntry) -> u16 {
+    let face = copy_val::face(e.copy);
+    // Engine point (CR 613.1f): an object that lost its abilities still has the words of its face.
+    let lost =
+        super::abilities::lost_all(e) && !gx_state::mutant::on("words-outlast-lost-abilities");
+    let printed = if face & copy_val::PROFILE != 0 || lost {
+        0
+    } else {
+        let card = copy_val::card(e.copy);
+        prog.words(card, super::printed_face(prog, card, face))
+    };
+    // Engine point (CR 113.10): only the printed words count.
+    if e.granted == 0 || gx_state::mutant::on("given-words-unread") {
+        return printed;
+    }
+    printed | super::granted::words(prog, spill, e)
 }
 
 /// [`fill_printed`] and [`fill_family`] for a candidate whose entry is `e`:

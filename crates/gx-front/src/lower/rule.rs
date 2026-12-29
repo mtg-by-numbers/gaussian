@@ -78,11 +78,11 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Measure;
 use gx_ir::keyword::Keyword;
 use gx_ir::players::Quality;
-use gx_ir::rule::{AsThough, Attachment, Happening, Rule};
+use gx_ir::rule::{AsThough, Attachment, Attacked, Happening, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
@@ -164,6 +164,8 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::ManaBecomes(_)
         | Rule::RadiationGainsLife
         | Rule::SurveilMore(_)
+        | Rule::RevealFirstDraw { .. }
+        | Rule::AttacksWithOne { .. }
         | Rule::MayEnlist => false,
     }
 }
@@ -276,17 +278,38 @@ fn kept_off(v: &Value) -> Result<Attachment, Refusal> {
 fn attack_where(v: &Value) -> Result<Rule, Refusal> {
     match single(v) {
         Some(("Players", set)) => barred_owner(set).map(|owner| Rule::CantAttackYou {
-            walkers: false,
+            what: Attacked::Player,
             owner,
         }),
         Some(("PlayersAndPlaneswalkers", set)) => {
             barred_owner(set).map(|owner| Rule::CantAttackYou {
-                walkers: !crate::toggle::on("attack-walkers-as-players"),
+                what: match crate::toggle::on("attack-walkers-as-players") {
+                    true => Attacked::Player,
+                    false => Attacked::PlayerOrPlaneswalkers,
+                },
                 owner,
+            })
+        }
+        // CR 508.1b, 508.1c: "permanents you control", which creatures can attack: planeswalkers and battles.
+        Some(("Objects", set))
+            if super::filter::set(set).ok().as_ref() == Some(&your_permanents()) =>
+        {
+            Ok(Rule::CantAttackYou {
+                what: Attacked::Permanents,
+                owner: false,
             })
         }
         Some(("DefendingPlayers", m)) => defender_is(m).map(Rule::CantAttackUnless),
         _ => Err(shape("rule attack who")),
+    }
+}
+
+/// "Permanents you control" (CR 109.2).
+fn your_permanents() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Controller(Relation::You)]),
     }
 }
 

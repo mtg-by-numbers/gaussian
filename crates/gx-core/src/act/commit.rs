@@ -10,7 +10,7 @@ use gx_state::event::{
     EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, next_batch, undo_guard,
 };
 use gx_state::journal::{FullLog, Journal};
-use gx_view::derive::{Buffer, PullCx, Source};
+use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
 use super::quiet::{blockers_fell, empty_batch, leave_combat, quiet};
 use super::shuffle::Pay;
@@ -141,7 +141,8 @@ fn end_until<G: EmitStore + Source>(
     Ok(())
 }
 
-/// [`commit`] of draws while some card has miracle: the batch, then the question a card it drew asks.
+/// [`commit`] of draws while some card has miracle or a rule that shows the first card a player draws: the batch,
+/// what is shown, then the question a card it drew asks.
 /// Where the asked player draws again in the same batch (a draw replaced by several), the rows from
 /// that draw on wait under the question, phase 1 done, and are written after the answer (CR 121.2):
 /// a `Replace` frame at its entry stage with nothing left to ask, and a batch of their own.
@@ -160,13 +161,16 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let Some((asks, cut)) = miracle::Asks::of(g, pcx.prog, rows.rows(), batch) else {
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let first = miracle::Asks::of(g, &d.view(), pcx.prog, rows.rows(), batch);
+    let Some((asks, cut)) = first else {
         return commit_now::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, how).map(|()| None);
     };
     let payload = how.0.payload;
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
     let now = rows.rows().get(..cut).unwrap_or(&[]);
     let asked = commit_now::<J, L, G, O>(g, d, log, pcx, now, batch, how)
+        .and_then(|()| show::<J, L, G>(g, d, log, pcx, &asks))
         .and_then(|()| wait::<J, L, G>(g, d, log, rows, cut, payload))
         .and_then(|()| asks.pose::<J, L, G>(g, d, log).map_err(ActError::Frame));
     if asked.is_err() {
@@ -197,7 +201,8 @@ where
     let payload = run.payload;
     let first = rows.rows().get(..cut).unwrap_or(&[]);
     let asks = if rare & gx_prog::rare::MIRACLE != 0 && miracle::draws(first) {
-        miracle::Asks::of(g, pcx.prog, first, batch)
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        miracle::Asks::of(g, &d.view(), pcx.prog, first, batch)
     } else {
         None
     };
@@ -215,6 +220,10 @@ where
     let Some((asks, _)) = asks else {
         return Ok(None);
     };
+    show::<J, L, G>(g, d, log, pcx, &asks)?;
+    if !asks.waits() {
+        return Ok(None);
+    }
     let batch = next_batch(g).map_err(ActError::Batch)?;
     // Its frame offers nothing, so phase 1 goes on in it with its first row.
     let open = crate::control::replace::Open {
@@ -227,6 +236,50 @@ where
     crate::control::replace::suspend::<J, L, G>(g, d, log, rows, &open, payload)
         .map_err(ActError::Frame)?;
     asks.pose::<J, L, G>(g, d, log).map_err(ActError::Frame)
+}
+
+/// Reveals the cards that a rule has their players reveal as they draw them (CR 121.2, 701.20a), each once, with
+/// an act for each permanent with such a rule where a trigger hears it.
+fn show<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    asks: &miracle::Asks,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    let rare = pcx.prog.rare();
+    let all = (1u32 << g.regions().n) - 1;
+    let mut write = |g: &mut G, d: &mut G::Derived, pcx: &mut PullCx<'_>, ev: Event| {
+        let run = Run {
+            payload: &[],
+            obs: &mut observe::NoObserve,
+            phase1: false,
+            shuf: None,
+        };
+        let batch = next_batch(g).map_err(ActError::Batch)?;
+        commit_now::<J, L, G, _>(g, d, log, pcx, &[ev], batch, (run, rare))
+    };
+    for seat in 0..g.regions().n as u8 {
+        let Some(card) = asks.shown(g, seat) else {
+            continue;
+        };
+        let ev = Event::new(K::Reveal, 0).with_a(card).with_b(all);
+        write(g, d, pcx, ev)?;
+        let mut by = None;
+        while super::acts_on::heard(pcx.prog) {
+            pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+            by = miracle::next(g, &d.view(), pcx.prog, (seat, false), by);
+            let Some(by) = by else {
+                break;
+            };
+            let kind = gx_state::event::emit::act_kind::REVEALS_DRAWN;
+            write(g, d, pcx, super::acts_on::event(kind, seat, (by, card)))?;
+        }
+    }
+    Ok(())
 }
 
 /// Puts the rows from `cut` on under the question that is posed next.

@@ -33,18 +33,21 @@ const R: u8 = 3;
 const RED: Pips = [0, 0, 0, 1, 0, 0, 0, 0];
 const DECK: [u16; 20] = [1; 20];
 const TWO: Pips = [0, 0, 0, 1, 0, 0, 0, 1];
+/// A row that says nothing of where its mana came from.
+const NOWHERE: table::Mark = table::Mark { of: 0, from: 0 };
+
 /// The test program's table: haste for any creature spell until end of turn
 /// (row 0), for as long as it stays (1), for a creature spell of subtype 1 (2).
 const fn row(test: u8, arg: u16, grant: u8) -> Row {
-    Row { test, arg, grant, routine: 0 }
+    Row { test, arg, grant, routine: 0, mark: NOWHERE }
 }
 const ROWS: [Row; 5] = [
     row(table::ANY_CREATURE, 0, table::HASTE_EOT),
     row(table::ANY_CREATURE, 0, table::HASTE_INDEF),
     row(table::CREATURE_SUBTYPE, 1, table::HASTE_EOT),
     // A trigger for a spell of mana value 2 or more (3) and 3 or more (4).
-    Row { test: table::MANA_VALUE_AT_LEAST, arg: 2, grant: table::NO_GRANT, routine: 90 },
-    Row { test: table::MANA_VALUE_AT_LEAST, arg: 3, grant: table::NO_GRANT, routine: 91 },
+    Row { test: table::MANA_VALUE_AT_LEAST, arg: 2, grant: table::NO_GRANT, routine: 90, mark: NOWHERE },
+    Row { test: table::MANA_VALUE_AT_LEAST, arg: 3, grant: table::NO_GRANT, routine: 91, mark: NOWHERE },
 ];
 const RW: [[u32; 1]; 5] = [
     [mana::word(mana::key(rclass(0), R, 2), 1)],

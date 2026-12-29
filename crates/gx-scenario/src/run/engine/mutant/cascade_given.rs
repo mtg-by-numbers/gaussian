@@ -9,6 +9,8 @@ group! {
     /// A static that gives cascade twice lowers to one cast trigger (wrong,
     /// CR 702.85c: each instance triggers on its own).
     CascadeGivenOnce,
+    /// Cascade given to the first spell from exile each turn is given to each of them (wrong, CR 603.2).
+    CascadeGivenToEverySpell,
     /// A granted cascade, storm or ripple triggers on every player's casts (wrong, CR 702.40a: "you cast").
     CastGrantAnyCaster,
     /// A granted cascade or storm ignores the static's spell filter (wrong, CR 613.1f).
@@ -36,6 +38,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-cascade-given-to-big-colourless-spells-triggers-twice",
             "a-real-countered-spell-given-cascade-still-triggers-twice",
+        ],
+    ),
+    (
+        M::CascadeGivenToEverySpell,
+        &["702.85a"],
+        &[
+            "a-real-creature-gives-cascade-to-the-first-spell-from-exile-each-turn",
+            "a-real-creature-gives-no-cascade-after-a-spell-cast-from-exile-before-it-came",
+            "the-first-spell-from-exile-that-is-given-cascade-is-heard-as-one-with-cascade",
         ],
     ),
     (
@@ -108,6 +119,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CascadeGivenOnce, "gx-front::lower::mech::kw3::cascade_given"),
+    (M::CascadeGivenToEverySpell, "gx-front::lower::mech::kw3::cascade_given"),
     (M::CastGrantAnyCaster, "gx-front::lower::mech::kw3::cast_grant"),
     (M::CastGrantAnySpell, "gx-front::lower::mech::kw3::cast_grant"),
     (M::CastGrantFirstSinceItCame, "gx-front::lower::mech::kw3::cast_grant"),
@@ -122,6 +134,7 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::CascadeGivenOnce => "cascade-given-once",
+        M::CascadeGivenToEverySpell => "cascade-given-to-every-spell",
         M::CastGrantAnyCaster => "cast-grant-any-caster",
         M::CastGrantAnySpell => "cast-grant-any-spell",
         M::CastGrantFirstSinceItCame => "cast-grant-first-since-it-came",

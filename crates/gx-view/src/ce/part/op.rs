@@ -108,7 +108,7 @@ pub enum Op {
     GrantActivatedOf,
     /// Layer 3: the name becomes the one with the id `arg`, in place of every name (CR 612.8, 613.1c).
     SetName,
-    /// Layer 6: the member has each keyword of a list that a creature card of a set has, read anew
+    /// Layer 6: the member has each keyword of a list that a card of a set has, read anew
     /// each walk (CR 113.10, 613.1f, 611.3a): `arg` holds the list and the set
     /// ([`gx_prog::keyword_set`]). The walk applies an [`Op::AddKeywords`] part for each it finds.
     GrantKeywordsOf,
@@ -163,6 +163,15 @@ impl Op {
     /// Whether this op gives what the objects of a set have (CR 113.10).
     pub const fn is_of_set(self) -> bool {
         matches!(self, Self::GrantActivatedOf | Self::GrantKeywordsOf)
+    }
+
+    /// Whether this op, with argument `arg`, gives what the cards exiled with its source have (CR 607.2a).
+    pub const fn reads_linked(self, arg: u64) -> bool {
+        match self {
+            Self::GrantActivatedOf => arg & COUNT_YARD == 0,
+            Self::GrantKeywordsOf => arg & gx_prog::keyword_set::LINKED != 0,
+            _ => false,
+        }
     }
 
     /// Whether this op writes power or toughness in layer 7 (CR 613.4).
@@ -331,12 +340,14 @@ pub struct GrantedStatic<'a> {
     pub casting: Option<&'a gx_prog::casting::Casting>,
     /// Changes of what spells cost, of one an effect gives a player (CR 601.2f, 611.2a).
     pub cost_mods: &'a [gx_prog::costmod::CostMod],
+    /// The keywords it says the grantee has, as `Program::words` (CR 113.10).
+    pub words: u16,
 }
 
 impl GrantedStatic<'_> {
     /// A granted static with `parts` parts and condition code `cond`.
     #[rustfmt::skip]
     pub const fn new(parts: u8, cond: u8) -> Self {
-        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None, cost_mods: &[] }
+        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None, cost_mods: &[], words: 0 }
     }
 }

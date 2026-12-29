@@ -151,6 +151,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     SPENT_BR,
     SPENT_GC,
     SPENT_SNOW,
+    MANA_FROM,
     WARPED,
     LOYALTY,
 ];

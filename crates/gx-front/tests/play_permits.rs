@@ -514,6 +514,16 @@ fn a_permission_over_the_cards_exiled_with_this_lowers() {
             assert_eq!(got, [want], "{action}");
         }
     }
+    // CR 406.3: a look at them beside the permission is a rule of its own; every player's isn't read.
+    let look = |audience: &str| {
+        let own = exiled(with, "CastSpell", ("null", false, "null"));
+        let set = format!(r#"{{"args":{{"filter":{with},"kind":"Card","scope":{{"Shared":"Exile"}}}},"kind":"Zone"}}"#);
+        let look = format!(r#""changes":[{{"args":{{"Visibility":{{"audience":"{audience}","objects":{set}}}}},"kind":"PlayerRule"}},"#);
+        own.replacen(r#""changes":["#, &look, 1)
+    };
+    let (_, got) = the_static(&look("AffectedPlayer")).expect("the release is there");
+    assert!(got.contains(&Change::LookExiled(cards.clone())) && got.len() == 2, "{got:?}");
+    assert!(judge(&look("Everyone")).is_none_or(|r| r.is_err()));
     let once = exiled(with, "CastSpell", ("null", false, r#"{"EachTurn":1}"#));
     let why = judge(&once).expect("the release is there").err();
     assert_eq!(why, Some(vec!["shape:play permission limit".to_owned()]));

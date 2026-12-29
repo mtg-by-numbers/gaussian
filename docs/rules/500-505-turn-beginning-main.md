@@ -78,7 +78,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows; gx follows |
 | 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step::lore` precombat-main lore action (real Sagas: `gx-compile` `layout/chapter.rs`, LAY-S4 #2190); scenarios `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers`, `an-opponents-precombat-main-phase-adds-no-lore-counter-to-it`; mutants `LoreStepAddsNothing`, `LoreStepAnyController` | `frame` | follows; gx follows (3 scn): `scenarios/505/a-saga-gets-one-lore-counter-a-turn-from-the-precombat-main-only.scn` |
-| 505.5 | Attractions roll to visit | `gx-core::control::step` precombat main: attraction roll, `ROLL` op; plan: [15](../hld/15-everything-in.md) | `deferred` | not-impl |
+| 505.5 | Attractions roll to visit | `gx-core::control::step::attraction`: as the precombat main phase begins, after the lore counters | `frame` | not-impl; gx follows (2 scn): see 703.4g |
 | 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows; gx follows (2 scn): `scenarios/500/a-turn-runs-its-five-phases-in-order.scn` |
 | 505.6a | Main phase is when sorcery-speed spells are cast | `gx-view::cast_cand` timing column | `view` | follows; gx follows |
 | 505.6b | Land play in either main phase | `gx-core::legal` land row (116.2a) | `decision` | follows; gx follows (3 scn): `scenarios/305/no-land-in-another-players-turn.scn` |

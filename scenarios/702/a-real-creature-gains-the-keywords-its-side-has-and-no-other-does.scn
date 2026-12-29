@@ -1,0 +1,61 @@
+# A creature whose size is twice the number of its controller's creatures (CR 604.3) gains for itself alone the
+# keywords that one of them has as combat begins (CR 113.10, 608.2h), hexproof from a card type among them (CR 702.11d). It
+# keeps them as the creature that has them leaves.
+scenario a-real-creature-gains-the-keywords-its-side-has-and-no-other-does
+cites 702.11d 608.2h
+source cr-rule 702.11d
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Many Heads" oracle c39dca94-3849-4edb-bba9-e7a2eefa5021
+def "Grave Lord" oracle 3ddde895-12aa-488a-94fb-27a1064bdb72
+def "Cliff Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wire Snare" oracle 456f2991-ab64-41bc-9bd1-a1b1e7993ed6
+def "Low Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Many Heads" as @m
+card p1 battlefield "Grave Lord" as @n
+card p1 battlefield "Cliff Bird" as @r
+card p1 battlefield "Plain Cub" as @a
+card p2 battlefield "Wire Snare" as @snare
+card p2 battlefield "Low Marsh" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+stats @m 8 8
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op EXILE @n
+p1 op EXILE @r
+
+[expect]
+stats @m 4 4
+has-keyword @m flying
+not-keyword @a flying
+
+[actions]
+p1 pass
+p2 activate @snare
+
+[expect]
+offered target @a
+not-offered target @m
+
+[actions]
+p2 choose target @a
+
+[expect]
+stack 1

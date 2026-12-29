@@ -43,7 +43,7 @@ fn agrees(g: &St) {
     assert_eq!(counts(g), ce_live(&g.ce, &g.ce_free));
 }
 
-/// `is_clock` names the four kinds that end only at a named point; a value
+/// `is_clock` names the kinds that end only at a named point; a value
 /// past the table counts as watched, so it is never skipped.
 #[test]
 fn the_clock_kinds_are_the_named_points() {
@@ -54,6 +54,7 @@ fn the_clock_kinds_are_the_named_points() {
         );
         assert_eq!(dur::is_clock(k), clock, "kind {k}");
     }
+    assert!(dur::is_clock(dur::DURING_NEXT_TURN_OF));
     assert!(!dur::is_clock(u8::MAX));
 }
 
