@@ -33,10 +33,13 @@ pub use crate::marks::routine::COST_KEY_END_EFFECT;
 /// The payment is the whole ability: its commit ends the effect.
 static ROUTINE: [Op; 1] = [Op::new(Opcode::Ret, 0, 0, 0, 0)];
 
-/// Whether some live record may be one that a payment ends: one count.
+/// Whether some live record may be one that a payment ends: one count, and one flag of the program.
 #[inline]
-pub(in crate::control) fn any<G: EmitStore + ?Sized>(g: &G) -> bool {
-    g.regions_ref().header.ce_watch != 0
+pub(in crate::control) fn any<G: EmitStore + ?Sized>(
+    prog: &dyn gx_view::derive::Program,
+    g: &G,
+) -> bool {
+    g.regions_ref().header.ce_watch != 0 && prog.has_end_costs()
 }
 
 /// The live records of [`dur::UNTIL_PAID`], with their places.

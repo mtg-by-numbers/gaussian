@@ -200,6 +200,10 @@ macro_rules! items {
             let _ = (routine, part);
             None
         }
+        /// Whether [`end_cost`](Self::end_cost) names a cost for some effect. True by default.
+        fn has_end_costs(&self) -> bool {
+            true
+        }
         /// Whether some card is a preparation card (CR 723.1). False by default.
         fn has_prepare(&self) -> bool {
             false

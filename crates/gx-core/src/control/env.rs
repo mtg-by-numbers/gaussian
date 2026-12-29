@@ -207,6 +207,7 @@ macro_rules! core_scratch {
     ($m:ident) => {
         impl CoreScratch for gx_state::scratch::$m::Scratch {
             fn env<'a, C>(&'a mut self, chance: &'a mut C, prog: &'a dyn Program) -> Env<'a, C> {
+                let restricted = prog.has_restricted_mana();
                 Env {
                     chance,
                     legal: &mut self.legal,
@@ -248,8 +249,8 @@ macro_rules! core_scratch {
                     hand_kept: None,
                     planned: false,
                     made_cost: false,
-                    restricted_mana: prog.has_restricted_mana(),
-                    mana_by_copy: prog.has_restricted_mana()
+                    restricted_mana: restricted,
+                    mana_by_copy: restricted
                         && (prog.mana_tells_copies_apart()
                             || prog.side_flags() & gx_prog::side::flag(gx_prog::side::ZONE_SCOPE)
                                 != 0)

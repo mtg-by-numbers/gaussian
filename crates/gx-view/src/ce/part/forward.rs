@@ -711,6 +711,9 @@ macro_rules! forward_program {
         fn trigger_door(&$s, card: u16, face: u8, i: u8) -> u8 {
             $inner.trigger_door(card, face, i)
         }
+        fn has_end_costs(&$s) -> bool {
+            $inner.has_end_costs()
+        }
         fn end_cost(&$s, routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
             $inner.end_cost(routine, part)
         }

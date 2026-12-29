@@ -667,6 +667,7 @@ impl Program for OracleBook {
         fn has_rooms(&self) -> bool;
         fn trigger_door(&self, card: u16, face: u8, i: u8) -> u8;
         fn end_cost(&self, routine: u16, part: u8) -> Option<Pips>;
+        fn has_end_costs(&self) -> bool;
         fn has_bands(&self) -> bool;
         fn trigger_band(&self, card: u16, face: u8, i: u8) -> u32;
         fn ability_band(&self, routine: u16) -> u32;

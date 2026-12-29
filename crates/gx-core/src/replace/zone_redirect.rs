@@ -42,6 +42,7 @@ use gx_view::repl_index::{filter, routine};
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.
+#[inline(always)]
 pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,

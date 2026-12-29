@@ -96,6 +96,8 @@ pub(super) fn slot_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize>
 /// (CR 108.4, 109.4), else its owner (CR 108.4a, 616.1). A spell entering
 /// the battlefield as it resolves keeps its controller, the entering
 /// controller (07 "Decider"). `ch` is a current `chars` view.
+// Inlined, with `source_ok` and `zone_redirect::affected_ok`: their calls cost `replace_choice` 2.4%.
+#[inline(always)]
 pub(super) fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: u32) -> Option<u8> {
     if v < crate::exec::SEAT_LIMIT {
         return u8::try_from(v).ok();
@@ -105,7 +107,7 @@ pub(super) fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: 
     let (bf, stack) = (zone::battlefield(r.n), zone::stack(r.n));
     let s = r.slots.get(si)?;
     Some(if s.zone == bf {
-        chars::get(ch, si).map_or(s.controller(), |e| e.controller())
+        chars::controller_at(ch, si).unwrap_or(s.controller())
     } else if s.zone == stack {
         s.controller()
     } else {
@@ -359,6 +361,7 @@ fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) 
 
 /// Whether `ev`'s source passes entry `e`'s source filter (CR 614.2, 615.2;
 /// 07 "Algorithms"). A kind with no source passes only `ANY`.
+#[inline(always)]
 pub(super) fn source_ok<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::ce::part::Program,
@@ -366,9 +369,17 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     e: &ReplEntry,
     ev: &Event,
 ) -> bool {
-    if e.source_filter == filter::ANY {
-        return true;
-    }
+    e.source_filter == filter::ANY || filtered_source_ok(g, prog, ch, e, ev)
+}
+
+/// [`source_ok`] of an entry with a source filter.
+fn filtered_source_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
     if ev.event_kind() == Some(K::AddCounters) {
         return putter_ok(g, ch, e, ev);
     }

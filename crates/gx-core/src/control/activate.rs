@@ -395,7 +395,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 613.1f: an effect that lasts took this very ability from the object.
-    if super::special::end_effect::any(cx.g)
+    if super::special::end_effect::any(prog, cx.g)
         && super::special::end_effect::lost(cx.g, slot, ab.effect.routine)
     {
         return Ok(false);
@@ -414,7 +414,11 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     // CR 107.3a, 602.2b: "X can't be 0", so its cost with that X is the least there is to pay.
-    let from = xcost::least(ab);
+    let from = if ab.costs.is_empty() {
+        0
+    } else {
+        xcost::least(ab)
+    };
     if from > 0 && !xcost::pays_least(cx, (seat, slot, at), ab, from, af)? {
         return Ok(false);
     }

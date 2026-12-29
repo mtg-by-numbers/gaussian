@@ -205,7 +205,7 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let prog = cx.env.derive.prog;
     let (suspend, foretell, plot) = (prog.has_suspend(), prog.has_foretell(), prog.has_plot());
     let rooms = prog.has_rooms();
-    let paid = super::end_effect::any(cx.g);
+    let paid = super::end_effect::any(prog, cx.g);
     if !suspend && !foretell && !plot && !rooms && !paid {
         return plain(cx, seat, stack_empty, sink);
     }

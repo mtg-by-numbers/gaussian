@@ -208,6 +208,10 @@ pub(super) fn ways<
     {
         return true;
     }
+    // Nearly every card: it prints no way to be cast, and no rule gives it one.
+    if prog.casting(card, 0).is_empty() && !any(cx) {
+        return true;
+    }
     for (mode, is, [printed, first]) in DISCARDS {
         if !way(cx, (slot, card), is) {
             continue;

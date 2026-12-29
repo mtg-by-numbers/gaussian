@@ -646,6 +646,8 @@ impl Program for NonDefault {
     fn trigger_door(&self, _: u16, _: u8, _: u8) -> u8 {
         2
     }
+    #[rustfmt::skip]
+    fn has_end_costs(&self) -> bool { false }
     fn end_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> {
         Some([1, 0, 0, 0, 0, 0, 0, 0])
     }
@@ -789,6 +791,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_door(1, 0, 0), 2);
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
+    assert!(!p.has_end_costs());
     assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.reads_counters_put() && p.reads_pairs() && p.mana_with_prev(1));
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
