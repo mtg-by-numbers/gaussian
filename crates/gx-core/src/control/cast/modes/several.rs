@@ -85,6 +85,68 @@ fn by_condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(if holds { w.then } else { w.otherwise })
 }
 
+/// The pick of the modal spell `routine` when it is `kicked` or when it is not, if that decides it
+/// ("choose one. If this spell was kicked, choose both instead"; CR 601.2b, 700.2).
+pub(in crate::control::cast) fn by_kick(
+    prog: &dyn Program,
+    routine: u16,
+    kicked: bool,
+) -> Option<ModePick> {
+    let w = prog.mode_when(routine)?;
+    if w.cond.kind != gx_prog::spell::cond::KICKED {
+        return None;
+    }
+    let holds = kicked != (w.cond.cmp != 0);
+    Some(if holds { w.then } else { w.otherwise })
+}
+
+/// The modal `spell` as it is cast kicked with no mode chosen, so without a target, if it then chooses "any
+/// number" of its modes: none is a number (CR 107.1c, 601.2b, 700.2a).
+pub(in crate::control::cast) fn modeless_kicked<'a>(
+    prog: &dyn Program,
+    spell: &Spell<'a>,
+) -> Option<Spell<'a>> {
+    // Engine point (wrong, CR 107.1c): with no mode that can be chosen the kicked cast is not listed.
+    let none = spell.modes != 0
+        && by_kick(prog, spell.routine, true).is_some_and(|p| p.least() == 0)
+        && !gx_state::mutant::on("kicked-without-a-mode-unlisted");
+    none.then_some(Spell {
+        modes: 0,
+        targets: &[],
+        ..*spell
+    })
+}
+
+/// Whether a cast that is `kicked`, or is not, asks for more modes than have their targets, so that this may not
+/// be announced (CR 601.2, 601.2e, 700.2a). "Any number" asks for none.
+pub(in crate::control::cast) fn kick_dead_end<J, L, G, C>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (o, seat): (ObjRef, u8),
+    kicked: bool,
+) -> Result<bool, StepError>
+where
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+{
+    let prog = cx.env.derive.prog;
+    let Some(pick) = by_kick(prog, spell.routine, kicked) else {
+        return Ok(false);
+    };
+    let mut need = pick.least();
+    for m in 0..count(spell) {
+        if need == 0 {
+            break;
+        }
+        need -= u8::from(super::feasible_mode(
+            cx, prog, spell, o.slot, seat, m, None,
+        )?);
+    }
+    Ok(need != 0)
+}
+
 /// "If you controlled a Mount as you cast this spell" (`Program::mode_when` of a spell without
 /// modes): asked as the spell becomes cast (CR 601.2i), its costs paid, and kept in the spell's
 /// mode word ([`stack_word::AS_CAST`]). A copy was not cast, so for it the answer is no (CR 707.10).

@@ -16,6 +16,10 @@ const SIZE: usize = 8;
 /// holding the same live object, CR 603.7c) keep distinct rows.
 pub const LINK_BY_VALUE: u8 = 1;
 
+/// `LinkSet` cause bit 7: always a row of its own, though another says the same. Two secret answers of one
+/// player may be equal ([`secret`]). Bits 1 to 3 hold a seat (`gx_core::replace::rider`).
+pub const LINK_APPEND: u8 = 1 << 7;
+
 /// Lowest link id reserved for engine marks (`gx_core::marks::link`'s
 /// `ENGINE` range: chosen type/colour, unearth, echo, exert, ring level, and
 /// the once-each-turn key at `>= 0x8000`). A per-turn mark (`PER_TURN`, below
@@ -52,6 +56,84 @@ pub const PLAY_PERMIT_LINK: u16 = 0x7F58;
 /// `gx_core::marks::link::FORETOLD`: the card in exile is a foretold one, which is revealed as the game ends or
 /// its owner leaves (CR 702.143f).
 pub const FORETOLD_LINK: u16 = 0x7F5B;
+
+/// `gx_core::marks::link::DAMAGE_SUM` and the three ids after it: the damage an object was dealt or dealt this
+/// turn. Its owner may be gone: an ability of a permanent that left still has it deal damage (CR 113.7a,
+/// 608.2h).
+pub const DAMAGE_SUM_LINKS: (u16, u16) = (0x7EA0, 0x7EA3);
+
+/// `gx_core::marks::link::SECRET_CHOICE`: what a player secretly chose as the owner resolves (CR 101.4), a row for
+/// each answer. Its owner may be gone, as [`CHOSEN_TYPE_LINK`]'s, and its row is never given up: a full pool
+/// refuses the next record.
+pub const SECRET_LINK: u16 = 0x7FC1;
+
+/// The value of a [`SECRET_LINK`] row, and who may read it: the answer in bits 0 to 7, who chose it in bits 8 to 10,
+/// whose answer it is in bits 12 to 14, and [`SHOWN`](secret::SHOWN). The two seats differ where another player chose
+/// for one who left while asked (CR 800.4g).
+pub mod secret {
+    use crate::store::d01_store_identity_zones::SeatFacts;
+
+    /// The bits of the answer.
+    pub const ANSWER: u16 = 0x00FF;
+    const BY: u16 = 8;
+    const SEAT: u16 = 12;
+    /// The answers were revealed: every seat reads it.
+    pub const SHOWN: u16 = 1 << 15;
+
+    /// The row of the `answer` of `seat` that `by` chose, not revealed yet; `None` for one that has no room in it.
+    pub const fn row(seat: u8, by: u8, answer: u32) -> Option<u16> {
+        if seat < 8 && by < 8 && answer <= ANSWER as u32 {
+            Some(answer as u16 | (by as u16) << BY | (seat as u16) << SEAT)
+        } else {
+            None
+        }
+    }
+
+    /// Whose answer the row `value` holds.
+    pub const fn seat(value: u16) -> u8 {
+        (value >> SEAT & 7) as u8
+    }
+
+    /// Who chose the answer the row `value` holds, and so knows it.
+    pub const fn by(value: u16) -> u8 {
+        (value >> BY & 7) as u8
+    }
+
+    /// The row `value` with each of its two seats turned by `f`.
+    pub fn turned(value: u16, f: impl Fn(u8) -> u8) -> u16 {
+        value & (ANSWER | SHOWN)
+            | u16::from(f(by(value)) & 7) << BY
+            | u16::from(f(seat(value)) & 7) << SEAT
+    }
+
+    /// The seats whose choices `reader` knows while they are hidden: its own, and that of each player it controls
+    /// now (CR 724.4). When that ends, so does this.
+    pub fn known(facts: &[SeatFacts], reader: u8) -> u8 {
+        let own = 1u8.checked_shl(u32::from(reader)).unwrap_or(0);
+        (facts.iter().take(8).enumerate())
+            .filter(|(_, f)| f.ctl_by.checked_sub(1) == Some(reader))
+            .fold(own, |m, (s, _)| m | 1 << s)
+    }
+
+    /// Whether the row `value` is one that who knows the choices of the seats `known` may not read.
+    pub fn hidden(value: u16, known: u8) -> bool {
+        value & SHOWN == 0 && known >> by(value) & 1 == 0
+    }
+
+    /// The row `value` without its answer: who has chosen, and for whom, is no secret (CR 101.4b).
+    pub const fn covered(value: u16) -> u16 {
+        value & !ANSWER
+    }
+}
+
+/// Whether a row of `link` may be written for an owner that is gone (CR 400.7).
+const fn outlives(link: u16) -> bool {
+    of_gone(link)
+        || link == CHOSEN_TYPE_LINK
+        || link == PLAY_PERMIT_LINK
+        || link == SECRET_LINK
+        || link >= DAMAGE_SUM_LINKS.0 && link <= DAMAGE_SUM_LINKS.1
+}
 
 const fn of_gone(link: u16) -> bool {
     link >= GONE_LINKS.0 && link <= GONE_LINKS.1
@@ -154,6 +236,7 @@ impl<B: MarkOps> Regions<'_, B> {
         (0..self.links.len()).find(|&i| {
             self.links.get(i).is_some_and(|r| {
                 self.live(r.owner).is_err()
+                    && r.link != SECRET_LINK
                     && (r.link >= ENGINE_MARK_MIN
                         || (r.link <= CARD_LINK_MAX && !self.tag_in_exile(r.value)))
             })
@@ -170,17 +253,34 @@ impl<B: MarkOps> Regions<'_, B> {
             .is_some_and(|s| s.zone == exile && s.incarnation & 0x000F == value >> 12)
     }
 
+    /// The first row at or after `base` whose bit is in `live` and which is `same`.
+    #[inline(always)]
+    fn link_in_word(
+        &self,
+        base: usize,
+        mut live: u32,
+        same: impl Fn(&Rec) -> bool,
+    ) -> Option<usize> {
+        while live != 0 {
+            let i = base + live.trailing_zeros() as usize;
+            live &= live - 1;
+            if self.links.get(i).is_some_and(&same) {
+                return Some(i);
+            }
+        }
+        None
+    }
+
     /// `LinkSet`: the owner must be live (CR 400.7), but for [`GONE_LINKS`],
-    /// [`CHOSEN_TYPE_LINK`] and [`PLAY_PERMIT_LINK`].
+    /// [`CHOSEN_TYPE_LINK`], [`PLAY_PERMIT_LINK`], [`DAMAGE_SUM_LINKS`] and [`SECRET_LINK`].
     pub(super) fn fold_link_set(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let (link, value) = ((ev.b & 0xFFFF) as u16, (ev.b >> 16) as u16);
         let si = match self.live(ev.a) {
-            Err(_) if of_gone(link) || link == CHOSEN_TYPE_LINK || link == PLAY_PERMIT_LINK => {
-                usize::from(ObjRef::from_u32(ev.a).slot)
-            }
+            Err(_) if outlives(link) => usize::from(ObjRef::from_u32(ev.a).slot),
             live => live?,
         };
         let by_val = ev.cause & LINK_BY_VALUE != 0;
+        let searched = if ev.cause & LINK_APPEND != 0 { 0 } else { !0 };
         let len = self.links.len();
         let words = len.div_ceil(32).min(self.links_free.len());
         let (mut found, mut first_free) = (None, None);
@@ -192,21 +292,8 @@ impl<B: MarkOps> Regions<'_, B> {
                     first_free = Some(i);
                 }
             }
-            let mut live = !word;
-            while live != 0 {
-                let b = live.trailing_zeros() as usize;
-                live &= live - 1;
-                let i = base + b;
-                if i >= len {
-                    break;
-                }
-                if self.links.get(i).is_some_and(|r| {
-                    r.owner == ev.a && r.link == link && (!by_val || r.value == value)
-                }) {
-                    found = Some(i);
-                    break;
-                }
-            }
+            let same = |r: &Rec| r.owner == ev.a && r.link == link && (!by_val || r.value == value);
+            found = self.link_in_word(base, !word & searched, same);
             if found.is_some() {
                 break;
             }

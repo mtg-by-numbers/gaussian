@@ -29,6 +29,7 @@ files! {
     playout = "playout.rs",
     pvs = "pvs.rs",
     repeat = "repeat.rs",
+    secret_answers = "secret_answers.rs",
     sim = "sim.rs",
     tree = "tree.rs",
     tree_opts = "tree_opts.rs",

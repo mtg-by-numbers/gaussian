@@ -1,0 +1,52 @@
+# The sorcery card has left exile before the last chapter (61dc9770, ruling of 2026-10-07): the two creature cards left share a type.
+scenario a-real-saga-looks-only-at-the-cards-still-in-exile
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag saga exile shared type oracle multiplayer
+def "Stand-in Voyage" oracle 61dc9770-1e29-49fa-a31b-b63b5f0496fb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card A" oracle c43b616e-ef87-4c12-810b-a1a3260168fa
+def "Bronze Bear" oracle aeb6cb00-e8bd-4610-aa39-29663d9c9160
+
+[setup]
+card p1 battlefield "Stand-in Voyage" as @s
+card p1 hand "Moss Bear" as @x
+card p1 hand "Card A" as @y
+card p1 hand "Moss Bear" as @z
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @z
+p1 op MOVE @y graveyard
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 50

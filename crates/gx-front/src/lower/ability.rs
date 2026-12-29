@@ -421,6 +421,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::sacrifice::effect(k, a))
             .or_else(|| super::untap_next::effect(k, a))
             .or_else(|| super::attach::effect(k, a))
+            .or_else(|| super::players::secret::effect(k, a))
             .or_else(|| super::choose_value::effect(k, a))
             .or_else(|| super::each_object::effect(k, a))
             .or_else(|| super::replace_made::effect(k, a))
@@ -542,7 +543,7 @@ pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect
         .or_else(|| super::replace_made::pair(ins, i))
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
-        .or_else(|| super::lanes::pick_read::pair(ins, i))
+        .or_else(|| super::picks::pair(ins, i))
         .or_else(|| super::lanes::each_pick::pair(ins, i))
         .or_else(|| super::pick_together::run(ins, i))
 }
@@ -934,10 +935,11 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
     }
 }
 
-/// The readers of a whole ability: four rewrites, an M1 lane's ability (SEAM-M1), a named card in a
+/// The readers of a whole ability: five rewrites, an M1 lane's ability (SEAM-M1), a named card in a
 /// zone; `None` leaves it to the arms of [`ability`].
 fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
     super::players::who::of_one_player(a)
+        .or_else(|| super::players::vote::ability(a))
         .or_else(|| super::effect_on::ability(a))
         .or_else(|| super::arrived::ability(a))
         .or_else(|| super::player_rule::replacement(a))

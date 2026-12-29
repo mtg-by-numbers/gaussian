@@ -1,0 +1,33 @@
+# A real enchantment (Oracle id 11b5308d-5bc0-4782-875f-a28be36e665d) triggers
+# when a creature you control attacks and offers to put a counter on itself
+# (CR 122.1). When the enchantment leaves the battlefield before the trigger
+# resolves, putting a counter on it is impossible, so no yes-or-no choice is
+# posed (CR 608.2d).
+scenario a-real-optional-counter-is-not-asked-when-the-source-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format standard
+tag trigger choice oracle
+def "Card A" oracle 11b5308d-5bc0-4782-875f-a28be36e665d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @ench
+card p1 battlefield "Card B" as @attacker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @attacker p2
+p1 op DESTROY @ench
+p1 pass
+p2 pass
+
+[expect]
+zone @ench graveyard
+decision p1 priority attackers

@@ -1,4 +1,4 @@
-//! `gx-front::lower::enter::escaped`: "this escapes with counters" (CR 702.138c).
+//! `gx-front::lower::enter::escaped`: "this escapes with counters" or an ability (CR 702.138c).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -26,7 +26,7 @@ pub(super) fn entering(ev: Option<&Value>) -> bool {
 }
 
 /// "This escapes with counters" (CR 702.138c): the counters, each amount the
-/// number when the permanent's escape cost was paid, else 0.
+/// number when the permanent's escape cost was paid, else 0, and the ability it has then.
 pub(super) fn counters(e: Entry) -> Result<Entry, Refusal> {
     let plain = !e.tapped
         && e.tapped_if.is_none()
@@ -35,13 +35,14 @@ pub(super) fn counters(e: Entry) -> Result<Entry, Refusal> {
         && e.price.is_none()
         && e.copy.is_none()
         && e.gives.is_none();
-    if !plain || e.counters.is_empty() && e.either.is_none() {
+    if !plain || e.counters.is_empty() && e.either.is_none() && e.with.is_none() {
         return Err(shape("enter condition"));
     }
     let either = e.either.map(|c| CounterChoice {
         when: Some(Cond::AltCostPaid(AltCost::Escape)),
         ..c
     });
+    let with = (e.with).map(|(_, a)| (Some(Cond::AltCostPaid(AltCost::Escape)), a));
     let counters = e
         .counters
         .into_iter()
@@ -55,6 +56,7 @@ pub(super) fn counters(e: Entry) -> Result<Entry, Refusal> {
     Ok(Entry {
         counters,
         either,
+        with,
         ..Entry::default()
     })
 }

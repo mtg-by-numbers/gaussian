@@ -707,6 +707,10 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(0, |r| r.class_levels.trigger_min(i))
     }
+    fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8 {
+        self.face_at(card, face)
+            .map_or(0, |r| r.class_levels.record_min(source, i))
+    }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
         cr2_layouts::ability_level_req(self, routine)
     }

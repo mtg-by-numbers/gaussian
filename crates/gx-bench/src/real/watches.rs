@@ -24,10 +24,9 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::side::Permit;
 use gx_prog::spell::Cond;
-use gx_prog::spell::tally::{ACT_HISTORY, history_filter, history_of};
 use gx_prog::spell::tally::{
-    Clamp, KEPT_FROM, Kept, MAX_ANOTHER, MAX_CHANGING_ATTACKS, MAX_KEPT, MAX_WATCHES, WATCH_FROM,
-    WATCH_LOCAL, Watch, changing_attack, edge, span,
+    self, Clamp, KEPT_FROM, Kept, MAX_ANOTHER, MAX_CHANGING_ATTACKS, MAX_KEPT, MAX_SUMS,
+    MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch, changing_attack, edge, span,
 };
 use gx_prog::spell::{Leg, ModeWhen};
 
@@ -104,6 +103,13 @@ impl Watches {
                 "more than {MAX_ANOTHER} watched filters of another permanent's entry \
                  (\"another [filter] entered this turn\") in one program: \
                  a permanent's mark has {MAX_ANOTHER} flags for them"
+            ));
+        }
+        let sum = |x: &Watch| edge::is_sum(x.edge);
+        if sum(&w) && self.0.iter().filter(|x| sum(x)).count() >= MAX_SUMS {
+            return Err(format!(
+                "more than {MAX_SUMS} sums of the damage dealt to or by one object this turn in one \
+                 program: an object has {MAX_SUMS} marks for them"
             ));
         }
         self.0.push(w);
@@ -198,14 +204,8 @@ fn patch_modes(w: Option<&mut ModeWhen>, map: &[u8]) -> Result<(), String> {
 /// An activated ability's activation condition legs (`tally::ACT_HISTORY`,
 /// CR 602.5b) name their watch as its routine's ops do: the same rewrite.
 fn patch_legs(legs: &mut [Leg], map: &[u8]) -> Result<(), String> {
-    for l in legs.iter_mut().filter(|l| l.n & ACT_HISTORY != 0) {
-        if let Some((id, op)) = history_of(&l.filter)
-            && let Some(g) = rewrite(id, map)?
-        {
-            l.filter = history_filter(g, op);
-        }
-    }
-    Ok(())
+    legs.iter_mut()
+        .try_for_each(|l| tally::rename(l, |id| rewrite(id, map)))
 }
 
 /// A face's casting records (`flag::TALLY`) may name a routine-local watch

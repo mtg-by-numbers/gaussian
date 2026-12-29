@@ -173,7 +173,12 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
         copied_operand(k.of, t)?
     };
     // CR 608.2d, 609.3: no copy where nothing could be picked.
-    crate::routine::if_there(&of, t, |t| make(k, &of, c, t))
+    crate::routine::if_there(&of, t, |t| make(k, &of, c, t))?;
+    // The pick made for this copy alone (CR 608.2d): the body's later picks are numbered without it.
+    if k.of == ObjRef::Picked(u8::MAX) {
+        t.picked.pop();
+    }
+    Ok(())
 }
 
 /// The copies of the object `of` names.

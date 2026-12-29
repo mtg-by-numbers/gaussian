@@ -165,6 +165,10 @@ pub mod link {
     /// The second page of [`TURN_RULE`]: the same rows for the rule kinds 16 to 31, the value
     /// holding the kind less 16 (`turn_rule::link_of`).
     pub const TURN_RULE_PAGE: u16 = 0x7E3C;
+    /// Id beside a [`TURN_RULE_PAGE`] row about the next spell of a chosen creature type (CR 607.2d): the
+    /// same owner, the value the type's subtype id. Each resolution owns its own pair, so two such rules of
+    /// one player keep their two types. Per-turn as the row is, and cleared with it.
+    pub const NEXT_SPELL_TYPE: u16 = 0x7E9B;
     /// Id on a spell a "next spell" rule covered as it was cast: it can't be countered (CR 101.2,
     /// 611.2a). The value is 1. It goes with the object (CR 400.7) and no copy has it (CR 707.10).
     pub const SPELL_UNCOUNTERABLE: u16 = 0x7FBA;
@@ -321,6 +325,12 @@ pub mod link {
     /// `u16::MAX`: written and read by `replace::excess` alone, in a program that reads excess
     /// damage (`gx_prog::rare::EXCESS`). It stays when the permanent leaves (CR 608.2h). Per-turn.
     pub const EXCESS_DAMAGE: u16 = 0x7E94;
+    /// The first of [`gx_prog::spell::tally::MAX_SUMS`] ids on an object that keep the damage it was
+    /// dealt this turn, or that it dealt (CR 120.4), one row for each player who controlled the source
+    /// (`LINK_BY_VALUE`; `gx_prog::spell::tally::damage_sum`): written by `act::tally::sums` and read by
+    /// `exec::tally`, in a program that reads such a sum. They stay when the object leaves (CR
+    /// 608.2h). Per-turn.
+    pub const DAMAGE_SUM: u16 = 0x7EA0;
     /// Which durations of this ability on the stack ended before their effect began (CR 611.2b); on a
     /// permanent, the same for a trigger of it that waits to be put there. Per-turn (the stack is empty
     /// as a turn begins); written and read by `act::while_over` alone.
@@ -375,6 +385,11 @@ pub mod link {
     /// value the seat. Staged only: the entry stage of a `Replace` frame takes it out and names the
     /// player in the move itself.
     pub const ENTERS_UNDER: u16 = 0x7FB9;
+    /// Id on a resolving spell or ability of what a player secretly chose for it (CR 101.4): value the answer in
+    /// bits 0 to 7, who chose it in 8 to 10, whose it is in 12 to 14, bit 15 once all are revealed
+    /// (`gx_state::event::emit::secret`), a row for each answer (`LINK_APPEND`). `exec::secret` writes it, shows it and frees it as the resolution ends;
+    /// the owner may be gone by then.
+    pub const SECRET_CHOICE: u16 = gx_state::event::emit::SECRET_LINK;
     /// Id on a card its owner foretold (CR 702.143a, 702.143c): value
     /// `seat | turn << 3`, the seat that may cast it and the low 13 bits of
     /// the turn it was foretold in (`control::cast::origin::foretell`). Staged
@@ -478,6 +493,10 @@ pub mod link {
     /// (`trigger::repl_reflex`); the pool row it also writes is an
     /// object-lifetime mark (CR 400.7) nothing reads.
     pub const REPL_REFLEX: u16 = 0x7F7E;
+    /// Id on the object that a permanent entered as a copy of, when the text that let it says "when you do" (CR
+    /// 603.12, 707.9e): `c` the permanent, `value` the routine of that ability, the cause (shifted left once) the
+    /// seat that controls it. The batch's row pends it (`trigger::repl_reflex`), as with [`REPL_REFLEX`].
+    pub const COPIED_WHEN: u16 = 0x7FC2;
     /// Id on a spell holding the 16-bit tag (`tag`) of each noncreature
     /// permanent tapped to pay its cost by improvise or convoke, one
     /// `LINK_BY_VALUE` row per permanent, written beside [`CONVOKED`] (which
@@ -557,6 +576,7 @@ pub mod link {
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
         (TURN_RULE_PAGE, "TURN_RULE_PAGE"),
+        (NEXT_SPELL_TYPE, "NEXT_SPELL_TYPE"),
         (SPELL_UNCOUNTERABLE, "SPELL_UNCOUNTERABLE"),
         (GAME_RULE, "GAME_RULE (retired)"),
         (UNTAP_SKIP, "UNTAP_SKIP"),
@@ -684,6 +704,10 @@ pub mod link {
         (TARGETED_TURN, "TARGETED_TURN"),
         (DONE_THIS_TURN, "DONE_THIS_TURN"),
         (EXCESS_DAMAGE, "EXCESS_DAMAGE"),
+        (DAMAGE_SUM, "DAMAGE_SUM_0"),
+        (DAMAGE_SUM + 1, "DAMAGE_SUM_1"),
+        (DAMAGE_SUM + 2, "DAMAGE_SUM_2"),
+        (DAMAGE_SUM + 3, "DAMAGE_SUM_3"),
         (WHILE_OVER, "WHILE_OVER"),
         (LEFT_TYPES, "LEFT_TYPES"),
         (CREWED, "CREWED"),
@@ -693,6 +717,7 @@ pub mod link {
         (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
         (REPL_REFLEX, "REPL_REFLEX"),
+        (COPIED_WHEN, "COPIED_WHEN"),
         (TAP_PAID, "TAP_PAID"),
         (PAID_OBJECT, "PAID_OBJECT"),
         (GONE_CARD, "GONE_CARD"),
@@ -713,6 +738,7 @@ pub mod link {
         (ENTERED_KEYWORD, "ENTERED_KEYWORD"),
         (COUNTER_CHOICE, "COUNTER_CHOICE"),
         (ENTERS_UNDER, "ENTERS_UNDER"),
+        (SECRET_CHOICE, "SECRET_CHOICE"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),

@@ -311,8 +311,8 @@ event emits nothing.
   Class level (`1..=4`) is stored as `level - 1` in bits 4–5 of `Slot.ctl_base`
   (`0` reads as level 1 per 717.2d), updated by `SetFace{CLASS_LEVEL}` without
   changing the permanent's timestamp (613.7a). Statics (`ce`), triggers
-  (`trig_index`), and activated abilities (`activate::class`) gate on the
-  level; level bars activate only at `level == N - 1` at sorcery speed and
+  (`trig_index`), activated abilities (`activate::class`), and the lists of
+  `level_src` (player rules, replacements, cost changes) gate on the level; level bars activate only at `level == N - 1` at sorcery speed and
   emit `SetFace{CLASS_LEVEL, N}` on resolution. Any zone move clears `ctl_base`
   (400.7), and copy values exclude it (717.2b).
 - **Case solved designation** (720.3a, 720.3b, 720.3c): a permanent's solved

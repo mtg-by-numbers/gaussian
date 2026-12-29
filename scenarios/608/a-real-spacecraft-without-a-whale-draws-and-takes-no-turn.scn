@@ -1,0 +1,50 @@
+# p1 controls no Whale (eaa47a9b): one card and no extra turn.
+scenario a-real-spacecraft-without-a-whale-draws-and-takes-no-turn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag extra turn history spacecraft oracle multiplayer
+def "Stand-in Ship" oracle eaa47a9b-79ad-4f42-a98b-dcf76138207c
+def "Stand-in Whale" oracle 53b2c8f2-db9a-4ab0-a4e8-17385b2fa3bd
+
+[setup]
+card p1 battlefield "Stand-in Ship" as @s counter charge 8
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 37
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep

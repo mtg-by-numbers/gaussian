@@ -79,6 +79,10 @@ pub fn granted_landwalk_byte(arg: u64) -> Option<u8> {
 /// [`PROTECTION_ARG`] (bits 48 to 55).
 pub const WARD_ARG: u32 = 56;
 
+/// The high half of that byte when the cost is life (CR 119.4), 1 to 15 in the low half: the bit that
+/// no compact mana cost sets.
+pub const WARD_LIFE: u8 = 0x80;
+
 /// Where an [`crate::ce::part::Op::AddKeywords`] part that grants toxic holds
 /// its value N (1 to 255): `arg` bits 56 to 63, the same byte as
 /// [`WARD_ARG`]; a part grants at most one valued keyword, so the two never

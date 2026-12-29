@@ -3,7 +3,7 @@
 //! (CR 611.3c, 603.6a).
 //!
 //! The effect stages a [`marker`] row behind the moves it covers: a `DeclareAttacker` that names no attacker,
-//! only what is attacked. The marker is not a row to emit. Once the batch's rows are written, and before its
+//! only what is attacked, or the attacker it blocks ([`blocks`], CR 509.4). The marker is not a row to emit. Once the batch's rows are written, and before its
 //! triggers are matched, [`join`] puts each permanent they brought onto that attack, if it can attack there.
 //! It covers the moves in front of it, back to the marker before; what a replacement adds to them (CR 614.1a)
 //! stands among them. A batch that waits for a choice keeps its rows, and the marker with them.
@@ -28,6 +28,8 @@ use crate::replace::ReplError;
 const MARK: u8 = 0xa6;
 /// A marker's `flags`, as every row of what enters attacking: it was not declared.
 const ENTERED: u8 = 1;
+/// A marker's `flags` bit: what enters blocks `b`, it does not attack it.
+const BLOCKS: u8 = 2;
 /// Rows heard at a time.
 const HEARD: usize = 32;
 
@@ -38,6 +40,11 @@ pub(crate) const fn marker(target: u32) -> Event {
         .with_b(target)
         .with_cause(MARK)
         .with_flags(ENTERED)
+}
+
+/// The marker for the block of attacker `atk` (CR 509.4).
+pub(crate) const fn blocks(atk: u32) -> Event {
+    marker(atk).with_flags(ENTERED | BLOCKS)
 }
 
 /// Whether `ev` is a marker row.
@@ -110,8 +117,8 @@ where
     Ok(())
 }
 
-/// Puts what the written `rows` brought onto the battlefield onto the attack their markers name, and lets
-/// the triggers hear it (CR 508.4). Anything that can't attack there only enters (506.3).
+/// Puts what the written `rows` brought onto the battlefield onto the attack or the block their markers name, and
+/// lets the triggers hear it (CR 508.4, 509.4). Anything that can't fight there only enters (506.3).
 #[cold]
 #[inline(never)]
 fn join<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -145,22 +152,26 @@ where
         let incarnation = s.incarnation;
         let o = ObjRef { slot, incarnation }.to_u32();
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let Some(row) = crate::exec::entered_attacker(g, d, o, m.b) else {
-            continue;
+        let joined = if m.flags() & BLOCKS != 0 {
+            crate::exec::entered_blocker(g, d, o, m.b)
+        } else {
+            [crate::exec::entered_attacker(g, d, o, m.b), None]
         };
-        let row = Event { batch, ..row };
-        emit::<J, L, G>(g, d, log, &row, &[])
-            .map_err(|err| ActError::Emit { row: i as u16, err })?;
-        if k == HEARD {
-            // Engine point (CR 508.4): wrong, no trigger hears more than the last few of many.
-            if !gx_state::mutant::on("first-of-many-attackers-unheard") {
-                hear::<J, L, G>((g, d, log, pcx), &on, batch)?;
+        for row in joined.into_iter().flatten() {
+            let row = Event { batch, ..row };
+            emit::<J, L, G>(g, d, log, &row, &[])
+                .map_err(|err| ActError::Emit { row: i as u16, err })?;
+            if k == HEARD {
+                // Engine point (CR 508.4): wrong, no trigger hears more than the last few of many.
+                if !gx_state::mutant::on("first-of-many-attackers-unheard") {
+                    hear::<J, L, G>((g, d, log, pcx), &on, batch)?;
+                }
+                k = 0;
             }
-            k = 0;
-        }
-        if let Some(at) = on.get_mut(k) {
-            *at = row;
-            k += 1;
+            if let Some(at) = on.get_mut(k) {
+                *at = row;
+                k += 1;
+            }
         }
     }
     hear::<J, L, G>((g, d, log, pcx), on.get(..k).unwrap_or(&[]), batch)

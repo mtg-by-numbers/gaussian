@@ -44,7 +44,7 @@ fn non_lure_each_requirements_keep_refusal() {
     for body in [
         r#"{"action":{"Block":{"kind":"Any"}},"amount":"Each"}"#,
         r#"{"action":{"Attack":"Any"},"amount":"Each"}"#,
-        r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}"#,
+        r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":{"AtLeast":{"kind":"Constant","args":3}}}"#,
         r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":"Each","extra":true}"#,
     ] {
         assert_eq!(

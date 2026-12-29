@@ -59,16 +59,23 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EndStepTriggerLate, &["513.1a", "513.2"]),
     (M::EndCombatSkipsSba, &["725.2c"]),
     (M::EnteredBlockerTriggers, &["509.4"]),
-    (M::MainPhasesSwapped, &["505.1b"]),
 ];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::HostUpkeepIsYours,
-    &["503.1a"],
-    &["an-auras-upkeep-trigger-follows-the-enchanted-permanents-controller"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::HostUpkeepIsYours,
+        &["503.1a"],
+        &["an-auras-upkeep-trigger-follows-the-enchanted-permanents-controller"],
+    ),
+    // It swaps two trigger words, so only a board that writes them can tell.
+    (
+        M::MainPhasesSwapped,
+        &["505.1b"],
+        &["the-second-main-phase-is-postcombat"],
+    ),
+];
 
 /// What the mutation saw before an action: the stack's size.
 struct Saved {

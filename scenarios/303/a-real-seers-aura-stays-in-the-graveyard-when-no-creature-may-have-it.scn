@@ -1,0 +1,36 @@
+scenario a-real-seers-aura-stays-in-the-graveyard-when-no-creature-may-have-it
+cites 303.4i
+source cr-rule 303.4i
+seats 2
+format duel
+tag attach zone protection oracle
+def "Veil Seer" oracle 591ce7dc-8407-43ed-acfc-e3d8fd547125
+def "Grave Vigor" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Pale Squire" oracle 4a1db129-cc7c-410a-a41e-d633e30cfdad
+def "Dark Blow" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Veil Seer" as @s
+card p1 battlefield "Pale Squire" as @w
+card p1 graveyard "Grave Vigor" as @a
+card p2 hand "Dark Blow" as @k
+mana p1 {W}
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @a
+p1 pass
+p2 cast @k target @s
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+zone @a graveyard
+stats @w 1 1

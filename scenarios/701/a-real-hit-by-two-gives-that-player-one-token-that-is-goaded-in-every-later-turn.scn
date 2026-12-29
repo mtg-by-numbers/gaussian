@@ -1,0 +1,81 @@
+scenario a-real-hit-by-two-gives-that-player-one-token-that-is-goaded-in-every-later-turn
+cites 701.15b
+source cr-rule 701.15b
+seats 3
+format commander
+tag token goad combat trigger oracle
+def "Hook Fay" oracle 9662c579-f414-4c2d-b133-0f5f21d5c28a
+def "Leaf Fay" oracle 1e41136b-afa7-45ee-8d04-d0c7514b5387
+
+[setup]
+card p1 battlefield "Hook Fay" as @f
+card p1 battlefield "Leaf Fay" as @g
+await @t "Pirate"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 attack @f p2
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 36
+tokens p2 1 creature
+tokens p1 0
+stats @t 4 2
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @t p3
+not-offered attack @t p1
+
+[actions]
+p2 attack @t p3
+p2 pass-to p3 main1
+p3 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+not-offered attack @t p1

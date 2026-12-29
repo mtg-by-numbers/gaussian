@@ -166,7 +166,6 @@ fn convert(es: &mut [Effect]) -> usize {
             Effect::ChooseAmong(b) | Effect::ChooseSubset(b) | Effect::ChooseAmongBy(_, b) => b.iter_mut().map(|v| convert(v)).sum(),
             Effect::CreateTokens(t)
             | Effect::CreateTokenAndAttach(t)
-            | Effect::CreateTokensTapped(t)
             | Effect::CreateTokensSized(t, ..) => convert_token(t),
             Effect::TokensEnter(x) => convert(std::slice::from_mut(&mut x.make)),
             _ => 0,

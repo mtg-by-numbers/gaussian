@@ -544,6 +544,9 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         Filter::Transformed => st(status::TRANSFORMED),
         // CR 708.2, 406.3: the slot's FACE_DOWN bit.
         Filter::FaceDown => st(status::FACE_DOWN),
+        // Wrong compile (CR 201.2a, 707.2): only what is face down has no name.
+        Filter::Nameless if crate::toggle::on("no-name-is-face-down") => st(status::FACE_DOWN),
+        Filter::Nameless => eq(atom::NAME_IS, atom::NO_NAME),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
@@ -679,6 +682,7 @@ pub(super) fn literal(
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
+        | Filter::Nameless
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
         | Filter::Crewed(..)

@@ -1,0 +1,94 @@
+# The third level of a Class (Oracle id 915b75d1) doubles what p1 puts on a permanent or player as long as it is level 3
+# or greater (CR 717.2a). At level 1 and 2 an instant puts one counter, and one more with the ability for level 3
+# still on the stack. Then an instant puts two on p2's creature, p1 gets four energy, p1's infect gives p2 two poison
+# counters, and the Class's own trigger puts two. p2's counter is one.
+scenario a-real-class-at-its-third-level-doubles-the-counters-its-player-puts
+cites 717.2b
+source cr-rule 717.2b
+seats 2
+format duel
+tag replace counters poison energy layouts oracle
+def "Stand-in Class" oracle 915b75d1-b5e3-4aca-a54c-beaccef0a2e4
+def "Stand-in Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Class" as @class
+card p1 battlefield "Stand-in Thrower" as @mine
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Bear" as @other
+card p2 battlefield "Stand-in Bear" as @other2
+card p1 hand "Stand-in Insight" as @i
+card p1 hand "Stand-in Growth" as @gz
+card p1 hand "Stand-in Growth" as @g0
+card p1 hand "Stand-in Growth" as @g1
+card p1 hand "Stand-in Growth" as @gr
+card p2 hand "Stand-in Growth" as @g2
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p2 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gz target @other2
+p1 pass
+p2 pass
+p1 activate @class ability 0
+p1 pass
+p2 pass
+p1 cast @g0 target @other
+p1 pass
+p2 pass
+
+[expect]
+counter @other +1/+1 1
+counter @other2 +1/+1 1
+
+[actions]
+p1 activate @class ability 1
+p1 cast @gr target @other
+p1 pass
+p2 pass
+
+[expect]
+counter @other +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @g1 target @other
+p1 pass
+p2 pass
+p1 op ADD_MANA p1 73984
+p1 cast @i
+p1 pass
+p2 pass
+p1 op ADD_MANA p1 74496
+p1 op ADD_MANA p1 74496
+p1 activate @mine ability 0 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 cast @g2 target @other2
+p2 pass
+p1 pass
+
+[expect]
+counter @other +1/+1 4
+energy p1 4
+poison p2 2
+counter @other2 +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+p1 choose @own
+p1 pass
+p2 pass
+
+[expect]
+counter @own +1/+1 2

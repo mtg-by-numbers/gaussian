@@ -763,7 +763,7 @@ pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusa
     if let Some(r) = super::word::body(ins) {
         return Some(r);
     }
-    if let Some(r) = super::willing::body(ins).or_else(|| super::vote::body(ins)) {
+    if let Some(r) = super::willing::body(ins) {
         return Some(r);
     }
     let copy =

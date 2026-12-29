@@ -13,7 +13,8 @@
 //! status bits only; then blanks the value of every linked-ability record
 //! (CR 607) whose owner is so hidden (702.106b), except a kind of
 //! [`PUBLIC_LINKS`] (foretelling and its kin are special actions everyone sees,
-//! CR 702.143a; which card lies face down stays hidden, 406.3), and the creature of every left row
+//! CR 702.143a; which card lies face down stays hidden, 406.3), takes the answer out of a secret choice
+//! not revealed yet (101.4), and the creature of every left row
 //! of the combat table that is so hidden now, and seals the header's hash
 //! again. In the control stack it clears the bit of every hidden slot in a
 //! `Choose` frame's object picks and candidates and in a `Resolve` frame's
@@ -47,9 +48,9 @@ use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{Section, Wire};
 use gx_state::event::emit::{
     ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE,
-    RESOLVE_KIND, TURN_KIND, choose_pick, frame as fr, set_tail,
+    RESOLVE_KIND, SECRET_LINK, TURN_KIND, choose_pick, frame as fr, secret, set_tail,
 };
-use gx_state::store::d01_store_identity_zones::{Header, slot_at};
+use gx_state::store::d01_store_identity_zones::{Header, SeatFacts, slot_at};
 use gx_state::store::d04_control_stack::{
     Control, FrameChoose, FrameGame, FrameResolve, FrameTurn,
 };
@@ -161,7 +162,17 @@ fn blank(r: &mut [u8]) {
     put(r, slot_at::STATUS, &st.to_le_bytes());
 }
 
-/// Blanks non-public link values whose owning slot is hidden from `seat`.
+/// `gx_state::event::emit::secret::known` over the seat facts of a blob.
+fn answers_known(facts: &[u8], seat: u8) -> u8 {
+    let mut of = [SeatFacts::ZERO; 8];
+    let rows = facts.as_chunks::<{ SeatFacts::SIZE }>().0;
+    for (f, r) in of.iter_mut().zip(rows) {
+        f.ctl_by = r[offset_of!(SeatFacts, ctl_by)];
+    }
+    secret::known(&of, seat)
+}
+
+/// Blanks non-public link values whose owning slot is hidden from `seat`, and the secret answers it doesn't know.
 fn blank_links_section(
     layout: &Layout,
     blob: &[u8],
@@ -178,17 +189,31 @@ fn blank_links_section(
     let slots = head
         .get(s0..s1)
         .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
+    let (f0, f1) = payload(blob, layout.sections, "seat_facts").ok_or(CodecError::Hash)?;
+    let facts = head
+        .get(f0..f1)
+        .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
+    let known = answers_known(facts, seat);
     let links = links
         .get_mut(..l1 - l0)
         .ok_or(CodecError::Truncated { at: l0, need: l1 })?;
     for r in links.as_chunks_mut::<{ LinkedAbilityRecord::SIZE }>().0 {
         let owner = u16_at(r, offset_of!(LinkedAbilityRecord, owner));
         let inc = u16_at(r, offset_of!(LinkedAbilityRecord, owner) + 2);
+        let link = u16_at(r, offset_of!(LinkedAbilityRecord, link));
+        if link == SECRET_LINK {
+            // CR 101.4: of another player's answer it says only that there is one.
+            let at = offset_of!(LinkedAbilityRecord, value);
+            let value = u16_at(r, at);
+            if (owner, inc) != (0, 0) && secret::hidden(value, known) {
+                put(r, at, &secret::covered(value).to_le_bytes());
+            }
+            continue;
+        }
         let at = usize::from(owner) * slot_at::SIZE;
         let hid = slots
             .get(at..at + slot_at::SIZE)
             .is_some_and(|s| hidden(s, seat, n));
-        let link = u16_at(r, offset_of!(LinkedAbilityRecord, link));
         if (owner, inc) != (0, 0) && hid && !PUBLIC_LINKS.contains(&link) {
             put(
                 r,

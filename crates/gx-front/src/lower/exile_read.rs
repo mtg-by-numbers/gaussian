@@ -11,7 +11,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::lanes::m1_thisway::{EFFECT, EXILERS, Swap, exiles, mover, with};
+use super::lanes::m1_thisway::{EFFECT, EXILERS, Swap, exiles, with};
+use super::results::mover;
 use crate::json::Value;
 use crate::lower::{args, kind};
 

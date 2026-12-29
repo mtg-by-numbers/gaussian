@@ -1,0 +1,38 @@
+# A creature card is put into the graveyard of p3 and exiled from it before the trigger of 8027a610 resolves. Its
+# controller may still have 8027a610 become a copy of that card as it last was there (CR 608.2d, 608.2h): a 6/4.
+scenario a-real-copy-of-a-card-that-has-left-its-graveyard-is-still-asked-for
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger choice
+def "Test Mask" oracle 8027a610-613e-4640-9840-c8778694f312
+def "Big Worm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Test Mask" as @x
+card p3 hand "Big Worm" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @w graveyard
+p1 op MOVE @w exile
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+power @x 6
+toughness @x 4

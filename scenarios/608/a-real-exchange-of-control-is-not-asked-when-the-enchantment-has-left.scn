@@ -1,0 +1,32 @@
+# At their upkeep the controller of an enchantment (Oracle id 427ba80d) may exchange control of it and a target
+# permanent. It is destroyed before the trigger resolves. The whole exchange can't be made (CR 701.12a), so nothing is
+# asked (CR 608.2d).
+scenario a-real-exchange-of-control-is-not-asked-when-the-enchantment-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag choice trigger oracle
+def "Test Swap" oracle 427ba80d-cfdf-4651-a1eb-89a2125a9217
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Test Swap" as @s
+card p2 battlefield "Moss Bear" as @t
+turn p2 end
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 pass
+p1 pass
+p1 choose target @t
+p1 op DESTROY @s
+p1 pass
+p2 pass
+
+[expect]
+zone @s graveyard
+controller @t p2
+decision p1 priority upkeep

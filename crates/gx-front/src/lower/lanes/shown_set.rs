@@ -305,11 +305,17 @@ fn look_source(ins: &[Value], j: usize, result: i64, a: &Value) -> Option<Source
     })
 }
 
-/// Whether `v` holds a choice by another player than you among the cards of result `r`.
+/// Whether `v` holds a choice by another player than you among the cards of result `r`, or their cut of
+/// the cards into piles.
 fn others_choose(v: &Value, r: i64) -> bool {
-    let theirs = kind(v) == Some("ChooseObjects")
-        && kind(field(args(v), "player")) != Some("AbilityController")
-        && reads(v, r);
+    let by = |k: &str| kind(field(args(v), k)) == Some("AbilityController");
+    let yours = match kind(v) {
+        Some("ChooseObjects") => by("player"),
+        Some("SeparatePiles") => by("separator"),
+        Some("Piles") => one(field(args(v), "actor")).is_some_and(|p| kind(&p) == Some("AbilityController")),
+        _ => true,
+    };
+    let theirs = !yours && reads(v, r);
     theirs
         || match v {
             Value::Obj(m) => m.iter().any(|(_, x)| others_choose(x, r)),

@@ -206,5 +206,5 @@ fn unsupported_per_player_shape_keeps_count_per_player_refusal() {
     }"#;
     let rec = face_rec(card_json);
     let err = lower::lower(&rec).expect_err("unlowered shape must refuse");
-    assert_eq!(err, "Count::PerPlayer");
+    assert_eq!(err, "shape:a target for each player where one has none");
 }

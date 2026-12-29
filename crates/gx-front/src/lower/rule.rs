@@ -62,9 +62,8 @@
 //! of either keeps its `RuleChange` refusal; `AsUnblocked` and the other
 //! `AttackCheck`s stay refused.
 //!
-//! A static `RuleChange::GoadedBy` of the ability's controller lowers to
-//! [`Rule::Goad`] (CR 701.15b); in an effect, and for any other goader, it
-//! keeps the `RuleChange::GoadedBy` refusal.
+//! A `RuleChange::GoadedBy` of the ability's controller, a static's or an effect's, lowers to
+//! [`Rule::Goad`] (CR 701.15b); any other goader keeps the `RuleChange::GoadedBy` refusal.
 //!
 //! A `Prohibit` of `Activate` with the unrestricted filter lowers to
 //! [`Rule::CantActivate`] ("its activated abilities can't be activated", CR
@@ -118,6 +117,8 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::PlayerProtection(_)
         | Rule::MustBeBlockedByAll
         | Rule::MustBeBlocked
+        | Rule::MustBeBlockedBy(_)
+        | Rule::MustBeBlockedByTwo
         | Rule::MustBeBlockedByAllMatching(_)
         | Rule::MustAttackHostController
         | Rule::CantAttackYou { .. }
@@ -131,6 +132,8 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantActivate
         | Rule::CantActivateSome(..)
         | Rule::CantCrew
+        | Rule::CrewsByToughness
+        | Rule::SaddlesByToughness
         | Rule::CantBeAttached(_)
         | Rule::MayExert
         | Rule::CrewBonus(_)
@@ -144,6 +147,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MayStayTapped
         | Rule::CantBeCountered
         | Rule::SpellsCantBeCountered(..)
+        | Rule::NextSpellFlash(_)
         | Rule::NoLegendRule
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
@@ -151,6 +155,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::UntapLimit(..)
         | Rule::HandSizeBy(_)
         | Rule::HandSizeIs(_)
+        | Rule::KeepsAtZeroLife
         | Rule::CantBeRegenerated
         | Rule::CantHappen(_)
         | Rule::DecidesBlocks
@@ -536,14 +541,24 @@ fn require_be_blocked(body: &Value, amount: &Value, at_least_one: bool) -> Resul
     if at_least_one && unrestricted_creatures(body) {
         return Ok(Rule::MustBeBlocked);
     }
-    if amount.str() != Some("Each") {
+    // "Must be blocked by two or more creatures if able".
+    let two = matches!(
+        single(amount),
+        Some(("AtLeast", expr)) if tagged(expr, "Constant") && args(expr).int() == Some(2)
+    );
+    if two && unrestricted_creatures(body) {
+        return Ok(Rule::MustBeBlockedByTwo);
+    }
+    if !at_least_one && amount.str() != Some("Each") {
         return Err("RuleChange::RequireCombat".into());
     }
     if unrestricted_creatures(body) {
         return Ok(Rule::MustBeBlockedByAll);
     }
     let f = super::filter::filter(body).map_err(|_| "RuleChange::RequireCombat".to_owned())?;
-    Ok(if crate::toggle::on("filtered-lure-drops-filter") {
+    Ok(if at_least_one {
+        Rule::MustBeBlockedBy(f)
+    } else if crate::toggle::on("filtered-lure-drops-filter") {
         Rule::MustBeBlockedByAll
     } else {
         Rule::MustBeBlockedByAllMatching(f)
@@ -557,7 +572,9 @@ fn require_be_blocked(body: &Value, amount: &Value, at_least_one: bool) -> Resul
 /// `BeBlocked: Any | CardType(Creature)` with `AtLeast(Constant 1)` becomes
 /// [`Rule::MustBeBlocked`]; `BeBlocked: Any | CardType(Creature)` with `Each`
 /// becomes [`Rule::MustBeBlockedByAll`]; `BeBlocked: <filter>` with `Each`
-/// becomes [`Rule::MustBeBlockedByAllMatching`]; every other shape keeps its
+/// becomes [`Rule::MustBeBlockedByAllMatching`], with `AtLeast(Constant 1)`
+/// [`Rule::MustBeBlockedBy`]; `BeBlocked: Any` with `AtLeast(Constant 2)`
+/// becomes [`Rule::MustBeBlockedByTwo`]; every other shape keeps its
 /// `RuleChange::RequireCombat` refusal.
 fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
@@ -875,13 +892,24 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("Prohibit", v)) => prohibit(v),
         Some(("CombatCost", v)) => combat_cost(v),
         Some(("RequireCombat", v)) => require_combat(v),
-        // CR 701.15b: "is goaded" by the source's controller, a static's (an effect
-        // refuses it by name: `super::effects`). Another goader refuses.
+        // CR 701.15b: "is goaded" by the controller of the static or of the effect. Another goader refuses.
         Some(("GoadedBy", v))
             if kind(v) == Some("AbilityController") && v.obj().is_some_and(|p| p.len() == 1) =>
         {
-            Ok(Rule::Goad)
+            // Wrong lowering (scenario mutant, CR 701.15b): no matter who goaded it.
+            let only_attack = crate::toggle::on("goaded-by-is-must-attack");
+            Ok(if only_attack {
+                Rule::MustAttack
+            } else {
+                Rule::Goad
+            })
         }
+        Some(("TapCostUsesToughness", v)) => match v.str() {
+            Some("Crew") => Ok(Rule::CrewsByToughness),
+            Some("Saddle") => Ok(Rule::SaddlesByToughness),
+            // "Stations": the number of counters is read as the ability resolves (CR 702.184c).
+            _ => Err("RuleChange::TapCostUsesToughness".into()),
+        },
         Some(("BlocksDespite", v)) => blocks_despite(v, false),
         Some(("BlocksAsThoughHas", v)) => blocks_despite(v, true),
         Some(("BlocksOnlyIf", c)) => blocks_only_if(c),

@@ -39,6 +39,9 @@ group! {
     HeldGroupEmpty,
     /// Each of several attachments has to be attached (wrong, CR 608.2d).
     AttachEachForced,
+    /// "Create a token and attach that Equipment to it" asks which token also when there is one
+    /// (wrong, CR 608.2c, 701.3a).
+    CreatedHostAskedOfOne,
     /// The total of the cards revealed is the greatest one alone (wrong, CR 608.2h).
     RevealedTotalIsTheGreatest,
     /// Each token created passes the test asked of it (wrong, CR 608.2h).
@@ -49,6 +52,22 @@ group! {
     EventObjectSacrificedByAnyone,
     /// An ability an effect gave is not found among more than sixteen given ones (wrong, CR 602.5c).
     GivenAbilityLostAmongMany,
+    /// An Aura goes to a player it can't enchant (wrong, CR 303.4j).
+    AuraGoesToAnyPlayer,
+    /// Every turn that begins is counted as an extra one (wrong, CR 500.7).
+    EveryTurnIsAnExtraTurn,
+    /// Any activated ability is counted as a loyalty ability (wrong, CR 606.2).
+    AnyAbilityIsALoyaltyAbility,
+    /// A creature that has left is not counted among those that crewed (wrong, CR 608.2h).
+    CrewedByThoseStillThere,
+    /// One creature crewed, however many did (wrong, CR 702.122b).
+    CrewedByIsOne,
+    /// The largest group with a type in common is the number of types (wrong, CR 205.2a).
+    SharedTypeCountsTheTypes,
+    /// "This game" is the turns before this one (wrong, CR 500.7).
+    ThisGameLeavesThisTurnOut,
+    /// "This game" is this turn and the last one (wrong, CR 500.7).
+    ThisGameForgetsOlderTurns,
 }
 
 /// The `crate::toggle::on` name of a variant that breaks the front end or the compiler.
@@ -64,10 +83,14 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::HeldEffectOnNothing => "held-effect-on-nothing",
         M::HeldGroupEmpty => "held-group-empty",
         M::AttachEachForced => "attach-each-forced",
+        M::CreatedHostAskedOfOne => "created-host-asked-of-one",
         M::RevealedTotalIsTheGreatest => "revealed-total-is-the-greatest",
         M::CreatedTestIgnored => "created-test-ignored",
         M::HeldHostEmpty => "held-host-empty",
         M::EventObjectSacrificedByAnyone => "event-object-sacrificed-by-anyone",
+        M::CrewedByIsOne => "crewed-by-is-one",
+        M::SharedTypeCountsTheTypes => "shared-type-counts-the-types",
+        M::ThisGameLeavesThisTurnOut => "this-game-leaves-this-turn-out",
         _ => return None,
     })
 }
@@ -81,6 +104,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LostAreTheLiving, "lost-players-are-the-living"),
     (M::CycledXReadsZero, "cycled-x-reads-zero"),
     (M::GivenAbilityLostAmongMany, "given-ability-lost-among-many"),
+    (M::AuraGoesToAnyPlayer, "aura-goes-to-any-player"),
+    (M::EveryTurnIsAnExtraTurn, "every-turn-is-an-extra-turn"),
+    (M::AnyAbilityIsALoyaltyAbility, "any-ability-is-a-loyalty-ability"),
+    (M::CrewedByThoseStillThere, "crewed-by-those-still-there"),
+    (M::ThisGameForgetsOlderTurns, "this-game-forgets-older-turns"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -204,6 +232,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-spell-attaches-each-attachment-to-a-creature-of-its-own",
             "a-real-spell-leaves-an-attachment-its-controller-declines",
+            "a-real-aura-that-enters-may-be-moved-to-the-token-made-for-it",
+        ],
+    ),
+    (
+        M::CreatedHostAskedOfOne,
+        &["701.3"],
+        &[
+            "a-real-stolen-equipment-is-attached-to-the-token-made-with-it",
+            "a-real-equipment-cast-for-two-is-attached-to-the-token-its-counters-keep-alive",
         ],
     ),
     (
@@ -234,6 +271,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5c"],
         &["a-real-once-each-turn-ability-stays-used-among-more-than-sixteen-others"],
     ),
+    (M::AuraGoesToAnyPlayer, &["303.4j"], &["a-real-aura-stays-where-it-is-when-the-attacker-is-protected-from-it", "a-real-aura-that-changed-controller-is-not-attached-to-its-new-controller"]),
+    (M::EveryTurnIsAnExtraTurn, &["608.2h"], &["a-real-spacecraft-counts-no-extra-turn-of-another-player"]),
+    (M::AnyAbilityIsALoyaltyAbility, &["603.4"], &["a-real-attack-hears-of-no-ability-that-is-not-a-loyalty-ability"]),
+    (M::CrewedByThoseStillThere, &["702.122b"], &["a-real-vehicle-counts-a-creature-of-its-crew-that-has-died"]),
+    (M::CrewedByIsOne, &["702.122b"], &["a-real-vehicle-makes-a-treasure-for-each-creature-that-crewed-it"]),
+    (M::SharedTypeCountsTheTypes, &["205.2a"], &["a-real-saga-gives-life-when-every-card-exiled-with-it-is-a-creature"]),
+    (M::ThisGameLeavesThisTurnOut, &["608.2h"], &["a-real-spacecraft-takes-one-extra-turn-a-game"]),
+    (M::ThisGameForgetsOlderTurns, &["608.2h"], &["a-real-spacecraft-remembers-an-extra-turn-of-many-turns-ago"]),
 ];
 
 /// The module each engine point breaks.
@@ -254,6 +299,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldEffectOnNothing, "gx-compile::effects"),
     (M::HeldGroupEmpty, "gx-compile::routine::delayed_trigger"),
     (M::AttachEachForced, "gx-compile::routine::attach"),
+    (M::CreatedHostAskedOfOne, "gx-compile::routine::attach"),
     (M::RevealedTotalIsTheGreatest, "gx-compile::routine::results"),
     (M::CreatedTestIgnored, "gx-compile::routine::created"),
     (M::HeldHostEmpty, "gx-compile::routine::delayed_trigger"),
@@ -262,4 +308,13 @@ pub const HOMES: &[(M, &str)] = &[
         M::GivenAbilityLostAmongMany,
         "gx-core::control::activate::costs::grant",
     ),
+    (M::AuraGoesToAnyPlayer, "gx-core::exec::attach"),
+    (M::AuraGoesToAnyPlayer, "gx-core::exec"),
+    (M::EveryTurnIsAnExtraTurn, "gx-core::act::tally::acts"),
+    (M::AnyAbilityIsALoyaltyAbility, "gx-core::control::activate::stages"),
+    (M::CrewedByThoseStillThere, "gx-core::facts"),
+    (M::CrewedByIsOne, "gx-compile::routine::arith"),
+    (M::SharedTypeCountsTheTypes, "gx-compile::routine::arith"),
+    (M::ThisGameLeavesThisTurnOut, "gx-compile::routine::m1p_history"),
+    (M::ThisGameForgetsOlderTurns, "gx-core::control::turn"),
 ];

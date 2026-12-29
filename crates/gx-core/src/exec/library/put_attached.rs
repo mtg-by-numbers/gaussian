@@ -105,33 +105,111 @@ impl Exec<'_> {
         } else {
             Host::Unattached
         };
-        let Some(h) = self
-            .val(routine, c, pc, gx_prog::op::Opcode::PutAttached)?
-            .and_then(|v| super::super::live_existing(g, v))
-        else {
+        let Some(h) = self.val(routine, c, pc, gx_prog::op::Opcode::PutAttached)? else {
             return Ok(miss);
         };
+        if h < crate::exec::SEAT_LIMIT {
+            // Engine point (CR 303.4h, 702.5d, wrong): nothing enters attached to a player.
+            let fits = aura
+                && !gx_state::mutant::on("put-attached-to-no-player")
+                && self.enchants_seat(g, d, (si, seat), h as u8, pc)?;
+            let host = gx_state::event::emit::player_host(h as u8).to_u32();
+            return Ok(if fits { Host::Attach(host) } else { miss });
+        }
+        let Some(h) = super::super::live_existing(g, h) else {
+            return Ok(miss);
+        };
+        let host = g.regions().slots.get(h).map(|s| ObjRef {
+            slot: h as u16,
+            incarnation: s.incarnation,
+        });
+        match host {
+            Some(host) if wrong_none || wrong_aura || self.fits(g, d, (si, seat), h, pc)? => {
+                Ok(Host::Attach(host.to_u32()))
+            }
+            _ => Ok(miss),
+        }
+    }
+
+    /// Whether the object in slot `si`, entering under `seat`, could enchant or be attached to the permanent in
+    /// slot `h`, by the characteristics of both now (CR 303.4h, 301.5e).
+    fn fits<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (si, seat): (usize, u8),
+        h: usize,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let prog = self.work.derive.prog;
         self.work
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
         let v = d.view();
-        let r = g.regions();
         let Some(mut e) = gx_view::chars::get(&v, si) else {
-            return Ok(miss);
+            return Ok(false);
         };
         e.set_controller(seat);
-        let Some(hs) = r.slots.get(h) else {
-            return Ok(miss);
+        Ok(aura::fits(&g.regions(), &v, prog, (si, &e), h))
+    }
+
+    /// Whether the Aura in slot `si`, entering under `seat`, could enchant player `host`, still in the game
+    /// (CR 303.4h, 702.5d, 702.16c).
+    fn enchants_seat<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (si, seat): (usize, u8),
+        host: u8,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let prog = self.work.derive.prog;
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let v = d.view();
+        let Some(mut e) = gx_view::chars::get(&v, si) else {
+            return Ok(false);
         };
-        let host = ObjRef {
-            slot: h as u16,
-            incarnation: hs.incarnation,
-        };
-        if wrong_none || wrong_aura || aura::fits(&r, &v, prog, (si, &e), h) {
-            Ok(Host::Attach(host.to_u32()))
-        } else {
-            Ok(miss)
-        }
+        e.set_controller(seat);
+        let me = g.regions().slots.get(si).map_or(0, |s| {
+            ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        let barred = crate::control::player_rules::protected_seats(prog, g, &v, &(e, me));
+        let left = zone::left_seats(&g.regions().header.seat_fields);
+        Ok(aura::seat_fits(prog, !(left | barred), &e, host))
+    }
+
+    /// [`set_op::ENTERS_ON`](super::super::sets::set_op::ENTERS_ON) of the card in slot `x` and the permanent in
+    /// slot `h`: whether it could enter attached to it under the ability's controller; not when it is a permanent now.
+    pub(in crate::exec) fn enters_on<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (x, h): (usize, usize),
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        let there = r.slots.get(x).is_some_and(|s| s.zone == bf);
+        let seat = self.ctx_of(gx_prog::op::Ctx::Controller) as u8;
+        // Engine point (CR 303.4i, 608.2d, wrong): a permanent it can't be attached to is a choice too.
+        let any = gx_state::mutant::on("put-attached-offers-any-host");
+        Ok(!there && (any || self.fits(g, d, (x, seat), h, pc)?))
     }
 }

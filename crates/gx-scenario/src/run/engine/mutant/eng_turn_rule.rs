@@ -23,6 +23,8 @@ group! {
     NextUncounterableNotUsedUp,
     /// The rule for this turn's spells covers a copy put on the stack too (wrong, CR 707.10).
     TurnUncounterableTakesACopy,
+    /// Of two "next spell" rules about the type chosen, each reads the type of the first (wrong, CR 607.2d).
+    NextSpellTypeOfTheFirstRule,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +41,10 @@ pub const POINTS: &[(M, &str)] = &[
         M::TurnUncounterableTakesACopy,
         "turn-uncounterable-takes-a-copy",
     ),
+    (
+        M::NextSpellTypeOfTheFirstRule,
+        "next-spell-type-of-the-first-rule",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -50,6 +56,12 @@ const GRANTS: &str = "a-rule-for-the-turn-gives-additional-land-plays-until-it-e
 const NEXT: &str = "a-real-the-next-spell-cannot-be-countered-and-the-one-after-it-can";
 const TWO: &str = "a-real-two-next-spell-rules-are-both-about-the-same-spell";
 const EACH: &str = "a-real-creature-spells-you-cast-this-turn-cannot-be-countered";
+const SORCERY: &str =
+    "a-real-next-sorcery-is-cast-in-another-players-turn-and-the-one-after-it-is-not";
+const NORMAL: &str = "a-real-next-sorcery-cast-in-a-main-phase-uses-the-permission-up";
+const TYPES: &str = "a-real-two-next-spell-permissions-of-two-chosen-types-keep-their-own-type";
+const CHANGELING: &str =
+    "a-real-changeling-spell-uses-up-the-next-spell-permissions-of-two-types";
 const COPY: &str = "a-real-a-copy-of-a-creature-spell-you-cast-can-be-countered";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
@@ -61,6 +73,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TurnUncounterableUnread, &["101.2"], &[EACH]),
     (M::NextUncounterableNotUsedUp, &["701.6a"], &[NEXT, TWO]),
     (M::TurnUncounterableTakesACopy, &["707.10"], &[COPY]),
+    (M::NextUncounterableNotUsedUp, &["601.3e"], &[SORCERY, NORMAL, CHANGELING]),
+    (M::NextSpellTypeOfTheFirstRule, &["607.2d"], &[TYPES]),
 ];
 
 /// The module each engine point breaks.
@@ -74,4 +88,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::NextUncounterableNotUsedUp,
         "gx-core::control::cast::until_cast",
     ),
+    (M::NextSpellTypeOfTheFirstRule, "gx-core::marks"),
 ];

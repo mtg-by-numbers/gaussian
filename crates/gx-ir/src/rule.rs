@@ -75,6 +75,10 @@ pub enum Rule {
     MustBeBlockedByAll,
     /// The objects must be blocked by at least one creature if able (CR 509.1c).
     MustBeBlocked,
+    /// The objects must be blocked by a creature that the filter passes if able (CR 509.1c).
+    MustBeBlockedBy(Filter),
+    /// The objects must be blocked by two or more creatures if able (CR 509.1c).
+    MustBeBlockedByTwo,
     /// All creatures matching the filter that are able to block the objects do
     /// so (CR 509.1c).
     MustBeBlockedByAllMatching(Filter),
@@ -172,6 +176,9 @@ pub enum Rule {
     HandSizeBy(i8),
     /// The seat's maximum hand size is this number, as it is at each moment (CR 402.2, 613.11).
     HandSizeIs(Value),
+    /// The seat doesn't lose the game for having 0 or less life (CR 704.5a, 101.2). It still loses for
+    /// any other reason.
+    KeepsAtZeroLife,
     /// The object can't be the target of the spells and abilities the filter passes (CR 115.1, 101.2).
     CantBeTargeted(Filter),
     /// Damage that would leave the seat with less life than this leaves it with this much instead (CR
@@ -200,6 +207,11 @@ pub enum Rule {
     CantActivateSome(Activated, Filter),
     /// It can't crew Vehicles (CR 702.122d).
     CantCrew,
+    /// Its toughness counts for its power as it is tapped for a crew cost, or for a saddle cost
+    /// (CR 702.122a, 702.171a).
+    CrewsByToughness,
+    /// [`Self::CrewsByToughness`] of a saddle cost.
+    SaddlesByToughness,
     /// It can't be enchanted by other Auras, or can't be equipped; what is on it already is illegal
     /// too (CR 101.2, 704.5m, 704.5n).
     CantBeAttached(Attachment),
@@ -218,6 +230,10 @@ pub enum Rule {
     LoyaltyMay(Loyalty, Filter),
     /// The player chooses which creatures of the other players block, and how (CR 509.1a, 101.1).
     DecidesBlocks,
+    /// The player may cast the next spell they cast this turn as though it had flash, if it passes the
+    /// filter; the first such spell uses the rule up, at whatever time it is cast (CR 601.3e, 611.2a).
+    /// Given by `Effect::TurnRule`.
+    NextSpellFlash(Filter),
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -359,6 +375,12 @@ impl Rule {
             Self::LoyaltyMay(..) => (45, hash_of(self)),
             Self::MustAttackThatCombat => (46, 0),
             Self::DecidesBlocks => (47, 0),
+            Self::MustBeBlockedBy(f) => (48, hash_of(f)),
+            Self::MustBeBlockedByTwo => (49, 0),
+            Self::CrewsByToughness => (50, 0),
+            Self::SaddlesByToughness => (51, 0),
+            Self::KeepsAtZeroLife => (52, 0),
+            Self::NextSpellFlash(f) => (53, hash_of(f)),
         };
         (4, a, b, None)
     }

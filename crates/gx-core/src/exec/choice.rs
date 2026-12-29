@@ -130,12 +130,11 @@ impl Exec<'_> {
                 {
                     return Ok(());
                 }
-                // CR 118.12, 119.7, 121.3, 122.5, 608.2d, 701.14b, 701.26a, 702.58a: skip posing
+                // CR 118.12, 119.7, 121.3, 122.5, 608.2d, 701.14b, 702.58a: skip posing
                 // a `may` choice when its guarded action cannot happen.
                 if self.skip_impossible_move_counters(g, d, routine, a, pc)
                     || self.skip_barred_put(g, d, routine, a, pc)
                     || self.skip_impossible_fight(g, d, routine, a, pc)
-                    || self.skip_tap_of_gone(g, routine, a, pc)
                     || self.skip_stopped(g, d, routine, a, pc)
                 {
                     return Ok(());
@@ -403,7 +402,7 @@ impl Exec<'_> {
 
     /// CR 301.5, 303.4, 608.2h: the host a departed object last had, read as that
     /// permanent is now—or as it last existed if it also left—for a filter that
-    /// tests the host's characteristics.
+    /// tests the host's characteristics; and whom the object was attacking as it left.
     fn fill_lki_host<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -415,6 +414,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        self.fill_departed_attack(g, (c, f), (o, you));
         if !f.reads_host() {
             return Ok(());
         }

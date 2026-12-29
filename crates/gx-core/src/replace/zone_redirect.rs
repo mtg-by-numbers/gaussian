@@ -240,7 +240,11 @@ fn dredge_ok<G: EmitStore + ?Sized>(
 }
 
 /// Next top card of `seat`'s library not yet staged to move in `rows`.
-fn next_mill_card<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, seat: u8) -> Option<u32> {
+pub(super) fn next_mill_card<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &Rows<'_>,
+    seat: u8,
+) -> Option<u32> {
     let r = g.regions();
     for &slot in zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))) {
         let obj = ObjRef {

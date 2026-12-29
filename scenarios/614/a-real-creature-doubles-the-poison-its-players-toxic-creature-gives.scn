@@ -1,0 +1,27 @@
+# The creature of Oracle id 5a3fdf5a of p1 doubles the counters p1 puts on a player (CR 614.1a, 122.6a). Combat damage
+# of p1's creature with toxic 2 (Oracle id af7abd22) gives p2 poison counters (CR 702.164c): p1, who controls the
+# source, puts them, so there are four.
+scenario a-real-creature-doubles-the-poison-its-players-toxic-creature-gives
+cites 614.1a 122.6a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters poison toxic combat oracle
+def "Stand-in Doubler" oracle 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b
+def "Stand-in Cleric" oracle af7abd22-3134-4872-bbe2-0ad84742d9e5
+
+[setup]
+card p1 battlefield "Stand-in Doubler" as @d
+card p1 battlefield "Stand-in Cleric" as @toxic
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @toxic p2
+p1 pass-to p1 main2
+
+[expect]
+poison p2 4

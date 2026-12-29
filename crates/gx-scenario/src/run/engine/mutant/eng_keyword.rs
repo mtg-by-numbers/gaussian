@@ -159,7 +159,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnkickedAnnouncesKickedTarget,
         &["702.33g", "601.4"],
-        &["an-unkicked-spell-announces-no-kicked-only-target"],
+        &[
+            "an-unkicked-spell-announces-no-kicked-only-target",
+            "a-real-exile-spell-takes-a-creature-only-if-it-was-kicked",
+        ],
     ),
     (
         M::UnkickedAnnouncesKickedTarget,

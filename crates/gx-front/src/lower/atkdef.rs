@@ -4,7 +4,8 @@
 //! A trigger on a creature attacking you, or you or a planeswalker you
 //! control, lowers to [`TriggerEvent::AttacksDefender`]; one attacking an
 //! opponent, or a player when only you control it, to the plain
-//! [`TriggerEvent::Attacks`] of a creature that attacks one. They read the
+//! [`TriggerEvent::Attacks`] of a creature that attacks one; one attacking a player alone, to
+//! [`TriggerEvent::AttacksAlone`]. They read the
 //! `Attack` event spec's `attackers` filter, `by` null (no test on the
 //! attacking player) and `defenders` the ability's own controller, alone or
 //! with the planeswalkers that player controls. Every other shape refuses:
@@ -24,7 +25,7 @@ use super::filter::{filter, player_set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Alone, TriggerEvent};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 
@@ -228,6 +229,16 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
     // CR 508.3c: "you attack with [a creature]" is that creature of yours attacking.
     if !super::null(a.get("by")) {
         return attacks_with_a(a);
+    }
+    // CR 508.1b, 603.2: "attacks a player alone", any player.
+    if let Some([(k, set)]) = field(a, "defenders").obj()
+        && k == "PlayersAttackedAlone"
+    {
+        if player_set(set)? != PlayerSet::All {
+            return Err(shape("attack defenders"));
+        }
+        let attacker = filter(field(a, "attackers"))?;
+        return Ok(TriggerEvent::AttacksAlone(attacker, Alone::Player));
     }
     // CR 508.3a, 603.2d: "a creature attacking", whomever it attacks.
     if field(a, "defenders").str() == Some("Any") {

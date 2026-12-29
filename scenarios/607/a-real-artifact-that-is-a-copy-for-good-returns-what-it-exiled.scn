@@ -1,0 +1,49 @@
+# The control: one copy effect without an end. The sacrifice returns what the same pair exiled (CR 607.5).
+scenario a-real-artifact-that-is-a-copy-for-good-returns-what-it-exiled
+cites 607.5
+source cr-rule 607.5
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle a1f73421-cda5-4029-9bcf-f2baee179e5c
+def "Card B" oracle 643ddf81-bbd3-4398-b5a7-1169c6e2b081
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {U}{U}{U}{U}{R}{R}{R}{R}{C}{C}{C}{C}{C}{C}
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Moss Bear" as @x
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @a ability 0 target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p1 activate @a ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @x battlefield

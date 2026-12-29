@@ -1,0 +1,31 @@
+scenario a-real-kings-copy-is-made-twice-under-a-doubling-line-and-nothing-without-a-token
+cites 701.7b
+source cr-rule 701.7b
+seats 2
+format duel
+tag token copy chosen replace oracle
+def "Small King Tale" oracle 2148820c-85b6-4598-adf2-10873001a779
+def "Clean Water" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Twin Season" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Small King Tale" as @k counter lore 1
+card p1 battlefield "Twin Season"
+card p1 hand "Clean Water" as @l
+mana p1 {W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @k lore 2
+stack 0
+tokens p1 0

@@ -25,7 +25,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_prog::op::{ANY_MOST, CHOICE_NUMBER, COUNT_IN, NUMBER_MOST, choose_hand};
 
 /// The set registers that keep a number for each object, lowest bit first.
-struct Numbers(Vec<u8>);
+pub(in crate::routine) struct Numbers(Vec<u8>);
 
 impl Numbers {
     /// Those no line names yet: six, or five beside the picks; emptied, since a step may run again.
@@ -99,6 +99,72 @@ impl Numbers {
             }
             lines.push(format!("ADD r{n}, r{n}, r{b}"));
         }
+    }
+}
+
+/// The votes for objects, one number each (CR 701.38a): a player votes in every pass of a loop over the seats.
+impl Numbers {
+    /// No votes yet; at most eight players vote once each, and a number has room for 31.
+    pub(in crate::routine) fn votes(t: &mut Text<'_>) -> Result<Self, Refusal> {
+        Self::new(t)
+    }
+
+    /// One more vote for each object of set register `s`.
+    pub(in crate::routine) fn vote(
+        &self,
+        s: u8,
+        c: &mut Compiled,
+        t: &mut Text<'_>,
+    ) -> Result<(), Refusal> {
+        let mark = t.next;
+        let r = regs(t)?;
+        mill_this_way::each_in(s, None, false, c, t, |o, lines| {
+            self.read(o, &r, lines);
+            lines.push(format!("ADD r{0}, r{0}, #1", r.n));
+            for s in &self.0 {
+                lines.push(format!("SET_ADD s{s}, {o}, #1"));
+            }
+            self.keep(o, &r, lines);
+        })?;
+        t.release(mark, c);
+        Ok(())
+    }
+
+    /// Set register `s` becomes the objects with the most votes, none without a vote.
+    pub(in crate::routine) fn most_votes(
+        &self,
+        s: u8,
+        c: &mut Compiled,
+        t: &mut Text<'_>,
+    ) -> Result<(), Refusal> {
+        let mark = t.next;
+        let r = regs(t)?;
+        let best = t.reg()?;
+        t.lines.push(format!("LOAD r{best}, #0"));
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        for one in &self.0 {
+            t.lines.push(format!("SET_OP s{s}, s{one}, #2"));
+        }
+        // Wrong compile (scenario mutant `ObjectVotesNotCounted`): whatever got a vote is kept.
+        if !crate::toggle::on("object-votes-not-counted") {
+            mill_this_way::each_in(s, None, false, c, t, |o, lines| {
+                self.read(o, &r, lines);
+                lines.push(format!("MAX r{best}, r{best}, r{}", r.n));
+            })?;
+            mill_this_way::each_in(s, None, false, c, t, |o, lines| {
+                self.read(o, &r, lines);
+                lines.push(format!("LT r{}, r{}, r{best}", r.bit, r.n));
+                lines.push(format!("JUMP_IF_NOT r{}, #{}", r.bit, lines.len() + 2));
+                lines.push(format!("SET_ADD s{s}, {o}, #1"));
+                // Wrong compile (scenario mutant `ObjectVoteTieIsBroken`): the first of a tie is kept alone.
+                if crate::toggle::on("object-vote-tie-is-broken") {
+                    lines.push(format!("LE r{0}, r{best}, r{1}", r.bit, r.n));
+                    lines.push(format!("ADD r{best}, r{best}, r{}", r.bit));
+                }
+            })?;
+        }
+        t.release(mark, c);
+        Ok(())
     }
 }
 

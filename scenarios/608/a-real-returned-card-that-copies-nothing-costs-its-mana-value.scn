@@ -1,0 +1,32 @@
+# Four seats. The near miss: a spell (Oracle id a044474a) returns a creature card that enters as itself, and p1 loses
+# its mana value, 2 (CR 608.2h).
+scenario a-real-returned-card-that-copies-nothing-costs-its-mana-value
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag graveyard oracle multiplayer
+def "Yard Caller" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Yard Caller" as @s
+card p1 graveyard "Moss Bear" as @c
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+life p1 38

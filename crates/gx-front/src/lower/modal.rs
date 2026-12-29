@@ -50,7 +50,7 @@
 use super::ability::{announcement, body, mana_cost};
 use super::filter::number;
 use super::lanes;
-use super::{Refusal, constant, empty, kind, null, shape};
+use super::{Refusal, args, constant, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -393,6 +393,61 @@ pub(super) fn either(cond: Cond, then: Ability, otherwise: Ability) -> Option<Ab
     }
 }
 
+/// The text of two `Spell`s with modes that say the same but for how many are chosen, as many as `paid` says
+/// while `cond` holds as they are chosen ("choose one. If this spell was kicked, choose both instead"; CR 601.2b,
+/// 700.2). `None` when neither has modes.
+pub(super) fn counted(paid: &Value, unpaid: &Value, cond: Cond) -> Option<Result<Body, Refusal>> {
+    if kind(paid) != Some("Spell") || kind(unpaid) != Some("Spell") {
+        return None;
+    }
+    let (then, otherwise) = (spell(args(paid)), spell(args(unpaid)));
+    if then.is_none() && otherwise.is_none() {
+        return None;
+    }
+    let one = |a: Option<Result<Ability, Refusal>>| match a {
+        Some(Ok(Ability::Spell(mut b))) => {
+            let picked =
+                count_of(core::mem::take(&mut b.effects)).ok_or_else(|| shape("modes count"))?;
+            Ok((b, picked))
+        }
+        Some(Err(e)) => Err(e),
+        _ => Err(shape("modes count")),
+    };
+    Some(one(then).and_then(|(mut body, (modal, then))| {
+        let (other, (same, otherwise)) = one(otherwise)?;
+        if body != other || modal != same {
+            return Err(shape("modes count"));
+        }
+        body.effects = vec![Effect::ModalPick(Box::new(ModalPick {
+            modal,
+            min: then.0.min(otherwise.0),
+            max: then.1.max(otherwise.1),
+            by: PickBy::Choice,
+            surcharge: Default::default(),
+            when: Some(Box::new(PickWhen {
+                cond,
+                then,
+                otherwise,
+                by: Default::default(),
+            })),
+        }))];
+        Ok(body)
+    }))
+}
+
+/// The modes of effects that are a choice of some of them and no more, and the fewest and most chosen.
+fn count_of(mut effects: Vec<Effect>) -> Option<(Modal, (u8, u8))> {
+    match (effects.pop()?, effects.is_empty()) {
+        (Effect::Modal(m), true) => Some((*m, (1, 1))),
+        (Effect::ModalPick(p), true)
+            if p.by == PickBy::Choice && p.when.is_none() && p.surcharge == Default::default() =>
+        {
+            Some((p.modal, (p.min, p.max)))
+        }
+        _ => None,
+    }
+}
+
 /// The modes of effects that are "choose one" of them and no more, and who decides.
 fn one_of(mut effects: Vec<Effect>) -> Option<(Modal, PickBy)> {
     match (effects.pop()?, effects.is_empty()) {
@@ -698,6 +753,28 @@ pub(super) fn one_mode(
     targets: &mut Vec<gx_ir::effect::Target>,
 ) -> Result<(u8, Vec<Effect>), Refusal> {
     one_mode_in((ann, mode_body), targets, None)?.ok_or_else(|| shape("mode word"))
+}
+
+/// [`one_mode`] of a spell of which one mode is chosen (CR 702.183a), one of whose modes may carry a
+/// word of any number: it takes the places that the targets of the modes, `all` of them, leave. Its count
+/// and its rule about the targets together go to `counts` and `totals`.
+pub(super) fn one_mode_any(
+    (ann, mode_body): (Option<&Value>, Option<&Value>),
+    all: usize,
+    targets: &mut Vec<gx_ir::effect::Target>,
+    (counts, totals): (&mut Vec<TargetCount>, &mut Vec<TargetTotal>),
+) -> Result<(u8, Vec<Effect>), Refusal> {
+    let has = ann.is_some_and(|a| super::modeword::mode_has_word(a, true));
+    let own = ann.map_or(0, |a| super::modeword::mode_places(a, true));
+    let word = (MAX_TARGETS + own).checked_sub(all).filter(|_| has);
+    let word = word.map(|room| Word {
+        room,
+        any_only: true,
+        counts,
+        totals,
+        run: false,
+    });
+    one_mode_in((ann, mode_body), targets, word)?.ok_or_else(|| shape("mode word"))
 }
 
 /// [`one_mode`] with a variable word ([`Word`]). `None`, with nothing written: the word

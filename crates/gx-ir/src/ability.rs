@@ -45,10 +45,13 @@ pub enum Step {
     DeclareBlockers,
     /// Either main phase (CR 505.1): only a delayed trigger that waits for the next one.
     NextMain,
+    // SIGN (gx-b70e, #7927): appended last.
+    /// The second main phase of the turn, by count (CR 505.1b).
+    SecondMain,
 }
 
 mod trigger_event;
-pub use trigger_event::{ObjectDeed, PlayerDeed, TriggerEvent};
+pub use trigger_event::{Alone, ObjectDeed, PlayerDeed, TriggerEvent};
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
 /// it holds.
@@ -270,6 +273,24 @@ pub enum ActCond {
     /// Only for a player who does not control the source: "only your opponents may activate this
     /// ability" (CR 602.2, 102.3), with [`Limits::any_player`].
     ByAnOpponent,
+    // conditions, appended (D-LABEL append)
+    /// At least one of two counts of this turn's events passes (CR 602.5, 500.4), each a
+    /// [`ActCond::TurnHistory`] or an [`ActCond::Watched`]: "if you've scried or surveilled this turn".
+    Either(Box<ActCond>, Box<ActCond>),
+    /// Some player still in the game, the activator among them, passes the count of the cards in a hand or
+    /// a graveyard, written as the activator's own ([`ActCond::CardsIn`] or its [`ActCond::Not`]; CR 602.5,
+    /// 102.1).
+    SomePlayer(Box<ActCond>),
+    /// An opponent controls permanents passing `filter`, more than `by` more of them than the activator does
+    /// (CR 602.5, 102.2, 109.5). `filter` names neither a controller nor a zone.
+    OpponentLeads {
+        /// The lead that is not enough.
+        by: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    /// The activator has completed a dungeon in this game (CR 602.5, 309.7).
+    DungeonCompleted,
 }
 
 /// Timing limits of an activated ability (CR 602.5).
@@ -304,6 +325,28 @@ pub enum AbilitySort {
     PowerUp,
     /// Outlast (CR 702.107a).
     Outlast,
+}
+
+/// What a player would do that [`Repl::Deed`] replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Deed {
+    /// Get energy counters (CR 107.14, 122.1).
+    GetEnergy,
+    /// Mill cards (CR 701.17a).
+    Mill,
+    /// Begin an extra turn (CR 500.7).
+    ExtraTurn,
+}
+
+/// The number that takes the place of a deed's own (CR 614.1a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Another {
+    /// That many times as many.
+    Times(u8),
+    /// So many more.
+    Plus(u8),
+    /// None: it doesn't happen (CR 614.6, 614.10).
+    None,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a
@@ -459,10 +502,16 @@ pub enum Repl {
     /// A static change of damage no other variant names (`shield::DamageEdit`).
     DamageEdit(Box<crate::shield::DamageEdit>),
     // SIGN: #4986 energy replacement, appended
-    /// "If you would get one or more {E}, you get `n` times that many {E}
-    /// instead": the seat energy counters an `AddCounters` row puts on its
-    /// controller, times `n` (CR 107.14, 614.1a, 122.1).
-    GetEnergyTimes(u8),
+    /// "If a player would do that, they do another number of it instead", or none of it
+    /// (CR 614.1a): one event however many it is of.
+    Deed {
+        /// The players whose deed is replaced.
+        players: crate::filter::PlayerSet,
+        /// What they would do.
+        deed: Deed,
+        /// What they do instead.
+        to: Another,
+    },
     // #2394 RS-614-17d (D-LABEL append)
     /// "Cards passing `cards` (in `from`) can't enter the battlefield": a
     /// "can't" effect on an entering object (CR 614.17d, 614.17c), `from`
@@ -886,6 +935,7 @@ impl TriggerEvent {
         match self {
             Self::Attacks(Filter::AllOf(v)) => matches!(&v[..], [_, f] if at(f)),
             Self::AttacksPlayer { .. }
+            | Self::AttacksAlone(_, Alone::Player)
             | Self::AttacksEnchantedPlayer { .. }
             | Self::AttacksEachDefender { .. } => true,
             _ => false,

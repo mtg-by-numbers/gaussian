@@ -9,8 +9,8 @@
 //! creature whatever its owner did since, CR 700.4, 800.4a).
 
 use gx_prog::spell::tally::{
-    BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, edge, found_after_leaving,
-    found_of_one_who_left, own_entry,
+    BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, damage_sum_parts, edge,
+    found_after_leaving, found_of_one_who_left, own_entry, sum_of,
 };
 use gx_state::event::{EmitStore, tally};
 
@@ -73,6 +73,15 @@ pub(crate) fn read_for<G: EmitStore + ?Sized>(
     (s, id): (usize, u16),
     source: u32,
 ) -> Option<u32> {
+    if let Some(k) = sum_of(prog.history_watches(), id) {
+        let w = usize::from((id & 0xFF).saturating_sub(WATCH_FROM));
+        let to = |w: &gx_prog::spell::tally::Watch| w.edge == edge::DEALT_TO;
+        return Some(if prog.history_watches().get(w).is_some_and(to) {
+            dealt_to(g, s as u32, k, source)
+        } else {
+            dealt_by(g, s as u32, k, id & BIT_COUNT != 0)
+        });
+    }
     let n = read(g, s, id)?;
     let k = usize::from((id & 0xFF).saturating_sub(WATCH_FROM));
     let another = |w: &gx_prog::spell::tally::Watch| w.edge == edge::ANOTHER_ENTERED;
@@ -82,6 +91,50 @@ pub(crate) fn read_for<G: EmitStore + ?Sized>(
     let mark = crate::marks::link_value(g, source, crate::marks::link::OWN_ENTRY);
     let own = own_entry(prog.history_watches(), id, s as u8, mark);
     Some(n.saturating_sub(u32::from(own)))
+}
+
+/// The damage of the turn that sum `k` keeps (`edge::DEALT_TO`; CR 120.3, 608.2h): of the permanent
+/// `of`, there still or gone, from every player's sources; or, `of` being a seat, of `source` from
+/// that player's.
+#[cold]
+#[inline(never)]
+fn dealt_to<G: EmitStore + ?Sized>(g: &mut G, of: u32, k: usize, source: u32) -> u32 {
+    let seat = (of < super::SEAT_LIMIT).then_some(of);
+    let to = if seat.is_some() { source } else { of };
+    // Engine point (CR 109.4): every player's sources, where one's are asked.
+    let seat = seat.filter(|_| !gx_state::mutant::on("damage-sum-of-every-controller"));
+    let link = crate::marks::link::DAMAGE_SUM + k as u16;
+    let r = g.regions();
+    crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .filter(|l| l.owner == to && l.link == link)
+        .map(|l| damage_sum_parts(l.value))
+        .filter(|&(s, _)| seat.is_none_or(|x| x == u32::from(s)))
+        .fold(0, |n, (_, points)| n.saturating_add(u32::from(points)))
+}
+
+/// What sum `k`, kept on the sources of damage (`edge::DEALT_BY`; CR 120.4, 608.2h), says of the ones
+/// the player `seat` controlled as they dealt it: with `number` how many there are, a source that
+/// came back being another one (CR 400.7), else the most points one of them dealt.
+#[cold]
+#[inline(never)]
+fn dealt_by<G: EmitStore + ?Sized>(g: &mut G, seat: u32, k: usize, number: bool) -> u32 {
+    // Engine points: every player's sources (CR 109.5), and all their points as one source's.
+    let every = gx_state::mutant::on("source-sum-of-every-controller");
+    let total = gx_state::mutant::on("source-sum-is-the-total");
+    let link = crate::marks::link::DAMAGE_SUM + k as u16;
+    let r = g.regions();
+    let points = crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .filter(|l| l.link == link)
+        .map(|l| damage_sum_parts(l.value))
+        .filter(|&(s, _)| every || seat == u32::from(s))
+        .map(|(_, points)| u32::from(points));
+    match (number, total) {
+        (true, _) => points.count() as u32,
+        (false, true) => points.sum(),
+        (false, false) => points.max().unwrap_or(0),
+    }
 }
 
 /// [`read_for`] the permanent in `slot`, whose own ability asks.

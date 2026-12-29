@@ -95,6 +95,12 @@ pub mod qual {
     pub const SUSPECTED: u8 = UNCAST_CARD + 1;
     /// A draw of a player who has drawn a card this turn, in any step (CR 121.2b).
     pub const DRAWN_BEFORE: u8 = SUSPECTED + 1;
+    /// A mill: a player's rows of one batch are one event, asked at the first of them (CR 701.17a, 614.5).
+    pub const MILLED: u8 = DRAWN_BEFORE + 1;
+    /// The start of an extra turn (CR 500.7, 614.10).
+    pub const EXTRA_TURN: u8 = MILLED + 1;
+    /// [`PUT_COUNTERS`] of an effect only: no cost, turn-based action or damage puts them (CR 614.16).
+    pub const PUT_BY_EFFECT: u8 = EXTRA_TURN + 1;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).
@@ -445,7 +451,7 @@ pub mod program {
     pub const PROGRAM: u16 = 0x8000;
     /// Bit 14, with [`PROGRAM`]: a player-only relation.
     pub const PLAYER_BIT: u16 = 0x4000;
-    /// Base code of a damage row whose recipients are objects and players in one
+    /// Base code of a damage or counter row whose recipients are objects and players in one
     /// effect ([`union_parts`]): one entry, so it applies once (CR 614.5).
     pub const UNION_BASE: u16 = 0xD000;
     /// Base code of a conditional replacement row (`Program::repl_cond`; CR 614.1, 615.1, 611.3a).

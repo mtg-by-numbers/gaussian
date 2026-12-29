@@ -25,3 +25,10 @@ pub fn defs(prog: &dyn Program, card: u16, face: u8) -> &[ReplDef] {
     }
     prog.repl_defs(card, face)
 }
+
+/// The definitions of the face `at` that an object with `ctl_base` has now: a Class's from their level on, a
+/// Case's once it is solved (CR 717.2a, 720.3c). What the index lists and what its numbering is checked against.
+#[inline]
+pub fn active_defs(prog: &dyn Program, ctl_base: u8, at: (u16, u8)) -> &[ReplDef] {
+    crate::chars::repl_active(prog, ctl_base, at, defs(prog, at.0, at.1))
+}

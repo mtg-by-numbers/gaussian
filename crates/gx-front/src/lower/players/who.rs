@@ -479,11 +479,11 @@ fn compared(c: &Value) -> Option<(&Value, &Value)> {
 }
 
 /// Whether `v` reads what a player did earlier, but for a read of what each of them moved that
-/// `lanes::m1_earlier` has marked with its instruction, and for what an instruction moved as it
+/// `results` has marked with its instruction, and for what an instruction moved as it
 /// last existed: whose it was then never changes (CR 608.2h).
 fn unread(v: &Value) -> bool {
     let was = kind(v) == Some("Transition") && field(args(v), "phase").str() == Some("Before");
-    if was || crate::lower::lanes::m1_earlier::marked(v) {
+    if was || crate::lower::results::marked(v) {
         return false;
     }
     match v {

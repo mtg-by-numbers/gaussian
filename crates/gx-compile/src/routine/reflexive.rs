@@ -38,7 +38,7 @@
 //! | a die roll ([`super::dice`]) | `ROLL rD`; the guard on `rD`; `REFLEX` with the result as its amount | 706.4, 603.12 |
 //! | `Tap(One(o))` | `TEST` untapped before, `TAP`, `TEST` tapped after, `MUL`; the guard; `REFLEX` | 701.26a |
 //! | `May` of `ChooseAct { You, Tap, n > 1 }` or `ChooseCards { You, your graveyard, Exile, n > 1, not "up to" }` | the optional payment it stands for ([`chosen_payment`]): `TapUntapped { n }` or `Move { n, Exile }`, then as a payment; offered only if it can be paid in full, so N or nothing | 118.12, 608.2d |
-//! | `May` of `ChooseMove { You }` or `ChooseCards { You, n: 1 }` | the pick list of at most one (`flow::try_may_pick`); `COUNT_SET` of the moved set; the guard; `REFLEX` | 608.2d |
+//! | `May` of `ChooseMove { You }`, `ChooseAct { You, Move, n: 1 }` or `ChooseCards { You, n: 1 }` | the pick list of at most one (`flow::try_may_pick`); `COUNT_SET` of the moved set; the guard; `REFLEX` | 608.2d |
 //!
 //! A step that a reflexive trigger follows compiles through [`step`], which
 //! leaves the register that says it was done in `Text::done`. Every other kind
@@ -72,8 +72,8 @@ use gx_ir::arith::{Expr, History};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{
-    Body, ChooseActKind, CounterAct, CounterHolder, Destination, Effect, KeywordAct, PickedCounter,
-    Recipient,
+    Body, ChooseAct, ChooseActKind, CounterAct, CounterHolder, Destination, Effect, KeywordAct,
+    PickedCounter, Recipient,
 };
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::Library;
@@ -464,6 +464,12 @@ const fn performed_creation_or_mana(e: &Effect) -> bool {
     )
 }
 
+/// Whether `x` moves the one permanent you pick to a zone a "when you do" can follow (CR 608.2d).
+pub(super) fn moves_picked(x: &ChooseAct) -> bool {
+    let there = matches!(x.act, ChooseActKind::Move(d) if move_code(d).is_some());
+    there && x.n == 1 && x.player == PlayerRef::You
+}
+
 /// Refuses instruction `e` when its performance is not one this module reads.
 fn performed(e: &Effect) -> Result<(), Refusal> {
     let chosen = chosen_payment(e).is_some() || chosen_any(e);
@@ -475,6 +481,7 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             player: PlayerRef::You,
             ..
         } => Ok(()),
+        Effect::ChooseAct(x) if moves_picked(x) => Ok(()),
         Effect::ChooseCards(x) if x.player == PlayerRef::You && x.n == 1 && x.to.is_some() => {
             Ok(())
         }

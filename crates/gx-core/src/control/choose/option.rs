@@ -403,9 +403,16 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !has(cx.live_mask(), seat) || byte(cx.g, at + PICKED) == 0 {
         return Ok(());
     }
-    let val = cx.read(at + SET, 4) as u32;
+    let mut val = cx.read(at + SET, 4) as u32;
     if kind == FrameKind::Activate {
         return crate::control::activate::answered(cx, dest, val);
+    }
+    // CR 101.4, 800.4g: once a player has left, who answers a secret question may not be who was asked.
+    if (cx.live_mask().count_ones() as usize) < cx.seats() {
+        let (prog, r) = (cx.env.derive.prog, cx.g.regions());
+        if super::role::is_secret(prog, r.frames, r.control.used, r.slots, f.at) {
+            val = crate::exec::chosen_by(val, seat);
+        }
     }
     crate::control::resolve::put_reg(cx, dest, reg, val)
 }

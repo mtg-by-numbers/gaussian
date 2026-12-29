@@ -1,0 +1,87 @@
+# p2, whom the Aura enchants, attacks p1 (c408717c): it is attached to them already, so nothing happens.
+scenario a-real-aura-already-on-the-player-who-attacks-is-not-moved
+cites 701.3b
+source cr-rule 701.3b
+seats 4
+format commander
+tag aura attach player oracle multiplayer
+def "Stand-in Curse" oracle c408717c-e07b-484f-9c81-5666595adf81
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Curse" as @a
+mana p1 {U}{B}{1}
+card p1 battlefield "Moss Bear" as @one
+card p2 battlefield "Moss Bear" as @second
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+events Attach 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @second p1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+events Attach 1
+stack 0
+zone @a battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+
+# p1's next turn: p1 attacks p2, the enchanted player.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 38

@@ -162,9 +162,6 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             Some("AbilityController") => Ok(Change::Control),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
         },
-        // CR 701.15b: "is goaded" is a static's (the goader is the source's controller
-        // now); an effect's goad is the keyword action's `Rule::Goad` with its duration.
-        Some("Rule") if a.get("GoadedBy").is_some() => Err("RuleChange::GoadedBy".to_owned()),
         // A resolved effect's "becomes the colour of your choice" is rewritten
         // by `super::chosen`; without a choice before it, keep the refusal.
         Some("ChosenColor") => Err("Change::ChosenColor".to_owned()),

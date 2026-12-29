@@ -4,6 +4,7 @@
 //! Each is a wrong branch behind `gx_state::mutant::on`; a normal build never
 //! takes one. Always inlined, so a normal build folds each away.
 
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
 use gx_view::chars::kw;
@@ -98,7 +99,8 @@ pub(super) fn minus_row(batch: u16, (to, src): (u32, u32), by: Option<u8>, c: u3
     let ev = Event::new(K::AddCounters, batch)
         .with_a(to)
         .with_b(src)
-        .with_c(c);
+        .with_c(c)
+        .with_cause(NOT_BY_EFFECT);
     match by {
         // Wrong (CR 120.3d): the row names no player, so the controller of the
         // damaged creature is heard as the one who puts them.

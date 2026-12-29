@@ -479,6 +479,25 @@ fn keeper(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program) -> bool {
             .any(|o| live(r, o.0) && object(o))
 }
 
+/// Whether some object has a rule that a seat doesn't lose for having 0 or less life (CR 704.5a, 101.2).
+/// Whose it is, and whether it stands, is not asked.
+fn spares_at_zero(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program) -> bool {
+    use gx_prog::player_rule::kind::KEEPS_AT_ZERO_LIFE;
+    let keeps = |(card, face): (u16, u8)| {
+        let mut rules = prog.player_rules(card, face).iter();
+        rules.any(|x| x.what() == KEEPS_AT_ZERO_LIFE)
+    };
+    let object = |(i, s): (usize, &Slot)| {
+        let face = |copy| chars::ability_face(prog, copy, s, v.chars, i);
+        [face(false), face(true)].into_iter().flatten().any(keeps)
+    };
+    prog.has_player_rules()
+        && r.slots
+            .iter()
+            .enumerate()
+            .any(|o| live(r, o.0) && object(o))
+}
+
 /// [`Id::Sba`]'s loss clauses. `kept`: the seats that cannot lose, when the index
 /// of replacements is fresh (CR 104.3a). When it is stale (the engine reads it
 /// only for a loss it saw), a held loss is a finding unless some object could
@@ -511,6 +530,9 @@ fn losses(
                 kept.is_none() && *open.get_or_insert_with(|| v.is_none_or(|v| keeper(r, v, prog)));
             match kept {
                 Some(k) if bit(k, i as u8) => {}
+                _ if what == sba::LIFE && v.is_none_or(|v| spares_at_zero(r, v, prog)) => {
+                    note(Id::Undecided, 1, i as u32);
+                }
                 _ if unsure => note(Id::Undecided, 1, i as u32),
                 _ => note(Id::Sba, what, i as u32),
             }

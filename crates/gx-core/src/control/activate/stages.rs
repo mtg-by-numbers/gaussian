@@ -141,6 +141,7 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     yard_tally(cx, b, seat, src)?;
     activated(cx, b, seat, src)?;
+    loyalty_tally(cx, (b, seat), ab)?;
     // CR 702.49b: a hand ability that leaves its card in the hand shows it.
     super::hand::reveal_source(cx, src, ab)?;
     Ok(obj)
@@ -238,6 +239,29 @@ fn activated<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(u32::from(gx_state::facts::id::ACTIVATED_THIS_TURN) | 1 << 8);
     cx.emit_with(&mark, &[])?;
     Ok(())
+}
+
+/// CR 606.2, 602.2a: a loyalty ability put on the stack is counted for its activator, for a program that
+/// watches them (`edge::LOYALTY_ACTIVATED`).
+fn loyalty_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (batch, seat): (u16, u8),
+    ab: &Ability<'_>,
+) -> Result<(), StepError> {
+    use gx_prog::spell::tally::{WATCH_FROM, edge::LOYALTY_ACTIVATED};
+    let watches = cx.env.derive.prog.history_watches();
+    let Some(k) = watches.iter().position(|w| w.edge == LOYALTY_ACTIVATED) else {
+        return Ok(());
+    };
+    let loyalty = |l: &gx_prog::spell::Leg| l.part().does == gx_prog::part::Does::Loyalty;
+    // Engine point (CR 606.2): wrong, any activated ability is a loyalty ability.
+    if !ab.costs.iter().any(loyalty) && !gx_state::mutant::on("any-ability-is-a-loyalty-ability") {
+        return Ok(());
+    }
+    let ev = Event::new(K::Tally, batch)
+        .with_seat(seat)
+        .with_c((u32::from(WATCH_FROM) + k as u32) | (1 << 8));
+    cx.emit_with(&ev, &[]).map(|_| ())
 }
 
 /// 605.3b: a mana ability's effect runs in the frame, from the op in

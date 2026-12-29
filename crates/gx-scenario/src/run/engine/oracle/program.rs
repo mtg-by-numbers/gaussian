@@ -606,7 +606,7 @@ impl Program for OracleBook {
         fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
         fn gives_cast_ban(&self) -> bool;
-        fn gives_land_ban(&self) -> bool;
+        fn gives_wide_rule(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_loyalty_grants(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
@@ -639,6 +639,7 @@ impl Program for OracleBook {
         fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;
         fn has_dynamic_static_conds(&self) -> bool;
         fn has_hand_stack_reads(&self) -> bool;
+        fn gives_split_second(&self) -> bool;
         fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
         fn static_cond_tree(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::static_cond::Compound<'_>>;

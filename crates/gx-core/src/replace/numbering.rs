@@ -5,11 +5,11 @@ use gx_state::zone::status;
 use gx_view::ce::part::Program;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Source};
-use gx_view::repl_index::{self, NIL, ReplDef, ReplIndex, defs, skip_step};
+use gx_view::repl_index::{self, NIL, ReplDef, ReplIndex, active_defs, skip_step};
 
 /// Whether the current `repl_index` in `d` follows 07's pinned entry
 /// numbering ("Entry numbering"): the battlefield and command-zone emblem
-/// indexed slots in slot order, each slot's definitions in definition order, the
+/// indexed slots in slot order, each slot's definitions in definition order (a Class's up to its level), the
 /// steps it has players skip (614.10), its counters' rules entries (122.1c, 122.1h) after them, a commander's 903.9b
 /// rules entry after those (any zone but the command zone), an unearthed permanent's 702.84a rules entry after that, then
 /// the live shield rows in row order, with nothing else live. A slot is indexed
@@ -18,7 +18,7 @@ use gx_view::repl_index::{self, NIL, ReplDef, ReplIndex, defs, skip_step};
 /// `ChoiceMade` action name entries by this
 /// number, so it must be a function of the store alone (`chars` is one, D17);
 /// the frame checks it before it reads a set back. Pull first. `prog` names
-/// each slot's definitions ([`defs`]).
+/// each slot's definitions ([`active_defs`]).
 pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
     g: &G,
     d: &D,
@@ -48,7 +48,9 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             gx_view::emblem::functions(slot, prog, f.n) && slot.status & hidden == 0 && !lost(si);
         if visible && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
         {
-            let own = defs(prog, card, face).iter().copied();
+            let own = active_defs(prog, slot.ctl_base, (card, face))
+                .iter()
+                .copied();
             let own = own.filter(repl_index::everywhere::on_battlefield);
             let Some(next) = numbered(&idx, i, src, own) else {
                 return false;
@@ -62,7 +64,9 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         {
             // CR 113.6, 702.52a: outside the battlefield, definitions that
             // function in every zone or in the owner's graveyard.
-            let own = defs(prog, card, face).iter().copied();
+            let own = active_defs(prog, slot.ctl_base, (card, face))
+                .iter()
+                .copied();
             let own = own.filter(|d| repl_index::everywhere::active_off_bf(d, slot));
             let Some(next) = numbered(&idx, i, src, own) else {
                 return false;

@@ -1,0 +1,63 @@
+# Four seats. A real Equipment (Oracle id e51cbdce-017e-4b14-b3a7-2db50ddd8037) says that its creature must be
+# blocked by an Eldrazi if able. The one Eldrazi of the defending player has to block it and nothing else; their
+# other creature obeys nothing by a block of it, so it is free. The controller has the Equipment twice: that asks
+# for one Eldrazi still.
+scenario a-real-equipped-creature-must-be-blocked-by-one-creature-of-a-kind
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Cleaver" oracle e51cbdce-017e-4b14-b3a7-2db50ddd8037
+def "Stand-in Maker" oracle 33826f91-7680-4a4c-be39-db6c2c0bd465
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Stand-in Cleaver" as @e1 attached @a
+card p1 battlefield "Stand-in Cleaver" as @e2 attached @a
+card p1 battlefield "Moss Bear" as @c
+card p2 battlefield "Stand-in Maker" as @m1
+card p2 battlefield "Moss Bear" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @m1 @a
+not-offered block @m1 @c
+offered block @g @a
+offered block @g @c
+
+[actions]
+p2 block @g @a
+
+[expect]
+done-not-offered
+offered block @m1 @a
+not-offered block @m1 @c
+
+[actions]
+p2 block @m1 @a
+
+[expect]
+blocking @g
+blocking @m1
+decision p1 priority

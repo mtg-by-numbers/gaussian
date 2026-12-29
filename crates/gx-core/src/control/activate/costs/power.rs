@@ -104,7 +104,7 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     at: usize,
     p: &List,
 ) -> SlotSet {
-    let crew = p.leg.kind == leg::TAP_POWER;
+    let kind = p.leg.kind;
     let mut all: SlotSet = [0; SLOT_WORDS];
     {
         let v = cx.d.view();
@@ -119,12 +119,12 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let mut reach = total(cx, at);
     for si in members(&all, 0) {
-        reach += tap::power(cx, si, crew).max(0);
+        reach += tap::power(cx, si, kind).max(0);
     }
     let spare = reach - i64::from(p.leg.n);
     let mut set = all;
     for si in members(&all, 0) {
-        if spare + tap::power(cx, si, crew).min(0) < 0
+        if spare + tap::power(cx, si, kind).min(0) < 0
             && let Some(word) = set.get_mut(si / 32)
         {
             *word &= !(1 << (si % 32));
@@ -185,7 +185,7 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     {
         return Err(StepError::OutOfRange);
     }
-    let t = total(cx, at) + tap::power(cx, si, p.leg.kind == leg::TAP_POWER);
+    let t = total(cx, at) + tap::power(cx, si, p.leg.kind);
     let t = t.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
     cx.set(at + TOTAL, 2, u64::from(t as u16))?;
     // `bounds` reports `min - picked`: one more pick while short, none once
@@ -347,10 +347,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     // The frame's body is zeroed at push, so the nibble names the leg's first
     // entry; it goes to 1 while the list is open.
     cx.set(at + PART, 1, u64::from((part & 15) | 0x10))?;
-    let crew = l.kind == leg::TAP_POWER;
+    let kind = l.kind;
     let cands = fit_set(cx, l, w);
     let reach: i64 = members(&cands, 0)
-        .map(|si| tap::power(cx, si, crew).max(0))
+        .map(|si| tap::power(cx, si, kind).max(0))
         .sum();
     if reach < i64::from(l.n) {
         return Ok(Paid::Fail);

@@ -7,9 +7,6 @@
 
 group! {
     RunWordReads;
-    /// The number a run word reads from the game never bounds its picks: after the read
-    /// number of picks another target is still offered (CR 601.2c, 602.2b).
-    RunReadCountIgnored,
     /// A trigger's run word is held to the eight places the spread had: after eight
     /// picks no ninth target is asked (CR 603.3d, 601.2c).
     TriggerRunHeldToEight,
@@ -26,7 +23,6 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (M::RunReadCountIgnored, "run-read-count-ignored"),
     (M::TriggerRunHeldToEight, "trigger-run-held-to-eight"),
     (M::DividedRunHeldToSeven, "divided-run-held-to-seven"),
     (M::RunSharesSwapped, "run-shares-swapped"),
@@ -37,18 +33,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::RunReadCountIgnored,
-        &["601.2c"],
-        &[
-            "a-real-read-count-ability-destroys-nine-chosen-creatures",
-            "a-real-activated-ability-chooses-as-many-targets-as-it-has-counters",
-            "a-real-spell-chooses-as-many-targets-as-copies-of-it-are-buried",
-            "a-real-trigger-chooses-as-many-targets-as-it-was-kicked",
-            "a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount",
-            "a-real-divided-damage-ends-its-targets-at-an-amount-of-nine",
-        ],
-    ),
     (
         M::TriggerRunHeldToEight,
         &["603.3d"],
@@ -80,7 +64,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::RunReadCountIgnored, "gx-core::control::cast::run"),
     (M::TriggerRunHeldToEight, "gx-core::control::trigger::run"),
     (M::DividedRunHeldToSeven, "gx-core::control::cast::divide"),
     (M::RunSharesSwapped, "gx-core::exec::run_word"),

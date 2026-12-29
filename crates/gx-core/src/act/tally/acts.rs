@@ -1,7 +1,8 @@
 //! `gx-core::act::tally::acts`: the watches of what no move of an object shows: counters put on an
 //! object (CR 122.6; `edge::COUNTERS_PUT`, `edge::PLUS_ONE_PUT`), each counted for the player who puts
-//! it, a scry or surveil (CR 701.22d, 701.25d; `edge::SCRIED`, `edge::SURVEILLED`), and an upkeep step
-//! that begins (CR 503.1; `edge::UPKEEP_BEGAN`).
+//! it, a scry or surveil (CR 701.22d, 701.25d; `edge::SCRIED`, `edge::SURVEILLED`), an upkeep step
+//! that begins (CR 503.1; `edge::UPKEEP_BEGAN`), and an extra turn that does (CR 500.7;
+//! `edge::EXTRA_TURN_BEGAN`).
 //!
 //! An object may enter with its counters (CR 122.6a), so it is read once the batch is written.
 
@@ -26,20 +27,21 @@ pub(in crate::act) fn may_watch(prog: &dyn Program, rows: &[Event]) -> bool {
 #[cold]
 fn any(prog: &dyn Program, rows: &[Event]) -> bool {
     const KINDS: u128 = K::AddCounters.mask() | K::Act.mask();
-    let upkeep = |e: &Event| upkeep(e) && watches_upkeeps(prog);
-    rows.iter()
-        .take(MAX_ROWS)
-        .any(|e| kind_of(e.kind).is_some_and(|k| KINDS & k.mask() != 0) || upkeep(e))
+    let watched = |e: u8| prog.history_watches().iter().any(|w| w.edge == e);
+    rows.iter().take(MAX_ROWS).any(|e| {
+        kind_of(e.kind).is_some_and(|k| KINDS & k.mask() != 0) || begun(e).is_some_and(watched)
+    })
 }
 
-/// Whether `ev` begins an upkeep step (CR 503.1).
-fn upkeep(ev: &Event) -> bool {
-    ev.kind == K::StepBegin as u8 && ev.c() == u32::from(crate::control::step::id::UPKEEP)
-}
-
-fn watches_upkeeps(prog: &dyn Program) -> bool {
-    let mut watches = prog.history_watches().iter();
-    watches.any(|w| w.edge == edge::UPKEEP_BEGAN)
+/// The edge of the beginning `ev`: of an upkeep step (CR 503.1), or of an extra turn (CR 500.7).
+fn begun(ev: &Event) -> Option<u8> {
+    // Engine point (CR 500.7): wrong, every turn is an extra one.
+    let extra = ev.flags() & 1 != 0 || gx_state::mutant::on("every-turn-is-an-extra-turn");
+    if ev.kind == K::TurnBegin as u8 && extra {
+        return Some(edge::EXTRA_TURN_BEGAN);
+    }
+    let upkeep = ev.c() == u32::from(crate::control::step::id::UPKEEP);
+    (ev.kind == K::StepBegin as u8 && upkeep).then_some(edge::UPKEEP_BEGAN)
 }
 
 /// The look at row `i`, `ev`, before the batch is written: counts a scry or a surveil, and has the
@@ -54,9 +56,12 @@ pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<
         return;
     }
     let what = match ev.cause {
-        // Engine point (CR 603.2): wrong, no upkeep is counted.
-        _ if upkeep(ev) && !gx_state::mutant::on("upkeep-watch-counts-none") => edge::UPKEEP_BEGAN,
-        _ if ev.kind != K::Act as u8 => return,
+        _ if ev.kind != K::Act as u8 => match begun(ev) {
+            // Engine point (CR 603.2): wrong, no upkeep is counted.
+            Some(edge::UPKEEP_BEGAN) if gx_state::mutant::on("upkeep-watch-counts-none") => return,
+            Some(what) => what,
+            None => return,
+        },
         act_kind::SCRIED => edge::SCRIED,
         act_kind::SURVEILED => edge::SURVEILLED,
         act_kind::INVESTIGATED => edge::INVESTIGATED,

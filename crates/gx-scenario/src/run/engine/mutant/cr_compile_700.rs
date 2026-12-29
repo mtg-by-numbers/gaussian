@@ -60,6 +60,8 @@ group! {
     /// A target that "was activated this turn" asks for no permanent to be
     /// marked as an ability goes on the stack, so none ever is (wrong, CR 700.10).
     ActivatedMarkForgotten,
+    /// Whether a mode was chosen is read from the target of the mode beside it (CR 700.2c).
+    ModeToldByAnotherTarget,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -153,6 +155,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.10"],
         &["a-real-instant-reaches-only-a-planeswalker-that-was-activated"],
     ),
+    (
+        M::ModeToldByAnotherTarget,
+        &["700.2c"],
+        &["a-real-spell-of-eight-targets-does-only-the-modes-chosen"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -174,6 +181,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModesByOtherForgotten, "gx-front::lower::modal"),
     (M::DilemmaCapForgotten, "gx-compile::layout::trigger"),
     (M::ActivatedMarkForgotten, "gx-compile::layout"),
+    (M::ModeToldByAnotherTarget, "gx-compile::routine::modal"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -196,5 +204,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ModesByOtherForgotten => "modes-by-other-forgotten",
         M::DilemmaCapForgotten => "dilemma-cap-forgotten",
         M::ActivatedMarkForgotten => "activated-mark-forgotten",
+        M::ModeToldByAnotherTarget => "mode-told-by-another-target",
     }
 }

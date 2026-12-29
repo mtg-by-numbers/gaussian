@@ -1,0 +1,34 @@
+scenario the-second-mode-of-a-real-horn-makes-a-token-for-each-other-attacker
+cites 608.2h 111.3
+source cr-rule 608.2h
+seats 2
+format duel
+tag token count modal attack oracle
+def "Great Horn" oracle 756042c5-e444-45d7-8dc6-ae7c83c98438
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Great Horn" as @d
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+await @t "Vampire"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @d p2
+p1 attack @a p2
+p1 attack @b p2
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+stats @t 1 1
+has-keyword @t lifelink
+untapped @t

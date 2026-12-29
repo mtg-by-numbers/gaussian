@@ -132,7 +132,7 @@ pub use dep::{refmode, trial_count};
 pub use pile_faces::{AbilityFaces, ability_faces, lower_faces};
 mod keyword;
 mod level;
-pub use level::{casting_active, cda_active, level_of, record_active, rules_active};
+pub use level::{casting_active, cda_active, level_of, record_active, repl_active, rules_active};
 mod granted;
 pub use granted::{
     Kept, hexproofs as granted_hexproofs, high_water as granted_high_water,
@@ -149,7 +149,7 @@ mod pile_faces;
 mod protect;
 pub(crate) use protect::removes;
 pub use protect::{
-    face_entry, protected_by_value, protected_from, protected_from_player, value_entry,
+    face_entry, is_theirs, protected_by_value, protected_from, protected_from_player, value_entry,
 };
 mod rules;
 pub use rules::{
@@ -183,7 +183,7 @@ pub use keyword::{
     HEXPROOF_ARG, HEXPROOF_COLOUR_COUNTS, HEXPROOF_COLOURLESS, HEXPROOF_MONOCOLOURED,
     HEXPROOF_MULTICOLOURED, LANDWALK_ARG, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT,
     PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED,
-    PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, granted_filter_id, granted_hexproof_byte,
+    PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, WARD_LIFE, granted_filter_id, granted_hexproof_byte,
     granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};

@@ -7,20 +7,19 @@
 
 use super::{fill, hole, try_may_pick};
 
+mod needs;
 mod pick;
 pub(super) mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
-use gx_ir::arith::Expr;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{
-    Counter, CounterAct, CounterHolder, Effect, KeywordAct, PickedCounter, Recipient, TargetBase,
-    TargetKind,
-};
+use gx_ir::effect::{Effect, Recipient, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::library::{Chosen, Library};
 use gx_ir::value::{Cmp, Value};
+pub(in crate::routine) use needs::{can, can_be_impossible};
+use needs::{found, no_target, source_there};
 
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
@@ -352,14 +351,12 @@ fn became_guard(
     };
     let mark = t.next;
     let test = test.map(|k| super::test(&k, c, t)).transpose()?;
-    let s = crate::routine::follow::gathered(set, "may move", c, t)?;
-    let n = t.reg()?;
-    t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    let n = found(set, c, t)?;
     if let Some(test) = test {
-        t.lines.push(format!("MUL r{n}, r{n}, {test}"));
+        t.lines.push(format!("MUL {n}, {n}, {test}"));
     }
     let at = t.pc() + 2 + usize::from(inverted);
-    t.lines.push(format!("JUMP_IF r{n}, #{at}"));
+    t.lines.push(format!("JUMP_IF {n}, #{at}"));
     t.release(mark, c);
     Ok((!inverted).then(|| hole(t)))
 }
@@ -465,25 +462,6 @@ fn hidden_link(steps: &[Effect]) -> Option<u8> {
     }
 }
 
-/// Whether [`can`] has a test for `e`: an action the state of one named permanent can make
-/// impossible. An action on all of a set never is: it applies to however many there are, none too
-/// (CR 608.2d, as the discard of an empty hand). The wrong compile asks about a set as well.
-pub(in crate::routine) fn can_be_impossible(e: &Effect) -> bool {
-    match e {
-        Effect::Tap(s) | Effect::Untap(s) => {
-            matches!(s, ObjSet::One(_)) || crate::toggle::on("all-of-none-is-impossible")
-        }
-        Effect::RemoveCounters(ObjSet::One(_), ..) => true,
-        Effect::PickedCounter(x) => {
-            matches!(x.on, CounterHolder::Object(_)) && x.act == CounterAct::Remove
-        }
-        Effect::AddCounters { on, .. } => *on == ObjSet::One(ObjRef::Source),
-        Effect::KeywordAct(k) => matches!(**k, KeywordAct::TurnFaceUp(_)),
-        Effect::Continuous(_) => source_copies(e).is_some(),
-        _ => false,
-    }
-}
-
 /// "Discard two cards" by one player: "their hand holds that many" (CR 701.9a). `None` for a discard
 /// of one card or of a number the game gives, which is asked about whatever the hand holds.
 fn several_from_hand(x: &Discard) -> Option<C> {
@@ -535,94 +513,11 @@ fn goes_with(steps: &[Effect], one: Option<&ObjSet>) -> bool {
     one.is_some() && steps.iter().all(with)
 }
 
-/// "The source is on the battlefield" still (CR 400.7).
-fn source_there() -> C {
-    C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield))
-}
-
 /// The object of a "this becomes a copy of it", `None` for any other effect.
 fn source_copies(e: &Effect) -> Option<ObjRef> {
     match e {
         Effect::Continuous(x) if on_one(e) == Some(&ObjSet::One(ObjRef::Source)) => {
             crate::layout::copy::one(x).ok()?.map(|(of, _)| of)
-        }
-        _ => None,
-    }
-}
-
-/// The register that says whether the action `e` can be done, for one [`can_be_impossible`] names
-/// (CR 608.2d: an impossible option can't be chosen). Only an untapped permanent can be tapped and
-/// only a tapped one untapped (CR 701.26a, 701.26b), only a face-down one turned face up (CR
-/// 708.8), counters are removed where that many are (CR 122.1), and are put on the source, or it
-/// becomes a copy of what is there, while it is on the battlefield (CR 400.7).
-pub(in crate::routine) fn can(
-    e: &Effect,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<String, Refusal> {
-    let not = |f| Filter::Not(Box::new(f));
-    let cond = match e {
-        Effect::Tap(s) => some_member(s, not(Filter::Tapped)),
-        Effect::Untap(s) => some_member(s, Filter::Tapped),
-        Effect::RemoveCounters(ObjSet::One(o), k, n) => Some(holds(*o, Some(*k), n.clone())),
-        // One counter of whatever kind is picked.
-        Effect::PickedCounter(PickedCounter {
-            on: CounterHolder::Object(o),
-            ..
-        }) => Some(holds(*o, None, Value::Fixed(1))),
-        Effect::AddCounters { .. } => Some(source_there()),
-        Effect::Continuous(_) => source_copies(e).map(|of| match of {
-            // An "up to one" target may be none.
-            ObjRef::Target(i) if up_to(i, t) => {
-                C::All(vec![source_there(), C::Is(of, Filter::Any)])
-            }
-            _ => source_there(),
-        }),
-        Effect::KeywordAct(k) => match &**k {
-            KeywordAct::TurnFaceUp(ObjSet::EventGroup) => {
-                return super::super::evmember::any(&Filter::FaceDown, c, t);
-            }
-            KeywordAct::TurnFaceUp(s) => some_member(s, Filter::FaceDown),
-            _ => None,
-        },
-        _ => None,
-    };
-    let cond = cond.ok_or("compile:option that can be impossible")?;
-    super::test(&cond, c, t)
-}
-
-/// "`o` has `n` counters of kind `k`", of any kind for `None`; the source while it is on the
-/// battlefield (CR 122.1, 400.7).
-fn holds(o: ObjRef, k: Option<Counter>, n: Value) -> C {
-    let have = Value::Expr(Box::new(Expr::CountersOn(k, o)));
-    let enough = C::Compare(have, Cmp::Ge, n);
-    match o {
-        ObjRef::Source => C::All(vec![source_there(), enough]),
-        _ => enough,
-    }
-}
-
-/// "A member of `s` that passes `f` is on the battlefield"; `None` for a set not counted here.
-fn some_member(s: &ObjSet, f: Filter) -> Option<C> {
-    let on = |f| Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), f]);
-    match s {
-        ObjSet::One(ObjRef::Source) => Some(C::Is(ObjRef::Source, on(f))),
-        ObjSet::One(o) => Some(C::Is(*o, f)),
-        ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players,
-            filter,
-        } => {
-            let set = ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: *players,
-                filter: Filter::AllOf(vec![filter.clone(), f]),
-            };
-            Some(C::Compare(
-                Value::Count(Box::new(set)),
-                Cmp::Ge,
-                Value::Fixed(1),
-            ))
         }
         _ => None,
     }
@@ -694,7 +589,7 @@ pub(super) fn possible(
 }
 
 /// [`possible`] of a first step whose own act the game can make impossible ([`can_be_impossible`], and
-/// the discard of more cards than the hand holds), when something hangs on the answer.
+/// the discard of more cards than the hand holds). A later step that could still be done keeps the question.
 fn first_can(
     steps: &[Effect],
     read: bool,
@@ -722,24 +617,78 @@ fn first_can(
             if *one == ObjSet::One(ObjRef::Source) {
                 return super::test(&source_there(), c, t).map(Some);
             }
-            let s = crate::routine::follow::gathered(one, "may change", c, t)?;
-            let n = t.reg()?;
-            t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
-            Ok(Some(format!("r{n}")))
+            found(one, c, t).map(Some)
         }
+        _ if crate::toggle::on("impossible-option-offered") => Ok(None),
         // "If you do", "when you do" and "if you don't" ask whether it was done: CR 118.12.
-        [e, rest @ ..]
-            if can_be_impossible(e)
-                && (read
-                    || matches!(rest.first(), Some(Effect::Reflexive { .. }))
-                    || matches!((e, rest), (Effect::AddCounters { .. }, [_, ..]))
-                    || source_copies(e).is_some())
-                && !crate::toggle::on("impossible-option-offered") =>
-        {
-            self::can(e, c, t).map(Some)
+        [e, rest @ ..] if can_be_impossible(e, t) && (read || hangs_on(e, rest)) => {
+            first_of(steps, c, t)
+        }
+        // "Untap it and remove it from combat": one that can be done is enough.
+        [e, rest @ ..] if !rest.is_empty() && steps.iter().all(|e| no_target(e, t)) => {
+            any_can(e, rest, c, t).map(Some)
         }
         _ => Ok(None),
     }
+}
+
+/// Whether a "you may" of `e` and then `rest` hangs on `e` alone: nothing follows, or what follows does only when it
+/// was done or is done to what `e` puts there. Counters divided among targets don't hang on the first of them.
+fn hangs_on(e: &Effect, rest: &[Effect]) -> bool {
+    match rest {
+        [] => !takes_counters(e),
+        [Effect::Reflexive { .. }, ..] => true,
+        _ => {
+            // Wrong compile (scenario mutant): one that can't be done takes the question away.
+            let any = crate::toggle::on("one-impossible-part-is-enough");
+            let first = match e {
+                Effect::AddCounters { on, .. } => any || *on == ObjSet::One(ObjRef::Source),
+                _ => matches!(e, Effect::Attach { .. }),
+            };
+            first || source_copies(e).is_some()
+        }
+    }
+}
+
+/// The register that says whether the action the "you may" begins with can be done, on one object at least of the
+/// several it names one by one.
+fn first_of(
+    steps: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    let same = &steps[..needs::run(steps, t)];
+    match same {
+        [e] => self::can(e, c, t).map(Some),
+        [e, others @ ..] if same.iter().all(|e| no_target(e, t)) => {
+            any_can(e, others, c, t).map(Some)
+        }
+        // Targets: asked while any is there ([`live_guard`]).
+        _ => Ok(None),
+    }
+}
+
+/// The register that says whether `e` or one of `rest` can be done.
+fn any_can(
+    e: &Effect,
+    rest: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let any = self::can(e, c, t)?;
+    // Wrong compile (scenario mutant): one that can't be done takes the question away.
+    let all = crate::toggle::on("one-impossible-part-is-enough");
+    for e in rest.iter().filter(|_| !all) {
+        let r = self::can(e, c, t)?;
+        t.lines.push(format!("MAX {any}, {any}, {r}"));
+    }
+    Ok(any)
+}
+
+/// Whether `e` alone is a removal of counters, which the engine doesn't ask about where there are none
+/// (`gx_core::exec::counters`): a player's are read there too.
+fn takes_counters(e: &Effect) -> bool {
+    matches!(e, Effect::RemoveCounters(..) | Effect::PickedCounter(_))
 }
 
 /// [`possible`] of a "you may attach": there is something to attach and something to attach it

@@ -69,6 +69,8 @@ fn single_counted(who: PlayerRef, from: ObjSet, count: Num) -> Effect {
                 keep: SAC_PICK_ID,
                 rest: None,
                 each: None,
+                pile: false,
+                votes: false,
             })),
             Effect::Sacrifice {
                 players: PlayerSet::One(who),

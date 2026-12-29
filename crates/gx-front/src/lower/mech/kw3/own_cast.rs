@@ -51,6 +51,7 @@ pub(super) fn demonstrate(of: ObjRef) -> Body {
         chooser: PlayerRef::You,
         from: PlayerSet::Opponents(PlayerRef::You),
         at_random: false,
+        gains: None,
     };
     Body {
         effects: vec![Effect::May(vec![

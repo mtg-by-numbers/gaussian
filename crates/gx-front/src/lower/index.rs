@@ -236,14 +236,15 @@ impl Index {
         }
     }
 
-    /// Face names of card `id` in ascending `face_index` order (front face
-    /// first, then back face or inset; CR 712.1, 716.1). Empty if `id` is absent.
-    pub fn face_names_of(&self, id: &str) -> Result<Vec<String>, Error> {
+    /// Raw [`FaceRec`] records of card `id` in ascending `face_index` order
+    /// (front face first, then back face or inset; CR 712.1, 716.1).
+    /// Returns `Ok(None)` if `id` is absent or the index is in-memory fallback mode.
+    pub fn faces_of(&self, id: &str) -> Result<Option<Vec<FaceRec>>, Error> {
         let Some(pos) = self.position(id) else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
-        if let Some(cards) = &self.fallback {
-            return Ok(vec![cards[pos].name.clone()]);
+        if self.fallback.is_some() {
+            return Ok(None);
         }
         let file = self.handle()?;
         let entry = &self.entries[pos];
@@ -253,9 +254,28 @@ impl Index {
         let mut out = Vec::new();
         for line in buf.split(|&b| b == b'\n') {
             let v = crate::json::parse(line).map_err(|e| Error::Json("lowered cache", e))?;
-            out.push(FaceRec::of(v).name);
+            let mut rec = FaceRec::of(v);
+            rec.pool = true;
+            out.push(rec);
         }
-        Ok(out)
+        out.sort_by_key(|r| r.face_index);
+        Ok(Some(out))
+    }
+
+    /// Face names of card `id` in ascending `face_index` order (front face
+    /// first, then back face or inset; CR 712.1, 716.1). Empty if `id` is absent.
+    pub fn face_names_of(&self, id: &str) -> Result<Vec<String>, Error> {
+        if let Some(recs) = self.faces_of(id)? {
+            return Ok(recs.into_iter().map(|r| r.name).collect());
+        }
+        Ok(self
+            .position(id)
+            .and_then(|pos| {
+                self.fallback
+                    .as_ref()
+                    .map(|cards| vec![cards[pos].name.clone()])
+            })
+            .unwrap_or_default())
     }
 
     fn handle(&self) -> Result<&File, Error> {

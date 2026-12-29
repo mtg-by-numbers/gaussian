@@ -77,7 +77,7 @@ pub(super) fn whose(k: u8, code: u8, t: &mut Text<'_>) -> Result<String, Refusal
 fn at_once(e: &Effect) -> Result<bool, Refusal> {
     Ok(match e {
         Effect::CreateTokens(_)
-        | Effect::CreateTokensTapped(_)
+        | Effect::CreateTokensSized(..)
         | Effect::TokensEnter(_)
         | Effect::CreateTokenCopies(_)
         | Effect::Damage { .. }

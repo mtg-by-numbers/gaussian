@@ -24,6 +24,11 @@ macro_rules! items {
         fn has_hand_stack_reads(&self) -> bool {
             true
         }
+        /// Whether some static of the program gives split second (CR 702.61a, 113.10): the stack is asked
+        /// for the keyword as printed when none does. True by default: a program that does not say is asked.
+        fn gives_split_second(&self) -> bool {
+            true
+        }
         /// The target count spell, ability or trigger `routine` reads from the game
         /// as its targets are chosen (CR 603.3d, 601.2c, 602.2b). `None` by default.
         fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> {

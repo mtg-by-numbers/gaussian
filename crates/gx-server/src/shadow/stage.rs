@@ -1090,6 +1090,8 @@ fn push_combat_frames(
         tn[offset_of!(FrameTurn, active) - h],
         tn[offset_of!(FrameTurn, flags) - h],
     ) = (active, turn::flag::BEGUN);
+    // CR 505.1b: the first main phase came before this combat.
+    tn[offset_of!(FrameTurn, mains) - h] = 1;
     cx.push(
         FrameKind::Turn,
         (u16::from(step_id) + 1) | (u16::from(step_id) << 8),

@@ -189,6 +189,8 @@ at_random: false,
                 keep: KEPT + 63,
                 rest: None,
                 each: None,
+                pile: false,
+                votes: false,
             })),
             Effect::Sacrifice {
                 players: PlayerSet::One(by),

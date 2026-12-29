@@ -10,10 +10,10 @@
 //!   [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus)
 //!   ([`Repl::GainLifeTimes`](gx_ir::ability::Repl::GainLifeTimes)).
 //!
-//! - Getting N times as much energy (CR 107.14, 614.1a): the event is `Player` `GetEnergy`
-//!   of you, and the body is `ModifyEvent` `Cancel` then the keyword action `GainEnergy` of
-//!   `N * EventAmount` for you. It lowers to
-//!   [`Repl::GetEnergyTimes`](gx_ir::ability::Repl::GetEnergyTimes).
+//! - Another number of what a player would do (getting energy, CR 107.14; milling, CR 701.17a), or none
+//!   of it (beginning an extra turn, CR 614.10): the event is that `Player` event, and the body is
+//!   `ModifyEvent` `Cancel` then, unless there is none, the same deed of the same player
+//!   ([`Repl::Deed`](gx_ir::ability::Repl::Deed)).
 //! - An opponent's nontoken creature that would die is exiled and a token is
 //!   created instead: the event is `ZoneChange` battlefield to
 //!   graveyard of exactly `Creature`, `ControlledBy(OpponentsOf You)`,
@@ -32,7 +32,7 @@ use super::dmgtrig::by_hit;
 use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
-use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
+use gx_ir::ability::{Ability, Another, CounterRider, DamageClass, Deed, Repl};
 use gx_ir::enter::{Changed, Entering};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow, RedirectTo};
@@ -111,14 +111,12 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// What a player would do or lose is changed: the `Player` event `player`.
 fn of_player(player: &Value, x: &Value) -> Option<Repl> {
-    if field(player, "event").str() == Some("GetEnergy") {
-        return get_energy_times(player, x);
-    }
     gain_life_plus(player, x)
         .or_else(|| super::replace_less::gain_instead(player, x))
         .or_else(|| super::replace_less::lose_times(player, x))
         .or_else(|| super::replace_draw::repl(player, x))
         .or_else(|| super::replace_draw::loss(player, x))
+        .or_else(|| deed(player, x))
 }
 
 /// What enters is changed, for as long as the effect is there (CR 614.1c, 614.1d, 614.12): an `Enter` of
@@ -494,30 +492,57 @@ pub(super) fn change_token(
     }))
 }
 
-/// A replacement of the energy a player gets that multiplies it by `n`
-/// (CR 107.14, 614.1a): the event is the controller's `GetEnergy`; the body
-/// cancels it and gets the event's amount times a constant, for the controller.
-fn get_energy_times(player: &Value, x: &Value) -> Option<Repl> {
-    if filter::player_set(field(player, "players")).ok()? != PlayerSet::One(PlayerRef::You) {
-        return None;
-    }
-    let ins = x.get("body")?.get("instructions")?.arr()?;
-    let [cancel, gain] = ins else {
-        return None;
-    };
+/// A replacement of what a player would do with another number of it, or with nothing (CR 614.1a, 614.10):
+/// the event is cancelled, and at most the same deed of the same player, in another number, takes its place.
+fn deed(player: &Value, x: &Value) -> Option<Repl> {
+    let players = filter::player_set(field(player, "players")).ok()?;
+    let (cancel, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
     if change(cancel)?.str() != Some("Cancel") {
         return None;
     }
-    let op = args(gain).get("operation").unwrap_or(&Value::Null);
-    let act = args(op).get("action")?.get("GainEnergy")?;
-    let actor = field(args(op), "actor");
-    if kind(gain) != Some("Effect") || kind(op) != Some("Keyword") {
-        return None;
+    let deed = match field(player, "event").str()? {
+        "GetEnergy" => Deed::GetEnergy,
+        "Mill" => Deed::Mill,
+        "BeginExtraTurn" => Deed::ExtraTurn,
+        _ => return None,
+    };
+    let to = match rest {
+        [] if deed == Deed::ExtraTurn => Another::None,
+        [one] if kind(one) == Some("Effect") => {
+            let op = field(args(one), "operation");
+            let (who, amount) = match (deed, kind(op)?) {
+                (Deed::GetEnergy, "Keyword") => (
+                    field(args(op), "actor"),
+                    field(args(op).get("action")?.get("GainEnergy")?, "amount"),
+                ),
+                (Deed::Mill, "Mill") => (field(args(op), "players"), field(args(op), "amount")),
+                _ => return None,
+            };
+            if !same_player(who, &players) {
+                return None;
+            }
+            times_constant(amount)
+                .map(Another::Times)
+                .or_else(|| add_constant(amount).map(Another::Plus))?
+        }
+        _ => return None,
+    };
+    Some(Repl::Deed { players, deed, to })
+}
+
+/// Whether `who` is the player that the replaced event of one of `players` happens to: "that player", or
+/// "you" when it is yours.
+fn same_player(who: &Value, players: &PlayerSet) -> bool {
+    if kind(who) == Some("One") {
+        let one = args(who);
+        if kind(one) == Some("EventSubject")
+            || kind(one) == Some("Prior") && args(one).str() == Some("That")
+        {
+            return true;
+        }
     }
-    if filter::player_set(actor).ok()? != PlayerSet::One(PlayerRef::You) {
-        return None;
-    }
-    times_constant(field(act, "amount")).map(Repl::GetEnergyTimes)
+    let you = PlayerSet::One(PlayerRef::You);
+    *players == you && filter::player_set(who).is_ok_and(|w| w == you)
 }
 
 /// `Multiply(Constant n, EventAmount)` (either order) as `n`, from 2 on:

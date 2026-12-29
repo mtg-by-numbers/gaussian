@@ -1,6 +1,6 @@
 //! Lowering an activated ability's "this ability costs {1} less to activate
 //! for each ..." (`limits.modifiers`, CR 601.2f, 118.7) onto
-//! `gx_ir::cost::CostPart::ReduceGenericEach`, through `lower::judge` (the
+//! `gx_ir::cost::CostPart::ManaChange`, through `lower::judge` (the
 //! census path) over the pinned release's schema. The face JSON has the
 //! release's shape for such a card; no card text.
 
@@ -10,9 +10,11 @@ use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::cost::{CostPart, ManaCost};
 use gx_front::ir::effect::{Counter, Effect};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Supertype};
+use gx_front::ir::arith::Expr;
+use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Supertype, Zone};
+use gx_front::ir::flow::Cond;
 use gx_front::ir::keyword::Keyword;
-use gx_front::ir::value::Value as Num;
+use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
@@ -28,6 +30,35 @@ const ARTIFACT: &str = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
         {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}},
         {"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}
     ]},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}"#;
+
+/// "You control".
+fn you() -> Filter {
+    Filter::Controller(Relation::You)
+}
+
+/// {1} less for each permanent that is what `of` says.
+fn less_for_each(of: Vec<Filter>) -> CostPart {
+    CostPart::ManaChange {
+        more: false,
+        by: Num::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![Filter::Permanent, Filter::AllOf(of)]),
+        })),
+    }
+}
+
+/// `n` less while an opponent controls `k` or more permanents that are what `of` says.
+fn less_while(n: i32, k: i32, of: Vec<Filter>) -> CostPart {
+    let all = Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), Filter::AllOf(vec![Filter::Permanent, Filter::AllOf(of)])]);
+    CostPart::ManaChange {
+        more: false,
+        by: Num::When(
+            Box::new(Cond::OpponentCount(all, Cmp::Ge, Num::Fixed(k))),
+            Box::new(Num::Fixed(n)),
+        ),
+    }
+}
 
 /// The same amount counted for an opponent.
 const OPPONENT: &str = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
@@ -99,21 +130,15 @@ fn judged(mods: &str) -> Option<Result<Vec<CostPart>, Vec<String>>> {
     )
 }
 
-/// The release's modifier lowers to one `ReduceGenericEach` part, pushed after
-/// the printed parts, with the controller leaf removed.
+/// The release's modifier lowers to one `ManaChange` part, pushed after
+/// the printed parts.
 #[test]
-fn a_reduction_modifier_lowers_to_a_reduce_generic_each_part() {
+fn a_reduction_modifier_lowers_to_a_mana_change() {
     let Some(got) = judged(&modifiers(ARTIFACT, "null", "null", false)) else {
         return;
     };
     let got = got.expect("lowers");
-    let want = CostPart::ReduceGenericEach {
-        per: 1,
-        filter: Filter::AllOf(vec![
-            Filter::Type(CardType::Artifact),
-            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-        ]),
-    };
+    let want = less_for_each(vec![Filter::Type(CardType::Artifact), you(), Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))]);
     assert_eq!(got.len(), 3, "mana, tap, and the reduction last");
     assert!(matches!(&got[0], CostPart::Mana(m) if *m == ManaCost {
         pips: [0, 1, 0, 0, 0, 0],
@@ -124,19 +149,12 @@ fn a_reduction_modifier_lowers_to_a_reduce_generic_each_part() {
     assert_eq!(got[2], want);
 }
 
-/// A modifier with no controller leaf, another controller, a colour, two
-/// reductions, or the multiply shape the release never writes for a reduction
-/// refuses `shape:activation cost modifier`.
+/// A colour and two reductions refuse `shape:activation cost modifier`.
 #[test]
 fn an_unsupported_modifier_refuses() {
-    let no_controller = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
-        "filter":{"kind":"CardType","args":"Artifact"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}"#;
     for m in [
-        modifiers(OPPONENT, "null", "null", false),
-        modifiers(no_controller, "null", "null", false),
         modifiers(ARTIFACT, "\"Blue\"", "null", false),
         modifiers(ARTIFACT, "null", "null", true),
-        modifiers(MULTIPLY, "null", "null", false),
     ] {
         let Some(got) = judged(&m) else { return };
         let got = got.expect_err("refuses");
@@ -145,6 +163,45 @@ fn an_unsupported_modifier_refuses() {
             "{got:?}"
         );
     }
+}
+
+/// Any number is read by the one reader of numbers (CR 601.2f): another player's permanents, twice a
+/// count, and "{1} more for each".
+#[test]
+fn any_number_is_read() {
+    let Some(theirs) = judged(&modifiers(OPPONENT, "null", "null", false)) else {
+        return;
+    };
+    let relation = Filter::Controller(Relation::Opponent);
+    assert_eq!(
+        theirs.expect("lowers")[2],
+        less_for_each(vec![Filter::Type(CardType::Artifact), relation])
+    );
+    let mine = |of| match less_for_each(of) {
+        CostPart::ManaChange { by, .. } => by,
+        _ => unreachable!(),
+    };
+    let twice = judged(&modifiers(MULTIPLY, "null", "null", false)).expect("a release");
+    let artifacts = mine(vec![Filter::Type(CardType::Artifact), you()]);
+    assert_eq!(
+        twice.expect("lowers")[2],
+        CostPart::ManaChange {
+            more: false,
+            by: Num::Expr(Box::new(Expr::Mul(Num::Fixed(2), artifacts))),
+        }
+    );
+    let up = format!(
+        r#"[{{"kind":"ActivationRule","args":{{"Cost":{{"condition":null,"modifier":{{"Increase":{{"parts":[
+            {{"Repeated":{{"part":{{"Mana":[{{"Generic":1}}]}},"times":{ARTIFACT}}}}}]}}}}}}}}}}]"#
+    );
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    assert_eq!(
+        judged(&up).expect("a release").expect("lowers")[2],
+        CostPart::ManaChange {
+            more: true,
+            by: mine(vec![Filter::Type(CardType::Artifact), you(), other]),
+        }
+    );
 }
 
 /// The amount of a conditional reduction: a constant.
@@ -171,10 +228,10 @@ fn opponent_controls(players: &str, comparison: &str, n: i32) -> String {
 const OPPONENTS: &str = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
 
 /// CR 601.2f, 118.7: "costs {2} less to activate if an opponent controls
-/// three or more artifacts" lowers to one `ReduceGenericIf` part, pushed
-/// after the printed parts, with the bound player's leaf removed.
+/// three or more artifacts" lowers to one `ManaChange` part, pushed
+/// after the printed parts.
 #[test]
-fn a_conditional_reduction_lowers_to_a_reduce_generic_if_part() {
+fn a_conditional_reduction_lowers_to_a_mana_change_under_a_condition() {
     let cond = opponent_controls(OPPONENTS, "GreaterOrEqual", 3);
     let Some(got) = judged(&modifiers(TWO, "null", &cond, false)) else {
         return;
@@ -183,35 +240,18 @@ fn a_conditional_reduction_lowers_to_a_reduce_generic_if_part() {
     assert_eq!(got.len(), 3, "mana, tap, and the reduction last");
     assert_eq!(
         got[2],
-        CostPart::ReduceGenericIf {
-            amount: 2,
-            opponent_controls: (3, Filter::Type(CardType::Artifact)),
-        }
+        less_while(2, 3, vec![Filter::Type(CardType::Artifact), you()])
     );
 }
 
-/// A condition that is not "an opponent controls at least K", an amount that
-/// is not a constant, or a count of zero refuses `shape:conditional
-/// activation reduction`.
+/// A condition the one reader of conditions does not know refuses as it does there.
 #[test]
-fn an_unsupported_conditional_reduction_refuses_by_name() {
-    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
-    for (amount, cond) in [
-        (TWO, r#"{"kind":"Compare","args":{}}"#.to_owned()),
-        (TWO, opponent_controls(OPPONENTS, "Equal", 3)),
-        (TWO, opponent_controls(OPPONENTS, "GreaterOrEqual", 0)),
-        (TWO, opponent_controls(you, "GreaterOrEqual", 3)),
-        (ARTIFACT, opponent_controls(OPPONENTS, "GreaterOrEqual", 3)),
-    ] {
-        let Some(got) = judged(&modifiers(amount, "null", &cond, false)) else {
-            return;
-        };
-        let got = got.expect_err("refuses");
-        assert!(
-            got.contains(&"shape:conditional activation reduction".to_owned()),
-            "{got:?}"
-        );
-    }
+fn a_condition_that_is_not_read_refuses() {
+    let unread = r#"{"kind":"Compare","args":{}}"#;
+    let Some(got) = judged(&modifiers(TWO, "null", unread, false)) else {
+        return;
+    };
+    assert!(got.is_err(), "{got:?}");
 }
 
 /// "An opponent controls four or more nonbasic lands": the counted filter
@@ -233,10 +273,10 @@ fn opponent_nonbasic_lands(n: i32) -> String {
 }
 
 /// CR 601.2f, 118.7, 205.4: "costs {4} less to activate if an opponent
-/// controls four or more nonbasic lands" lowers to one `ReduceGenericIf`
+/// controls four or more nonbasic lands" lowers to one `ManaChange`
 /// whose counted filter is a land that is not basic.
 #[test]
-fn a_nonbasic_land_count_lowers_to_a_reduce_generic_if_part() {
+fn a_nonbasic_land_count_lowers_to_a_mana_change_under_a_condition() {
     let cond = opponent_nonbasic_lands(4);
     let Some(got) = judged(&modifiers(
         r#"{"kind":"Constant","args":4}"#,
@@ -249,16 +289,11 @@ fn a_nonbasic_land_count_lowers_to_a_reduce_generic_if_part() {
     let got = got.expect("lowers");
     assert_eq!(
         got[2],
-        CostPart::ReduceGenericIf {
-            amount: 4,
-            opponent_controls: (
-                4,
-                Filter::AllOf(vec![
-                    Filter::Type(CardType::Land),
-                    Filter::Not(Box::new(Filter::Supertype(Supertype::Basic))),
-                ])
-            ),
-        }
+        less_while(4, 4, vec![
+            Filter::Type(CardType::Land),
+            Filter::Not(Box::new(Filter::Supertype(Supertype::Basic))),
+            you(),
+        ])
     );
 }
 
@@ -329,8 +364,8 @@ fn a_graveyard_return_with_a_counter_lowers() {
             panic!("activated");
         };
         assert!(matches!(
-            cost.parts[1],
-            CostPart::ReduceGenericIf { amount: 4, .. }
+            &cost.parts[1],
+            CostPart::ManaChange { more: false, by: Num::When(_, n) } if **n == Num::Fixed(4)
         ));
         assert_eq!(body.effects, [want]);
     }
@@ -360,7 +395,7 @@ const VAMPIRE: &str = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
 /// node (reminder text or ability word) keeps its generic reduction per
 /// subtype you control, never silently dropping the modifier.
 #[test]
-fn a_presented_subtype_reduction_lowers_to_reduce_generic_each() {
+fn a_presented_subtype_reduction_lowers_to_a_mana_change() {
     let Some(dir) = ogram::default_dir() else {
         println!("activate_reduce: SKIP: {}", ogram::ABSENT);
         return;
@@ -387,16 +422,13 @@ fn a_presented_subtype_reduction_lowers_to_reduce_generic_each() {
     assert_eq!(cost.parts.len(), 3, "mana, tap, and the reduction last");
     assert_eq!(
         cost.parts[2],
-        CostPart::ReduceGenericEach {
-            per: 1,
-            filter: Filter::Subtype("Vampire".to_owned()),
-        }
+        less_for_each(vec![Filter::Subtype("Vampire".to_owned()), you()])
     );
 }
 
 /// CR 601.2f, 118.7, 702.6a, 207.2c: an Equip ability with a per-Equipment
 /// reduction modifier wrapped in a presentation node lowers to `EquipWhere`
-/// carrying the `ReduceGenericEach` part, never plain `Equip` with the
+/// carrying the `ManaChange` part, never plain `Equip` with the
 /// reduction dropped.
 #[test]
 fn a_presented_equip_reduction_lowers_to_equip_where_with_reduce_each() {
@@ -434,12 +466,6 @@ fn a_presented_equip_reduction_lowers_to_equip_where_with_reduce_each() {
     assert_eq!(cost.parts.len(), 2, "mana and the reduction");
     assert_eq!(
         cost.parts[1],
-        CostPart::ReduceGenericEach {
-            per: 1,
-            filter: Filter::AllOf(vec![
-                Filter::Subtype("Equipment".to_owned()),
-                Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-            ]),
-        }
+        less_for_each(vec![Filter::Subtype("Equipment".to_owned()), you(), Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))])
     );
 }

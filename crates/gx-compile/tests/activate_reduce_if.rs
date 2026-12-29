@@ -1,6 +1,6 @@
 //! Compiling "this ability costs {2} less to activate if an opponent controls
 //! three or more artifacts" (CR 601.2f, 118.7): the
-//! `gx_ir::cost::CostPart::ReduceGenericIf` part becomes one
+//! `gx_ir::cost::CostPart::ManaChange` under that condition part becomes one
 //! `gx_prog::spell::leg::REDUCE_IF` leg whose `n` holds the amount in its low
 //! byte and the opponent's count in its high byte, and the ability's mana part
 //! stays whole (the engine reduces it). A power-up ability's reduction by its
@@ -14,8 +14,9 @@ use gx_ir::ability::{Ability, ActCond, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet};
-use gx_ir::value::Value;
+use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::Filter as ProgFilter;
 use gx_prog::spell::leg;
 
@@ -30,9 +31,20 @@ fn card(amount: u8, k: u8) -> Card {
                         ..ManaCost::default()
                     }),
                     CostPart::Tap,
-                    CostPart::ReduceGenericIf {
-                        amount,
-                        opponent_controls: (k, Filter::Type(CardType::Artifact)),
+                    CostPart::ManaChange {
+                        more: false,
+                        by: Value::When(
+                            Box::new(Cond::OpponentCount(
+                                Filter::AllOf(vec![
+                                    Filter::Zone(Zone::Battlefield),
+                                    Filter::Type(CardType::Artifact),
+                                    Filter::Controller(Relation::You),
+                                ]),
+                                Cmp::Ge,
+                                Value::Fixed(k.into()),
+                            )),
+                            Box::new(Value::Fixed(amount.into())),
+                        ),
                     },
                 ],
             },
@@ -68,7 +80,37 @@ fn a_reduce_if_part_compiles_to_one_reduce_if_leg() {
 fn a_reduce_if_with_no_amount_or_count_refuses() {
     for (amount, k) in [(0, 3), (2, 0)] {
         let got = compile(&card(amount, k), &Subtypes::default()).err();
-        assert_eq!(got.as_deref(), Some("compile:reduce if count"));
+        assert_eq!(got.as_deref(), Some("engine:activation cost number"));
+    }
+}
+
+/// CR 109.2, 601.2f: the leg counts permanents, so a count that names another zone or another player
+/// beside its own refuses by name, however deep it is.
+#[test]
+fn a_reduce_if_of_another_zone_or_player_refuses() {
+    let hand = Filter::Zone(Zone::Hand);
+    let theirs = Filter::Controller(Relation::Opponent);
+    for clause in [
+        hand.clone(),
+        Filter::Zone(Zone::Graveyard),
+        Filter::Not(Box::new(Filter::Zone(Zone::Battlefield))),
+        Filter::AnyOf(vec![hand.clone(), Filter::Type(CardType::Artifact)]),
+        Filter::AllOf(vec![Filter::Not(Box::new(hand))]),
+        theirs,
+    ] {
+        let mut c = card(2, 3);
+        if let Ability::Activated { cost, .. } = &mut c.abilities[0]
+            && let Some(CostPart::ManaChange {
+                by: Value::When(cond, _),
+                ..
+            }) = cost.parts.last_mut()
+            && let Cond::OpponentCount(f, ..) = &mut **cond
+        {
+            *f = Filter::AllOf(vec![Filter::Controller(Relation::You), clause.clone()]);
+        }
+        let got = compile(&c, &Subtypes::default()).err();
+        let named = Some("engine:activation cost number");
+        assert_eq!(got.as_deref(), named, "{clause:?}");
     }
 }
 

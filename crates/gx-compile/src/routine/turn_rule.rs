@@ -8,7 +8,8 @@
 //! | `TurnRuleUntilYourNextTurn(Rule::Hexproof)` | `GRANT_RULE #(HEXPROOF \| UNTIL_NEXT_TURN), #0` | 611.2a, 500.1 |
 //! | `TurnRule(Rule::FlashSpells(f))` | `GRANT_RULE #FLASH_FOR, #n` | 601.3e |
 //! | `TurnRule(Rule::CastFromGraveyard(f))` | `GRANT_RULE #CAST_FROM_GRAVE, #n` | 601.3 |
-//! | `TurnRule(Rule::SpellsCantBeCountered(f, next))` | `GRANT_RULE #operand(CANT_BE_COUNTERED or NEXT_UNCOUNTERABLE), #mask` | 101.2, 611.2a |
+//! | `TurnRule(Rule::SpellsCantBeCountered(f, next))` | `GRANT_RULE #operand(CANT_BE_COUNTERED or NEXT_SPELL), #mask` | 101.2, 611.2a |
+//! | `TurnRule(Rule::NextSpellFlash(f))` | `GRANT_RULE #operand(NEXT_SPELL), #(mask \| AS_FLASH)`; of the chosen creature type the mask is 0 | 601.3e, 611.2a, 607.2d |
 //!
 //! The one instruction records the rule for the ability's controller until the
 //! turn ends (`gx-core`'s `marks::link::TURN_RULE`); the readers of the rule
@@ -91,6 +92,14 @@ pub(super) fn line(r: &Rule, until: bool, t: &mut Text<'_>) -> Result<(), Refusa
             Ok(())
         }
         Rule::SpellsCantBeCountered(f, next) => shield_line(f, *next, t),
+        // CR 607.2d: the engine keeps the type beside the row, as the source may leave.
+        Rule::NextSpellFlash(Filter::ChosenType) => {
+            spells_line(kind::NEXT_SPELL, mask::AS_FLASH, t)
+        }
+        Rule::NextSpellFlash(f) => {
+            let n = spells(f).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
+            spells_line(kind::NEXT_SPELL, n | mask::AS_FLASH, t)
+        }
         _ => Err("engine:turn rule".to_owned()),
     }
 }
@@ -98,12 +107,17 @@ pub(super) fn line(r: &Rule, until: bool, t: &mut Text<'_>) -> Result<(), Refusa
 /// CR 101.2, 611.2a: the spells covered can't be countered; the number is the mask of them.
 fn shield_line(f: &Filter, next: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
     let n = spells(f).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
-    let code = operand(if next {
-        kind::NEXT_UNCOUNTERABLE
+    let kind = if next {
+        kind::NEXT_SPELL
     } else {
         kind::CANT_BE_COUNTERED
-    });
-    let line = format!("GRANT_RULE #{code}, #{n}");
+    };
+    spells_line(kind, n, t)
+}
+
+/// The instruction that gives the rule `kind` about the spells of the number `n`.
+fn spells_line(kind: u8, n: u16, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let line = format!("GRANT_RULE #{}, #{n}", operand(kind));
     // One resolution owns one row of a kind and number.
     if t.lines.contains(&line) {
         return Err("engine:turn rule given twice".to_owned());

@@ -46,16 +46,32 @@ pub fn protected_from_player(
     by: u8,
     cx: &FilterCx,
 ) -> bool {
-    // Engine point (wrong): only who controls the source of the ability counts.
-    if protection(protected) & PROTECTION_FILTERED == 0
-        || gx_state::mutant::on("protection-from-a-player-asks-the-source-alone")
-    {
+    if protection(protected) & PROTECTION_FILTERED == 0 {
         return false;
     }
-    let mut theirs = ChEntry::ZERO;
-    super::controlled_by(&mut theirs, by);
+    let Some(theirs) = theirs(by) else {
+        return false;
+    };
     let of_player = |f: &filter::Filter| f.is_of_player();
     filtered(prog, spill, protected, (&theirs, 0), cx, None, of_player)
+}
+
+/// Whether `f`, a quality that names players alone, takes the player `by` (CR 702.16k).
+#[cold]
+pub fn is_theirs(prog: &dyn Program, f: &filter::Filter, by: u8, cx: &FilterCx) -> bool {
+    theirs(by).is_some_and(|e| filter::test(f, &candidate(prog, &e, 0, f, None), cx))
+}
+
+/// An object of which no more is known than that the player `by` controls it.
+#[cold]
+fn theirs(by: u8) -> Option<ChEntry> {
+    // Engine point (wrong, CR 702.16k): only who controls the source of the ability counts.
+    if gx_state::mutant::on("protection-from-a-player-asks-the-source-alone") {
+        return None;
+    }
+    let mut e = ChEntry::ZERO;
+    super::controlled_by(&mut e, by);
+    Some(e)
 }
 
 /// Whether a protection of `protected` removes the attachment `source` in slot `aura`, an Aura there

@@ -1,0 +1,32 @@
+# A real creature (Oracle id 0c7239bf-dc8a-4d79-867e-7a4225568c49) triggers
+# when it attacks and offers to tap target creature. Only an untapped permanent
+# can be tapped (CR 701.26a), so when the target is already tapped as the
+# trigger resolves, no yes-or-no choice is posed (CR 608.2d).
+scenario a-real-optional-tap-is-not-asked-on-a-tapped-creature
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format standard
+tag trigger choice oracle
+def "Card A" oracle 0c7239bf-dc8a-4d79-867e-7a4225568c49
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @attacker
+card p2 battlefield "Card B" as @blocker tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @attacker p2
+p1 choose target @blocker
+p1 pass
+p2 pass
+
+[expect]
+tapped @blocker
+decision p1 priority attackers

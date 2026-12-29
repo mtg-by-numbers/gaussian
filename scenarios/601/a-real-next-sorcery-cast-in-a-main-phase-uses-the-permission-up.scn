@@ -1,0 +1,55 @@
+# Oracle id cf188dd3-1927-481b-b8c0-93b1222dbf53, ruling: the rule lasts until a sorcery is cast, even at a time it could
+# be cast anyway; so the second sorcery can't be cast in response to the first.
+scenario a-real-next-sorcery-cast-in-a-main-phase-uses-the-permission-up
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast multiplayer oracle timing
+def "Card A" oracle cf188dd3-1927-481b-b8c0-93b1222dbf53
+def "Short Lesson" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Card A" as @a2
+card p1 hand "Short Lesson" as @s1
+card p1 hand "Short Lesson" as @s2
+card p1 hand "Short Lesson" as @s3
+mana p1 {U}{U}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s1
+
+[expect]
+not-castable @s2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @s2
+
+[actions]
+p1 cast @s2
+
+[expect]
+not-castable @s3

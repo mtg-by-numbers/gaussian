@@ -1,0 +1,45 @@
+# Two seats. A real kicker sorcery copies one creature of an opponent; kicked, it targets the
+# opponent and no creature, and makes a token of each creature that player controls, with
+# menace (CR 702.33g, 707.2). The caster's own creature is not copied.
+scenario a-real-kicked-copy-spell-copies-each-creature-of-the-opponent-it-targets
+cites 702.33g
+source cr-rule 702.33g
+seats 2
+format duel
+tag oracle kicker target copy
+def "Card A" oracle 007d08e8-4db2-47d1-ba39-8bb8efa491a1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Field Ox" as @mine
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Field Ox" as @b
+await @one "Bear"
+await @two "Field Ox"
+mana p1 {U}{U}{B}{B}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell kick 1
+
+[expect]
+decision p1 choose
+offered choose p2
+not-offered target @a
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+tokens p1 2 creature
+tokens p2 0 creature
+has-keyword @one menace
+has-keyword @two menace

@@ -38,6 +38,10 @@ const OTHER: &str = "SelectionConstraint::DifferentFromTarget";
 /// The refusal of a per-player target count this lane does not lower.
 const PER_PLAYER: &str = "Count::PerPlayer";
 
+/// The refusal of a required target for each player (CR 601.2c, 603.3d): where one of them has nothing
+/// legal, the published notes disagree whether nothing is chosen at all or that player is passed over.
+const EACH_REQUIRED: &str = "shape:a target for each player where one has none";
+
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(crate::lower::xrun::hook),
@@ -77,7 +81,7 @@ fn up_to(t: &Value) -> Option<i64> {
 
 use super::m1_t4_range::{fixed_multi, per_player, place, range};
 pub(in crate::lower) use crate::lower::total_word::{
-    Shared, Var, apart, share, shared, total_of, variable, variable_with,
+    Shared, Var, apart, nth_quality, one_each, share, shared, total_of, variable, variable_with,
 };
 
 /// The target specs of `a` when it is a spell or ability with no modes.
@@ -104,7 +108,9 @@ pub(super) fn spell_specs(a: &Value) -> Option<(&str, &[Value])> {
 /// word: the X is its event's or source's, never announced, so it is refused
 /// by name (CR 603.3d, 107.3).
 fn trigger_x(a: &Value) -> bool {
-    spell_specs(a).is_some_and(|(k, ts)| {
+    // CR 701.37c: that X is the event's.
+    super::m1_t4_read::monstrous_x(a).is_none()
+        && spell_specs(a).is_some_and(|(k, ts)| {
         k == "Triggered"
             && ts
                 .iter()
@@ -425,6 +431,8 @@ enum SpecKind {
     Fixed(i64),
     /// One to this many targets ([`range`]).
     Range(i64),
+    /// One optional target for each of this many qualities ([`one_each`]).
+    OneEach(i64),
     PerPlayer(&'static [Relation]),
     /// One required target, another than the one of this earlier spec ([`other_one`]).
     Another(i64),
@@ -439,7 +447,7 @@ enum SpecKind {
 fn places(kind: &SpecKind) -> i64 {
     match *kind {
         SpecKind::Plain | SpecKind::Another(_) => 1,
-        SpecKind::UpTo { n, .. } | SpecKind::Fixed(n) | SpecKind::Range(n) => n,
+        SpecKind::UpTo { n, .. } | SpecKind::Fixed(n) | SpecKind::Range(n) | SpecKind::OneEach(n) => n,
         SpecKind::PerPlayer(rs) => rs.len() as i64,
         SpecKind::Var { places, .. } => places,
     }
@@ -482,6 +490,9 @@ fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKi
     }
     if allow_fixed && let Some(n) = range(t) {
         return Some(SpecKind::Range(n));
+    }
+    if let Some(of) = one_each(t) {
+        return Some(SpecKind::OneEach(of.len() as i64));
     }
     if allow_fixed && let Some(j) = other_one(specs, s) {
         return Some(SpecKind::Another(j));
@@ -532,7 +543,7 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
     let is_obj = t.get("kind").and_then(|k| k.get("Object")).is_some();
     out.map.whole.push(match kind {
         SpecKind::Var { .. } => is_obj,
-        SpecKind::UpTo { .. } => is_obj && n > MAX_WORD,
+        SpecKind::UpTo { .. } | SpecKind::OneEach(_) => is_obj && n > MAX_WORD,
         _ => false,
     });
     for p in 0..n {
@@ -548,7 +559,12 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
         {
             clear(&mut c, "constraints", Value::Arr(vec![]));
         }
-        join(&mut c, t, &kind, (p, out.map.start.len() - 1));
+        let slot = out.map.start.len() - 1;
+        join(&mut c, t, &kind, (p, slot));
+        if let Some(of) = one_each(t) {
+            clear(&mut c, "constraints", Value::Arr(vec![]));
+            nth_quality(&mut c, slot, (of, p as usize));
+        }
         let (place, opp, excl) = match kind {
             SpecKind::Plain | SpecKind::Another(_) => (None, None, (0, 0)),
             SpecKind::UpTo { first, .. } => (Some(first + p as u8), None, (0, 0)),
@@ -561,6 +577,8 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
                     (0, 0)
                 },
             ),
+            // Each place is a word of its own: one left out does not end the others.
+            SpecKind::OneEach(_) => (Some(0), None, (0, 0)),
             SpecKind::Range(_) => {
                 let (at, excl) = place(p, start as u8);
                 (at, None, excl)
@@ -583,6 +601,7 @@ fn spreads(t: &Value, allow: Allow) -> bool {
     up_to_with(t, allow.totals.then_some(allow.any_only)).is_some()
         || (allow.per_player && per_player(t).is_some())
         || (allow.fixed && (fixed_multi(t).is_some() || range(t).is_some()))
+        || one_each(t).is_some()
         || var_of(t, allow).is_some()
 }
 
@@ -801,7 +820,7 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
         if trigger_x(a) {
             return Some(Err(shape("trigger target count X")));
         }
-        return names_per_player(a).then(|| Err(PER_PLAYER.into()));
+        return names_per_player(a).map(|why| Err(why.into()));
     };
     let since = crate::fields::mark();
     let lowered = super::super::ability::ability(&s.ability);
@@ -834,22 +853,20 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     }))
 }
 
-/// Whether a target spec of `a` carries a `PerPlayer` count: [`ability`] keeps
-/// that kind as the refusal when it does not lower the shape.
-fn names_per_player(a: &Value) -> bool {
+/// The refusal of a target spec of `a` with a `PerPlayer` count, where [`ability`] does not
+/// lower the shape; `None` with no such spec.
+fn names_per_player(a: &Value) -> Option<&'static str> {
     let mut x = a;
     while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
-        match x.get("args").and_then(|g| g.get("ability")) {
-            Some(i) => x = i,
-            None => return false,
-        }
+        x = x.get("args")?.get("ability")?;
     }
-    x.get("args")
-        .and_then(|g| g.get("announcement")?.get("targets")?.arr())
-        .is_some_and(|ts| {
-            ts.iter()
-                .any(|t| t.get("count").and_then(|c| c.get("PerPlayer")).is_some())
-        })
+    let specs = x.get("args")?.get("announcement")?.get("targets")?.arr()?;
+    let mut each = specs.iter().filter_map(|t| t.get("count")?.get("PerPlayer"));
+    let first = each.next()?;
+    let required = core::iter::once(first)
+        .chain(each)
+        .any(|p| p.get("each").is_some_and(|e| e.get("Exactly").is_some()));
+    Some(if required { EACH_REQUIRED } else { PER_PLAYER })
 }
 
 /// Whether a target spec of `a` carries a `DifferentFromTarget` constraint

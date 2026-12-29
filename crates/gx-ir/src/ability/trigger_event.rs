@@ -6,6 +6,17 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// Which other declared attackers end "attacks alone" ([`TriggerEvent::AttacksAlone`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Alone {
+    /// Any other (CR 506.5).
+    Combat,
+    /// One declared as attacking the same player: "attacks a player alone". Attackers of other
+    /// players, of a planeswalker and of a battle don't count, and an attack on one of those is no
+    /// such attack (CR 508.1b; ruling of 2026-08-21).
+    Player,
+}
+
 /// The event a triggered ability waits for (CR 603.1, 603.2). Object
 /// filters may hold `SameObject(Source)` ("this") or its negation
 /// ("another").
@@ -265,8 +276,8 @@ pub enum TriggerEvent {
     /// only creature declared as an attacker in that declaration. A creature
     /// put onto the battlefield attacking was never declared (CR 508.4): it
     /// neither ends "alone" nor is alone. Tested once, as attackers are
-    /// declared; one that leaves afterwards undoes nothing.
-    AttacksAlone(Filter),
+    /// declared; one that leaves afterwards undoes nothing. [`Alone`] says among whom.
+    AttacksAlone(Filter, Alone),
     /// A player of a set puts a copy of a spell on the stack (CR 707.10, 603.2):
     /// the set is who controls the copy, the filter what the copy must be. A copy
     /// is never cast, so a cast event does not hear it; a copied ability is no

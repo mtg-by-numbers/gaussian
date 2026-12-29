@@ -31,10 +31,10 @@
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
 use gx_state::event::emit::{
-    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE, RESOLVE_KIND, TURN_KIND,
-    choose_pick, frame, set_tail,
+    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE, RESOLVE_KIND,
+    SECRET_LINK, TURN_KIND, choose_pick, frame, secret, set_tail,
 };
-use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d01_store_identity_zones::{SeatFacts, Slot};
 use gx_state::store::d04_control_stack::{
     Control, FrameChoose, FrameGame, FrameResolve, FrameTurn,
 };
@@ -166,15 +166,25 @@ pub fn link_is_public(id: u16) -> bool {
 /// Blanks the value of every linked-ability record (CR 607) whose owning
 /// object is hidden from `seat` (12 "Redact": a hidden object's named card
 /// lives there, 702.106b), in a copy the caller owns, except a kind of
-/// [`PUBLIC_LINKS`]. Returns how many.
+/// [`PUBLIC_LINKS`], and takes the answer out of every secret choice (CR 101.4) of a seat whose answers
+/// `seat` doesn't know ([`secret::known`], read from `facts`). Returns how many.
 pub fn redact_links(
     links: &mut [LinkedAbilityRecord],
-    slots: &[Slot],
+    (slots, facts): (&[Slot], &[SeatFacts]),
     seat: u8,
     n: usize,
 ) -> usize {
     let mut k = 0;
+    let known = secret::known(facts, seat);
     for l in links.iter_mut() {
+        if l.link == SECRET_LINK {
+            // The object it belongs to resolves: that it is there is no secret.
+            if l.owner != 0 && secret::hidden(l.value, known) {
+                l.value = secret::covered(l.value);
+                k += 1;
+            }
+            continue;
+        }
         let owner = usize::from(l.owner as u16);
         if l.owner != 0
             && !link_is_public(l.link)

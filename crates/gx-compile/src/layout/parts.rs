@@ -304,6 +304,7 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         | ActCond::Watched { .. }
         | ActCond::MaxSpeed
         | ActCond::CitysBlessing
+        | ActCond::DungeonCompleted
         | ActCond::ByAnOpponent) => act_mode::leg(c),
         // CR 602.5b: names or colours, both zones, "fewer than", a life
         // total, two conditions; anything else refuses by name.
@@ -419,6 +420,11 @@ pub(super) fn spell_modes(
         [Effect::ModalPick(p)] => {
             pick_modes(row, p, 0)?;
             row.mode_when = pick_when(p, st)?;
+            // The cast is listed before a cost is declared: for the count of a spell without it. A paid "any
+            // number" can choose none, so that cast is asked about too (`gx-core`'s `kick::castable`).
+            if let Some(w) = row.mode_when.filter(|w| w.cond.kind == spell::cond::KICKED) {
+                row.mode_pick.min = w.otherwise.min;
+            }
             // Only a triggered ability's modes are drawn or declined.
             let named = |k: &spell::ModePick| k.by == spell::PickBy::Choice;
             if !row
@@ -623,6 +629,7 @@ pub(crate) const fn step_id(s: Step) -> u8 {
         Step::EndCombat => 8,
         // `StepBegin`'s qualifier is the id plus 1.
         Step::NextMain => gx_prog::delayed::EITHER_MAIN - 1,
+        Step::SecondMain => gx_prog::delayed::SECOND_MAIN - 1,
     }
 }
 

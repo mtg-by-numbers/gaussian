@@ -158,6 +158,10 @@ fn row(a: &Ability, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refu
                 ..gx_prog::player_rule::PlayerRule::NONE
             });
         }
+        // A rule about objects, which the engine asks of an object (CR 704.5j).
+        Ability::Static(s) if crate::player_rule::of_the_seat(s) => {
+            crate::player_rule::seat_static(s, st, &mut face)?;
+        }
         Ability::Static(s) => {
             crate::player_rule::row(s, st, &mut face.player_rules)?;
         }
@@ -171,6 +175,8 @@ fn row(a: &Ability, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refu
     // A use each turn is written on the permanent that has the rule (CR 514.2), which an effect is not.
     let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
         _ if matches!(r.what(), kind::CANT_CAST | kind::CANT_ACTIVATE) => true,
+        // CR 611.2c: asked of a permanent as the legend rule looks at it (`names_object`).
+        _ if r.what() == kind::NO_LEGEND_RULE => true,
         kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA | kind::DECIDES_BLOCKS => true,
         // Hexproof is a row of the turn (`crate::routine::turn_rule`).
         kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
@@ -179,7 +185,10 @@ fn row(a: &Ability, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refu
         kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,
         _ => false,
     };
-    if !rules.iter().all(known) || rules.is_empty() == face.cost_mods.mods.is_empty() {
+    if !face.repl_conds.is_empty()
+        || !rules.iter().all(known)
+        || rules.is_empty() == face.cost_mods.mods.is_empty()
+    {
         return Err("engine:seat ability".into());
     }
     // A tally the row counts would be a watch of the face, which a given ability has not.

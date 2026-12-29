@@ -25,11 +25,15 @@ pub(in crate::lower) fn variable(t: &Value) -> Option<Var> {
 /// The "total mana value or power N or less" constraint of target spec `t`
 /// (CR 601.2c): its property and cap, the one constraint it has. N is a
 /// number or the cast X of the source; an announced X only off a trigger
-/// (`triggered`: its X is not announced, CR 603.3d).
+/// (`triggered`: its X is not announced, CR 603.3d). Or the constraint that compares each target of
+/// the word with each ([`compared`]).
 pub(in crate::lower) fn total_of(t: &Value, triggered: bool) -> Option<(TotalProp, TotalCap)> {
     let [c] = t.get("constraints")?.arr()? else {
         return None;
     };
+    if let Some(row) = compared(t, c) {
+        return Some(row);
+    }
     let tp = c.get("TotalProperty")?;
     if tp.get("comparison")?.str()? != "LessOrEqual" {
         return None;
@@ -38,6 +42,26 @@ pub(in crate::lower) fn total_of(t: &Value, triggered: bool) -> Option<(TotalPro
         prop_of(tp.get("property")?.str()?)?,
         cap_of(tp.get("amount")?, triggered)?,
     ))
+}
+
+/// The constraint `c` of a word of cards or permanents `t` by which its targets have different names
+/// (CR 201.2b) or mana values, are controlled by different players or have equal toughness: the property and how it
+/// compares. Two targets of different players are the filter of the second ([`shared`]).
+fn compared(t: &Value, c: &Value) -> Option<(TotalProp, TotalCap)> {
+    let same = |p: &Value| p.str() == Some("Toughness");
+    match c.str() {
+        Some("DifferentNames") => Some((TotalProp::Name, TotalCap::Apart)),
+        Some("DifferentControllers") if apart(t) && shared(t).is_none() => {
+            Some((TotalProp::Controller, TotalCap::Apart))
+        }
+        None if c.get("CommonProperty").is_some_and(same) => {
+            Some((TotalProp::Toughness, TotalCap::Alike))
+        }
+        None if c.get("DifferentProperty")?.str() == Some("ManaValue") => {
+            Some((TotalProp::ManaValue, TotalCap::Apart))
+        }
+        _ => None,
+    }
 }
 
 /// The characteristic a total sums (CR 202.3, 208.1); a wrong one is swapped.
@@ -138,16 +162,72 @@ pub(in crate::lower) fn apart(t: &Value) -> bool {
     )
 }
 
+/// The qualities of "for each [quality], up to one target ... of that quality" over colours: one
+/// optional target for each, no object twice (CR 115.3, 601.2c), by the one constraint of spec `t`.
+pub(in crate::lower) fn one_each(t: &Value) -> Option<&[Value]> {
+    let [one] = t.get("constraints")?.arr()? else {
+        return None;
+    };
+    let of = one.get("OneForEach")?.arr()?;
+    let plain = |k: &str| t.get(k).is_none_or(Value::is_null);
+    let colour = |v: &Value| v.get("kind").and_then(Value::str) == Some("Color");
+    let n = crate::lower::constant(t.get("count")?.get("UpTo")?)?;
+    (t.get("kind")?.get("Object").is_some()
+        && plain("chooser")
+        && plain("distribute")
+        && of.iter().all(colour)
+        && usize::try_from(n) == Ok(of.len()))
+    .then_some(of)
+}
+
+/// Makes `t`, a copy of the spec at slot `slot` with the qualities `of` ([`one_each`]), its place `p`: a
+/// target of quality `p` other than those before it.
+pub(in crate::lower) fn nth_quality(t: &mut Value, slot: usize, (of, p): (&[Value], usize)) {
+    let quality = of.get(p).cloned();
+    if !crate::toggle::on("one-for-each-any-quality") {
+        also(t, quality);
+    }
+    also(
+        t,
+        (0..p).map(|j| node("Not", node("SameObject", target(slot, j)))),
+    );
+}
+
+/// Adds the filters `more` to the filter of target spec `t`.
+fn also(t: &mut Value, more: impl IntoIterator<Item = Value>) {
+    if let Value::Obj(fields) = t
+        && let Some((_, v)) = fields.iter_mut().find(|(k, _)| k == "filter")
+    {
+        let own = core::mem::replace(v, Value::Null);
+        *v = node(
+            "AllOf",
+            Value::Arr(core::iter::once(own).chain(more).collect()),
+        );
+    }
+}
+
+fn obj(kv: Vec<(&str, Value)>) -> Value {
+    Value::Obj(kv.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+fn node(k: &str, a: Value) -> Value {
+    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
+}
+
+/// Target `index` of the word at slot `slot`.
+fn target(slot: usize, index: usize) -> Value {
+    let place = vec![
+        ("slot", Value::Int(slot as i64)),
+        ("index", Value::Int(index as i64)),
+    ];
+    node("Target", obj(place))
+}
+
 /// Adds to target spec `t`, a later target of the word at slot `slot`, what it has in common
 /// with the first target of the word: its controller (a card in a graveyard: its owner, CR
 /// 108.4a) or the property, as the filter `Alike` ([`super::shares::ALIKE`]).
 pub(in crate::lower) fn share(t: &mut Value, slot: usize, how: Shared) {
-    let obj = |kv: Vec<(&str, Value)>| {
-        Value::Obj(kv.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
-    };
-    let node = |k: &str, a: Value| obj(vec![("kind", Value::Str(k.into())), ("args", a)]);
-    let place = vec![("slot", Value::Int(slot as i64)), ("index", Value::Int(0))];
-    let first = node("Target", obj(place));
+    let first = target(slot, 0);
     let same = match how {
         Shared::Owner => node("ControlledBy", node("One", node("ControllerOf", first))),
         Shared::Apart => {
@@ -164,12 +244,7 @@ pub(in crate::lower) fn share(t: &mut Value, slot: usize, how: Shared) {
             node(super::shares::ALIKE, obj(args))
         }
     };
-    if let Value::Obj(fields) = t
-        && let Some((_, v)) = fields.iter_mut().find(|(k, _)| k == "filter")
-    {
-        let own = core::mem::replace(v, Value::Null);
-        *v = node("AllOf", Value::Arr(vec![own, same]));
-    }
+    also(t, [same]);
 }
 
 /// [`variable`], and with `Some(triggered)` an "any number of target" object

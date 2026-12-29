@@ -176,6 +176,8 @@ fn the_plain_counter_ids_are_distinct() {
         let id = ids::of(Counter::Plain(i)).expect("every listed kind has an id");
         let free = (0x20..0x70).contains(&id) || (ids::KEYWORD_TO..0xFF).contains(&id);
         assert!(free, "{i}: id {id} is another range's");
+        let register = gx_prog::op::counter_in(u16::from(id));
+        assert_eq!(register, None, "{i}: id {id} names a register");
         assert!(!seen.contains(&id), "{i} reuses id {id}");
         seen.push(id);
     }

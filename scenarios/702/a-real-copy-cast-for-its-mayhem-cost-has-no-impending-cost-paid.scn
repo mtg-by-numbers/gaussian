@@ -1,0 +1,42 @@
+# 1ce239f2 is cast from the graveyard for its mayhem cost and enters as a copy of 652e87af, a card with impending.
+# Its impending cost was not paid: it has no time counter and is a creature (CR 702.176a, 707.2).
+scenario a-real-copy-cast-for-its-mayhem-cost-has-no-impending-cost-paid
+cites 702.176a 702.187b
+source cr-rule 702.176a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Card A" oracle 06ea02f5-f296-4334-bb6f-9cb018e1e150
+def "Card B" oracle 652e87af-7cf0-407f-9fb7-1a630fb8dd47
+def "Card C" oracle 1ce239f2-79ad-4a30-8e8f-f985045f78dc
+
+[setup]
+card p1 battlefield "Card A" as @l
+card p1 battlefield "Card B" as @e
+card p1 hand "Card C" as @s
+mana p1 {2}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+p1 cast @s as yard-cost
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+
+[expect]
+zone @s battlefield
+has-type @s creature
+counter @s time 0

@@ -8,8 +8,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, Text, player};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use super::{Compiled, Refusal, Text, filter_ref, player};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::value::Value;
 use gx_prog::filter::prop;
 use gx_prog::op::choose_hand;
 
@@ -26,10 +27,12 @@ pub(super) struct Pick {
     pub tmp: u8,
 }
 
-/// `chooser` picks one of `from` (every player, or the opponents of one).
-pub(super) fn pick(
+/// `chooser` picks one of `from` (every player, or the opponents of one). With the count of a register
+/// `there` at 0 nobody is asked, as when no player is left.
+fn pick(
     chooser: &PlayerRef,
     from: &PlayerSet,
+    there: Option<u8>,
     t: &mut Text<'_>,
 ) -> Result<Pick, Refusal> {
     // A choice inside an open batch would split it (D4).
@@ -40,6 +43,9 @@ pub(super) fn pick(
     let but = excluded(from, t)?;
     let (mask, tmp, seat) = (t.reg()?, t.reg()?, t.reg()?);
     candidates(seat, tmp, but, t);
+    if let Some(n) = there {
+        t.lines.push(format!("MUL r{seat}, r{seat}, r{n}"));
+    }
     // CHOOSE_SEAT's `who` packs the chooser, min 1 and max 1.
     t.lines.push(format!("LOAD r{tmp}, #256"));
     t.lines.push(format!("MUL r{tmp}, r{tmp}, #257"));
@@ -117,7 +123,7 @@ fn fresh(binding: u8, t: &Text<'_>) -> Result<(), Refusal> {
 /// with a jump, taken when the mask is 0 (nobody left).
 pub(super) fn opponent(t: &mut Text<'_>) -> Result<(Pick, usize), Refusal> {
     let you = PlayerRef::You;
-    let p = pick(&you, &PlayerSet::Opponents(you), t)?;
+    let p = pick(&you, &PlayerSet::Opponents(you), None, t)?;
     let none = t.pc();
     t.lines.push(String::new());
     Ok((p, none))
@@ -125,15 +131,32 @@ pub(super) fn opponent(t: &mut Text<'_>) -> Result<(Pick, usize), Refusal> {
 
 /// `chooser` picks one of `from`, whom the instructions after this one name by
 /// `binding`. With nobody to pick the register is dead, so an op that reads it does
-/// nothing (CR 800.4a).
+/// nothing (CR 800.4a). So it is when the player would only gain control of `gains`, and nothing of
+/// that is left: the choice could do nothing (CR 608.2d, 400.7).
 pub(super) fn bind(
     binding: u8,
     chooser: &PlayerRef,
-    from: &PlayerSet,
+    (from, gains): (&PlayerSet, Option<&ObjSet>),
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     fresh(binding, t)?;
-    let Pick { mask, seat, .. } = pick(chooser, from, t)?;
+    let gains = gains.filter(|_| !crate::toggle::on("new-controller-of-nothing-is-chosen"));
+    let there = gains
+        .map(|set| {
+            let n = t.reg()?;
+            if let ObjSet::One(on) = set {
+                let live = filter_ref(c, &super::seam::gain_control::there(*on), t)?;
+                t.lines.push(format!("COUNT r{n}, {live}"));
+            } else {
+                let count = super::amount(&Value::Count(Box::new(cards(set))), c, t)?;
+                t.lines.push(format!("LOAD r{n}, {count}"));
+            }
+            t.lines.push(format!("MIN r{n}, r{n}, #1"));
+            Ok::<_, Refusal>(n)
+        })
+        .transpose()?;
+    let Pick { mask, seat, .. } = pick(chooser, from, there, t)?;
     let at = t.pc();
     t.lines.push(format!("JUMP_IF r{mask}, #{}", at + 2));
     // No object is attached to nothing: a read with no value.
@@ -146,4 +169,16 @@ pub(super) fn bind(
     }
     chosen(binding, seat, from, t);
     Ok(())
+}
+
+/// The set `moved` without its tokens: one that has left the battlefield can't come back (CR 111.8).
+fn cards(moved: &ObjSet) -> ObjSet {
+    let card = Filter::Not(Box::new(Filter::Token));
+    match moved {
+        ObjSet::Moved(i) => ObjSet::MovedWhere(*i, Box::new(card)),
+        ObjSet::MovedWhere(i, f) => {
+            ObjSet::MovedWhere(*i, Box::new(Filter::AllOf(vec![(**f).clone(), card])))
+        }
+        set => set.clone(),
+    }
 }

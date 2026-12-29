@@ -12,7 +12,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use crate::json::Value;
-use crate::lower::lanes::m1_thisway::{EFFECT, Swap, index, mover, with};
+use crate::lower::lanes::m1_thisway::{EFFECT, Swap, index, with};
+use crate::lower::results::mover;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::arith::Expr;
 use gx_ir::filter::ObjRef;

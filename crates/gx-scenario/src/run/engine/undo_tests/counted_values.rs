@@ -67,3 +67,15 @@ fn life_over_the_start_is_undone_saved_and_loaded() {
         "603/a-real-combat-trigger-asks-for-ten-more-life-than-the-start",
     );
 }
+
+/// A card returned from a graveyard enters as a copy, and what is lost or gained is the mana value it had there (CR
+/// 608.2h).
+#[test]
+fn the_mana_value_of_a_returned_card_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "608/a-real-returned-copier-costs-the-mana-value-it-had-in-the-graveyard",
+    );
+    each_action_undone_and_forked(
+        "608/a-real-attacker-that-returns-a-copier-costs-the-mana-value-it-had-in-the-graveyard",
+    );
+}

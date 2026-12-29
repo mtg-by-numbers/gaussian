@@ -14,11 +14,11 @@
 //! | count | ops |
 //! |---|---|
 //! | 1 | `CREATE_TOKEN rD, #J, who` |
-//! | 2 to [`UNROLL`] | `BATCH_OPEN`, that many `CREATE_TOKEN`, `BATCH_CLOSE` |
+//! | 2 to [`UNROLL`], none with an effect as it enters | `BATCH_OPEN`, that many `CREATE_TOKEN`, `BATCH_CLOSE` |
 //! | more, X, count or expr | evaluate count, then `BATCH_OPEN`, countdown loop on `rN` (`LE` against 0, CR 107.1b), `BATCH_CLOSE` |
 //!
 //! The two batched rows omit the pair when a batch is already open. A tapped
-//! creation ([`line_tapped`]) compiles the same ops.
+//! creation (`TokenFace::tapped`) compiles the same ops.
 
 use super::{Compiled, Text, amount, player};
 use crate::filter::Refusal;
@@ -63,7 +63,8 @@ pub(super) fn made(t: &Text<'_>) -> usize {
     ks.len()
 }
 
-/// Compiles one token-making effect.
+/// Compiles one token-making effect. A face that is made tapped (CR 614.1d) is marked so in the program
+/// (`crate::tokens::body`): `CREATE_TOKEN` puts it onto the battlefield tapped, with no `Tap` event.
 pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let fixed = match &k.count {
         Value::Fixed(n) => Some(u16::try_from(*n).map_err(|_| "compile:negative amount")?),
@@ -109,7 +110,9 @@ pub(super) fn copies(
     let mut ops = vec![op];
     super::entering::with(&super::entering::take(t), &format!("r{d}"), &mut ops);
     let batch = !t.batched && (fixed != Some(1) || ops.len() > 1);
-    let few = fixed.filter(|&n| n <= UNROLL);
+    // An effect of its own is one line for however many tokens have it: the line is the row's (`effects::next_part`).
+    let once = ops.iter().any(|l| l.starts_with("ADD_EFFECT "));
+    let few = fixed.filter(|&n| n <= UNROLL && (n == 1 || !once));
     let count = match few {
         Some(_) => None,
         None => Some((t.reg()?, t.reg()?)),
@@ -121,7 +124,7 @@ pub(super) fn copies(
         t.lines.extend_from_slice(&ops);
     }
     if let Some((left, done)) = count {
-        let from = from.unwrap_or_else(|| "#0".to_owned());
+        let from = from.unwrap_or_else(|| format!("#{}", fixed.unwrap_or(0)));
         t.lines.push(format!("LOAD r{left}, {from}"));
         let head = t.pc();
         t.lines.push(format!("LE r{done}, r{left}, #0"));
@@ -135,18 +138,6 @@ pub(super) fn copies(
         t.lines.push("BATCH_CLOSE".into());
     }
     Ok(())
-}
-
-/// "Create N tokens tapped" (CR 111.1, 614.1d): the same `CREATE_TOKEN` ops
-/// as [`line`]. The token face the placeholder names is marked "made tapped"
-/// (`crate::tokens::body`), so `CREATE_TOKEN` puts the token onto the
-/// battlefield tapped, with no `Tap` event; a copy of it is not (CR 707.2).
-pub(super) fn line_tapped(
-    k: &CreateTokens,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    line(k, c, t)
 }
 
 /// "Create an X/X token, where X is ..." (CR 111.3, 208.2, 608.2h): one token
@@ -427,7 +418,6 @@ fn line_attached(
 pub(super) fn make(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::CreateTokens(k) => line(k, c, t),
-        Effect::CreateTokensTapped(k) => line_tapped(k, c, t),
         Effect::CreateTokensSized(k, (p, n)) => line_sized(k, (p, n), c, t),
         Effect::CreateTokenCopies(k) => super::m1p::copytok::line(k, c, t),
         Effect::CreateTokenCopiesEach(k) => super::m1p::copytok::each(k, c, t),
@@ -438,9 +428,7 @@ pub(super) fn make(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 /// The number of tokens [`make`] is told to make, when it is one number.
 fn count(e: &Effect) -> Option<&Value> {
     match e {
-        Effect::CreateTokens(k)
-        | Effect::CreateTokensTapped(k)
-        | Effect::CreateTokensSized(k, _) => Some(&k.count),
+        Effect::CreateTokens(k) | Effect::CreateTokensSized(k, _) => Some(&k.count),
         Effect::CreateTokenCopies(k) => Some(&k.count),
         _ => None,
     }
@@ -459,7 +447,7 @@ pub(super) fn makes_one(e: &Effect) -> bool {
 /// |---|---|
 /// | `Attacking(Some(p))` | `ENTER_ATTACKING t, p` (the loop's seat) |
 /// | `Attacking(None)` | `GET #ATTACKED` of the source, `ENTER_ATTACKING t, that`, `ENTER_ATTACKING t, first opponent`, `ENTER_ATTACKING t, ctx.controller`, `RESELECT t, #256` |
-/// | `Blocking(o)` | `ENTER_BLOCKING t, o` |
+/// | `Blocking(o)` | `ENTER_BLOCKING t, o`; in a batch `ENTER_BLOCKING -, o, #1` in front ([`blocking_in_batch`]) |
 /// | `AttachedTo(o)` | the batch of the creation, `ATTACH_TO t, o` after each ([`line_attached`]) |
 ///
 /// When the source attacks nothing (an enchantment, a spell), `GET` leaves its register dead and
@@ -473,7 +461,7 @@ pub(super) fn makes_one(e: &Effect) -> bool {
 /// and the ops above settle whom, or put onto the attack what a question in between kept from it.
 pub(super) fn entering(x: &TokensEnter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let (at, walker) = match (x.state, &x.make) {
-        (EnterState::AttachedTo(h), Effect::CreateTokens(k) | Effect::CreateTokensTapped(k)) => {
+        (EnterState::AttachedTo(h), Effect::CreateTokens(k)) => {
             return line_attached(k, h, c, t);
         }
         (EnterState::AttachedTo(_), _) => return Err("engine:token attached".into()),
@@ -506,8 +494,11 @@ fn line_blocking(
     if count(made) == Some(&Value::Fixed(0)) {
         return Ok(());
     }
-    if !c.adds.is_empty() || t.batched {
-        return Err("engine:token blocking in a mana ability or a batch".into());
+    if !c.adds.is_empty() {
+        return Err("engine:token blocking in a mana ability".into());
+    }
+    if t.batched {
+        return blocking_in_batch(made, host, c, t);
     }
     const COLLECT: &str = "COLLECT_NEXT s0";
     if t.lines.last().map(String::as_str) != Some(COLLECT) {
@@ -525,6 +516,31 @@ fn line_blocking(
     }
     let attacker = super::guards::resolve_obj(host, t)?;
     block_with(&attacker, t)
+}
+
+/// [`line_blocking`] in an open batch, whose tokens are not there before it closes: the op in front of the
+/// creation says whom they block as they enter (CR 509.4).
+fn blocking_in_batch(
+    made: &Effect,
+    host: ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if host == ObjRef::EventSubject {
+        return Err("engine:token blocking in a batch".into());
+    }
+    let blocks = !crate::toggle::on("blocking-token-not-blocking");
+    if blocks {
+        let attacker = super::guards::resolve_obj(host, t)?;
+        let how = next_attack::NEXT;
+        t.lines
+            .push(format!("ENTER_BLOCKING ctx.self, {attacker}, #{how}"));
+    }
+    make(made, c, t)?;
+    if blocks {
+        t.lines.push(NEXT_ATTACK_OFF.into());
+    }
+    Ok(())
 }
 
 /// Each token of `s0` blocks `attacker`.
@@ -580,7 +596,7 @@ const ITS_CONTROLLER: u16 = 1 << 8;
 /// `RESELECT`'s second operand for "the player it attacks, or a planeswalker they control" (CR 508.4).
 pub(crate) const ITS_PLAYER: u16 = 1 << 9;
 
-/// The op that ends what [`next_attack`] began.
+/// The op that ends what [`next_attack`] began, or `ENTER_BLOCKING` with a third operand.
 pub(crate) const NEXT_ATTACK_OFF: &str = "ENTER_ATTACKING ctx.self, ctx.self, #4";
 const _: () = assert!(next_attack::OFF == 4);
 

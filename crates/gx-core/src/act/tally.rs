@@ -100,6 +100,7 @@ mod damage;
 mod descended;
 mod left_yard;
 mod moved;
+mod sums;
 mod worn;
 
 pub(super) use acts::may_watch;
@@ -196,16 +197,19 @@ pub(super) struct Pre<'w> {
     /// Cards moving into a graveyard this batch (`ARRIVED`, id 53): made only
     /// for a program with `Program::reads_arrivals()`.
     arrived: &'w mut Option<Arrived>,
+    /// The damage rows a sum kept on an object counts: made by the first one.
+    sums: &'w mut Option<sums::Rows>,
     enter: [u64; WORDS],
     any: bool,
 }
 
 impl<'w> Pre<'w> {
-    /// No tally to write; `watch_died` and `arrived` (`None`) hold optional
+    /// No tally to write; `watch_died`, `arrived` and `sums` (`None`) hold optional
     /// per-batch tables.
     pub(super) const fn none(
         watch_died: &'w mut Option<WatchDied>,
         arrived: &'w mut Option<Arrived>,
+        sums: &'w mut Option<sums::Rows>,
     ) -> Self {
         Self {
             died: [0; SEATS],
@@ -223,6 +227,7 @@ impl<'w> Pre<'w> {
             left_yard: [0; SEATS],
             watch_died,
             arrived,
+            sums,
             enter: [0; WORDS],
             any: false,
         }
@@ -282,8 +287,8 @@ pub(super) fn with_scan<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let (mut watch_died, mut arrived) = (None, None);
-    let mut pre = Pre::none(&mut watch_died, &mut arrived);
+    let (mut watch_died, mut arrived, mut sums) = (None, None, None);
+    let mut pre = Pre::none(&mut watch_died, &mut arrived, &mut sums);
     scan(g, d, pcx, rows, &mut pre)?;
     f(g, d, pcx, pre.any().then_some(&pre))
 }
@@ -796,6 +801,9 @@ where
     if let Some(t) = &entries {
         another::write::<J, L, G>((g, d, log), rows, batch, t, &mut k)?;
     }
+    if let Some(t) = &*pre.sums {
+        sums::write::<J, L, G>((g, d, log), rows, batch, t, &mut k)?;
+    }
     let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);
     for (s, (died, came)) in died.iter().zip(&came).enumerate() {
         for (w, (&a, &b)) in died.iter().zip(came).enumerate() {
@@ -879,7 +887,10 @@ where
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         let k = kind_of(ev.kind);
         moves |= k == Some(K::ZoneMove);
-        if matches!(k, Some(K::AddCounters | K::Act | K::StepBegin)) {
+        if matches!(
+            k,
+            Some(K::AddCounters | K::Act | K::StepBegin | K::TurnBegin)
+        ) {
             acts::watch(pcx.prog, (i, ev), pre);
             continue;
         }
@@ -888,10 +899,14 @@ where
             continue;
         }
         if k == Some(K::LinkSet) {
-            attacked::mark(g, d, pcx, ev, &mut pulled, pre)?;
+            sums::link_set(g, d, pcx, (rows, i), &mut pulled, pre)?;
             continue;
         }
-        if k != Some(K::DamageDealt) || ev.c() == 0 || ev.b >= crate::exec::SEAT_LIMIT {
+        if k != Some(K::DamageDealt) || ev.c() == 0 {
+            continue;
+        }
+        sums::damage(g, d, pcx, (i, ev), &mut pulled, pre)?;
+        if ev.b >= crate::exec::SEAT_LIMIT {
             continue;
         }
         if !pcx.prog.history_watches().is_empty() {
@@ -905,6 +920,9 @@ where
             pulled = true;
         }
         cast::freerunning(g, d, pcx.prog, ev.a, pre);
+    }
+    if let Some(t) = &*pre.sums {
+        sums::fits(g, rows, t)?;
     }
     Ok(moves)
 }

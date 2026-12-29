@@ -238,6 +238,12 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if l.n & leg::BLESSING != 0 {
             return crate::trigger::cond::blessed_row(cx.g, seat);
         }
+        // CR 309.7, 602.5: "activate only if you've completed a dungeon".
+        if l.n & leg::DUNGEON != 0 {
+            let done = cx.g.regions().seat_facts.get(usize::from(seat));
+            return done.is_some_and(|f| f.dungeons_done > 0)
+                || gx_state::mutant::on("act-dungeon-ignored");
+        }
         // Engine point (CR 702.178b): a max speed ability functions only from
         // the battlefield, not from the zone its own text names.
         if gx_state::mutant::on("max-speed-battlefield-only") {
@@ -274,7 +280,7 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether the this-turn tally the leg names (`gx_prog::spell::tally::
 /// history_filter`), read for `seat` or summed over every seat, compares with
-/// `l.n & 0xFF` as the leg says (CR 602.5b, 500.4). An id the row does not
+/// `l.n & 0xFF` as the leg says (CR 602.5, 500.4), or the second one that it names does. An id the row does not
 /// hold never holds. The read is the one a trigger's condition makes.
 fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -286,24 +292,28 @@ fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("act-history-ignored") {
         return true;
     }
-    let Some((id, op)) = tally::history_of(&l.filter) else {
-        return false;
-    };
-    let want = i64::from(l.n & 0xFF);
-    gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), id);
     let prog = cx.env.derive.prog;
-    crate::exec::tally::read_own(cx.g, prog, (usize::from(seat), id), slot).is_some_and(|n| {
-        let n = i64::from(n);
-        match op {
-            cmp::EQ => n == want,
-            cmp::NE => n != want,
-            cmp::LT => n < want,
-            cmp::LE => n <= want,
-            cmp::GT => n > want,
-            cmp::GE => n >= want,
-            _ => false,
-        }
-    })
+    let mut one = |(id, op, want): tally::Asked| {
+        tally::assert_read(prog.tally_reads(), id);
+        let have = crate::exec::tally::read_own(cx.g, prog, (usize::from(seat), id), slot);
+        have.is_some_and(|n| {
+            let (n, want) = (i64::from(n), i64::from(want));
+            match op {
+                cmp::EQ => n == want,
+                cmp::NE => n != want,
+                cmp::LT => n < want,
+                cmp::LE => n <= want,
+                cmp::GT => n > want,
+                cmp::GE => n >= want,
+                _ => false,
+            }
+        })
+    };
+    // Engine point (CR 602.5): of two tallies both must pass.
+    if gx_state::mutant::on("act-either-needs-both") {
+        return tally::asked(l).all(one);
+    }
+    tally::asked(l).any(&mut one)
 }
 
 /// Notes the characteristics a count or a match of the leg's filter reads
@@ -354,7 +364,7 @@ pub(super) fn leg_reads(l: &Leg) -> FieldMask {
 
 /// Whether `seat` has at least `n & 0xFF` cards (exactly that many with
 /// [`leg::EXACT`]) in their graveyard, or their hand with [`leg::IN_HAND`]
-/// (CR 602.5b, 404.1, 402.1): the zone's segment length, every card counted.
+/// (CR 602.5b, 404.1, 402.1).
 fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -376,8 +386,8 @@ fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         zone::graveyard(usize::from(seat))
     };
-    let have = zone::segment(r.order, r.zones, r.index, z).len();
     let want = usize::from(n & 0xFF);
+    let have = zone::cards_from(r.order, r.zones, r.index, r.slots, (z, r.n), want);
     if n & leg::EXACT != 0 {
         have == want
     } else if n & spell_legs::CARDS_FEWER != 0 {
@@ -568,15 +578,17 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return one(cx, seat);
     }
     let n = crate::exec::seats(cx.g).min(8) as u8;
-    let asked = (l.n & tally::ACT_HISTORY != 0)
-        .then(|| tally::history_of(&l.filter))
-        .flatten();
+    // CR 102.1: "a player" is the activator too. Engine point: their own cards are not asked about.
+    let anyone = l.n & leg::CARDS_IN != 0
+        && l.n & spell_legs::ANYONE != 0
+        && !gx_state::mutant::on("act-some-player-skips-activator");
+    let asked = tally::asked(l).next();
     (0..n).any(|o| {
         let gone = match asked {
-            Some((id, _)) => crate::exec::tally::forgets(cx.g, cx.env.derive.prog, o, id),
+            Some((id, ..)) => crate::exec::tally::forgets(cx.g, cx.env.derive.prog, o, id),
             None => crate::exec::each::left(cx.g, o),
         };
-        o != seat && !gone && one(cx, o)
+        (o != seat || anyone) && !gone && one(cx, o)
     })
 }
 
@@ -763,9 +775,9 @@ fn host_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether some opponent of `seat` still in the game controls more
-/// phased-in permanents passing the leg's filter than `seat` does
+/// phased-in permanents passing the leg's filter than `seat` does, by more than `l.n & 0xFF`
 /// (`spell_legs::OPP_MORE`, CR 602.5b, 109.5): each side counted as [`count`]
-/// counts. Engine point: an equal count is taken as more.
+/// counts. Engine points: an equal count is taken as more; any lead is enough.
 #[cold]
 #[inline(never)]
 fn more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -782,7 +794,12 @@ fn more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         n: 0,
         ..*l
     };
-    let mine = count(cx, seat, slot, &base);
+    let lead = if gx_state::mutant::on("act-opponent-lead-unread") {
+        0
+    } else {
+        l.n & 0xFF
+    };
+    let mine = count(cx, seat, slot, &base).saturating_add(lead);
     let ties = gx_state::mutant::on("act-opponent-more-takes-equal");
     let n = crate::exec::seats(cx.g).min(8) as u8;
     (0..n).any(|o| {

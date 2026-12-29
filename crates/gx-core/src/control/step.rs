@@ -374,6 +374,8 @@ fn began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if end_durations(cx, f.at, Point::StepBegins(step as u32))? {
         let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
         cx.set(f.at as usize + FLAGS, 1, (fl | flag::PROPOSED) as u64)?;
+    } else if step == id::MAIN1 || step == id::MAIN2 {
+        super::turn::main_began(cx)?;
     }
     Ok(Flow::Continue)
 }

@@ -19,7 +19,7 @@ use crate::json::Value;
 use crate::lower::Refusal;
 use crate::lower::flow::condition;
 use crate::lower::{args, kind};
-use gx_ir::ability::{AbilitySort, ObjectDeed, PlayerDeed, Step, TriggerEvent};
+use gx_ir::ability::{AbilitySort, Alone, ObjectDeed, PlayerDeed, Step, TriggerEvent};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility, Zone};
 
@@ -30,7 +30,8 @@ fn step(p: Option<&str>) -> Result<Step, Refusal> {
         Some("DrawStepBegins") => Step::Draw,
         Some("FirstMainPhaseBegins") => Step::PrecombatMain,
         Some("CombatBegins") => Step::BeginCombat,
-        Some("SecondMainPhaseBegins" | "PostcombatMainPhaseBegins") => Step::PostcombatMain,
+        Some("SecondMainPhaseBegins") => Step::SecondMain,
+        Some("PostcombatMainPhaseBegins") => Step::PostcombatMain,
         Some("EndStepBegins") => Step::End,
         Some("DeclareAttackersStepBegins") => Step::DeclareAttackers,
         Some("CombatEnds") => Step::EndCombat,
@@ -848,7 +849,7 @@ fn object_event(name: &str) -> Option<fn(Filter) -> TriggerEvent> {
         // CR 508.3f, 509.3g: once per combat at the declaration of blockers.
         "AttacksAndIsNotBlocked" => TriggerEvent::AttacksUnblocked,
         // CR 506.5: the only creature declared as an attacker.
-        "AttacksAlone" => TriggerEvent::AttacksAlone,
+        "AttacksAlone" => |f| TriggerEvent::AttacksAlone(f, Alone::Combat),
         "BecomesTapped" => TriggerEvent::BecomesTapped,
         "BecomesUntapped" => TriggerEvent::BecomesUntapped,
         "Transforms" => TriggerEvent::Transforms,

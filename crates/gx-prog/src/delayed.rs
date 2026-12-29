@@ -91,6 +91,9 @@ pub const TURN: u16 = 0x8000;
 /// The step qualifier (a step's id plus 1) of a trigger that waits for the next main phase, whether
 /// it is a precombat or a postcombat one (CR 505.1); far above the steps' own.
 pub const EITHER_MAIN: u8 = 0x40;
+/// The step qualifier of a trigger on the second main phase of a turn: the main phase that begins when
+/// one has begun before it (CR 505.1b), whatever phases were added or skipped.
+pub const SECOND_MAIN: u8 = 0x41;
 /// The card-ability link id (CR 607 range) the compiled routine writes the
 /// named object under, read back by the `DELAY` that follows it.
 pub const LINK: u8 = 0xD7;

@@ -12,11 +12,12 @@
 //! | `PlayerRule::Decides` how creatures block | `Rule::DecidesBlocks` | 509.1a |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::ActivationGrant` of loyalty abilities ([`loyalty`]) | `Rule::LoyaltyMay` | 606.3 |
+//! | `PlayerRule::Prohibit` `LoseGame` for `NonpositiveLife` | `Rule::KeepsAtZeroLife` | 704.5a, 101.2 |
 //! | `PlayerRule::Prohibit` `Activate` ([`ban::activated`]) | `Rule::CantActivateSome` | 602.5, 605.1a, 606.1 |
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
 //! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
-//! | `PlayerRule::GrantKeyword` `"Shroud"`, `Protection` from objects | `Rule::Shroud`, `Rule::PlayerProtection(filter)` | 702.18a, 702.16a |
+//! | `PlayerRule::GrantKeyword` `"Shroud"`, `Protection` from objects or from its opponents | `Rule::Shroud`, `Rule::PlayerProtection(filter)` | 702.18a, 702.16a, 702.16k |
 //! | `PlayerRule::LifeTotalLocked` | `Change::NoLifeGain` and `Change::NoLifeLoss` | 119.7, 119.8 |
 //! | `PlayerRule::PlayPermission` over a zone, with `Visibility` and `SpendManaAs` | the play permissions ([`permit`]) | 601.3, 305.1, 401.5 |
 //! | `PlayerRule::Visibility` for `"Everyone"` of a hand or the top card of a library | `Change::PlayRevealed { hand, alone: false }` | 401.5, 402.3, 701.20 |
@@ -29,7 +30,7 @@
 //! (`shape:additional land plays`), an empty or unknown colour list for retained
 //! mana (`shape:retain mana colours`), another timing (`shape:spell timing`),
 //! another keyword for a player (`shape:player keyword`), and any other change
-//! beside these (`shape:player rule change`). A static with none of these
+//! beside these (`shape:player rule change`), unless it lowers as a static of its own ([`apart`]). A static with none of these
 //! changes returns `None`: today's path and today's refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -46,7 +47,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 
@@ -82,8 +83,15 @@ fn owned(c: &Value) -> Option<&Value> {
         return Some(a);
     }
     let (k, v) = only(a)?;
-    (OWNED.contains(&k) || k == "Prohibit" && matches!(only(v)?.0, "PlayLand" | "Activate"))
-        .then_some(a)
+    let banned =
+        |v| zero_life(v) || only(v).is_some_and(|x| matches!(x.0, "PlayLand" | "Activate"));
+    (OWNED.contains(&k) || k == "Prohibit" && banned(v)).then_some(a)
+}
+
+/// Whether `v` prohibits the loss of the game for having 0 or less life (CR 704.5a, 101.2).
+fn zero_life(v: &Value) -> bool {
+    matches!(only(v), Some(("LoseGame", x))
+        if matches!(only(x), Some(("reason", r)) if r.str() == Some("NonpositiveLife")))
 }
 
 /// The number of additional land plays a `AdditionalLandPlays` names
@@ -157,7 +165,7 @@ fn loyalty(v: &Value) -> Result<Rule, Refusal> {
 /// "You choose which creatures block and how" (CR 509.1a): every creature, or those of the opponents, who
 /// are all the players that ever declare blockers against the player who chooses. Other choices refuse.
 fn decides(v: &Value) -> Result<Rule, Refusal> {
-    use gx_ir::filter::{CardType, Filter, Relation};
+    use gx_ir::filter::CardType;
     let theirs = |f: &Value| {
         let two = [
             Filter::Type(CardType::Creature),
@@ -302,6 +310,7 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
                 let (which, of) = ban::activated(x)?;
                 Rule::CantActivateSome(which, of)
             }
+            _ if zero_life(v) => Rule::KeepsAtZeroLife,
             _ => land_ban(v)?,
         })),
         // CR 614.1: "damage that would reduce your life total to less than N reduces it to N instead".
@@ -337,6 +346,13 @@ fn keyword(k: &Value) -> Result<Rule, Refusal> {
     let from = match k.obj() {
         Some([(p, v)]) if p == "Protection" => match v.obj() {
             Some([(o, f)]) if o == "Objects" && kind(f) == Some("Any") => f,
+            // CR 702.16k: from each of the player's opponents.
+            Some([(o, _)]) if o == "Players" => match super::mech::qualities(v) {
+                Ok(f) if f == Filter::Controller(Relation::Opponent) => {
+                    return Ok(Rule::PlayerProtection(f));
+                }
+                _ => return Err(shape("player protection")),
+            },
             _ => return Err(shape("player protection")),
         },
         _ => return Err(shape("player keyword")),
@@ -396,6 +412,50 @@ pub fn replacement(a: &Value) -> Option<Result<Ability, Refusal>> {
         .map(|r| Ok(Ability::Replacement(r)))
 }
 
+/// Whether [`ability`] lowers the change `c`.
+fn ours(c: &Value) -> bool {
+    owned(c).is_some() || permit::owned(c) || permit::revealed(c).is_some()
+}
+
+/// A static that says of players something this family lowers and something it does not ("players can't
+/// cast spells or activate abilities that aren't mana abilities", "cost less to cast and can be cast as
+/// though they had flash"), alone or under one condition: one static of each, for the same players
+/// (CR 604.1, 611.3a). `None` for any other ability.
+pub(super) fn apart(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    use super::anyof::with;
+    let whole = (kind(a) == Some("Conditional")).then(|| args(a));
+    let one = match whole.map(|c| c.get("then").and_then(Value::arr)) {
+        None => a,
+        Some(Some([one])) => one,
+        Some(_) => return None,
+    };
+    let x = args(one);
+    if kind(one) != Some("Static") || kind(x) != Some("Ordinary") {
+        return None;
+    }
+    x.get("affected")?.get("Players")?;
+    let changes = x.get("changes").and_then(Value::arr)?;
+    let (own, others): (Vec<_>, Vec<_>) = changes.iter().cloned().partition(ours);
+    if own.is_empty() || others.is_empty() {
+        return None;
+    }
+    let lowered = |part: Vec<Value>| {
+        let since = crate::fields::mark();
+        let mut copy = with(one, "args", &with(x, "changes", &Value::Arr(part)));
+        if let Some(c) = whole {
+            copy = with(a, "args", &with(c, "then", &Value::Arr(vec![copy])));
+        }
+        let lowered = super::ability::ability(&copy)?;
+        crate::fields::read_rewritten(since, a, &copy);
+        Ok(lowered)
+    };
+    // Wrong lowering (scenario mutant): what comes second is lost.
+    if crate::toggle::on("second-player-rule-lost") {
+        return Some(lowered(others).map(|x| vec![x]));
+    }
+    Some([others, own].into_iter().map(lowered).collect())
+}
+
 /// The ability a `Static` ability's arguments `x` lower to when it is a
 /// player rule, or `None` for today's path (`super::statics::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
@@ -405,10 +465,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     let changes = x.get("changes").and_then(Value::arr)?;
     // Ours only when some change is a player rule this family lowers: any
     // other static keeps today's refusal.
-    if !changes
-        .iter()
-        .any(|c| owned(c).is_some() || permit::owned(c) || permit::revealed(c).is_some())
-    {
+    if !changes.iter().any(ours) {
         return None;
     }
     Some((|| {

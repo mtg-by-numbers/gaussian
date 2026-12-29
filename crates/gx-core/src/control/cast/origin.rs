@@ -605,9 +605,36 @@ fn printed_testable<
 }
 
 /// `printed_testable` for branch `mode`: `0` printed, `1` alt, `2` kicked (CR 118.9, 702.33d).
+/// A spell whose modes cannot be chosen is asked about kicked too, if it then needs none (CR 107.1c, 601.2b).
+pub(super) fn printed_testable_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    branch: (bool, u8),
+) -> Result<bool, StepError> {
+    if testable_from(cx, seat, at, spell, memo, branch)? {
+        return Ok(true);
+    }
+    let Some(bare) = super::modes::several::modeless_kicked(cx.env.derive.prog, spell) else {
+        return Ok(false);
+    };
+    let as_kicked = if branch.1 == 0 { 2 } else { branch.1 };
+    super::kick::any_paid(cx, seat, at, &bare, memo, (branch.0, as_kicked))
+}
+
+/// [`printed_testable_for`] with the modes that `spell` must choose.
 /// A card cast from `seat`'s own graveyard is held back from the cost legs of
 /// its mana abilities while it is tested ([`Listing::hold`], CR 601.2a).
-pub(super) fn printed_testable_for<
+fn testable_from<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,

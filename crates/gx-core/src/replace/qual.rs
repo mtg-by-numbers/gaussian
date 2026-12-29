@@ -93,7 +93,7 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
                 || gx_state::mutant::on("energy-repl-hears-any-seat-counter"))
             && ev.c() >> 8 != 0;
     }
-    if e.qualifier == gx_view::repl_index::put_counters::QUAL {
+    if matches!(e.qualifier, qual::PUT_COUNTERS | qual::PUT_BY_EFFECT) {
         return super::put_counters::qual_ok(g, e, ev);
     }
     if e.qualifier == qual::SUSPECTED {
@@ -107,6 +107,12 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
         }
         None if e.qualifier == qual::DRAWN_BEFORE => {
             ev.event_kind() == Some(K::Draw) && super::drawn::after_one(g, ev)
+        }
+        None if e.qualifier == qual::EXTRA_TURN => {
+            // Engine point (CR 614.10, wrong): an extra turn is a turn like any other.
+            ev.event_kind() == Some(K::TurnBegin)
+                && ev.flags() & crate::control::turn::flag::EXTRA != 0
+                && !gx_state::mutant::on("extra-turn-is-any-turn")
         }
         None => super::chance::qual_ok(e.qualifier, ev),
     }
@@ -162,30 +168,33 @@ fn uncast<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, card: bool) -> bool {
 }
 
 /// The candidates `cand` of `ev` that may be chosen now: all of them, but for a
-/// destruction ([`destruction_first`]).
+/// destruction and a mill ([`outer_first`]).
 #[inline(always)]
 pub(super) fn settled(idx: &ReplIndex<'_>, kind: K, ev: &Event, cand: Bits) -> Bits {
     if kind == K::ZoneMove && ev.cause == zone::Cause::Destroy as u8 {
-        return destruction_first(idx, cand);
+        return outer_first(idx, cand, qual::DESTROYED);
+    }
+    if kind == K::ZoneMove && ev.cause == zone::Cause::Mill as u8 {
+        return outer_first(idx, cand, qual::MILLED);
     }
     cand
 }
 
-/// The candidates `cand` of a destruction that may be chosen now. The row is
-/// two events in one: the destruction, and the move to the graveyard contained
-/// in it (CR 701.8a). An effect on the move can't be chosen while one on the
-/// destruction ([`qual::DESTROYED`]: regeneration, umbra armor, a shield
+/// The candidates `cand` of a destruction or a mill that may be chosen now. The row is
+/// two events in one: the destruction, or the mill, and the move to the graveyard contained
+/// in it (CR 701.8a, 701.17a). An effect on the move can't be chosen while one on the
+/// outer event (its qualifier `of`; [`qual::DESTROYED`]: regeneration, umbra armor, a shield
 /// counter) is still to be (CR 616.1g, 614.8). "Can't" effects never wait
 /// (CR 614.17c).
-fn destruction_first(idx: &ReplIndex<'_>, cand: Bits) -> Bits {
+fn outer_first(idx: &ReplIndex<'_>, cand: Bits, of: u8) -> Bits {
     let (mut now, mut outer) = (EMPTY, false);
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
         let e = idx.entry(i);
-        let destroys = e.qualifier == qual::DESTROYED;
-        outer |= destroys;
-        if destroys || e.class() == repl_index::class::CANT {
+        let whole = e.qualifier == of;
+        outer |= whole;
+        if whole || e.class() == repl_index::class::CANT {
             repl_index::insert(&mut now, i);
         }
     }

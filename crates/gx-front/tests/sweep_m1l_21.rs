@@ -76,7 +76,7 @@ fn shown(l: &lower::Lowered) -> String {
     format!("{:?}", l.card.abilities)
 }
 
-/// CR 111.1, 614.1d: a token created tapped lowers to `CreateTokensTapped`.
+/// CR 111.1, 614.1d: a token created tapped has a face that is made tapped.
 #[test]
 fn a_tapped_token_lowers_to_the_tapped_creation() {
     let Some(r) = judge_card(&sorcery(&[&create(13, true, "[]")])) else {
@@ -84,17 +84,17 @@ fn a_tapped_token_lowers_to_the_tapped_creation() {
     };
     let l = r.expect("a tapped creation lowers through the census");
     let s = shown(&l);
-    assert!(s.contains("CreateTokensTapped"), "{s}");
+    assert!(s.contains("tapped: true"), "{s}");
 }
 
-/// An untapped creation stays `CreateTokens`.
+/// An untapped creation has a face that is not.
 #[test]
 fn an_untapped_token_stays_untapped() {
     let Some(r) = judge_card(&sorcery(&[&create(2, false, "[]")])) else {
         return;
     };
     let s = shown(&r.expect("lowers"));
-    assert!(!s.contains("CreateTokensTapped"), "{s}");
+    assert!(!s.contains("tapped: true"), "{s}");
 }
 
 /// A tapped creation with counters is both: made tapped, and the counters are on it as it enters.
@@ -105,7 +105,7 @@ fn a_tapped_token_with_counters_lowers_to_both() {
         return;
     };
     let s = shown(&r.expect("lowers"));
-    assert!(s.contains("CreateTokensTapped"), "{s}");
+    assert!(s.contains("tapped: true"), "{s}");
     assert!(s.contains("AddCounters") && s.contains("Entering(0)"), "{s}");
 }
 
@@ -167,7 +167,7 @@ fn each_player_sacrifices_n_lowers() {
     let s = shown(&r.expect("the whole face judges clean"));
     assert!(s.contains("SacrificeN"), "{s}");
     assert!(s.contains("count: 6"), "{s}");
-    assert!(s.contains("CreateTokensTapped"), "{s}");
+    assert!(s.contains("tapped: true"), "{s}");
 }
 
 /// One pick stays `Sacrifice { one: true }`, no choice stays all of them.

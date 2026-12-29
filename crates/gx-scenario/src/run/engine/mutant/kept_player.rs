@@ -11,6 +11,8 @@ group! {
     ChosenPlayerIsController,
     /// The player picked in a resolution is the controller, whoever was picked (wrong, CR 608.2d).
     PickedPlayerIsYou,
+    /// The player who gains control of a permanent is chosen though that is gone or a new object (wrong, CR 608.2d, 400.7).
+    NewControllerOfNothingIsChosen,
 }
 
 /// The `toggle` name of the wrong compile, for `Mutation::toggle`.
@@ -18,6 +20,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ChosenPlayerIsController => None,
         M::PickedPlayerIsYou => Some("picked-player-is-you"),
+        M::NewControllerOfNothingIsChosen => Some("new-controller-of-nothing-is-chosen"),
     }
 }
 
@@ -70,10 +73,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-opponent-of-the-controllers-choice-picks-the-creature-that-enters",
         ],
     ),
+    (
+        M::NewControllerOfNothingIsChosen,
+        &["608.2d", "400.7"],
+        &[
+            "a-real-creature-back-in-hand-asks-for-no-new-controller",
+            "a-real-source-that-left-returns-under-nobody-and-asks-for-no-opponent",
+            "a-real-token-that-exiles-itself-cannot-return-and-asks-for-no-opponent",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ChosenPlayerIsController, "gx-core::chosen::value"),
     (M::PickedPlayerIsYou, "gx-compile::routine::pick_player"),
+    (
+        M::NewControllerOfNothingIsChosen,
+        "gx-compile::routine::pick_player",
+    ),
 ];

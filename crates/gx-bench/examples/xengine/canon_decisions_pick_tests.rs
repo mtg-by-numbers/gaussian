@@ -334,3 +334,248 @@ fn a_token_that_is_gone_is_picked_by_the_ref_it_had() {
     assert_eq!(sess.cands[0].code, want);
     assert_eq!(sess.cands[0].native_code, pick);
 }
+
+/// `#7878` (CR 113, 115.1): stack abilities targeted via `encode_targets` carry
+/// `b = REF_NONE` and `x` equal to their 0-based position from the bottom over
+/// all abilities on the stack (spells do not increment `x`).
+#[test]
+fn stack_ability_targets_encode_bottom_to_top_positions() {
+    use gx_oracle::canon::target_ability_action;
+    use gx_state::event::{Event, EventKind as K, emit::emit};
+    use gx_state::journal::NoJournal;
+    use gx_state::zone::{Cause, Pos, pack_dest};
+
+    fn setup_stack(items: &[(u8, u16)]) -> (Box<St>, Box<Dv>, Box<Scratch>, Vec<u16>) {
+        let mut g = Box::new(St::EMPTY);
+        let mut d = Box::new(Dv::ZERO);
+        let x = Box::new(Scratch::ZERO);
+        emit::<NoJournal, (), St>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &Event::new(K::GameSetup, 0).with_seat(0).with_c(4),
+            &[],
+        )
+        .expect("setup");
+        let stack = zone::stack(4);
+        let mut slots = Vec::with_capacity(items.len());
+        for (i, &(owner, card)) in items.iter().enumerate() {
+            let ev = Event::zone_move(0, i as u32 + 1, pack_dest(stack, Pos::Top), Cause::Create)
+                .with_b(u32::from(card) | (u32::from(owner) << 24));
+            let obj = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("push");
+            slots.push(obj.slot);
+        }
+        (g, d, x, slots)
+    }
+
+    let tgt = |sl: u16| code(class::CHOOSE, OBJECT_BASE + u32::from(sl));
+    let book = StandInBook::new();
+
+    // 1. Two abilities of one player on the stack: bottom is x=0, top is x=1.
+    let (mut g, mut d, mut x, slots) = setup_stack(&[(0, 0), (0, 0)]);
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    sess.encode_targets(&[tgt(slots[0]), tgt(slots[1])])
+        .expect("encodable");
+    assert_eq!(sess.cands[0].code, target_ability_action(0, Some(0)));
+    assert_eq!(sess.cands[1].code, target_ability_action(1, Some(0)));
+    assert_ne!(sess.cands[0].code, sess.cands[1].code);
+
+    // 2. One ability of each player on the stack: x counts over all abilities.
+    let (mut g, mut d, mut x, slots) = setup_stack(&[(0, 0), (1, 0)]);
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    sess.encode_targets(&[tgt(slots[0]), tgt(slots[1])])
+        .expect("encodable");
+    assert_eq!(sess.cands[0].code, target_ability_action(0, Some(0)));
+    assert_eq!(sess.cands[1].code, target_ability_action(1, Some(1)));
+
+    // 3. One ability and one spell: spell keeps its created ref and x=0;
+    //    ability gets REF_NONE and x=0.
+    let (mut g, mut d, mut x, slots) = setup_stack(&[(0, 7), (0, 0)]);
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    let spell_ref = sess.refs.ref_of(sess.g, slots[0]).expect("spell ref");
+    sess.encode_targets(&[tgt(slots[0]), tgt(slots[1])])
+        .expect("encodable");
+    assert_eq!(
+        sess.cands[0].code,
+        pack(act::TARGET, 0, spell_ref, 0, owner_flag(Some(0)))
+    );
+    assert_eq!(sess.cands[1].code, target_ability_action(0, Some(0)));
+
+    // 4. Two abilities separated by a spell: spell is skipped when counting x.
+    let (mut g, mut d, mut x, slots) = setup_stack(&[(0, 0), (1, 9), (0, 0)]);
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    let spell_ref = sess.refs.ref_of(sess.g, slots[1]).expect("spell ref");
+    sess.encode_targets(&[tgt(slots[0]), tgt(slots[1]), tgt(slots[2])])
+        .expect("encodable");
+    assert_eq!(sess.cands[0].code, target_ability_action(0, Some(0)));
+    assert_eq!(
+        sess.cands[1].code,
+        pack(act::TARGET, 0, spell_ref, 0, owner_flag(Some(1)))
+    );
+    assert_eq!(sess.cands[2].code, target_ability_action(1, Some(0)));
+
+    // 5. A ceased ability of a departed seat (CR 608.2m, 800.4a) is skipped.
+    let (mut g, mut d, mut x, slots) = setup_stack(&[(2, 0), (0, 0)]);
+    EmitStore::regions(&mut *g).header.seat_fields
+        [std::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left)] = 1 << 2;
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    sess.encode_targets(&[tgt(slots[1])]).expect("encodable");
+    assert_eq!(sess.cands[0].code, target_ability_action(0, Some(0)));
+}
+
+/// `#7878` (CR 113, 707.10): a copied ability on the stack has a created ref of
+/// its own, so `encode_targets` encodes it with that ref (`x = 0`) and
+/// `stack_ability_pos` skips it when numbering uncopied abilities above/below.
+#[test]
+fn copied_ability_on_stack_keeps_its_ref_and_is_not_counted() {
+    use crate::canon_state::stack_ability_pos;
+    use gx_oracle::canon::{is_created_ref, target_ability_action};
+    use gx_state::event::{Event, EventKind as K, emit::emit};
+    use gx_state::journal::NoJournal;
+    use gx_state::store::ObjRef;
+    use gx_state::zone::{Cause, Pos, pack_dest};
+
+    let tgt = |sl: u16| code(class::CHOOSE, OBJECT_BASE + u32::from(sl));
+    let book = StandInBook::new();
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::GameSetup, 0).with_seat(0).with_c(4),
+        &[],
+    )
+    .expect("setup");
+    let stack = zone::stack(4);
+
+    // Push bottom uncopied ability (seat 0), copy it onto the stack via real
+    // `CopyStack` (CR 707.10: `card == 0`, `status::COPY` set), then push a
+    // second uncopied ability (seat 0) above the copy.
+    let ab0 = emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 1, pack_dest(stack, Pos::Top), Cause::Create),
+        &[],
+    )
+    .expect("ab0");
+    let copy_slot = ab0.slot + 4;
+    let copy = emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::CopyStack, 2)
+            .with_seat(0)
+            .with_a(
+                ObjRef {
+                    slot: copy_slot,
+                    incarnation: 0,
+                }
+                .to_u32(),
+            )
+            .with_b(ab0.to_u32()),
+        &[],
+    )
+    .expect("copy");
+    let ab1 = emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 3, pack_dest(stack, Pos::Top), Cause::Create),
+        &[],
+    )
+    .expect("ab1");
+
+    // Verify stack order bottom-to-top: [ab0, copy, ab1]; copy has card==0 and status::COPY.
+    {
+        let r = EmitStore::regions(&mut *g);
+        let cslot = &r.slots[usize::from(copy.slot)];
+        assert_eq!(cslot.card, 0);
+        assert_ne!(cslot.status & zone::status::COPY, 0);
+    }
+
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    let copy_ref = sess
+        .refs
+        .ref_of(sess.g, copy.slot)
+        .expect("copied ability takes a created ref");
+    assert!(is_created_ref(copy_ref), "copy_ref={copy_ref:#x}");
+    assert_eq!(stack_ability_pos(sess.g, ab0.slot), Some(0));
+    assert_eq!(stack_ability_pos(sess.g, copy.slot), None);
+    assert_eq!(stack_ability_pos(sess.g, ab1.slot), Some(1));
+
+    sess.encode_targets(&[tgt(ab0.slot), tgt(copy.slot), tgt(ab1.slot)])
+        .expect("encodable");
+    assert!(!sess.stopped);
+    assert_eq!(sess.cands[0].code, target_ability_action(0, Some(0)));
+    assert_eq!(
+        sess.cands[1].code,
+        pack(act::TARGET, 0, copy_ref, 0, owner_flag(Some(0)))
+    );
+    assert_eq!(sess.cands[2].code, target_ability_action(1, Some(0)));
+    assert_ne!(sess.cands[0].code, sess.cands[1].code);
+    assert_ne!(sess.cands[0].code, sess.cands[2].code);
+    assert_ne!(sess.cands[1].code, sess.cands[2].code);
+}
+
+/// `#7878`: if a target has no ref (`ref_of == None`) and is not a live
+/// uncopied ability on the stack (`stack_ability_pos == None`), `encode_targets`
+/// stops the game as unencodable instead of silently emitting `x = 0`.
+#[test]
+fn target_without_ref_outside_stack_stops_as_unencodable() {
+    use gx_state::event::{Event, EventKind as K, emit::emit};
+    use gx_state::journal::NoJournal;
+    use gx_state::zone::{Cause, Pos, pack_dest};
+
+    let tgt = |sl: u16| code(class::CHOOSE, OBJECT_BASE + u32::from(sl));
+    let book = StandInBook::new();
+
+    // Case 1: command-zone emblem (no ref, not on stack).
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    {
+        let r = EmitStore::regions(&mut *g);
+        let s = &mut r.slots[5];
+        s.set_owner(0);
+        s.zone = zone::command(r.n);
+    }
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    assert!(sess.encode_targets(&[tgt(5)]).is_none());
+    assert!(sess.stopped);
+
+    // Case 2: ceased ability of a departed seat on the stack (`stack_ability_pos == None`).
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::GameSetup, 0).with_seat(0).with_c(4),
+        &[],
+    )
+    .expect("setup");
+    let ab = emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 1, pack_dest(zone::stack(4), Pos::Top), Cause::Create)
+            .with_b(2u32 << 24),
+        &[],
+    )
+    .expect("push");
+    EmitStore::regions(&mut *g).header.seat_fields
+        [std::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left)] = 1 << 2;
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    assert!(sess.encode_targets(&[tgt(ab.slot)]).is_none());
+    assert!(sess.stopped);
+}

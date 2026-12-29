@@ -72,7 +72,8 @@
 
 use super::Hooks;
 use crate::json::Value;
-use super::m1_thisway::{EFFECT, mover, with};
+use super::m1_thisway::{EFFECT, with};
+use crate::lower::results::mover;
 use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
@@ -184,7 +185,7 @@ fn hand_pick_by(body: &[Value], who: &Value) -> bool {
         && args(field(field(field(args(from), "scope"), "Players"), "players")) == who;
     kind(p) == Some("ChooseObjects")
         && field(a, "player") == who
-        && super::pick_read::unconstrained(a)
+        && crate::lower::picks::unconstrained(a)
         && own
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(m) == Some("Move")
@@ -226,7 +227,7 @@ fn hand_discard_pick(body: &[Value]) -> bool {
     kind(p) == Some("ChooseObjects")
         && is_you(field(a, "player"))
         && field(a, "count").str() == Some("AnyNumber")
-        && super::pick_read::unconstrained(a)
+        && crate::lower::picks::unconstrained(a)
         && own_hand
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(d) == Some("DiscardObjects")
@@ -239,7 +240,7 @@ fn hand_discard_pick(body: &[Value]) -> bool {
 /// via `Result` and not `Selected` (CR 608.2c, 608.2d).
 fn battlefield_pick(body: &[Value]) -> Option<i64> {
     let [one] = body else { return None };
-    let r = super::pick_read::pick_id(one)?;
+    let r = crate::lower::picks::pick_id(one)?;
     let a = args(field(args(one), "operation"));
     is_you(field(a, "player")).then_some(r)
 }
@@ -265,7 +266,7 @@ fn milled_pick(body: &[Value]) -> bool {
     kind(p) == Some("ChooseObjects")
         && is_you(field(a, "player"))
         && milled
-        && super::pick_read::unconstrained(a)
+        && crate::lower::picks::unconstrained(a)
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(m) == Some("Move")
         && kind(field(args(m), "objects")) == Some("Selected")
@@ -507,8 +508,8 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     // read its `Result` (never `Selected`) and has no else arm (CR 608.2d).
     if let Some(r) = battlefield_pick(&action)
         && (!declined.is_empty()
-            || !then.iter().any(|i| super::pick_read::reads(i, r, "Result"))
-            || then.iter().any(|i| super::pick_read::reads(i, r, "Selected")))
+            || !then.iter().any(|i| crate::lower::picks::reads(i, r, "Result"))
+            || then.iter().any(|i| crate::lower::picks::reads(i, r, "Selected")))
     {
         return None;
     }

@@ -64,15 +64,15 @@ fn statics(f: &FaceRec) -> Vec<StaticAbility> {
         .collect()
 }
 
-/// The refusal lowering the one static `s` gives.
-fn refusal(s: &str) -> String {
+/// A card with the one static `s`.
+fn stub(s: &str) -> FaceRec {
     let card = format!(
         r#"{{"characteristics":{{"card_types":["Creature"],"supertypes":[],"subtypes":[],
             "color_indicator":[],"mana_cost":[{{"Generic":1}}],
             "power_toughness":[1,1]}},
             "abilities":[{s}]}}"#
     );
-    let f = FaceRec {
+    FaceRec {
         oracle_id: "00000000-0000-4000-8000-000000000000".into(),
         name: "Stub Refused Static".into(),
         pool: true,
@@ -83,8 +83,12 @@ fn refusal(s: &str) -> String {
         printed_pt: "Known".into(),
         meld: None,
         card: parse(&card),
-    };
-    lower::lower(&f).expect_err("the static refuses")
+    }
+}
+
+/// The refusal lowering the one static `s` gives.
+fn refusal(s: &str) -> String {
+    lower::lower(&stub(s)).expect_err("the static refuses")
 }
 
 #[test]
@@ -106,14 +110,21 @@ fn your_opponents_cannot_win_lowers_to_a_player_prohibition() {
     assert_eq!(s[1].cond, None);
 }
 
-/// CR 101.2: a loss with a reason is a shape no card in the decks fills, so
-/// it keeps its own refusal rather than dropping the reason.
+/// CR 704.5a, 101.2: "for having 0 or less life" is a rule of the seat, and any other reason refuses.
 #[test]
-fn a_reason_on_lose_game_refuses() {
+fn a_reason_on_lose_game_is_read() {
     let s = r#"{"kind":"Static","args":{"kind":"Ordinary",
         "affected":{"Players":{"kind":"One","args":{"kind":"AbilityController"}}},
         "changes":[{"kind":"PlayerRule","args":{"Prohibit":{"LoseGame":{"reason":"NonpositiveLife"}}}}]}}"#;
-    assert_eq!(refusal(s), "shape:prohibition reason");
+    let life = statics(&stub(s));
+    assert_eq!(
+        life[0].scope,
+        Scope::Players(PlayerSet::One(PlayerRef::You))
+    );
+    let keeps = Change::Rule(Box::new(gx_ir::rule::Rule::KeepsAtZeroLife));
+    assert_eq!(life[0].changes, vec![keeps]);
+    let other = s.replace("NonpositiveLife", "Poison");
+    assert_eq!(refusal(&other), "shape:prohibition reason");
 }
 
 /// The subject must be "you" or your opponents: "players can't lose" for

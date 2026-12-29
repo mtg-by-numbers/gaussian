@@ -1,0 +1,81 @@
+# CR 700.2a, 601.2b, 702.33a: a mode without a legal target can't be chosen, but "choose any number" is met by
+# fewer. The real {2}{B} sorcery with kicker {2}{B}{B} (Oracle id 760e8561-4ec6-4594-ba5d-f79cb9f25fd0) is kicked
+# with no creature on the battlefield and none in the graveyard: only the discard can be chosen, and after it
+# nothing more. A second one is kicked and no mode is chosen: it resolves and does nothing.
+scenario a-real-kicked-sorcery-with-one-mode-that-has-a-target-is-still-offered-its-kicker
+cites 601.2b
+source cr-rule 601.2b
+seats 4
+format commander
+tag cast kicker modes oracle multiplayer
+def "Stand-in Rite" oracle 760e8561-4ec6-4594-ba5d-f79cb9f25fd0
+
+[setup]
+card p1 hand "Stand-in Rite" as @k
+card p1 hand "Stand-in Rite" as @n
+card p2 hand "Filler Card" as @h1
+card p2 hand "Filler Card" as @h2
+card p2 hand "Filler Card" as @h3
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+
+[expect]
+offered choose no
+offered choose yes
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+not-offered mode 2
+offered mode done
+
+[actions]
+p1 choose 0
+p1 choose done
+p1 choose target p2
+
+[expect]
+decision p1 priority main1
+pool p1 7
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @h1
+p2 choose @h2
+
+[expect]
+count p2 hand 1
+zone @k graveyard
+
+[actions]
+p1 cast @n kick 1
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @n stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n graveyard
+count p2 hand 1

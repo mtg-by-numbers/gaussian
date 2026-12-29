@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0xdfcb` (57291,
-  replacing `0x97c6`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0x86c3` (34499,
+  replacing `0xdfcb`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -330,7 +330,9 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   real choices and the loop detection's fingerprints, which are taken over hidden cards;
   take the question about a card just drawn, and the one about the cards of an opening hand,
   off the control stack of every seat that is not asked (CR 702.94a, 103.6), the latter as if
-  the first turn were next; then
+  the first turn were next; zero the answer in the link row of a secret choice that is not revealed yet, but for
+  the seat that chose it, which is another than the one asked when that one left (CR 800.4g), and the one that controls
+  the chooser now (CR 101.4, 724.4; `emit::secret`): both seats stay, since all see who has chosen for whom; then
   re-canonicalise.
 
   Built: `gx-blob::redact::redact(blob, seat, room, out)`: `redact::cover` over the blob's

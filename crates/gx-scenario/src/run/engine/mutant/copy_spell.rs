@@ -45,8 +45,12 @@ group! {
     CopiedCardOnce,
     /// A copy that waits in exile to be cast is a card there (wrong, CR 108.2).
     WaitingCopyIsACard,
+    /// A copy of a spell in hand is offered and counted as a card (wrong, CR 108.2, 701.48a).
+    CopyInHandIsACard,
     /// What its original's caster controlled as they cast it was so for a copy too (CR 707.10).
     CopyKeepsAsCast,
+    /// "If it's a permanent spell, the copy gains ..." is read the wrong way round (CR 707.10f, 707.9a).
+    PermanentCopyGainsNothing,
 }
 
 const CAST: &str = "a-real-spell-copy-spell-is-not-cast-and-takes-a-new-target";
@@ -78,6 +82,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopiedCardIsTheCard, "copied-card-is-the-card"),
     (M::CopiedCardOnce, "copied-card-once"),
     (M::WaitingCopyIsACard, "waiting-copy-is-a-card"),
+    (M::CopyInHandIsACard, "copy-in-hand-is-a-card"),
     (M::CopyKeepsAsCast, "copy-keeps-what-was-so-as-cast"),
 ];
 
@@ -109,14 +114,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopiedCardIsTheCard, &["707.12"], &[THRICE, TOKEN, EXILED]),
     (M::CopiedCardOnce, &["707.12"], &[THRICE]),
     (M::WaitingCopyIsACard, &["108.2"], &["real-copies-that-wait-in-exile-are-not-counted-as-cards", "a-real-copy-that-waits-in-exile-is-no-target-exiled-card", "a-prepared-copy-in-exile-is-not-counted-as-a-card"]),
+    (
+        M::CopyInHandIsACard,
+        &["108.2", "701.48a"],
+        &[
+            "a-real-spell-copy-in-hand-is-not-offered-for-learn",
+            "a-real-spell-copy-beside-a-card-in-hand-is-not-offered-for-learn",
+            "a-spell-copy-in-hand-is-not-discarded-at-random",
+            "a-spell-copy-in-hand-is-not-discarded-with-the-hand",
+            "a-spell-copy-in-hand-is-not-offered-for-discard",
+            "a-real-token-in-hand-pays-no-discard-for-a-spell-cast-free",
+            "a-real-token-in-hand-pays-no-discard-for-a-creature-spell-cast-free",
+            "real-tokens-in-hand-are-not-offered-beside-the-card-to-discard",
+        ],
+    ),
     (M::CopyKeepsAsCast, &["707.10"], &["a-real-copy-of-a-spell-was-not-cast-so-nothing-was-controlled-as-it-was", "a-real-copy-of-a-countered-spell-was-not-cast-either", "a-real-copy-of-a-copy-was-not-cast"]),
+    (M::PermanentCopyGainsNothing, &["707.10f"], &["a-real-copy-of-a-permanent-spell-cast-from-exile-has-haste-and-is-sacrificed", "a-real-paid-copy-of-a-commander-spell-has-haste-and-is-sacrificed-and-none-comes-unpaid"]),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::PermanentCopyGainsNothing, "gx-front::lower::lanes::copy_spell"),
     (M::CopiedCardIsTheCard, "gx-core::exec::sets"),
     (M::CopiedCardOnce, "gx-core::exec::sets"),
     (M::WaitingCopyIsACard, "gx-state::zone"),
+    (M::CopyInHandIsACard, "gx-state::zone"),
     (M::CopyKeepsAsCast, "gx-state::event::emit::copies"),
     (M::CopyBelongsToCaster, "gx-compile::routine::copy_spell"),
     (M::RetargetSkipped, "gx-core::exec::faces"),
@@ -141,6 +163,7 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::CopyBelongsToCaster => Some("copy-spell-for-the-caster"),
+        M::PermanentCopyGainsNothing => Some("permanent-spell-exceptions-lost"),
         M::CopySameRetargets => Some("copy-same-retargets"),
         M::CopyEventSubjectCopiesSource => Some("copy-event-subject-copies-source"),
         M::CopyCountFixedOne => Some("copy-spell-count-fixed-one"),
@@ -160,6 +183,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CopiedCardIsTheCard
         | M::CopiedCardOnce
         | M::WaitingCopyIsACard
+        | M::CopyInHandIsACard
         | M::CopyKeepsAsCast => None,
     }
 }

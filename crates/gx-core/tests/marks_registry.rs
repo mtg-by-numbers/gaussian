@@ -65,6 +65,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-state/src/event/emit/link.rs",
+        "0x7EA0",
+        "a mirror of `marks::link::DAMAGE_SUM`, held equal by a constant check in gx-core's `act::tally::sums`",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7EA3",
+        "a mirror of `marks::link::DAMAGE_SUM` + 3, held equal by a constant check in gx-core's `act::tally::sums`",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
         "0x7F58",
         "mirror of link::PLAY_PERMIT (gx-state is below gx-core), pinned by the_permission_link_of_a_gone_source_is_the_registrys",
     ),
@@ -92,6 +102,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-blob/src/canon/rewrite.rs",
         "0x7F7F",
         "mirror of link::TAP_PAID (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7FC1",
+        "link::SECRET_CHOICE is this constant itself (gx-view, gx-blob and gx-search read it below gx-core)",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
@@ -602,20 +617,24 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// No engine link id or inherent routine id is written as a number outside
-/// the registry (D-ARCH1: an id picked by grep is how two namespaces came to
-/// share one pool with nothing separating them).
-#[test]
-fn no_engine_id_is_written_outside_the_registry() {
-    // Cargo reads the tree; Bazel gets every crate's `src_files` as data
-    // (crates/gx-core/BUILD.bazel), found under its runfiles, so the scan runs in both.
-    let crates = match (
+/// The directory of the crates. Cargo reads the tree; Bazel gets every crate's `src_files` as data
+/// (crates/gx-core/BUILD.bazel), found under its runfiles, so a scan runs in both.
+fn crates_dir() -> PathBuf {
+    match (
         std::env::var_os("TEST_SRCDIR"),
         std::env::var_os("TEST_WORKSPACE"),
     ) {
         (Some(dir), Some(ws)) => Path::new(&dir).join(ws).join("crates"),
         _ => Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
-    };
+    }
+}
+
+/// No engine link id or inherent routine id is written as a number outside
+/// the registry (D-ARCH1: an id picked by grep is how two namespaces came to
+/// share one pool with nothing separating them).
+#[test]
+fn no_engine_id_is_written_outside_the_registry() {
+    let crates = crates_dir();
     let mut files = Vec::new();
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&crates)
         .expect("crates dir")
@@ -839,4 +858,59 @@ fn public_links_are_the_registry_ids() {
     ] {
         assert!(!link_is_public(id), "{id:#x}");
     }
+}
+
+/// The places of `gx-core` that make an `AddCounters` row: how many each file has, and how many of them say
+/// that no effect puts the counters (CR 614.16). A new place adds its line here and answers the question.
+/// `costs/counters.rs` has a probe beside the row that says it, and `costs/loyalty.rs` a probe beside a row
+/// that is named there.
+const PUTS_COUNTERS: &[(&str, usize, usize)] = &[
+    ("act/entering.rs", 1, 0),
+    ("act/entering/turn.rs", 1, 0),
+    ("act/points.rs", 1, 1),
+    ("act/toxic.rs", 2, 2),
+    ("control/activate/costs/counters.rs", 2, 1),
+    ("control/activate/costs/event.rs", 1, 1),
+    ("control/activate/costs/loyalty.rs", 2, 0),
+    ("control/resolve/levels.rs", 1, 0),
+    ("control/step/lore.rs", 1, 1),
+    ("exec/counters.rs", 1, 0),
+    ("exec/library.rs", 1, 0),
+    ("exec/seat_ops.rs", 3, 0),
+    ("replace/body.rs", 3, 0),
+    ("replace/counters.rs", 1, 0),
+];
+
+/// Whether `line` names `AddCounters` as the kind of a row it makes, and not as one it compares with.
+fn makes_counters(line: &str) -> bool {
+    let code = line.split("//").next().unwrap_or("").trim();
+    let kind = code.trim_end_matches(',').rsplit(' ').next();
+    let alone = code.split(' ').count() == 1 || code.contains("=> ");
+    (alone && matches!(kind, Some("K::AddCounters" | "EventKind::AddCounters")))
+        || code.split("Event::new(").skip(1).any(|rest| {
+            rest.split(',').next().is_some_and(|k| k.ends_with("AddCounters"))
+        })
+}
+
+/// CR 614.16: "if an effect would put counters" is not about a cost, a turn-based action or damage, and
+/// a row that says nothing reads as an effect's. So every place that makes one is counted.
+#[test]
+fn every_place_that_puts_counters_says_whether_an_effect_does() {
+    let root = crates_dir().join("gx-core/src");
+    let mut files = Vec::new();
+    rust_files(&root, &mut files);
+    let mut got = Vec::new();
+    for p in &files {
+        let name = p.strip_prefix(&root).expect("under src").to_string_lossy().into_owned();
+        let src = std::fs::read_to_string(p).expect("source file");
+        let places = src.lines().filter(|l| makes_counters(l)).count();
+        let said = src.matches("with_cause(NOT_BY_EFFECT)").count();
+        if (places, said) != (0, 0) && !name.ends_with("tests.rs") {
+            got.push((name, places, said));
+        }
+    }
+    got.sort();
+    let mut want: Vec<_> = PUTS_COUNTERS.iter().map(|&(n, a, b)| (n.to_string(), a, b)).collect();
+    want.sort();
+    assert_eq!(got, want);
 }

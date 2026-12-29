@@ -11,12 +11,13 @@
 
 use super::{Rows, amount, result, slot_of, with_amount};
 use gx_prog::filter as pf;
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{put_counters as arg, routine};
+use gx_view::repl_index::{put_counters as arg, qual, routine};
 
 /// Whether `ev` puts one or more counters of the kind entry `e` names on a
 /// permanent, on one about to enter, or on a player (CR 122.1, 122.6).
@@ -30,6 +31,11 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     // Engine point (CR 614.1a): wrong, any kind of counter is changed.
     if kind != 0 && kind != (ev.c() & 0xff) as u8 && !gx_state::mutant::on("put-counters-any-kind")
     {
+        return false;
+    }
+    // Engine point (CR 614.16): wrong, counters no effect puts are changed as well.
+    let effect = ev.cause != NOT_BY_EFFECT || gx_state::mutant::on("put-by-effect-hears-any");
+    if e.qualifier == qual::PUT_BY_EFFECT && !effect {
         return false;
     }
     if ev.a == 0 {
@@ -94,7 +100,14 @@ fn changed(ev: &Event, id: u16) -> Event {
     } else {
         out
     };
-    with_amount(ev, out)
+    let ev = with_amount(ev, out);
+    // CR 614.16: an effect puts them now, whatever put them before. The row of a player keeps
+    // whose damage gave them (`super::filters`).
+    // Engine point (CR 614.16): wrong, they still count as put by no effect.
+    if ev.a == 0 || gx_state::mutant::on("changed-counters-keep-no-effect") {
+        return ev;
+    }
+    ev.with_cause(0)
 }
 
 /// Applies routine `id` to row `at`, which puts counters on something: the row

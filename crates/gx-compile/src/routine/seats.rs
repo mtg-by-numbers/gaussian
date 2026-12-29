@@ -143,7 +143,7 @@ fn makers_may_be_one(arms: &[Effect], t: &Text<'_>) -> bool {
             _ => e,
         })
         .filter_map(|e| match e {
-            Effect::CreateTokens(k) | Effect::CreateTokensTapped(k) => Some(k.who),
+            Effect::CreateTokens(k) => Some(k.who),
             Effect::CreateTokensSized(k, _) => Some(k.who),
             _ => None,
         })

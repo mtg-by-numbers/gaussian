@@ -1,0 +1,104 @@
+# CR 120.4, 109.5, 510.2, 603.4: a creature of p1 deals 4 in combat and another source 1: no source dealt 5. In the next turn of
+# p1 one spell deals 5 to a creature, and in the one after that the creature deals 4 to a player and then 4 to
+# itself, 8 from one source: a token each time.
+scenario a-real-commander-makes-a-token-once-one-source-dealt-five-damage
+cites 120.4 608.2h
+source cr-rule 120.4
+seats 4
+format commander
+tag damage this-turn end-step oracle multiplayer
+def "Dragon Page" oracle d1d7c5fa-a92a-4815-a558-6d3daf37f4c4
+def "Red Man" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Wall" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Self Harm" oracle 98d68954-bffe-460e-ab83-6a4bbb59cc13
+def "Short Burn" oracle 1ef73b3b-ab4a-494b-b969-dcde995cee34
+
+[setup]
+autopay
+commander p1 "Red Man" battlefield as @cmd
+card p1 battlefield "Dragon Page" as @page
+card p1 battlefield "Red Man" as @hit counter +1/+1 1
+card p1 battlefield "Pinger" as @ping1
+card p1 battlefield "Red Land" x 3
+card p1 hand "Short Burn" as @sear
+card p1 battlefield "Black Land" x 4
+card p1 battlefield "Self Harm" as @harm
+card p3 battlefield "Wall" as @big
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @ping1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hit p2
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+life p2 35
+tokens p1 0
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 cast @sear
+p1 choose target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hit p2
+p1 attack done
+p1 pass-to p1 main2
+p1 activate @harm
+p1 choose target @hit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 31
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tokens p1 2 creature

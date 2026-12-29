@@ -2,7 +2,8 @@
 
 mod names;
 pub use names::{
-    KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTER_HIGH, PLAIN_COUNTERS, plain_counter_id,
+    KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTER_END, PLAIN_COUNTER_HIGH, PLAIN_COUNTERS,
+    plain_counter_id,
 };
 
 /// A counter kind (CR 122.1).

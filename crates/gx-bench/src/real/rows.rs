@@ -282,6 +282,10 @@ impl super::RealBook {
     /// the methods of the whole book.
     pub(super) fn sealed(mut self) -> Self {
         let scan = gx_view::ce::part::Program::rare_scan(&self);
+        // The lists of the rows are linked by now: the book's one list says it (CR 120.10).
+        let excess =
+            |w: &gx_prog::spell::tally::Watch| w.edge == gx_prog::spell::tally::edge::EXCESS_DEALT;
+        self.rare.excess |= self.watches.all().iter().any(excess);
         self.rare = self.rare.with_word(scan);
         self
     }

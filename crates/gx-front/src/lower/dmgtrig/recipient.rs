@@ -52,7 +52,7 @@ fn names(v: &Value, test: &dyn Fn(&Value) -> bool) -> bool {
 }
 
 /// `v` with each node `map` answers for replaced.
-fn replaced(v: &Value, map: &dyn Fn(&Value) -> Option<Value>) -> Value {
+pub(in crate::lower) fn replaced(v: &Value, map: &dyn Fn(&Value) -> Option<Value>) -> Value {
     if own_scope(v) {
         return v.clone();
     }

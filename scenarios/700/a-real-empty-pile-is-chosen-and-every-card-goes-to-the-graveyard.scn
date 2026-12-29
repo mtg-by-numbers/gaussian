@@ -1,0 +1,50 @@
+# eedb1527: p1 puts all five cards in one pile. p4 chooses the empty one: nothing goes to the hand, all five go
+# to the graveyard and the token is a 5/5.
+scenario a-real-empty-pile-is-chosen-and-every-card-goes-to-the-graveyard
+cites 700.3d
+source cr-rule 700.3d
+seats 4
+format commander
+tag pile oracle multiplayer
+def "Card A" oracle eedb1527-548a-435a-a3e1-8ad7d9d6d8a9
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 library "Card B" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Card B" as @c4
+card p1 library "Card B" as @c5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c1
+p1 choose @c2
+p1 choose @c3
+p1 choose @c4
+p1 choose @c5
+[expect]
+decision p1 choose
+offered choose p4
+[actions]
+p1 choose p4
+p4 choose 0
+[expect]
+decision p1 priority
+count p1 hand 0
+zone @c1 graveyard
+zone @c5 graveyard
+token @t "Thopter"
+power @t 5

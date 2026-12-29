@@ -29,6 +29,12 @@ pub(super) fn reveal_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let r = cx.g.regions();
         let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
         let Some(&slot) = hand.get(i) else { break };
+        if r.slots
+            .get(usize::from(slot))
+            .is_some_and(|s| zone::no_card(s, r.n))
+        {
+            continue;
+        }
         let part = (spell_legs::REVEAL_HAND, 1);
         staged = event::stage(cx, staged, part, usize::from(slot), by)?;
     }

@@ -73,7 +73,7 @@ pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
 pub use commander::{commander_draw_def, commander_drawable};
 pub use counters::defs_of as counter_defs;
 pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
-pub use defs::defs;
+pub use defs::{active_defs, defs};
 pub use gx_prog::repl::{class, drawn, filter, flags, less, program, reflex, routine};
 pub use unearth::{unearth_def, unearth_here};
 
@@ -164,6 +164,7 @@ pub mod qual {
         let causes = match q {
             DISCARDED => 1 << Cause::Discard as u32,
             RESOLVED => 1 << Cause::Resolve as u32,
+            MILLED => 1 << Cause::Mill as u32,
             _ => *CAUSES.get(usize::from(q.checked_sub(1)?))?,
         };
         let (from, to) = (ALL, ALL);

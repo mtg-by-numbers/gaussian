@@ -249,10 +249,11 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !p.picked() {
         return None;
     }
-    let (z, st, inc, n) = {
+    let (z, st, inc, n, there) = {
         let r = cx.g.regions();
         let s = r.slots.get(si)?;
-        (s.zone, s.status, s.incarnation, r.n)
+        let there = costs::takes_from(p, s, seat, r.n);
+        (s.zone, s.status, s.incarnation, r.n, there)
     };
     // CR 701.9a, 118.3, 400.3, 406.2, 701.4a: a permanent, or a card of the caster's hand or
     // graveyard, as the part's entry says; never the spell itself, which left there for the stack
@@ -263,7 +264,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let itself = si == usize::from(o.slot)
         && !(p.does == Does::Show && gx_state::mutant::on("behold-counts-itself"))
         && !(p.from == from::YARD && gx_state::mutant::on("escape-counts-itself"));
-    if !costs::takes_from(p, z, seat, n)
+    if !there
         || (non_bf && itself)
         || st & status::PHASED_OUT != 0
         || (p.taps() && st & status::TAPPED != 0)

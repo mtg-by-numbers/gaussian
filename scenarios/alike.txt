@@ -76,7 +76,6 @@ MonarchNotHandedOver MonarchToNextSeat MonarchNotHandedOver: crown dropped, nobo
 NinjutsuDropsDefender NinjutsuNotAttacking NinjutsuDropsDefender: attacked target not recorded; NinjutsuNotAttacking: compile omits enter-attacking
 NoApnapRestart RaisedChoiceAfterPicker NoApnapRestart: the choice a seat's pick raises is asked of that seat alone, as a one-seat choice; RaisedChoiceAfterPicker: that choice is an APNAP round that starts at that seat, not the active one
 NoShroud ShroudReadAsHexproof NoShroud: card table drops shroud; ShroudReadAsHexproof: shroud swapped for hexproof
-NoWither WitherAsDamage NoWither: card table drops wither; WitherAsDamage: wither dealt as damage, not counters
 OneAtATime UnionArmsSplit OneAtATime: batch open and close removed; UnionArmsSplit: batch open moved just before the loop
 OpponentHistoryEvery OpponentHistoryStrict OpponentHistoryEvery: needs every opponent, not some; OpponentHistoryStrict: at-least compared as more-than
 OpponentsIncludeYou WalkerOwnLeader OpponentsIncludeYou: an opponents-only attack row also hears an attack on its controller; WalkerOwnLeader: an attacker of a planeswalker is its own player for the per-player leader
@@ -92,7 +91,6 @@ RiotAlwaysCounter RiotEntryEmpty RiotAlwaysCounter: the counter is given without
 RuleKeepsAll RuleKeepsOldest RuleKeepsAll: no world permanent ever leaves; RuleKeepsOldest: newest world permanent goes, older stay
 RuleKeepsAll SupertypeIgnored RuleKeepsAll: no world permanent ever leaves; SupertypeIgnored: world supertype is not read
 RuleKeepsOldest SupertypeIgnored RuleKeepsOldest: newest world permanent goes, older stay; SupertypeIgnored: world supertype is not read
-SbaActiveSeatOnly SbaSkipped SbaActiveSeatOnly: life hidden from SBA only when active seat holds priority; SbaSkipped: life always hidden from SBA checks
 ShuffleDropsSetMembers TopPositionGoesToBottom ShuffleDropsSetMembers: shuffle empties the set registers; TopPositionGoesToBottom: put on top goes to the bottom
 SourcesMandatory ZeroNoAck SourcesMandatory: no done while a mana source is listed; ZeroNoAck: no done when the locked total is zero
 StormCountsItself StormReadsTallyAtResolution StormCountsItself: the count includes the storm spell itself; StormReadsTallyAtResolution: the count is read as the trigger resolves, so a response is in it

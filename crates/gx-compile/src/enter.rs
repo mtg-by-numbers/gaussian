@@ -84,6 +84,12 @@ pub struct Rows {
     pub pair0_if: bool,
     /// The keyword it enters with when that test holds ([`gx_prog::enter::Entry::gives`]).
     pub gives: u8,
+    /// The test of [`Self::gives`].
+    pub gives_if: Option<Cond>,
+    /// The test that counter pair 0 stands under when that is not pair 1's.
+    pub pair0_test: Option<Cond>,
+    /// The ability it enters with, by its part in the face's own table, and its test ([`gx_prog::enter::Entry::with`]).
+    pub with: Option<(Option<Cond>, u8)>,
     /// It enters with counters of kinds its controller chooses ([`gx_prog::enter::Entry::either`]).
     pub either: Option<gx_prog::enter::Either>,
     /// It has an echo trigger ([`is_echo`]): its echo is due whenever it
@@ -102,6 +108,8 @@ pub struct Rows {
     pub copy_except: Option<(gx_prog::copy::CopyExcept, String)>,
     /// The abilities of those exceptions, by their rows among the card's granted ones (CR 707.9a).
     pub copy_given: Vec<crate::statics::Op>,
+    /// The "when you do" ability of that copy, by its row among the card's granted ones (CR 603.12).
+    pub copy_then: Option<crate::statics::Op>,
     /// What its devour sacrifices when that isn't creatures ([`gx_prog::enter::Entry::devours`]; CR 702.82c).
     pub devours: Option<Cond>,
     /// The counters put on it as it is turned face up (CR 708.11), as an entry of their own.
@@ -132,7 +140,7 @@ impl Rows {
         one.into_iter()
             .flatten()
             .chain(self.tapped_if.iter().flatten())
-            .chain(self.devours.iter().chain(up))
+            .chain(self.devours.iter().chain(up).chain(&self.pair0_test))
             .chain(self.copy_with.iter().filter_map(|w| w.3.as_ref()))
             .chain(self.grants.iter().filter_map(Grant::counted))
     }
@@ -163,6 +171,15 @@ impl Rows {
             },
             None => gx_prog::enter::Entry::NONE,
         }
+    }
+
+    /// The effect of [`Self::with`], which ends with the turn for a copy ("it gains haste until end of turn").
+    fn gained(&self) -> Option<gx_prog::enter::With> {
+        self.with.map(|(_, part)| gx_prog::enter::With {
+            routine: 0,
+            part,
+            until_end_of_turn: self.copy.is_some(),
+        })
     }
 
     /// The program record ([`gx_prog::enter::Entry`]).
@@ -205,7 +222,7 @@ impl Rows {
         if let Some(c) = self.counted_too {
             conds[0] = c;
         }
-        if let Some(c) = with(0) {
+        if let Some(c) = with(0).or(self.pair0_test) {
             conds[0] = c;
         }
         gx_prog::enter::Entry {
@@ -227,6 +244,7 @@ impl Rows {
             copy: self.copy.unwrap_or(Cond::NONE),
             pair1_if: self.pair1_if.or(with(1)).unwrap_or(Cond::NONE),
             gives: self.gives,
+            with: self.gained(),
             up: false,
             either: self.either.unwrap_or(gx_prog::enter::Either::NONE),
             // CR 105.1: the colour it may not choose, as its index plus 1.
@@ -246,12 +264,23 @@ impl Rows {
                 Some(Choose::Number(lo, hi)) => number_code(lo, hi).map_or(0, |c| c + 1),
                 // CR 205.3i, 305.6: the basic land types it may name, or any land type.
                 Some(Choose::LandType(of)) => of + 1,
+                // CR 205.3m: its list's number plus 1 ([`choice`] refuses one with none).
+                Some(Choose::TypeAmong(of)) => {
+                    creature_list(of).map_or(0, |at| gx_prog::chosen::land::LISTED + at + 1)
+                }
                 // CR 205.2a: its list's number plus 1 ([`choice`] refuses one with none).
                 Some(Choose::CardType(of)) => type_list(of).map_or(0, |at| at + 1),
                 _ => 0,
             },
         }
     }
+}
+
+/// The number of the list of creature types `of` ([`Choose::TYPE_LISTS`]; CR 205.3m), if the engine has it.
+fn creature_list(of: u8) -> Option<u8> {
+    let want = Choose::TYPE_LISTS.get(usize::from(of))?;
+    let lists = &gx_prog::chosen::TYPE_LISTS;
+    u8::try_from(lists.iter().position(|l| l == want)?).ok()
 }
 
 /// The number of the list of card types `of` (CR 205.2a), if the engine has it.
@@ -270,7 +299,7 @@ fn number_code(lo: u8, hi: u8) -> Option<u8> {
 /// 614.12), [`kind::NONE`] for a choice that keeps none.
 const fn kept_kind(c: Choose) -> u8 {
     match c {
-        Choose::CreatureType | Choose::LandType(_) => kind::TYPE,
+        Choose::CreatureType | Choose::TypeAmong(_) | Choose::LandType(_) => kind::TYPE,
         Choose::CardType(_) => kind::CARD_TYPE,
         Choose::Parity => kind::PARITY,
         Choose::Colour | Choose::ColourExcept(_) => kind::COLOUR,
@@ -331,6 +360,9 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
             .transpose()?;
         rows.copy_with.push((counter_id(w.kind)?, n, x, test));
     }
+    if c.counters_of {
+        rows.copy_with.push((copy::COUNTERS_OF, 1, false, None));
+    }
     if rows.copy_with.len() > 2 {
         return Err("engine:enter copy counters".into());
     }
@@ -338,7 +370,7 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
         kind: cond::COUNT,
         filter,
         value: (copy::TAPPED * i16::from(c.tapped))
-            | (copy::WITH * i16::from(!c.with.is_empty()))
+            | (copy::WITH * i16::from(!rows.copy_with.is_empty()))
             | (copy::UNTIL_END_OF_TURN * i16::from(c.until_end_of_turn))
             | (copy::TESTED * i16::from(c.except.if_creature)),
         ..Cond::NONE
@@ -346,7 +378,7 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
     if c.except.this_ability {
         return Err("engine:copy exception this ability".into());
     }
-    if !c.except.is_empty() {
+    if !c.except.is_empty() || c.then.is_some() {
         // One question for the counters and the keyword, asked as it enters (CR 707.9f, 614.12).
         let creature = CopyTest::Result(Filter::Type(gx_ir::filter::CardType::Creature));
         if c.except.if_creature && c.with.first().is_none_or(|w| w.test != creature) {
@@ -365,6 +397,7 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Some(c) if !c.except.add_abilities.is_empty() => {
             Err("engine:copy exception ability".into())
         }
+        Some(c) if c.then.is_some() => Err("engine:enter copy when".into()),
         _ => Ok(()),
     }
 }
@@ -402,13 +435,17 @@ pub fn row_with_filters(
             return Err("engine:enter counter choice twice".into());
         }
     }
-    if let Some(k) = &e.gives {
+    // A second one, under a test of its own, is an effect ([`Rows::enters_with`]).
+    let clause_if = clause(e, st)?;
+    let second = rows.gives != 0 && rows.gives_if != clause_if;
+    if let Some(k) = e.gives.as_ref().filter(|_| !second) {
         let bits = crate::statics::granted_keyword_bits(k.clone(), st)?;
         // One keyword of the word, beside the counters of the same condition (CR 614.1c).
         if rows.pair1_if.is_none() || rows.gives != 0 || !bits.is_power_of_two() {
             return Err("engine:enter keyword".into());
         }
         rows.gives = bits.trailing_zeros() as u8 + 1;
+        rows.gives_if = clause_if;
     }
     for (k, n) in &e.turned_up {
         turned_up(rows.turned_up.get_or_insert_default(), *k, n, st)?;
@@ -426,7 +463,21 @@ pub fn row_with_filters(
     if taken && !rows.copy_with.is_empty() {
         return Err("engine:enter copy counters".into());
     }
+    // One cell holds the test of counter pair 0, a second count, what it devours or the test it is tapped by.
+    let cell = rows.counted_too.is_some() || rows.devours.is_some() || rows.tapped_if.is_some();
+    if rows.pair0_if && cell {
+        return Err("engine:enter counters under a test beside a second count".into());
+    }
     Ok(())
+}
+
+/// The one test that the counters of `e` stand under, if they do.
+fn clause(e: &Entry, st: &Subtypes) -> Result<Option<Cond>, Refusal> {
+    let when = e.counters.iter().find_map(|(_, n)| match n {
+        Value::When(c, _) => Some(c),
+        _ => None,
+    });
+    when.map(|c| tests(c, st).map(|[k, _]| k)).transpose()
 }
 
 /// What the object may be made to devour (CR 702.82c): its row holds one condition, so another refuses.
@@ -468,6 +519,33 @@ fn turned_up(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<()
     }
 }
 
+/// The program numbers every type that the choice `c` offers, on a card in it or not (CR 205.3i, 205.3m).
+fn offered_types(c: Choose, st: &Subtypes) -> Result<(), Refusal> {
+    if let Choose::TypeAmong(of) = c {
+        if creature_list(of).is_none() {
+            return Err("engine:list of creature types to choose from".into());
+        }
+        let list = Choose::TYPE_LISTS.get(usize::from(of));
+        for t in list.into_iter().copied().flatten() {
+            st.id(t)?;
+        }
+    }
+    if let Choose::LandType(of) = c {
+        let basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+        for (i, t) in basic.iter().enumerate() {
+            if of & (Choose::ANY_LAND_TYPE | 1 << i) != 0 {
+                st.id(t)?;
+            }
+        }
+        if of == Choose::ANY_LAND_TYPE {
+            for t in gx_prog::subtype_kinds::names("land") {
+                st.id(t)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The choice `c` entry `e` has its controller make (CR 614.1c), one for a card.
 fn choice(c: Choose, e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     // CR 702.136b: one mark holds one choice, so a second riot refuses.
@@ -494,20 +572,7 @@ fn choice(c: Choose, e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Re
     {
         return Err("engine:list of card types to choose from".into());
     }
-    // CR 205.3i: the program numbers every type that is offered, on a card in it or not.
-    if let Choose::LandType(of) = c {
-        let basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-        for (i, t) in basic.iter().enumerate() {
-            if of & (Choose::ANY_LAND_TYPE | 1 << i) != 0 {
-                st.id(t)?;
-            }
-        }
-        if of == Choose::ANY_LAND_TYPE {
-            for t in gx_prog::subtype_kinds::names("land") {
-                st.id(t)?;
-            }
-        }
-    }
+    offered_types(c, st)?;
     if let Choose::Number(lo, hi) = c
         && number_code(lo, hi).is_none()
     {
@@ -1014,6 +1079,12 @@ fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(),
         Some(x) if x == k && rows.counters[0].0 == 0 && rows.counted.is_none() => {
             rows.counters[0] = (id, n, false);
             rows.pair0_if = true;
+        }
+        // "If it was kicked with its B kicker, ...": a test of its own (CR 702.33d).
+        Some(_) if rows.counters[0].0 == 0 && rows.counted.is_none() && !rows.pair0_if => {
+            rows.counters[0] = (id, n, false);
+            rows.pair0_if = true;
+            rows.pair0_test = Some(k);
         }
         _ => return Err("engine:enter counters".into()),
     }

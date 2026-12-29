@@ -14,7 +14,7 @@ fn observed(w: &mut World, seat: u8) -> (String, Vec<u32>, Vec<u32>) {
     let mut slots = w.g.slots;
     let mut links = w.g.links;
     gx_view::seat_view::redact_slots(&mut slots, seat, 4);
-    gx_view::seat_view::redact_links(&mut links, &w.g.slots, seat, 4);
+    gx_view::seat_view::redact_links(&mut links, (&w.g.slots, &w.g.seat_facts), seat, 4);
     let seen = format!("{slots:?} {links:?}");
     (seen, w.casts(seat), w.lands(seat))
 }

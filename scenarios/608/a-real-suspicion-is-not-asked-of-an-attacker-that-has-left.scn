@@ -1,0 +1,28 @@
+# A creature that attacks (Oracle id 4ae7f959) may be suspected. It is destroyed before the trigger resolves. Only a
+# permanent can be suspected (CR 701.60b), so nothing is asked (CR 608.2d).
+scenario a-real-suspicion-is-not-asked-of-an-attacker-that-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag choice trigger oracle
+def "Test Lizard" oracle 4ae7f959-9f44-4769-8bd3-49ca18928aba
+
+[setup]
+card p1 battlefield "Test Lizard" as @a
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 op DESTROY @a
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
+decision p1 priority attackers

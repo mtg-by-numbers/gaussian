@@ -1,5 +1,5 @@
 //! Compiling "this ability costs {1} less to activate for each other artifact
-//! you control" (CR 601.2f, 118.7): the `gx_ir::cost::CostPart::ReduceGenericEach`
+//! you control" (CR 601.2f, 118.7): the `gx_ir::cost::CostPart::ManaChange`
 //! part becomes one `gx_prog::spell::leg::REDUCE_EACH` leg in
 //! `gx_compile::layout`, carrying the per-object amount and the counted
 //! filter, and the ability's mana part stays whole (the engine reduces it).
@@ -12,8 +12,7 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::Filter as ProgFilter;
 use gx_prog::spell::leg;
@@ -30,11 +29,25 @@ fn body() -> Body {
 }
 
 /// "Other artifacts": every artifact except the source.
-fn other_artifacts() -> Filter {
-    Filter::AllOf(vec![
+fn other_artifacts() -> Vec<Filter> {
+    vec![
         Filter::Type(CardType::Artifact),
         Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-    ])
+    ]
+}
+
+/// {1} less for each permanent the activator controls that is what `of` says.
+fn less_for_each(of: Vec<Filter>) -> CostPart {
+    let mut all = vec![Filter::Controller(Relation::You)];
+    all.extend(of);
+    CostPart::ManaChange {
+        more: false,
+        by: Value::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(all),
+        })),
+    }
 }
 
 fn cost() -> Cost {
@@ -46,10 +59,7 @@ fn cost() -> Cost {
                 ..ManaCost::default()
             }),
             CostPart::Tap,
-            CostPart::ReduceGenericEach {
-                per: 1,
-                filter: other_artifacts(),
-            },
+            less_for_each(other_artifacts()),
         ],
     }
 }
@@ -80,4 +90,34 @@ fn a_reduce_each_part_compiles_to_one_reduce_each_leg() {
     );
     assert_eq!(ab.cost[gx_prog::spell::GENERIC], 5);
     assert_eq!(ab.cost[Colour::U as usize], 1);
+}
+
+/// A number the engine has no count for yet refuses by one name (CR 601.2f): a sum, a cost that goes up,
+/// and the permanents of every player.
+#[test]
+fn another_number_refuses() {
+    let two = Value::Fixed(2);
+    let everyones = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Artifact),
+    }));
+    let CostPart::ManaChange { by: mine, .. } = less_for_each(other_artifacts()) else {
+        unreachable!()
+    };
+    for (more, by) in [(false, two), (false, everyones), (true, mine)] {
+        let mut cost = cost();
+        cost.parts[2] = CostPart::ManaChange { more, by };
+        let card = Card {
+            types: vec![CardType::Artifact],
+            abilities: vec![Ability::Activated {
+                cost,
+                limits: Limits::default(),
+                body: body(),
+            }],
+            ..Card::default()
+        };
+        let why = compile(&card, &Subtypes::default()).err();
+        assert_eq!(why.as_deref(), Some("engine:activation cost number"));
+    }
 }

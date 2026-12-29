@@ -225,9 +225,8 @@ fn granted_toxic_lowers_to_grant_keyword() {
 }
 
 /// CR 702.107a, 113.10b, 702.26a, 613.1f: a granted outlast is the
-/// sorcery-speed activated ability; a granted phasing is a keyword grant; any other
-/// unit-keyword mechanic (split second is not yet
-/// read from a stack-scoped static) keeps a refusal by name.
+/// sorcery-speed activated ability; a granted phasing is a keyword grant, and so is
+/// a granted split second (CR 702.61a, 113.10).
 #[test]
 fn granted_outlast_and_phasing_lower() {
     use gx_ir::keyword::Keyword;
@@ -254,6 +253,10 @@ fn granted_outlast_and_phasing_lower() {
         };
         assert_eq!(s.changes, [Change::GrantKeyword(Keyword::Haste)]);
     });
-    let got = granted(&mech("SplitSecond", None));
-    assert_eq!(got.err().as_deref(), Some("shape:granted SplitSecond"));
+    let Ability::Static(s) =
+        ability::ability(&grant(&mech("SplitSecond", None))).expect("lowers")
+    else {
+        panic!("a static")
+    };
+    assert_eq!(s.changes, [Change::GrantKeyword(Keyword::SplitSecond)]);
 }

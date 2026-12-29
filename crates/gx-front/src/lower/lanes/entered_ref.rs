@@ -161,7 +161,7 @@ fn prefix_upto(
     // A return of an earlier exile's cards reads that exile: the prefix is
     // counted with the read marked, as the body lowers it (CR 400.7, 406.1).
     let mut upto = ins[..=i].to_vec();
-    if let Some(marked) = super::m1_earlier::prefix(ins, i)? {
+    if let Some(marked) = crate::lower::results::prefix(ins, i)? {
         upto = marked;
     } else if kind(objects) == Some("InZone") {
         let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects)?
@@ -403,7 +403,7 @@ fn zone_set(objects: &Value) -> bool {
     let a = args(objects);
     kind(objects) == Some("Zone")
         // The cards of an earlier mill that pass a test ("each creature card milled this way").
-        || super::m1_earlier::matching(objects)
+        || crate::lower::results::matching(objects)
         || (kind(objects) == Some("InZone")
             && a.get("zone").and_then(Value::str) == Some("Exile")
             && a.get("objects").is_some_and(|t| {

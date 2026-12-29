@@ -177,6 +177,43 @@ fn zero_life_point<G: EmitStore>(g: &mut G, loss: &mut [u8; SEAT_CHECKS], summar
     }
 }
 
+/// CR 101.2, 704.5a: takes out of the seats at 0 or less life those with a rule that they don't lose for
+/// it; every other loss stands. Asked only of a seat at 0 or less life.
+#[cold]
+#[inline(never)]
+fn keep_at_zero_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    loss: &mut [u8; SEAT_CHECKS],
+    summary: &mut u32,
+) -> Result<(), StepError> {
+    use gx_prog::player_rule::kind::KEEPS_AT_ZERO_LIFE;
+    // Engine point (CR 101.2): wrong, the rule is not read.
+    if gx_state::mutant::on("zero-life-rule-unread") {
+        return Ok(());
+    }
+    let at = loss.get(SeatCheck::Life as usize).copied().unwrap_or(0);
+    let mut kept = 0u8;
+    for seat in (0..8).filter(|s| at >> s & 1 != 0) {
+        if super::player_rules::any(cx, seat, KEEPS_AT_ZERO_LIFE)? {
+            kept |= 1 << seat;
+        }
+    }
+    // Engine point (CR 101.2): wrong, a seat with the rule loses for no other reason either.
+    let every = gx_state::mutant::on("zero-life-rule-stops-any-loss");
+    for chk in LOSSES {
+        if let Some(b) = loss.get_mut(chk as usize)
+            && (every || chk == SeatCheck::Life)
+            && *b & kept != 0
+        {
+            *b &= !kept;
+            if *b == 0 {
+                *summary &= !chk.summary_bit();
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The live seats that meet each check that loses the game (CR 704.5a to 704.5c).
 #[inline(always)]
 fn losses(cand: &sba_cand::SbaCand<'_>, live: u8) -> [u8; SEAT_CHECKS] {
@@ -240,6 +277,9 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (body, summary, losses(&cand, live), held_back)
     };
     zero_life_point(cx.g, &mut loss, &mut summary);
+    if loss.get(SeatCheck::Life as usize).is_some_and(|&m| m != 0) {
+        keep_at_zero_life(cx, &mut loss, &mut summary)?;
+    }
     // CR 104.3a: a "can't lose" entry removes its seats from the loss
     // candidates, so a pass whose losses are all blocked ends here: no body
     // write, no frame. A pass with no loss candidate pulls nothing.

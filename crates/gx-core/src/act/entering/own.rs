@@ -348,6 +348,10 @@ where
         )?;
         at += 1;
     }
+    if let Some(r) = with_ability((g, d, pcx), rows, (me, si, ev), e)? {
+        insert(rows, at, r)?;
+        at += 1;
+    }
     // CR 616.1e, 616.1f: beside another effect on this entering the choices are part of the object's
     // own option of the order and are asked when that option is applied ([`deferred_own`]).
     let early = super::retype::asked_early(g, pcx.prog, rows.rows(), (si, ev, e));
@@ -372,6 +376,51 @@ where
         (i, si, ev, e, tap),
     )?;
     Ok((at, chose))
+}
+
+/// The row of the ability that the permanent `me` enters with (CR 614.1c, 614.12, 702.33d, 702.138c): an effect that
+/// is on it for as long as it is there. `None` without one, when its test does not hold, or once it is staged.
+fn with_ability<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &Rows<'_>,
+    (me, si, ev): (u32, usize, &Event),
+    e: &Entry,
+) -> Result<Option<Event>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let Some(with) = e.with else {
+        return Ok(None);
+    };
+    let what = u32::from(with.routine) | u32::from(with.part) << 16;
+    let is = |r: &Event| super::changed::is_made(r) && r.a == me && r.b & 0x00FF_FFFF == what;
+    let test = core::slice::from_ref(e.with_if());
+    // Engine point (CR 614.1c, wrong): the ability comes whatever its test says.
+    let any = gx_state::mutant::on("enter-ability-if-ignored");
+    if rows.rows().iter().any(is) || !any && !holds(g, d, pcx, test, (si, ev))? {
+        return Ok(None);
+    }
+    let (ctl, _) = entering_ctl(g, (si, ev));
+    with_row((g, pcx.prog), rows, (me, ctl, ev.batch), with).map(Some)
+}
+
+/// The row of the effect `with` on the object `me`, that `ctl` will control, as it enters.
+pub(super) fn with_row<G: EmitStore + ?Sized>(
+    (g, prog): (&mut G, &dyn Program),
+    rows: &Rows<'_>,
+    obj: (u32, u8, u16),
+    with: gx_prog::enter::With,
+) -> Result<Event, ReplError> {
+    let at = (with.routine, with.part);
+    let layer = prog.part(at.0, at.1).ok_or(ReplError::Staging)?.layer;
+    let free = super::copying::free_record(g, rows.rows()).ok_or(ReplError::Staging)?;
+    let row = super::changed::made(obj, at, (layer, free));
+    let until = if with.until_end_of_turn {
+        gx_state::event::emit::CE_MADE_THIS_TURN
+    } else {
+        0
+    };
+    Ok(row.with_b(row.b | until))
 }
 
 /// Applies or defers an entering permanent's own tap/counter modifiers (CR 614.1c, 616.1e).
@@ -402,23 +451,22 @@ where
     Ok(())
 }
 
-/// Whether the second of `e`'s counters is put, which may have a test of its own (CR 614.1c, 614.12).
+/// Whether counter pair `i` of `e` is put, which may have a test of its own (CR 614.1c, 614.12).
 #[inline]
-fn second_holds<G: EmitStore + Source + ?Sized>(
+fn pair_holds<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    (e, si, ev): (&Entry, usize, &Event),
+    (e, i, si, ev): (&Entry, usize, usize, &Event),
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
-    if e.pair1_if.kind == gx_prog::spell::cond::NONE
-        || gx_state::mutant::on("enter-pair1-if-ignored")
-    {
+    let test = e.pair_if(i);
+    if test.kind == gx_prog::spell::cond::NONE || gx_state::mutant::on("enter-pair1-if-ignored") {
         return Ok(true);
     }
-    holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))
+    holds(g, d, pcx, core::slice::from_ref(test), (si, ev))
 }
 
 /// Adds an entering permanent's own fixed, X, conditional, and counted counters
@@ -440,9 +488,8 @@ where
     for k in 0..2 {
         if let Some((id, n)) = e.counter(k, x) {
             // Engine point (CR 614.12, wrong): the other counters of one condition come without it.
-            let both = e.flags & gx_prog::enter::flags::PAIR0_IF != 0
-                && !gx_state::mutant::on("enter-pair0-if-ignored");
-            if (k == 1 || both) && !second_holds(g, d, pcx, (e, si, ev))? {
+            let both = k == 0 && gx_state::mutant::on("enter-pair0-if-ignored");
+            if !both && !pair_holds(g, d, pcx, (e, k, si, ev))? {
                 continue;
             }
             grant::add_counter(acc, id, u16::from(n))?;
@@ -455,7 +502,7 @@ where
     // CR 122.6, 608.2c: the second count, under its test if it has one.
     if let Some(c) = e.counted_too()
         && !gx_state::mutant::on("enter-second-count-dropped")
-        && second_holds(g, d, pcx, (e, si, ev))?
+        && pair_holds(g, d, pcx, (e, 1, si, ev))?
     {
         let n = super::counted_amount(g, d, pcx, c, (si, ev))?;
         grant::add_counter(acc, e.counters[1].0, n)?;

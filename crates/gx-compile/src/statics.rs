@@ -551,6 +551,11 @@ fn check_flags(
 
 /// Check flags for static combat-requirement rules (lure and non-lure).
 fn combat_req_flags(s: &StaticAbility) -> Result<u8, Refusal> {
+    // CR 509.1c: a second creature obeys no more than the first (`gx_prog::combat::be_blocked::TWO`).
+    let has = |r: &Rule| { s.changes.iter() }.any(|c| matches!(c, Change::Rule(x) if **x == *r));
+    if has(&Rule::MustBeBlockedByTwo) && !has(&Rule::MustBeBlocked) {
+        return Err("engine:must be blocked by two alone".to_owned());
+    }
     let lure = check_flags(
         s,
         |r| crate::rule::kind(r) == RuleKind::Lure,
@@ -635,6 +640,8 @@ fn outside_layers(c: &StaticCond) -> Refusal {
             "engine:static condition tree".to_owned()
         }
         StaticCond::PowersAtLeast { .. } => "engine:static powers".to_owned(),
+        StaticCond::OpponentHasMore(_) => "engine:static opponent has more".to_owned(),
+        StaticCond::DuringCombat => "engine:static during combat".to_owned(),
         _ => "engine:defending player condition".to_owned(),
     }
 }
@@ -744,10 +751,12 @@ fn cond_arg(
         }
         Some(StaticCond::AltCostPaid(cost, inner)) => alt_cost_paid(*cost, inner)?,
         Some(
-            c @ (StaticCond::DefenderControls { .. }
+            c @ (StaticCond::DuringCombat
+            | StaticCond::DefenderControls { .. }
             | StaticCond::DefenderCounters(..)
             | StaticCond::DefenderControlsMost(_)
             | StaticCond::PowersAtLeast { .. }
+            | StaticCond::OpponentHasMore(_)
             | StaticCond::TurnHistory(..)
             | StaticCond::Watched(..)
             | StaticCond::All(_)

@@ -235,6 +235,19 @@ pub(crate) const fn own(seat: u8) -> Zones {
     [zone::library(seat as usize); 3]
 }
 
+/// Whether `sl` is a card in one of `zones`, or in any library for a look-set pick (`within`).
+fn in_search_zones(
+    sl: &gx_state::store::d01_store_identity_zones::Slot,
+    zones: Zones,
+    within: bool,
+    seats: usize,
+) -> bool {
+    // Most slots are in no such zone, so that is asked first.
+    (zones.contains(&sl.zone)
+        || (within && sl.zone < zone::battlefield(seats) && sl.zone.is_multiple_of(3)))
+        && !zone::no_card(sl, seats)
+}
+
 /// Writes the slots of `zones` that pass `f` as bits into the
 /// candidate set (OR-ed in) and, with `reg` (a frame offset), that register.
 fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -260,10 +273,11 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // Most slots hold another seat's card or one that is in no library. A look's set is
         // the cards it names wherever their library is: an opponent may separate the cards
         // of yours that were revealed (CR 700.3, 700.3c).
-        let here = cx.g.regions().slots.get(i).is_some_and(|sl| {
-            zones.contains(&sl.zone)
-                || (within.is_some() && sl.zone < zone::battlefield(seats) && sl.zone % 3 == 0)
-        });
+        let here =
+            cx.g.regions()
+                .slots
+                .get(i)
+                .is_some_and(|sl| in_search_zones(sl, zones, within.is_some(), seats));
         let looked = here && within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
         // CR 508.1b: a card in a library is not attacking, and the atom is
         // read from the combat table once per slot anyway.

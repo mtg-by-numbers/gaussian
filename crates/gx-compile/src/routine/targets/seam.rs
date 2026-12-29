@@ -5,6 +5,7 @@
 use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
 use gx_ir::effect::{ChooseCards, CounterAct, CounterHolder, Effect, Pick, PickRule, RestChooser};
 use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::secret::Secret;
 use gx_ir::tokens::EnterState;
 
 /// CR 610.3a: the returning objects and the object whose leaving returns them.
@@ -19,6 +20,10 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);
             obj_ref(*b, seen);
+        }
+        Effect::AttachToPlayer(o, p) => {
+            obj_ref(*o, seen);
+            player_ref(*p, seen);
         }
         Effect::MoveCounters {
             from, to, count, ..
@@ -143,7 +148,7 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         } => {
             obj_set(set, seen);
             player_ref(*controller, seen);
-            obj_ref(*host, seen);
+            super::attach_host(host, seen);
             if let ObjSet::One(ObjRef::Target(i)) = set
                 && *i < 8
             {
@@ -215,6 +220,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
         Effect::Pick(x) => pick(x, seen),
+        // CR 700.3: who chooses a pile; the piles are the pick's.
+        Effect::ChoosePile(x) => player_ref(x.by, seen),
         Effect::Kept(_, e) => super::effect(e, seen),
         Effect::ChooseRest(x) => {
             if let RestChooser::Controls(p) = x.chooser {
@@ -245,6 +252,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::KeepPlayer(p)
         | Effect::LookAtHand(p)
         | Effect::ChooseCardName(p, _)
+        | Effect::Secret(Secret::Number(p, ..))
         | Effect::LookAtTop { whose: p, .. }
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
         Effect::CopySpell(x) => {

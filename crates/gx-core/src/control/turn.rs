@@ -52,6 +52,7 @@ const ACTIVE: usize = offset_of!(FrameTurn, active);
 const FLAGS: usize = offset_of!(FrameTurn, flags);
 const RESERVE: usize = offset_of!(FrameTurn, taken);
 const TURN_NO: usize = offset_of!(FrameTurn, turn_no);
+const MAINS: usize = offset_of!(FrameTurn, mains);
 
 /// `Turn` frame flag bits (04-frame-turn.toml `flags`).
 pub mod flag {
@@ -757,6 +758,11 @@ fn keep_history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     next = was;
                 }
             }
+            // Engine point (wrong, CR 500.7): what happened in this game is what happened in the last turn.
+            if row.span == span::THIS_GAME && gx_state::mutant::on("this-game-forgets-older-turns")
+            {
+                next = now;
+            }
             if next == was {
                 continue;
             }
@@ -924,6 +930,25 @@ fn turn_frame<G: EmitStore + ?Sized>(g: &mut G) -> Option<usize> {
     .then_some(at)
 }
 
+/// The main phases of the running turn that have begun, 2 for more. Triggers on the beginning of one are
+/// found before it is counted (CR 505.1b).
+pub(crate) fn mains<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
+    let at = turn_frame(g);
+    let n = at.and_then(|at| g.regions().frames.get(at + MAINS).copied());
+    n.unwrap_or(0)
+}
+
+/// Counts the main phase whose step has begun ([`mains`]).
+pub(super) fn main_began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let n = mains(cx.g);
+    match turn_frame(cx.g) {
+        Some(at) if n < 2 => cx.set(at + MAINS, 1, u64::from(n) + 1),
+        _ => Ok(()),
+    }
+}
+
 /// The tag of the running turn ([`flag::TAG_SHIFT`]), 0 for none.
 pub(crate) fn running_tag<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
     let at = turn_frame(g);
@@ -1059,6 +1084,10 @@ pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if let Some(b) = body.get_mut(FLAGS - h) {
         *b = flag::BEGUN;
+    }
+    // CR 505.1b: a turn entered in or after a phase has had the main phases up to it.
+    if let Some(b) = body.get_mut(MAINS - h) {
+        *b = u8::from(step_id >= id::MAIN1) + u8::from(step_id >= id::MAIN2);
     }
     let pc = (base as u16 + 1) | (step_id as u16) << 8;
     cx.push(super::FrameKind::Turn, pc, &body)?;

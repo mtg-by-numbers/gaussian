@@ -1,0 +1,59 @@
+# p1 controls a creature that gives double strike to each of p1's creatures that attacks a player alone
+# (Oracle id f89b0143; CR 508.1b, 603.2). It attacks p2 and a Hound attacks p3: no other creature attacks
+# either of those players, so both abilities trigger, and each deals its 2 damage twice.
+scenario a-real-creature-at-each-of-two-players-attacks-each-player-alone
+cites 508.1b
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Blade" oracle f89b0143-4b19-4ab1-a96b-356b21e435ef
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @blade
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blade p2
+p1 attack @hound p3
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 36
+life p4 40

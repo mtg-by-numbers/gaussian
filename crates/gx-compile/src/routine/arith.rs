@@ -40,6 +40,7 @@
 //! budget refuses `compile:registers`.
 
 use super::guards::ZoneSet;
+use super::m1p::history;
 use super::{
     Compiled, Text, amount as operand, emit_guards, eval_guards, event_group_filter_ref,
     filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
@@ -54,6 +55,7 @@ use gx_ir::players::Seats;
 use gx_ir::value::Value;
 use gx_prog::filter::{mana_spent as spent, prop, seats, values};
 use gx_prog::spell::tally;
+use gx_prog::spell::tally::THIS_COMBAT;
 
 fn moved_fold(
     sum: bool,
@@ -127,7 +129,7 @@ fn counters_in(
     fold_over(("ADD", "#0"), &read, s, c, t)
 }
 
-/// The most objects of `s` that have one value of `p`: one name, one creature type (CR 201.2, 205.3m).
+/// The most objects of `s` that have one value of `p`: one name, one creature type, one card type (CR 201.2, 205.3m, 205.2a).
 fn largest_group(
     p: DistinctProp,
     s: &ObjSet,
@@ -137,6 +139,11 @@ fn largest_group(
     match p {
         DistinctProp::Names => distinct(values::ONE_NAME, s, c, t),
         DistinctProp::CreatureTypes => distinct(values::ONE_CREATURE_TYPE, s, c, t),
+        // Wrong compile (scenario mutant, CR 205.2a): the different types are counted.
+        DistinctProp::CardTypes if crate::toggle::on("shared-type-counts-the-types") => {
+            distinct(values::CARD_TYPES, s, c, t)
+        }
+        DistinctProp::CardTypes => distinct(values::ONE_CARD_TYPE, s, c, t),
         _ => Err("engine:largest group of this property".into()),
     }
 }
@@ -160,13 +167,12 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // the discover found it (`routine::m1p::reveal`).
         Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
-        // CR 603.12: the number `REFLEX` took along.
+        // CR 603.12, 608.2h: the number `REFLEX` took along ([`super::reflexive`]).
         Expr::Most(_, ObjSet::Moved(super::reflexive::CARRIED))
+        | Expr::Sum(_, ObjSet::Moved(super::reflexive::CARRIED))
         | Expr::Distinct(ObjSet::Moved(super::reflexive::CARRIED), _) => Ok("ctx.event_n".into()),
         // CR 608.2c, 400.7j, 608.2h: total or greatest characteristic of moved cards.
         Expr::Most(p, s) => moved_fold(false, *p, s, c, t),
-        // CR 603.12, 608.2h: the number `REFLEX` took along ([`super::reflexive`]).
-        Expr::Sum(_, ObjSet::Moved(super::reflexive::CARRIED)) => Ok("ctx.event_n".into()),
         Expr::Sum(p, s) => moved_fold(true, *p, s, c, t),
         Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
@@ -204,11 +210,13 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::OpponentsWithFewer(m) => super::players::opponent_more(m, true, true, c, t),
         Expr::StartingLife(p) => seat_read(p, prop::START_LIFE, t),
         // CR 500.4: a this-turn tally (the history lane; "attacked" is raid's).
-        Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, c, t),
+        Expr::TurnHistory(p, h) => history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
-        Expr::Watched { .. } | Expr::WatchedBy { .. } | Expr::Earlier(..) => {
-            super::m1p::history::of_watch(x, c, t)
-        }
+        Expr::Watched { .. }
+        | Expr::WatchedBy { .. }
+        | Expr::Earlier(..)
+        | Expr::DealtTo { .. }
+        | Expr::DealtBy { .. } => history::of_watch(x, c, t),
         Expr::Performed(i) => performed(*i, t),
         Expr::Excess(i, of) => super::excess::read((*i, *of), t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
@@ -229,6 +237,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::SubjectCountersLki(k) => Err(format!("engine:counters as it last existed {k:?}")),
         Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
         Expr::CountersIn(k, s) => counters_in(*k, s, c, t),
+        Expr::CrewedBy(o) => crewed_by(*o, c, t),
         Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),
         Expr::ManaSpentColours(o) => mana_spent(*o, spent::COLOURS, c, t),
         Expr::ManaSpentMaxColour(o) => mana_spent(*o, spent::MAX_COLOUR, c, t),
@@ -237,10 +246,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::LargestGroup(s, p) => largest_group(*p, s, c, t),
         Expr::PartySize(p) | Expr::DungeonsCompleted(p) | Expr::Speed(p) => own_number(x, p, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.
-        Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, 0, c, t),
-        Expr::OpponentsAttackedThisCombat(p) => {
-            super::m1p::history::opponents_attacked(p, gx_prog::spell::tally::THIS_COMBAT, c, t)
-        }
+        Expr::OpponentsAttacked(p) => history::opponents_attacked(p, 0, c, t),
+        Expr::OpponentsAttackedThisCombat(p) => history::opponents_attacked(p, THIS_COMBAT, c, t),
         Expr::LowestLife => super::players::among(false, &Measure::Life, &PlayerSet::All, c, t),
         // CR 903.8, 601.2i: the casts of the player's commanders from the command zone.
         Expr::CommanderCasts(p) => seat_read(p, prop::CMDR_CASTS, t),
@@ -250,6 +257,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::RollDie(sides) => super::dice::roll(*sides, t),
         Expr::PickNumber(lo, hi) => super::choose_type::number(*lo, *hi, t),
         Expr::ChosenNumber => super::choose_type::chosen_number(t),
+        Expr::Secret(a) => super::secret::read(*a, t),
         Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
         Expr::Max(a, b) if let Some((a, b)) = apart(a, b) => difference(a, b, c, t),
         Expr::Max(a, b) => binary("MAX", a, b, c, t),
@@ -263,7 +271,20 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
 /// `prop::MANA_SPENT` with `arg` in its high byte. For `EventSubject` in a
 /// trigger body, reads the one-member event group.
 fn mana_spent(o: ObjRef, arg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let code = u16::from(prop::MANA_SPENT) | (u16::from(arg) << 8);
+    prop_of(o, u16::from(prop::MANA_SPENT) | (u16::from(arg) << 8), c, t)
+}
+
+/// `Expr::CrewedBy` as an operand (CR 702.122b).
+fn crewed_by(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Wrong compile (scenario mutant, CR 702.122b): one creature, however many crewed it.
+    if crate::toggle::on("crewed-by-is-one") {
+        return Ok("#1".into());
+    }
+    prop_of(o, prop::CREWED_BY.into(), c, t)
+}
+
+/// `GET` of the property word `code` of the source, a target or the event's object.
+fn prop_of(o: ObjRef, code: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => {
             let d = t.reg()?;
@@ -294,7 +315,7 @@ fn mana_spent(o: ObjRef, arg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             Ok(format!("r{acc}"))
         }
         ObjRef::EventSubject => Err("engine:event subject outside a trigger".into()),
-        _ => Err("engine:mana spent object".into()),
+        _ => Err("engine:property of this object".into()),
     }
 }
 

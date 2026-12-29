@@ -52,7 +52,7 @@ use gx_ir::cost::ManaCost;
 use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::{AsThough, Rule};
 use gx_ir::statics::Scope as IrScope;
-use gx_prog::combat::{Check, Kind, Scope as CheckScope};
+use gx_prog::combat::{Check, Kind, Scope as CheckScope, be_blocked};
 use gx_prog::filter::{Filter, needs};
 use gx_prog::spell::Pips;
 
@@ -173,6 +173,7 @@ fn self_read(f: &IrFilter) -> bool {
         | IrFilter::Keyword(_)
         | IrFilter::Commander
         | IrFilter::Named(_)
+        | IrFilter::Nameless
         | IrFilter::Modified
         | IrFilter::Equipped
         | IrFilter::Enchanted
@@ -657,6 +658,16 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
             req_scope(sc, "engine:must be blocked scope")?,
             Filter::ANY,
         ),
+        Rule::MustBeBlockedByTwo => (
+            Kind::BeBlockedRequire,
+            req_scope(sc, "engine:must be blocked scope")?,
+            Filter::ANY,
+        ),
+        Rule::MustBeBlockedBy(f) => (
+            Kind::BeBlockedRequire,
+            req_scope(sc, "engine:must be blocked scope")?,
+            crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
+        ),
         Rule::MustBlock => (
             Kind::BlockRequire,
             req_scope(sc, "engine:must block scope")?,
@@ -679,11 +690,17 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
         ),
         _ => return Err("engine:combat req scope".to_owned()),
     };
+    let mut pips = [0; 8];
+    pips[be_blocked::WHAT] = match x {
+        Rule::MustBeBlockedByTwo => be_blocked::TWO,
+        Rule::MustBeBlockedBy(_) => be_blocked::KIND,
+        _ => be_blocked::ONE,
+    };
     Ok(Check {
         kind,
         scope,
         flags,
-        pips: [0; 8],
+        pips,
         who: Filter::ANY,
         by,
     })

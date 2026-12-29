@@ -465,10 +465,12 @@ pub(in crate::control) fn gives_now<G: EmitStore + ?Sized>(
     g: &G,
     v: &View<'_>,
 ) -> bool {
+    if !can_give(prog) {
+        return false;
+    }
     let r = g.regions_ref();
-    given(prog, v)
-        || can_give(prog)
-            && !super::step::none_used(r.ce_free, r.ce.len())
+    chars::granted_high_water(v.chars_spill) != 0
+        || !super::step::none_used(r.ce_free, r.ce.len())
             && r.ce.iter().enumerate().any(|(k, c)| {
                 let free = |w: &u32| w & 1 << (k % 32) != 0;
                 gx_state::event::emit::record_layer(c) == layer::PLAYER
@@ -482,7 +484,9 @@ pub(in crate::control) fn gives_now<G: EmitStore + ?Sized>(
 /// there is something to find. The caller has pulled `chars`.
 #[inline]
 pub(crate) fn ban_now<G: EmitStore + ?Sized>(prog: &dyn Program, g: &G, v: &View<'_>) -> bool {
-    prog.rare() & gx_prog::rare::PRINTED_BAN != 0 || may_ban(prog) && gives_now(prog, g, v)
+    let rare = prog.rare();
+    rare & gx_prog::rare::PRINTED_BAN != 0
+        || rare & gx_prog::rare::CAST_BAN != 0 && gives_now(prog, g, v)
 }
 
 /// Calls `each` for every granted static on slot `idx` that carries player rules.
@@ -499,7 +503,8 @@ pub(in crate::control) fn for_granted(
         let glist = prog
             .granted_static(routine)
             .map_or(&[][..], |g| g.player_rules);
-        if !glist.is_empty() {
+        // Engine point (CR 113.10): wrong, a rule of the player that an object is given is no rule.
+        if !glist.is_empty() && !gx_state::mutant::on("given-player-rule-unread") {
             each(routine, glist);
         }
     }
@@ -786,6 +791,7 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
         // Engine point (CR 602.5): wrong, a ban finds no ability.
         r.binds(cx.controller == seat)
             && !gx_state::mutant::on("activation-ban-unread")
+            && (r.n & unusable::IN_COMBAT == 0 || in_combat(g))
             && match unusable::which(r.n) {
                 unusable::NOT_MANA => !ab.mana,
                 unusable::LOYALTY => {
@@ -795,6 +801,14 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
                 _ => false,
             }
     })
+}
+
+/// Whether it is the combat phase (CR 506.1).
+fn in_combat<G: EmitStore + ?Sized>(g: &G) -> bool {
+    use super::step::id;
+    // Engine point (CR 506.1): wrong, a ban during combat holds all the time.
+    (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&g.regions_ref().turn_plan.cursor)
+        || gx_state::mutant::on("combat-ban-always")
 }
 
 /// Whether a program can have a rule that says something can't be done
@@ -817,6 +831,25 @@ pub(in crate::control) fn cant_crew<G: EmitStore + ?Sized>(
     ban_now(prog, g, v)
         && names_walk(prog, g, v, player_rule::kind::CANT_CREW, si, |_, _, _| true)
         && !gx_state::mutant::on("crew-ban-unread")
+}
+
+/// Whether the toughness of the object in slot `si` counts for its power as it is tapped for `cost`, a
+/// [`player_rule::by_toughness`] (CR 702.122a, 702.171a). The caller has pulled `chars` and asked
+/// [`may_ban`].
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn taps_by_toughness<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    (si, cost): (usize, u8),
+) -> bool {
+    let kind = player_rule::kind::TAPS_BY_TOUGHNESS;
+    // Engine points: wrong, the rule is not read (CR 702.122a), or of one cost serves the other too.
+    let either = gx_state::mutant::on("tap-by-toughness-for-either-cost");
+    ban_now(prog, g, v)
+        && names_walk(prog, g, v, kind, si, |r, _, _| r.n & cost != 0 || either)
+        && !gx_state::mutant::on("tap-by-toughness-unread")
 }
 
 /// How the filter of rule `r` of the permanent `source` reads an object: `you` controls that permanent.
@@ -935,27 +968,16 @@ fn names_walk<G: EmitStore + ?Sized>(
         incarnation: slot.incarnation,
     };
     let mut hit = false;
-    let r = g.regions_ref();
-    let mut test = |src: u16, whose: Option<u8>, at, list: &[PlayerRule]| {
-        for r in list.iter().filter(|r| r.what() == kind) {
-            // CR 109.5, 611.2a: "you" is who controls the permanent, or the player whom an effect gave it.
-            let Some(you) = whose.or_else(|| chars::controller_at(v, usize::from(src))) else {
-                continue;
-            };
-            // Engine point (CR 109.5): wrong, "you" is the object's own controller.
-            let you = if gx_state::mutant::on("object-rule-is-its-objects") {
-                e.controller()
-            } else {
-                you
-            };
-            let source = ObjRef {
-                slot: src,
-                incarnation: slots.get(usize::from(src)).map_or(0, |s| s.incarnation),
-            };
-            let cx = names_cx(g, r, you, source);
-            let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
-            hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
-        }
+    let mut judge = |r: &PlayerRule, at, you, source| {
+        // Engine point (CR 109.5): wrong, "you" is the object's own controller.
+        let you = if gx_state::mutant::on("object-rule-is-its-objects") {
+            e.controller()
+        } else {
+            you
+        };
+        let cx = names_cx(g, r, you, source);
+        let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
+        hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
     };
     // No seat's own rules: the walk is of every permanent.
     walk_of(
@@ -964,15 +986,28 @@ fn names_walk<G: EmitStore + ?Sized>(
         v,
         (u8::MAX, true),
         |Found { slot: src, at, .. }, list| {
-            test(src, None, at, list);
+            for r in list.iter().filter(|r| r.what() == kind) {
+                let Some(you) = chars::controller_at(v, usize::from(src)) else {
+                    continue;
+                };
+                let source = ObjRef {
+                    slot: src,
+                    incarnation: slots.get(usize::from(src)).map_or(0, |s| s.incarnation),
+                };
+                judge(r, at, you, source);
+            }
         },
     );
     // Engine point (CR 611.2a): wrong, a rule that an effect gives a player names no object.
     let read = !gx_state::mutant::on("activation-ban-of-an-effect-unread");
+    let r = g.regions_ref();
     if read && seats_have(prog, (r.ce, r.ce_free)) {
         for seat in 0..r.n as u8 {
-            for (src, routine, x) in seat_statics(prog, (r.ce, r.ce_free), seat) {
-                test(src, Some(seat), (routine, GRANTED_FACE), x.player_rules);
+            // CR 611.2a, 611.2c: "you" is the player whom the effect gave the rule.
+            for (c, routine, x) in seat_records(prog, (r.ce, r.ce_free), seat) {
+                for rule in x.player_rules.iter().filter(|r| r.what() == kind) {
+                    judge(rule, (routine, GRANTED_FACE), seat, ObjRef::from_u32(c.src));
+                }
             }
         }
     }
@@ -1154,7 +1189,9 @@ fn warded_by_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let q = q(cx);
     let from = crate::target::source_entry(cx, q)?;
     let (prog, v) = (cx.env.derive.prog, cx.d.view());
-    Ok(protects(prog, cx.g, &v, to, from.as_ref()))
+    // CR 702.16k, 113.8: an ability is its controller's too, whoever controls its source, and so is a card
+    // that is being cast (CR 601.2a).
+    Ok(protects(prog, cx.g, &v, to, from.as_ref()) || protects_from_player(prog, cx.g, &v, to, by))
 }
 
 /// Whether seat `to` has protection from the object `from`, its entry and reference (CR 702.16a); with
@@ -1173,7 +1210,7 @@ pub(crate) fn protects<G: EmitStore + gx_view::derive::Source + ?Sized>(
     };
     let mut hit = false;
     each_of(prog, g, v, (to, player_rule::kind::HEXPROOF), |r| {
-        hit |= player_rule::gate::plain(r.n) == ward::PROTECTION
+        hit |= is_protection(r)
             && match from {
                 Some((e, o)) => gx_prog::filter::test(
                     &r.filter,
@@ -1183,8 +1220,37 @@ pub(crate) fn protects<G: EmitStore + gx_view::derive::Source + ?Sized>(
                 None => r.filter.n == 0,
             };
     });
+    hit
+}
+
+/// Whether the rule `r` gives its player protection from what its filter says (CR 702.16a).
+fn is_protection(r: &PlayerRule) -> bool {
     // Engine point (CR 702.16b, 702.16c, 702.16e): wrong, no player is protected.
-    hit && !gx_state::mutant::on("player-protection-unread")
+    player_rule::gate::plain(r.n) == ward::PROTECTION
+        && !gx_state::mutant::on("player-protection-unread")
+}
+
+/// Whether seat `to` has protection from the player `by` (CR 702.16k): only a quality that names players
+/// alone speaks of them.
+#[cold]
+fn protects_from_player<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    to: u8,
+    by: u8,
+) -> bool {
+    let cx = FilterCx {
+        controller: to,
+        ..Default::default()
+    };
+    let mut hit = false;
+    each_of(prog, g, v, (to, player_rule::kind::HEXPROOF), |r| {
+        hit |= is_protection(r)
+            && r.filter.is_of_player()
+            && chars::is_theirs(prog, &r.filter, by, &cx);
+    });
+    hit
 }
 
 /// The seats with protection from the object `from` (CR 702.16c), as a mask: none, unasked, in a program

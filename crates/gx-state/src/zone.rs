@@ -342,20 +342,6 @@ pub fn header_of(index: &[u8; 256], z: u8) -> Option<usize> {
     }
 }
 
-/// Whether `s` is in a hand, a library, a graveyard, exile or the command zone and is no card: a
-/// copy of a card that waits to be cast, or a token that left the battlefield (CR 108.2, 707.12).
-/// It is gone at the next state-based check (CR 704.5d, 704.5e); until then nothing that counts,
-/// targets or finds the cards of that zone takes it. The effect that made the copies holds them in
-/// a set register and asks nothing here.
-#[inline]
-pub fn no_card(s: &Slot, n: usize) -> bool {
-    s.status & (status::TOKEN | status::COPY) != 0
-        && s.zone != battlefield(n)
-        && s.zone != stack(n)
-        // Engine point (CR 108.2): wrong, a waiting copy is one of the cards there.
-        && !crate::mutant::on("waiting-copy-is-a-card")
-}
-
 /// Whether `s`, in a game of `n` seats, is a spell or ability that a departed player (`left`, the header's
 /// mask) owns or controls (an ability has no owner, CR 113.8). Of those only the one that was resolving still
 /// has its slot, for the rest of its text (CR 608.2m): it has ceased to exist (CR 800.4a), so nothing that
@@ -777,5 +763,7 @@ pub const fn with_under(c: u32, seat: u8) -> u32 {
 
 mod class;
 mod fold;
-pub use class::{CAUSES, ZONE_KINDS, ZQ, ZoneClass, classify, zone_class};
+pub use class::{
+    CAUSES, ZONE_KINDS, ZQ, ZoneClass, cards_from, cards_in, classify, no_card, zone_class,
+};
 pub use fold::{Parts, reset_transient};

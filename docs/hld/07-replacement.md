@@ -625,6 +625,13 @@ are one event (CR 615.5). A step says whether it counts the damage there was or 
 change their own permanent are a choice (CR 616.1), and the one chosen takes all the damage of that
 time (`body::one_for_all`).
 
+**Another number of counters** (CR 122.1, 122.6, 614.1a): one entry whose affected code names permanents,
+players or both, so it applies once to a kind put on a thing (614.5). Who puts them is the seat of a
+permanent's row; a player's row names who gets them, so there it is who controls the spell or ability at
+work, or the source of the damage (120.3b, 122.6a). "If an effect would put" is qualifier `PUT_BY_EFFECT`: it
+passes over a row of cause `NOT_BY_EFFECT` (a cost, a turn's lore counter, a result of damage). Counters an
+entry has changed are an effect's from then on, so they lose that cause (614.16).
+
 A body whose one step is `MORE` or `PREVENT` leaves damage: `replace::body::change` reads a number as
 the damage would be dealt (`body::number`: the counters of a kind on the replacement's permanent, that
 permanent's power, or the creatures its controller controls) and adds it to the amount or takes it

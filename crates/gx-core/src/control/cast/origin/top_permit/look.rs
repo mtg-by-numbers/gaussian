@@ -51,7 +51,8 @@ fn look_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
-    let given = player_rules::seats_have(prog, (r.ce, r.ce_free));
+    let given = player_rules::seats_have(prog, (r.ce, r.ce_free))
+        || player_rules::given(prog, &cx.d.view());
     let rules_mask = prog.card_masks().map(|m| m.player_rules);
     // Fast scan when card_masks is available and no copy exists: skips constructing
     // the walk of each seat when no battlefield permanent has any player rule.

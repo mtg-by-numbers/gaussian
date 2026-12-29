@@ -393,8 +393,8 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
 
 /// CR 113.10b, 613.1f: a granted outlast is its activated ability with the
 /// grantee as its source, as a granted activated ability is; granted phasing
-/// is a keyword bit. Any other such mechanic is refused by name: split second is not yet read from a static whose scope
-/// is the stack. Granted dredge, encore and unearth are their keyword abilities.
+/// is a keyword bit, and so is split second given to the spells on the stack. Any other such mechanic is
+/// refused by name. Granted dredge, encore and unearth are their keyword abilities.
 fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal> {
     match (name, ab) {
         (
@@ -439,6 +439,8 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
         (Some("Unearth"), ab @ Ability::Keyword(Keyword::Unearth(_))) => {
             Ok(Change::GrantAbility(Box::new(ab)))
         }
+        // CR 702.61a, 613.1f: granted split second is a keyword of the spell on the stack.
+        (Some("SplitSecond"), Ability::Keyword(k)) => Ok(Change::GrantKeyword(k)),
         // CR 702.147a, 613.1f: granted decayed is a layer-6 keyword bit.
         (Some("Decayed"), Ability::Keyword(Keyword::Decayed)) => {
             Ok(Change::GrantKeyword(Keyword::Decayed))

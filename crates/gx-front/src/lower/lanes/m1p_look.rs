@@ -24,7 +24,6 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::piles::walk_by;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
@@ -524,7 +523,9 @@ fn folds(ins: &[Value], general: bool) -> Option<Vec<Value>> {
         } else if let Some((used, two)) = match_found(ins, i, &searched) {
             out.extend(two);
             i += used;
-        } else if general && folded(ins, i).is_some_and(|used| read_later(ins, i, used)) {
+        } else if general
+            && (into_piles(ins, i) || folded(ins, i).is_some_and(|used| read_later(ins, i, used)))
+        {
             out.push(super::shown_set::to_mark(&ins[i]));
             i += 1;
         } else {
@@ -550,6 +551,14 @@ fn folded(ins: &[Value], at: usize) -> Option<usize> {
     crate::lower::library::look::lower_at(ins, at, &[]).map(|(used, _)| used)
 }
 
+/// Whether the cards of the look `ins[at]` are cut into piles by the next instruction (CR 700.3), which
+/// `pick_set` reads.
+fn into_piles(ins: &[Value], at: usize) -> bool {
+    let op = |i: usize| ins.get(i).and_then(effect_op);
+    matches!(op(at), Some((_, "LookAt", _)))
+        && matches!(op(at + 1), Some((_, "SeparatePiles" | "Piles", _)))
+}
+
 /// Whether an instruction after the chain `ins[at..at + used]` reads what a move in it moved.
 fn read_later(ins: &[Value], at: usize, used: usize) -> bool {
     fn reads(v: &Value, moves: &[i64]) -> bool {
@@ -566,6 +575,39 @@ fn read_later(ins: &[Value], at: usize, used: usize) -> bool {
     let (chain, later) = ins[at..].split_at(used);
     let moves: Vec<i64> = chain.iter().filter_map(|x| effect_op(x)?.0).collect();
     later.iter().any(|x| reads(x, &moves))
+}
+
+/// `v` with every `instructions` array (at any depth) rewritten by `rw`; `None` when nothing matched.
+fn walk_by(v: &Value, rw: fn(&[Value]) -> Option<Vec<Value>>) -> Option<Value> {
+    match v {
+        Value::Obj(m) => {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
+                let inner = walk_by(x, rw);
+                let base = inner.as_ref().unwrap_or(x);
+                let again = (k == "instructions")
+                    .then(|| base.arr())
+                    .flatten()
+                    .and_then(rw);
+                if let Some(new) = again {
+                    out.get_or_insert_with(|| m.clone())[i].1 = Value::Arr(new);
+                } else if let Some(new) = inner {
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
+                }
+            }
+            out.map(Value::Obj)
+        }
+        Value::Arr(xs) => {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
+                if let Some(new) = walk_by(x, rw) {
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
+                }
+            }
+            out.map(Value::Arr)
+        }
+        _ => None,
+    }
 }
 
 /// An ability holding a look chain of this lane: lowered from a copy whose

@@ -100,7 +100,8 @@ pub(super) fn chosen_type(row: &Row) -> Result<(), Refusal> {
             .triggers
             .iter()
             .any(|t| typed(&t.ops, t.adds.len(), &t.words));
-    if any && row.enter.choose != Some(gx_ir::enter::Choose::CreatureType) {
+    use gx_ir::enter::Choose::{CreatureType, TypeAmong};
+    if any && !matches!(row.enter.choose, Some(CreatureType | TypeAmong(_))) {
         return Err("compile:mana chosen type without an entry choice".into());
     }
     Ok(())

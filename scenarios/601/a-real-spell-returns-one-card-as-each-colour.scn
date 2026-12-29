@@ -1,0 +1,69 @@
+# For each colour p1 returns up to one card of that colour (Oracle id a97d9a72): five words of one target
+# each, one of which may be left out (CR 601.2c). Two cards that are blue and red are targets, one as
+# the blue card and one as the red card, and the green one as the green card; the blue card that was
+# not chosen stays, and no card is chosen twice. One of the targets is exiled before the spell resolves:
+# the others still return (CR 608.2b).
+scenario a-real-spell-returns-one-card-as-each-colour
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag colour graveyard target oracle
+def "Stand-in Dawn" oracle a97d9a72-2e47-491b-b1db-9829a9abbbd7
+def "Stand-in Drake" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Stand-in Sprite" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Dawn" as @dawn
+card p1 graveyard "Stand-in Drake" as @one
+card p1 graveyard "Stand-in Drake" as @two
+card p1 graveyard "Stand-in Sprite" as @blue
+card p1 graveyard "Moss Bear" as @green
+mana p1 {4}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dawn
+
+[expect]
+offered target @one
+offered target @two
+offered target @blue
+not-offered target @green
+offered choose done
+
+[actions]
+p1 choose target @one
+
+[expect]
+offered target @two
+not-offered target @one
+not-offered target @blue
+
+[actions]
+p1 choose target @two
+
+[expect]
+offered target @green
+not-offered target @blue
+
+[actions]
+p1 choose target @green
+p1 op EXILE @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one hand
+zone @two exile
+zone @green hand
+zone @blue graveyard
+zone @dawn exile

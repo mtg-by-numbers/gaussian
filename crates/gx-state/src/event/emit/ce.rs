@@ -62,8 +62,12 @@ pub const ADD_KEEP_TS: u8 = 1;
 /// `CeAdd` row flag: the row indexes no staged words, it is the record itself ([`made_record`]).
 pub const ADD_MADE: u8 = 2;
 
+/// The bit of an [`ADD_MADE`] row's `b`, above the layer: its effect lasts until end of turn (CR 514.2).
+pub const MADE_THIS_TURN: u32 = 1 << 31;
+
 /// The record of the [`ADD_MADE`] row `ev`: the parts from `b` (the routine, the part, the layer) on the
-/// object `a`, for as long as that is on the battlefield, controlled by the row's seat (CR 611.2, 614.1c).
+/// object `a`, for as long as that is on the battlefield, controlled by the row's seat (CR 611.2, 614.1c);
+/// [`MADE_THIS_TURN`] in `b` ends it with the turn.
 pub fn made_record(ev: &Event) -> CeRecord {
     let mut rec = CeRecord {
         src: ev.a,
@@ -71,8 +75,12 @@ pub fn made_record(ev: &Event) -> CeRecord {
         scope: ev.a,
         routine: ev.b as u16,
         part: (ev.b >> 16) as u8,
-        layer: (ev.b >> 24) as u8,
-        dur_kind: dur::WHILE_ON_BATTLEFIELD,
+        layer: (ev.b >> 24) as u8 & 0x7F,
+        dur_kind: if ev.b & MADE_THIS_TURN == 0 {
+            dur::WHILE_ON_BATTLEFIELD
+        } else {
+            dur::END_OF_TURN
+        },
         ..CeRecord::ZERO
     };
     rec.set_controller(ev.seat());

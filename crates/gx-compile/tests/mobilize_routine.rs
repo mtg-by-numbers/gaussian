@@ -17,7 +17,7 @@ use gx_ir::value::Value;
 
 fn warriors(count: Value) -> Effect {
     Effect::TokensEnter(Box::new(TokensEnter {
-        make: Effect::CreateTokensTapped(Box::new(CreateTokens {
+        make: Effect::CreateTokens(Box::new(CreateTokens {
             count,
             who: PlayerRef::You,
             face: TokenFace {
@@ -25,6 +25,7 @@ fn warriors(count: Value) -> Effect {
                 subtypes: vec!["Warrior".into()],
                 colours: vec![Colour::R],
                 pt: Some((1, 1)),
+                tapped: true,
                 ..TokenFace::default()
             },
         })),

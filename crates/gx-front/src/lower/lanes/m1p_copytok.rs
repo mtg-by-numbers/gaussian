@@ -38,7 +38,7 @@ use crate::lower::{args, kind, token_entry, Refusal};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::effect::Effect;
-use gx_ir::filter::PlayerSet;
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CopyEach, CopyExcept, CopyTokens};
 
@@ -219,9 +219,11 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         }
         let except = except(copy.get("exceptions").unwrap_or(&Value::Null))?;
         let entry = token_entry::read(a)?;
-        let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
+        let (who, seats) = crate::lower::tokens::makers(a.get("players").unwrap_or(&Value::Null))?;
+        // One set of tokens that enter so is one player's.
+        if entry.state.is_some() && seats.is_some() {
             return Err("engine:token controller".into());
-        };
+        }
         let amount = tokens.first().and_then(|t| t.get("amount"));
         let count = number(amount.unwrap_or(&Value::Null))?;
         let of = obj_ref(copy.get("object").unwrap_or(&Value::Null))?;
@@ -232,8 +234,42 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             except,
             tapped: entry.tapped,
         });
-        Ok(entry.of(Effect::CreateTokenCopies(made)))
+        let mut out =
+            crate::lower::tokens::by_makers(seats, vec![entry.of(Effect::CreateTokenCopies(made))]);
+        out.pop().ok_or_else(|| "engine:token several".into())
     })())
+}
+
+/// `CreateTokens` whose one recipe is a `CopyOne`, "a copy of a creature you control": its controller
+/// picks the permanent as the ability resolves, which is no target (CR 608.2d), then the copy is made
+/// (CR 707.2). `Picked(u8::MAX)` is the pick just made, forgotten after. `None` for any other recipe.
+pub(crate) fn copy_one(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let [t] = a.get("tokens")?.arr()? else {
+        return None;
+    };
+    let one = t.get("recipe")?.get("CopyOne")?;
+    let chosen = || {
+        let set =
+            crate::lower::ability::unions::chosen_of(one.get("objects").unwrap_or(&Value::Null))?
+                .ok_or("engine:token copy chosen elsewhere")?;
+        let who = match player_set(a.get("players").unwrap_or(&Value::Null))? {
+            PlayerSet::One(who @ PlayerRef::You) => who,
+            _ => return Err("engine:token controller".into()),
+        };
+        if t.get("words").and_then(Value::str) != Some("CreatingEffect") {
+            return Err(crate::lower::shape("token copy words"));
+        }
+        let entry = token_entry::read(a)?;
+        let made = Effect::CreateTokenCopies(Box::new(CopyTokens {
+            count: number(t.get("amount").unwrap_or(&Value::Null))?,
+            who,
+            of: ObjRef::Picked(u8::MAX),
+            except: except(one.get("exceptions").unwrap_or(&Value::Null))?,
+            tapped: entry.tapped,
+        }));
+        Ok(vec![Effect::ChoosePermanent(who, set), entry.of(made)])
+    };
+    Some(chosen())
 }
 
 /// `CreateTokens` of one `CopyEach` recipe: one copy of each member of the set (CR 707.2, 608.2f).

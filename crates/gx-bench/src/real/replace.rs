@@ -238,6 +238,7 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
         c::kind::DESIGNATE => EventKind::Designate,
         c::kind::SEAT_LEAVES => EventKind::SeatLeaves,
         c::kind::GAME_OVER => EventKind::GameOver,
+        c::kind::TURN_BEGIN => EventKind::TurnBegin,
         k => return Err(format!("replacement kind code {k}")),
     };
     Ok(ReplDef {

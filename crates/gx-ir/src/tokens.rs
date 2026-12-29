@@ -38,6 +38,8 @@ pub struct TokenFace {
     /// 712.1, 701.53b), or `None` for a token of one face. A copy of such a
     /// token is a token with the same two faces (CR 707.8a).
     pub back: Option<Box<TokenFace>>,
+    /// The effect makes it tapped (CR 614.1d), which no copy of it has (CR 707.2).
+    pub tapped: bool,
 }
 
 impl TokenFace {

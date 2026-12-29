@@ -216,6 +216,15 @@ pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
     }
 }
 
+/// Refuses an ability `a` that a permanent enters with and that reads the cards exiled with it (CR 607.2a, 702.138d):
+/// those are the cards exiled for the cost it was cast for, and a cost writes no link.
+pub(crate) fn refuse_given(a: &Ability) -> Result<(), Refusal> {
+    match card_link(core::iter::once(a)) {
+        Some(_) => Err("engine:linked exile of a payment".into()),
+        None => Ok(()),
+    }
+}
+
 /// The link of the face currently being compiled, when it holds a reader.
 pub(crate) fn face_link() -> Option<u8> {
     FACE.get()

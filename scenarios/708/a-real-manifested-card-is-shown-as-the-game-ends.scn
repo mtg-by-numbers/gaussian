@@ -1,7 +1,7 @@
 # A manifested card (70dc830e) lies face down as the game ends: the other players are shown it.
 scenario a-real-manifested-card-is-shown-as-the-game-ends
-cites 708.9 702.143f
-source cr-rule 708.9
+cites 708.5
+source cr-rule 708.5
 seats 4
 format commander
 tag oracle multiplayer

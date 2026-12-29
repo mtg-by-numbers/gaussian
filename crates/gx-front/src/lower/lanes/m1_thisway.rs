@@ -43,6 +43,7 @@ use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::exile_read;
 use crate::lower::result_set;
+use crate::lower::results::mover;
 use crate::lower::thisway_lki::{moves_permanents, one_permanent};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -247,8 +248,8 @@ fn set(v: &Value) -> Answer<ObjSet> {
 /// A number that reads what an earlier instruction did, or devotion.
 fn number(v: &Value) -> Answer<Num> {
     match kind(v) {
-        // Of a destroy it is how many moved (`super::m1_earlier`).
-        Some("Performed") if !super::m1_earlier::marked(v) => {
+        // Of a destroy it is how many moved (`crate::lower::results`).
+        Some("Performed") if !crate::lower::results::marked(v) => {
             Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
         }
         // "Each counter removed (put) this way" is what the instruction did (CR 608.2c),
@@ -369,7 +370,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
                 || is_result_prop(v)
                 || crate::lower::found_read::is_read(v)
                 || crate::lower::excess::is_read(v)
-                || super::m1_earlier::is_read(v)
+                || crate::lower::results::is_read(v)
                 || result_set::is_read(v)
                 || crate::lower::players::willing::gives(v)
                 || m.iter().any(|(_, x)| refers(x))
@@ -661,7 +662,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = super::m1_earlier::resolve(ins, j, n)? {
+    if let Some(m) = crate::lower::results::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
     if let Some(m) = result_set::affected(ins, j, n)? {
@@ -979,54 +980,11 @@ pub(in crate::lower) const REMOVERS: &[&str] = &["RemoveCounters"];
 /// The discard of picked cards (`super::picked_discard`).
 const PICKED: &str = "DiscardObjects";
 
-/// The one instruction of a "for each player" loop `x`, or of the "may" that is all of its
-/// body, and `x` itself when it is no such loop: the loop is one effect, and what it moved is
-/// what every player's pass moved (CR 101.4, 608.2c).
-pub(super) fn step(x: &Value) -> &Value {
-    fn only<'a>(x: &'a Value, k: &str) -> Option<&'a Value> {
-        let body = args(x).get("body").filter(|_| kind(x) == Some(k))?;
-        match body.get("instructions").and_then(Value::arr)? {
-            [one] => Some(one),
-            _ => None,
-        }
-    }
-    let one = only(x, "ForEachPlayer").unwrap_or(x);
-    if std::ptr::eq(one, x) {
-        return x;
-    }
-    only(one, "Optional").unwrap_or(one)
-}
-
-/// The instruction before `j` whose `result` id is `r` when its operation is
-/// one of `kinds` and lowers to exactly one effect (so its effect index names
-/// it): that index and its operation.
-pub(in crate::lower) fn mover<'a>(
-    ins: &'a [Value],
-    j: usize,
-    r: i64,
-    kinds: &[&str],
-) -> Result<Option<(i64, &'a Value)>, Refusal> {
-    let is = |x: &Value| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    };
-    let Some(i) = ins[..j].iter().position(|x| is(step(x))) else {
-        return Ok(None);
-    };
-    let op = args(step(&ins[i])).get("operation").unwrap_or(&Value::Null);
-    if !kind(op).is_some_and(|k| kinds.contains(&k)) {
-        return Ok(None);
-    }
-    // Checked before the prefix lowers: a refusal there is not this read's.
-    // A `Move` of `Selected` objects is a choice lane's pair (`m1p_choose`):
-    // that lane marks its own reads.
-    if (kinds == MOVERS && enters(args(op)))
-        || (kinds == EXILERS && kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected"))
-    {
-        return Ok(None);
-    }
-    // CR 608.2d: a discard of picked cards lowers together with its pick.
-    let from = i - usize::from(kinds.contains(&PICKED) && super::m1_t12::chose(ins, i));
-    Ok(crate::lower::results::index(&ins[..from], &ins[..=i])?.map(|idx| (idx, args(op))))
+/// Whether another lane marks the reads of a move with members `a`, asked for as one of `kinds`:
+/// a `Move` of `Selected` objects is the pair of `m1p_choose`.
+pub(in crate::lower) fn paired(kinds: &[&str], a: &Value) -> bool {
+    (kinds == MOVERS && enters(a))
+        || (kinds == EXILERS && a.get("objects").and_then(kind) == Some("Selected"))
 }
 
 /// Whether the moving operation's own object filter implies `g`: every atom of

@@ -679,7 +679,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::YardStaticOnBattlefield, "gx-compile::cycling"),
     (M::ChosenCardsFromHand, "gx-compile::routine::put_from_hand"),
     (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
-    (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
+    (M::CreatedTokenAttachDropped, "gx-front::lower::attach"),
     (M::StrictStartLifeReadsAtLeast, "gx-front::lower::statics"),
     (M::DrawHistoryEverySeat, "gx-front::lower::history"),
     (M::LeftHistoryEverySeat, "gx-front::lower::history"),

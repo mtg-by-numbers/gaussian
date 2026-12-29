@@ -43,7 +43,7 @@ pub const fn kind_of(id: u16, value: u16) -> u8 {
     ((value >> 3) & 15) as u8 + page
 }
 
-const _: () = assert!(gx_prog::player_rule::kind::NEXT_UNCOUNTERABLE < 32);
+const _: () = assert!(gx_prog::player_rule::kind::NEXT_SPELL < 32);
 
 /// Whether `rec` is a rule row that lasts until its seat's next turn.
 pub const fn lasts(rec: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord) -> bool {
@@ -137,6 +137,72 @@ pub fn any<G: gx_state::event::EmitStore + ?Sized>(
     })
 }
 
+/// A "next spell" row of a seat ([`gx_prog::player_rule::kind::NEXT_SPELL`]).
+#[derive(Clone, Copy)]
+pub struct Next {
+    /// Its index in the links pool.
+    pub at: usize,
+    /// The object that gave the rule.
+    pub owner: u32,
+    /// Its number ([`gx_prog::player_rule::spells`]).
+    pub n: u16,
+}
+
+/// The first of `seat`'s "next spell" rows at index `from` or later that covers a spell with the card
+/// types `types`, printed on `face` (`None` for a spell cast face down, which has no subtypes, CR 708.2a).
+pub fn next_row<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    (seat, mut from): (u8, usize),
+    (types, face): (u16, Option<(u16, u8)>),
+) -> Option<Next> {
+    let (id, want) = pack(seat, gx_prog::player_rule::kind::NEXT_SPELL, 0);
+    loop {
+        let r = g.regions();
+        let row = used_rows(r.links_free, r.links.len())
+            .filter(|&at| at >= from)
+            .find_map(|at| {
+                let rec = r.links.get(at)?;
+                (rec.link == id && rec.value & 0x7F == want).then_some(Next {
+                    at,
+                    owner: rec.owner,
+                    n: (rec.value >> 7) & 0xFF,
+                })
+            })?;
+        let set = row.n & spells::SET;
+        let hit = if set == 0 {
+            let ty = chosen_beside(g, row.owner);
+            ty != 0 && face.is_some_and(|f| has_type(prog, f, ty))
+        } else {
+            set & covered(types) != 0
+        };
+        if hit {
+            return Some(row);
+        }
+        from = row.at + 1;
+    }
+}
+
+/// The creature type kept beside `owner`'s row, 0 for none.
+fn chosen_beside<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, owner: u32) -> u16 {
+    // Engine point (CR 607.2d): wrong, the type of the first such rule is read for each of them.
+    if gx_state::mutant::on("next-spell-type-of-the-first-rule") {
+        let r = g.regions();
+        return used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .find(|rec| rec.link == link::NEXT_SPELL_TYPE)
+            .map_or(0, |rec| rec.value);
+    }
+    super::link_value(g, owner, link::NEXT_SPELL_TYPE)
+}
+
+/// Whether the printed face has the creature type `ty` (CR 205.3m, 702.73a).
+fn has_type(prog: &dyn gx_view::ce::part::Program, (card, face): (u16, u8), ty: u16) -> bool {
+    prog.subtypes(card, face).contains(&ty)
+        || prog.face(card, face).keywords & gx_view::chars::kw::CHANGELING != 0
+            && prog.is_creature_subtype(ty)
+}
+
 /// Whether an effect keeps the spell in slot `si` of the stack from being countered (CR 101.2,
 /// 611.2a): the mark a "next spell" rule left on it as it was cast, or a rule of its controller's for
 /// the spells of this turn that covers it.
@@ -183,14 +249,19 @@ pub fn spell_at<G: gx_state::event::EmitStore + ?Sized>(
         slot: si as u16,
         incarnation: s.incarnation,
     };
-    // CR 708.4: a spell cast face down is a creature spell.
-    let types = if s.status & status::FACE_DOWN != 0 {
-        ty::CREATURE
-    } else {
-        prog.face(s.card, s.face).types
-    };
+    let types = types_at(prog, (s.status, s.card, s.face));
     let copy = s.status & (status::TOKEN | status::COPY) != 0;
     Some((obj.to_u32(), s.controller(), covered(types), copy))
+}
+
+/// The card types of a spell from its slot's status, card and face: one cast face down is a creature
+/// spell (CR 708.4).
+pub fn types_at(prog: &dyn gx_view::ce::part::Program, (st, card, face): (u16, u16, u8)) -> u16 {
+    if st & status::FACE_DOWN != 0 {
+        ty::CREATURE
+    } else {
+        prog.face(card, face).types
+    }
 }
 
 /// The bits of a row's number that a spell with the card types `types` (`Face::types`) answers to

@@ -30,3 +30,14 @@ fn how_a_spell_was_cast_is_undone_forked_and_saved() {
         each_action_undone_and_forked(name);
     }
 }
+
+#[test]
+fn a_permission_for_the_next_spell_is_undone_saved_and_loaded_as_it_is_used_up() {
+    for name in [
+        "601/a-real-next-sorcery-is-cast-in-another-players-turn-and-the-one-after-it-is-not",
+        "607/a-real-two-next-spell-permissions-of-two-chosen-types-keep-their-own-type",
+        "607/a-real-next-spell-permission-outlives-the-permanent-that-chose-the-type",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

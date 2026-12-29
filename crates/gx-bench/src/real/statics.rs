@@ -90,6 +90,8 @@ pub struct Statics {
     /// Some static's count or condition may read a hand or the stack
     /// (`Program::has_hand_stack_reads`).
     hand_stack: bool,
+    /// Some static gives split second (`Program::gives_split_second`).
+    split_second: bool,
     /// The gate filters of `CONTROLS_AT_LEAST` counts that test one, by
     /// routine (`Program::static_cond_filter`, CR 611.3a).
     gates: Vec<(u16, gx_prog::filter::Filter)>,
@@ -186,6 +188,10 @@ impl Statics {
             .parts
             .iter()
             .any(|p| reads(p.op, p.arg, static_cond::NONE));
+        x.split_second = x
+            .parts
+            .iter()
+            .any(|p| p.op == Op::AddKeywords && p.arg & gx_view::chars::kw::SPLIT_SECOND != 0);
         Ok(x)
     }
 
@@ -259,12 +265,13 @@ impl Statics {
             .any(|(_, r)| gx_prog::player_rule::bans(r))
     }
 
-    /// Whether some given static says that a player can't play lands (CR 101.2, 305.2).
-    pub fn any_given_land_ban(&self) -> bool {
-        let ban = |r: &gx_prog::player_rule::PlayerRule| {
-            r.what() == gx_prog::player_rule::kind::CANT_PLAY_LANDS
-        };
-        self.rules.iter().any(|(_, r)| r.iter().any(ban))
+    /// Whether some given static says that a player can't play lands (CR 101.2, 305.2), or that the legend
+    /// rule doesn't apply to some permanents (CR 704.5j).
+    pub fn any_given_wide_rule(&self) -> bool {
+        use gx_prog::player_rule::{PlayerRule, kind};
+        let wide =
+            |r: &PlayerRule| matches!(r.what(), kind::CANT_PLAY_LANDS | kind::NO_LEGEND_RULE);
+        self.rules.iter().any(|(_, r)| r.iter().any(wide))
     }
 
     /// Whether some given static changes what spells cost (CR 601.2f, 611.2a).
@@ -329,6 +336,11 @@ impl Statics {
     /// (`Program::has_hand_stack_reads`, CR 604.3, 611.3a).
     pub fn any_hand_stack(&self) -> bool {
         self.hand_stack
+    }
+
+    /// Whether some static gives split second (`Program::gives_split_second`, CR 702.61a).
+    pub fn split_second(&self) -> bool {
+        self.split_second
     }
 
     /// Whether some static carries a condition (`Program::has_static_conds`).

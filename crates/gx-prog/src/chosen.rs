@@ -52,7 +52,22 @@ pub mod land {
     pub const BASIC: u8 = 0x1F;
     /// Every land type (CR 205.3i).
     pub const ANY: u8 = 0x20;
+    /// No land type: a creature type of the list of [`TYPE_LISTS`](super::TYPE_LISTS) with the number
+    /// that follows.
+    pub const LISTED: u8 = 0x40;
 }
+
+/// The lists of creature types that cards offer (CR 205.3m). A new one is a new row at the end.
+pub const TYPE_LISTS: [&[&str]; 1] = [&[
+    "Elemental",
+    "Elf",
+    "Faerie",
+    "Giant",
+    "Goblin",
+    "Kithkin",
+    "Merfolk",
+    "Treefolk",
+]];
 
 /// The question a kind asks, which has its candidates and says what a value is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,6 +84,8 @@ pub enum Question {
     Name,
     /// One of the basic land types of a mask ([`land`]): its subtype id.
     BasicLand(u8),
+    /// One of the creature types of a list of [`TYPE_LISTS`]: its subtype id.
+    Listed(u8),
     /// One of these card types, bits of a face's types (CR 205.2a): its bit number.
     CardType(u16),
     /// A number (CR 107.1) from the lowest to the highest the card prints ([`numbers`]): itself.
@@ -93,6 +110,7 @@ pub fn asked(k: u8, except: Option<u8>) -> Option<Question> {
     let ask = row(k)?.ask;
     match (k, except) {
         (kind::TYPE, Some(land::ANY)) => Some(Question::Subtype(ty::LAND)),
+        (kind::TYPE, Some(of)) if of >= land::LISTED => Some(Question::Listed(of - land::LISTED)),
         (kind::TYPE, Some(of)) => Some(Question::BasicLand(of)),
         (kind::CARD_TYPE, Some(at)) => {
             (CARD_TYPE_LISTS.get(usize::from(at))).map(|&of| Question::CardType(of))
@@ -119,7 +137,10 @@ impl Question {
     /// ids, which the program numbers.
     pub const fn options(self) -> Option<u16> {
         match self {
-            Question::Subtype(_) | Question::BasicLand(_) | Question::Name => None,
+            Question::Subtype(_)
+            | Question::BasicLand(_)
+            | Question::Listed(_)
+            | Question::Name => None,
             Question::CardType(_) => Some(CARD_TYPES),
             Question::Colour => Some(COLOURS as u16),
             Question::Option(n) => Some(n as u16),

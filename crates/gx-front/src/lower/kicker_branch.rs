@@ -9,10 +9,11 @@
 //! lowers to the kicker casting ability and one spell whose effects are
 //! `If Kicked then paid else unpaid`. The unpaid targets are the always
 //! targets; each extra paid target is a `TargetKind::KickedOnly` slot after
-//! them, chosen only when the spell was kicked (CR 702.33g). A kicker cost
+//! them, chosen only when the spell was kicked (CR 702.33g). Where the two branches name other
+//! targets, those of the unpaid one are `TargetKind::UnkickedOnly` (CR 601.2b, 601.2c). A kicker cost
 //! that is a sacrifice, with an optional mana part before it, lowers to
-//! [`Casting::KickerCost`] (CR 702.33a, 118.3). Unpaid targets that are not a
-//! prefix of the paid ones, a permanent, a Multikicker, a second kicker on the
+//! [`Casting::KickerCost`] (CR 702.33a, 118.3). An "up to" word
+//! among targets the branches do not share, a permanent, a Multikicker, a second kicker on the
 //! face, any other non-mana cost, a labelled presentation and any field the
 //! lowering does not read are refused by name.
 //!
@@ -99,14 +100,26 @@ fn lower(
         return Err(shape("kicker branch with another kicker"));
     }
     let casting = kicker(x)?;
+    // CR 601.2b, 700.2: the same modes, and another count of them when the cost is paid.
+    if let Some(text) = super::modal::counted(field(x, "paid"), field(x, "unpaid"), Cond::Kicked) {
+        return Ok(vec![
+            Ability::Casting(Box::new(casting)),
+            Ability::Spell(text?),
+        ]);
+    }
     let max = super::lanes::m1_t4::MAX_TARGETS;
     let (paid_targets, paid) = branch(field(x, "paid"), true, max, (0, 0))?;
     let (unpaid_targets, unpaid) = branch(field(x, "unpaid"), false, max, (0, 0))?;
-    if unpaid_targets.len() > paid_targets.len()
-        || !paid_targets
+    let continued = unpaid_targets.len() <= paid_targets.len()
+        && paid_targets
             .iter()
             .zip(unpaid_targets.iter())
-            .all(|(p, u)| same_prefix(p, u))
+            .all(|(p, u)| same_prefix(p, u));
+    // An "up to" slot is asked of an unkicked cast too, so it only continues a shared word.
+    if !continued
+        && paid_targets
+            .iter()
+            .any(|t| matches!(t.kind, TargetKind::UpTo(..)))
     {
         return Err(shape("kicker branch targets"));
     }

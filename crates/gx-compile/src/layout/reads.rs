@@ -23,10 +23,14 @@ impl Row {
         self.any_filter_at_all(Filter::reads_fought)
     }
 
-    /// Whether any filter of this face asks what crewed or saddled a permanent this turn
+    /// Whether any filter or routine of this face asks what crewed or saddled a permanent this turn
     /// (`Program::reads_crewed`, CR 702.122c, 702.171c).
     pub fn reads_crewed(&self) -> bool {
         self.any_filter_at_all(Filter::reads_crewed)
+            || core::iter::once(&self.ops)
+                .chain(self.abilities.iter().map(|a| &a.ops))
+                .chain(self.triggers.iter().map(|t| &t.ops))
+                .any(|ops| spell::names_crew(ops))
     }
 
     /// Whether any filter of this face asks for a base size (`Program::reads_base_size`, CR 208.4b).

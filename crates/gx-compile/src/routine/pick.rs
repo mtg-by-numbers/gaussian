@@ -7,9 +7,11 @@
 //! | a player picks | `CHOOSE_HAND rP, #0, rK` in the mode `AMONG`: one pick list over `sP`; the picks replace it | 608.2d, 609.3 |
 //! | picked at random | `CHOOSE_RANDOM rP, #0, rK` in the mode `AMONG`: one draw for each pick, among those left | 608.2d, 701.9b |
 //! | `rule` | `CHOOSE_HAND`'s second operand (`choose_hand::rule`), a limit the game gives in a register | 608.2d |
+//! | `pile` | the mode `PILE`: any number of them are one pile, `sR` the other; `routine::pile` has the choice | 700.3 |
 //! | `also` | for each: its objects into `sN` without the picks (`#3`), the same pick over `sN`, and `SET_OP sP, sN, #2` | 608.2d |
 //! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
 //! | `each` | `SET_OP` empties `sK` (and `sR`); `FOR_EACH_SEAT rS`: the offered set for the seat in `rS` (`bound_count::set`), its pick, `SET_OP sK, sP, #2`; `NEXT` | 101.4, 608.2d |
+//! | `votes` | each pick adds one to its object's number (`counters_on::shared::Numbers`) and `sK` is the objects with the greatest | 701.38a |
 //! | a later read of `Moved(keep)` | the ops of a move's set (`mill_this_way::each_moved`): `FOR_EACH_IN`, `COUNT_SET` | 608.2c |
 //!
 //! `rK` is `CHOOSE_HAND`'s word: the seat, the least and the most, computed when the count is
@@ -20,6 +22,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
+use super::counters_on::shared::Numbers;
 use super::results::{self, Place, fact};
 use super::{
     Compiled, Text, amount, bound_count, discard, emit_choose_hand_word, mill_this_way,
@@ -94,10 +97,6 @@ pub(super) fn shown(k: u8, d: Destination, t: &Text<'_>) -> u16 {
 /// the effect that made the set revealed them; or, for a set kept under an id, it was picked out of such
 /// cards (or is what that pick left), or an instruction that no branch can skip reveals it first.
 fn open(k: u8, list: &[Effect]) -> bool {
-    let seen = |s: &ObjSet| match s {
-        ObjSet::Moved(i) | ObjSet::MovedWhere(i, _) => *i != k && open(*i, list),
-        _ => false,
-    };
     if !kept(k) {
         let made = list.get(usize::from(k)).map(core::slice::from_ref);
         let made = crate::walk::all(made.unwrap_or(&[]));
@@ -107,10 +106,16 @@ fn open(k: u8, list: &[Effect]) -> bool {
         Effect::Pick(x) if x.keep == k || x.rest == Some(k) => Some(x),
         _ => None,
     });
-    if picked.is_some_and(|x| seen(&x.from) && x.also.iter().all(seen)) {
-        return true;
-    }
-    revealed(k, list)
+    picked.is_some_and(|x| out_of_shown(x, k, list)) || revealed(k, list)
+}
+
+/// Whether the pick `x`, a part of which is kept as `k`, is made among cards that every player saw.
+fn out_of_shown(x: &Pick, k: u8, list: &[Effect]) -> bool {
+    let seen = |s: &ObjSet| match s {
+        ObjSet::Moved(i) | ObjSet::MovedWhere(i, _) => *i != k && open(*i, list),
+        _ => false,
+    };
+    seen(&x.from) && x.also.iter().all(seen)
 }
 
 /// Whether an instruction of `list` itself, which no branch can skip, reveals `Moved(k)`, a set kept under an
@@ -143,6 +148,18 @@ fn revealed(k: u8, list: &[Effect]) -> bool {
         }
     }
     false
+}
+
+/// Whether `Moved(k)` is one of two piles of which every player saw one alone, so that only the choice of a
+/// pile says whether they know its cards (CR 700.3, 701.20a).
+pub(super) fn one_pile_shown(k: u8, list: &[Effect]) -> bool {
+    let cut = |e: &Effect| match e {
+        Effect::Pick(x) if x.pile && (x.keep == k || x.rest == Some(k)) => {
+            !out_of_shown(x, k, list) && revealed(x.keep, list)
+        }
+        _ => false,
+    };
+    kept(k) && crate::walk::all(list).into_iter().any(cut)
 }
 
 /// Whether `e` lets some player look at cards the others do not see.
@@ -187,12 +204,21 @@ pub(super) fn folds(k: u8, t: &Text<'_>) -> bool {
     kept(k) || results::facts(k, t) & fact::MILLED != 0
 }
 
+/// Whether [`line`] compiles `e`.
+pub(super) fn takes(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::ChooseCardsTogether(_) | Effect::Pick(_) | Effect::ChoosePile(_)
+    )
+}
+
 /// Compiles a pick into `t`: `Effect::Pick` (module docs), or the cards several players choose
-/// together (`pick_together`).
+/// together (`pick_together`), or the choice of one of two piles (`pile`).
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::ChooseCardsTogether(picks) => pick_together::line(picks, c, t),
         Effect::Pick(x) => kept_set(x, c, t),
+        Effect::ChoosePile(x) => super::pile::line(x, c, t),
         _ => Ok(()),
     }
 }
@@ -204,6 +230,9 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     }
     // CR 101.4, 608.2e: the picks of every player are made before anything is done with them, and
     // the body of a loop over players would use one player's before the next has picked.
+    if x.votes && (x.each.is_none() || x.rest.is_some()) {
+        return Err("engine:votes for objects".into());
+    }
     if !t.bound.is_empty() || x.each.is_some() && !x.also.is_empty() {
         return Err("engine:each player picks".into());
     }
@@ -222,7 +251,10 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
             (set, rest)
         }
     };
-    results::capture_at(usize::from(x.keep), set, true, t)?;
+    // CR 700.3: which objects are the chosen pile is known once it is chosen (`pile::line`).
+    if !x.pile {
+        results::capture_at(usize::from(x.keep), set, true, t)?;
+    }
     results::leave(t, usize::from(x.keep), Place::Set(set));
     if let Some((id, r)) = x.rest.zip(rest) {
         results::leave(t, usize::from(id), Place::Set(r));
@@ -231,7 +263,7 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
 }
 
 /// A set register no line names yet, emptied.
-fn empty(t: &mut Text<'_>) -> Result<u8, Refusal> {
+pub(super) fn empty(t: &mut Text<'_>) -> Result<u8, Refusal> {
     let set = sacrifice::free_set(t, "pick")?;
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
     Ok(set)
@@ -247,7 +279,11 @@ fn by_each(
 ) -> Result<(u8, Option<u8>), Refusal> {
     let all = empty(t)?;
     let rest = x.rest.map(|_| empty(t)).transpose()?;
-    let set = empty(t)?;
+    let (set, votes) = if x.votes {
+        (all, Some(Numbers::votes(t)?))
+    } else {
+        (empty(t)?, None)
+    };
     let mark = t.next;
     let s = t.reg()?;
     let head = players::open(t);
@@ -269,11 +305,15 @@ fn by_each(
     let done = offered(&one, &from, set, c, t);
     t.bound.pop();
     done?;
-    // Wrong compile (scenario mutant `EachPickKeepsTheLast`): only the last player's pick is kept.
-    if on("each-pick-keeps-the-last") {
-        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    if let Some(votes) = &votes {
+        votes.vote(set, c, t)?;
+    } else {
+        // Wrong compile (scenario mutant `EachPickKeepsTheLast`): only the last player's pick is kept.
+        if on("each-pick-keeps-the-last") {
+            t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+        }
+        t.lines.push(format!("SET_OP s{all}, s{set}, #{UNION}"));
     }
-    t.lines.push(format!("SET_OP s{all}, s{set}, #{UNION}"));
     let code = seats::code(loops);
     players::close(
         head,
@@ -281,8 +321,11 @@ fn by_each(
         t,
     );
     t.release(mark, c);
+    if let Some(votes) = &votes {
+        votes.most_votes(all, c, t)?;
+    }
     if let Some(r) = rest {
-        left_over(r, all, t);
+        apart(x, r, all, t);
     }
     Ok((all, rest))
 }
@@ -333,9 +376,18 @@ fn offered(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     if let Some(r) = rest {
-        left_over(r, set, t);
+        apart(x, r, set, t);
     }
     Ok(rest)
+}
+
+/// The offered objects `r` without the picks `set` of `x` (CR 700.3a).
+fn apart(x: &Pick, r: u8, set: u8, t: &mut Text<'_>) {
+    // Wrong compile (scenario mutant `PilesOverlap`): both piles hold every object.
+    if x.pile && on("piles-overlap") {
+        return t.lines.push(format!("SET_OP s{set}, s{r}, #1"));
+    }
+    left_over(r, set, t);
 }
 
 /// Whether the set offered, or the set kept, has the number of a set already recorded: the
@@ -391,7 +443,9 @@ fn word(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
     let forced = on("split-found-choice-skipped");
     let up_to = !forced && x.up_to != on("pick-up-to-swapped");
     let (least, most) = match &x.n {
-        None => (if forced { u8::MAX } else { 0 }, u8::MAX),
+        None if forced => (u8::MAX, u8::MAX),
+        // Wrong compile (scenario mutant `PileNeedsAnObject`, CR 700.3d): a pile may not be empty.
+        None => (u8::from(x.pile && on("pile-needs-an-object")), u8::MAX),
         Some(Value::Fixed(n)) => {
             let n = u8::try_from(*n)
                 .ok()
@@ -401,8 +455,18 @@ fn word(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
         }
         Some(n) => return discard::picked::counted((n, up_to), &x.by, choose_hand::AMONG, c, t),
     };
-    let seat = player(&x.by, t)?;
+    // Wrong compile (scenario mutant `PilesYouSeparate`, CR 700.3): the controller separates them.
+    let seat = if x.pile && on("piles-you-separate") {
+        "ctx.controller".to_owned()
+    } else {
+        player(&x.by, t)?
+    };
     let k = t.reg()?;
-    emit_choose_hand_word(k, &seat, least, most, choose_hand::AMONG, c, t);
+    let mode = if x.pile {
+        choose_hand::PILE
+    } else {
+        choose_hand::AMONG
+    };
+    emit_choose_hand_word(k, &seat, least, most, mode, c, t);
     Ok(k)
 }

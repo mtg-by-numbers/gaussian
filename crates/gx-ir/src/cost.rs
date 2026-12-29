@@ -204,15 +204,14 @@ pub enum CostPart {
         /// Which keyword's cost it is.
         of: PowerTap,
     },
-    // M1T-2 (re-land of #1647)
-    /// Not paid: the mana part of this ability's cost is reduced by `per`
-    /// generic for each permanent its activator controls that passes `filter`
-    /// (CR 601.2f, 118.7), counted when the total is locked.
-    ReduceGenericEach {
-        /// The generic mana taken off per counted permanent.
-        per: u8,
-        /// What each counted permanent must be.
-        filter: Filter,
+    /// Not paid: the generic mana of this ability's cost is `by` less, or `more` (CR 601.2f, 602.2b,
+    /// 118.7), a number counted as the total is determined. A change under a condition is
+    /// [`Value::When`](crate::value::Value::When): the amount while the condition holds, else 0.
+    ManaChange {
+        /// Whether the cost goes up.
+        more: bool,
+        /// The generic mana it changes by.
+        by: crate::value::Value,
     },
     // M1S-1 (seam M1-IR2)
     /// Move `count` objects of `set` to `to`, its owner's zone (CR 118.3,
@@ -224,16 +223,6 @@ pub enum CostPart {
         count: u8,
         /// Where they go.
         to: crate::effect::Destination,
-    },
-    // M1T-3 (seam M1-IR2)
-    /// Not paid: costs `amount` generic less if some opponent of the
-    /// activator controls at least `opponent_controls.0` permanents passing
-    /// `opponent_controls.1` (CR 601.2f, 118.7).
-    ReduceGenericIf {
-        /// The generic mana taken off.
-        amount: u8,
-        /// How many, and what, an opponent must control.
-        opponent_controls: (u8, Filter),
     },
     /// Put `count` counters of `kind` on the source as a cost (CR 118.3,
     /// 602.2b).

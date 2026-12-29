@@ -9,7 +9,7 @@
 
 use gx_core::marks::{link, used_rows};
 use gx_prog::chosen;
-use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur};
+use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur, secret};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::CeEntry;
@@ -313,6 +313,7 @@ impl SeatView<'_> {
             return;
         };
         let known = seat_view::sees(s, self.seat, self.b.n);
+        let answers = secret::known(self.b.seat_facts, self.seat);
         for rec in self.live_links().filter(|r| r.owner == obj) {
             if link::is_tag_valued(rec.link)
                 || matches!(rec.link, link::HELD | link::ENTRY_COPY)
@@ -320,7 +321,14 @@ impl SeatView<'_> {
             {
                 continue;
             }
-            let value = self.rel_mark_value(rec.link, rec.value);
+            // CR 101.4: that a seat has chosen is no secret; what it chose is, until all are revealed.
+            let hides = rec.link == link::SECRET_CHOICE && secret::hidden(rec.value, answers);
+            let value = if hides {
+                secret::covered(rec.value)
+            } else {
+                rec.value
+            };
+            let value = self.rel_mark_value(rec.link, value);
             f(ObjectMark {
                 kind: rec.link,
                 value,
@@ -360,6 +368,7 @@ impl SeatView<'_> {
             | link::TURN_RULE_PAGE
             | link::GAME_RULE
             | link::UNTAP_SKIP => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
+            link::SECRET_CHOICE => secret::turned(val, |s| self.rel(s)),
             link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),
             _ => val,
         }

@@ -1,0 +1,35 @@
+# Card A (Oracle id 01546b7d) doubles the counters an effect puts. The lore counter that p1's turn puts on a
+# Saga (Oracle id 4ce785b9) is a turn-based action (CR 703.4f), which is no effect: one, not two (CR 614.16).
+# A +1/+1 counter an instant puts on p1's creature is two.
+scenario a-real-enchantment-does-not-double-the-lore-counter-of-a-turn
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters saga oracle
+def "Stand-in Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in Saga" oracle 4ce785b9-aee0-4ac6-ab20-ee20d0551be4
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @own
+card p1 hand "Stand-in Growth" as @g
+mana p1 {G}
+card p1 battlefield "Stand-in Season"
+card p1 battlefield "Stand-in Saga" as @saga counter lore 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 draw
+priority p1
+
+[actions]
+p1 cast @g target @own
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @saga lore 2
+counter @own +1/+1 2

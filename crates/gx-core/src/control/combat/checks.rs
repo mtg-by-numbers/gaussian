@@ -9,7 +9,7 @@
 //! 702.26b), read through `chars::ability_face`. Every requirement and cost
 //! test reads this small stack table instead of scanning slots repeatedly.
 
-use gx_prog::combat::{Check, Kind, Scope, cond_of, flags};
+use gx_prog::combat::{Check, Kind, Scope, be_blocked, cond_of, flags};
 use gx_prog::filter::{self as pf, Filter, FilterCx, needs};
 use gx_prog::spell::Pips;
 use gx_state::event::emit::{Regions, combat_flag, combat_role};
@@ -24,6 +24,7 @@ use super::Unit;
 
 mod alone;
 mod attack_where;
+mod by_kind;
 pub(super) mod company;
 mod effect_block;
 mod effect_reqs;
@@ -433,10 +434,22 @@ impl Active {
         self.count_creature(Kind::BlockRequire, b)
     }
 
-    /// Count of "must be blocked if able" checks matching attacker `a` (CR 509.1c).
-    pub(super) fn be_blocked_req(&self, a: &Unit) -> u16 {
-        self.count_creature(Kind::BeBlockedRequire, a)
-            .saturating_add(effect_req(a, ch_flag::spare::BE_BLOCKED))
+    /// Count of the checks that attacker `a` must be blocked if able, and of those that it must be
+    /// blocked by two or more creatures if able (CR 509.1c).
+    pub(super) fn be_blocked_req(&self, a: &Unit) -> (u16, u16) {
+        let mut n = [effect_req(a, ch_flag::spare::BE_BLOCKED), 0];
+        let lim = if self.block_reqs { self.n } else { 0 };
+        for r in self.rows.iter().take(lim) {
+            if r.check.kind == Kind::BeBlockedRequire
+                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+                && let Some(n) = n.get_mut(usize::from(r.check.pips[be_blocked::WHAT]))
+            {
+                *n = n.saturating_add(1);
+            }
+        }
+        // Engine point (CR 509.1c): wrong, one creature is all that anyone must block with.
+        let two = !gx_state::mutant::on("be-blocked-by-two-unread");
+        (n[0], if two { n[1] } else { 0 })
     }
 
     /// Count of [`Kind::AttackHostController`] checks matching `u`, by host controller (CR 508.1d).

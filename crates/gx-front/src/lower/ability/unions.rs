@@ -329,12 +329,6 @@ pub(super) fn tokens_but_for(a: &Value) -> Result<Vec<Effect>, Refusal> {
         .for_each(|(_, v)| *v = mine.clone());
     let one = Value::Obj(one);
     let made = super::super::tokens::effects(&one)?;
-    if made
-        .iter()
-        .any(|e| matches!(e, Effect::CreateTokensTapped(_)))
-    {
-        return Err("engine:token tapped controller".into());
-    }
     crate::fields::read_rewritten(since, a, &one);
     let each = ForEach {
         binding: EACH,
@@ -374,7 +368,6 @@ fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// The battlefield set the ability's controller picks exactly one permanent of for the placement
 /// `p`; `None` for another chooser, another number or another set.
 pub(in crate::lower) fn one_of_yours(p: &Value) -> Result<Option<ObjSet>, Refusal> {
-    use gx_ir::filter::Zone;
     let sel = field(p, "selection");
     let count = field(sel, "count");
     let n = count.get("AsManyAsCan").or_else(|| count.get("Exactly"));
@@ -386,7 +379,13 @@ pub(in crate::lower) fn one_of_yours(p: &Value) -> Result<Option<ObjSet>, Refusa
     {
         return Ok(None);
     }
-    let set = super::super::filter::set(args(rec))?;
+    chosen_of(args(rec))
+}
+
+/// The battlefield set `objects` names, which a player picks a permanent of; `None` for any other.
+pub(in crate::lower) fn chosen_of(objects: &Value) -> Result<Option<ObjSet>, Refusal> {
+    use gx_ir::filter::Zone;
+    let set = super::super::filter::set(objects)?;
     let whole = matches!(
         set,
         ObjSet::Zone {

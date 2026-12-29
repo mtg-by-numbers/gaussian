@@ -150,7 +150,6 @@ fn moves(e: &Effect) -> bool {
             | Effect::AddCounters { .. }
             | Effect::RemoveCounters(..)
             | Effect::CreateTokens(_)
-            | Effect::CreateTokensTapped(_)
             | Effect::Continuous(_)
             | Effect::Tap(_)
             | Effect::Untap(_)

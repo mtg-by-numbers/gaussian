@@ -18,6 +18,8 @@ group! {
     /// Another face than a split card's half has a name of its own, not its printed one or, prototyped
     /// or bestowed, the card's (wrong, CR 201.2a).
     OtherFaceHasOwnName,
+    /// Only a permanent that is face down has no name (wrong, CR 201.2a, 707.2).
+    NoNameIsFaceDown,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -36,9 +38,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CardNameIsTheSourcesName,
         &["701.23"],
-        &[
-            "a-real-gained-search-finds-the-card-it-names",
-        ],
+        &["a-real-gained-search-finds-the-card-it-names"],
     ),
     (
         M::CardNameIsTheSourcesName,
@@ -86,6 +86,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-prepared-copy-has-the-name-printed-in-its-inset",
         ],
     ),
+    (
+        M::NoNameIsFaceDown,
+        &["509.1b"],
+        &["creatures-without-a-name-cannot-block-a-real-creature"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -95,6 +100,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SplitCardHasLeftName, "gx-bench::real::faces"),
     (M::ClosedRoomHasNames, "gx-bench::real::faces"),
     (M::OtherFaceHasOwnName, "gx-bench::real::faces"),
+    (M::NoNameIsFaceDown, "gx-compile::filter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -106,5 +112,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::SplitCardHasLeftName => "split-card-has-left-name",
         M::ClosedRoomHasNames => "closed-room-has-names",
         M::OtherFaceHasOwnName => "other-face-has-own-name",
+        M::NoNameIsFaceDown => "no-name-is-face-down",
     }
 }

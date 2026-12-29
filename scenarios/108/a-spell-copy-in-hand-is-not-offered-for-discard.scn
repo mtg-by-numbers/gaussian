@@ -1,0 +1,49 @@
+# CR 108.2: a spell copy returned to hand mid-resolution is not a card and is not offered by a
+# hand discard choice (kind::HAND) alongside real cards.
+scenario a-spell-copy-in-hand-is-not-offered-for-discard
+cites 108.2
+source cr-rule 108.2
+seats 2
+format duel
+tag copy discard choose
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT_SAME r1, r0, ctx.controller; RET"
+def "Bounce And Discard One" instant cost {U} target spell does "MOVE r0, #1, #0; DISCARD ctx.controller, #1, #0; RET"
+
+[setup]
+card p1 hand "Spark Jab" as @s
+card p1 hand "Echo Rite" as @t
+card p1 hand "Bounce And Discard One" as @b
+card p1 hand "Filler Card" as @a
+card p1 hand "Filler Card" as @d
+mana p1 {U}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+await-spell-copy @c @s
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 cast @t target @s
+p1 pass
+p2 pass
+p1 cast @b target @c
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @d
+not-offered choose @c
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority
+zone @a graveyard
+zone @d hand
+stale @c
+count p1 hand 1

@@ -63,6 +63,15 @@ group! {
 const MOVED_HOST: &str = "a-real-destroyed-equipment-is-read-as-it-was-last-attached";
 const LAST_POWER: &str = "tokens-for-the-power-of-a-sacrificed-creature-count-its-counters";
 const LAST_CONTROLLER: &str = "the-last-controller-of-a-sacrificed-creature-makes-the-tokens";
+/// A card that enters as a copy as it comes back: its mana value is asked of the card (CR 608.2h).
+const BACK: &[&str] = &[
+    "a-real-returned-copier-costs-the-mana-value-it-had-in-the-graveyard",
+    "a-real-creature-that-returns-a-copier-costs-the-mana-value-it-had-in-the-graveyard",
+    "a-real-creature-that-returns-a-copier-gains-the-mana-value-it-had-in-the-graveyard",
+    "a-real-spell-with-no-kicker-costs-the-mana-value-of-the-card-it-returned",
+    "a-real-kicked-spell-gains-the-mana-value-of-the-card-it-returned",
+    "a-real-attacker-that-returns-a-copier-costs-the-mana-value-it-had-in-the-graveyard",
+];
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
 const TWO: &str = "a-real-manifest-spell-takes-two-cards-one-at-a-time";
 const SURGE: &str = "a-real-manifest-spell-puts-its-counters-on-the-card-it-manifested";
@@ -136,6 +145,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ExiledRestTopOfLibrary, &["608.2g"], &[PILOT_CAST]),
     (M::ControllerReadAfterControlChange, &["608.2h"], &[CONTROL_THEN_DRAW]),
     (M::MovedTargetReadAsTheOpRuns, &["608.2h"], &[MOVED_HOST, EXILER, LAST_POWER, LAST_CONTROLLER]),
+    (M::MovedTargetReadAsTheOpRuns, &["608.2h"], BACK),
 ];
 
 pub const HOMES: &[(M, &str)] = &[

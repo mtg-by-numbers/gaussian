@@ -18,7 +18,7 @@ use gx_core::control::Topic;
 use gx_core::legal::operand::{self as legal_operand, Action, Ref};
 use gx_core::legal::{class, class_of};
 use gx_state::event::emit::commander as cmdr;
-use gx_state::event::emit::revealed_at_end;
+use gx_state::event::emit::{SECRET_LINK, revealed_at_end, secret};
 use gx_state::event::stack_word;
 use gx_state::event::{EmitStore, Event, EventKind as K, Gone};
 use gx_state::store::ObjRef;
@@ -565,17 +565,28 @@ pub(crate) const fn told_as(k: K) -> Option<(&'static str, Together)> {
         K::DeclareBlocker => ("block", Declared),
         K::RemoveFromCombat => ("leave_combat", Batch),
         K::Chance => ("chance", Alone),
+        // Only an answer that is shown ([`is_sent`]); all of one reveal name the same spell or ability.
+        K::LinkSet => ("chose", Alone),
         K::SeatLeaves => ("seat_leaves", Alone),
         K::GameOver => ("game_over", Alone),
         _ => return None,
     })
 }
 
+/// The row of a `LinkSet`.
+const fn shown(ev: &Event) -> u16 {
+    (ev.b >> 16) as u16
+}
+
 /// Whether seats are sent `ev` at all.
 pub(crate) fn is_sent(ev: &Event) -> bool {
-    // The end of a combat that every creature had left names none (CR 511.3).
-    ev.event_kind()
-        .is_some_and(|k| wire_name(k).is_some() && (k != K::RemoveFromCombat || ev.a != 0))
+    ev.event_kind().is_some_and(|k| match k {
+        // The end of a combat that every creature had left names none (CR 511.3).
+        K::RemoveFromCombat => ev.a != 0,
+        // CR 101.4: a secret choice once all are revealed, and no other record.
+        K::LinkSet => ev.b as u16 == SECRET_LINK && shown(ev) & secret::SHOWN != 0,
+        k => wire_name(k).is_some(),
+    })
 }
 
 /// Writes event `h` for `f.seat` as an array element; `false` (nothing
@@ -690,6 +701,11 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
             o.int("bound", i64::from(ev.a));
             o.int("value", i64::from(ev.b));
             o.int("cause", i64::from(ev.cause));
+        }
+        K::LinkSet => {
+            o.int("seat", i64::from(secret::seat(shown(ev))));
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            o.int("n", i64::from(shown(ev) & secret::ANSWER));
         }
         K::SeatLeaves => {
             o.int("seats", i64::from(ev.b));

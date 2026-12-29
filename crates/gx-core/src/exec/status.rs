@@ -209,7 +209,7 @@ impl Exec<'_> {
             return self.stage_obj_act(g, x, v, c, pc);
         }
         if let Some(des) = flag_of(id as u8) {
-            return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
+            return self.flag_designation(g, x, (des, v), op == Opcode::Designate, pc);
         }
         Err(ExecError::Unsupported(op))
     }
@@ -654,7 +654,7 @@ impl Exec<'_> {
             }
         }
         if n != 0 {
-            self.flag_designation(g, target, gx_state::facts::id::SUSPECTED, false, pc)?;
+            self.flag_designation(g, target, (gx_state::facts::id::SUSPECTED, 0), false, pc)?;
         }
         Ok(())
     }
@@ -709,8 +709,8 @@ impl Exec<'_> {
     /// `DESIGNATE obj, OBJ_MONSTROUS|OBJ_RENOWNED, value` / `UNDESIGNATE obj, ..`
     /// (CR 701.37a, 701.37b, 702.112a, 702.112b): sets or clears the monstrous
     /// or renowned flag of a live battlefield permanent in its facts word
-    /// (`gx_state::facts`, D-ARCH1). The value operand is ignored: the entry is
-    /// a flag. Engine point `renowned-not-designated`: the renowned write is
+    /// (`gx_state::facts`, D-ARCH1). The value is no part of the flag: the event keeps the X of the
+    /// ability that made a permanent monstrous for its triggers (CR 701.37c). Engine point `renowned-not-designated`: the renowned write is
     /// dropped. A
     /// permanent that is gone, phased out (CR 702.26b) or not on the
     /// battlefield is a no-op, as the store refuses a designation outside its
@@ -719,7 +719,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         obj: u32,
-        des: u8,
+        (des, value): (u8, u32),
         on: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
@@ -749,7 +749,8 @@ impl Exec<'_> {
             .to_u32()
         };
         let k = if on { K::Designate } else { K::Undesignate };
-        self.stage(Event::new(k, 0).with_a(target).with_c(u32::from(des)), pc)
+        let c = u32::from(des) | (value & 0xffff) << 8;
+        self.stage(Event::new(k, 0).with_a(target).with_c(c), pc)
     }
 
     /// `DESIGNATE obj, code, n` of a row of [`gx_prog::enter::ENTERS_WITH`] (CR 614.1c, 614.12):
@@ -791,7 +792,7 @@ impl Exec<'_> {
     }
 
     /// The `DESIGNATE` ids whose value is no designation's: the other creature of a pair (CR 702.95b),
-    /// and those of [`Self::of_entering`]; `None` for another id.
+    /// the player an Aura goes to (CR 701.3a), and those of [`Self::of_entering`]; `None` for another id.
     fn of_two<G: EmitStore + Source, D: Buffer>(
         &mut self,
         g: &mut G,
@@ -802,6 +803,9 @@ impl Exec<'_> {
     ) -> Option<Result<(), ExecError>> {
         if id == u16::from(gx_prog::enter::DESIGNATE_PAIR) {
             return Some(self.pair(g, d, (obj, v), pc));
+        }
+        if id == u16::from(gx_prog::enter::DESIGNATE_ATTACH_TO_PLAYER) {
+            return Some(self.attach_to_player(g, d, (obj, v), pc));
         }
         self.of_entering(g, obj, (id, v), pc)
     }

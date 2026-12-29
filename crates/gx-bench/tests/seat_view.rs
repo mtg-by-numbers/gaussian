@@ -89,7 +89,7 @@ fn redact_equals_the_seat_view_for_every_seat() {
         assert_eq!(k, end);
         *copy = *g;
         let hid = seat_view::redact_slots(&mut copy.slots, seat, N);
-        let links = seat_view::redact_links(&mut copy.links, &copy.slots, seat, N);
+        let links = seat_view::redact_links(&mut copy.links, (&copy.slots, &copy.seat_facts), seat, N);
         // No frames are pushed here: nothing to clear.
         assert_eq!(
             seat_view::redact_frames(&mut copy.frames, &copy.control, &copy.slots, seat, N),

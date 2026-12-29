@@ -115,9 +115,8 @@ fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
             if f.left & derive::seat_bit(seat) != 0 {
                 continue;
             }
-            total += zone::header_of(f.index, zone::hand(seat))
-                .and_then(|h| f.zones.get(h))
-                .map_or(0, |z| i32::from(z.len));
+            total +=
+                zone::cards_in(f.order, f.zones, f.index, f.slots, zone::hand(seat), f.n) as i32;
         }
         return total;
     }
@@ -131,9 +130,14 @@ fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
     let Some(seat) = seat else {
         return 0;
     };
-    zone::header_of(f.index, zone::hand(usize::from(seat)))
-        .and_then(|h| f.zones.get(h))
-        .map_or(0, |z| i32::from(z.len))
+    zone::cards_in(
+        f.order,
+        f.zones,
+        f.index,
+        f.slots,
+        zone::hand(usize::from(seat)),
+        f.n,
+    ) as i32
 }
 
 /// Calls `visit` with each slot and committed entry the set `(arg, ext)` names.
@@ -228,7 +232,7 @@ pub(super) fn each(
     for seat in 0..f.n {
         for &si in zone::segment(f.order, f.zones, f.index, zone::graveyard(seat)) {
             let si = usize::from(si);
-            let Some(slot) = f.slots.get(si) else {
+            let Some(slot) = f.slots.get(si).filter(|s| !zone::no_card(s, f.n)) else {
                 continue;
             };
             let owner = slot.owner();

@@ -1,0 +1,65 @@
+# CR 107.1c, 118.9d, 601.2b, 608.2g, 702.85a: cascade (Oracle id 2afbaa9a) exiles the instant with kicker (Oracle id
+# a5e28749). Every player has shroud (Oracle id 028bc726) and the spell with cascade is still on the stack, so there is
+# no creature and no mode can be chosen. p1 may cast the instant for nothing as the trigger resolves, if they pay its
+# kicker, with none of its modes.
+scenario a-real-kicked-instant-that-cascade-exiles-is-castable-with-no-mode
+cites 107.1c
+source cr-rule 107.1c
+seats 4
+format commander
+tag cast kicker modes shroud cascade exile oracle multiplayer
+def "Stand-in Order" oracle a5e28749-18ea-4a2b-b7d9-905cf2913d4e
+def "Stand-in Mask" oracle 028bc726-0e86-4c53-9648-625153ae4b01
+def "Stand-in Beast" oracle 2afbaa9a-c171-4a8b-90f3-5250d8498356
+
+[setup]
+card p1 hand "Stand-in Beast" as @beast
+card p1 battlefield "Stand-in Mask" as @l1
+card p2 battlefield "Stand-in Mask" as @l2
+card p3 battlefield "Stand-in Mask" as @l3
+card p4 battlefield "Stand-in Mask" as @l4
+mana p1 {G}{U}{G}{G}{G}{G}
+card p1 library "Stand-in Order" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @k exile
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+not-offered choose no
+
+[actions]
+p1 choose 1
+p1 choose done
+
+[expect]
+zone @k stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k graveyard
+zone @beast stack

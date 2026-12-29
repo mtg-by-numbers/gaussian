@@ -1,0 +1,28 @@
+scenario a-real-horn-that-attacks-alone-makes-a-token-that-dies-or-none
+cites 111.3
+source cr-rule 111.3
+seats 2
+format duel
+tag token size attacking modal none oracle
+def "Great Horn" oracle 756042c5-e444-45d7-8dc6-ae7c83c98438
+def "Soul Hearer" oracle 045a9d3d-c20d-427f-a77b-0bffc6f55526
+
+[setup]
+card p1 battlefield "Great Horn" as @d
+card p2 battlefield "Soul Hearer"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @d p2
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 0
+stack 1

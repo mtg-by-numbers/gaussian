@@ -32,6 +32,7 @@ pub fn state(v: &Value) -> Option<Filter> {
             Filter::HasFamily(KeywordFamily::Kicker),
         ])),
         Some("Blocked") => Some(Filter::Blocked),
+        Some("Nameless") => Some(Filter::Nameless),
         Some("Goaded") => Some(Filter::Goaded),
         Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
         Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),

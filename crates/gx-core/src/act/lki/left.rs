@@ -95,8 +95,8 @@ fn trigger_reads(prog: &dyn Program, ability: u16) -> bool {
             .is_some_and(|t| reads(&t.effect))
 }
 
-/// Whether effect `s` counts, or goes through, the objects of its event by whom they attack, or reads
-/// what one of them attacks (CR 608.2h).
+/// Whether effect `s` counts, or goes through, the objects of its event by whom they attack, or asks
+/// one of them, or reads what it attacks (CR 608.2h).
 fn counts(s: &Spell<'_>) -> bool {
     s.ops.iter().any(|o| {
         // Engine point (CR 608.2h): wrong, whom the object of the event attacked is not kept.
@@ -106,10 +106,12 @@ fn counts(s: &Spell<'_>) -> bool {
                 x.args[2] == Arg::Imm(u16::from(prop::ATTACKED)) && matches!(x.args[1], Arg::Reg(_))
             });
         }
-        (o.is(Opcode::Count) || o.is(Opcode::ForEachObj))
+        // A test names its one object in a register, whatever its filter says of the event.
+        let asks = o.is(Opcode::Test) && !gx_state::mutant::on("asked-attack-not-kept");
+        (asks || o.is(Opcode::Count) || o.is(Opcode::ForEachObj))
             && Instr::decode(*o).is_ok_and(|i| match i.args[1] {
                 Arg::Imm(k) => (s.consts.get(usize::from(k)..).and_then(pf::Filter::decode))
-                    .is_some_and(|f| f.is_event_group() && f.reads_attacked()),
+                    .is_some_and(|f| (asks || f.is_event_group()) && f.reads_attacked()),
                 _ => false,
             })
     })

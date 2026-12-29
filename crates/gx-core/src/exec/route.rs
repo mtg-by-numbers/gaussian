@@ -28,6 +28,7 @@ mod delay;
 mod destroy_no_regen;
 #[path = "enter_blocking.rs"]
 mod enter_blocking;
+pub(crate) use enter_blocking::entered_blocker;
 #[path = "exchange.rs"]
 mod exchange;
 #[path = "foretell.rs"]
@@ -74,6 +75,9 @@ mod query;
 mod reselect;
 #[path = "resolved.rs"]
 mod resolved;
+#[path = "secret.rs"]
+mod secret;
+pub(crate) use secret::chosen_by;
 #[path = "status.rs"]
 mod status;
 #[path = "token_ops.rs"]
@@ -151,9 +155,7 @@ impl Exec<'_> {
                 self.fight_step::<J, L, G>(g, d, log, ins, pc)?;
             }
             // CR 702.75a, 607.2a, 305.2, 118.9: hideaway and the hidden card.
-            Opcode::Hideaway | Opcode::Hidden => {
-                self.hideaway_step::<G>(g, d, at)?;
-            }
+            Opcode::Hideaway | Opcode::Hidden => self.hideaway_step::<G>(g, d, at)?,
             // CR 305.1, 601.3: a this-turn play permission on one graveyard card.
             Opcode::MayPlay => self.may_play_step(g, at)?,
             // CR 601.3, 611.2a: a permission of the program's on one card.
@@ -202,6 +204,8 @@ impl Exec<'_> {
             // CR 603.2h: the once-each-turn action's test and its record.
             Opcode::OnceTaken => self.once_taken_step(g, at)?,
             Opcode::OnceMark => self.once_mark_step(g, at)?,
+            // CR 101.4: a secret answer leaves the register for the resolving object; all are shown at once.
+            Opcode::HideAnswer | Opcode::RevealAnswers => self.secret_step(g, at)?,
             Opcode::Resolved => self.resolved_step(g, at)?,
             // CR 508.1d, 611.2a: the seat's creatures attack the object during its next turn.
             Opcode::AttackNextTurn => self.attack_next_turn_step(g, at)?,

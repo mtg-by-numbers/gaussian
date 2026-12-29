@@ -165,6 +165,9 @@ pub enum KeywordAct {
         from: PlayerSet,
         /// Whether chance picks, and nobody chooses.
         at_random: bool,
+        /// What that player gains control of, or gets onto the battlefield, when the choice is made only for
+        /// that: with none of it left the choice would do nothing, so nobody is asked (CR 608.2d).
+        gains: Option<ObjSet>,
     },
     // 12-27, keywords (appended)
     /// The turn ends (CR 725.1): the stack is exiled, with what is resolving, and the turn goes
@@ -221,4 +224,6 @@ pub enum AttachHost {
     Among(ObjSet),
     /// Each object of the set, one after the other. One that is gone takes nothing.
     Each(ObjSet),
+    /// This player, whom an Aura may enchant (CR 303.4h, 702.5d).
+    Player(PlayerRef),
 }

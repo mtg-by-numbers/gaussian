@@ -1,0 +1,67 @@
+# c88eff74: each player discards their hand, then picks up to three cards of their own graveyard. The cards discarded
+# are among them. None is in a hand again before the last player has picked, and p3 picks none.
+scenario a-real-spell-returns-up-to-three-cards-each-player-picked-at-once
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle oracle multiplayer
+def "Card A" oracle c88eff74-def5-42ea-873c-b3b479f6fe18
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 hand "Card B" as @a1
+card p1 graveyard "Card C" as @a2
+card p2 graveyard "Card B" as @b1
+card p2 graveyard "Card B" as @b2
+card p2 graveyard "Card C" as @b3
+card p2 graveyard "Card C" as @b4
+card p3 hand "Card B" as @c1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {2}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+zone @a1 graveyard
+zone @c1 graveyard
+offered choose @a1
+offered choose @a2
+not-offered choose @b1
+[actions]
+p1 choose @a1
+p1 choose done
+[expect]
+decision p2 choose
+zone @a1 graveyard
+[actions]
+p2 choose @b1
+p2 choose @b2
+p2 choose @b3
+[expect]
+decision p3 choose
+zone @b1 graveyard
+[actions]
+p3 choose done
+[expect]
+decision p1 priority
+zone @s exile
+zone @a1 hand
+zone @a2 graveyard
+zone @b1 hand
+zone @b2 hand
+zone @b3 hand
+zone @b4 graveyard
+zone @c1 graveyard

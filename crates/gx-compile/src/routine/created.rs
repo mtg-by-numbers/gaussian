@@ -13,6 +13,8 @@
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
 //! | `Continuous` on, or the count of, `CreatedWhere(_, f)` | `SET_OP sR, sR, #0`; `FOR_EACH_IN r, s0`: `TEST` of `f`, `SET_ADD sR`; then as above over `sR` | 608.2c, 611.2c |
 //!
+//! A loop over players or objects whose passes only make tokens is one creation (`loop_makes`), read the same way.
+//!
 //! A reader may stand in an arm of an `If` or in what a clash's winner does.
 //!
 //! `s0` collects the creation batch, as for a fight (`routine::fight`); a move
@@ -60,6 +62,7 @@ fn reads(e: &Effect) -> bool {
         ),
         Effect::DelayedTrigger(d) => matches!(d.hold, Some(ObjSet::Created(_))),
         Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
+        Effect::AttachToChosen { set, .. } => matches!(set, ObjSet::Created(_)),
         // CR 608.2c: an instruction made only under a condition reads them too
         // ("if this spell was cast from a graveyard, put a +1/+1 counter on it").
         // Its condition may count them: "if no creature entered this way".
@@ -83,6 +86,7 @@ fn reads(e: &Effect) -> bool {
         },
         // "You may attach an Equipment you control to it": one pick list for each.
         Effect::May(l) => match &l[..] {
+            [e @ Effect::AttachToChosen { .. }] => reads(e),
             [e @ Effect::KeywordAct(a)] => {
                 matches!(**a, KeywordAct::AttachChosen { .. }) && reads(e)
             }
@@ -132,7 +136,6 @@ fn is_creation(e: &Effect) -> bool {
         e,
         Effect::CreateTokens(_)
             | Effect::CreateTokensSized(..)
-            | Effect::CreateTokensTapped(_)
             | Effect::TokensEnter(_)
             | Effect::CreateTokenCopies(_)
             | Effect::CreateTokenCopiesEach(_)
@@ -140,8 +143,24 @@ fn is_creation(e: &Effect) -> bool {
     )
 }
 
+/// Whether `e` is a loop whose every pass makes tokens and does nothing else but say how they enter: one batch of
+/// all the passes' tokens (CR 608.2f), which its body doesn't read.
+fn loop_makes(e: &Effect) -> bool {
+    let body = match e {
+        Effect::ForEachPlayer(x) => &x.body,
+        Effect::ForEachObject(x) => &x.body,
+        _ => return false,
+    };
+    body.first().is_some_and(is_creation)
+        && (1..body.len()).all(|i| super::entering::follows(body, i))
+}
+
 /// Whether effect `i` of `list` is a token creation read before any second creation (CR 111.1).
 pub(super) fn collects(list: &[Effect], i: usize) -> bool {
+    if list.get(i).is_some_and(loop_makes) {
+        let made = |e: &&Effect| is_creation(e) || loop_makes(e);
+        return list.iter().filter(made).count() == 1 && any_reads(&list[i + 1..]);
+    }
     list.get(i).is_some_and(is_creation)
         && !list[..i].iter().any(is_creation)
         && list[i + 1..]

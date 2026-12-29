@@ -1,0 +1,65 @@
+# p1's attacker wears an Equipment that has it be blocked by an Eldrazi if able (Oracle id e51cbdce), and an
+# Aura that has every creature able to block it do so (Oracle id 7a7425ba). Creatures with power 2 or less
+# can't block it. Each creature of p2 may block an additional creature, but no creature blocks one attacker
+# twice (CR 509.1a): the block of the Eldrazi obeys both requirements, it is offered, and p2 has to make it
+# (CR 509.1c). With a second attacker the Eldrazi may block that one as well.
+scenario a-real-creature-that-may-block-two-obeys-two-requirements-with-one-block
+cites 509.1c 509.1a
+source cr-rule 509.1c
+seats 4
+format commander
+tag block requirement lure equip oracle multiplayer
+def "Stand-in Champion" oracle 666af637-9282-4121-962a-048e528f9221
+def "Stand-in Cleaver" oracle e51cbdce-017e-4b14-b3a7-2db50ddd8037
+def "Stand-in Beacon" oracle 7a7425ba-4478-4bc4-855f-abf947ea4fa2
+def "Stand-in Horror" oracle bc08ac66-969c-4905-a2d6-16ff565be475
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Slope" oracle b59053d5-b5f2-44aa-a29c-7f3908d86577
+
+[setup]
+card p1 battlefield "Stand-in Champion" as @a
+card p1 battlefield "Stand-in Cleaver" as @e attached @a
+card p1 battlefield "Stand-in Beacon" as @lure attached @a
+card p1 battlefield "Stand-in Bear" as @second
+card p2 battlefield "Stand-in Horror" as @horror
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Slope" as @slope
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @second p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+done-not-offered
+offered block @horror @a
+not-offered block @bear @a
+
+[actions]
+p2 block @horror @a
+
+[expect]
+offered block @horror @second
+not-offered block @horror @a
+
+[actions]
+p2 block @horror @second
+p2 choose done
+
+[expect]
+blocking @horror
+decision p1 priority blockers

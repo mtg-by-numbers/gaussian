@@ -136,6 +136,32 @@ fn options_sort_and_map_back() {
 }
 
 #[test]
+fn stack_ability_targets_canonicalize_distinctly() {
+    let ab = |pos: u16, owner: u8| OptRec {
+        kind: act::TARGET,
+        target: canon::REF_NONE,
+        ability: pos,
+        owner: Some(owner),
+        ..OptRec::default()
+    };
+    // Two abilities of one player get distinct ascending codes.
+    let same = canonicalize(&[ab(1, 0), ab(0, 0)]);
+    assert_ne!(same.codes[0], same.codes[1]);
+    assert_eq!(same.origin, [1, 0]);
+    assert_eq!(OptRec::decode(same.codes[0]), ab(0, 0));
+    assert_eq!(OptRec::decode(same.codes[1]), ab(1, 0));
+    // One ability of each player.
+    let both = canonicalize(&[ab(1, 1), ab(0, 0)]);
+    assert_eq!(both.origin, [1, 0]);
+    assert_eq!(records_of(&both.codes), [ab(0, 0), ab(1, 1)]);
+    // One ability and one spell: spell sorts before REF_NONE.
+    let spell = rec(act::TARGET, 0, dealt_ref(0, 2), Some(0));
+    let mixed = canonicalize(&[ab(0, 0), spell]);
+    assert_eq!(mixed.origin, [1, 0]);
+    assert_eq!(records_of(&mixed.codes), [spell, ab(0, 0)]);
+}
+
+#[test]
 fn elision_and_decisions() {
     let at = At { turn: 1, step: canon::step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
     let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, false);

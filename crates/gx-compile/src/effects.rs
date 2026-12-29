@@ -441,6 +441,33 @@ pub(crate) fn others_enter(
     Ok(part)
 }
 
+/// The part at which `change`, the ability that the face's permanent enters with (CR 614.1c), starts in `spell`, the
+/// face's own table, to which it is added; its rows go to `granted`.
+pub(crate) fn enters_with(
+    change: Change,
+    st: &Subtypes,
+    spell: &mut Table,
+    granted: &mut Vec<Granted>,
+) -> Result<u8, Refusal> {
+    let x = Continuous {
+        on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+        changes: vec![change],
+        duration: Duration::Indefinite,
+    };
+    let b = Body {
+        effects: vec![Effect::Continuous(x)],
+        ..Body::default()
+    };
+    let t = table_with(&b, st, granted)?;
+    let plain = |p: &EffectPart| p.live.is_none() && p.block.is_none() && !p.from_regs;
+    if spell.len() + t.len() > MAX_EFFECTS || t.len() != 1 || !t.iter().flatten().all(plain) {
+        return Err("engine:enter ability".into());
+    }
+    let part = u8::try_from(spell.len() * SLOT).map_err(|_| "engine:effect count")?;
+    spell.extend(t);
+    Ok(part)
+}
+
 /// The part of the delayed trigger `d`: its row, among the card's granted ones (CR 603.7a).
 fn delayed(
     d: &gx_ir::ability::DelayedTrigger,
@@ -476,6 +503,7 @@ fn copy_except(e: &Effect) -> Option<&gx_ir::tokens::CopyExcept> {
     match e {
         Effect::CreateTokenCopies(k) => Some(&k.except),
         Effect::CreateTokenCopiesEach(k) => Some(&k.except),
+        Effect::CopySpell(k) => Some(&k.except),
         Effect::Continuous(x) => crate::layout::copy::one(x).ok()?.map(|(_, e)| e),
         _ => None,
     }
@@ -755,6 +783,34 @@ pub(crate) fn loads(x: &Continuous) -> Result<bool, Refusal> {
         || x_pump(x)?.is_some()
         || crate::layout::copy::one(x)?.is_some()
         || block::needs_reg(x))
+}
+
+/// The duration code of `x`, an effect on what the put after it makes, and the line that loads the seat its
+/// rule names (CR 508.1d, 611.2e). It reads nothing else as it is added.
+pub(crate) fn entering(
+    x: &Continuous,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(u16, Option<String>), Refusal> {
+    // The put after it takes registers of its own below the seat's.
+    const PUT: u8 = 3;
+    let seat = block::needs_reg(x);
+    let lone = matches!(&x.changes[..], [Change::Rule(_)]);
+    if x.duration == Duration::Indefinite && !loads(x)? {
+        return Ok((INDEFINITE, None));
+    }
+    if !(matches!(x.duration, Duration::Indefinite | Duration::EndOfTurn))
+        || (loads(x)? && !(seat && lone))
+        || seat && t.next + PUT > crate::rule::ATTACK_PLAYER_REG as u8
+    {
+        return Err("engine:entering effect registers".into());
+    }
+    let had = t.lines.len();
+    if block::emit_reg(x, c, t)? {
+        return Err("engine:entering effect registers".into());
+    }
+    let line = (t.lines.len() > had).then(|| t.lines.pop()).flatten();
+    Ok((live::dur_code(x.duration)?, line))
 }
 
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR

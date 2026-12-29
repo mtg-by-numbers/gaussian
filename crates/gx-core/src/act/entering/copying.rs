@@ -23,7 +23,7 @@
 //!
 //! Cost: nothing unless the program has an entry that may copy and a move enters with it.
 
-use gx_prog::enter::{Entry, flags};
+use gx_prog::enter::{Entry, With, flags};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
 use gx_state::event::emit::{
     PATCH_WORDS, RECORD_WORDS, ce_flag, dur, record_from_words, record_to_words,
@@ -656,7 +656,7 @@ where
     let mut e = chain.entry(pcx.prog, printed);
     let mut value_copied = None;
     // The counters of the answer before, which this one takes away when it copies something (CR 707.9e).
-    let mut with = unpacked(before);
+    let mut with = given_before(rows, at, before)?;
     if let Some(h) = value.and_then(|v| chosen_slot(g, v)) {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         // CR 709.5b: what is copied of a Room is both halves and no door open.
@@ -678,12 +678,13 @@ where
         if staged {
             let now = with_counters((g, d, pcx), rows, (si, me, &mv), &printed, (&chain, value))?;
             with = after(with, now)?;
+            let places = [&mut mi, &mut first, &mut at];
+            stage_when((g, pcx.prog), rows, me, (&chain, &printed, value), places)?;
         }
         // The copied card may itself enter as a copy: ask again (CR 707.5, 614.5). The records stay
         // until the last answer, for the [`Chain`] the next question reads.
         if staged && e.copies().is_some() {
-            let mark = chosen::mark_row(mv.batch, me, ENTRY_COPY_LINK).with_c(packed(with));
-            insert(rows, at, mark)?;
+            ask_again(rows, at, (mv.batch, me), &with)?;
             return Ok(used);
         }
         e = e.uncopied();
@@ -725,20 +726,21 @@ where
         rows,
         (mi, first, at),
         (si, me, &mv),
-        (e, tapped, with),
+        (e, asked.with.filter(|_| is_copy), tapped, with),
     )?;
     Ok(used)
 }
 
 /// Stages at `at` what the object `me` of the move `mv` at row `mi` does itself as it enters with the entry `e`, with
 /// the grants of other permanents, or leaves the former to the order ([`can_wait`]). Its copy record is at `first`,
-/// if it has one; `tapped`: it enters tapped by what let it copy (CR 616.1c), and `acc` are the counters that adds.
+/// if it has one; `tapped`: it enters tapped by what let it copy (CR 616.1c), and `acc` are the counters that adds, `gains` what it has
+/// besides by the same text ("if you do, it gains haste").
 fn own_effects<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
     rows: &mut Rows<'_>,
     (mi, first, mut at): (usize, usize, usize),
     (si, me, mv): (usize, u32, &Event),
-    (mut e, tapped, mut acc): (Entry, bool, grant::Counters),
+    (mut e, gains, tapped, mut acc): (Entry, Option<With>, bool, grant::Counters),
 ) -> Result<(), ReplError>
 where
     G::Derived: Buffer,
@@ -750,6 +752,11 @@ where
         e.flags |= flags::TAPPED;
     }
     let seat = super::entry_seat(g, pcx.prog, si, mv);
+    if let Some(w) = gains.filter(|_| !gx_state::mutant::on("entry-copy-gains-nothing")) {
+        let row = own::with_row((g, pcx.prog), rows, (me, seat, mv.batch), w)?;
+        insert(rows, at, row)?;
+        at += 1;
+    }
     let mut a = (&mut acc, &mut Some(waits), super::late::is_create(mv));
     (at, _) = own::apply_own(g, d, pcx, rows, &mut a, (mi, at, si, me, mv, &e))?;
     if waits
@@ -793,6 +800,34 @@ where
     Ok((template != 0).then_some(template + u16::from(!holds)))
 }
 
+/// Asks at `at` what the object `me` copies besides, behind the counters `with` that the answer just made gives
+/// it. The mark says in how many rows: the copied object may be gone when nothing more is copied (CR 800.4a).
+fn ask_again(
+    rows: &mut Rows<'_>,
+    at: usize,
+    (batch, me): (u16, u32),
+    with: &grant::Counters,
+) -> Result<(), ReplError> {
+    let mut n = 0;
+    for &pair in with.iter().filter(|p| p.1 != 0) {
+        super::insert_counter(rows, at + n, batch, me, 0, pair)?;
+        n += 1;
+    }
+    let mark = chosen::mark_row(batch, me, ENTRY_COPY_LINK);
+    insert(rows, at + n, mark.with_c(n as u32))
+}
+
+/// Takes the `n` rows at `at` with the counters that the answer before gave the copy out of `rows`.
+fn given_before(rows: &mut Rows<'_>, at: usize, n: u32) -> Result<grant::Counters, ReplError> {
+    let mut with: grant::Counters = [(0, 0); grant::KINDS];
+    for _ in 0..n {
+        let c = rows.rows().get(at).ok_or(ReplError::Staging)?.c();
+        grant::add_counter(&mut with, (c & 0xff) as u8, (c >> 8) as u16)?;
+        rows.remove(at);
+    }
+    Ok(with)
+}
+
 /// The counters of an entry whose last answer gave `now` and the one before `with`: the last alone (CR 707.9e).
 fn after(with: grant::Counters, now: grant::Counters) -> Result<grant::Counters, ReplError> {
     if !both_texts() {
@@ -810,21 +845,6 @@ fn both_texts() -> bool {
     gx_state::mutant::on("entry-copy-counters-of-both-texts")
 }
 
-/// The first two kinds of `acc`, no text has more, as the operand of the mark that asks again.
-fn packed(acc: grant::Counters) -> u32 {
-    let half = |p: &(u8, u16)| u32::from(p.0) | u32::from(p.1.min(0xFF)) << 8;
-    acc.iter().rev().fold(0, |w, p| w << 16 | half(p))
-}
-
-/// The counters of [`packed`].
-fn unpacked(w: u32) -> grant::Counters {
-    let mut acc = [(0, 0); grant::KINDS];
-    for (p, w) in acc.iter_mut().zip([w, w >> 16]) {
-        *p = (w as u8, (w >> 8) as u16 & 0xFF);
-    }
-    acc
-}
-
 /// The counters that the ability behind the last answer of `chain` adds to the copy, but for those that ask
 /// what the object enters as ([`entering_counters`]): whatever it copies, or when the permanent that the answer
 /// `value` names passes the test now (CR 614.1c, 614.12).
@@ -840,7 +860,7 @@ where
 {
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
     let asked = chain.asked_by(pcx.prog, printed, chain.n);
-    if asked.copy_counter(0, 1).is_none() {
+    if value.is_none() || asked.copy_counter(0, 1).is_none() {
         return Ok(acc);
     }
     let x = cast_x(g, si, mv);
@@ -855,11 +875,81 @@ where
             }
             _ => true,
         };
-        if holds {
+        if id == gx_prog::enter::copy::COUNTERS_OF {
+            let copied = value.and_then(|v| chosen_slot(g, v));
+            copied.map_or(Ok(()), |h| add_counters_of(g, h, &mut acc))?;
+        } else if holds {
             grant::add_counter(&mut acc, id, u16::from(n))?;
         }
     }
     Ok(acc)
+}
+
+/// Adds to `acc` as many counters of each kind as the object in slot `h` has now (CR 122.1, 614.12).
+#[cold]
+#[inline(never)]
+fn add_counters_of<G: EmitStore + ?Sized>(
+    g: &mut G,
+    h: usize,
+    acc: &mut grant::Counters,
+) -> Result<(), ReplError> {
+    use crate::exec::counters::{counters_on, kinds_of};
+    // Engine point (CR 122.1, wrong): none of the copied object's counters is added.
+    if gx_state::mutant::on("entry-copy-without-its-counters") {
+        return Ok(());
+    }
+    let incarnation = g.regions().slots.get(h).map_or(0, |s| s.incarnation);
+    let slot = h as u16;
+    let mut kinds = [0u8; 256];
+    let n = kinds_of(g, ObjRef { slot, incarnation }.to_u32(), &mut kinds);
+    for &id in kinds.iter().take(n) {
+        let many = u16::try_from(counters_on(g, h, id)).unwrap_or(u16::MAX);
+        grant::add_counter(acc, id, many)?;
+    }
+    Ok(())
+}
+
+/// Stages before the move at the first row of `at` that the object `me` it makes became a copy of what the answer
+/// `value` names, when the text that asked says "when you do" (CR 603.12), in place of what an answer before this one staged: the effect
+/// of that text doesn't happen once another copy effect applies (CR 707.9e). The rows `at` move with it.
+#[cold]
+#[inline(never)]
+fn stage_when<G: EmitStore + ?Sized>(
+    (g, prog): (&mut G, &dyn Program),
+    rows: &mut Rows<'_>,
+    me: u32,
+    (chain, printed, value): (&Chain, &Entry, Option<u16>),
+    mut at: [&mut usize; 3],
+) -> Result<(), ReplError> {
+    let was = |r: &Event| {
+        r.event_kind() == Some(K::LinkSet)
+            && r.b & 0xFFFF == u32::from(crate::marks::link::COPIED_WHEN)
+            && r.c() == me
+    };
+    // Engine point (CR 707.9e, wrong): what the first text says "when you do" of happens too.
+    let both = gx_state::mutant::on("entry-copy-when-of-both-texts");
+    if let Some(i) = rows.rows().iter().position(was).filter(|_| !both) {
+        rows.remove(i);
+        at.iter_mut().for_each(|k| **k -= usize::from(i < **k));
+    }
+    let mi = *at[0];
+    let (template, _) = chain.asked_by(prog, printed, chain.n).copy_extras();
+    let then = prog.copy_except(template).then;
+    let Some(h) = value.and_then(|v| chosen_slot(g, v)).filter(|_| then != 0) else {
+        return Ok(());
+    };
+    let batch = rows.ev.get(mi).ok_or(ReplError::Staging)?.batch;
+    let seat = chosen::chooser_in(g, rows.rows(), mi + 1, me).unwrap_or(0);
+    let incarnation = g.regions().slots.get(h).map_or(0, |s| s.incarnation);
+    let slot = h as u16;
+    let ev = Event::new(K::LinkSet, batch)
+        .with_a(ObjRef { slot, incarnation }.to_u32())
+        .with_b(u32::from(crate::marks::link::COPIED_WHEN) | u32::from(then) << 16)
+        .with_c(me)
+        .with_cause(seat << 1);
+    insert(rows, mi, ev)?;
+    at.iter_mut().for_each(|k| **k += 1);
+    Ok(())
 }
 
 /// Engine point (CR 614.1c, wrong): the counters it has as a copy are under no test.

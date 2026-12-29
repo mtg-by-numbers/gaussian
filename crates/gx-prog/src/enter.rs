@@ -109,6 +109,8 @@ pub mod copy {
     pub const TAPPED: i16 = 1;
     /// The entry's counters are on it only when it is a copy ([`super::Entry::copy_counter`]).
     pub const WITH: i16 = 2;
+    /// The kind of a counter pair of the copy that stands for every counter on the copied object (CR 122.1).
+    pub const COUNTERS_OF: u8 = 0;
     /// It is a copy only until end of turn.
     pub const UNTIL_END_OF_TURN: i16 = 4;
     /// From this bit up: the template of its exceptions (`Program::copy_except`), `0` for none.
@@ -216,6 +218,10 @@ pub const ENTERS_WHEN_TAPPED: u16 = 0x100;
 /// nothing happens (CR 702.95b to 702.95d). The value is an object.
 pub const DESIGNATE_PAIR: u8 = 32;
 
+/// `DESIGNATE obj, DESIGNATE_ATTACH_TO_PLAYER, seat`: the permanent `obj` is attached to the player
+/// `seat`, if it can enchant them and does not already; else nothing happens (CR 701.3a, 701.3b, 303.4j).
+pub const DESIGNATE_ATTACH_TO_PLAYER: u8 = 36;
+
 /// The link id of a pair (`gx-core::marks::link::PAIRED`): one row, whose owner is one of the two
 /// creatures and whose value is the tag of the other (CR 702.95b).
 pub const PAIR_LINK: u16 = 0x7FA8;
@@ -278,12 +284,24 @@ pub mod flags {
     /// It enters under the control of an opponent of its controller's choice (CR 614.1c, 616.1b).
     pub const UNDER: u8 = 16;
     /// Counter pair 0 stands under the test of pair 1 too ("if you control five lands, it enters with two
-    /// +1/+1 counters and a lifelink counter").
+    /// +1/+1 counters and a lifelink counter"), or under `conds[0]` when that is one ("if it was kicked with its B
+    /// kicker, ...": [`Entry::pair_if`](super::Entry::pair_if)).
     pub const PAIR0_IF: u8 = 32;
     /// Its echo is due whenever it comes under a player's control (CR
     /// 702.30a): entering and a control change write the "echo due" mark
     /// (`gx_core::act::echo`) that `cond::ECHO` reads.
     pub const ECHO: u8 = 64;
+}
+
+/// What a permanent has besides as it enters: an effect on it, for as long as it is there (CR 614.1c, 611.2a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct With {
+    /// The routine that the effect's parts stand in.
+    pub routine: u16,
+    /// The part it starts at.
+    pub part: u8,
+    /// It ends as the turn does.
+    pub until_end_of_turn: bool,
 }
 
 /// One face's entry: what its own replacement effects change as it enters.
@@ -344,6 +362,9 @@ pub struct Entry {
     /// The keyword it enters with when that test holds ("and with flying", CR 614.1c, 702.33d): its
     /// bit number in the keyword word plus 1, 0 for none.
     pub gives: u8,
+    /// The ability it enters with (CR 614.1c, 702.33d, 702.138c), under the test of pair 0 if that has one, else under
+    /// that of pair 1; of an entry that may copy, what it has if it does.
+    pub with: Option<With>,
     /// It enters with counters of kinds its controller chooses (CR 614.1c, 614.12a).
     pub either: Either,
     /// What its controller may pay as it enters, and what hangs on it.
@@ -398,6 +419,7 @@ impl Entry {
         tribute: 0,
         pair1_if: Cond::NONE,
         gives: 0,
+        with: None,
         either: Either::NONE,
         price: Price::NONE,
         except: 0,
@@ -425,10 +447,33 @@ impl Entry {
             || self.amplify != 0
             || self.tribute != 0
             || self.either.kinds[0] != 0
+            || self.with.is_some()
             || self.prepared
             || self.made_tapped
             || self.bound != bound::NONE
             || self.copy.kind != cond::NONE
+    }
+
+    /// The test that counter pair `i` is under; [`Cond::NONE`] for none.
+    pub const fn pair_if(&self, i: usize) -> &Cond {
+        if i != 0 {
+            &self.pair1_if
+        } else if self.flags & flags::PAIR0_IF == 0 {
+            &Cond::NONE
+        } else if self.conds[0].kind != cond::NONE {
+            &self.conds[0]
+        } else {
+            &self.pair1_if
+        }
+    }
+
+    /// The test that the ability it enters with ([`Entry::with`]) is under.
+    pub const fn with_if(&self) -> &Cond {
+        self.pair_if(if self.flags & flags::PAIR0_IF == 0 {
+            1
+        } else {
+            0
+        })
     }
 
     /// The permanents it may copy as it enters, and whether it enters tapped; `None` if none.
@@ -447,6 +492,9 @@ impl Entry {
             self.flags &= !(flags::X0 | flags::X1 | flags::PAIR0_IF);
             self.conds = [Cond::NONE; 2];
             self.pair1_if = Cond::NONE;
+        }
+        if self.copy.kind != cond::NONE {
+            self.with = None;
         }
         self.copy = Cond::NONE;
         self

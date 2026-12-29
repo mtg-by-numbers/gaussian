@@ -27,7 +27,7 @@ pub enum Kind {
     None = 0,
     /// Creatures in scope block each combat if able (CR 509.1c).
     BlockRequire = 1,
-    /// Attackers in scope must be blocked by at least one creature if able (CR 509.1c).
+    /// Attackers in scope must be blocked if able, as [`be_blocked`] writes into the pips (CR 509.1c).
     BeBlockedRequire = 2,
     /// All creatures passing [`Check::by`] that are able to block an attacker
     /// in scope do so (CR 509.1c): [`Filter::ANY`] for every creature.
@@ -111,6 +111,19 @@ pub mod despite {
     pub const NO_SHADOW: u8 = 1;
     /// The blocker has shadow.
     pub const HAS_SHADOW: u8 = 2;
+}
+
+/// The pip byte of a [`Kind::BeBlockedRequire`] check: what obeys it (CR 509.1c).
+pub mod be_blocked {
+    /// Where it is.
+    pub const WHAT: usize = 0;
+    /// One creature.
+    pub const ONE: u8 = 0;
+    /// Two creatures or more. Never the only requirement of its source: it stands beside a
+    /// [`ONE`], so a second creature never obeys more than the first.
+    pub const TWO: u8 = 1;
+    /// One creature that passes [`super::Check::by`].
+    pub const KIND: u8 = 2;
 }
 
 /// The pip bytes of a [`Kind::Company`] check.

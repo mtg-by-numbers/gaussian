@@ -21,7 +21,9 @@ fn made(count: i32) -> Box<CreateTokens> {
 
 /// One tapped token that enters in `state`.
 fn entering(state: EnterState) -> Effect {
-    let make = Effect::CreateTokensTapped(made(1));
+    let mut one = made(1);
+    one.face.tapped = true;
+    let make = Effect::CreateTokens(one);
     Effect::TokensEnter(Box::new(TokensEnter { make, state }))
 }
 

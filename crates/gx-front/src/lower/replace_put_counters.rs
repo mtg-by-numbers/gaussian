@@ -1,5 +1,5 @@
 //! `gx-front::lower::replace_put_counters`: another number of counters put on a
-//! permanent than would be put (CR 122.6, 614.1a).
+//! permanent or a player than would be put (CR 122.1, 122.6, 614.1a).
 //!
 //! | `ReplacementEvent::Counters` with one `ModifyEvent` `SetAmount` | Lowers to |
 //! |---|---|
@@ -8,10 +8,9 @@
 //! | `Multiply(Constant n, EventAmount)` | [`CounterChange::Times`] |
 //! | `Divide(EventAmount, Constant 2)`, rounded down | [`CounterChange::HalfDown`] |
 //!
-//! Refused by name: counters put on players (`shape:replaced counters on
-//! players`), those only an effect puts (`shape:replaced counters of an effect`:
-//! a cost and a turn-based action put counters without one), and any other
-//! number (`shape:replaced counter number`).
+//! `players` beside or in place of `objects` are the players who get the counters.
+//! `effect_only` hears only what an effect puts (CR 614.16). Refused by name: any
+//! other number (`shape:replaced counter number`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -26,12 +25,13 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 /// The replacement of event `ev` (a `Counters`) by the body of `x`.
 pub(super) fn repl(ev: &Value, x: &Value) -> Result<PutCounters, Refusal> {
-    if !matches!(field(ev, "players"), Value::Null) {
-        return Err(shape("replaced counters on players"));
-    }
-    if !matches!(field(ev, "effect_only"), Value::Bool(false)) {
+    let players = match field(ev, "players") {
+        Value::Null => None,
+        p => Some(filter::player_set(p)?),
+    };
+    let Value::Bool(by_effect) = field(ev, "effect_only") else {
         return Err(shape("replaced counters of an effect"));
-    }
+    };
     let named = match field(ev, "kind") {
         Value::Null => None,
         k => Some(counter::object_kind(k)?),
@@ -39,16 +39,21 @@ pub(super) fn repl(ev: &Value, x: &Value) -> Result<PutCounters, Refusal> {
     Ok(PutCounters {
         kind: named,
         objects: objects(field(ev, "objects"))?,
+        players,
+        by_effect: *by_effect,
         by: putter(field(ev, "by"))?,
         change: change(x)?,
     })
 }
 
-/// The permanents the counters are put on: this one, or those of a filter over
-/// the battlefield.
-fn objects(v: &Value) -> Result<Filter, Refusal> {
+/// The permanents the counters are put on: this one, those of a filter over
+/// the battlefield, or none ("no object").
+fn objects(v: &Value) -> Result<Option<Filter>, Refusal> {
+    if kind(v) == Some("Not") && kind(args(v)) == Some("Any") {
+        return Ok(None);
+    }
     if kind(v) == Some("SameObject") && kind(args(v)) == Some("Source") {
-        return Ok(Filter::SameObject(ObjRef::Source));
+        return Ok(Some(Filter::SameObject(ObjRef::Source)));
     }
     let zone = args(args(v));
     let whole = kind(v) == Some("InSet")
@@ -58,7 +63,7 @@ fn objects(v: &Value) -> Result<Filter, Refusal> {
     if !whole {
         return Err(shape("replaced counters objects"));
     }
-    filter::filter(field(zone, "filter"))
+    filter::filter(field(zone, "filter")).map(Some)
 }
 
 fn putter(v: &Value) -> Result<Putter, Refusal> {

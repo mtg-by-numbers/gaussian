@@ -29,7 +29,7 @@ mod numbers;
 #[path = "picked_counter.rs"]
 mod picked;
 #[path = "shared_counters.rs"]
-mod shared;
+pub(super) mod shared;
 #[path = "counters_whole.rs"]
 mod whole;
 use gx_ir::arith::Expr;

@@ -253,6 +253,7 @@ impl super::Mutation {
             Self::CounterMoves(m) => Some(super::counter_moves::toggle(m)),
             Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
             Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
+            Self::CompileSecret(m) => Some(super::compile_secret::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::RandomDiscard(m) => super::random_discard::toggle(m),
@@ -424,6 +425,7 @@ impl super::Mutation {
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::ActsHeard(m) => super::acts_heard::toggle(m),
+            Self::TokensAsMade(m) => super::tokens_as_made::toggle(m),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),
             Self::BoundCount(_) | Self::EachObject(_) | Self::MovedPerPlayer(_) => {

@@ -16,9 +16,11 @@ use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
-use gx_ir::filter::Filter::{BlockedBy, Crewed, CrewedBy, SharesWith};
+use gx_ir::filter::Filter::{BlockedBy, BlockingObject, Crewed, CrewedBy};
+use gx_ir::filter::Filter::{DealtDamageTo, SharesWith, WasDealtDamageBy};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::secret::Answer;
 use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
 pub(crate) use reads::paid_cond;
@@ -502,9 +504,10 @@ pub(crate) fn reads_moved(v: &Value) -> bool {
 }
 
 /// What a chosen attachment is put on.
-fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
+pub(super) fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
     match h {
         gx_ir::effect::AttachHost::Object(o) => obj_ref(*o, seen),
+        gx_ir::effect::AttachHost::Player(p) => player_ref(*p, seen),
         gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => {
             obj_set(s, seen)
         }
@@ -589,11 +592,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HasAttached(x)
         | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => filter(x, seen),
-        Filter::SameObject(o)
-        | Filter::AttachedTo(o)
-        | Filter::DealtDamageTo(o)
-        | Filter::SharesNameWith(o) => obj_ref(*o, seen),
-        Filter::BlockingObject(o) | Filter::WasDealtDamageBy(o) => obj_ref(*o, seen),
+        Filter::SameObject(o) | Filter::AttachedTo(o) | Filter::SharesNameWith(o) => {
+            obj_ref(*o, seen)
+        }
+        BlockingObject(o) | WasDealtDamageBy(o) | DealtDamageTo(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::Player(q) => quality(q, seen),
@@ -623,6 +625,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::OneSameTarget
         | Filter::Commander
         | Filter::Named(_)
+        | Filter::Nameless
         | Filter::ChosenType
         | Filter::ChosenColour
         | Filter::ChosenName
@@ -685,6 +688,12 @@ fn keep<T: PartialEq>(list: &mut Vec<T>, x: T) {
     }
 }
 
+/// The damage dealt to `to`, by the sources of the player `by`.
+fn dealt_to(to: ObjRef, by: Option<&PlayerRef>, seen: &mut Seen) {
+    obj_ref(to, seen);
+    by.into_iter().for_each(|p| player_ref(*p, seen));
+}
+
 /// [`value`] of a number that is none of the set at `CARRIED`.
 fn parts(v: &Value, seen: &mut Seen) {
     super::look_back::read(v, seen);
@@ -694,9 +703,7 @@ fn parts(v: &Value, seen: &mut Seen) {
         // M1T-5 (seam M1-IR2): the share of target `i`.
         Value::Share(i) => {
             note(*i, seen);
-            if *i < 8 {
-                seen.share |= 1 << *i;
-            }
+            seen.share |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0);
         }
         Value::Count(s) => obj_set(s, seen),
         Value::When(c, n) => {
@@ -734,6 +741,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             | Expr::RollDie(_)
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
+            | Expr::Secret(Answer::Highest | Answer::Lowest)
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
@@ -741,16 +749,16 @@ fn parts(v: &Value, seen: &mut Seen) {
             | Expr::SpellsLastTurnMax
             | Expr::ConvokeCount(_)
             | Expr::Watched { .. }
+            | Expr::DealtBy { .. }
             | Expr::WatchedBy { .. }
             | Expr::Earlier(..) => {}
             Expr::TimesResolved => seen.resolved = true,
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
-            Expr::Excess(i, of) => {
-                keep(&mut seen.excess, (*i, *of));
-            }
+            Expr::Excess(i, of) => keep(&mut seen.excess, (*i, *of)),
             Expr::StartingLife(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
-            Expr::Speed(p) => player_ref(*p, seen),
+            Expr::Speed(p) | Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
+            Expr::DealtTo { to, by, .. } => dealt_to(*to, by.as_ref(), seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
@@ -763,9 +771,10 @@ fn parts(v: &Value, seen: &mut Seen) {
                     keep(&mut seen.counted, (*k, i));
                 }
             }
-            Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => {
-                obj_info(*o, seen);
-            }
+            Expr::ManaSpent(o, _)
+            | Expr::ManaSpentColours(o)
+            | Expr::ManaSpentMaxColour(o)
+            | Expr::CrewedBy(o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }
@@ -1002,9 +1011,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }
-        Effect::CreateTokens(k)
-        | Effect::CreateTokenAndAttach(k)
-        | Effect::CreateTokensTapped(k) => tokens(k, seen),
+        Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => tokens(k, seen),
         Effect::CreateTokensSized(k, (p, n)) => {
             tokens(k, seen);
             value(p, seen);
@@ -1067,9 +1074,15 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
             value(count, seen);
         }
         KeywordAct::Clash(then) => effects(then, seen),
-        KeywordAct::ChosePlayer { chooser, from, .. } => {
+        KeywordAct::ChosePlayer {
+            chooser,
+            from,
+            gains,
+            ..
+        } => {
             player_ref(*chooser, seen);
             player_set(from, seen);
+            gains.iter().for_each(|s| obj_set(s, seen));
         }
         KeywordAct::CountersOnChosen { set, n, .. } => {
             obj_set(set, seen);

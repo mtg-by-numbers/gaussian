@@ -1,5 +1,5 @@
 //! A later instruction that reads what an earlier one of the same body moved
-//! (`lanes::m1_earlier`, CR 608.2c). Real cards, cited by Oracle id. Skips, saying so,
+//! (`lower::results`, CR 608.2c). Real cards, cited by Oracle id. Skips, saying so,
 //! when the release is absent.
 
 gx_alloc::install!();

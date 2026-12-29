@@ -30,6 +30,12 @@ group! {
     EachVoteIsForTheFirstWord,
     /// "Or the vote is tied" is not read, so a tie does nothing (wrong, CR 701.38).
     ATiedVoteDoesNothing,
+    /// Every object that got a vote has the most votes (wrong, CR 701.38a).
+    ObjectVotesNotCounted,
+    /// Of objects tied for the most votes only one is taken (wrong, CR 701.38a).
+    ObjectVoteTieIsBroken,
+    /// Of colours tied for the most votes none has the most (wrong, CR 701.38a).
+    TiedColoursLoseTheVote,
     /// "Any player may": the first player who accepts ends the asking (wrong, CR 118.12).
     StopsAskingAfterAPlayerPaid,
     /// "Any player may": each player does what they chose before the next is asked (wrong, CR 101.4).
@@ -118,6 +124,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EachVoteIsForTheFirstWord,
         &["701.38b"],
         &["a-word-nobody-votes-for-counts-no-votes"],
+    ),
+    (
+        M::ObjectVotesNotCounted,
+        &["701.38b"],
+        &[
+            "a-real-vote-for-permanents-exiles-the-one-with-the-most-votes-alone",
+            "a-real-vote-for-cards-in-a-graveyard-leaves-the-one-with-fewer-votes",
+            "a-real-vote-of-eight-players-is-counted-for-each-permanent",
+        ],
+    ),
+    (
+        M::TiedColoursLoseTheVote,
+        &["701.38b"],
+        &["a-real-vote-for-colours-protects-from-both-that-are-tied"],
+    ),
+    (
+        M::ObjectVoteTieIsBroken,
+        &["701.38b"],
+        &[
+            "a-real-vote-for-permanents-exiles-each-one-that-is-tied-for-most",
+            "a-real-vote-starts-with-its-caster-and-the-last-voter-breaks-the-tie",
+            "a-real-vote-for-cards-in-a-graveyard-returns-those-tied-for-most",
+        ],
     ),
     (
         M::ATiedVoteDoesNothing,
@@ -235,7 +264,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AffectedRereadLive, "gx-compile::routine::affected"),
     (
         M::PerPlayerReadsAllPlayers,
-        "gx-front::lower::lanes::m1_earlier",
+        "gx-front::lower::results",
     ),
     (
         M::PerPlayerPutUnderCaster,
@@ -252,13 +281,16 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PerPlayerKindsReadLate, "gx-compile::routine::look_back"),
     (
         M::AskedPlayersCountAsTakers,
-        "gx-front::lower::lanes::m1_earlier",
+        "gx-front::lower::results",
     ),
     (
         M::EachVoteIsForTheFirstWord,
         "gx-front::lower::players::vote",
     ),
     (M::ATiedVoteDoesNothing, "gx-front::lower::players::vote"),
+    (M::ObjectVotesNotCounted, "gx-compile::routine::pick"),
+    (M::ObjectVoteTieIsBroken, "gx-compile::routine::pick"),
+    (M::TiedColoursLoseTheVote, "gx-front::lower::players::vote"),
     (
         M::CountsAPlayerWhoDeclined,
         "gx-front::lower::players::took",
@@ -300,6 +332,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::AskedPlayersCountAsTakers => "asked-players-count-as-takers",
         M::EachVoteIsForTheFirstWord => "each-vote-is-for-the-first-word",
         M::ATiedVoteDoesNothing => "a-tied-vote-does-nothing",
+        M::ObjectVotesNotCounted => "object-votes-not-counted",
+        M::ObjectVoteTieIsBroken => "object-vote-tie-is-broken",
+        M::TiedColoursLoseTheVote => "tied-colours-lose-the-vote",
         M::CountsAPlayerWhoDeclined => "counts-a-player-who-declined",
         M::StopsAskingAfterAPlayerPaid => "stops-asking-after-a-player-paid",
         M::PaysBeforeTheNextIsAsked => "pays-before-the-next-is-asked",

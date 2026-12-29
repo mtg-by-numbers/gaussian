@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_front::json;
 use gx_front::lower;
 use gx_ir::arith::{Expr, History, WatchEdge};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value as Num;
 
 const TARGET: &str = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
@@ -240,4 +240,75 @@ fn a_scry_or_a_surveil_is_a_watch() {
     let sum = Expr::Add(part(WatchEdge::Scried), part(WatchEdge::Surveilled));
     assert_eq!(counted(&both, n), num(sum));
     assert!(counted(&did("Scries"), "TotalAmount").is_err());
+}
+
+/// CR 120.3, 608.2h: the damage dealt to one permanent is a number of that permanent, by any source,
+/// by a player's or by others of a name; its number of events, another window or a set of permanents
+/// refuse.
+#[test]
+fn damage_dealt_to_a_permanent_is_its_own_sum() {
+    let me = r#"{"args":{"kind":"Source"},"kind":"SameObject"}"#;
+    let of = |to: &str, sources: &str| {
+        damage(YOU)
+            .replacen(&format!(r#"{{"Players":{YOU}}}"#), &format!(r#"{{"Objects":{to}}}"#), 1)
+            .replacen(r#""sources":{"kind":"Any"}"#, &format!(r#""sources":{sources}"#), 1)
+    };
+    let dealt = |by, from| Ok(Num::Expr(Box::new(Expr::DealtTo { to: ObjRef::Source, by, from: Box::new(from) })));
+    let any = r#"{"kind":"Any"}"#;
+    assert_eq!(lower(&of(me, any)), dealt(None, Filter::Any));
+    let mine = format!(r#"{{"args":{YOU},"kind":"ControlledBy"}}"#);
+    assert_eq!(lower(&of(me, &mine)), dealt(Some(PlayerRef::You), Filter::Any));
+    let name = r#"{"args":"Test Card","kind":"Name"}"#;
+    let others = format!(r#"{{"args":[{name},{{"args":{me},"kind":"Not"}}],"kind":"AllOf"}}"#);
+    let not = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let named = Filter::AllOf(vec![Filter::Named("Test Card".into()), not]);
+    assert_eq!(lower(&of(me, &others)), dealt(None, named));
+    let theirs = format!(r#"{{"args":{OPPONENTS},"kind":"ControlledBy"}}"#);
+    let one = of(me, any);
+    for wrong in [
+        of(me, &theirs),
+        of(CREATURE, any),
+        of(me, r#"{"kind":"Source"}"#),
+        one.replacen("TotalAmount", "Occurrences", 1),
+        one.replacen("ThisTurn", "ThisGame", 1),
+        one.replacen(r#""kind":"Any","recipients""#, r#""kind":"Combat","recipients""#, 1),
+        one.replacen(r#""kind":"Any","recipients""#, r#""kind":"Excess","recipients""#, 1),
+    ] {
+        assert!(lower(&wrong).is_err(), "{wrong}");
+    }
+}
+
+/// CR 120.4, 109.5, 608.2h: how many sources of yours dealt damage this turn, and the most one of them
+/// dealt, are numbers of your sources; another player's, one kind of recipient or an earlier turn refuse.
+#[test]
+fn the_sources_of_damage_are_counted_or_the_most_of_one_read() {
+    let mine = format!(r#"{{"args":{YOU},"kind":"ControlledBy"}}"#);
+    let of = |measure: &str| {
+        damage(YOU)
+            .replacen(&format!(r#"{{"Players":{YOU}}}"#), r#""Any""#, 1)
+            .replacen(r#""sources":{"kind":"Any"}"#, &format!(r#""sources":{mine}"#), 1)
+            .replacen(r#""subject":"Recipient""#, r#""subject":"Source""#, 1)
+            .replacen("TotalAmount", measure, 1)
+    };
+    let by = |combat, from, most| Ok(Num::Expr(Box::new(Expr::DealtBy { combat, from: Box::new(from), most })));
+    let (number, most) = (of("DistinctSources"), of("MostFromOneSource"));
+    assert_eq!(lower(&number), by(false, Filter::Any, false));
+    assert_eq!(lower(&most), by(false, Filter::Any, true));
+    let creature = format!(r#"{{"args":[{CREATURE},{mine}],"kind":"AllOf"}}"#);
+    let combat = number
+        .replacen(r#""recipients":"Any""#, r#""recipients":{"Players":{"kind":"All"}}"#, 1)
+        .replacen(r#""kind":"Any","recipients""#, r#""kind":"Combat","recipients""#, 1)
+        .replacen(&mine, &creature, 1);
+    assert_eq!(lower(&combat), by(true, Filter::Type(CardType::Creature), false));
+    let one = |from: &str, to: &str| number.replacen(from, to, 1);
+    for wrong in [
+        one("DistinctSources", "TotalAmount"),
+        one("ThisTurn", "ThisGame"),
+        one(r#""kind":"Any","recipients""#, r#""kind":"Combat","recipients""#),
+        one(&mine, r#"{"kind":"Any"}"#),
+        one(&mine, &mine.replace(YOU, OPPONENTS)),
+        one(r#""subject":"Source""#, r#""subject":"Recipient""#),
+    ] {
+        assert!(lower(&wrong).is_err(), "{wrong}");
+    }
 }

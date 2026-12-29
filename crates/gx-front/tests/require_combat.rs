@@ -122,8 +122,8 @@ fn block_and_attack_player_requirements_lower_with_zero_unread_fields() {
 #[test]
 fn unsupported_require_combat_shapes_keep_refusal() {
     for body in [
-        r#"{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}"#,
-        r#"{"action":{"BeBlocked":{"kind":"Subtype","args":"Golem"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
+        r#"{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":3}}}"#,
+        r#"{"action":{"BeBlocked":{"kind":"Subtype","args":"Golem"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}"#,
         r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Source"}}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
         r#"{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}}}},"amount":"Each"}"#,
         r#"{"action":{"Block":{"kind":"Subtype","args":"Wall"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#,
@@ -133,6 +133,17 @@ fn unsupported_require_combat_shapes_keep_refusal() {
         let (_, res) = rule_change(body);
         assert_eq!(res, Err("RuleChange::RequireCombat".to_owned()), "{body}");
     }
+}
+
+/// CR 509.1c: "must be blocked by a Golem if able" and "by two or more creatures if able" are
+/// rules of their own.
+#[test]
+fn a_kind_and_a_number_of_blockers_are_required() {
+    let one = r#"{"action":{"BeBlocked":{"kind":"Subtype","args":"Golem"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}"#;
+    let golem = gx_ir::filter::Filter::Subtype("Golem".into());
+    assert_eq!(rule_change(one).1, Ok(Change::Rule(Box::new(Rule::MustBeBlockedBy(golem)))));
+    let two = r#"{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}"#;
+    assert_eq!(rule_change(two).1, Ok(Change::Rule(Box::new(Rule::MustBeBlockedByTwo))));
 }
 
 /// Wrong-compile toggles downgrade filtered lure and host-controller attack

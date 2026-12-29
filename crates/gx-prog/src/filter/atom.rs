@@ -289,6 +289,8 @@ pub const ENCHANTED_PLAYER: u8 = 56;
 /// does, `NE` it does not. Reads [`Candidate::name`](super::Candidate::name); the
 /// id is read as a `u16`, the name id of a card of the program.
 pub const NAME_IS: u8 = 57;
+/// The [`NAME_IS`] `value` of an object that has no name (CR 201.2a), which no name has as its id.
+pub const NO_NAME: i16 = 0;
 /// The candidate is an attacking creature that became blocked, whether or not a creature still
 /// blocks it (CR 509.1h): [`defender::BLOCKED`](super::defender::BLOCKED).
 pub const BLOCKED: u8 = 58;

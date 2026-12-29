@@ -1,0 +1,92 @@
+# Oracle id 747f6d0f-3c10-4fef-b7ae-f578c8964ab5, two of them, Goblin and Elf: an Elf spell uses up only the Elf one (CR 607.2d).
+scenario a-real-two-next-spell-permissions-of-two-chosen-types-keep-their-own-type
+cites 607.2d 601.3e
+source cr-rule 607.2d
+seats 4
+format commander
+tag cast multiplayer oracle timing
+def "Card A" oracle 747f6d0f-3c10-4fef-b7ae-f578c8964ab5
+def "Pit Kin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Wood Kin" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Any Kin" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Red Land" x 3
+card p1 battlefield "Green Land" x 5
+card p1 hand "Card A" as @i1
+card p1 hand "Card A" as @i2
+card p1 hand "Pit Kin" as @g1
+card p1 hand "Pit Kin" as @g2
+card p1 hand "Wood Kin" as @e1
+card p1 hand "Wood Kin" as @e2
+card p1 hand "Any Kin" as @any
+mana p1 {C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @i1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+p1 cast @i2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @i1 ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @g1
+not-castable @e1
+
+[actions]
+p1 activate @i2 ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @g1
+castable @e1
+castable @any
+
+[actions]
+p1 cast @e1
+
+[expect]
+not-castable @e2
+castable @g1
+castable @any
+
+[actions]
+p1 cast @g1
+
+[expect]
+not-castable @g2
+not-castable @any

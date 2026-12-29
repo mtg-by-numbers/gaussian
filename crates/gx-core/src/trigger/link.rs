@@ -317,6 +317,23 @@ where
     G::Derived: Buffer,
 {
     let batch = next_batch(g)?;
+    let ids = (source, routine, ctl);
+    reflexive_in::<J, L, G>(g, d, log, ids, amount, (seat, defending, group), batch)
+}
+
+/// [`reflexive_group`] in the batch `batch` that goes on.
+pub(super) fn reflexive_in<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (source, routine, ctl): (u32, u16, u8),
+    amount: u32,
+    (seat, defending, group): (Option<u8>, Option<u8>, u32),
+    batch: u16,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
     let mut p = Pending {
         source,
         subject: 0,

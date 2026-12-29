@@ -1,0 +1,55 @@
+# p1 and p3 have 0 life, and each controls a rule that they don't lose the game for that (Oracle id
+# 31932df4). Every opponent of p2 gets a poison counter: p1 has ten, and loses the game (CR 704.5c). p3
+# draws from a library with no cards in it, and loses the game too (CR 704.5b): the rule speaks of life.
+scenario a-real-rule-at-zero-life-stops-no-loss-for-poison-or-an-empty-library
+cites 704.5b 704.5c
+source cr-rule 704.5b
+seats 4
+format commander
+tag sba life poison draw player keyword oracle multiplayer
+def "Stand-in Regent" oracle 31932df4-0be8-45c4-8b22-84119d9c20ba
+def "Stand-in Drip" oracle 3f661b58-e8ca-412c-bdac-af151162de12
+def "Stand-in Flood" oracle 550c74d4-1fcb-406a-b02a-639a760a4380
+
+[setup]
+card p1 battlefield "Stand-in Regent" as @one
+card p3 battlefield "Stand-in Regent" as @three
+card p2 hand "Stand-in Drip" as @drip
+card p2 hand "Stand-in Flood" as @flood
+life p1 0
+life p3 0
+poison p1 9
+mana p2 {U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p3 library "Filler Card" x 2
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @drip
+
+[expect]
+alive p1
+alive p3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+lost p1
+alive p3
+
+[actions]
+p2 cast @flood target p3
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p3
+alive p2

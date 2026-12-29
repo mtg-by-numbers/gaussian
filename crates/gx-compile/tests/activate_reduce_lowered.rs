@@ -1,5 +1,5 @@
 //! The lowered reduction compiles: an `Ability::Activated` whose cost carries
-//! `CostPart::ReduceGenericEach { per: 1, filter }` (built by
+//! `CostPart::ManaChange` with a count of permanents (built by
 //! `gx_front::lower::activators`) compiles to one
 //! `gx_prog::spell::leg::REDUCE_EACH` leg with `n` 1 in `gx_compile::layout`.
 
@@ -11,7 +11,7 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::spell::leg;
 
@@ -23,6 +23,20 @@ fn body() -> Body {
             Value::Fixed(1),
         )],
         ..Default::default()
+    }
+}
+
+/// {1} less for each permanent the activator controls that is what `of` says.
+fn less_for_each(of: Vec<Filter>) -> CostPart {
+    let mut all = vec![Filter::Controller(Relation::You)];
+    all.extend(of);
+    CostPart::ManaChange {
+        more: false,
+        by: Value::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(all),
+        })),
     }
 }
 
@@ -41,13 +55,10 @@ fn the_lowered_reduction_compiles_to_one_leg() {
                         ..ManaCost::default()
                     }),
                     CostPart::Tap,
-                    CostPart::ReduceGenericEach {
-                        per: 1,
-                        filter: Filter::AllOf(vec![
-                            Filter::Type(CardType::Artifact),
-                            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-                        ]),
-                    },
+                    less_for_each(vec![
+                        Filter::Type(CardType::Artifact),
+                        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+                    ]),
                 ],
             },
             limits: Limits::default(),
@@ -78,10 +89,7 @@ fn a_subtype_reduce_each_compiles_to_one_leg() {
                         ..ManaCost::default()
                     }),
                     CostPart::Tap,
-                    CostPart::ReduceGenericEach {
-                        per: 1,
-                        filter: Filter::Subtype("Vampire".to_owned()),
-                    },
+                    less_for_each(vec![Filter::Subtype("Vampire".to_owned())]),
                 ],
             },
             limits: Limits::default(),

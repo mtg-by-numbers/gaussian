@@ -245,7 +245,7 @@ impl Exec<'_> {
             let Some(&s) = g.regions().slots.get(si) else {
                 break;
             };
-            if s.zone == zone::NONE {
+            if s.zone == zone::NONE || zone::no_card(&s, g.regions().n) {
                 continue;
             }
             let o = ObjRef {

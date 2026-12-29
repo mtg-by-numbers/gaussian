@@ -43,6 +43,12 @@ pub mod spells {
     pub const INSTANT: u16 = 4;
     /// Sorcery spells.
     pub const SORCERY: u16 = 8;
+    /// Of a [`super::kind::NEXT_SPELL`] row: its player may cast that spell as though it had flash
+    /// (CR 601.3e, 702.8a); without it the spell can't be countered. With none of the bits above, the
+    /// spells are those of the creature type in the link row of the same owner (CR 607.2d).
+    pub const AS_FLASH: u16 = 16;
+    /// The bits that say which spells.
+    pub const SET: u16 = ANY | CREATURE | INSTANT | SORCERY;
 }
 
 /// Most player rules one face holds.
@@ -182,6 +188,15 @@ pub mod kind {
     /// As [`HAND_SIZE_IS`], less the number that the condition compares (CR 402.2): there is always one.
     pub const HAND_SIZE_LESS: u8 = 35;
 
+    /// The toughness of the objects [`PlayerRule::filter`] passes counts for their power as they are
+    /// tapped for the costs that [`by_toughness`](super::by_toughness) in `n` names (CR 702.122a,
+    /// 702.171a).
+    pub const TAPS_BY_TOUGHNESS: u8 = 36;
+
+    /// The seat doesn't lose the game for having 0 or less life (CR 704.5a, 101.2). Read only for a
+    /// seat at 0 or less life.
+    pub const KEEPS_AT_ZERO_LIFE: u8 = 37;
+
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
     pub const fn is_permit_or_shown(k: u8) -> bool {
@@ -204,9 +219,10 @@ pub mod kind {
             || k == PLAY_LANDS_FROM_GRAVE
             || k == PLAY_LIMITED
     }
-    /// The next spell the seat casts this turn that the row's number covers ([`super::spells`]) can't
-    /// be countered (CR 601.2i, 611.2a, 101.2): a turn row only, used up by that cast.
-    pub const NEXT_UNCOUNTERABLE: u8 = 27;
+    /// What holds of the next spell the seat casts this turn that the row's number covers
+    /// ([`super::spells`]): it can't be countered (CR 101.2), or it may be cast as though it had flash
+    /// ([`super::spells::AS_FLASH`], CR 601.3e). A turn row only, used up by that cast (CR 601.2i, 611.2a).
+    pub const NEXT_SPELL: u8 = 27;
 }
 
 /// Whom a rule binds, relative to the controller of the permanent with the rule (CR 109.5, 102.3):
@@ -261,7 +277,7 @@ pub mod kept {
     pub const SECOND_NAME: u8 = 2;
 }
 
-/// The bits 3 to 6 of a [`kind::CANT_ACTIVATE`] rule's `n`: which abilities. 0 (all of them) and 4
+/// The bits 3 to 6 of a [`kind::CANT_ACTIVATE`] rule's `n`, below them [`unusable::IN_COMBAT`]: which abilities. 0 (all of them) and 4
 /// (those with {T} in the cost) are reserved: they would stop mana abilities, which no payment asks yet.
 pub mod unusable {
     /// All but mana abilities (CR 605.1a).
@@ -270,6 +286,9 @@ pub mod unusable {
     pub const LOYALTY: u8 = 2;
     /// Cycling abilities (CR 702.29a).
     pub const CYCLING: u8 = 5;
+
+    /// The bit for a ban that holds only during combat (CR 506.1).
+    pub const IN_COMBAT: u8 = 1;
 
     /// `n` of the abilities `which`, without a condition.
     pub const fn pack(which: u8) -> u8 {
@@ -289,6 +308,14 @@ pub mod loyalty {
     pub const ANY_TIME: u8 = 1;
     /// Two activations a turn for each permanent, not one. Two such rules are still two.
     pub const TWICE: u8 = 2;
+}
+
+/// The costs of a [`kind::TAPS_BY_TOUGHNESS`] rule, in its `n`.
+pub mod by_toughness {
+    /// A crew cost (CR 702.122a).
+    pub const CREW: u8 = 1;
+    /// A saddle cost (CR 702.171a).
+    pub const SADDLE: u8 = 2;
 }
 
 /// The bits of a [`kind::CANT_BE_ATTACHED`] rule's `n`.
@@ -551,6 +578,7 @@ impl PlayerRule {
                         | kind::CANT_BE_TARGETED
                         | kind::CANT_ACTIVATE
                         | kind::CANT_CREW
+                        | kind::TAPS_BY_TOUGHNESS
                         | kind::CANT_BE_ATTACHED
                 )
     }
@@ -562,14 +590,18 @@ impl Default for PlayerRule {
     }
 }
 
-/// Whether `rules` hold a [`kind::CANT_CAST`], [`kind::CANT_ACTIVATE`], [`kind::CANT_CREW`] or
-/// [`kind::CANT_BE_ATTACHED`], or give a player shroud or protection ([`ward`]; CR 101.2, 601.3, 602.5,
+/// Whether `rules` hold a [`kind::CANT_CAST`], [`kind::CANT_ACTIVATE`], [`kind::CANT_CREW`],
+/// [`kind::TAPS_BY_TOUGHNESS`] or [`kind::CANT_BE_ATTACHED`], or give a player shroud or protection ([`ward`]; CR 101.2, 601.3, 602.5,
 /// 702.122d, 303.4c, 702.16b, 702.18a).
 pub fn bans(rules: &[PlayerRule]) -> bool {
     rules.iter().any(|r| {
         matches!(
             r.what(),
-            kind::CANT_CAST | kind::CANT_ACTIVATE | kind::CANT_CREW | kind::CANT_BE_ATTACHED
+            kind::CANT_CAST
+                | kind::CANT_ACTIVATE
+                | kind::CANT_CREW
+                | kind::TAPS_BY_TOUGHNESS
+                | kind::CANT_BE_ATTACHED
         ) || r.what() == kind::HEXPROOF && gate::plain(r.n) != ward::HEXPROOF
     })
 }

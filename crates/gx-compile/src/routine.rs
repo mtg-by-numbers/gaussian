@@ -81,6 +81,7 @@ pub(crate) mod resolved;
 pub(crate) mod results;
 mod sacrifice_special;
 mod seats;
+mod secret;
 mod tokens;
 pub(crate) use tokens::{NEXT_ATTACK_OFF, next_attack};
 mod turn_rule;
@@ -115,6 +116,7 @@ mod pay_object;
 mod pick;
 mod pick_player;
 mod pick_together;
+mod pile;
 pub(in crate::routine) mod players;
 mod populate;
 pub mod prepared;
@@ -537,7 +539,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         e if dice::takes(e) => dice::line(e, c, t)?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
-        Effect::ChooseCardsTogether(_) | Effect::Pick(_) => pick::line(e, c, t)?,
+        e if pick::takes(e) => pick::line(e, c, t)?,
         Effect::Kept(id, e) => results::kept(*id, e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
@@ -564,7 +566,6 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::Proliferate(_)
         | Effect::Populate(_)
         | Effect::PutFromHand { .. }
-        | Effect::CreateTokensTapped(_)
         | Effect::CreateTokensSized(..)
         | Effect::BecomeMonarch(_)
         | Effect::TakeInitiative(_)
@@ -575,6 +576,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::ReturnAfter { .. }
         | Effect::ChooseCreatureType(_)
         | Effect::ChooseCardName(..)
+        | Effect::Secret(_)
         | Effect::Explore(_)
         | Effect::KeywordAct(_)
         | Effect::OwnersGainControl(_)
@@ -622,6 +624,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::Again(_) => repeat::again(t)?,
         Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. }
+        | Effect::AttachToPlayer(..)
         | Effect::ChoosePermanent(..) => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
         _ => m1p::created::line(e, c, t)?,
@@ -997,6 +1000,7 @@ fn compile_pass(
         results::set_apart(&mut t)?;
     }
     repeat::close(limited, &mut t);
+    secret::close(&mut t);
     t.lines.push("RET".into());
     keyword_act::end_is_last(&t.lines)?;
     divided::check(&t.lines)?;
@@ -1026,7 +1030,7 @@ fn compile_pass(
         // The engine loads every announced target, read or not.
         let targets = c.targets.max(b.targets.len().min(8) as u8);
         // CR 601.2c: a word of any number that fills every place may be cut short.
-        if targets >= gx_prog::op::REGS as u8 {
+        if targets >= gx_prog::op::REGS as u8 || t.lines.iter().any(|l| fit::by_rule(l)) {
             return Err(regs::FULL.into());
         }
         fit::fit(&mut lines, &mut c.words, base, targets)?;

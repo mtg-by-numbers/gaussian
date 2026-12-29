@@ -2295,7 +2295,11 @@ are always offered.
   cost for every modal spell is the `mode_pick` compare per mode decision.
   `Program::mode_when(routine)` is a count a condition decides as the modes are chosen
   (601.2b; a trigger's too, 603.3c): the condition with the pick while it holds and the
-  pick while it does not; `mode_pick` is then the least and the most of both.
+  pick while it does not; `mode_pick` is then the least and the most of both. When the condition is a cost paid
+  as the spell is cast (`cond::KICKED`: "if this spell was kicked, choose both instead"), the cost is declared
+  first, so the least is that of the count without it, and the cost is offered only if as many modes as the paid
+  count asks for have their targets (`cast::modes::several::kick_dead_end`; 601.2, 601.2e, 700.2a). "Any number"
+  asks for none.
 - **A fact of the cast.** "If you controlled a [permanent] as you cast this spell" is a `mode_when` of a
   spell without modes: it is asked once, as the spell becomes cast and its costs are paid
   (`cast::modes::several::as_cast`, CR 601.2i), and the answer is the spell's mode word (bit 0 it held, bit 1
@@ -3252,7 +3256,7 @@ each pick is `targets::BASE` plus its entry, listed by `run::list` and written b
 refuses a trigger count that an X bounds. The front lowers a trigger's lone "any number" or read
 word as a spell's (`lower::xrun`), and `gx-bench`'s `real::upto` serves a trigger routine's run word
 (`run_word_of`, `any_run_word`). A trigger's word of exactly N targets, N read, is the same run with no `DONE`
-(`CountRead::exact`): with fewer candidates than N the ability is removed (`cast::run::short`, CR 603.3d). Engine point `run-read-count-ignored` (`run::read_cap`) lets the
+(`CountRead::exact`): with fewer candidates than N the ability is removed (`cast::run::short`, CR 603.3d). Engine point `trigger-count-ignored` (`trigger::count::read_count`) lets the
 picks run past the number read; `trigger-run-held-to-eight` (`trigger::run`) holds a trigger's run
 to the eight places the spread had.
 

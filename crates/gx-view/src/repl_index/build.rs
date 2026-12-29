@@ -17,9 +17,9 @@
 //! uses (03 "Bucket keys": [`bucket::COUNT`] in use).
 
 use super::{
-    Build, Layout, NIL, ReplDef, SLOT_INPUTS, cant_bit, class, commander, commander_here, counters,
-    defs, entry_from, entry_of, everywhere, filter, flags, put_u16, qual, rebound, regen_def,
-    routine, same, shield_def, skip_step, u16_at, unearth, yard_grant,
+    Build, Layout, NIL, ReplDef, SLOT_INPUTS, active_defs, cant_bit, class, commander,
+    commander_here, counters, entry_from, entry_of, everywhere, filter, flags, put_u16, qual,
+    rebound, regen_def, routine, same, shield_def, skip_step, u16_at, unearth, yard_grant,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -359,7 +359,9 @@ fn lists_bf_defs(
             return false;
         }
         let face = crate::chars::printed_face(prog, slot.card, slot.face);
-        return defs(prog, slot.card, face).iter().any(want)
+        return active_defs(prog, slot.ctl_base, (slot.card, face))
+            .iter()
+            .any(want)
             || (rf.has_skip && skip_step::has_def(prog, slot.card, face));
     }
     piled_defs(prog, (copies, facts.piles), slot, ch, si).any(want)
@@ -442,7 +444,7 @@ pub(super) fn slot_defs<'p>(
     si: usize,
 ) -> &'p [ReplDef] {
     crate::chars::ability_face(prog, copies, slot, ch, si)
-        .map_or(&[], |(card, face)| defs(prog, card, face))
+        .map_or(&[], |at| active_defs(prog, slot.ctl_base, at))
 }
 
 /// The replacement definitions of the permanent in slot `si`: [`slot_defs`] of
@@ -455,8 +457,9 @@ pub(super) fn piled_defs<'p>(
     ch: &[u8],
     si: usize,
 ) -> impl Iterator<Item = &'p ReplDef> + Clone + use<'p> {
+    let ctl_base = slot.ctl_base;
     crate::chars::ability_faces(prog, (copies, piles), slot, ch, si)
-        .flat_map(move |(card, face)| defs(prog, card, face).iter())
+        .flat_map(move |at| active_defs(prog, ctl_base, at).iter())
 }
 
 /// Whether slot `si` offers its own entries: functions in its zone (on the
@@ -936,7 +939,7 @@ fn slot_may_hear(
             || skip_step::may_hear_off_bf(prog, has_skip, s);
     }
     crate::chars::ability_face(prog, copies, s, ch, si).is_some_and(|(card, face)| {
-        !defs(prog, card, face).is_empty()
+        !super::defs(prog, card, face).is_empty()
             || (has_skip && skip_step::has_def(prog, card, face))
             || has_copy_static(prog, card, face)
     })

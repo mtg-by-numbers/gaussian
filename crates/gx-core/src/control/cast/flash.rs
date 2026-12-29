@@ -81,7 +81,8 @@ fn ok_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether a rule an effect gave `seat` for the turn covers the face (CR 601.3e,
 /// 611.2a; `marks::link::TURN_RULE`): a row's number is 1 for any spell, or 2
-/// plus the signature bit of the one card type it covers.
+/// plus the signature bit of the one card type it covers. A rule about the next
+/// spell alone is a `NEXT_SPELL` row that the cast uses up ([`super::until_cast`]).
 #[cold]
 #[inline(never)]
 fn turn_covers<G: gx_state::event::EmitStore + ?Sized>(
@@ -102,7 +103,26 @@ fn turn_covers<G: gx_state::event::EmitStore + ?Sized>(
     };
     crate::marks::turn_rule::any(g, seat, gx_prog::player_rule::kind::FLASH_FOR, |n| {
         n == 1 || any_type || (n >= 2 && types & (1 << (n - 2)) != 0)
-    })
+    }) || next_covers(g, prog, seat, (types, asked))
+}
+
+/// Whether a rule about the next spell `seat` casts lets it cast this one as though it had flash.
+fn next_covers<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    seat: u8,
+    (types, asked): (u16, Asked),
+) -> bool {
+    use crate::marks::turn_rule::next_row;
+    let face = down(asked).is_none().then_some((asked.0, asked.1));
+    let mut from = 0;
+    while let Some(row) = next_row(g, prog, (seat, from), (types, face)) {
+        if row.n & gx_prog::player_rule::spells::AS_FLASH != 0 {
+            return true;
+        }
+        from = row.at + 1;
+    }
+    false
 }
 
 /// Whether an effect gave `seat` flash for some spells this turn (CR 601.3e,
@@ -117,8 +137,11 @@ pub(super) fn turn_any<G: gx_state::event::EmitStore + ?Sized>(
     if gx_state::mutant::LIVE && gx_state::mutant::on("turn-flash-needs-a-permanent") {
         return false;
     }
+    use crate::marks::turn_rule;
+    use gx_prog::player_rule::{kind, spells};
     prog.has_turn_rules()
-        && crate::marks::turn_rule::any(g, seat, gx_prog::player_rule::kind::FLASH_FOR, |_| true)
+        && (turn_rule::any(g, seat, kind::FLASH_FOR, |_| true)
+            || turn_rule::any(g, seat, kind::NEXT_SPELL, |n| n & spells::AS_FLASH != 0))
 }
 
 /// [`ok`] from the permanents a listing found once (`Listing::sources`): which

@@ -678,6 +678,22 @@ fn main_phase(s: u32) -> bool {
         || s == u32::from(id::MAIN2) && !gx_state::mutant::on("next-main-is-precombat")
 }
 
+/// Whether step `s`, which begins, is the main phase the qualifier `q` names: either one, or the second of
+/// the turn (CR 505.1, 505.1b).
+#[cold]
+#[inline(never)]
+fn main_named<G: EmitStore + ?Sized>(g: &mut G, q: u8, s: u32) -> bool {
+    match q {
+        gx_prog::delayed::EITHER_MAIN => main_phase(s),
+        gx_prog::delayed::SECOND_MAIN if main_phase(s) => match crate::control::turn::mains(g) {
+            0 => false,
+            1 => true,
+            _ => gx_state::mutant::on("later-main-is-second"),
+        },
+        _ => false,
+    }
+}
+
 /// The tests [`test_entry`] makes of an event by its kind, for any kind but a move: the answer
 /// when one of them settles it.
 fn own_kind<G: EmitStore + ?Sized>(
@@ -691,7 +707,7 @@ fn own_kind<G: EmitStore + ?Sized>(
     if kind_of(ev.kind) == Some(K::StepBegin)
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
-        && !(e.qualifier == gx_prog::delayed::EITHER_MAIN && main_phase(ev.c()))
+        && !(e.qualifier >= gx_prog::delayed::EITHER_MAIN && main_named(g, e.qualifier, ev.c()))
     {
         return Some(EntryMatch::None);
     }

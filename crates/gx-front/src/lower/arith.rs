@@ -33,6 +33,7 @@
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
 //! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
 //! | the same over a zone's objects or the object the trigger fired for | `Expr::CountersIn` | 122.1, 603.10a, 608.2h |
+//! | `EventHistory` of the `DistinctSources` that crewed one object this turn | `Expr::CrewedBy` | 702.122b |
 //! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
 //! | `CountCounters` of `PoisonCounter`, `RadCounter` or `ExperienceCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
@@ -131,7 +132,9 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         k @ ("Multiply" | "Add" | "Subtract" | "Minimum" | "Exponentiate") => pair(k, args(v)),
         "Divide" => divide(args(v)),
         "Aggregate" => aggregate(args(v))?,
-        "AmongPlayers" => among_players(args(v)),
+        "AmongPlayers" => {
+            super::players::secret::among(args(v)).unwrap_or_else(|| among_players(args(v)))
+        }
         "Maximum" => maximum_of_most(args(v)).unwrap_or_else(|| pair("Maximum", args(v))),
         "Conditional" => conditional(args(v)),
         "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
@@ -143,7 +146,9 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             }
             _ => return super::players::who::count(v),
         },
-        "PlayerNumber" => player_number(args(v))?,
+        "PlayerNumber" => {
+            super::players::secret::number(args(v)).or_else(|| player_number(args(v)))?
+        }
         // CR 603.7h: the times this ability has resolved this turn, now included.
         "TimesResolvedThisTurn" | "Game" => Ok(of_the_game(v)?),
         "TimesActivatedThisTurn" => Ok(Expr::TimesActivated), // CR 602.2, 602.5b
@@ -153,7 +158,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "CastX" | "EventActivationX" => Ok(event_x(v)?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => counters(args(v)),
-        "EventHistory" => return super::history::number(v),
+        "EventHistory" => return crewed_by(args(v)).or_else(|| super::history::number(v)),
         "CountDistinct" => distinct(args(v))?,
         "LargestSharedGroup" => largest_group(args(v)),
         "PartySize" => player_ref(args(v)).map(Expr::PartySize), // CR 700.8
@@ -574,13 +579,35 @@ fn without_two_colours(v: &Value) -> Value {
     }
 }
 
-/// `LargestSharedGroup`: how many objects of the set have one name (CR 201.2) or one creature
-/// type (CR 205.3m) in common, at most.
+/// "Each creature that crewed it this turn" (CR 702.122b): the sources of the crewing of one object, each
+/// once; `None` for another history.
+fn crewed_by(h: &Value) -> Option<Result<Num, Refusal>> {
+    let pair = h.get("event")?.get("Pair")?;
+    if text(pair, "event") != Some("Crews") {
+        return None;
+    }
+    let of = pair.get("others").filter(|o| kind(o) == Some("SameObject"));
+    let any = pair.get("objects").is_some_and(|o| kind(o) == Some("Any"));
+    Some(match of {
+        Some(of)
+            if any
+                && text(h, "measure") == Some("DistinctSources")
+                && text(h, "window") == Some("ThisTurn") =>
+        {
+            super::filter::obj_ref(args(of)).map(|o| Num::Expr(Box::new(Expr::CrewedBy(o))))
+        }
+        _ => Err(shape("history of crewing")),
+    })
+}
+
+/// `LargestSharedGroup`: how many objects of the set have one name (CR 201.2), one creature
+/// type (CR 205.3m) or one card type (CR 205.2a) in common, at most.
 fn largest_group(a: &Value) -> Result<Expr, Refusal> {
     match distinct(a) {
-        Some(Ok(Expr::Distinct(s, p @ (DistinctProp::Names | DistinctProp::CreatureTypes)))) => {
-            Ok(Expr::LargestGroup(s, p))
-        }
+        Some(Ok(Expr::Distinct(
+            s,
+            p @ (DistinctProp::Names | DistinctProp::CreatureTypes | DistinctProp::CardTypes),
+        ))) => Ok(Expr::LargestGroup(s, p)),
         Some(Err(why)) => Err(why),
         _ => Err(shape("largest shared group")),
     }

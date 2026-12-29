@@ -2,7 +2,7 @@
 //! player gets an emblem with one ability (CR 114.1, 114.2).
 //!
 //! `CreateEmblem { abilities: [one], actor: the controller }` lowers to
-//! [`Effect::CreateEmblem`] when the one ability is static, triggered or
+//! [`Effect::CreateEmblem`] when the one ability is static, triggered, a replacement or
 //! activated, lowered by the shared ability lowering. The emblem is a new
 //! object (CR 114.3), so that ability is lowered outside the body that makes
 //! it: no trigger event of the maker's, no zone the maker moved to, no
@@ -11,7 +11,7 @@
 //!
 //! Several abilities are one emblem with all of them, [`Effect::CreateEmblemOf`].
 //! Other players than the controller are named by [`Effect::EmblemFor`] (CR 114.2). Any other ability
-//! kind (a conditional, a replacement, a
+//! kind (a conditional, a
 //! keyword) refuse `shape:emblem`. What the compiler takes of an emblem is
 //! `gx-compile::routine::emblem`'s.
 
@@ -92,14 +92,14 @@ fn emblem(a: &Value) -> Result<Effect, Refusal> {
     })
 }
 
-/// Whether `v` is a static, triggered or activated ability, through any
+/// Whether `v` is a static, triggered, activated or replacement ability, through any
 /// presentation wrapper.
 fn is_one_of(v: &Value) -> bool {
     let mut v = v;
     while kind(v) == Some("WithPresentation") {
         v = args(v).get("ability").unwrap_or(&Value::Null);
     }
-    matches!(kind(v), Some("Static" | "Triggered" | "Activated"))
+    matches!(kind(v), Some("Static" | "Triggered" | "Activated" | "Replacement"))
 }
 
 #[cfg(test)]
@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn a_keyword_or_conditional_ability_refuses() {
-        for k in ["Keyword", "Conditional", "Replacement"] {
+        for k in ["Keyword", "Conditional"] {
             let v = parse(&format!(
                 r#"{{"abilities":[{{"kind":"{k}","args":{{}}}}],
                     "actor":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}"#

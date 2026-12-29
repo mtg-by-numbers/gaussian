@@ -270,7 +270,7 @@ numbers. It is 0, and not written, where the seed is named (`--seed`) and in old
 ![Events sent](img/17-events-sent.svg)
 
 <details>
-<summary>Full numbers: every event kind sent and its operands, 7 rows</summary>
+<summary>Full numbers: every event kind sent and its operands, 8 rows</summary>
 
 | Event kinds | Sent as | Operands sent |
 |---|---|---|
@@ -280,6 +280,7 @@ numbers. It is 0, and not written, where the seed is named (`--seed`) and in old
 | `GainLife`, `LoseLife`, `AddMana`, `SpendMana`, `AddCounters`, `RemoveCounters`, `StepBegin` | their names | `seat` or `obj`, `n` |
 | `Shuffle`, `EmptyPool`, `TurnBegin`, `PriorityTo` | their names | `seat` only: a shuffle's new order stays home |
 | `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, `value` and purpose; a seat mask |
+| `LinkSet` of a secret choice, as it is revealed (CR 101.4) | `chose`, one for each answer | `seat`, `obj` (what asked), `n`; before the reveal nothing is sent |
 | every other kind | not sent | none |
 
 </details>

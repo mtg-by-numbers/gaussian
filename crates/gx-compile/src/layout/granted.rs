@@ -588,6 +588,17 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.watches.is_empty()
 }
 
+/// The row among `kept` that is the given activated row `g`, given before by another ability of the card.
+fn twin(kept: &[Granted], g: &Granted) -> Option<usize> {
+    let plain = |x: &Granted| bare(&x.effects) && x.tokens.is_empty();
+    let Kind::Activated(a) = &g.row else {
+        return None;
+    };
+    kept.iter().position(|k| {
+        plain(k) && plain(g) && matches!(&k.row, Kind::Activated(b) if same_row(b, a))
+    })
+}
+
 /// Splits the granted activated rows into those a printed row stands for and
 /// those to append: the index each takes in the face's ability list (a printed
 /// row's, or after the printed ones), by granted index, and the rows to append.
@@ -596,6 +607,16 @@ fn share(row: &Row, acts: Vec<Granted>) -> (Vec<u8>, Vec<Granted>) {
     let mut map: Vec<u8> = Vec::with_capacity(acts.len());
     let mut kept = Vec::with_capacity(acts.len());
     for g in acts {
+        if let Some(i) = twin(&kept, &g) {
+            // Wrong compile: every such grant names the first row given.
+            let i = if crate::toggle::on("granted-row-shared-names-first") {
+                0
+            } else {
+                i
+            };
+            map.push((own_ab + i) as u8);
+            continue;
+        }
         let shared = match &g.row {
             Kind::Activated(a) if bare(&g.effects) && g.tokens.is_empty() => {
                 (0..own_ab).find(|&i| {
@@ -682,6 +703,7 @@ fn compile_static(
                         | pr_kind::EXTRA_LANDS
                         | pr_kind::PLAY_LANDS_FROM_GRAVE
                         | pr_kind::UNTAP_OTHERS
+                        | pr_kind::SHOWN
                 )
             });
         if !ok {
@@ -856,6 +878,7 @@ fn each_op(row: &mut Row, f: impl Fn(&mut Op)) {
     let statics = row.statics.iter_mut().flat_map(|s| s.parts.iter_mut());
     statics.for_each(|p| f(&mut p.op));
     row.enter.copy_given.iter_mut().for_each(&f);
+    row.enter.copy_then.iter_mut().for_each(&f);
     let x = &mut row.effects;
     let tables = x.triggers.iter_mut().chain(&mut x.abilities);
     let all = tables.chain(core::iter::once(&mut x.spell));

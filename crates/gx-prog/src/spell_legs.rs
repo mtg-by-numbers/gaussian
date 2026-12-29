@@ -287,8 +287,11 @@ pub const OPP_POISON: u16 = 0x0100;
 /// With [`REQUIRES_OPPONENT`]: the opponent controls more phased-in permanents
 /// passing the filter than the activator does (CR 602.5b, 109.5: "an opponent
 /// controls more lands than you"). The bit is `REQUIRES_CONTROL`'s life mode,
-/// which no opponent leg carries; the rest of `n` is unused.
+/// which no opponent leg carries; `n & 0xFF` is the lead that is not enough yet, 0 for "more".
 pub const OPP_MORE: u16 = 0x8000;
+/// With [`REQUIRES_OPPONENT`] and `leg::CARDS_IN`: the activator is asked too, "a player has one or fewer
+/// cards in hand" (CR 602.5, 102.1). The bit is the tally mode's, which a card count never reads.
+pub const ANYONE: u16 = 0x0200;
 
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,

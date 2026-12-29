@@ -30,6 +30,10 @@
 //! `0727ce6a` deals its damage to its controller and to a target, which may be that player too. The card data
 //! names the two as one union, whose members are each dealt the damage once. The rules do not say whether a
 //! player named twice is dealt it once or twice (CR 120.3a, 608.2c). Off until that is known.
+//!
+//! `db616096` may return itself attached to a creature that shares a type with the one that died. Its player is
+//! asked also when the card has left the graveyard and when no such creature is there, so when it can't be done
+//! (CR 608.2d). Off until both are tested before the question (#7905).
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -64,6 +68,10 @@ const HELD: &[(&str, &str)] = &[
     (
         "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37",
         "rules:damage to one player named twice: the rules do not say (CR 120.3a, 608.2c)",
+    ),
+    (
+        "db616096-ce15-4c32-b8ff-0fda4dd3b0de",
+        "compile:a step asked about though its Aura or every host is gone (CR 608.2d)",
     ),
 ];
 

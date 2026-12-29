@@ -45,10 +45,15 @@ fn two_extra_turns_are_two_actions() {
     assert_eq!(effects_of(&keyword(times, TARGET)), Ok(vec![one.clone(), one]));
 }
 
+/// CR 500.7, 608.2h: a number that the effect finds as it resolves is that many turns.
 #[test]
-fn a_count_that_is_not_a_constant_refuses() {
+fn a_count_that_is_not_a_constant_repeats_the_turn() {
     let times = r#"{"TakeExtraTurn":{"times":{"kind":"AnnouncedX"}}}"#;
-    assert!(effects_of(&keyword(times, YOU)).is_err());
+    let one = act(KeywordAct::ExtraTurn(PlayerRef::You));
+    assert_eq!(
+        effects_of(&keyword(times, YOU)),
+        Ok(vec![Effect::Repeat(Num::X, vec![one])])
+    );
 }
 
 /// Red on origin/main: `KeywordAction::Monstrosity` refuses.

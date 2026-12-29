@@ -62,22 +62,28 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::MayStayTapped
         | Rule::CantBeCountered
         | Rule::SpellsCantBeCountered(..)
+        | Rule::NextSpellFlash(_)
         | Rule::NoLegendRule
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
         | Rule::CantActivateSome(..)
         | Rule::LoyaltyMay(..)
         | Rule::CantCrew
+        | Rule::CrewsByToughness
+        | Rule::SaddlesByToughness
         | Rule::CantBeAttached(_)
         | Rule::DamageFloor(_)
         | Rule::UntapLimit(..)
         | Rule::DecidesBlocks
         | Rule::HandSizeBy(_)
-        | Rule::HandSizeIs(_) => Kind::Seat,
+        | Rule::HandSizeIs(_)
+        | Rule::KeepsAtZeroLife => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,
         Rule::MustBeBlocked
+        | Rule::MustBeBlockedBy(_)
+        | Rule::MustBeBlockedByTwo
         | Rule::MustAttackThatCombat
         | Rule::MustAttackHostController
         | Rule::MayExert

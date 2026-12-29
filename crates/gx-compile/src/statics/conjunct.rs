@@ -151,7 +151,7 @@ fn plain_refusal(f: &Filter) -> &'static str {
         // CR 113.7: a static's scope holds permanents and spells, no ability.
         Filter::StackAbility(_) | Filter::AbilityOf(_) => "ability on the stack",
         Filter::Commander => "commander",
-        Filter::Named(_) => "name",
+        Filter::Named(_) | Filter::Nameless => "name",
         Filter::SharesNameWith(_) => "shares name",
         Filter::SharesWith(..) | Filter::Alike { .. } => "shares",
         Filter::SharesColourAmong(_) => "common colour",

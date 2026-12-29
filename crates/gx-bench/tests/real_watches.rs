@@ -202,6 +202,31 @@ fn a_fourteenth_watch_of_anothers_entry_fails_the_build_with_a_clear_text() {
     link(&mut rows(edge::ENTERED, most + 1), &mut []).expect("another edge has no such cap");
 }
 
+/// A permanent has four marks for the damage it was dealt this turn: a fifth sum in one game is refused
+/// by name, two cards that ask for the same one share it, and the same filters of another edge fit.
+#[test]
+fn a_fifth_sum_of_a_permanents_damage_fails_the_build_with_a_clear_text() {
+    let most = tally::MAX_SUMS as u32;
+    let rows = |edge: u8, n: u32| -> Vec<Row> { (0..n).map(|s| row(0, watch(edge, s))).collect() };
+    let mut twice = rows(edge::DEALT_TO, most);
+    twice.extend(rows(edge::DEALT_TO, most));
+    let fit = link(&mut twice, &mut []).expect("four fit");
+    let marks: Vec<_> = (0..4).map(|k| tally::sum_of(fit.all(), tally::WATCH_FROM + k)).collect();
+    assert_eq!(marks, [Some(0), Some(1), Some(2), Some(3)]);
+    let err = link(&mut rows(edge::DEALT_TO, most + 1), &mut []).err().expect("one more does not");
+    assert!(err.contains("more than 4 sums of the damage dealt to or by one object"), "{err}");
+    link(&mut rows(edge::DIED, most + 1), &mut []).expect("another edge has no such cap");
+    // The sums kept on the sources take the same marks.
+    let mut mixed = rows(edge::DEALT_TO, 2);
+    mixed.extend(rows(edge::DEALT_BY, 1));
+    mixed.extend(rows(edge::COMBAT_DEALT_BY, 1));
+    let fit = link(&mut mixed.clone(), &mut []).expect("four fit");
+    assert_eq!(tally::sum_of(fit.all(), tally::WATCH_FROM + 3), Some(3));
+    mixed.extend(rows(edge::DEALT_BY, 2));
+    let err = link(&mut mixed, &mut []).err().expect("a fifth does not");
+    assert!(err.contains("more than 4 sums of the damage dealt to or by one object"), "{err}");
+}
+
 /// #4402: the condition of a permission a routine gives names its watch (routine-local); the link
 /// rewrites it to the program's, in a spell, an ability and a trigger alike.
 #[test]

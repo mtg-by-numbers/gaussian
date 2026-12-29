@@ -1431,7 +1431,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `TARGETS_ANY` | 0x2A | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `TARGETS_ONLY` | 0x2B | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `FOLLOW` | 0x2C | `dst` | `val` the named subject (`#65535` `FOLLOW_SUBJECT`, `#65534` `FOLLOW_SOURCE_GRAVE`, `#65533` `FOLLOW_SOURCE_EXILE`) | `other` register for the other card (`r0` none) or pc of the two-card copy | `LKI`, `ZONE`, `LINK` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
-| `GET_TALLY` | 0x2D | `dst` | `obj` seat | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
+| `GET_TALLY` | 0x2D | `dst` | `obj` seat, or the permanent for a sum of damage | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
 | `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
 | `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours, 4 names, 5 mana values, 6 creature types, 7 and 8 the largest group of one name or creature type, 9 colour pairs, 10 kinds of counters; bit 7 leaves the source out ("other") | `ZONE`, `ORDER`, `COUNTERS`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
 | `TARGET` | 0x30 | `dst` | `index` target | - | `STACK`, `ZONE` | none | [115](../rules/115-targets.md) | [02](#algorithms) |
@@ -1528,7 +1528,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `WIN_GAME` | 0x98 | `obj` seat | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | new |
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
-| `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
+| `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | `index?` 1: what the next ops of the batch make enters blocking (509.4) | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
 | `RESELECT` | 0x9C | `obj` attacker | `val` seat + 1 of the only player offered (and their planeswalkers), 0: every defender; plus 256 when the creature's controller chooses, not the ability's (508.4); 512: the player it attacks now is the only one offered | - | `COMBAT`, `ZONE`, `CONTROL`, `SEAT_STATUS` | `ReselectAttack`, `Designate`, `ChoiceMade` | [508](../rules/507-508-declare-attackers.md) | new |
 | `BECOME_BLOCKED` | 0x9D | `obj` attacker | - | - | `COMBAT` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
@@ -1562,6 +1562,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `RUN_WORD` | 0xBB | `set` | `index` the first entry of the run | - | `STACK`, `ZONE` | `FrameSet` | [05](05-cast-resolve.md) | new |
 | `RUN_SHARE` | 0xBC | `dst` | `obj` a pick of the run word | `index` the first entry of the run | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `MUST_CHANGE_TARGET` | 0xBD | `obj` a stack object with one target | - | - | `STACK` | none | [115](../rules/115-targets.md) | new |
+| `HIDE_ANSWER` | 0xBE | `dst` the answer, then 0 | `obj` the seat asked | - | `LINK` | `LinkSet` | [101](../rules/100-105-general.md) | new |
+| `REVEAL_ANSWERS` | 0xBF | `index` 0 show, 1 free | - | - | `LINK` | `LinkSet`, `LinkClear` | [101](../rules/100-105-general.md) | new |
 | `PERMIT` | 0xC0 | `obj` a card in exile or a graveyard | `obj` the seat | `index` the routine's permission (`Program::permit_made`) | `LINK`, `ZONE`, `TURN` | `LinkSet` | [600](../rules/600-601-casting.md) | new |
 
 </details>
@@ -1571,10 +1573,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 32]
+  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 34]
 ```
 
-174 ops, against the 120 target of the vocabulary chart below. Every op that
+176 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

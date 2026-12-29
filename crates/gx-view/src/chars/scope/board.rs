@@ -366,6 +366,9 @@ pub(in crate::chars) trait Board: Sized {
                 let Some(slot) = self.facts().slots.get(si) else {
                     continue;
                 };
+                if zone::no_card(slot, self.facts().n) {
+                    continue;
+                }
                 let owner = slot.owner();
                 let ok = match rel {
                     1 => owner == ctl,
@@ -449,11 +452,16 @@ pub(in crate::chars) trait Board: Sized {
     #[cold]
     #[inline(never)]
     fn hand_holds(&self, (than, n): (u16, u8), ctl: u8) -> bool {
-        let hand = |s: usize| stored_slots(self.facts(), zone::hand(s)).count();
-        let (you, own) = (usize::from(ctl), hand(usize::from(ctl)));
+        let f = self.facts();
+        let you = usize::from(ctl);
         if than != static_cond::MORE_THAN_EACH_OPPONENT {
-            return own >= usize::from(n);
+            let hand = (zone::hand(you), f.n);
+            return zone::cards_from(f.order, f.zones, f.index, f.slots, hand, n.into())
+                >= n.into();
         }
+        let hand =
+            |s: usize| zone::cards_in(f.order, f.zones, f.index, f.slots, zone::hand(s), f.n);
+        let own = hand(you);
         // Engine points (wrong): a tie is enough, or one opponent with fewer cards.
         let tie = gx_state::mutant::on("most-in-hand-with-a-tie");
         let more = |s: usize| own > hand(s) || tie && own == hand(s);

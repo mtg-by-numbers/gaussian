@@ -76,6 +76,9 @@ fn hand_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(si) = hand.get(i).map(|&s| usize::from(s)) else {
             break;
         };
+        if r.slots.get(si).is_some_and(|s| zone::no_card(s, r.n)) {
+            continue;
+        }
         if !costs::cant_give(cx, (leg::DISCARD, 1), si, seat)
             && let Some(w) = set.get_mut(si / 32)
         {

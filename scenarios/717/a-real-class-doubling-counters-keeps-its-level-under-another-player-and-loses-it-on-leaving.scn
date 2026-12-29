@@ -1,0 +1,60 @@
+# A Class (Oracle id 915b75d1) keeps its level when p2 gains control of it (CR 717.2b): at level 3 it doubles the counter
+# that p2 puts and not the one that p1 puts. When it has left and come back it is a new object at level 1 (CR 400.7,
+# 717.2d), so p1 puts one.
+scenario a-real-class-doubling-counters-keeps-its-level-under-another-player-and-loses-it-on-leaving
+cites 717.2b
+source cr-rule 717.2b
+seats 2
+format duel
+tag replace counters layouts oracle
+def "Stand-in Class" oracle 915b75d1-b5e3-4aca-a54c-beaccef0a2e4
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Class" as @class
+card p2 battlefield "Stand-in Bear" as @swap
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Growth" as @g1
+card p1 hand "Stand-in Growth" as @g2
+card p2 hand "Stand-in Growth" as @k
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p2 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @class ability 0
+p1 pass
+p2 pass
+p1 activate @class ability 1
+p1 pass
+p2 pass
+p1 op EXCHANGE_CONTROL @class @swap
+p1 cast @g1 target @a
+p1 pass
+p2 pass
+p1 pass
+p2 cast @k target @b
+p2 pass
+p1 pass
+
+[expect]
+controller @class p2
+counter @a +1/+1 1
+counter @b +1/+1 2
+
+[actions]
+p1 op MOVE @class exile
+p1 op MOVE @class battlefield
+p1 cast @g2 target @c
+p1 pass
+p2 pass
+
+[expect]
+controller @class p1
+counter @c +1/+1 1

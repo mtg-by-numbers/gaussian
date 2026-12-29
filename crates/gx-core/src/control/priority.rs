@@ -766,14 +766,15 @@ fn stack_has_split_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    // Statics with `scope == NONE` apply only to battlefield permanents
-    // (`chars::scope`), so a non-copied spell on the stack with no live CE
-    // record keeps its printed keywords without forcing a `chars` refresh.
+    // A non-copied spell on the stack with no live effect record keeps its printed keywords, when no
+    // static of the program gives split second (CR 113.10), without forcing a `chars` refresh.
+    // Engine point (CR 702.61a): wrong, only a printed split second counts.
+    let given = prog.gives_split_second() && !gx_state::mutant::on("given-split-second-unread");
     let (printed, need_chars) = {
         let r = cx.g.regions();
         let has_ce = !super::step::none_used(r.ce_free, r.ce.len());
         let mut printed = false;
-        let mut need = has_ce;
+        let mut need = has_ce || given;
         for &slot in zone::segment(r.order, r.zones, r.index, zone::stack(r.n)) {
             let Some(s) = r.slots.get(usize::from(slot)) else {
                 continue;

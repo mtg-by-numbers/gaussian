@@ -64,21 +64,25 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
     }
 }
 
-/// The ability an effect over players gives one of them (CR 611.2a, 611.2c), by the reader of the
-/// printed one: a ban on casting or on an event that can't happen to them ("can't gain life"), a rule
-/// about the player (maximum hand size, land plays) or a
-/// change of what spells cost, a permission to play cards. `None` for any other duration or player, which keeps its refusal.
-fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
+/// How long an ability given to a player lasts (CR 611.2a).
+fn lasts(d: &Value) -> Option<Duration> {
     use crate::lower::effects::{while_you_control_source, your_next_turn};
-    let d = a.get("duration")?;
-    let until = match d.str() {
+    Some(match d.str() {
         Some("EndOfTurn") => Duration::EndOfTurn,
         Some("EndOfCombat") => Duration::EndOfCombat,
         Some("Indefinite") => Duration::Indefinite,
         None if your_next_turn(d) => Duration::UntilYourNextTurn,
         None if while_you_control_source(d) => Duration::WhileYouControlSource,
         _ => return None,
-    };
+    })
+}
+
+/// The ability an effect over players gives one of them (CR 611.2a, 611.2c), by the reader of the
+/// printed one: a ban on casting or on an event that can't happen to them ("can't gain life"), a rule
+/// about the player (maximum hand size, land plays) or a
+/// change of what spells cost, a permission to play cards. `None` for any other duration or player, which keeps its refusal.
+fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let until = lasts(a.get("duration")?)?;
     let affected = a.get("affected")?;
     let changes = a.get("changes")?;
     let list = changes.arr()?;
@@ -150,6 +154,34 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
         ability,
         until,
     }))))
+}
+
+/// "The legend rule doesn't apply to [permanents]" for a time: a rule of the game about whatever those
+/// are as it is asked (CR 611.2c, 704.5j), so its controller has the ability a permanent would print.
+fn legend_rule_off(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let exempt = |c: &Value| kind(c) == Some("Rule") && args(c).str() == Some("LegendRuleExempt");
+    let until = lasts(a.get("duration")?)?;
+    if !matches!(a.get("changes")?.arr()?, [c] if exempt(c)) {
+        return None;
+    }
+    let keys = ["affected", "changes", "duration", "evaluation", "source"];
+    if let Err(e) = crate::lower::statics::check_keys(a, &keys) {
+        return Some(Err(e));
+    }
+    let said = |k: &str| (k.to_owned(), a.get(k).cloned().unwrap_or(Value::Null));
+    let ability = crate::lower::statics::ability(&Value::Obj(vec![
+        ("kind".into(), Value::Str("Ordinary".into())),
+        said("affected"),
+        said("changes"),
+    ]));
+    let given = |ability| {
+        Effect::SeatAbility(Box::new(SeatAbility {
+            seat: PlayerRef::You,
+            ability,
+            until,
+        }))
+    };
+    Some(ability.map(given))
 }
 
 /// `Players(One(AbilityController))`.
@@ -271,8 +303,12 @@ pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
         .flatten()
         .or_else(|| controllers(k, a))
         .or_else(|| {
-            own.then(|| seat_ability(a).or_else(|| permits(a).map(Ok)))
-                .flatten()
+            own.then(|| {
+                legend_rule_off(a)
+                    .or_else(|| seat_ability(a))
+                    .or_else(|| permits(a).map(Ok))
+            })
+            .flatten()
         })
 }
 

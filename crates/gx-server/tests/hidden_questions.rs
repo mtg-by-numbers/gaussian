@@ -18,6 +18,7 @@ use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSe
 use gx_front::ir::keyword::Keyword;
 use gx_front::ir::library::{Dest, Library, Rest, Take};
 use gx_front::ir::players::{ForEach, Seats};
+use gx_front::ir::secret::Secret;
 use gx_front::ir::value::Value as Num;
 use gx_front::lower::Lowered;
 use gx_server::deal::Deal;
@@ -66,6 +67,8 @@ const PUT_LAND: u16 = 16;
 const HIDEOUT: u16 = 17;
 /// A free sorcery: each player in turn discards a card of their choice.
 const EACH_TOSS: u16 = 18;
+/// A free sorcery: each player secretly chooses a number from 0 to 9, then those numbers are revealed.
+const SECRETS: u16 = 19;
 
 fn card(types: CardType, generic: u8, abilities: Vec<Ability>) -> Lowered {
     Lowered {
@@ -249,6 +252,17 @@ fn book() -> RealBook {
         }))],
         ..Default::default()
     });
+    let secrets = Ability::Spell(Body {
+        effects: vec![
+            Effect::ForEachPlayer(Box::new(ForEach {
+                binding: 0,
+                seats: Seats::All,
+                body: vec![Effect::Secret(Secret::Number(PlayerRef::Bound(0), 0, 9))],
+            })),
+            Effect::Secret(Secret::Reveal),
+        ],
+        ..Default::default()
+    });
     let creature = CardType::Creature;
     RealBook::of(&[
         &card(creature, 9, vec![]),
@@ -269,6 +283,7 @@ fn book() -> RealBook {
         &card(CardType::Sorcery, 0, vec![put_land]),
         &hideout,
         &card(CardType::Sorcery, 0, vec![each_toss]),
+        &card(CardType::Sorcery, 0, vec![secrets]),
     ])
     .unwrap_or_else(|e| panic!("{e}"))
 }
@@ -319,7 +334,7 @@ fn deal_alone(cards: &[(usize, u16)]) -> Session<RealBook> {
         }),
         ..Default::default()
     };
-    Session::new(book(), vec![String::new(); 18], setup).unwrap_or_else(|e| panic!("{e}"))
+    Session::new(book(), vec![String::new(); 19], setup).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The same with a spectator.
@@ -601,6 +616,51 @@ fn who_is_asked_knows_every_earlier_public_choice() {
             assert_eq!(tossed(lines), [0, 1, 2, 3], "seat {q} in the end");
         }
     });
+}
+
+/// Four players choose a number secretly, seat 1 a 3 or a 7. Until the last has chosen, every other seat and the
+/// spectator are sent the same to the byte in both games, and nobody is sent a chosen number; then all four are told
+/// at once (CR 101.4).
+#[test]
+fn a_secret_number_is_sent_to_nobody_before_all_are_revealed() {
+    let numbers = |of_one: i64| {
+        let mut out: [Vec<String>; N + 1] = Default::default();
+        at_choice_of(deal(&[(0, SECRETS)]), |s, first| {
+            let mut ask = first.clone();
+            for seat in 0..N as u8 {
+                assert_eq!((ask.seat, ask.kind.as_str()), (seat, "choose"));
+                let told = out.iter().flatten().any(|l| l.contains("{\"k\":\"chose\""));
+                assert!(!told, "seat {seat} is still to choose");
+                let n = if seat == 1 { of_one } else { 5 };
+                let picked = ask.options.iter().find(|o| o.n == Some(n));
+                let ids = vec![picked.map_or_else(|| panic!("{ask:?}"), |o| o.id)];
+                s.answer(seat, &Answer { tag: ask.tag, ids })
+                    .unwrap_or_else(|e| panic!("{}", e.reason()));
+                for q in 0..N as u8 {
+                    let lines = s.take_out(q);
+                    let last = lines.last().and_then(|l| wire::read(l).ok());
+                    if let Some(v) = last.filter(|v| wire::kind(v) == "decision") {
+                        ask = wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"));
+                    }
+                    out[usize::from(q)].extend(lines);
+                }
+                out[N].extend(s.take_watch());
+            }
+        });
+        out
+    };
+    let (three, seven) = (numbers(3), numbers(7));
+    let shown = |l: &String| l.contains("{\"k\":\"chose\"");
+    for seat in (0..=N).filter(|&q| q != 1) {
+        let (a, b) = (&three[seat], &seven[seat]);
+        let before = a.iter().position(shown).unwrap_or(a.len());
+        assert_eq!(a[..before], b[..before], "seat {seat} can tell the two games apart");
+        for (lines, n) in [(a, 3), (b, 7)] {
+            let all: Vec<&str> = lines.iter().flat_map(|l| l.split("{\"k\":\"chose\"").skip(1)).collect();
+            assert_eq!(all.len(), N, "seat {seat}: {all:?}");
+            assert!(all[1].contains("\"seat\":1,") && all[1].contains(&format!("\"n\":{n}")), "{all:?}");
+        }
+    }
 }
 
 /// The owners of the cards that `lines` tell were put into a graveyard, each named, in order.

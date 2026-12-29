@@ -58,7 +58,7 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
         {
             let r = g.copy.regions();
             seat_view::redact_slots(r.slots, seat, r.n);
-            seat_view::redact_links(r.links, r.slots, seat, r.n);
+            seat_view::redact_links(r.links, (r.slots, r.seat_facts), seat, r.n);
             seat_view::redact_left(r.combatants, r.slots, seat, r.n);
             seat_view::redact_frames(r.frames, r.control, r.slots, seat, r.n);
             seat_view::redact_counts(r.frames, r.control, seat);
