@@ -36,7 +36,7 @@ pub(super) fn filter_chapters<G: EmitStore>(
         return false;
     };
     let copies = chars::copies(v.ce_orders);
-    let r = g.regions();
+    let (r, (piles, _)) = g.regions_piles();
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
     let mut kept = false;
     for si in 0..usize::from(r.header.slot_high) {
@@ -51,7 +51,8 @@ pub(super) fn filter_chapters<G: EmitStore>(
             incarnation: s.incarnation,
         }
         .to_u32();
-        let held = chars::ability_face(prog, copies, s, v.chars, si).is_some_and(|(card, face)| {
+        let mut faces = chars::ability_faces(prog, (copies, piles), s, v.chars, si);
+        let held = faces.any(|(card, face)| {
             // Engine point (CR 715.4): only the final chapter ability holds it.
             let last = gx_state::mutant::on("saga-hold-final-only")
                 .then(|| prog.final_chapter(card, face));

@@ -1214,7 +1214,8 @@ pub(in crate::control) fn amounts<
 }
 
 /// The mana that ability `i` of the permanent in `slot` adds for `seat` ([`amount`]); with `now` also an
-/// amount that it counts, as the board is, and one beside life that it gives ([`exact::whole`]).
+/// amount that it counts, as the board is, and one beside life that it gives ([`exact::whole`]). The mana says of its
+/// source what the cards ask ([`mana::spent::of_added`]).
 pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
@@ -1226,10 +1227,14 @@ pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return Ok(None);
     };
     let told = match amount(cx, slot, &ab)? {
-        None if now => return Ok(exact::whole(cx, (seat, slot), &ab).map(|(y, ..)| y)),
-        told => told,
+        None if now => exact::whole(cx, (seat, slot), &ab).map(|(y, ..)| y),
+        told => told.map(|(y, _)| y),
     };
-    Ok(told.map(|(y, _)| y))
+    let prog = cx.env.derive.prog;
+    Ok(told.and_then(|y| {
+        let (words, key) = mana::spent::of_added(prog, &*cx.d, slot, (y.words, y.key, y.n))?;
+        Some(Yield { words, key, ..y })
+    }))
 }
 
 /// The mana one activation of `ab` adds, and the life it can take besides ([`Use::hurts`]); `None`

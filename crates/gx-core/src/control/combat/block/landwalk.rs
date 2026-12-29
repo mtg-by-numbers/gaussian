@@ -49,7 +49,8 @@ fn attacker_walks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> u16 {
     let prog = cx.env.derive.prog;
     let si = usize::from(a.obj.slot);
-    let Some(s) = cx.g.regions().slots.get(si).copied() else {
+    let (r, (piles, _)) = cx.g.regions_piles();
+    let Some(s) = r.slots.get(si) else {
         return 0;
     };
     let v = cx.d.view();
@@ -57,9 +58,9 @@ fn attacker_walks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return 0;
     };
     let mut walks = if e.flags & ch_flag::LOST_ALL == 0 {
-        chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, si)
-            .map_or(0, |(card, face)| {
-                byte_to_mask(prog.face(card, face).landwalk)
+        chars::ability_faces(prog, (chars::copies(v.ce_orders), piles), s, v.chars, si)
+            .fold(0, |walks, (card, face)| {
+                walks | byte_to_mask(prog.face(card, face).landwalk)
             })
     } else {
         0

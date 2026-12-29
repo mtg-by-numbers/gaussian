@@ -7,8 +7,8 @@ the store. Layer 1 of the `chars` walk turns the two into copiable values: a
 4-byte **copy value** that a copy effect can snapshot by value. No frame has its
 own code path through `chars`.
 
-Merged permanents (CR 731) are not playable yet: the store and the view handle
-`SetFace{MERGE}`, but no op or program emits it (#2377).
+Merged permanents (CR 731) are not playable yet: the store and every reader of a
+face handle `SetFace{MERGE}`, but no op or program emits it (#2377).
 
 Every face change is one event, `SetFace` with a face-change code (D5); a spell
 copy is a new object created through `act`. Mechanism: the layer walk in
@@ -156,7 +156,7 @@ frame beyond this table, tested top to bottom.
 |---|---|---|
 | token or spell copy | its `base` CopyVal | 111.4, 707.10 |
 | copy of a flip card | the half its own `FLIPPED` status names: a status is not copied | 110.5b, 707.2, 710.2 |
-| merged permanent | the top component's face; abilities of every component | 731.2a |
+| merged permanent | the top component's face; abilities of every component, the top's first (`gx_view::chars` `pile_faces`; a face-down component gives none) | 731.2a, 702.140e |
 | on the stack, cast as a half | that half | 709.3b |
 | on the stack, fused | both halves combined | 709.4d |
 | on the stack or battlefield, cast as inset or prototype | the inset or prototype row | 716.3b, 719.3b, 721.3b |
@@ -369,7 +369,7 @@ event emits nothing.
 | `TurnFaceUp`, `TurnFaceDown` | `CHARS_BASE`, pile components | `CHARS_BASE`, `TIMESTAMP` |
 | `SetFace{flip}` | `CHARS_BASE` | `CHARS_BASE`, `TIMESTAMP` |
 | `ZoneMove{cause Meld}` and `SetFace{meld}` in one batch | `ZONE` of both cards | `ZONE`, `INCARNATION`, `CHARS_BASE`, `PILE`, `TIMESTAMP` |
-| `SetFace{merge}` (mutate) and `ZoneMove{cause Cease}` of the spell | `ZONE` | `PILE`, `CHARS_BASE`; no `TIMESTAMP` (731.2c) |
+| `SetFace{merge}` (mutate) and `ZoneMove{cause Cease}` of the spell | `ZONE` | `PILE`, `CHARS_BASE`, `TIMESTAMP` (731.2a, 613.7a: the merge gives the abilities anew) |
 | `SetFace{unlock}` | `DESIGNATION` | `DESIGNATION`, `CHARS_BASE` |
 | `Designate` (class level, solved, prepared) | none | `DESIGNATION` |
 | `SetFace{day-night}` | header spell counts of the previous turn | `DESIGNATION` |

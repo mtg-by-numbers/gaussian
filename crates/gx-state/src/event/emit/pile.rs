@@ -54,6 +54,10 @@ pub const fn comp_face(c: u32) -> u8 {
 pub const fn comp_owner(c: u32) -> u8 {
     ((c >> 24) & 0xF) as u8
 }
+/// The flag bits of a component ([`COMP_TOKEN`], [`COMP_FACE_DOWN`]).
+pub const fn comp_flags(c: u32) -> u8 {
+    (c >> 28) as u8
+}
 /// Component `idx` (`0..10`) of `p`, or 0 past the end.
 pub fn pile_comp(p: &Pile, idx: usize) -> u32 {
     let lo = [p.comp_0_top, p.comp_1, p.comp_2, p.comp_3, p.comp_4];
@@ -122,6 +126,15 @@ pub(super) type PileCtx<'a, 'b> = &'a mut (PilePool<'b>, ExtraSlots);
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct PileLeave(usize, u32, u8, [Extra; MAX_EXTRA]);
+
+/// The permanent `s` is face up if the component `top` on it is (CR 731.2e); that it comes to be so
+/// is no turning face up. `all` is the seats that know its card.
+fn face_up_under(s: &mut Slot, top: u32, all: u8) {
+    if comp_flags(top) & COMP_FACE_DOWN == 0 && s.status & status::FACE_DOWN != 0 {
+        s.status &= !status::FACE_DOWN;
+        (s.down, s.known) = (0, all);
+    }
+}
 
 impl<B: MarkOps> Regions<'_, B> {
     fn live_pile(&self, pool: &PilePool<'_>, si: usize) -> Option<(usize, Pile)> {
@@ -203,7 +216,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// merge allocates a pile of two; a later one grows it, up to ten (a full
     /// pile is a counted capacity stall). The permanent keeps its object,
     /// counters, attachments, controller and status; the slot shows the top
-    /// component, a token exactly when the top is one (731.2a, 731.2c).
+    /// component, a token exactly when the top is one and face down exactly
+    /// when the top is (731.2a, 731.2c, 731.2d, 731.2e).
     fn merge_face(&mut self, pool: &mut PilePool<'_>, ev: &Event) -> FoldRes {
         let si = self.live(ev.a)?;
         let sl = *self.slots.get(si).ok_or(EmitError::Stale(ev.a))?;
@@ -245,6 +259,8 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(si, slot_at::CARD, 3, b)?;
         self.save_slot(si, slot_at::OWNER, 1, b)?;
         self.save_slot(si, slot_at::STATUS, 2, b)?;
+        self.save_slot(si, slot_at::DOWN, 1, b)?;
+        self.save_slot(si, slot_at::KNOWN, 1, b)?;
         self.save_slot(si, slot_at::PILE, 2, b)?;
         self.save_slot(si, slot_at::CMDR, 1, b)?;
         self.save_slot(si, slot_at::TIMESTAMP, 4, b)?;
@@ -263,17 +279,19 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         zone::set_bit(pool.1, row, false);
         let top = pile_comp(&p, 0);
+        let all = ((1u32 << self.n) - 1) as u8;
         let cmdr_any =
             (0..usize::from(p.len)).fold(0u8, |m, i| m | ((pile_comp(&p, i) >> 30) & 3) as u8);
         if let Some(s) = self.slots.get_mut(si) {
             (s.card, s.face, s.pile, s.timestamp) = (comp_card(top), comp_face(top), pid, ts);
             s.set_owner(comp_owner(top));
             s.cmdr = (s.cmdr & !3) | cmdr_any;
-            if (top >> 28) as u8 & COMP_TOKEN != 0 {
+            if comp_flags(top) & COMP_TOKEN != 0 {
                 s.status |= status::TOKEN;
             } else {
                 s.status &= !status::TOKEN;
             }
+            face_up_under(s, top, all);
         }
         let t = Touched {
             slot: Some(si as u16),

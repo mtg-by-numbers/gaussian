@@ -17,7 +17,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_view::derive::Program;
+use gx_view::derive::{Buffer, Program};
 
 use super::super::costs::removes_self;
 use super::super::mana_trigger::{MAX_FOR_MANA, hears};
@@ -138,7 +138,7 @@ impl Triggers {
             if !any && fixed & of == 0 {
                 return None;
             }
-            sum = more(prog, r, sum)?;
+            sum = more((prog, d), r, sum)?;
         }
         Some(sum)
     }
@@ -162,23 +162,29 @@ fn made(y: &Yield) -> (u8, u8) {
 }
 
 /// `y` and what the routine of `r` adds (CR 605.4a); `None` where that is not told or finds no room.
-fn more(prog: &dyn Program, r: &ForMana, y: Yield) -> Option<Yield> {
+fn more<D: Buffer + ?Sized>((prog, d): (&dyn Program, &D), r: &ForMana, y: Yield) -> Option<Yield> {
+    // CR 106.3: the mana of a triggered ability comes from that ability's source.
+    let from = mana::spent::answers_of(prog, d, ObjRef::from_u32(r.entry.source).slot);
+    let own = |y, (key, mask, n): (u16, u8, u8)| {
+        let w = mana::spent::of_source(prog, key.into(), from)?;
+        join(y, (unit::key_of(w), mask, n))
+    };
     // One that hears a type adds a unit of it: no other routine is compiled for it.
     if r.ty != this::MANA_ANY {
-        return join(y, units(mana::with_snow(unit_word(r.ty), r.snow)));
+        return own(y, units(mana::with_snow(unit_word(r.ty), r.snow)));
     }
     let t = prog.trigger_by_routine(r.entry.ability)?;
     let (ops, consts) = (t.effect.ops, t.effect.consts);
     if ops.iter().any(|o| o.is(Opcode::ChooseValue)) {
         let e = each::shape_of(ops, consts, r.snow)?;
-        return join(y, (e.key, e.mask, e.n));
+        return own(y, (e.key, e.mask, e.n));
     }
     ops.iter().try_fold(y, |y, &op| {
         let ins = Instr::decode(op).ok()?;
         match (ins.op, ins.args) {
             (Opcode::Load | Opcode::Ret, _) => Some(y),
             (Opcode::AddMana, [Arg::Ctx(Slot::Controller), ..]) => {
-                join(y, units(mana::with_snow(yield_of(op, consts)?, r.snow)))
+                own(y, units(mana::with_snow(yield_of(op, consts)?, r.snow)))
             }
             _ => None,
         }

@@ -16,7 +16,6 @@ use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::subtype_kinds::ty;
 use gx_prog::touch::Touch;
-use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d06_layers::CeEntry;
@@ -35,20 +34,17 @@ use super::{idle, leaves};
 /// What decides about the effect of entry `e` where it is worked out anew for the condition of its static
 /// ability alone (CR 611.3a): what that condition looks at, nothing where that is its source and no other
 /// object, or where no cost reads what the static says ([`idle`]). `None` where the effect is worked out from more than that.
-pub(in crate::control) fn anew<G: EmitStore, D: Buffer + ?Sized>(
-    (g, d, prog): (&mut G, &D, &dyn Program),
+pub(in crate::control) fn anew<G: GameStore>(
+    (g, prog): (&G, &dyn Program),
     e: &CeEntry,
 ) -> Option<Touch> {
-    let v = d.view();
     let row = e.flags & ce::flag::GRANTED == 0 && e.record == ce::NO_RECORD;
     // The entry has the condition, and the number of the ability on the face.
     if !row || e.reserve == 0 || prog.part(e.routine, e.part)?.op.is_anew() {
         return None;
     }
-    let slot = e.src as u16;
-    let s = g.regions().slots.get(usize::from(slot))?;
-    let id = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, slot.into())?;
-    let at = (id.0, id.1, (e.reserve >> 8) as u8);
+    let f = g.facts();
+    let at = ce::entry_static(&f, prog, f.slots.get(usize::from(e.src as u16))?, e);
     let own = prog.static_cond(at.0, at.1, at.2) == e.reserve as u8;
     let of = prog.statics(at.0, at.1).get(usize::from(at.2));
     own.then(|| {

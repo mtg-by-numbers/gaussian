@@ -47,16 +47,19 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         .to_u32();
         let visible =
             gx_view::emblem::functions(slot, prog, f.n) && slot.status & hidden == 0 && !lost(si);
-        if visible && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
-        {
-            let own = active_defs(prog, slot.ctl_base, (card, face))
-                .iter()
-                .copied();
-            let own = own.filter(repl_index::everywhere::on_battlefield);
-            let Some(next) = numbered(&idx, i, src, own) else {
-                return false;
-            };
-            i = next;
+        if visible {
+            // CR 702.140e: a merged permanent's are every component's, the top's first.
+            let faces = chars::ability_faces(prog, (copies, f.piles), slot, ch.chars, si);
+            for ((card, face), nth) in faces.zip(0u8..) {
+                let own = active_defs(prog, slot.ctl_base, (card, face))
+                    .iter()
+                    .copied();
+                let own = own.filter(repl_index::everywhere::on_battlefield);
+                let Some(next) = numbered(&idx, i, (src, nth), own) else {
+                    return false;
+                };
+                i = next;
+            }
         } else if (prog.has_repl_defs() || slot.card >= repl_index::stub::FIRST)
             && slot.zone != gx_state::zone::NONE
             && slot.status & hidden == 0
@@ -69,7 +72,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
                 .iter()
                 .copied();
             let own = own.filter(|d| repl_index::everywhere::active_off_bf(d, slot));
-            let Some(next) = numbered(&idx, i, src, own) else {
+            let Some(next) = numbered(&idx, i, (src, 0), own) else {
                 return false;
             };
             i = next;
@@ -83,7 +86,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         }
         // CR 614.10: the steps its abilities have players skip.
         let skips = skip_step::listed(prog, (copies, f.piles), (slot, ch.chars, si), visible);
-        let Some(next) = numbered(&idx, i, src, skips) else {
+        let Some(next) = numbered(&idx, i, (src, 0), skips) else {
             return false;
         };
         i = next;
@@ -102,7 +105,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         let rules = repl_index::counter_defs(&f, slot)
             .chain(rules.into_iter().flatten())
             .chain(repl_index::rebound::own(prog, &f, slot, si));
-        let Some(next) = numbered(&idx, i, src, rules) else {
+        let Some(next) = numbered(&idx, i, (src, 0), rules) else {
             return false;
         };
         i = next;
@@ -110,15 +113,15 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
     shields_numbered(g, &idx, i)
 }
 
-/// The entry after those of `defs`, sourced by `src`, when they stand in order from entry `i`.
+/// The entry after those of `defs`, of component `nth` of the source `src`, when they stand in order from entry `i`.
 fn numbered(
     idx: &ReplIndex<'_>,
     mut i: usize,
-    src: u32,
+    (src, nth): (u32, u8),
     defs: impl Iterator<Item = ReplDef>,
 ) -> Option<usize> {
     for def in defs {
-        if idx.entry(i) != repl_index::entry_of(&def, src, NIL) {
+        if idx.entry(i) != repl_index::of_component(repl_index::entry_of(&def, src, NIL), nth) {
             return None;
         }
         i += 1;

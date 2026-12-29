@@ -283,7 +283,7 @@ impl Active {
         let mask = (!copies)
             .then(|| prog.card_masks().map(|m| m.cost_mods))
             .flatten();
-        let r = cx.g.regions();
+        let (r, (piles, _)) = cx.g.regions_piles();
         let bf = zone::battlefield(r.n);
         let (first, mut typed, mut gated) = (a.n, false, false);
         let mut casts = r
@@ -313,53 +313,35 @@ impl Active {
                 {
                     continue;
                 }
-                let Some((card, face)) = source_face(prog, (copies, &v), (s, si), in_command)
-                else {
+                let Some(cf) = source_face(prog, (copies, &v), (s, si), in_command) else {
                     continue;
                 };
-                let mods = prog.cost_mods(card, face);
-                if mods.is_empty() {
-                    continue;
-                }
-                // Only a source with modifiers reads its controller and LOST_ALL.
-                let Some(ctl) = source_ctl(&v, (s, si), in_command) else {
-                    continue;
-                };
-                let mine = side(ctl == caster);
-                let level = chars::level_of(prog, s.ctl_base);
-                for (at, m) in mods.iter().enumerate() {
-                    // Only a modifier that names the command zone works from it.
-                    if in_command && m.flags & flag::COMMAND == 0 {
-                        continue;
-                    }
-                    // CR 717.2a: a Class level gates each modifier.
-                    if (m.flags & mine == 0
-                        && !(m.grant != 0 && super::convoke::grant_any_controller()))
-                        || !chars::record_active(
-                            prog,
-                            level,
-                            (card, face),
-                            level_src::COST_MOD,
-                            at as u8,
-                        )
-                        || !is_nth(m, r.history.get(usize::from(caster)))
-                    {
-                        continue;
-                    }
-                    let held = |k| counters_of(m, &r, (s, caster), k);
-                    let Some(scale) = scale_of(m, casts, &mut typed, held) else {
-                        continue;
-                    };
-                    let row = Row {
-                        slot: si,
-                        card,
-                        meta: face | (at as u8) << 4,
-                        ctl,
-                        scale,
-                        chosen: chosen_of(&crate::chosen::choices(&r), m, (si, s.incarnation)),
-                    };
-                    a.keep(row, m)?;
-                    gated |= m.when != 0;
+                a.of_face(
+                    (prog, &v, &r),
+                    (s, si, in_command),
+                    cf,
+                    (caster, casts),
+                    (&mut typed, &mut gated),
+                )?;
+            }
+        }
+        if prog.has_mutate() {
+            // CR 702.140e: a merged permanent has the modifiers of every component.
+            let field = zone::segment(r.order, r.zones, r.index, bf);
+            let merged = |&si: &u16| {
+                let s = r.slots.get(usize::from(si))?;
+                (s.pile != 0 && s.status & status::PHASED_OUT == 0).then_some((s, si))
+            };
+            for (s, si) in field.iter().filter_map(merged) {
+                let faces = (copies, &*piles);
+                for cf in chars::lower_ability_faces(prog, faces, s, v.chars, usize::from(si)) {
+                    a.of_face(
+                        (prog, &v, &r),
+                        (s, si, false),
+                        cf,
+                        (caster, casts),
+                        (&mut typed, &mut gated),
+                    )?;
                 }
             }
         }
@@ -407,6 +389,61 @@ impl Active {
                 !matches!(c.kind, ACTIVE | MAX_SPEED | SOURCE)
             });
         }
+    }
+
+    /// Keeps the modifiers of face `card`, `face` of the source `s` in slot `si` that change what
+    /// `caster` pays.
+    #[inline(always)]
+    fn of_face<M>(
+        &mut self,
+        (prog, v, r): (
+            &dyn Program,
+            &gx_view::derive::View<'_>,
+            &gx_state::event::Regions<'_, M>,
+        ),
+        (s, si, in_command): (&gx_state::store::d01_store_identity_zones::Slot, u16, bool),
+        (card, face): (u16, u8),
+        (caster, casts): (u8, u32),
+        (typed, gated): (&mut bool, &mut bool),
+    ) -> Result<(), StepError> {
+        let mods = prog.cost_mods(card, face);
+        if mods.is_empty() {
+            return Ok(());
+        }
+        // Only a source with modifiers reads its controller and LOST_ALL.
+        let Some(ctl) = source_ctl(v, (s, si), in_command) else {
+            return Ok(());
+        };
+        let mine = side(ctl == caster);
+        let level = chars::level_of(prog, s.ctl_base);
+        for (at, m) in mods.iter().enumerate() {
+            // Only a modifier that names the command zone works from it.
+            if in_command && m.flags & flag::COMMAND == 0 {
+                continue;
+            }
+            // CR 717.2a: a Class level gates each modifier.
+            if (m.flags & mine == 0 && !(m.grant != 0 && super::convoke::grant_any_controller()))
+                || !chars::record_active(prog, level, (card, face), level_src::COST_MOD, at as u8)
+                || !is_nth(m, r.history.get(usize::from(caster)))
+            {
+                continue;
+            }
+            let held = |k| counters_of(m, r, (s, caster), k);
+            let Some(scale) = scale_of(m, casts, typed, held) else {
+                continue;
+            };
+            let row = Row {
+                slot: si,
+                card,
+                meta: face | (at as u8) << 4,
+                ctl,
+                scale,
+                chosen: chosen_of(&crate::chosen::choices(r), m, (si, s.incarnation)),
+            };
+            self.keep(row, m)?;
+            *gated |= m.when != 0;
+        }
+        Ok(())
     }
 
     /// Keeps the modifiers of spells `caster` casts that effects give players for a time

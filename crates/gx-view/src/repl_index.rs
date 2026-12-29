@@ -526,6 +526,27 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
     e
 }
 
+/// Entry `e` as one of component `nth` of its source, 0 for the top (CR 702.140e): [`face_of`] reads it.
+#[inline]
+pub fn of_component(e: ReplEntry, nth: u8) -> ReplEntry {
+    ReplEntry { reserve: nth, ..e }
+}
+
+/// The card and face that entry `e`, sourced by the permanent `slot` in `si`, is of: a copy's is the
+/// copied face (CR 707.2), a merged permanent's the component the entry names (CR 702.140e).
+pub fn face_of(
+    prog: &dyn Program,
+    (copies, piles): (bool, &[gx_state::store::d11_copy_faces::Pile]),
+    (slot, ch, si): (
+        &gx_state::store::d01_store_identity_zones::Slot,
+        &[u8],
+        usize,
+    ),
+    e: &ReplEntry,
+) -> Option<(u16, u8)> {
+    crate::chars::ability_faces(prog, (copies, piles), slot, ch, si).nth(e.reserve.into())
+}
+
 /// The event kind prevention shields and damage replacements listen on: the
 /// damage itself, `DamageDealt`, probed before its results are staged (CR
 /// 120.4b, 615; 07 "Damage").

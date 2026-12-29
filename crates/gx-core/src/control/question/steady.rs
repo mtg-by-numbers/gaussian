@@ -13,7 +13,7 @@ use gx_prog::static_cond::zone_bit;
 use gx_prog::touch::{PRODUCES, SIZE, Touch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::zone;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_view::ce;
 use gx_view::ce::part::{Op, Part, Static};
 use gx_view::chars;
@@ -199,7 +199,7 @@ pub(in crate::control) fn reads_counters<
     let anew = ce::entries(&v).any(|e| {
         let untaps = || prog.part(e.routine, e.part).is_some_and(stays_tapped);
         // What changes its condition is asked below.
-        let mut more = || anew((&mut *cx.g, &*cx.d, prog), &e).is_none();
+        let more = || anew((&*cx.g, prog), &e).is_none();
         let anew = e.flags & ce::flag::FULL_WALK != 0 && more()
             || prog.part_filter(e.routine, e.part).is_some_and(reads);
         anew && !untaps()
@@ -222,21 +222,16 @@ pub(in crate::control) fn changes<
 ) -> bool {
     let (mut there, mut marked) = ([0; SLOT_WORDS], [0; SLOT_WORDS]);
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
-    let copies = chars::copies(v.ce_orders);
     // Engine point (wrong): no condition changes.
     let none = gx_state::mutant::on("judge-no-condition-changes");
-    let r = cx.g.regions();
-    let mut has = |&si: &u16| {
-        let at = usize::from(si);
-        let s = r.slots.get(at)?;
-        let id = chars::ability_face(prog, copies, s, v.chars, at)?;
+    let has = |(si, s, id): (u16, &Slot, (u16, u8))| {
         let theirs = a.is_some() && s.controller() != seat;
         let mut statics = 0..prog.statics(id.0, id.1).len() as u8;
         let mut defs = prog.repl_defs(id.0, id.1).iter();
         let cant = repl_index::class::CANT;
         let row = |f| repl_index::program::cond_row(f).is_some();
         let rows = prog.statics(id.0, id.1);
-        let is = statics.any(|i| {
+        statics.any(|i| {
             let at = (id.0, id.1, i);
             let could = ce::cond_touch(prog, at, theirs).both(does);
             if could == Touch::NONE
@@ -258,15 +253,13 @@ pub(in crate::control) fn changes<
                 mark(&mut marked, si);
             }
             false
-        }) || defs.any(|d| d.class == cant && row(d.affected));
-        is.then_some(())
+        }) || defs.any(|d| d.class == cant && row(d.affected))
     };
-    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     // CR 506.4: a creature attacks or blocks on while it is only tapped.
     // Engine point (wrong): a tap could start or end an attack.
     let fights = a.is_none() || gx_state::mutant::on("judge-attack-in-doubt");
     let scoped = ce::status_scoped(&v) && (fights || ce::tap_scoped(&v, prog));
-    if scoped || field.iter().any(|si| has(si).is_some()) {
+    if scoped || chars::field_faces(&cx.g.facts(), &v, prog).any(has) {
         return true;
     }
     a.is_some_and(|a| apart::feels(cx, (seat, does), (&there, &marked), a))

@@ -470,9 +470,27 @@ pub(super) fn piled_defs<'p>(
     ch: &[u8],
     si: usize,
 ) -> impl Iterator<Item = &'p ReplDef> + Clone + use<'p> {
+    placed_defs(prog, (copies, piles), slot, ch, si).map(|(_, def)| def)
+}
+
+/// [`piled_defs`], each with the component it is of, 0 for the top: what an entry keeps
+/// ([`ReplEntry::reserve`]), so that its rows are read on the card that has it.
+#[inline]
+pub(super) fn placed_defs<'p>(
+    prog: &'p dyn Program,
+    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    slot: &Slot,
+    ch: &[u8],
+    si: usize,
+) -> impl Iterator<Item = (u8, &'p ReplDef)> + Clone + use<'p> {
     let ctl_base = slot.ctl_base;
     crate::chars::ability_faces(prog, (copies, piles), slot, ch, si)
-        .flat_map(move |at| active_defs(prog, ctl_base, at).iter())
+        .zip(0u8..)
+        .flat_map(move |(at, nth)| {
+            active_defs(prog, ctl_base, at)
+                .iter()
+                .map(move |def| (nth, def))
+        })
 }
 
 /// Whether slot `si` offers its own entries: functions in its zone (on the
@@ -538,12 +556,16 @@ fn add_slot(
     }
     .to_u32();
     if visible(prog, facts, ch, si, slot) {
-        for def in piled_defs(prog, (copies, facts.piles), slot, ch, si) {
+        for (nth, def) in placed_defs(prog, (copies, facts.piles), slot, ch, si) {
             if yard_grant::is_grant(def) {
                 granter = true;
             } else if everywhere::on_battlefield(def) {
                 known(prog, def);
-                b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
+                b.add(
+                    &super::of_component(entry_of(def, src, NIL), nth),
+                    def.zq,
+                    Some(si),
+                )?;
             }
         }
         skip_step::add(b, prog, (copies, facts.piles), (slot, ch, si, src), true)?;
@@ -971,7 +993,7 @@ fn slot_may_hear(
                 && yard_grant::has_grant_def(prog, f, (ch, copies), si, s))
             || skip_step::may_hear_off_bf(prog, has_skip, s);
     }
-    crate::chars::ability_face(prog, copies, s, ch, si).is_some_and(|(card, face)| {
+    crate::chars::ability_faces(prog, (copies, f.piles), s, ch, si).any(|(card, face)| {
         !super::defs(prog, card, face).is_empty()
             || (has_skip && skip_step::has_def(prog, card, face))
             || has_copy_static(prog, card, face)

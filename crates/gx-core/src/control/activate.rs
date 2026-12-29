@@ -733,11 +733,10 @@ fn source_answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     mana: bool,
     slot: u16,
 ) -> u8 {
-    let prog = cx.env.derive.prog;
-    if !mana || prog.mana_sources().is_empty() {
+    if !mana {
         return 0;
     }
-    crate::mana::spent::answers_of(prog, &*cx.d, slot)
+    crate::mana::spent::answers_of(cx.env.derive.prog, &*cx.d, slot)
 }
 
 /// Notes in the frame at `at` what the source of its mana ability, in `slot`, is as the costs begin or go on (CR

@@ -1486,7 +1486,7 @@ fn holding_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut read = Touch::NONE;
     for e in ce::entries(&cx.d.view()) {
         if e.flags & ce::flag::FULL_WALK != 0 {
-            let Some(t) = steady::anew((&mut *cx.g, &*cx.d, prog), &e) else {
+            let Some(t) = steady::anew((&*cx.g, prog), &e) else {
                 return Ok([u32::MAX; SLOT_WORDS]);
             };
             read = read.and(t);

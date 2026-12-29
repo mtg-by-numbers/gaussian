@@ -243,7 +243,7 @@ fn legal_player_host_stays_and_restrictions_are_enforced() {
     assert!(!sba_cand::attach::player_host_fits(&Prog, &gear, 2));
     assert!(!sba_cand::attach::host_fits(
         &Prog,
-        (&g.slots, &v),
+        (&g.slots, &v, &[]),
         (1, 0),
         &curse_any,
         &bear,

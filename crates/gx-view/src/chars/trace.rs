@@ -39,6 +39,10 @@ pub struct L6Step {
     pub src: u32,
     /// For one of "all activated abilities of" a set of cards, the card it is of (CR 607.5); else 0.
     pub of: u32,
+    /// Whether it is an ability the object has of its own, of a lower component of a merged permanent
+    /// (CR 702.140e): it is listed with what is given, and what it was used for is counted as a printed
+    /// ability's.
+    pub own: bool,
 }
 
 /// What a trace reads off the walk.
@@ -82,6 +86,7 @@ impl L6Step {
             ts,
             src,
             of: 0,
+            own: false,
         }
     }
 
@@ -94,6 +99,7 @@ impl L6Step {
             ts,
             src,
             of: 0,
+            own: false,
         }
     }
 }

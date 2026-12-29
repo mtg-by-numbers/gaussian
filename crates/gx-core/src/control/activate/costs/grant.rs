@@ -98,7 +98,9 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     };
                     all += 1;
                     let one = (r, s.ts, s.src, all - 1, s.of);
-                    if ab.mana {
+                    // CR 702.140e, 731.2c: a merged permanent's own ability is counted by its routine,
+                    // so one used before the merge stays used.
+                    if ab.mana || s.own {
                         return;
                     }
                     others += 1;

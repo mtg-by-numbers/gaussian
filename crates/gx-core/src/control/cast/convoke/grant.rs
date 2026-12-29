@@ -16,7 +16,7 @@ use gx_view::ce::part::level_src;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, View, ViewId};
 
-use super::super::costmods::typed::{source_ctl, source_face};
+use super::super::costmods::typed::source_ctl;
 use super::super::origin_sig::with_origin;
 use super::super::{costs, stage, total};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
@@ -279,16 +279,31 @@ fn row_grants<B: ?Sized>(
 #[inline(never)]
 pub(crate) fn has_granted_convoke<B: ?Sized>(
     r: &Regions<'_, B>,
-    v: &View<'_>,
+    v: (&View<'_>, &[gx_state::store::d11_copy_faces::Pile]),
     prog: &dyn Program,
     (o, from): (ObjRef, Option<u8>),
 ) -> bool {
     grants_on_stack(r, v, prog, o, from) & grant::CONVOKE != 0
 }
 
+/// The modifiers of face `cf` of the source `s` in slot `si` and the seat they count for, when one of them gives a spell a way to pay.
+#[inline(always)]
+fn granting<'p>(
+    prog: &'p dyn Program,
+    v: &View<'_>,
+    (s, si): (&Slot, u16),
+    cf: (u16, u8),
+) -> Option<(&'p [CostMod], u8)> {
+    let mods = prog.cost_mods(cf.0, cf.1);
+    mods.iter()
+        .any(|m| m.grant != 0)
+        .then(|| source_ctl(v, (s, si), false).map(|ctl| (mods, ctl)))
+        .flatten()
+}
+
 fn grants_on_stack<B: ?Sized>(
     r: &Regions<'_, B>,
-    v: &View<'_>,
+    (v, piles): (&View<'_>, &[gx_state::store::d11_copy_faces::Pile]),
     prog: &dyn Program,
     o: ObjRef,
     from: Option<u8>,
@@ -309,17 +324,29 @@ fn grants_on_stack<B: ?Sized>(
             .get(usize::from(si))
             .filter(|s| s.status & status::PHASED_OUT == 0)
             .and_then(|s| {
-                let cf = source_face(prog, (copies, v), (s, si), false)?;
-                let mods = prog.cost_mods(cf.0, cf.1);
-                mods.iter()
-                    .any(|m| m.grant != 0)
-                    .then(|| source_ctl(v, (s, si), false).map(|ctl| (s, cf, mods, ctl)))
-                    .flatten()
+                let cf = chars::ability_face(prog, copies, s, v.chars, usize::from(si))?;
+                granting(prog, v, (s, si), cf).map(|(mods, ctl)| (s, cf, mods, ctl))
             })
         else {
             continue;
         };
         grants |= row_grants(r, prog, (si, s, cf, mods, ctl), (o, ss, &e, from));
+    }
+    if prog.has_mutate() {
+        // CR 702.140e: a merged permanent has the modifiers of every component.
+        let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+        let merged = |&si: &u16| {
+            let s = r.slots.get(usize::from(si))?;
+            (s.pile != 0 && s.status & status::PHASED_OUT == 0).then_some((s, si))
+        };
+        for (s, si) in field.iter().filter_map(merged) {
+            let at = (copies, piles);
+            for cf in chars::lower_ability_faces(prog, at, s, v.chars, usize::from(si)) {
+                if let Some((mods, ctl)) = granting(prog, v, (s, si), cf) {
+                    grants |= row_grants(r, prog, (si, s, cf, mods, ctl), (o, ss, &e, from));
+                }
+            }
+        }
     }
     grants
 }
@@ -335,15 +362,9 @@ pub fn spell_records<G: GameStore>(
         return ([Casting::NONE; MAX_PER_FACE], 0);
     };
     let (c, f, p) = (s.card, s.face, s.status & status::FACE_DOWN == 0);
-    collect(
-        prog,
-        TapPay::of(
-            prog,
-            (c, f),
-            p,
-            grants_on_stack(&g.regions(), v, prog, o, None),
-        ),
-    )
+    let (r, (piles, _)) = g.regions_piles();
+    let grants = grants_on_stack(&r, (v, piles), prog, o, None);
+    collect(prog, TapPay::of(prog, (c, f), p, grants))
 }
 
 /// [`TapPay`] of the payment of frame `f` (`pull`: pull `Chars` when `has_cost_mods` is set). From the
@@ -382,7 +403,8 @@ pub(super) fn frame_info<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let from = cx.read(f.at as usize + super::super::FROM, 1) as u8;
     let grants = {
         let prog = cx.env.derive.prog;
-        grants_on_stack(&cx.g.regions(), &cx.d.view(), prog, o, Some(from))
+        let (r, (piles, _)) = cx.g.regions_piles();
+        grants_on_stack(&r, (&cx.d.view(), piles), prog, o, Some(from))
     };
     if !p && grants == 0 {
         return Ok(None);

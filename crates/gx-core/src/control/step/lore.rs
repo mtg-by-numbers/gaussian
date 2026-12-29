@@ -45,12 +45,13 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let Some(e) = chars::get(&v, usize::from(o.slot)) else {
             continue;
         };
-        let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)) else {
+        let (r, (piles, _)) = cx.g.regions_piles();
+        let Some(s) = r.slots.get(usize::from(o.slot)) else {
             continue;
         };
         let theirs =
             usize::from(e.controller()) != a && !gx_state::mutant::on("lore-step-any-controller");
-        let chaptered = saga::final_of(prog, &v, s, usize::from(o.slot), &e) != 0
+        let chaptered = saga::final_of(prog, (&v, piles), (s, usize::from(o.slot)), &e) != 0
             || gx_state::mutant::on("lore-step-ignores-chapter-test");
         // Engine point (CR 715.1a): a Saga that is also a creature gets no lore counter.
         let creature = gx_state::mutant::on("creature-saga-no-lore-counter")

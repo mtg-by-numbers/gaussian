@@ -113,8 +113,11 @@ pub(crate) fn answers(prog: &dyn Program, e: &ChEntry) -> u8 {
     })
 }
 
-/// [`answers`] of the permanent in `slot`, as `d`'s `chars` view has it.
+/// [`answers`] of the permanent in `slot`, as `d`'s `chars` view has it; 0 in a program that asks nothing.
 pub(crate) fn answers_of<D: Buffer + ?Sized>(prog: &dyn Program, d: &D, slot: u16) -> u8 {
+    if prog.mana_sources().is_empty() {
+        return 0;
+    }
     gx_view::chars::get(&d.view(), usize::from(slot)).map_or(0, |e| answers(prog, &e))
 }
 
@@ -132,6 +135,27 @@ pub(crate) fn of_source(prog: &dyn Program, w: u32, from: u8) -> Option<u32> {
     let class = mana::class(key);
     let class = table::marked(prog.mana_riders(), prog.mana_only(), class, from)?;
     Some(w & !0xFF | u32::from(class))
+}
+
+/// What a mana ability of the permanent in `slot` adds, mana words and `n` units of a key, with what the program's
+/// cards ask of its source ([`of_source`]): a packed step makes the mana that the ability does. `None` as there.
+pub(crate) fn of_added<D: Buffer + ?Sized>(
+    prog: &dyn Program,
+    d: &D,
+    slot: u16,
+    (mut words, key, n): ([u32; 2], u16, u8),
+) -> Option<([u32; 2], u16)> {
+    let from = answers_of(prog, d, slot);
+    if from == 0 {
+        return Some((words, key));
+    }
+    for w in words.iter_mut().filter(|w| **w != 0) {
+        *w = of_source(prog, *w, from)?;
+    }
+    if n == 0 {
+        return Some((words, key));
+    }
+    Some((words, mana::key_of(of_source(prog, key.into(), from)?)))
 }
 
 /// Writes [`link::MANA_FROM`] for each question that units of `take` answer.

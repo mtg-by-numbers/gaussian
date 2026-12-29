@@ -27,10 +27,8 @@ pub(super) fn compound_holds<B: Board>(b: &B, e: &CeEntry, ctl: u8) -> bool {
     let Some(slot) = b.facts().slots.get(e.src as u16 as usize) else {
         return false;
     };
-    let (card, face) = crate::ce::statics::entry_face(b.facts(), b.prog(), slot, e);
-    let tree = b
-        .prog()
-        .static_cond_tree(card, face, (e.reserve >> 8) as u8);
+    let (card, face, idx) = crate::ce::cond::entry_static(b.facts(), b.prog(), slot, e);
+    let tree = b.prog().static_cond_tree(card, face, idx);
     let Some(c) = tree else {
         return false;
     };
