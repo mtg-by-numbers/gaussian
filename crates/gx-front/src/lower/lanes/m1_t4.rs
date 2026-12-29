@@ -30,7 +30,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::shape;
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Body, TargetCount, TargetKind, TargetTotal};
+use gx_ir::effect::{Body, Effect, TargetCount, TargetKind, TargetTotal};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 
 /// The refusal of an "other" target this lane does not lower (module table).
@@ -58,6 +58,8 @@ pub(in crate::lower) const MAX_TARGETS: usize = 8;
 /// The key that marks a union this lane wrote, so [`set`] lowers only it.
 pub(in crate::lower) const MARK: &str = "up_to_word";
 const WHOLE: &str = "up_to_set";
+/// The refusal of a word whose picks the places left of eight would cut short (CR 601.2c, #4344).
+pub(in crate::lower) const CUT: &str = "word of any number past eight places";
 
 /// The count `n` of an "up to `n` target" spec this lane lowers, optionally
 /// carrying one total-property cap ([`total_of`], CR 601.2c).
@@ -419,6 +421,9 @@ pub(in crate::lower) struct SpreadSpecs {
     pub(in crate::lower) var: Option<(u8, u8, Var)>,
     /// The total caps of any totaled target words in this announcement.
     pub(in crate::lower) totals: Vec<TargetTotal>,
+    /// Whether a word of objects that no total holds small has fewer places than its text allows
+    /// picks (CR 601.2c, 115.1d): "X target" or "any number of target" with no run word.
+    pub(in crate::lower) cut: bool,
 }
 
 enum SpecKind {
@@ -654,19 +659,13 @@ pub(in crate::lower) fn spread_specs(
         distinct: vec![],
         var: None,
         totals: vec![],
+        cut: false,
     };
     for (s, t) in specs.iter().enumerate() {
         if t.get("slot").and_then(Value::int) != Some(s as i64) {
             return None;
         }
-        let mut kind = classify(specs, s, allow, rest)?;
-        // Scoped wrong lowering (CR 601.2c): a later "any number of" word keeps one place.
-        if let SpecKind::Var { places, .. } = &mut kind
-            && s > 0
-            && crate::toggle::on("any-second-word-one-place")
-        {
-            *places = 1;
-        }
+        let kind = classify(specs, s, allow, rest)?;
         record_word_meta(&mut out, t, &kind, allow);
         push_spec(&mut out, t, kind);
     }
@@ -686,6 +685,8 @@ fn record_word_meta(out: &mut SpreadSpecs, t: &Value, kind: &SpecKind, allow: Al
     let total_places = match *kind {
         SpecKind::Var { places, var } => {
             out.var = Some((start, places as u8, var));
+            out.cut |= t.get("kind").and_then(|k| k.get("Object")).is_some()
+                && total_of(t, allow.any_only).is_none();
             allow.totals.then_some(places as u8)
         }
         SpecKind::UpTo { n, total: true, .. } if allow.totals => Some(n as u8),
@@ -757,6 +758,7 @@ struct SpreadAbility {
     distinct: Vec<(u8, u8)>,
     var: Option<(u8, u8, Var)>,
     totals: Vec<TargetTotal>,
+    cut: bool,
 }
 
 /// The ability with its "up to", fixed multi-target, and per-opponent words
@@ -805,6 +807,7 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
         distinct: spread.distinct,
         var: spread.var,
         totals: spread.totals,
+        cut: spread.cut,
     })
 }
 
@@ -831,6 +834,12 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     }
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
+        // Damage to those objects and by them is a row of the shield table twice for each, which a run would
+        // overfill as the spell resolves: that word waits for one row about a set (#4344).
+        let to = |e: &Effect| matches!(e, Effect::PreventToObject(_));
+        if s.cut && !body.effects.iter().any(to) {
+            return Err(shape(CUT));
+        }
         mark(&mut body.targets, &s.places)?;
         apply_opps(&mut body.targets, &s.opps);
         apply_distinct(&mut body.targets, &s.distinct, 0);

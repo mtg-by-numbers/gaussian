@@ -225,28 +225,18 @@ pub mod link {
     /// source's `ObjRef`, so a new object has none (CR 400.7), one row for each
     /// (owner, id, value) (`LINK_BY_VALUE`). Per-turn.
     pub const ACT_COUNT: u16 = 0x7E20;
-    /// First of [`ACT_TALLY_SLOTS`] ids, one for each ability of an object
-    /// whose most uses each turn is a count (CR 602.5b): `ACT_TALLY_KEY + j`
-    /// valued with the routine id binds slot `j` to that ability. The owner is
-    /// the source's `ObjRef` (CR 400.7). Per-turn.
-    pub const ACT_TALLY_KEY: u16 = 0x7E10;
-    /// First of [`ACT_TALLY_SLOTS`] ids: `ACT_TALLY_N + j` holds how many
-    /// times the ability of slot `j` ([`ACT_TALLY_KEY`]) was activated this
-    /// turn, rewritten in place each use, so no use count is capped by an id
-    /// range. Per-turn.
-    pub const ACT_TALLY_N: u16 = 0x7E14;
-    /// First of [`ACT_TALLY_SLOTS`] ids for a granted count-limited activated
-    /// ability (CR 602.5b, 602.5c): `ACT_TALLY_GRANT_KEY + j` valued with the
-    /// grant key (`is_ts_valued`) binds slot `j` to that grant. Per-turn.
-    pub const ACT_TALLY_GRANT_KEY: u16 = 0x7E18;
-    /// First of [`ACT_TALLY_SLOTS`] ids: `ACT_TALLY_GRANT_N + j` holds how many
-    /// times the granted ability of slot `j` ([`ACT_TALLY_GRANT_KEY`]) was
-    /// activated this turn. On an ability on the stack the first of them holds `j + 1`, the slot of its
-    /// source that counts it (CR 113.2c; `spell_legs::COUNT_ONLY`). Per-turn.
-    pub const ACT_TALLY_GRANT_N: u16 = 0x7E1C;
-    /// How many count-limited abilities of one object [`ACT_TALLY_KEY`] tells
-    /// apart in a turn.
-    pub const ACT_TALLY_SLOTS: u16 = 4;
+    /// First of [`ACT_TALLY_BITS`] ids: `ACT_TALLY + b` valued with the routine id says bit `b` of how often
+    /// that printed ability was activated this turn is set, for one whose uses are counted (CR 602.5b;
+    /// `control::activate::costs::loyalty::tally`). The owner is the source's `ObjRef` (CR 400.7), one row for each
+    /// `(owner, id, value)` (`LINK_BY_VALUE`). Per-turn.
+    pub const ACT_TALLY: u16 = 0x7E10;
+    /// The same of a given ability (CR 602.5c), valued with the grant key (`is_ts_valued`). Per-turn.
+    pub const ACT_TALLY_GRANT: u16 = 0x7EB0;
+    /// On an ability on the stack that was given and whose uses are counted: the grant key its rows of
+    /// [`ACT_TALLY_GRANT`] have (`is_ts_valued`, CR 113.2c; `spell_legs::COUNT_ONLY`). Per-turn.
+    pub const ACT_TALLY_OF: u16 = ACT_TALLY_GRANT + ACT_TALLY_BITS;
+    /// How many bits a count of uses has.
+    pub const ACT_TALLY_BITS: u16 = 16;
     /// How many ability indexes [`ONCE_TAKEN`] has an id for.
     pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
     /// Id on a declared attacker holding the seats it was declared against as a
@@ -670,22 +660,39 @@ pub mod link {
         (ACT_COUNT_GRANT + 5, "ACT_COUNT_GRANT_5"),
         (ACT_COUNT_GRANT + 6, "ACT_COUNT_GRANT_6"),
         (ACT_COUNT_GRANT + 7, "ACT_COUNT_GRANT_7"),
-        (ACT_TALLY_KEY, "ACT_TALLY_KEY_0"),
-        (ACT_TALLY_KEY + 1, "ACT_TALLY_KEY_1"),
-        (ACT_TALLY_KEY + 2, "ACT_TALLY_KEY_2"),
-        (ACT_TALLY_KEY + 3, "ACT_TALLY_KEY_3"),
-        (ACT_TALLY_N, "ACT_TALLY_N_0"),
-        (ACT_TALLY_N + 1, "ACT_TALLY_N_1"),
-        (ACT_TALLY_N + 2, "ACT_TALLY_N_2"),
-        (ACT_TALLY_N + 3, "ACT_TALLY_N_3"),
-        (ACT_TALLY_GRANT_KEY, "ACT_TALLY_GRANT_KEY_0"),
-        (ACT_TALLY_GRANT_KEY + 1, "ACT_TALLY_GRANT_KEY_1"),
-        (ACT_TALLY_GRANT_KEY + 2, "ACT_TALLY_GRANT_KEY_2"),
-        (ACT_TALLY_GRANT_KEY + 3, "ACT_TALLY_GRANT_KEY_3"),
-        (ACT_TALLY_GRANT_N, "ACT_TALLY_GRANT_N_0"),
-        (ACT_TALLY_GRANT_N + 1, "ACT_TALLY_GRANT_N_1"),
-        (ACT_TALLY_GRANT_N + 2, "ACT_TALLY_GRANT_N_2"),
-        (ACT_TALLY_GRANT_N + 3, "ACT_TALLY_GRANT_N_3"),
+        (ACT_TALLY, "ACT_TALLY_0"),
+        (ACT_TALLY + 1, "ACT_TALLY_1"),
+        (ACT_TALLY + 2, "ACT_TALLY_2"),
+        (ACT_TALLY + 3, "ACT_TALLY_3"),
+        (ACT_TALLY + 4, "ACT_TALLY_4"),
+        (ACT_TALLY + 5, "ACT_TALLY_5"),
+        (ACT_TALLY + 6, "ACT_TALLY_6"),
+        (ACT_TALLY + 7, "ACT_TALLY_7"),
+        (ACT_TALLY + 8, "ACT_TALLY_8"),
+        (ACT_TALLY + 9, "ACT_TALLY_9"),
+        (ACT_TALLY + 10, "ACT_TALLY_10"),
+        (ACT_TALLY + 11, "ACT_TALLY_11"),
+        (ACT_TALLY + 12, "ACT_TALLY_12"),
+        (ACT_TALLY + 13, "ACT_TALLY_13"),
+        (ACT_TALLY + 14, "ACT_TALLY_14"),
+        (ACT_TALLY + 15, "ACT_TALLY_15"),
+        (ACT_TALLY_GRANT, "ACT_TALLY_GRANT_0"),
+        (ACT_TALLY_GRANT + 1, "ACT_TALLY_GRANT_1"),
+        (ACT_TALLY_GRANT + 2, "ACT_TALLY_GRANT_2"),
+        (ACT_TALLY_GRANT + 3, "ACT_TALLY_GRANT_3"),
+        (ACT_TALLY_GRANT + 4, "ACT_TALLY_GRANT_4"),
+        (ACT_TALLY_GRANT + 5, "ACT_TALLY_GRANT_5"),
+        (ACT_TALLY_GRANT + 6, "ACT_TALLY_GRANT_6"),
+        (ACT_TALLY_GRANT + 7, "ACT_TALLY_GRANT_7"),
+        (ACT_TALLY_GRANT + 8, "ACT_TALLY_GRANT_8"),
+        (ACT_TALLY_GRANT + 9, "ACT_TALLY_GRANT_9"),
+        (ACT_TALLY_GRANT + 10, "ACT_TALLY_GRANT_10"),
+        (ACT_TALLY_GRANT + 11, "ACT_TALLY_GRANT_11"),
+        (ACT_TALLY_GRANT + 12, "ACT_TALLY_GRANT_12"),
+        (ACT_TALLY_GRANT + 13, "ACT_TALLY_GRANT_13"),
+        (ACT_TALLY_GRANT + 14, "ACT_TALLY_GRANT_14"),
+        (ACT_TALLY_GRANT + 15, "ACT_TALLY_GRANT_15"),
+        (ACT_TALLY_OF, "ACT_TALLY_OF"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
         (ENLISTED_BY, "ENLISTED_BY"),

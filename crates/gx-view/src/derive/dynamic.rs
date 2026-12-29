@@ -152,6 +152,10 @@ pub(crate) fn zones(f: &Facts<'_>, prog: &dyn Program, ce_orders: &[u8], ents: &
     let both = dyn_code::zones(dyn_code::YARD_AT_LEAST);
     let of = (0..crate::ce::count_raw(ce_orders))
         .fold(0, |z, i| z | crate::ce::cond::entry_zones(f, prog, ents, i));
+    // Engine point (CR 611.3a): a card that comes to exile or leaves it moves no count of them.
+    if gx_state::mutant::on("exile-gate-is-not-woken") {
+        return (z | of & both) & !gx_prog::static_cond::zone_bit::EXILE;
+    }
     z | if of & both == 0 { both } else { of & both }
 }
 

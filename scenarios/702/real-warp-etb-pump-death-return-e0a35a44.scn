@@ -1,0 +1,107 @@
+# CR 702.185a, 702.185b, 603.7: a real {4}{B} 4/5 creature with Warp {1}{B}
+# (Oracle id e0a35a44-e56d-434e-8043-43d5031b2e84) gives another target
+# creature +2/+0 and a death-return trigger on entry. Cast for its warp cost,
+# it cannot target itself, pumps an ally which returns tapped after dying to a
+# burn spell, exiles itself at end step (not castable that turn), and is cast
+# normally from exile on a later turn.
+scenario real-warp-etb-pump-death-return-e0a35a44
+cites 702.185a 702.185b
+source cr-rule 702.185a
+seats 2
+format duel
+tag oracle warp trigger death return exile
+def "Stand-in Horror" oracle e0a35a44-e56d-434e-8043-43d5031b2e84
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Draw" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 hand "Stand-in Horror" as @horror
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Draw" as @inst
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Isle" as @u1
+card p1 battlefield "Stand-in Bog" as @b1 tapped
+card p1 battlefield "Stand-in Bog" as @b2 tapped
+card p1 battlefield "Stand-in Bog" as @b3 tapped
+card p1 battlefield "Stand-in Bog" as @b4 tapped
+card p1 battlefield "Stand-in Bog" as @b5 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{B}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast via warp cost {1}{B} (only warp is affordable with {1}{B}{R}).
+p1 cast @horror
+p1 pass
+p2 pass
+
+[expect]
+zone @horror battlefield
+decision p1 choose
+offered target @ally
+not-offered target @horror
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+
+[expect]
+power @ally 4
+toughness @ally 2
+
+[actions]
+# Destroy @ally with lethal damage: granted death trigger returns it tapped.
+p1 cast @bolt target @ally
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @ally battlefield
+tapped @ally
+power @ally 2
+toughness @ally 2
+
+[actions]
+# At beginning of end step, warp delayed trigger exiles @horror.
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @horror exile
+castable @inst
+not-castable-impulse @horror
+
+[actions]
+# On a later turn, @horror is cast normally from exile for {4}{B} and stays past end step.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+castable-impulse @horror
+
+[actions]
+p1 cast @horror as impulse pay @b1 pay @b2 pay @b3 pay @b4 pay @b5
+p1 pass
+p2 pass
+p1 choose target @ally
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+zone @horror battlefield
+power @ally 4
+toughness @ally 2

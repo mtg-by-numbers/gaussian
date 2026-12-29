@@ -1,0 +1,93 @@
+# CR 715.2b, 715.4, 508.1m: a real {2}{B}{B}{G} Saga (Oracle id
+# e05f23ba-f2b2-4c40-83fa-8defce3cb978) plays all four chapters plus the attack
+# trigger of its chapter IV token. Chapter I destroys a target nonland
+# permanent, chapters II and III each cause each opponent to lose 2 life, and
+# chapter IV sacrifices the Saga and creates a legendary 16/16 flying trample
+# token whose attack trigger destroys target land.
+scenario real-saga-destroy-drain-elder-token-e05f23ba
+cites 715.2b 715.4
+source cr-rule 715.2b
+seats 2
+format duel
+tag oracle saga destroy token attack trample
+def "Stand-in Saga" oracle e05f23ba-f2b2-4c40-83fa-8defce3cb978
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+life p2 30
+card p1 hand "Stand-in Saga" as @saga
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Wood" as @land
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+mana p1 {2}{B}{B}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+p1 choose target @foe
+p1 pass
+p2 pass
+
+[expect]
+zone @saga battlefield
+counter @saga lore 1
+zone @foe graveyard
+zone @land battlefield
+
+[actions]
+# Turn 2: chapter II makes opponent lose 2 life.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+counter @saga lore 2
+life p2 28
+
+[actions]
+# Turn 3: chapter III makes opponent lose 2 life.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+counter @saga lore 3
+life p2 26
+
+[actions]
+# Turn 4: chapter IV creates the legendary 16/16 Elder Alien token and sacrifices the Saga.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+zone @saga graveyard
+tokens p1 1
+token @elder "16/16 Elder"
+is-legendary @elder
+has-keyword @elder flying
+has-keyword @elder trample
+
+[actions]
+# Turn 5: @elder attacks p2 (sole attacker), destroying @land via attack trigger and dealing 16 damage.
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @elder p2
+p1 choose target @land
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+zone @land graveyard
+life p2 10

@@ -238,8 +238,8 @@ impl OpGroup {
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
-/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"). It starts
-/// past the last row; a hole below it (0xC1 to 0xDB) is assignable too.
+/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused). It starts
+/// past the last row; a hole below it (0xC2 to 0xDB) is assignable too.
 pub const FREE: (u8, u8) = (0xDF, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
@@ -624,6 +624,9 @@ ops! {
     RevealAnswers = 0xBF "REVEAL_ANSWERS" Overflow [Index None None] reads [LINK] chars [] emits [LinkSet LinkClear];
     // CR 601.3, 611.2a: the seat `b` may play the card `a` as permission `idx` of the routine says (`Program::permit_made`).
     Permit = 0xC0 "PERMIT" Overflow [Obj Obj Index] reads [LINK ZONE TURN] chars [] emits [LinkSet];
+    // CR 113.10, 611.2c, 613.1f: into `dst` and the register after it, the keywords that the objects of the set have
+    // of the list that effect part `idx` names (`gx_prog::keyword_set`); none leaves both dead, or 0 for a quality alone.
+    KeywordsOf = 0xC1 "KEYWORDS_OF" Overflow [Dst Set Index] reads [ZONE] chars [CHARS_ABILITIES] emits [];
     // CR 707.9, 707.10: a copy with exceptions. The first operand is `copy::pack_op` of the register, whether
     // its controller may choose new targets, and the template.
     CopyStackObjectExcept = 0xDC "COPY_STACK_OBJECT_EXCEPT" Overflow [Index Obj Obj] reads [STACK] chars [CHARS_COPY]

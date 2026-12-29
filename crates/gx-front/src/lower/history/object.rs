@@ -475,7 +475,11 @@ pub(in crate::lower) fn candidate(c: &Value) -> Result<Filter, Refusal> {
                 form(at(h, "event"), word("window"), word("measure"))
             }
         },
-        Some("ManaSpent") => "mana spent",
+        Some("ManaSpent") => match super::super::arith::was_mana_spent(args(inner)) {
+            Some(f) if kind(c) == Some("Not") => return Ok(Filter::Not(Box::new(f))),
+            Some(f) => return Ok(f),
+            None => "mana spent",
+        },
         Some("CountManaSymbols") => "other",
         _ => return Err("ObjectFilter::Condition".into()),
     };

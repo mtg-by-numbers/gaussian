@@ -699,13 +699,17 @@ fn put_read(
         return Err("engine:found read of several cards".into());
     }
     if found_max(t) != Some(1) {
-        // CR 608.2c, 400.7: several cards one `MOVE_SET` moved stay in `s0`, those that arrived.
-        if !matches!(to, Dest::Zone(_)) {
-            return Err("engine:found read of several cards".into());
+        if matches!(to, Dest::Zone(_)) {
+            // CR 608.2c, 400.7: several cards one `MOVE_SET` moved stay in `s0`, those that arrived.
+            put_found(to, tapped, who, None, t)?;
+            super::results::leave(t, t.this_way.at, super::results::Place::Set(0));
+            return Ok(());
         }
+        let all = super::sacrifice::free_set_past_library(t, "found cards")?;
+        t.lines.push(format!("COLLECT_NEXT s{all}"));
+        let since = Some((all, t.lines.len()));
         put_found(to, tapped, who, None, t)?;
-        super::results::leave(t, t.this_way.at, super::results::Place::Set(0));
-        return Ok(());
+        return super::results::arrived(since, c, t);
     }
     let zone = match to {
         Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
@@ -820,6 +824,25 @@ pub(in crate::routine) fn put_found(
     Ok(())
 }
 
+/// The `SURVEIL` of `k` cards for `who` that a later instruction reads (CR 608.2c, 701.25a): how many
+/// cards stayed on top, in a register, and when it asks for them the cards put into the graveyard this way, in a set
+/// of their own. A card that something sent elsewhere is no card in the graveyard, which the reader
+/// asks (CR 614.6).
+fn surveil_read(who: &str, k: &str, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let kept = t.reg()?;
+    if t.performed.wants(t.this_way.at) {
+        t.performed.record(t.this_way.at, kept);
+    }
+    let mut into = u16::from(kept);
+    if t.this_way.read() {
+        let s = super::sacrifice::free_set_past_library(t, "surveil")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        super::results::record_this_way_reg(t, s);
+        into |= u16::from(s + 1) << 8;
+    }
+    Ok(format!("SURVEIL {who}, {k}, #{into}"))
+}
+
 /// Compiles a `SCRY` or `SURVEIL` of `n` for `who` (CR 701.22, 701.25).
 fn look(
     who: &PlayerRef,
@@ -847,11 +870,8 @@ fn look(
     let (who, k) = (player(who, t)?, super::amount(n, c, t)?);
     let line = if op == "SCRY" {
         format!("SCRY {who}, {k}, {who}")
-    } else if t.performed.wants(t.this_way.at) {
-        // CR 608.2c, 701.25a: a later instruction reads how many of the cards stayed on top.
-        let (at, kept) = (t.this_way.at, t.reg()?);
-        t.performed.record(at, kept);
-        format!("SURVEIL {who}, {k}, #{kept}")
+    } else if t.performed.wants(t.this_way.at) || t.this_way.read() {
+        surveil_read(&who, &k, t)?
     } else {
         format!("SURVEIL {who}, {k}")
     };

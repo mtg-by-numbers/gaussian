@@ -619,7 +619,7 @@ fn additional_cost(
                 alt = Some(l);
             }
             p if alt.is_none() && xlife::is_x(p) => alt = Some(xlife::leg(p, st)?),
-            _ => return Err(bad()),
+            _ => return Err(crate::layout::parts::no_leg(part, &bad())),
         }
     }
     Ok(prog::Casting {
@@ -662,7 +662,12 @@ fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refu
                 }
                 alt = Some(l);
             }
-            _ => return Err("engine:kicker non-mana cost".into()),
+            _ => {
+                return Err(crate::layout::parts::no_leg(
+                    part,
+                    "engine:kicker non-mana cost",
+                ));
+            }
         }
     }
     let alt = alt.ok_or_else(|| "engine:kicker non-mana cost".to_owned())?;
@@ -768,7 +773,7 @@ fn entwine(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &Rows) -> Result<prog::Ca
                 }
                 alt = Some(l);
             }
-            _ => return Err("engine:entwine cost".into()),
+            _ => return Err(crate::layout::parts::no_leg(part, "engine:entwine cost")),
         }
     }
     if alt.is_some()

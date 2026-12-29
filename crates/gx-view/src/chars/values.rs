@@ -62,6 +62,18 @@ impl Values {
                     self.note(k, every)?;
                 }
             }
+            // CR 205.2a: all its card types together.
+            values::ONE_TYPE_SET => {
+                // Engine point: the card types of a card are read one by one, and one is enough.
+                let first = gx_state::mutant::on("type-sets-compared-by-one-type");
+                let types = sig::type_bits(sig);
+                let types = if first {
+                    types.isolate_lowest_one()
+                } else {
+                    types
+                };
+                return self.note(types, every);
+            }
             // CR 105.2: WUBRG; colourless is no colour.
             values::COLOURS => self.mask |= (sig >> gx_prog::filter::sig::COLOURS) as u32 & 0x1F,
             // CR 105.5: the pair of an object of exactly two colours.
@@ -168,7 +180,10 @@ impl Values {
             values::LAND_TYPES | values::CARD_TYPES | values::COLOURS => self.mask.count_ones(),
             values::CREATURE_TYPES if self.all > 0 => CREATURE_TYPES,
             // CR 702.73a: an object with every creature type is in each type's group.
-            values::ONE_NAME | values::ONE_CREATURE_TYPE | values::ONE_CARD_TYPE => {
+            values::ONE_NAME
+            | values::ONE_CREATURE_TYPE
+            | values::ONE_CARD_TYPE
+            | values::ONE_TYPE_SET => {
                 // Engine point: an object with every creature type is in no group.
                 let all = if gx_state::mutant::on("largest-group-skips-changelings") {
                     0

@@ -53,7 +53,7 @@ fn island(st: &Subtypes) -> Filter {
 }
 
 /// A permanent on the battlefield controlled by seat 1 with `subs`.
-fn perm(types: u32, ctl: u8, subs: [u16; 4]) -> Candidate {
+fn perm(types: u32, ctl: u8, subs: gx_prog::filter::Subtypes) -> Candidate {
     let permanent = 1u128 << (sig::STATUS + status::PERMANENT);
     let zone = 1u128 << (sig::ZONE + 2);
     Candidate {
@@ -94,9 +94,9 @@ fn not_inverts_the_comparison() {
     assert_eq!(e.flags, flags::TAPPED_IF);
     assert_eq!(e.conds, [c, none]);
     let land_bit = 1u32 << 8;
-    assert!(passes(&c, &perm(land_bit, 1, [0; 4])));
+    assert!(passes(&c, &perm(land_bit, 1, [0; gx_prog::filter::SUBTYPE_CELLS])));
     assert!(
-        !passes(&c, &perm(land_bit, 2, [0; 4])),
+        !passes(&c, &perm(land_bit, 2, [0; gx_prog::filter::SUBTYPE_CELLS])),
         "another seat's land"
     );
 }
@@ -116,9 +116,9 @@ fn any_of_two_counts_is_two_tests() {
         assert_eq!((c.kind, c.cmp, c.value), (cond::COUNT, cmp::LT, 1));
     }
     let (isl, pla, forest) = (st.id("Island").unwrap(), st.id("Plains").unwrap(), 9);
-    let i = perm(0, 1, [isl, 0, 0, 0]);
-    let p = perm(0, 1, [pla, 0, 0, 0]);
-    let f = perm(0, 1, [forest, 0, 0, 0]);
+    let i = perm(0, 1, [isl, 0, 0, 0, 0, 0]);
+    let p = perm(0, 1, [pla, 0, 0, 0, 0, 0]);
+    let f = perm(0, 1, [forest, 0, 0, 0, 0, 0]);
     assert!(passes(&x, &i) && !passes(&x, &p) && !passes(&x, &f));
     assert!(passes(&y, &p) && !passes(&y, &i) && !passes(&y, &f));
     let three = C::Any(vec![at_least(mine(island(&st)), 1); 3]);

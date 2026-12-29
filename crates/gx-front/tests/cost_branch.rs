@@ -294,8 +294,7 @@ fn entwine_refusals() {
     assert_eq!(lowered("Instant", &not_all).unwrap_err(), "shape:entwine modes");
     let non_modal = branch("Entwine", TWO_RED, &spell(&[], &[]), &spell(&[], &[]));
     assert_eq!(lowered("Instant", &non_modal).unwrap_err(), "shape:entwine modes");
-    let bad_cost = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
-    let bad = branch("Entwine", bad_cost, &modal(2, 2, &o1), &modal(1, 1, &o1));
+    let bad = branch("Entwine", r#"{"parts":[]}"#, &modal(2, 2, &o1), &modal(1, 1, &o1));
     assert_eq!(lowered("Instant", &bad).unwrap_err(), "shape:entwine cost");
 }
 

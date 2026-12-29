@@ -40,6 +40,8 @@ pub struct Subtypes {
     has_card_names: std::cell::Cell<bool>,
     /// Number of absent/token names allocated in [`EXTRA_NAME_BASE`..].
     extra_names: std::cell::Cell<u16>,
+    /// Whether some object has the protection that others have ([`Self::protections_with`]).
+    gives_protection: std::cell::Cell<bool>,
 }
 
 /// One place of the program's restricted-mana list (`Program::mana_subtypes`,
@@ -279,6 +281,33 @@ impl Subtypes {
             .take(255)
             .map(|x| x.0)
             .collect()
+    }
+
+    /// Notes that some object of the program has the protection that others have (CR 702.16a, 613.1f).
+    pub(crate) fn gives_protection(&self) {
+        self.gives_protection.set(true);
+    }
+
+    /// [`Self::granted_protections`] and [`Self::granted_keeps`], with the qualities that the faces
+    /// `rows` print where an effect can give any of them ([`Self::gives_protection`]).
+    pub fn protections_with(
+        &self,
+        rows: &[crate::layout::Row],
+    ) -> (Vec<gx_prog::filter::Filter>, Vec<u8>) {
+        let (mut filters, mut keeps) = (self.granted_protections(), self.granted_keeps());
+        let printed = rows.iter().flat_map(|r| &r.protection_filters);
+        for f in printed.filter(|_| self.gives_protection.get()) {
+            let none = gx_prog::filter::keeps::NONE;
+            let held = filters
+                .iter()
+                .zip(&keeps)
+                .any(|(g, k)| g == f && *k == none);
+            if !held && !f.reads_chosen() && filters.len() < 255 {
+                filters.push(*f);
+                keeps.push(none);
+            }
+        }
+        (filters, keeps)
     }
 
     /// What each of [`Self::granted_protections`] keeps (`Program::granted_protection_keeps`).

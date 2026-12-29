@@ -1,0 +1,68 @@
+# CR 701.66a, 508.1m, 603.3: a real {3}{G} 4/4 legendary creature (Oracle id
+# d33ee141-a880-4368-a274-a6ae2f2c624b) earthbends X whenever it attacks, where
+# X is the number of creatures its controller controls with power 4 or greater.
+# Controlling two 4/4 creatures and one 2/2 creature earthbends 2 on attack,
+# turning a land into a 0/0 land creature with haste and two +1/+1 counters
+# that returns tapped with counters cleared when destroyed.
+scenario real-attack-earthbend-power-four-count-d33ee141
+cites 701.66a 508.1m 603.3
+source cr-rule 701.66a
+seats 2
+format duel
+tag oracle attack trigger earthbend land counter
+def "Stand-in Champ" oracle d33ee141-a880-4368-a274-a6ae2f2c624b
+def "Stand-in Giant" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Champ" as @champ
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 battlefield "Stand-in Bear" as @small
+card p1 battlefield "Stand-in Wood" as @wood
+card p2 battlefield "Stand-in Bog" as @b1
+card p2 battlefield "Stand-in Bog" as @b2
+card p2 battlefield "Stand-in Bog" as @b3
+card p2 hand "Stand-in Murder" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+# Attack with @champ: 2 creatures with power >= 4 (@champ, @giant; @small does not count) -> earthbend 2.
+p1 pass
+p2 pass
+p1 attack @champ p2
+p1 attack done
+p1 choose target @wood
+p1 pass
+p2 pass
+
+[expect]
+has-type @wood creature
+has-type @wood land
+has-keyword @wood haste
+counter @wood +1/+1 2
+power @wood 2
+toughness @wood 2
+
+[actions]
+# Opponent destroys animated @wood -> earthbend return trigger brings it back tapped with 0 counters.
+p1 pass
+p2 activate @b1
+p2 activate @b2
+p2 activate @b3
+p2 cast @kill target @wood
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @wood battlefield
+tapped @wood
+counter @wood +1/+1 0
+not-type @wood creature

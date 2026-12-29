@@ -1,0 +1,49 @@
+# A real enchantment (Oracle id 3a58d68c), board 2 of 2, played on its own text and rulings.
+scenario a-real-enchantment-3a58d68c-2
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 3a58d68c-7683-4543-a929-8ef12641a564
+def "Stand-in B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in D" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 graveyard "Stand-in B" as @k0
+card p1 graveyard "Stand-in B" as @k1
+card p1 graveyard "Stand-in B" as @k2
+card p1 graveyard "Stand-in B" as @k3
+card p1 graveyard "Stand-in B" as @k4
+card p1 graveyard "Stand-in B" as @k5
+card p1 graveyard "Stand-in B" as @k7
+card p1 battlefield "Stand-in C" as @r
+card p1 hand "Stand-in D" as @j
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @j target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @r hand
+decision p1 priority

@@ -178,6 +178,7 @@ impl Facts {
             kinds[usize::from(id)] = gx_prog::subtype_kinds::kind_of(&name);
             names[usize::from(id)] = name;
         }
+        let (granted_protection, granted_keeps) = st.protections_with(rows);
         Ok(Self {
             landwalk: rows.iter().any(|r| r.mech.landwalk != 0),
             basics,
@@ -187,8 +188,8 @@ impl Facts {
             named,
             ward: ward_table(rows)?,
             ward_rows: ward_rows(rows)?,
-            granted_protection: st.granted_protections(),
-            granted_keeps: st.granted_keeps(),
+            granted_protection,
+            granted_keeps,
             rebound: rows.iter().any(|r| r.mech.rebound),
             enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })

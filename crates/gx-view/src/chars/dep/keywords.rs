@@ -24,7 +24,7 @@ const BITS: u64 = (1 << 48) - 1;
 /// A loss of hexproof takes every "hexproof from [quality]" too (CR 702.11e).
 pub(crate) const fn writes(p: &Part) -> u64 {
     match p.op {
-        Op::AddKeywords => p.arg & BITS,
+        Op::AddKeywords | Op::GrantKeywordsOf => p.arg & BITS,
         Op::RemoveKeywords if p.arg & kw::HEXPROOF != 0 => p.arg & BITS | kw::HEXPROOF_FROM,
         Op::RemoveKeywords => p.arg & BITS,
         Op::RemoveAll => BITS,

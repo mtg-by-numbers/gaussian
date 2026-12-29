@@ -4,6 +4,8 @@
 use super::super::{Refusal, args, filter, kind, null, shape};
 use super::object_kind;
 use crate::json::Value;
+use crate::lower::ability::costs::any_number;
+use crate::lower::lanes::paid_cast::ANY_NUMBER;
 use gx_ir::cost::CostPart;
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::value::Value as Num;
@@ -44,31 +46,50 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
     if !controller_or_null(p.get("player")) {
         return None;
     }
-    if !source_only(p.get("recipients").unwrap_or(&Value::Null)) {
+    let recipients = p.get("recipients").unwrap_or(&Value::Null);
+    let among = p.get("amount").and_then(|v| v.get("AmongThem"));
+    let source = source_only(recipients);
+    if !source && among.is_none() {
         return remove_from_chosen(p);
     }
-    if !null(p.get("selection")) {
+    if !null(p.get("selection")) || kind(recipients) != Some("Objects") {
         return None;
     }
     // `CounterAmount::Count(Count)`, a non-adjacent enum: the count is under
     // its variant name, and the release's exact count is `Exactly(Expr)`
-    // (CR 122.1); `AtLeast` and any other count keep the shape refusal.
-    let count = p.get("amount").and_then(|v| v.get("Count"))?;
-    let count = match count.get("Exactly") {
-        Some(c) => c,
-        None if kind(count) == Some("Constant") => count,
-        None => return Some(Err(shape("counter cost"))),
-    };
+    // (CR 122.1). `AmongThem(Count)` is a total over the recipients.
+    let count = among.or_else(|| p.get("amount").and_then(|v| v.get("Count")))?;
     // No kind named is "a counter": counters of any kind (CR 122.8).
     let counter = match p.get("kind") {
         None | Some(Value::Null) => None,
         Some(k) => Some(object_kind(k).ok()?),
     };
-    Some(constant(count).map(|count| CostPart::RemoveCounters {
-        from: ObjRef::Source,
+    let from = if source {
+        ObjSet::One(ObjRef::Source)
+    } else {
+        filter::set(args(recipients)).ok()?
+    };
+    Some(counted(count, |n| CostPart::RemoveCounters {
+        from,
         counter,
-        count: Num::Fixed(i32::from(count)),
+        count: Num::Fixed(i32::from(n)),
     }))
+}
+
+/// `part` of the count `v`: a constant one, or one counter as many times as the number announced
+/// (CR 107.3a, 601.2b); any other count refuses.
+fn counted(v: &Value, part: impl FnOnce(u8) -> CostPart) -> Result<CostPart, Refusal> {
+    if v.str() == Some(ANY_NUMBER) {
+        return any_number(part(1));
+    }
+    let n = v.get("Exactly").unwrap_or(v);
+    if kind(n) == Some("AnnouncedX") {
+        return Ok(CostPart::times_x(part(1)));
+    }
+    if v.get("AtLeast").is_some() {
+        return Err("engine:announced cost count".into());
+    }
+    constant(n).map(part)
 }
 
 /// One removal from a permanent its payer chooses (CR 118.3, 602.2b, 122.8):

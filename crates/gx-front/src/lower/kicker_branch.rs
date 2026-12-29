@@ -1,5 +1,6 @@
 //! `gx-front::lower::kicker_branch`: the `CostBranch` spell-branch lowering
-//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Bargain (CR 702.166a), Overload (CR 702.96a),
+//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Bargain (CR 702.166a), Teamwork (CR 702.194a),
+//! an optional additional cost no keyword names (CR 118.8b), Overload (CR 702.96a),
 //! Cleave (CR 702.148a), Awaken (CR 702.113a), Entwine (CR 702.42a), and Madness (CR 702.35a,
 //! 702.35b).
 //!
@@ -10,12 +11,16 @@
 //! `If Kicked then paid else unpaid`. The unpaid targets are the always
 //! targets; each extra paid target is a `TargetKind::KickedOnly` slot after
 //! them, chosen only when the spell was kicked (CR 702.33g). Where the two branches name other
-//! targets, those of the unpaid one are `TargetKind::UnkickedOnly` (CR 601.2b, 601.2c). A kicker cost
-//! that is a sacrifice, with an optional mana part before it, lowers to
-//! [`Casting::KickerCost`] (CR 702.33a, 118.3). An "up to" word
+//! targets, those of the unpaid one are `TargetKind::UnkickedOnly` (CR 601.2b, 601.2c). A cost with
+//! a part past mana lowers to [`Casting::KickerCost`] (CR 702.33a, 118.3), whatever the part is:
+//! `gx-compile` refuses the parts that a cast can't pay yet. An "up to" word
 //! among targets the branches do not share, a permanent, a Multikicker, a second kicker on the
-//! face, any other non-mana cost, a labelled presentation and any field the
+//! face, a labelled presentation and any field the
 //! lowering does not read are refused by name.
+//!
+//! "Was it paid" is one question whatever the cost is called ([`Cond::Kicked`]); "was it kicked",
+//! asked of a spell or a permanent, asks for the kicker keyword too (CR 702.33d), which the others don't
+//! have. "Choose one. If the cost was paid, choose both instead" is entwine's form ([`lower_entwine`]).
 //!
 //! An `Overload`, `Cleave` or `Awaken` `CostBranch` lowers to [`Casting::Overload`] or, the last
 //! two, [`Casting::Cleave`] (mana-only alternative cost, CR 118.9, 702.96a,
@@ -35,7 +40,6 @@ use gx_ir::ability::Ability;
 use gx_ir::casting::{AltCost, Casting, Pips};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
-use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::flow::Cond;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -44,7 +48,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 /// The abilities a printed `CostBranch` `a` lowers to, or `None` when `a`
 /// (through its presentation wrapper) is not a `CostBranch` with keyword
-/// `Kicker`, `Bargain`, `Multikicker`, `Overload`, `Cleave`, `Awaken`, `Entwine`, or `Madness`.
+/// `Kicker`, `Bargain`, `Teamwork`, `AdditionalCost`, `Multikicker`, `Overload`, `Cleave`, `Awaken`, `Entwine`, or `Madness`.
 /// `earlier` is the face's abilities so far.
 pub fn abilities(
     a: &Value,
@@ -65,6 +69,11 @@ pub fn abilities(
         // Bargain is an optional additional cost read through the same bits (CR 702.166a, 702.166b);
         // `mech::kw3::bargain::check_face` refuses a face with both.
         Some("Kicker" | "Bargain") => Some(lower(x, one_shot, labelled, earlier)),
+        // CR 702.194a, 118.8b, 700.2: the modes are chosen after the cost is announced.
+        Some("Teamwork" | "AdditionalCost") if modal(field(x, "paid")) => {
+            Some(lower_entwine(x, one_shot, labelled, earlier))
+        }
+        Some("Teamwork" | "AdditionalCost") => Some(lower(x, one_shot, labelled, earlier)),
         Some("Multikicker") => Some(Err(shape("kicker branch multikicker"))),
         Some("Overload") => Some(lower_alt(x, one_shot, labelled, earlier, "overload")),
         Some("Cleave") => Some(lower_alt(x, one_shot, labelled, earlier, "cleave")),
@@ -73,6 +82,11 @@ pub fn abilities(
         Some("Madness") => Some(lower_madness(x, one_shot, labelled, earlier)),
         _ => None,
     }
+}
+
+/// Whether the `Spell` branch `v` has modes to choose (CR 700.2).
+fn modal(v: &Value) -> bool {
+    !null(field(args(v), "announcement").get("modes"))
 }
 
 /// Whether `v` is an object with no key outside `known`.
@@ -142,6 +156,12 @@ fn lower(
             let (pt, pb) = branch(field(x, "paid"), true, max - shift, (prefix, shift))?;
             (targets(&pt, &unpaid_targets, prefix, KICKED)?, pb)
         };
+    // Wrong lowering: the spell does what it does unpaid (CR 118.8b, 608.2c).
+    let paid = if crate::toggle::on("optional-cost-buys-nothing") {
+        unpaid.clone()
+    } else {
+        paid
+    };
     Ok(vec![
         Ability::Casting(Box::new(casting)),
         Ability::Spell(Body {
@@ -157,42 +177,18 @@ fn lower(
 }
 
 /// The kicker casting of the branch's cost: the mana-only `Kicker`, else a
-/// [`Casting::KickerCost`] for an optional mana part and then one sacrifice of
-/// permanents (CR 702.33a, 118.3). The caster's own control is implied by the
-/// sacrifice (CR 701.21a), so the set is the shared battlefield. Any other
-/// cost keeps the mana-only refusal.
+/// [`Casting::KickerCost`] with the parts as they are printed (CR 702.33a, 118.3,
+/// 601.2h). Mana alone that is no fixed count of symbols keeps the mana-only refusal.
 pub(crate) fn kicker(x: &Value) -> Result<Casting, Refusal> {
     let refused = match mech::branch_kicker_cost(x) {
         Ok(pips) => return Ok(Casting::Kicker(pips)),
         Err(e) => e,
     };
-    let c = cost(field(x, "cost")).map_err(|_| refused.clone())?;
-    let ok = match c.parts.as_slice() {
-        [sac] => sacrifice(sac),
-        [CostPart::Mana(m), sac] => m.x == 0 && m.flex.is_empty() && sacrifice(sac),
-        _ => false,
-    };
-    if ok {
-        Ok(Casting::KickerCost(Box::new(c)))
-    } else {
-        Err(refused)
+    let c = cost(field(x, "cost"))?;
+    if c.parts.iter().all(|p| matches!(p, CostPart::Mana(_))) {
+        return Err(refused);
     }
-}
-
-/// Whether `p` sacrifices a constant, non-zero number of permanents of the
-/// shared battlefield.
-fn sacrifice(p: &CostPart) -> bool {
-    matches!(
-        p,
-        CostPart::Sacrifice {
-            set: ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                ..
-            },
-            count: 1..,
-        }
-    )
+    Ok(Casting::KickerCost(Box::new(c)))
 }
 
 /// One `Spell` branch's targets and body JSON, checking every key.
@@ -609,21 +605,13 @@ fn entwine_branches_ok(paid: &Value, unpaid: &Value) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Optional additional cost of an Entwine branch (CR 702.42a, 118.8): fixed-pip
-/// mana, a sacrifice of permanents, or both.
+/// Optional additional cost of an Entwine branch (CR 702.42a, 118.8), its parts as they are printed.
 fn entwine_cost(x: &Value) -> Result<Casting, Refusal> {
     let c = cost(field(x, "cost"))?;
-    let ok = match c.parts.as_slice() {
-        [CostPart::Mana(m)] => m.x == 0 && m.flex.is_empty(),
-        [sac] => sacrifice(sac),
-        [CostPart::Mana(m), sac] => m.x == 0 && m.flex.is_empty() && sacrifice(sac),
-        _ => false,
-    };
-    if ok {
-        Ok(Casting::Entwine(Box::new(c)))
-    } else {
-        Err(shape("entwine cost"))
+    if c.parts.is_empty() {
+        return Err(shape("entwine cost"));
     }
+    Ok(Casting::Entwine(Box::new(c)))
 }
 
 /// Lowers a `Madness` `CostBranch` (CR 702.35a, 702.35b, 107.3a) on an instant

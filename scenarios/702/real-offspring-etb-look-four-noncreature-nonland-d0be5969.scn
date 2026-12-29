@@ -1,0 +1,95 @@
+# CR 702.175a, 603.3: a real {1}{U} 1/2 creature with Offspring {4} (Oracle id
+# d0be5969-0442-4557-a5fc-bee56e1835c2) looks at the top four cards of its
+# controller's library on entry and optionally puts a noncreature nonland card
+# into hand (rest on bottom). Cast without Offspring it makes 0 tokens and
+# offers only noncreature nonland cards (not creatures or lands); cast with
+# Offspring {4} it creates a 1/1 token copy that also triggers the entry look.
+scenario real-offspring-etb-look-four-noncreature-nonland-d0be5969
+cites 702.175a 603.3
+source cr-rule 702.175a
+seats 2
+format duel
+tag oracle offspring token copy trigger look
+def "Stand-in Otter" oracle d0be5969-0442-4557-a5fc-bee56e1835c2
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Charm" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape pick 3 0
+tape pick 2 0
+tape pick 3 0
+tape pick 2 0
+tape pick 3 0
+tape pick 2 0
+card p1 hand "Stand-in Otter" as @o1
+card p1 hand "Stand-in Otter" as @o2
+card p1 library "Stand-in Bolt" as @hit1
+card p1 library "Stand-in Bear" as @miss_c
+card p1 library "Stand-in Wood" as @miss_l
+card p1 library "Stand-in Bear" as @miss_c2
+card p1 library "Stand-in Charm" as @hit2
+card p1 library "Stand-in Bear" as @m3
+card p1 library "Stand-in Wood" as @m4
+card p1 library "Stand-in Bear" as @m5
+card p1 library "Stand-in Relic" as @hit3
+card p1 library "Stand-in Bear" as @m6
+card p1 library "Stand-in Wood" as @m7
+card p1 library "Stand-in Bear" as @m8
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+mana p1 {1}{U}{1}{U}{4}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Cast without Offspring: 0 tokens, ETB look offers @hit1 (not creature/land).
+p1 cast @o1 kick 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @o1 battlefield
+tokens p1 0
+decision p1 choose
+offered choose @hit1
+not-offered choose @miss_c
+not-offered choose @miss_l
+
+[actions]
+p1 choose @hit1
+
+[expect]
+zone @hit1 hand
+zone @miss_c library
+zone @miss_l library
+
+[actions]
+# 2. Cast with Offspring {4}: creates 1/1 token copy, both original and copy trigger ETB look.
+p1 cast @o2 kick 1
+p1 pass
+p2 pass
+# Two triggers on stack (ETB look + Offspring): order Offspring above ETB look or vice versa.
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+# First look resolves (from @o2 or token): pick @hit2 (or @hit3).
+p1 choose @hit2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @hit3
+
+[expect]
+zone @o2 battlefield
+tokens p1 1
+token @copy "1/1"
+power @copy 1
+toughness @copy 1
+zone @hit2 hand
+zone @hit3 hand

@@ -142,6 +142,10 @@ fn check_routine(
     }
     manatrig::row_shape((c, ev), targets, for_mana)?;
     routine::counters_lki(ev, grouped, c)?;
+    // CR 603.10a: the row of a death keeps one number, its counters or what was attached.
+    if c.reads_counters_lki && routine::targets::were_attached(body)?.is_some() {
+        return Err("engine:two numbers of a death".into());
+    }
     routine::cast_x(ev, body, c)?;
     routine::group_pick(ev, c)?;
     // CR 608.2h: a source that left keeps whether it was equipped, but only so many of what was on it, and
@@ -149,6 +153,23 @@ fn check_routine(
     let holds = |of: fn(&gx_prog::filter::Filter) -> bool| super::reads::in_words(&c.words, of);
     if holds(|f| f.reads_worn()) && holds(|f| f.reads_attached()) {
         return Err("engine:attachment state of a source beside what is attached to it".into());
+    }
+    Ok(())
+}
+
+/// Refuses a test of the event group that the row could not ask once of them all: of an ability that
+/// triggers for each (CR 603.2c), or beside an event's own test, asked for each of them (CR 603.4).
+fn group_tests(
+    batch: bool,
+    cond: &gx_prog::spell::Cond,
+    members: &[gx_prog::spell::Cond; 2],
+) -> Result<(), Refusal> {
+    let group = |c: &gx_prog::spell::Cond| c.filter.is_event_group();
+    if !batch && std::iter::once(cond).chain(members).any(group) {
+        return Err("engine:event group test without a batch".into());
+    }
+    if group(&members[0]) != group(&members[1]) {
+        return Err("engine:event group test beside another".into());
     }
     Ok(())
 }
@@ -180,10 +201,9 @@ pub(super) fn trigger_row_with(
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     manatrig::target_x(ev, &targets)?;
     let (mut this, rest) = this_of(objects);
-    let rest = library::from_zone(ev, rest);
-    let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
-    subject_state(&filter, on, ev)?;
-    let other = other_object(ev, held, st)?;
+    let filter = subject_filter(rest, on, ev, st)?;
+    let many = batch || once || limited || nth.is_some();
+    let other = other_object((ev, body), on == On::Die && !many, held, st)?;
     let once_ix = once_ix.filter(|_| limited);
     let mut c = routine_of(ev, body, st, (held, once_ix))?;
     parts::mode_watch(body, mode_when.as_mut(), &mut c.watches, st)?;
@@ -203,6 +223,7 @@ pub(super) fn trigger_row_with(
     let (cond, once) = targeting::cond((ev, body), got, st)?;
     let cond = once_cond(library::entered((ev, this), cond)?, once_ix)?;
     let mut this = manatrig::finish(this | once, cond, (for_mana, ev))?;
+    group_tests(batch, &cond, &members)?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     this |= manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
     let (mut tally, divide) = (Box::new(c.tally), trigger_divide(body, modes, this)?);
@@ -245,13 +266,34 @@ pub(super) fn trigger_row_with(
     })
 }
 
+/// The row's filter over the event's object, `rest` of the objects the event names.
+fn subject_filter(
+    rest: Filter,
+    on: On,
+    ev: &TriggerEvent,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    let rest = library::from_zone(ev, rest);
+    let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
+    subject_state(&filter, on, ev)?;
+    Ok(filter)
+}
+
 /// The filter over the event's other object (side table `TRIGGER_OTHER`; CR 603.2): the
 /// spell or ability a permanent becomes the target of, or what an object becomes attached to or does something to. A delayed trigger has no row there.
+/// Of a death heard once for each creature (`death`): what was attached to it, when the body reads how
+/// many there were, counted as it dies (CR 603.10a).
 fn other_object(
-    ev: &TriggerEvent,
+    (ev, body): (&TriggerEvent, &Body),
+    death: bool,
     held: bool,
     st: &Subtypes,
 ) -> Result<Option<gx_prog::filter::Filter>, Refusal> {
+    match routine::targets::were_attached(body)? {
+        Some(f) if death && !held => return filter::compile(&f, Site::Other, st).map(Some),
+        Some(_) => return Err("engine:what was attached outside a death".into()),
+        None => {}
+    }
     match ev {
         TriggerEvent::BecomesTarget {
             of: Filter::Any, ..

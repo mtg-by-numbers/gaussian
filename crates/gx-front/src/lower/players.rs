@@ -151,6 +151,8 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
     match kind(p) {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
+        // CR 701.30b: the player the controller clashed with, known in the two blocks of the clash alone.
+        Some("ClashOpponent") => Some(Ok(PlayerRef::Bound(gx_ir::effect::CLASHED))),
         // CR 102.1: the active player, read when the instruction is followed.
         Some("Active") => Some(Ok(PlayerRef::ActivePlayer)),
         // CR 506.2: in the combat phase the active player is the attacking one, whoever is attacked.

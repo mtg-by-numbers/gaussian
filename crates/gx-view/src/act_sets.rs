@@ -44,8 +44,10 @@ use crate::derive::{Facts, Program, View};
 use gx_prog::spell::Ability;
 use gx_state::zone;
 
-/// Printed abilities per face (indices 0..8) and inline mask width.
-pub const MAX_ABILITIES: u8 = 8;
+pub use gx_prog::spell::MAX_ABILITIES;
+
+/// Abilities a slot's inline masks hold, one bit each: a slot with more is marked [`OVERFLOW`].
+pub const INLINE_ABILITIES: u8 = 8;
 
 /// Max total activated abilities (printed + layer-6 granted, CR 113.10a) per
 /// permanent: fits one `u64` mask (>5x headroom over #3883's 12 abilities).
@@ -139,7 +141,7 @@ fn granted_ignored() -> bool {
 }
 
 /// [`classify`], with its capacity stall: an object whose printed and
-/// granted activated abilities pass [`MAX_ABILITIES`] is a declared stall
+/// granted activated abilities pass [`MAX_SLOT_ABILITIES`] is a declared stall
 /// (06 "Cost and allocation"), never a dropped ability.
 ///
 /// One index space per object (CR 113.10a, 602.1): the face's printed
@@ -163,22 +165,7 @@ pub fn try_classify(
     // face-down one has none (CR 708.2a); a copy has its copiable values'
     // (707.2, 613.2a); a transformed one its back face's (712.6d).
     let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si);
-    let mut m = [0u8; 3];
-    let mut own = 0u8;
-    if let Some((card, f_idx)) = face {
-        if let Some((pm, pown)) = prog.printed_ability_masks(card, f_idx) {
-            m = pm;
-            own = pown;
-        } else {
-            for i in 0..MAX_ABILITIES {
-                let Some(ab) = prog.ability(card, f_idx, i) else {
-                    break;
-                };
-                own = i + 1;
-                put_bits(&mut m, i, &ab);
-            }
-        }
-    }
+    let (mut m, own) = printed_masks(prog, face);
     let granted = chars::grants_at(v.chars, si).1 != 0;
     let has_sub = chars::flags_at(v.chars, si) & ch_flag::SUBTYPES != 0;
     if m == [0; 3] && !granted && !has_sub {
@@ -187,24 +174,74 @@ pub fn try_classify(
     let Some(e) = chars::get(v, si) else {
         return Ok(None);
     };
-    let kept = !printed_lost(prog, &e, face);
-    m = m.map(|x| x & kept);
+    let lost = printed_lost(prog, &e, face);
+    let any = if is_overflow(m) {
+        printed_any(prog, face, lost)
+    } else {
+        m = m.map(|x| x & !(lost as u8));
+        [m[0] != 0, m[1] != 0]
+    };
     let basic = if has_sub {
         basic_mana_mask(prog, &e, face)
     } else {
         0
     };
     if (granted && !granted_ignored()) || basic != 0 {
-        return classify_granted(prog, v, f.n, (si, own), m, e.controller(), basic);
+        return classify_granted(prog, v, f.n, (si, own), (m, any), e.controller(), basic);
     }
-    let [nonmana, mana, _] = m;
+    let [nonmana_any, mana_any] = any;
     let seat = usize::from(e.controller());
-    Ok((nonmana | mana != 0 && seat < f.n).then_some(Class {
+    Ok(((nonmana_any || mana_any) && seat < f.n).then_some(Class {
         seat,
-        nonmana_any: nonmana != 0,
-        mana_any: mana != 0,
+        nonmana_any,
+        mana_any,
         masks: m,
     }))
+}
+
+/// The masks of the abilities `face` prints, `(mana, {T})` of each in order, and how many there are: more than
+/// [`INLINE_ABILITIES`] are marked [`OVERFLOW`].
+pub fn fold_masks(abilities: impl Iterator<Item = (bool, bool)>) -> ([u8; 3], u8) {
+    let (mut m, mut own) = ([0u8; 3], 0u8);
+    for (mana, tap) in abilities {
+        if own < INLINE_ABILITIES {
+            put_bits(&mut m, own, (mana, tap));
+        } else {
+            m = [OVERFLOW, OVERFLOW, 0];
+        }
+        own += 1;
+    }
+    (m, own)
+}
+
+/// [`fold_masks`] of `face`: the program's own table where it keeps one.
+#[inline]
+pub fn printed_masks(prog: &dyn Program, face: Option<(u16, u8)>) -> ([u8; 3], u8) {
+    let Some((card, f)) = face else {
+        return ([0; 3], 0);
+    };
+    prog.printed_ability_masks(card, f).unwrap_or_else(|| {
+        let all = (0..MAX_ABILITIES).map_while(|i| prog.ability(card, f, i));
+        fold_masks(all.map(|ab| (ab.mana, ab.tap)))
+    })
+}
+
+/// Whether `face`, whose masks are marked [`OVERFLOW`], prints a non-mana and a mana ability not in `lost`.
+#[cold]
+#[inline(never)]
+fn printed_any(prog: &dyn Program, face: Option<(u16, u8)>, lost: u16) -> [bool; 2] {
+    let mut any = [false; 2];
+    let Some((card, f)) = face else {
+        return any;
+    };
+    for i in (0..MAX_ABILITIES).filter(|i| lost >> i & 1 == 0) {
+        let Some(ab) = prog.ability(card, f, i) else {
+            break;
+        };
+        let [nonmana, mana] = &mut any;
+        *(if ab.mana { mana } else { nonmana }) = true;
+    }
+    any
 }
 
 /// Folds granted abilities (`own + j`), then the intrinsic basic-land mana
@@ -215,13 +252,12 @@ fn classify_granted(
     v: &View<'_>,
     n_seats: usize,
     (si, own): (usize, u8),
-    mut m: [u8; 3],
+    (mut m, any): ([u8; 3], [bool; 2]),
     controller: u8,
     basic: u8,
 ) -> Result<Option<Class>, crate::derive::DeriveError> {
-    let mut nonmana_any = m[0] != 0;
-    let mut mana_any = m[1] != 0;
-    let mut overflow = false;
+    let [mut nonmana_any, mut mana_any] = any;
+    let mut overflow = is_overflow(m);
     let granted = granted_abilities(prog, v, si).filter(|_| !granted_ignored());
     for (j, ab) in granted.chain(basic_abilities(basic)).enumerate() {
         let i = usize::from(own) + j;
@@ -235,8 +271,8 @@ fn classify_granted(
         } else {
             nonmana_any = true;
         }
-        if i < usize::from(MAX_ABILITIES) && !overflow {
-            put_bits(&mut m, i as u8, &ab);
+        if i < usize::from(INLINE_ABILITIES) && !overflow {
+            put_bits(&mut m, i as u8, (ab.mana, ab.tap));
         } else {
             overflow = true;
         }
@@ -255,16 +291,16 @@ fn classify_granted(
     )
 }
 
-/// Sets ability `i`'s bits in masks `m` (`[non-mana, mana, {T}]`).
-fn put_bits(m: &mut [u8; 3], i: u8, ab: &Ability<'_>) {
+/// Sets ability `i`'s bits in masks `m` (`[non-mana, mana, {T}]`) by whether it is a mana ability and costs `{T}`.
+fn put_bits(m: &mut [u8; 3], i: u8, (is_mana, taps): (bool, bool)) {
     let bit = 1u8 << i;
     let [nonmana, mana, tap] = m;
-    if ab.mana {
+    if is_mana {
         *mana |= bit;
     } else {
         *nonmana |= bit;
     }
-    if ab.tap {
+    if taps {
         *tap |= bit;
     }
 }
@@ -331,7 +367,7 @@ const READER_MAX: usize = 24;
 pub struct Reader {
     own: u8,
     /// The printed abilities it does not have now ([`printed_lost_at`]).
-    lost: u8,
+    lost: u16,
     basic: u8,
     n: u8,
     routines: [u16; READER_MAX],
@@ -715,7 +751,10 @@ pub fn decode_maybe_overflow(
                 break;
             };
             own = i + 1;
-            if lost >> i & 1 == 0 && ab.mana == mana && !(tapped && ab.tap) {
+            // Engine point (CR 602.1): wrong, an ability with no inline bit is never offered.
+            let unlisted =
+                i >= INLINE_ABILITIES && gx_state::mutant::on("abilities-past-eight-unlisted");
+            if lost >> i & 1 == 0 && ab.mana == mana && !(tapped && ab.tap) && !unlisted {
                 out |= 1u64 << i;
             }
         }

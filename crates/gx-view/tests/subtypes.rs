@@ -128,18 +128,18 @@ impl Program for Prog {
     }
     fn subtypes(&self, card: u16, _: u8) -> pf::Subtypes {
         match card {
-            1 => [1, 2, 0, 0],
-            4 => [1, 0, 0, 0],
-            6 => [ELF_SUB, 0, 0, 0],
-            7 => [FIELD_SUB, 0, 0, 0],
-            8 => [ELF_SUB, WALKER_SUB, SHIP_SUB, 0],
-            9 => [ELF_SUB, FIELD_SUB, WALKER_SUB, SHIP_SUB],
-            10 | 12 | 13 => [FIELD_SUB, 0, 0, 0],
-            15 => [ELF_SUB, SHIP_SUB, 0, 0],
-            17 => [FIELD_SUB, WALKER_SUB, SHIP_SUB, DESERT_SUB],
-            22 | 23 | 25 | 27 => [FIELD_SUB, 0, 0, 0],
-            24 | 26 => [FIELD_SUB, ELF_SUB, 0, 0],
-            _ => [0; 4],
+            1 => [1, 2, 0, 0, 0, 0],
+            4 => [1, 0, 0, 0, 0, 0],
+            6 => [ELF_SUB, 0, 0, 0, 0, 0],
+            7 => [FIELD_SUB, 0, 0, 0, 0, 0],
+            8 => [ELF_SUB, WALKER_SUB, SHIP_SUB, 0, 0, 0],
+            9 => [ELF_SUB, FIELD_SUB, WALKER_SUB, SHIP_SUB, 0, 0],
+            10 | 12 | 13 => [FIELD_SUB, 0, 0, 0, 0, 0],
+            15 => [ELF_SUB, SHIP_SUB, 0, 0, 0, 0],
+            17 => [FIELD_SUB, WALKER_SUB, SHIP_SUB, DESERT_SUB, 0, 0],
+            22 | 23 | 25 | 27 => [FIELD_SUB, 0, 0, 0, 0, 0],
+            24 | 26 => [FIELD_SUB, ELF_SUB, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {
@@ -263,13 +263,13 @@ fn game() -> (Box<St>, Box<Dv>, Box<Scratch>) {
     )
 }
 
-fn sorted(mut s: pf::ObjectSubtypes) -> pf::Subtypes {
+fn sorted(mut s: pf::ObjectSubtypes) -> [u16; 4] {
     s.sort_unstable();
     let [_, _, _, _, a, b, c, d] = s;
     [a, b, c, d]
 }
 
-fn subtypes(d: &Dv, slot: usize) -> pf::Subtypes {
+fn subtypes(d: &Dv, slot: usize) -> [u16; 4] {
     let e = chars::get(&d.view(), slot).expect("an entry");
     sorted(chars::subtypes(&Prog, &e))
 }

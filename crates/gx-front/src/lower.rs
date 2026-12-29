@@ -329,8 +329,10 @@ fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the
     // words of its own face's entry choice (CORE-3, `lanes::core_word`).
     let words = lanes::core_word::face_words(abs);
+    let ch = f.card.get("characteristics");
+    let mana = ch.and_then(|c| c.get("mana_cost"));
     lanes::core_word::with_words(words, || {
-        lanes::paid_cast::with_additional(abs, || {
+        lanes::paid_cast::with_additional(abs, mana, || {
             flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
         })
     })

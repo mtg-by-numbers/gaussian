@@ -237,29 +237,35 @@ fn match_choose(inst: &Value, look_res: i64) -> Option<(i64, u8, Option<&Value>,
 /// CR 608.2c) is `look_read`'s: its effect answers for the take.
 pub(super) fn is_look_take(ins: &[Value], at: usize) -> bool {
     match match_look_take(ins, at) {
-        Some(Match::LookTake { consumed, .. }) => {
+        Some(Match::LookTake { consumed, to, .. }) => {
             let r = at.checked_add(consumed).and_then(|end| {
                 let (Some(r), "Move", _) = effect_op(ins.get(end.checked_sub(2)?)?)? else {
                     return None;
                 };
                 Some((r, end))
             });
-            !r.is_some_and(|(r, end)| ins[end..].iter().any(|i| reads_take(i, r)))
+            let put = matches!(to, Dest::Battlefield);
+            !r.is_some_and(|(r, end)| ins[end..].iter().any(|i| reads_take(i, r, put)))
         }
         other => other.is_some(),
     }
 }
 
-/// Whether `v` holds `Transition { Before, result: r }` anywhere.
-fn reads_take(v: &Value, r: i64) -> bool {
+/// Whether `v` holds `Transition { Before, result: r }` anywhere, or, of a card `put` onto the
+/// battlefield, a read of the permanent it became.
+fn reads_take(v: &Value, r: i64, put: bool) -> bool {
     match v {
         Value::Obj(m) => {
-            (kind(v) == Some("Transition")
-                && field(args(v), "phase").str() == Some("Before")
-                && field(args(v), "result").int() == Some(r))
-                || m.iter().any(|(_, x)| reads_take(x, r))
+            let phase = field(args(v), "phase").str();
+            let read = match kind(v) {
+                Some("Transition") => phase == Some("Before") || put,
+                Some("Result") => put,
+                _ => false,
+            };
+            (read && field(args(v), "result").int() == Some(r))
+                || m.iter().any(|(_, x)| reads_take(x, r, put))
         }
-        Value::Arr(xs) => xs.iter().any(|x| reads_take(x, r)),
+        Value::Arr(xs) => xs.iter().any(|x| reads_take(x, r, put)),
         _ => false,
     }
 }

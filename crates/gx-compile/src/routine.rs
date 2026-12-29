@@ -261,6 +261,8 @@ pub(crate) struct Text<'s> {
     pub(super) peak: u8,
     /// How many registers it may use: the engine's, or more for [`fit`].
     pub(super) limit: u8,
+    /// [`Kind::anew`].
+    pub(super) anew: bool,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
     pub(crate) st: &'s Subtypes,
     /// The (binding, register) of each for-each-player loop in scope, innermost last.
@@ -525,8 +527,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::PutWithCounter { .. } | Effect::PutOntoBattlefieldWithCounters { .. } => {
             put_counter::effect(e, c, t)?
         }
-        Effect::Modal(x) => modal::line(x, c, t)?,
-        Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
+        Effect::Modal(x) => modal::line(x, &[], c, t)?,
+        Effect::ModalPick(x) => modal::line(&x.modal, &[], c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
             pay::dispatch(e, c, t)?
         }
@@ -585,7 +587,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::MayPlayThisTurn(set, only) => cast_permit::play(set, *only, c, t)?,
         Effect::ExiledGains(set, gain) => cast_permit::gains(set, *gain, c, t)?,
         Effect::PlayGrant(x) => cast_permit::grant(x, c, t)?,
-        Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
+        Effect::ModalWeighted(x) => modal::line(&x.pick.modal, &x.same, c, t)?,
         Effect::AddCombat { .. }
         | Effect::AddPart { .. }
         | Effect::PutAttacking { .. }
@@ -726,6 +728,8 @@ pub(crate) struct Kind<'a> {
     apart: bool,
     /// Lowered again with more registers than the engine has ([`fit`]).
     wide: bool,
+    /// [`Self::wide`], and each mode reads the mode word anew ([`modal`]).
+    anew: bool,
     /// The copy of a routine for a permanent that left as two cards ([`follow::for_both`]).
     both: bool,
     /// The numbers the cost of the spell asks for ([`value::numbers`]).
@@ -835,7 +839,20 @@ fn compile_tried(
             Err(e) if e == regs::FULL => {
                 let kind = Kind { wide: true, ..kind };
                 let wide = compile_at(b, st, (trigger, became, kind), None);
-                wide.map_err(|w| if w == fit::LOST { w } else { e })
+                let wide = match wide {
+                    Err(w) if w == regs::FULL && modal::among(&b.effects) => {
+                        let kind = Kind { anew: true, ..kind };
+                        compile_at(b, st, (trigger, became, kind), None)
+                    }
+                    wide => wide,
+                };
+                wide.map_err(|w| {
+                    if w == fit::LOST || w == word::CUT {
+                        w
+                    } else {
+                        e
+                    }
+                })
             }
             done => done,
         }
@@ -860,6 +877,7 @@ fn new_text<'s>(
         } else {
             gx_prog::op::REGS as u8
         },
+        anew: kind.anew,
         st,
         bound: Vec::new(),
         picks: Vec::new(),
@@ -1030,7 +1048,10 @@ fn compile_pass(
         // The engine loads every announced target, read or not.
         let targets = c.targets.max(b.targets.len().min(8) as u8);
         // CR 601.2c: a word of any number that fills every place may be cut short.
-        if targets >= gx_prog::op::REGS as u8 || t.lines.iter().any(|l| fit::by_rule(l)) {
+        if targets >= gx_prog::op::REGS as u8 {
+            return Err(word::CUT.into());
+        }
+        if t.lines.iter().any(|l| fit::by_rule(l)) {
             return Err(regs::FULL.into());
         }
         fit::fit(&mut lines, &mut c.words, base, targets)?;

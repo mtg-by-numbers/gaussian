@@ -477,14 +477,14 @@ compare. Three readings of the design above:
 - **Ids.** `gx_compile::filter::Subtypes` numbers the card data's own subtype
   words from 1 in the order the program's cards first name them; one table per
   program, so faces and filters agree. The program holds ids only; the store
-  never holds a name. No card of the pinned release prints more than four
-  subtypes, so a face has four `u16` cells (0 empty); a fifth refuses the card
-  (`engine:subtypes past four`).
+  never holds a name. No card of the pinned release prints more than six
+  subtypes, so a face has six `u16` cells (0 empty; `SUBTYPE_CELLS`); a seventh refuses the card
+  (`engine:subtype count`).
 - **Derived.** A `chars` entry's eight `subtypes` cells (06-ch-entry,
   `OBJECT_SUBTYPE_CELLS`) hold a set only after a layer-4 part changed it,
   marked by `ch_flag::SUBTYPES`; otherwise the face's cells apply, read through
   the entry's copy value (layer 1 carries them, 707.2; a face-down profile has
-  none, 708.2). Eight cells hold a face's four plus four added ones (#1994: a
+  none, 708.2). Eight cells hold a face of four plus four added ones, or of six plus two (#1994: a
   fifth, added in layer 4, stalled four-seat games); more is a capacity stall,
   and an LKI copy carries all eight. A filter candidate carries the same eight.
   `diff` reports `CHARS_SUBTYPES` when the cells or the flag change.
@@ -1565,6 +1565,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `HIDE_ANSWER` | 0xBE | `dst` the answer, then 0 | `obj` the seat asked | - | `LINK` | `LinkSet` | [101](../rules/100-105-general.md) | new |
 | `REVEAL_ANSWERS` | 0xBF | `index` 0 show, 1 free | - | - | `LINK` | `LinkSet`, `LinkClear` | [101](../rules/100-105-general.md) | new |
 | `PERMIT` | 0xC0 | `obj` a card in exile or a graveyard | `obj` the seat | `index` the routine's permission (`Program::permit_made`) | `LINK`, `ZONE`, `TURN` | `LinkSet` | [600](../rules/600-601-casting.md) | new |
+| `KEYWORDS_OF` | 0xC1 | `dst` and the next register | `set` the objects | `index` the first operand of the `ADD_EFFECT` that gives them | `ZONE`, `CHARS_ABILITIES` | none | [613](../rules/613-layers.md) | new |
 
 </details>
 
@@ -1573,10 +1574,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 34]
+  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 35]
 ```
 
-176 ops, against the 120 target of the vocabulary chart below. Every op that
+177 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -2254,7 +2255,7 @@ card-data tests are the ones still to migrate.
 | the face release schema is not the one `ogram` lowers | none | build fails; `ogram` matches one schema version exactly |
 | an IR construct has no op pattern | none | refuse, kind `no-lowering`, naming the IR variant |
 | a filter's DNF exceeds 4 clauses | none | refuse, `compile:filter clauses` (a subtype list is one atom, not a clause per subtype) |
-| an object carries more than 8 subtypes | 205.3 | a face with more than four refuses its card at compile (`engine:subtypes past four`); a layer-4 change past the entry's eight cells is a capacity stall, counted (#1994) |
+| an object carries more than 8 subtypes | 205.3 | a face with more than six refuses its card at compile (`engine:subtype count`); a layer-4 change past the entry's eight cells is a capacity stall, counted (#1994) |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
 | a trigger reads its event group on an event with no object subject (draw, life, step, manifest dread, ring), or on a batch of damage or damage grouped by its sources | none | refuse, `engine:event group without a batch of objects` |
 | a keyword grant whose keyword has no signature bit (trample over planeswalkers, equip, fortify, enchant, morph, disguise) | none | refuse, `engine:keyword bit`: the grant would do nothing |

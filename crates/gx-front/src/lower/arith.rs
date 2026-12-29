@@ -50,14 +50,14 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{number as operand, obj_ref, player_ref, player_set, set};
+use super::filter::{comparison, number as operand, obj_ref, player_ref, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -465,6 +465,31 @@ fn object_property(a: &Value) -> Option<Expr> {
     Some(Expr::Of(p, o))
 }
 
+/// The filter "no mana was spent to cast it" or "mana was spent to cast it", of the comparison `c`
+/// of the mana spent on the candidate with 0 or 1 (CR 601.2h); `None` for any other number, or for
+/// mana of a kind.
+pub(super) fn was_mana_spent(c: &Value) -> Option<Filter> {
+    let spent = args(c.get("left")?);
+    let source = Value::Obj(vec![("kind".into(), Value::Str("Source".into()))]);
+    let of_source = super::anyof::with(spent, "object", &source);
+    (kind(spent.get("object")?) == Some("Candidate")).then_some(())?;
+    let since = crate::fields::mark();
+    let any = mana_spent(&of_source)?;
+    crate::fields::read_rewritten(since, spent, &of_source);
+    (any == Expr::ManaSpent(ObjRef::Source, 0x3F)).then_some(())?;
+    let test = args(c.get("test").filter(|t| kind(t) == Some("Compare"))?);
+    let n = operand(test.get("value")?).ok()?;
+    let some = match (comparison(test.get("comparison")?).ok()?, n) {
+        (Cmp::Eq | Cmp::Le, Num::Fixed(0)) | (Cmp::Lt, Num::Fixed(1)) => false,
+        (Cmp::Gt | Cmp::Ne, Num::Fixed(0)) | (Cmp::Ge, Num::Fixed(1)) => true,
+        _ => return None,
+    };
+    Some(match some {
+        true => Filter::ManaWasSpent,
+        false => Filter::Not(Box::new(Filter::ManaWasSpent)),
+    })
+}
+
 /// `ManaSpent`: mana or distinct colours spent to cast `object` matching
 /// `filter` (CR 601.2h, 207.2c, 105.4). Any other object reference (such as
 /// `Candidate`), filter combination or aggregation gives `None`.
@@ -611,6 +636,26 @@ fn largest_group(a: &Value) -> Result<Expr, Refusal> {
         Some(Err(why)) => Err(why),
         _ => Err(shape("largest shared group")),
     }
+}
+
+/// `SubsetMeets`: a condition on how many cards of a set have the same card types (CR 205.2a): so many
+/// objects of the set have the same card types, no more and no fewer.
+pub(super) fn subset(a: &Value) -> Result<gx_ir::flow::Cond, Refusal> {
+    let one = match a.get("constraints").and_then(Value::arr) {
+        Some([c]) => text(c, "AllSameProperty") == Some("CardTypes"),
+        _ => false,
+    };
+    if !one || text(a, "comparison") != Some("GreaterOrEqual") {
+        return Err("Condition::SubsetMeets".into());
+    }
+    let of = set(a.get("objects").unwrap_or(&Value::Null))?;
+    let group = Expr::LargestGroup(of, DistinctProp::CardTypeSets);
+    let least = super::filter::number(a.get("amount").unwrap_or(&Value::Null))?;
+    Ok(gx_ir::flow::Cond::Compare(
+        Num::Expr(Box::new(group)),
+        gx_ir::value::Cmp::Ge,
+        least,
+    ))
 }
 
 /// `CountCounters`: the counters of one kind on a player or summed across a

@@ -119,9 +119,7 @@ fn given(card: u16, ops: impl Iterator<Item = COp>) -> Result<[Given; copy::GIVE
     for (i, op) in ops.enumerate() {
         let g = match op {
             COp::GrantTrigger(k) => super::trigger_routine(card, k).map(Given::Trigger),
-            COp::GrantActivated(k) => {
-                Some(Given::Activated(super::ABILITIES + card * 8 + u16::from(k)))
-            }
+            COp::GrantActivated(k) => super::ability_routine(card, k).map(Given::Activated),
             _ => None,
         };
         *out.get_mut(i)
@@ -135,7 +133,7 @@ fn given(card: u16, ops: impl Iterator<Item = COp>) -> Result<[Given; copy::GIVE
 /// a "when you do" part of an ability (CR 603.12) the one ability whose `REFLEX` puts it. `None` when two do.
 fn this_of_triggers(r: &gx_compile::layout::Row, card: u16) -> Vec<Option<Given>> {
     let trigger = |i: usize| super::trigger_routine(card, i as u8).map(Given::Trigger);
-    let activated = |i: usize| Some(Given::Activated(super::ABILITIES + card * 8 + i as u16));
+    let activated = |i: usize| super::ability_routine(card, i as u8).map(Given::Activated);
     let mut out: Vec<_> = (0..r.triggers.len()).map(trigger).collect();
     let mut put = vec![0usize; out.len()];
     let e = &r.effects;
@@ -293,7 +291,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
                     &mut a.ops,
                     card,
                     e.abilities.get(i),
-                    Some(Given::Activated(super::ABILITIES + card * 8 + i as u16)),
+                    super::ability_routine(card, i as u8).map(Given::Activated),
                 ),
                 &mut a.copy_excepts,
                 &mut a.copy_names,

@@ -52,6 +52,9 @@ pub(in crate::chars) trait Board: Sized {
                     Some(gate) if mask == static_cond::COUNTERS_ON_THEM => {
                         self.counters_among(q.e, ctl, gate)
                     }
+                    Some(gate) if mask == static_cond::DOORS_ON_THEM => {
+                        self.doors_among(q.e, ctl, gate)
+                    }
                     Some(gate) => self.count_gate(q.e, mask, ctl, Some(gate)),
                 };
                 have >= i32::from(n)
@@ -81,8 +84,19 @@ pub(in crate::chars) trait Board: Sized {
             static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
             static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
+            static_cond::EXILE_AT_LEAST => self.exile_holds(n, ctl),
+            static_cond::LINKED_CREATURE_CARD if mask != 0 => self.linked_types_holds(q),
             static_cond::LINKED_CREATURE_CARD => {
                 crate::ce::linked::entry_holds(f, self.prog(), q.e.src, n)
+            }
+            static_cond::CHOSEN_WORD => {
+                use gx_prog::chosen::{kind, one};
+                // Engine point (CR 607.2m, wrong): every ability functions, whatever word was chosen.
+                gx_state::mutant::on("static-of-every-word")
+                    || crate::chars::chosen::Choices::from(f)
+                        .linked(q.e.src, one(kind::WORD))
+                        .get(kind::WORD)
+                        == Some(u16::from(n))
             }
             // The seat's life total over the one it started at (CR 119.1,
             // 103.4): `i32`, so a total below the start is negative and
@@ -274,6 +288,25 @@ pub(in crate::chars) trait Board: Sized {
         i32::try_from(sum.get()).unwrap_or(i32::MAX)
     }
 
+    /// The unlocked doors of the Rooms that pass `gate` for `ctl`, together: a permanent has a door for
+    /// each half that is unlocked, none if it entered without being cast (CR 709.5, 709.5d).
+    #[cold]
+    #[inline(never)]
+    fn doors_among(&self, e: &CeEntry, ctl: u8, gate: &Filter) -> i32 {
+        use gx_state::facts::{DOOR_0, DOOR_1, get};
+        let f = self.facts();
+        let sum = Cell::new(0);
+        self.gated(e, 0, ctl, Some(gate), |_, si| {
+            let w = f.slot_facts.get(si).copied().unwrap_or(0);
+            let open = i32::from(get(w, DOOR_0) != 0) + i32::from(get(w, DOOR_1) != 0);
+            // Engine point (CR 709.5, wrong): a Room with both doors unlocked has one.
+            let one = gx_state::mutant::on("static-doors-count-rooms");
+            sum.set(sum.get() + if one { open.min(1) } else { open });
+            true
+        });
+        sum.get()
+    }
+
     /// [`Self::count_gate`] with `last` asked of each permanent that passes, slot and all.
     #[inline]
     fn gated(
@@ -443,6 +476,41 @@ pub(in crate::chars) trait Board: Sized {
             false
         });
         types.get().count_ones() as i32
+    }
+
+    /// Whether the `EXILE_AT_LEAST` condition holds: at least `n` cards in exile (CR 611.3a, 406.1),
+    /// whoever owns them; no token or copy there is a card (CR 108.2). `ctl` controls the static.
+    #[cold]
+    #[inline(never)]
+    fn exile_holds(&self, n: u8, ctl: u8) -> bool {
+        let f = self.facts();
+        // Engine point: only the controller's own cards count.
+        let own = gx_state::mutant::on("static-exile-count-own-only");
+        let card = |si: usize| {
+            let s = f.slots.get(si);
+            s.is_some_and(|s| {
+                let gone = f.left & derive::seat_bit(usize::from(s.owner())) != 0;
+                !zone::no_card(s, f.n) && !gone && (!own || s.owner() == ctl)
+            })
+        };
+        let have = stored_slots(f, zone::exile(f.n)).filter(|&si| card(si));
+        have.count() >= usize::from(n)
+    }
+
+    /// Whether a `LINKED_CREATURE_CARD` condition that asks for card types holds: so many are among the
+    /// cards exiled with its source (CR 607.2a, 611.3a, 205.2a), folded as [`Self::yard_card_types`] folds them.
+    #[cold]
+    #[inline(never)]
+    fn linked_types_holds(&self, q: &Ask<'_>) -> bool {
+        let (f, (least, link)) = (self.facts(), q.arg);
+        let types = crate::ce::linked::members(f, q.e.src, link)
+            .filter_map(|(si, _)| self.at(si))
+            .map(|w| sig::type_bits(sig_of(&w)));
+        // Engine point: the cards are counted, not their types.
+        if gx_state::mutant::on("linked-types-counts-cards") {
+            return types.count() >= usize::from(least);
+        }
+        types.fold(0, |a, t| a | t).count_ones() >= u32::from(least)
     }
 
     /// Whether the `HAND_AT_LEAST` condition holds for its

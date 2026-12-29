@@ -6,8 +6,9 @@
 //! player to a permanent meets the same entry again (CR 614.5). "Any
 //! object" with the players restricted is the permanent filter, which no seat
 //! passes. A source that has left is tested from its last-known characteristics
-//! (CR 113.7a, 608.2h, 609.7), which hold no counters, tapped, combat or
-//! attachment state or history of this turn, so a source filter that reads one
+//! (CR 113.7a, 608.2h, 609.7), with its counters, whether it attacked or blocked and
+//! whether it entered this turn; no tapped or attachment state, what blocked it or other
+//! history of this turn, so a source filter that reads one
 //! refuses by name ([`left_source`]), but for combat damage alone, whose source is in the
 //! combat as it is dealt (CR 510.2); recipients are live and fill them all.
 
@@ -232,20 +233,18 @@ fn without_another(f: &Filter) -> Filter {
 pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
     let bad = match f {
         Filter::Tapped
-        | Filter::Attacking
-        | Filter::Blocking
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::BlockedBy(_)
+        | Filter::BlockingObject(_)
         | Filter::Goaded
         | Filter::Designated(_)
         | Filter::AttackingPlayer(_)
         | Filter::AttackingPlayerOrWalker(_)
         | Filter::AttackedControllerThisCombat
-        | Filter::Counters { .. }
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
-        | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn

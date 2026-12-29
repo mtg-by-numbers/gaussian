@@ -79,6 +79,16 @@ fn apply_one(
                 Err(e) => return Err(e),
             }
         }
+        (Op::GrantKeywordsOf, _) => {
+            for arg in w.keywords_of(p)?.args() {
+                let one = Part {
+                    op: Op::AddKeywords,
+                    arg,
+                    ..*p
+                };
+                apply(&one, x, (ctl, w.f.left), None);
+            }
+        }
         _ => apply(p, x, (ctl, w.f.left), regs),
     }
     Ok(())

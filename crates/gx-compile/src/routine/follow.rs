@@ -251,36 +251,48 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
 
 std::thread_local! {
     static SOURCE_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static NAMES_ATTACKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static NAMES_PLAYER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static DECLARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static STATE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Runs `f` with [`source_live`] set from `ev` (CR 608.2h, 122.2): any event but the source's own
-/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]); [`names_attacked`];
+/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]); [`names_player`];
 /// [`declared`]; and [`state`].
 pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
     struct Restore(bool, bool, bool, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             SOURCE_LIVE.with(|c| c.set(self.0));
-            NAMES_ATTACKED.with(|c| c.set(self.1));
+            NAMES_PLAYER.with(|c| c.set(self.1));
             DECLARED.with(|c| c.set(self.2));
             STATE.with(|c| c.set(self.3));
         }
     }
     let _r = Restore(
         SOURCE_LIVE.with(|c| c.replace(!own_leave(ev))),
-        NAMES_ATTACKED.with(|c| c.replace(ev.names_attacked())),
+        NAMES_PLAYER.with(|c| c.replace(names(ev))),
         DECLARED.with(|c| c.replace(is_declaration(ev))),
         STATE.with(|c| c.replace(matches!(ev, TriggerEvent::State(_)))),
     );
     f()
 }
 
-/// Whether the event of the trigger whose body is compiled names the player attacked (CR 508.3a).
-pub(super) fn names_attacked() -> bool {
-    NAMES_ATTACKED.with(std::cell::Cell::get)
+/// Whether event `ev` names the player attacked (CR 508.3a), or whose step of any player's it is (CR 603.2b).
+fn names(ev: &TriggerEvent) -> bool {
+    ev.names_attacked()
+        || matches!(
+            ev,
+            TriggerEvent::Step {
+                players: gx_ir::filter::PlayerSet::All,
+                ..
+            }
+        )
+}
+
+/// Whether the event of the trigger whose body is compiled names a player its condition may be about ([`names`]).
+pub(super) fn names_player() -> bool {
+    NAMES_PLAYER.with(std::cell::Cell::get)
 }
 
 /// Whether the event is a player's declaration of attackers (CR 508.3d), whose group they are.

@@ -1,0 +1,84 @@
+# CR 303.4, 611.3a: a real {4}{G} Aura (Oracle id
+# e1b577ad-1488-43b5-83d9-e40bd60c74be) gives enchanted creature +4/+4, trample,
+# and ward {1}. Both ward branches are played (declining {1} counters the
+# opponent's burn spell; paying {1} lets a second burn spell resolve), and
+# trample assigns 3 damage to a 2/2 blocker and 3 excess damage to p2.
+scenario real-aura-pump-trample-ward-e1b577ad
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag oracle aura pump trample ward combat
+def "Stand-in Aura" oracle e1b577ad-1488-43b5-83d9-e40bd60c74be
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Aura" as @aura
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @blocker
+card p2 hand "Stand-in Bolt" as @b1
+card p2 hand "Stand-in Bolt" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {4}{G}
+mana p2 {R}{R}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @aura battlefield
+attached @aura @bear
+power @bear 6
+toughness @bear 6
+has-keyword @bear trample
+has-keyword @bear ward
+
+[actions]
+# Ward {1} decline: opponent declines paying {1} -> @b1 is countered.
+p1 pass
+p2 cast @b1 target @bear
+p2 pass
+p1 pass
+p2 choose no
+
+[expect]
+zone @b1 graveyard
+damage @bear 0
+
+[actions]
+# Ward {1} pay: opponent pays {1} -> @b2 resolves dealing 3 damage to @bear.
+p1 pass
+p2 cast @b2 target @bear
+p2 pass
+p1 pass
+p2 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @b2 graveyard
+damage @bear 3
+
+[actions]
+# Combat: 6/6 trample attacks (sole attacker) into 2/2 blocker (sole blocker) -> 3 to blocker, 3 excess to p2.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p2 block @blocker @bear
+p1 pass
+p2 pass
+p1 choose 3
+
+[expect]
+zone @blocker graveyard
+zone @bear battlefield
+life p2 17

@@ -100,9 +100,9 @@ impl Program for Book {
     }
     fn subtypes(&self, c: u16, _: u8) -> gx_prog::filter::Subtypes {
         match c {
-            CREATURE_ALPHA | PUMP_ALPHA | BIG_ALPHA => [SUB_ALPHA, 0, 0, 0],
-            CREATURE_BETA | FILTER_BETA => [SUB_BETA, 0, 0, 0],
-            _ => [0; 4],
+            CREATURE_ALPHA | PUMP_ALPHA | BIG_ALPHA => [SUB_ALPHA, 0, 0, 0, 0, 0],
+            CREATURE_BETA | FILTER_BETA => [SUB_BETA, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {

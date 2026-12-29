@@ -11,4 +11,4 @@ pub use copy_spell::{CopySpell, CopySpellTo, CopyTo};
 mod who;
 pub use who::Players;
 mod keyword_act;
-pub use keyword_act::{AttachHost, KeywordAct, ManifestKind};
+pub use keyword_act::{AttachHost, CLASHED, KeywordAct, ManifestKind};

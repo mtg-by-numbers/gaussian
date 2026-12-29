@@ -250,7 +250,10 @@ fn put_picks(
         return Ok(());
     } else {
         t.found_shown = shown;
+        // CR 608.2c, 400.7: those that arrive are kept for an instruction that reads them.
+        let made = crate::routine::results::arriving(t)?;
         put_found(to, tapped, seat, Some(r), t)?;
+        crate::routine::results::arrived(made, c, t)?;
         0
     };
     // The cards not taken stay where they are, and so does one that could not enter.

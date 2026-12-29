@@ -515,7 +515,7 @@ impl Entry {
         } else {
             (flags::X1, &self.pair1_if)
         };
-        let n = if self.flags & bit != 0 { x } else { n };
+        let n = of_x(self.flags & bit != 0, n, x);
         (n != 0).then_some((id, n, test))
     }
 
@@ -578,7 +578,7 @@ impl Entry {
     }
 
     /// Counter pair `i`'s id and amount, `x` standing for the X flag's
-    /// amount; `None` for an empty pair, a counted pair 0 ([`Self::counted`])
+    /// amount, or the pair's own number less `x` when it has one (CR 107.1b); `None` for an empty pair, a counted pair 0 ([`Self::counted`])
     /// or `i` past 1.
     pub fn counter(&self, i: usize, x: u8) -> Option<(u8, u8)> {
         let (id, n) = *self.counters.get(i).filter(|_| !self.copied_with())?;
@@ -587,8 +587,18 @@ impl Entry {
             return None;
         }
         let bit = if i == 0 { flags::X0 } else { flags::X1 };
-        let n = if self.flags & bit != 0 { x } else { n };
+        let n = of_x(self.flags & bit != 0, n, x);
         (n != 0).then_some((id, n))
+    }
+}
+
+/// The amount of a counter pair of number `n`: `x` for one that is of X (`of`), or `n` less `x` if it has a
+/// number too (CR 107.1b), else `n`.
+const fn of_x(of: bool, n: u8, x: u8) -> u8 {
+    match (of, n) {
+        (true, 0) => x,
+        (true, n) => n.saturating_sub(x),
+        (false, n) => n,
     }
 }
 

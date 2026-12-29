@@ -280,9 +280,9 @@ impl Program for SubStub {
     }
     fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
         match card {
-            1 => [SUB_DRAGON, 0, 0, 0],
-            2 => [SUB_GOBLIN, 0, 0, 0],
-            _ => [0; 4],
+            1 => [SUB_DRAGON, 0, 0, 0, 0, 0],
+            2 => [SUB_GOBLIN, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {

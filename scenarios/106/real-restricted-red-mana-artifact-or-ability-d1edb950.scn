@@ -1,0 +1,65 @@
+# CR 106.6, 605.3b: a real {1}{R} 2/2 creature (Oracle id
+# d1edb950-a118-4b4d-a0ef-9a6683d74c9f) taps for {R} that may be spent only to
+# cast an artifact spell or to activate an ability. Verifies its mana can cast
+# an artifact spell and activate an equip ability, while a red non-artifact
+# instant cannot be cast with that mana.
+scenario real-restricted-red-mana-artifact-or-ability-d1edb950
+cites 106.6 605.3b
+source cr-rule 106.6
+seats 2
+format duel
+tag oracle mana restricted artifact activated
+def "Stand-in Rogue" oracle d1edb950-a118-4b4d-a0ef-9a6683d74c9f
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Blade" oracle d4f0dd14-bc2a-4c6d-bfd5-bc5838ab18a5
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @r1
+card p1 battlefield "Stand-in Rogue" as @r2
+card p1 battlefield "Stand-in Blade" as @eq
+card p1 hand "Stand-in Relic" as @art
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Tap @r1 for restricted {R}: artifact spell @art is castable, non-artifact @bolt is not.
+p1 activate @r1
+
+[expect]
+tapped @r1
+pool p1 1
+castable @art
+not-castable @bolt
+
+[actions]
+p1 cast @art
+p1 pass
+p2 pass
+
+[expect]
+zone @art battlefield
+pool p1 0
+
+[actions]
+# Tap @r2 for restricted {R}: equips @eq ({1} activated ability), still cannot cast @bolt.
+p1 activate @r2
+
+[expect]
+tapped @r2
+pool p1 1
+offered activate @eq
+not-castable @bolt
+
+[actions]
+p1 activate @eq target @r1
+p1 pass
+p2 pass
+
+[expect]
+pool p1 0
+attached @eq @r1
+power @r1 3

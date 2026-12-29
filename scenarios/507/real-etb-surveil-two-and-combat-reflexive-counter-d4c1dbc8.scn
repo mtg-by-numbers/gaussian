@@ -1,0 +1,74 @@
+# CR 507.1, 603.3: a real {2}{G} 2/2 legendary creature (Oracle id
+# d4c1dbc8-23d8-49e0-bc2d-d005e9215172) surveils 2 on entry and triggers at the
+# beginning of combat on its controller's turn to optionally pay {1} and exile
+# a card from their graveyard, with a reflexive trigger putting a +1/+1 counter
+# on a target creature (ruling 2026-10-07). Verifies surveil 2 (one to yard,
+# one kept on top), declining on turn 1 combat, and paying + exiling on turn 3
+# combat to place a +1/+1 counter.
+scenario real-etb-surveil-two-and-combat-reflexive-counter-d4c1dbc8
+cites 507.1 603.3
+source cr-rule 507.1
+seats 2
+format duel
+tag oracle trigger surveil combat reflexive exile counter
+def "Stand-in Scientist" oracle d4c1dbc8-23d8-49e0-bc2d-d005e9215172
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Scientist" as @sci
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 library "Stand-in Bear" as @s1
+card p1 library "Stand-in Elk" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# ETB surveil 2: put @s1 into graveyard, keep @s2 on top.
+p1 cast @sci
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @s1
+p1 choose done
+
+[expect]
+zone @sci battlefield
+zone @s1 graveyard
+zone @s2 library
+
+[actions]
+# Turn 1 combat: decline optional {1} + exile -> @s1 stays in graveyard, 0 counters.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+zone @s1 graveyard
+counter @sci +1/+1 0
+
+[actions]
+# Turn 3 combat: @s2 drawn in draw step; tap @g1 for {1}, pay & exile @s1 -> reflexive trigger adds +1/+1 counter.
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 activate @g1
+p1 pass
+p2 pass
+p1 choose yes
+p1 choose @s1
+p1 choose target @sci
+p1 pass
+p2 pass
+
+[expect]
+zone @s2 hand
+zone @s1 exile
+counter @sci +1/+1 1
+power @sci 3
+toughness @sci 3

@@ -1,0 +1,47 @@
+# A real instant (Oracle id 22f259b3), board 2 of 3, played on its own text and rulings.
+scenario a-real-instant-22f259b3-2
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 22f259b3-9de1-44a1-a89d-f2f1b1249d4d
+def "Stand-in B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in D" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 battlefield "Stand-in B" as @m1
+card p1 battlefield "Stand-in B" as @m2
+card p1 library "Stand-in C" as @l1
+card p1 library "Stand-in C" as @l2
+card p1 library "Stand-in D" as @l3
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass
+p1 cast @e mode 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 exile
+
+[actions]
+p4 pass-to p1 main1
+
+[expect]
+castable-impulse @l2
+decision p1 priority

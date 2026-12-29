@@ -128,7 +128,7 @@ fn basic_land(prog: &dyn Program, e: &ChEntry) -> bool {
 
 /// The [`printed::NOW`] bits of what face `face` of `card` prints beside its keyword bits, but
 /// for its abilities `lost`, one bit an index.
-fn of_face(prog: &dyn Program, (card, face): (u16, u8), lost: u8) -> u8 {
+fn of_face(prog: &dyn Program, (card, face): (u16, u8), lost: u16) -> u8 {
     let mut m = prog.printed_abilities(card, face) & printed::ANY;
     // A basic land prints no ability but that of its type.
     if lost != 0 && prog.face(card, face).supertypes & crate::sba_cand::ty::BASIC != 0 {

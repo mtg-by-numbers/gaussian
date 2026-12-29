@@ -82,7 +82,7 @@ fn wrong_non_attacker(cursor: u8, st: u16) -> bool {
 }
 
 /// Whether `n cmp value` holds (a `gx_prog::filter::cmp` code).
-pub(super) fn compare(n: i32, c: u8, value: i16) -> bool {
+pub(crate) fn compare(n: i32, c: u8, value: i16) -> bool {
     let v = i32::from(value);
     match c {
         cmp::EQ => n == v,

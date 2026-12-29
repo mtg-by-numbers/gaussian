@@ -171,6 +171,10 @@ fn printed_marker(a: &Value) -> Option<Keyword> {
         ("Mechanic", "Cascade") => Keyword::Cascade,
         ("Mechanic", "CumulativeUpkeep") => Keyword::CumulativeUpkeep,
         ("Mechanic", "Kicker" | "Multikicker") | ("CostBranch", "Kicker") => Keyword::Kicker,
+        // Wrong lowering: any optional additional cost is a kicker (CR 702.33d).
+        ("CostBranch", "AdditionalCost") if crate::toggle::on("optional-cost-is-a-kicker") => {
+            Keyword::Kicker
+        }
         _ => return None,
     })
 }

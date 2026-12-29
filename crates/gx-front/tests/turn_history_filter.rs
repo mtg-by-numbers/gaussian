@@ -454,7 +454,7 @@ fn candidate_conditions_refuse_by_form_name() {
         );
         history_cmp(&ev, measure, w, "GreaterOrEqual", 1)
     };
-    let mana = r#"{"args":{"comparison":"Equal","value":{"args":0,"kind":"Constant"}},"kind":"Compare"}"#;
+    let mana = r#"{"args":{"comparison":"Equal","value":{"args":3,"kind":"Constant"}},"kind":"Compare"}"#;
     let mana = format!(
         r#"{{"args":{{"left":{{"args":{{"aggregation":"Count","filter":{{"colors":null,"snow":false}},"object":{{"kind":"Candidate"}}}},"kind":"ManaSpent"}},"test":{mana}}},"kind":"Compare"}}"#
     );
@@ -513,7 +513,7 @@ fn release_candidate_condition_names() {
     let schema = Schema::new(&rel.schema).expect("schema");
     let cases = [
         ("680766e2-637b-40bc-a15f-0b4dc55bd619", "shape:candidate block pair this turn"),
-        ("09117016-5fd1-4590-9867-aad65d3097e3", "shape:candidate mana spent"),
+        ("0e676904-17c3-40f2-9b5b-eb29cacc336f", "shape:candidate other"),
         ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "shape:additional cost parts"),
     ];
     for (id, want) in cases {

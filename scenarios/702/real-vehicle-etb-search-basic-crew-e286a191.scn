@@ -1,0 +1,100 @@
+# CR 702.122b, 701.23a: a real {3} 3/2 flying Vehicle (Oracle id
+# e286a191-39d4-4073-b844-11d2aba911b4) optionally searches for a basic land
+# card to hand on entry and has Crew 2. Tested with both entry search options
+# (finding a basic land while a nonland is seen in the library but not offered,
+# and declining search on a second copy), then crewing it with a 2/2 to animate
+# and attack with flying.
+scenario real-vehicle-etb-search-basic-crew-e286a191
+cites 702.122b 701.23a
+source cr-rule 702.122b
+seats 2
+format duel
+tag oracle vehicle crew search flying
+def "Stand-in Ship" oracle e286a191-39d4-4073-b844-11d2aba911b4
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Ship" as @v1
+card p1 hand "Stand-in Ship" as @v2
+card p1 battlefield "Stand-in Bear" as @pilot
+card p1 library "Stand-in Wood" as @land1
+card p1 library "Stand-in Wood" as @land2
+card p1 library "Stand-in Bear" as @nonland
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+mana p1 {3}{3}
+turn p1 main1
+priority p1
+
+[actions]
+# First Vehicle: search finds @land1 (nonland is not offered beside basic lands).
+tape shuffle p1 1 2 3 4 5 6 7
+p1 cast @v1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+known @nonland p1
+not-known @nonland p2
+offered choose @land1
+not-offered choose @nonland
+
+[actions]
+p1 choose @land1
+
+[expect]
+zone @v1 battlefield
+not-type @v1 creature
+zone @land1 hand
+zone @nonland library
+
+[actions]
+# Second Vehicle: decline optional search; @land2 stays in library.
+p1 cast @v2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+zone @v2 battlefield
+zone @land2 library
+
+[actions]
+# Next turn: crew @v1 tapping @pilot (sole untapped creature finishes Crew automatically).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @v1
+p1 choose @pilot
+p1 pass
+p2 pass
+
+[expect]
+tapped @pilot
+has-type @v1 creature
+power @v1 3
+toughness @v1 2
+has-keyword @v1 flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @v1 p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 17

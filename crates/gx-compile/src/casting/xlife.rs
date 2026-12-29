@@ -28,10 +28,7 @@ use crate::layout::Row;
 pub(super) fn is_x(part: &CostPart) -> bool {
     matches!(
         part,
-        CostPart::PayLife(gx_ir::value::Value::X)
-            | CostPart::DiscardX { .. }
-            | CostPart::ExileX { .. }
-            | CostPart::SacrificeX { .. }
+        CostPart::PayLife(gx_ir::value::Value::X) | CostPart::Announced { .. }
     )
 }
 
@@ -71,37 +68,26 @@ pub(super) fn is_addl_leg(kind: u8) -> bool {
 pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
     let bad = || "engine:additional cost part".to_owned();
     Ok(match part {
-        CostPart::DiscardX { filter } => {
-            // Reads the filter as a one-card discard does.
-            let one = CostPart::Discard {
-                count: 1,
-                filter: filter.clone(),
-                random: false,
-            };
-            Leg {
-                kind: DISCARD_X,
-                n: 0,
-                ..crate::layout::parts::leg(&one, st)?
-            }
-        }
-        CostPart::ExileX { set } => {
-            let one = CostPart::Move {
-                set: set.clone(),
-                count: 1,
-                to: Destination::Exile,
-            };
-            let l = crate::layout::parts::leg(&one, st)?;
-            if l.kind != EXILE_FROM_GRAVEYARD {
-                return Err(bad());
-            }
-            Leg {
-                kind: EXILE_GY_X,
-                n: 0,
-                ..l
-            }
-        }
         // CR 107.3a, 701.21a: the leg a sacrifice of X is in an ability.
-        CostPart::SacrificeX { .. } => crate::layout::parts::leg(part, st)?,
+        CostPart::Announced { part: one, .. } if matches!(**one, CostPart::Sacrifice { .. }) => {
+            crate::layout::parts::leg(part, st)?
+        }
+        CostPart::Announced { many, part } => {
+            crate::layout::parts::sole(*many)?;
+            let l = crate::layout::parts::leg(part, st)?;
+            let kind = match (&**part, l.kind) {
+                (CostPart::Discard { random: false, .. }, _) => DISCARD_X,
+                (
+                    CostPart::Move {
+                        to: Destination::Exile,
+                        ..
+                    },
+                    EXILE_FROM_GRAVEYARD,
+                ) => EXILE_GY_X,
+                _ => return Err(bad()),
+            };
+            Leg { kind, n: 0, ..l }
+        }
         CostPart::PayLife(gx_ir::value::Value::X) => Leg {
             kind: LIFE_X,
             n: 0,

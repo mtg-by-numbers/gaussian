@@ -1,0 +1,50 @@
+# CR 303.4e, 611.3a: a real {2}{U} Aura (Oracle id
+# e16e2199-d821-49fd-94a0-30ecebd8bd4c) enchants a creature or Vehicle (not a
+# plain non-Vehicle artifact). On entry it taps the enchanted Vehicle, removes
+# its Crew ability, and prevents it from untapping during its controller's untap
+# step while a second tapped Vehicle keeps Crew and untaps normally.
+scenario real-aura-vehicle-tap-blank-freeze-e16e2199
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag oracle aura vehicle freeze layers
+def "Stand-in Aura" oracle e16e2199-d821-49fd-94a0-30ecebd8bd4c
+def "Stand-in Ship" oracle e286a191-39d4-4073-b844-11d2aba911b4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+
+[setup]
+card p1 hand "Stand-in Aura" as @aura
+card p2 battlefield "Stand-in Ship" as @veh
+card p2 battlefield "Stand-in Ship" as @ctrl tapped
+card p2 battlefield "Stand-in Bear" as @pilot
+card p2 battlefield "Stand-in Relic" as @relic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @veh
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @aura battlefield
+attached @aura @veh
+tapped @veh
+
+[actions]
+# On p2's turn, @ctrl untaps and can be crewed while enchanted @veh stays tapped
+# and has lost its Crew ability.
+p1 pass-to p2 main1
+
+[expect]
+tapped @veh
+untapped @ctrl
+not-offered activate @veh
+offered activate @ctrl

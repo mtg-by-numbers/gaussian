@@ -530,7 +530,15 @@ pub(in crate::lower) fn body(b: &Value) -> Swap<Value> {
 }
 
 /// The operations whose moved objects are read, and how each names its objects.
-const MOVERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move", "Draw"];
+const MOVERS: &[&str] = &[
+    "Mill",
+    "Surveil",
+    "Discard",
+    "Destroy",
+    "Sacrifice",
+    "Move",
+    "Draw",
+];
 
 /// Whether the objects of `op` are read: a mover, a draw only of a fixed count by one player
 /// (CR 121.6c).
@@ -559,10 +567,7 @@ fn leavers(v: &Value) -> usize {
             let own = kind(v) == Some("Effect")
                 && kind(args(v).get("operation").unwrap_or(&Value::Null)).is_some_and(|k| {
                     MOVERS.contains(&k)
-                        || matches!(
-                            k,
-                            "Search" | "LookAt" | "Reveal" | "RevealUntil" | "Surveil" | "Scry"
-                        )
+                        || matches!(k, "Search" | "LookAt" | "Reveal" | "RevealUntil" | "Scry")
                 });
             usize::from(own) + m.iter().map(|(_, x)| leavers(x)).sum::<usize>()
         }
@@ -701,7 +706,7 @@ pub(in crate::lower) fn player_cards(v: &Value) -> bool {
 fn cards_only(op: &Value) -> bool {
     let from = args(op).get("objects").unwrap_or(&Value::Null);
     match kind(op) {
-        Some("Mill" | "Discard" | "DiscardObjects" | "Draw") => true,
+        Some("Mill" | "Surveil" | "Discard" | "DiscardObjects" | "Draw") => true,
         Some("Move") => all_cards(from),
         _ => false,
     }
@@ -767,6 +772,10 @@ fn names(n: &Value) -> (&Value, bool) {
 fn came_from<'a>(ins: &'a [Value], op: &'a Value) -> Option<&'a str> {
     if matches!(kind(op), Some("Destroy" | "Sacrifice")) {
         return Some("Battlefield");
+    }
+    // CR 701.17a, 701.25a.
+    if matches!(kind(op), Some("Mill" | "Surveil")) {
+        return Some("Library");
     }
     let by = picked(op).and_then(|s| results::made(ins, s).map(|m| m.op));
     let mut of = args(by.unwrap_or(op)).get("objects")?;

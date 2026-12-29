@@ -76,7 +76,7 @@ impl Program for Faces {
         }
     }
     fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
-        [if card == 13 { GOBLIN } else { 0 }, 0, 0, 0]
+        [if card == 13 { GOBLIN } else { 0 }, 0, 0, 0, 0, 0]
     }
     fn subtype_types(&self, id: u16) -> u16 {
         u16::from(matches!(id, GOBLIN | ZOMBIE | SPIRIT)) << 3
@@ -92,7 +92,7 @@ impl Program for Faces {
     }
     fn copy_except(&self, id: u16) -> CopyExcept {
         let mk = |flags, colours, (power, toughness), sub| CopyExcept {
-            flags, colours, power, toughness, add_subtypes: [sub, 0, 0, 0], ..CopyExcept::NONE
+            flags, colours, power, toughness, add_subtypes: [sub, 0, 0, 0, 0, 0], ..CopyExcept::NONE
         };
         let (sc, sp, nc) = (copy_flag::SET_COLOURS, copy_flag::SET_PT, copy_flag::NO_COST);
         match id {

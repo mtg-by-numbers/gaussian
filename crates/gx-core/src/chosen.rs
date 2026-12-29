@@ -42,6 +42,10 @@ pub use crate::marks::link::CHOSEN_COLOUR as CHOSEN_COLOUR_LINK;
 /// engine mark registry.
 pub use crate::marks::link::CHOSEN_WORD as CHOSEN_WORD_LINK;
 
+/// `LinkSet` link id on an entering permanent holding the seat of the player its controller chose for it
+/// (CR 607.2d, 614.12), from the engine mark registry.
+pub use crate::marks::link::CHOSEN_PLAYER as CHOSEN_PLAYER_LINK;
+
 /// `LinkSet` link id on an entering permanent holding the index of the size
 /// its controller chose for it (0 first; CR 208.2b, 614.12a), from the engine
 /// mark registry.

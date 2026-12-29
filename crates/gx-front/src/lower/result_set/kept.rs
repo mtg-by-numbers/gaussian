@@ -4,6 +4,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | a mover of result `r` ([`super::MOVERS`]), alone or in an arm of an `If` or an `Optional`, whose moved set a later instruction of the same list reads | `Effect::Kept(KEPT + r, mover)`; the read is `ObjSet::Moved(KEPT + r)` or `MovedWhere(KEPT + r, ..)` | 608.2c |
+//! | the take onto the battlefield of a look (`library::look_read`) | as the `Move` it is: the look is kept | 608.2c, 701.20e |
 //! | `Result { After, r }` of such a mover, as `One` of it, in `ObjectMatches` or in `ObjectProperty` | the kept set, a count of its members that pass, the sum over it | 608.2c, 608.2h |
 //! | `Result { Before, r }`, or `Recorded { r }` as one object, `r` a mover of one target | the target itself, as it last was; after a destroy no test of it, which asks whether it was destroyed | 608.2h |
 //! | the same, `r` a sacrifice of one permanent its player picks | the kept set, as for `After` | 608.2h, 701.21a |
@@ -24,8 +25,10 @@ use crate::lower::ability::instructions_at;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_thisway::{EFFECT, with};
 use crate::lower::lanes::m1p_delayed::held_kept;
+use crate::lower::lanes::m1p_look::LOOK;
 use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
 use crate::lower::lanes::shown_set::one_found;
+use crate::lower::library::look_read::MOVE;
 use crate::lower::players::dealt::at_least_one;
 use crate::lower::results::ARMS;
 use crate::lower::{Refusal, args, kind, null, shape};
@@ -187,7 +190,12 @@ fn movers<'a>(x: &'a Value, out: &mut Vec<(i64, &'a Value)>) {
     match kind(x) {
         Some("Effect") => {
             let r = a.get("result").and_then(Value::int);
-            if let (Some(r), Some(op)) = (r.filter(|r| IDS.contains(r)), a.get("operation"))
+            // A look is one instruction with its take, whose move onto the battlefield it names.
+            let op = a.get("operation").map(|op| match kind(op) {
+                Some(LOOK) => args(op).get(MOVE).unwrap_or(op),
+                _ => op,
+            });
+            if let (Some(r), Some(op)) = (r.filter(|r| IDS.contains(r)), op)
                 && (leaves(op) || matches!(kind(op), Some("Search" | "Counter" | "DiscardObjects")))
             {
                 out.push((r, op));
@@ -511,6 +519,10 @@ fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
     let object = || a.get("object").is_some_and(|o| after(o) || last(o));
     let new = match kind(n)? {
         "One" if after(a) => node(KEPT_SET, id),
+        // Wrong lowering (scenario mutant, CR 608.2c): the object is not tested.
+        "ObjectMatches" if object() && crate::toggle::on("moved-object-is-not-tested") => {
+            any_of(kept_where(id, &node("Any", Value::Null)))
+        }
         "ObjectMatches" if object() => any_of(kept_where(id, a.get("filter")?)),
         "ObjectProperty" if object() => total(id, a)?,
         _ => return None,

@@ -363,6 +363,7 @@ impl super::Mutation {
             }
             Self::EngStanding(m) => super::eng_standing::toggle(m),
             Self::EngNumber(m) => super::eng_number::toggle(m),
+            Self::EngCardConditions(m) => super::eng_card_conditions::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -426,6 +427,7 @@ impl super::Mutation {
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::ActsHeard(m) => super::acts_heard::toggle(m),
             Self::TokensAsMade(m) => super::tokens_as_made::toggle(m),
+            Self::SmallLimits(m) => super::small_limits::toggle(m),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),
             Self::BoundCount(_) | Self::EachObject(_) | Self::MovedPerPlayer(_) => {

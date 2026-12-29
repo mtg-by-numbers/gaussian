@@ -1,0 +1,46 @@
+# Oracle id 468f9b8e-4423-4131-8611-d34b0aa3d96f, third ability: the lands it put onto the battlefield become 4/4 creatures that are still
+# lands; a land that was there does not (CR 608.2h).
+scenario a-real-planeswalker-makes-the-lands-it-found-creatures
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag search loyalty land oracle multiplayer
+def "Wood Walker" oracle 468f9b8e-4423-4131-8611-d34b0aa3d96f
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 battlefield "Wood Walker" as @x counter loyalty 8
+card p1 battlefield "Green Wood" as @old
+card p1 library "Green Wood" as @a
+card p1 library "Red Peak" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a @b
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+has-type @a creature
+has-type @b creature
+has-type @b land
+power @b 4
+toughness @b 4
+has-keyword @a trample
+subtype @a Elemental
+not-type @old creature
+counter @x loyalty 1
+stack 0

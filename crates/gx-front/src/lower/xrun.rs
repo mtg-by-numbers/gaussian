@@ -85,11 +85,74 @@ pub(in crate::lower) fn rewrite(v: &mut Value, p: i64) {
     }
 }
 
+/// The object with the members `xs`.
+fn object(xs: Vec<(&str, Value)>) -> Value {
+    Value::Obj(xs.into_iter().map(|(k, v)| (k.into(), v)).collect())
+}
+
+/// The body of the instructions `xs`.
+fn steps(xs: Vec<Value>) -> Value {
+    object(vec![("instructions", Value::Arr(xs))])
+}
+
+/// The instruction `act` once for each pick of the word (slot `p`), which it names by the loop's binding.
+fn for_each(p: i64, act: Value) -> Value {
+    let of = vec![
+        ("binding", Value::Int(0)),
+        ("objects", node("Targets", Value::Int(p))),
+        ("body", steps(vec![act])),
+    ];
+    node("ForEachObject", object(of))
+}
+
+/// Where the instructions of a rewritten body stand: each one's place, and the way to its arguments.
+type Rewrote = Vec<(usize, &'static [&'static str])>;
+
+/// "Prevent all combat damage X target creatures would deal this turn" in the instructions of ability
+/// arguments `x`: the prevention, which names the word (slot `p`) as the set of its sources, as one loop
+/// over the word that names each pick (CR 608.2f, 615.1). One that is also about damage dealt to them stays
+/// as it is: it takes two rows of the shield table for each.
+fn of_prevented(x: &mut Value, p: i64, rewrote: &mut Rewrote) -> Option<()> {
+    fn name(v: &mut Value, p: i64) -> bool {
+        let is = |v: &Value, k: &str| v.get("kind").and_then(Value::str) == Some(k);
+        let of = v
+            .get("args")
+            .filter(|of| is(v, "InSet") && is(of, "Targets"));
+        if of.and_then(|of| of.get("args")).and_then(Value::int) == Some(p) {
+            *v = node("SameObject", node("Bound", Value::Int(0)));
+            return true;
+        }
+        match v {
+            Value::Arr(xs) => xs.iter_mut().fold(false, |any, x| name(x, p) | any),
+            Value::Obj(m) => m.iter_mut().fold(false, |any, (_, x)| name(x, p) | any),
+            _ => false,
+        }
+    }
+    let Value::Arr(list) = field_mut(field_mut(x, "body")?, "instructions")? else {
+        return None;
+    };
+    for (k, i) in list.iter_mut().enumerate() {
+        let mut act = i.clone();
+        let op = field_mut(&mut act, "args").and_then(|a| field_mut(a, "operation"));
+        let Some(op) =
+            op.filter(|o| o.get("kind").and_then(Value::str) == Some("CreateReplacement"))
+        else {
+            continue;
+        };
+        let event = field_mut(field_mut(op, "args")?, "event")?;
+        if event.get("Damage").is_some() && name(event, p) {
+            *i = for_each(p, act);
+            rewrote.push((k, &["args", "body", "instructions", "0", "args"]));
+        }
+    }
+    Some(())
+}
+
 /// "Put a stun counter on each of those creatures you don't control" after "tap X target creatures" in
 /// the instructions of ability arguments `x`: the counters on what a zone's filter takes of the group the
 /// tapping of the word (slot `p`) names, as one loop over the word that tests each pick (CR 608.2c, 608.2f).
-/// The place of each instruction it rewrote goes to `rewrote`, for [`credit_tapped`].
-fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Vec<usize>) -> Option<()> {
+/// The place of each instruction it rewrote goes to `rewrote`, for [`credit_looped`].
+fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Rewrote) -> Option<()> {
     let Value::Arr(list) = field_mut(field_mut(x, "body")?, "instructions")? else {
         return None;
     };
@@ -113,21 +176,31 @@ fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Vec<usize>) -> Option<()> {
         let of = f
             .get("args")
             .filter(|_| f.get("kind").and_then(Value::str) == Some("InSet"));
-        of.is_some_and(|of| named(of, "Recorded", &group))
+        of.is_some_and(|of| named(of, "Recorded", &group) || named(of, "Targets", &word))
     };
     for (k, i) in list.iter_mut().enumerate().skip(at + 1) {
-        let Some(mut put) = op(i, "PutCounters") else {
+        let deals = op(i, "DealDamage");
+        let Some(mut put) = op(i, "PutCounters").or_else(|| deals.clone()) else {
             continue;
         };
-        let Value::Arr(places) = field_mut(&mut put, "placements")? else {
-            return None;
-        };
-        let [one] = places.as_mut_slice() else {
-            continue;
+        let one = if deals.is_some() {
+            &mut put
+        } else {
+            let Value::Arr(places) = field_mut(&mut put, "placements")? else {
+                return None;
+            };
+            let [one] = places.as_mut_slice() else {
+                continue;
+            };
+            one
         };
         let to = field_mut(field_mut(one, "recipients")?, "args")?;
+        // The picks are on the battlefield, so that is where the text must look for them.
+        let zone = to.get("args").and_then(|z| z.get("scope"));
+        let place = zone.and_then(|s| s.get("Shared")).and_then(Value::str);
         let mut all = to.get("args").and_then(|z| z.get("filter")).cloned();
-        let Some(Value::Arr(tests)) = all.as_mut().and_then(|f| field_mut(f, "args")) else {
+        let tests = all.as_ref().and_then(|f| f.get("args")).cloned();
+        let (Some(Value::Arr(mut tests)), Some("Battlefield")) = (tests, place) else {
             continue;
         };
         let n = tests.len();
@@ -135,12 +208,9 @@ fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Vec<usize>) -> Option<()> {
         if tests.len() + 1 != n {
             continue;
         }
+        *field_mut(all.as_mut()?, "args")? = Value::Arr(tests);
         let each = node("Bound", Value::Int(0));
         *to = node("One", each.clone());
-        let object = |xs: Vec<(&str, Value)>| {
-            Value::Obj(xs.into_iter().map(|(k, v)| (k.into(), v)).collect())
-        };
-        let steps = |xs: Vec<Value>| object(vec![("instructions", Value::Arr(xs))]);
         let mut act = i.clone();
         *field_mut(
             field_mut(field_mut(&mut act, "args")?, "operation")?,
@@ -158,15 +228,8 @@ fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Vec<usize>) -> Option<()> {
             ("then", steps(vec![act])),
             ("otherwise", steps(Vec::new())),
         ]);
-        *i = node(
-            "ForEachObject",
-            object(vec![
-                ("binding", Value::Int(0)),
-                ("objects", node("Targets", word.clone())),
-                ("body", steps(vec![node("If", branch)])),
-            ]),
-        );
-        rewrote.push(k);
+        *i = for_each(p, node("If", branch));
+        rewrote.push((k, &TAPPED));
     }
     Some(())
 }
@@ -180,9 +243,23 @@ fn member<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     })
 }
 
-/// Credits what the lowering since `since` read of the counters [`of_tapped`] put inside a loop, at the
-/// instructions `rewrote` of `out`, to the same instructions of `a` (#3536). Call it once `out` has lowered.
-fn credit_tapped(since: crate::fields::Mark, a: &Value, out: &Value, rewrote: &[usize]) {
+/// The way from the loop [`of_tapped`] writes to the arguments of the act inside its test.
+const TAPPED: [&str; 9] = [
+    "args",
+    "body",
+    "instructions",
+    "0",
+    "args",
+    "then",
+    "instructions",
+    "0",
+    "args",
+];
+
+/// Credits what the lowering since `since` read of the acts [`of_tapped`] and [`of_prevented`] put inside a
+/// loop, at the instructions `rewrote` of `out`, to the same instructions of `a` (#3536). Call it once
+/// `out` has lowered.
+fn credit_looped(since: crate::fields::Mark, a: &Value, out: &Value, rewrote: &Rewrote) {
     fn step<'a>(mut v: &'a Value, k: usize, then: &[&str]) -> Option<&'a Value> {
         while member(v, &["kind"]).and_then(Value::str) == Some("WithPresentation") {
             v = member(v, &["args", "ability"])?;
@@ -190,19 +267,8 @@ fn credit_tapped(since: crate::fields::Mark, a: &Value, out: &Value, rewrote: &[
         let i = member(v, &["args", "body", "instructions", &k.to_string()])?;
         member(i, then)
     }
-    const ACT: [&str; 9] = [
-        "args",
-        "body",
-        "instructions",
-        "0",
-        "args",
-        "then",
-        "instructions",
-        "0",
-        "args",
-    ];
-    for &k in rewrote {
-        if let (Some(o), Some(c)) = (step(a, k, &ACT[8..]), step(out, k, &ACT)) {
+    for &(k, way) in rewrote {
+        if let (Some(o), Some(c)) = (step(a, k, &["args"]), step(out, k, way)) {
             crate::fields::read_rewritten(since, o, c);
         }
     }
@@ -238,6 +304,10 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
             to: Recipient::Objects(ObjSet::RunWord),
             amount: Num::Share(i),
         } => *i == p,
+        Effect::Damage {
+            to: Recipient::Objects(ObjSet::RunWord),
+            amount,
+        } => !names_word(&format!("{amount:?}"), p),
         Effect::Move(s, d) => w(s) && (own || *d != Destination::LibraryShuffled),
         Effect::Continuous(c) => c.on == Recipient::Objects(ObjSet::RunWord),
         Effect::CreateTokenCopiesEach(k) => w(&k.of),
@@ -256,10 +326,13 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
             then,
             otherwise,
         } => {
-            let mut arms = then.iter().chain(otherwise);
-            !names_word(&format!("{cond:?}"), p)
-                && !then.is_empty()
-                && arms.all(|e| on_word(e, own, p))
+            // CR 611.2e: "those permanents are 4/4 creatures" is on what the put before it makes.
+            let arrives = |v: &[Effect], i: usize| {
+                i > 0
+                    && matches!(&v[i], Effect::Continuous(c) if matches!(c.on, Recipient::Objects(ObjSet::Entering(_))))
+            };
+            let arm = |v: &[Effect]| (0..v.len()).all(|i| on_word(&v[i], own, p) || arrives(v, i));
+            !names_word(&format!("{cond:?}"), p) && !then.is_empty() && arm(then) && arm(otherwise)
         }
         // CR 608.2d, 105.1: "become the colour of your choice": one choice for the picks, and
         // each list of instructions acts on them.
@@ -435,7 +508,7 @@ pub(in crate::lower) fn divided(a: &Value) -> Option<Ability> {
         return None;
     }
     let (count, read) = match &total {
-        Num::Fixed(_) if alone => return None,
+        Num::Fixed(n) if alone && *n < 8 => return None,
         Num::Fixed(_) => (Value::Str("AnyNumber".into()), None),
         n => {
             // CR 107.3m, 603.3d: a trigger announces no X; its X is that of its source's cast.
@@ -467,15 +540,13 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     if !ann.get("modes").is_none_or(Value::is_null) {
         return None;
     }
-    // CR 115.1, 601.2c: the word is the last spec; any before it is one fixed target.
+    // CR 115.1, 601.2c: the word is the last spec; any before it is one fixed target, or up to one.
     let (t, others) = ann.get("targets")?.arr()?.split_last()?;
     let mut others = others.to_vec();
     let at = others.len();
     let p = i64::try_from(at).ok()?;
     let place = u8::try_from(at).ok()?;
-    if !others.iter().enumerate().all(|(i, o)| one(o, i)) {
-        return None;
-    }
+    let places = before(&mut others)?;
     let (min_x, max_x) = if read.is_some() {
         read_word(t, p)?
     } else {
@@ -490,6 +561,7 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     *field_mut(&mut spec, "count")? = Value::Null;
     let mut rewrote = Vec::new();
     of_tapped(args, p, &mut rewrote);
+    of_prevented(args, p, &mut rewrote);
     let Value::Obj(fields) = args else {
         return None;
     };
@@ -505,8 +577,6 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     let since = crate::fields::mark();
     let mut lowered = crate::lower::ability::ability(&out).ok()?;
     let body = body_mut(&mut lowered)?;
-    let mut places = vec![None; at];
-    places.push(Some(0));
     mark(&mut body.targets, &places).ok()?;
     // CR 601.2c, 107.3a: the number of picks is bounded by the announced X, read once as
     // announced; an "any number" word is bounded by nothing but its candidates (115.1d).
@@ -529,7 +599,7 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     // #3536: the rewritten copy lowered in `a`'s place, so the members the rewrite
     // changed (the word's count, each reference to it in the body) were read.
     crate::fields::read_rewritten(since, a, &out);
-    credit_tapped(since, a, &out, &rewrote);
+    credit_looped(since, a, &out, &rewrote);
     Some(lowered)
 }
 
@@ -552,10 +622,35 @@ fn plain(t: &Value, k: &[&str]) -> bool {
         .all(|k| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[])))
 }
 
+/// The places of the specs `others` before the word, and the word's own last: each is one fixed target or "up
+/// to one", which becomes an optional place (CR 601.2c). `None`: another spec is before it.
+fn before(others: &mut [Value]) -> Option<Vec<Option<u8>>> {
+    let mut places = Vec::with_capacity(others.len() + 1);
+    for (i, o) in others.iter_mut().enumerate() {
+        let up = one_of(o, i, "UpTo");
+        if !up && !one(o, i) {
+            return None;
+        }
+        if up {
+            *field_mut(o, "count")? = Value::Null;
+        }
+        // Wrong lowering (CR 601.2c): the target of "up to one" must be chosen.
+        let asked = up && !crate::toggle::on("one-before-run-is-required");
+        places.push(asked.then_some(0));
+    }
+    places.push(Some(0));
+    Some(places)
+}
+
 /// Whether spec `t` is one fixed target at slot `i` before the word (CR 115.1): exactly
 /// one, with no chooser, constraint or division, so it keeps its own place.
 pub(in crate::lower) fn one(t: &Value, i: usize) -> bool {
-    let n = t.get("count").and_then(|c| c.get("Exactly"));
+    one_of(t, i, "Exactly")
+}
+
+/// [`one`] whose count is `how` one: `Exactly`, or `UpTo` (CR 601.2c).
+fn one_of(t: &Value, i: usize, how: &str) -> bool {
+    let n = t.get("count").and_then(|c| c.get(how));
     n.and_then(|n| n.get("kind")).and_then(Value::str) == Some("Constant")
         && n.and_then(|n| n.get("args")).and_then(Value::int) == Some(1)
         && t.get("slot").and_then(Value::int) == i64::try_from(i).ok()

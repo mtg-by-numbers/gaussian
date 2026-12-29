@@ -9,7 +9,7 @@
 <rect x="14" y="140" width="130" height="66" rx="6" class="c1n"/><text x="79" y="160" text-anchor="middle" class="b">layer-4 part</text><text x="79" y="176" text-anchor="middle" class="mu">Add / Remove /</text><text x="79" y="191" text-anchor="middle" class="mu">SetSubtypes</text>
 <path d="M144 84H176" class="ln" marker-end="url(#d2sc-a)"/>
 <path d="M144 173H176" class="ln" marker-end="url(#d2sc-a)"/>
-<rect x="176" y="56" width="136" height="56" rx="6" class="c1n"/><text x="244" y="76" text-anchor="middle" class="b">face cells</text><text x="244" y="92" text-anchor="middle" class="mu">Program::subtypes,</text><text x="244" y="106" text-anchor="middle" class="mu">4 x u16</text>
+<rect x="176" y="56" width="136" height="56" rx="6" class="c1n"/><text x="244" y="76" text-anchor="middle" class="b">face cells</text><text x="244" y="92" text-anchor="middle" class="mu">Program::subtypes,</text><text x="244" y="106" text-anchor="middle" class="mu">6 x u16</text>
 <rect x="176" y="146" width="136" height="54" rx="6" class="c1n"/><text x="244" y="169" text-anchor="middle" class="b">entry's 8 cells</text><text x="244" y="185" text-anchor="middle" class="mu">+ flag SUBTYPES</text>
 <path d="M312 84H328V173H312" class="ln"/><path d="M328 128H344" class="ln" marker-end="url(#d2sc-a)"/>
 <path d="M412 80L480 128L412 176L344 128z" class="qq"/><text x="412" y="124" text-anchor="middle" class="b">chars flag</text><text x="412" y="139" text-anchor="middle" class="b">SUBTYPES set?</text>

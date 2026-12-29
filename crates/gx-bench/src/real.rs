@@ -46,8 +46,10 @@ mod windows;
 
 pub(crate) use rows::{colour_of, deck_facts};
 pub use rows::{compile_lowered, compile_row};
-use windows::ABILITIES;
-pub use windows::{FAR, NEAR, TRIGGERS, trigger_routine, trigger_split};
+pub use windows::{
+    FAR, FAR_ABILITIES, NEAR, TRIGGERS, ability_routine, ability_split, trigger_routine,
+    trigger_split,
+};
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, types};
@@ -250,7 +252,7 @@ impl Program for RealBook {
         Some(self.flat.printed_ability_masks(self.dfc.row_of(card, f)))
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
-        let (card, i) = trig::printed_ability(routine)?;
+        let (card, i) = ability_split(routine)?;
         self.ability_row(card, i)
     }
     #[rustfmt::skip]
@@ -283,7 +285,7 @@ impl Program for RealBook {
         self.class.trigger_min(self.dfc.row_of(card, f), i)
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
-        trig::printed_ability(routine).map_or((0, 0), |(c, i)| self.class.ability_req(c, i))
+        ability_split(routine).map_or((0, 0), |(c, i)| self.class.ability_req(c, i))
     }
     fn record_min_level(&self, card: u16, f: u8, source: u8, i: u8) -> u8 {
         let row = self.dfc.row_of(card, f);
@@ -319,7 +321,7 @@ impl Program for RealBook {
         self.cases.trigger_gate(self.dfc.row_of(card, f), i)
     }
     fn ability_requires_solved(&self, routine: u16) -> bool {
-        trig::printed_ability(routine).is_some_and(|(c, i)| self.cases.ability_solved(c, i))
+        ability_split(routine).is_some_and(|(c, i)| self.cases.ability_solved(c, i))
     }
     fn trigger_solves_by_routine(&self, routine: u16) -> bool {
         trigger_split(routine).is_some_and(|(c, i)| self.cases.solves(c, i))

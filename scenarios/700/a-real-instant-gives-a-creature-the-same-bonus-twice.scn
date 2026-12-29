@@ -1,0 +1,39 @@
+# Four seats. An instant (01160cb5) gives one creature +3/-3 twice and makes a Scion: the creature of toughness 8
+# is 10/2.
+scenario a-real-instant-gives-a-creature-the-same-bonus-twice
+cites 700.2d
+source cr-rule 700.2d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Scion" oracle 01160cb5-6d83-4317-9522-74083b3a83bb
+def "Card Zet" oracle 7da0e5de-3e4c-420a-8685-991206100b9d
+
+[setup]
+card p1 hand "Card Scion" as @s
+mana p1 {2}{C}{C}
+card p2 battlefield "Card Zet" as @z
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 1
+p1 choose 6
+p1 choose target @z
+p1 choose target @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @z 10
+toughness @z 2
+tokens p1 1 creature
+stack 0

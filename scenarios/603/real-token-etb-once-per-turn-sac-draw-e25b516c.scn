@@ -1,0 +1,82 @@
+# CR 603.3, 602.2: a real {2}{W}{B} 3/4 legendary creature (Oracle id
+# e25b516c-bf95-42bc-8b1e-04617a3d28df) creates a 1/1 black Vampire Rogue token
+# with lifelink once each turn when one or more tokens you control enter, and
+# sacrifices another creature or artifact for {1}{B} to draw a card. Tested
+# across two token entries in turn 1 (triggers once only), sacrificing the token
+# to draw a card, and a third token entry on turn 2 (triggers again).
+scenario real-token-etb-once-per-turn-sac-draw-e25b516c
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger token lifelink sacrifice draw
+def "Stand-in Noble" oracle e25b516c-bf95-42bc-8b1e-04617a3d28df
+def "Stand-in Maker" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Noble" as @noble
+card p1 battlefield "Stand-in Meadow" as @w1
+card p1 battlefield "Stand-in Meadow" as @w2
+card p1 hand "Stand-in Maker" as @m1
+card p1 hand "Stand-in Maker" as @m2
+card p1 hand "Stand-in Maker" as @m3
+card p1 library "Stand-in Bear" as @drawn
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{W}{1}{W}{1}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# First token entry this turn (2 Soldiers): triggers and creates 1/1 black Vampire Rogue with lifelink.
+p1 cast @m1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 3
+token @vamp "1/1 Vampire"
+colour @vamp B
+subtype @vamp Rogue
+has-keyword @vamp lifelink
+
+[actions]
+# Second token entry in the same turn (+2 Soldiers): once-each-turn cap prevents a second Vampire token.
+p1 cast @m2
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 5
+
+[actions]
+# Activate {1}{B}, sacrifice @vamp to draw @drawn.
+p1 activate @noble sacrifice @vamp
+p1 pass
+p2 pass
+
+[expect]
+stale @vamp
+tokens p1 4
+zone @drawn hand
+
+[actions]
+# Next p1 turn: token entry (+2 Soldiers) triggers again, creating a new Vampire Rogue token (+3 total = 7).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @m3 pay @w1 pay @w2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 7

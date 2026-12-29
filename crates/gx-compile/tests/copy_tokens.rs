@@ -88,7 +88,7 @@ fn copy_exceptions_compile_to_templates_and_op() {
     };
     let (sc, sp, nc) = (copy::flag::SET_COLOURS, copy::flag::SET_PT, copy::flag::NO_COST);
     let want = |flags, c, (power, toughness)| {
-        vec![ProgCopyExcept { flags, colours: 1 << (c as u8), power, toughness, add_subtypes: [zombie, 0, 0, 0], ..ProgCopyExcept::NONE }]
+        vec![ProgCopyExcept { flags, colours: 1 << (c as u8), power, toughness, add_subtypes: [zombie, 0, 0, 0, 0, 0], ..ProgCopyExcept::NONE }]
     };
     let et = routine::compile(&copies_with(1, mk(Colour::B, Some((4, 4)))), &st).unwrap();
     assert_eq!(et.copy_excepts, want(sc | sp | nc, Colour::B, (4, 4)));
@@ -97,7 +97,7 @@ fn copy_exceptions_compile_to_templates_and_op() {
     let emb = routine::compile(&copies_with(1, mk(Colour::W, None)), &st).unwrap();
     assert_eq!(emb.copy_excepts, want(sc | nc, Colour::W, (0, 0)));
     let bad = CopyExcept {
-        add_subtypes: ["Zombie", "Goblin", "Elf", "Wizard", "Warrior"].map(Into::into).to_vec(),
+        add_subtypes: ["Zombie", "Goblin", "Elf", "Wizard", "Warrior", "Cat", "Dog"].map(Into::into).to_vec(),
         ..CopyExcept::default()
     };
     assert_eq!(routine::compile(&copies_with(1, bad), &st).unwrap_err(), "engine:copy exception subtypes");

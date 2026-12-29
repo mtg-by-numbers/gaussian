@@ -16,7 +16,6 @@ fn-complexity	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
 fn-complexity	gx-compile	crates/gx-compile/src/routine/dest.rs	shuffled
 fn-complexity	gx-compile	crates/gx-compile/src/routine/flow.rs	line
 fn-complexity	gx-compile	crates/gx-compile/src/routine/guards.rs	split_clauses
-fn-complexity	gx-compile	crates/gx-compile/src/routine/m1p_costred.rs	conditional
 fn-complexity	gx-compile	crates/gx-compile/src/routine/m1p_dmgrepl.rs	prevent
 fn-complexity	gx-compile	crates/gx-compile/src/routine/m1p_reveal.rs	until_rest
 fn-complexity	gx-compile	crates/gx-compile/src/routine/value.rs	amount

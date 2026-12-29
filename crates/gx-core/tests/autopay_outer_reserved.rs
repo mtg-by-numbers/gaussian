@@ -175,9 +175,9 @@ impl Program for Book {
 
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
         match c {
-            SAC_ALPHA | TAP_ALPHA | RED_ALPHA | BOTH_ALPHA | EXILE_ALPHA | RETURN_ALPHA => [SUB_ALPHA, 0, 0, 0],
-            BETA_HELPER => [SUB_BETA, 0, 0, 0],
-            _ => [0; 4],
+            SAC_ALPHA | TAP_ALPHA | RED_ALPHA | BOTH_ALPHA | EXILE_ALPHA | RETURN_ALPHA => [SUB_ALPHA, 0, 0, 0, 0, 0],
+            BETA_HELPER => [SUB_BETA, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 

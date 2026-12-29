@@ -148,6 +148,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-copy-of-a-leaving-trigger-puts-the-dead-creatures-counters-too",
             "a-real-watcher-that-dies-with-another-puts-the-counters-of-both",
             "a-real-wipe-of-forty-creatures-with-four-kinds-of-counters-keeps-each-count",
+            "a-real-doubler-asks-a-source-that-left-for-the-counters-it-had",
             "a-real-creature-draws-for-each-oil-counter-it-died-with",
         ],
     ),

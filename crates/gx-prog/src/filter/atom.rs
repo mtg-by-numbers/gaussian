@@ -629,6 +629,9 @@ pub mod fact {
     /// other options share them, so "was kicked" asks [`family::KICKER`](super::family::KICKER)
     /// too. A fact that is not stored takes a number from 21 to 23.
     pub const PAID_OPTION: i16 = 23;
+    /// Some mana was spent to cast the spell the object was (CR 601.2h), of an object of a trigger's
+    /// event group alone: read of the record of the payment, no bit of the facts word.
+    pub const MANA_SPENT: i16 = 21;
 }
 
 /// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.

@@ -1,0 +1,37 @@
+# CR 118.3: the only mana
+# for the real creature's ability (Oracle id 705a1985) is that of an artifact that is sacrificed for it (Oracle id
+# 32e5339e): it is offered, once.
+scenario a-real-counted-ability-is-offered-for-the-mana-of-a-sacrifice
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate count cost sacrifice oracle multiplayer
+def "Stand-in Whelp" oracle 705a1985-ed39-4a4b-812e-a677170b596e
+def "Stand-in Jewel" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+card p1 battlefield "Stand-in Whelp" as @w
+card p1 battlefield "Stand-in Jewel" as @j
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @w
+
+[actions]
+p1 activate @j ability 3
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @j graveyard
+stats @w 3 3
+not-offered activate @w

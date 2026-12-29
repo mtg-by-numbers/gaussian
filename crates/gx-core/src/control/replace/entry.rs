@@ -603,7 +603,10 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     }
     if link != READ_AHEAD_LINK {
         cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
-        if link == crate::chosen::CHOSEN_TYPE_LINK {
+        if matches!(
+            link,
+            crate::chosen::CHOSEN_TYPE_LINK | crate::chosen::CHOSEN_PLAYER_LINK
+        ) {
             return regather(cx, f, (row, value));
         }
         return Ok(());
@@ -663,16 +666,17 @@ fn under_none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at, 4, link | u64::from(seat) << 16)
 }
 
-/// Gathers the entry grants again for the object whose type mark `row` was just
+/// Gathers the entry grants again for the object whose type or player mark `row` was just
 /// answered with `ty` (CR 614.12, 616.1f): a type it takes as it enters can
-/// switch on a grant it did not meet before. The batch goes back into its
+/// switch on a grant it did not meet before, and its counters may be counted by the choice. The batch goes back into its
 /// stage when a row was added; no question is asked again.
 fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (row, ty): (usize, u16),
 ) -> Result<(), StepError> {
-    if !cx.env.derive.prog.has_entry_grants() {
+    let early = act::entering::chosen::is_ahead(&frame_row(cx, f, &Off::at(G::SLOTS), row));
+    if !early && !cx.env.derive.prog.has_entry_grants() {
         return Ok(());
     }
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
@@ -689,7 +693,7 @@ fn regather_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
     let (batch, cursor) = load(cx, f, rows)?;
-    let retyped = crate::act::entering::retype::after_type(
+    let retyped = crate::act::entering::retype::after_choice(
         &mut *cx.g,
         &mut *cx.d,
         &mut cx.env.derive,

@@ -586,6 +586,7 @@ fn tests_source(c: &Cond) -> bool {
         Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
         Cond::Is(..)
         | Cond::Compare(..)
+        | Cond::Prime(_)
         | Cond::GiftPromised
         | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
@@ -661,6 +662,8 @@ pub(crate) fn controls(c: &Value) -> Option<Controls<'_>> {
         && exact(a, &["left", "test"])
         && kind(left) == Some("CountObjects")
         && kind(zone) == Some("Zone")
+        // "One of those permanents": a set an earlier instruction left (CR 608.2c), counted as such.
+        && !super::results::marked(zone)
         && exact(args(zone), &["scope", "kind", "filter"])
         && field(args(zone), "kind").str() == Some("Permanent")
         && exact(field(args(zone), "scope"), &["Players"])
@@ -746,12 +749,50 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             return super::history::player_did(a)
                 .unwrap_or_else(|| Err("Condition::PlayerDid".to_owned()));
         }
+        // CR 107.1: "if you control a prime number of lands".
+        Some("IsPrime") => Cond::Prime(number(a)?),
+        // CR 508.6: "if they aren't attacking you".
+        Some("PlayerAttacks") => attacks(a)?,
+        // CR 205.2a: whether two cards with the same card types are in the set.
+        Some("SubsetMeets") => super::arith::subset(a)?,
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)
                 .unwrap_or_else(|| Err(format!("Condition::{}", other.unwrap_or("?"))));
         }
     })
+}
+
+/// `PlayerAttacks`: a player is attacking another when a creature the first controls attacks the second
+/// (CR 508.6), not a planeswalker or a battle of theirs (CR 508.1b).
+fn attacks(a: &Value) -> Result<Cond, Refusal> {
+    let who = |name| super::filter::relation_of_player(field(a, name));
+    let deny = || "Condition::PlayerAttacks".to_owned();
+    // CR 303.4: whom a Curse enchants, `players::attacking` reads.
+    if super::evsubj::enchanted_attacked() {
+        return Err(deny());
+    }
+    let on = who("defender").ok_or_else(deny)?;
+    // Wrong lowering (scenario mutant): whoever is attacked, it is that player.
+    let mut of = vec![if toggle::on("attacking-a-player-is-attacking-anyone") {
+        Filter::Attacking
+    } else {
+        Filter::AttackingPlayer(on)
+    }];
+    // CR 506.2: every attacking creature is the active player's.
+    if player_ref(field(a, "attacker")) != Ok(PlayerRef::ActivePlayer) {
+        of.push(Filter::Controller(who("attacker").ok_or_else(deny)?));
+    }
+    let attackers = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(of),
+    };
+    Ok(Cond::Compare(
+        Num::Count(Box::new(attackers)),
+        Cmp::Ge,
+        Num::Fixed(1),
+    ))
 }
 
 /// The condition `PlayerState` of payload `a` (CR 726.2, 702.131c, 702.179e,
@@ -922,6 +963,27 @@ fn exiled_count(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
     })
 }
 
+/// "If no mana was spent to cast it", of the one object `o` (CR 601.2h): the comparison the filter
+/// `f` makes of the mana spent on its candidate, made of `o`; `None` for any other filter.
+fn spent_on(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    (kind(f) == Some("Condition")).then_some(())?;
+    let turned = kind(args(f)) == Some("Not");
+    let test = if turned { args(args(f)) } else { args(f) };
+    let left = field(args(test), "left");
+    let of_candidate = kind(test) == Some("Compare")
+        && kind(left) == Some("ManaSpent")
+        && kind(field(args(left), "object")) == Some("Candidate");
+    of_candidate.then(|| {
+        let spent = super::anyof::with(args(left), "object", o);
+        let left = super::anyof::with(left, "args", &spent);
+        let copy = super::anyof::with(args(test), "left", &left);
+        let since = crate::fields::mark();
+        let c = compare_cond(&copy)?;
+        crate::fields::read_rewritten(since, args(test), &copy);
+        Ok(if turned { Cond::Not(Box::new(c)) } else { c })
+    })
+}
+
 /// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back
 /// special cases, else `Cond::Is`).
 fn object_matches(a: &Value) -> Result<Cond, Refusal> {
@@ -931,7 +993,7 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if super::counter::had_any(a) {
         return Ok(Cond::SubjectHadCounters);
     }
-    if let Some(c) = exiled_count(o, f) {
+    if let Some(c) = spent_on(o, f).or_else(|| exiled_count(o, f)) {
         return c;
     }
     if kind(o) == Some("EventSubject") && args(f).str() == Some("ManaSpentBelowManaValue") {

@@ -52,7 +52,8 @@ pub const HOST_CONTROLLER_NOT_MONARCH: u8 = 13;
 /// any card; CR 611.3a, 404.1).
 pub const YARD_AT_LEAST: u8 = 14;
 /// Some card exiled with the source under link `n` is a creature card
-/// (CR 607.2a, 611.3a).
+/// (CR 607.2a, 611.3a); with `Program::static_cond_arg`.0 other than 0, that many card types are
+/// among those cards instead (CR 205.2a).
 pub const LINKED_CREATURE_CARD: u8 = 15;
 /// Controller's this-turn tally `id` is at least `n` (CR 611.3a, 500.4).
 pub const TURN_HISTORY: u8 = 16;
@@ -89,9 +90,16 @@ pub const COMPOUND: u8 = 26;
 pub const HAS_DESIGNATION: u8 = 27;
 /// The static's controller has completed at least `n` dungeons (CR 309.7, 611.3a).
 pub const DUNGEONS_DONE: u8 = 28;
+/// At least `n` cards are in exile, whoever owns them (CR 611.3a, 406.1).
+pub const EXILE_AT_LEAST: u8 = 31;
 /// The flag of a [`CONTROLS_AT_LEAST`] row, in the place of a card type, that counts the counters on the
 /// permanents that pass its filter and not the permanents (CR 122.1, 611.3a).
 pub const COUNTERS_ON_THEM: u16 = 1 << 15;
+/// The word the source's controller chose as it entered is the one of index `arg.1` (CR 607.2d, 607.2f, 614.12b).
+pub const CHOSEN_WORD: u8 = 30;
+/// The same flag with a second bit: the row counts the unlocked doors of the Rooms that pass its filter
+/// (CR 709.5, 611.3a).
+pub const DOORS_ON_THEM: u16 = COUNTERS_ON_THEM | 1;
 /// `Program::static_cond_arg`.0 of a [`HAND_AT_LEAST`] row that asks for more cards in hand than each
 /// opponent has instead (CR 402.3, 611.3a).
 pub const MORE_THAN_EACH_OPPONENT: u16 = 1;
@@ -255,7 +263,7 @@ pub mod wake {
     pub const OTHER: u16 = 1 << 7;
     /// Host link and monarch seat mask (`ce::head::MONARCH_SEATS_SHIFT`).
     pub const HOST_MONARCH: u16 = 1 << 8;
-    /// Graveyard/hand zone, incarnation, printed types, and controller.
+    /// Graveyard/hand/exile zone, incarnation, printed types, and controller.
     pub const YARD_AT_LEAST: u16 = 1 << 9;
     /// Exile zone, incarnation, printed types, and `LINK` rows.
     pub const LINKED_CREATURE_CARD: u16 = 1 << 10;
@@ -379,6 +387,11 @@ const CARDS: Reads = Reads::slot(f::ZONE | f::INCARNATION | f::CHARS_BASE | f::C
 const LINKED: Reads = Reads {
     link: true,
     ..Reads::slot(f::ZONE | f::INCARNATION | f::CHARS_BASE).at(zone_bit::EXILE)
+};
+/// The mark of what the source's controller chose as it entered, which is that object's alone (CR 607.2d, 400.7).
+const CHOICE: Reads = Reads {
+    link: true,
+    ..Reads::slot(f::ZONE | f::INCARNATION).at(zone_bit::BATTLEFIELD)
 };
 /// What happened this turn.
 const TURN: Reads = Reads {
@@ -517,7 +530,9 @@ pub const fn gate(code: u8) -> Gate {
             row(CARDS.at(z::GRAVEYARD), w::YARD_AT_LEAST, Walk, None, WALK)
         }
         HAND_AT_LEAST => row(CARDS.at(z::HAND), w::YARD_AT_LEAST, Walk, None, WALK),
+        EXILE_AT_LEAST => row(CARDS.at(z::EXILE), w::YARD_AT_LEAST, Walk, None, WALK),
         LINKED_CREATURE_CARD => row(LINKED, w::LINKED_CREATURE_CARD, Walk, None, ARG | DYN | ENT),
+        CHOSEN_WORD => row(CHOICE, w::LINKED_CREATURE_CARD, Walk, None, ARG | DYN),
         TURN_HISTORY => row(TURN, w::TURN_HISTORY, Walk, None, WALK),
         HOST_MATCHES => row(
             HOST.and(PERMANENTS),

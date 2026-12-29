@@ -129,7 +129,7 @@ impl Program for Prog {
         }
     }
     fn subtypes(&self, card: u16, _: u8) -> pf::Subtypes {
-        if card == 1 { [ELF, 0, 0, 0] } else { [0; 4] }
+        if card == 1 { [ELF, 0, 0, 0, 0, 0] } else { [0; 6] }
     }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         match card {

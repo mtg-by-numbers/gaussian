@@ -608,6 +608,8 @@ fn row_condition_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> bool {
     let mut test = |x: &gx_prog::spell::Cond| match x.kind {
         cond::NONE => true,
+        // CR 603.4: asked of the whole group (`super::group::if_holds`).
+        _ if x.filter.is_event_group() => true,
         // CR 603.4, 603.7c: what the record itself holds.
         cond::HOLDS => super::held::still(g, e),
         // CR 603.7a: which turn the record waits for.
@@ -894,6 +896,49 @@ fn came_from(
         };
         c.sig = c.sig & !(0xFF << pf::sig::ZONE) | u128::from(zb) << pf::sig::ZONE;
     }
+}
+
+/// Whether the object of `at`, one of those that entered together, passes the filter `f` of a test of
+/// how it came to enter (CR 603.4): the zone it came from (603.6a), the zone its spell was cast from
+/// (601.2a) and whether mana was spent on that (601.2h).
+pub(super) fn entered_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
+    f: &pf::Filter,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    let v = d.view();
+    let si = slot_of(g, at.subject);
+    let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
+        return false;
+    };
+    let from = gx_state::facts::get(crate::facts::of(g, None, at.subject), gx_state::facts::ZONE);
+    // Engine points (CR 601.2h, 601.2a): wrong, no mana was spent, or nothing says where it was cast from.
+    let spent = f.asks_mana_spent()
+        && !gx_state::mutant::on("group-mana-unread")
+        && crate::mana::spent::read(g, None, at.subject, 0x3F) != 0;
+    let cast_read = !gx_state::mutant::on("group-cast-from-unread");
+    let r = g.regions();
+    let mut c = chars::candidate(prog, &ch, at.subject, f, si.and_then(|si| r.slots.get(si)));
+    c.was_cast = from != 0;
+    if let Some(z) = from.checked_sub(1).filter(|_| cast_read) {
+        c.sig |= 1u128 << (pf::sig::CAST_FROM + z as u32);
+    }
+    if spent {
+        c.turn_history |= 1 << (pf::atom::fact::MANA_SPENT - 16);
+    }
+    let t = gx_prog::spell::Trigger {
+        this: t.this | this::FROM_ZONE,
+        ..*t
+    };
+    came_from(&mut c, (&t, e), at, r.n);
+    let cx = FilterCx {
+        controller: ctl,
+        source: e.source,
+        ..FilterCx::default()
+    };
+    pf::test(f, &c, &cx)
 }
 
 /// Who plays the land of `ev`: on the row, whoever owns the card (CR 305.1).

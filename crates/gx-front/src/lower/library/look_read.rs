@@ -586,7 +586,10 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     let Some(rest) = rest else {
         return Some((used, Err("rest")));
     };
-    Some((used, Ok(build_look_out(head, n, owner, other, take, rest))))
+    let put = put_there(&take, body, field(h, "objects"));
+    let mut out = build_look_out(head, n, owner, other, take, rest);
+    out.extend(put.into_iter().flatten());
+    Some((used, Ok(out)))
 }
 
 fn build_look_out(
@@ -626,6 +629,108 @@ fn build_look_out(
         out.push(("reveal_all", Value::Bool(true)));
     }
     out
+}
+
+/// The member of a look that holds the move of its take onto the battlefield, of so many cards of the
+/// library: what a later instruction reads of it is read as of any move (`result_set::kept`).
+pub(in crate::lower) const MOVE: &str = "move";
+
+/// The members that name the move of a take onto the battlefield, the last instruction of `body` that
+/// the take used, its objects the top cards of the library that `looked` names, as many as it takes at most.
+fn put_there(
+    take: &Take<'_>,
+    body: &[Value],
+    looked: &Value,
+) -> Option<[(&'static str, Value); 2]> {
+    if take.to.0 != "Battlefield" || take.counters.is_some() {
+        return None;
+    }
+    let (_, "Move", m) = effect_op(body.get(take.used.checked_sub(1)?)?)? else {
+        return None;
+    };
+    let most = take.count.int().or(take.take_n.filter(|n| *n < EVERY));
+    let top = most.map_or_else(
+        || looked.clone(),
+        |k| {
+            let n = with(field(args(looked), "count"), "args", Value::Int(k));
+            let n = with(&n, "kind", Value::Str("Constant".into()));
+            with(looked, "args", with(args(looked), "count", n))
+        },
+    );
+    let op = Value::Obj(vec![
+        ("kind".into(), Value::Str("Move".into())),
+        ("args".into(), with(m, "objects", top)),
+    ]);
+    Some([("moved", Value::Int(take.moved)), (MOVE, op)])
+}
+
+/// Whether nothing in `v` looks at, orders or changes a library: it transforms or attaches permanents.
+fn off_library(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => {
+            let does = kind(v) != Some("Effect") || {
+                let op = field(args(v), "operation");
+                match kind(op) {
+                    Some("Attach" | "ChooseObjects") => true,
+                    Some("Keyword") => field(args(op), "action").get("Transform").is_some(),
+                    _ => false,
+                }
+            };
+            does && field(v, "zone").str() != Some("Library")
+                && m.iter().all(|(_, x)| off_library(x))
+        }
+        Value::Arr(xs) => xs.iter().all(off_library),
+        _ => true,
+    }
+}
+
+/// The arms of the `If` `v` that both end with the instruction `rest` passes, without it, and that
+/// instruction.
+fn both_arms<'a>(v: &'a Value, rest: &dyn Fn(&Value) -> bool) -> Option<(Value, &'a Value)> {
+    let a = args(v);
+    let list = |arm: &str| field(field(a, arm), "instructions").arr();
+    if kind(v) != Some("If") {
+        return None;
+    }
+    let ((yes, then), (no, other)) = (
+        list("then")?.split_last()?,
+        list("otherwise")?.split_last()?,
+    );
+    if !rest(yes) || !rest(no) {
+        return None;
+    }
+    let arm = |k: &str, l: &[Value]| with(field(a, k), "instructions", Value::Arr(l.to_vec()));
+    let a = with(a, "then", arm("then", then));
+    let a = with(&a, "otherwise", arm("otherwise", other));
+    Some((with(v, "args", a), yes))
+}
+
+/// `ins` with the cards a look at `at` did not take put on the bottom at random right after its take
+/// onto the battlefield, when the text first does something to the permanent that no library has a
+/// part in: nothing can tell the two orders apart (CR 608.2c, 401.4). `None` for any other list.
+pub(in crate::lower) fn rest_first(ins: &[Value], at: usize) -> Option<Vec<Value>> {
+    let (Some(r0), "LookAt", h) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (_, owner) = top_take_of(field(h, "objects"))?;
+    let take = take_of(&ins[at + 1..], r0, owner)?.ok()?;
+    let after = at + 1 + take.used;
+    let rest = |i: &Value| {
+        take.to.0 == "Battlefield"
+            && rest_to(i, r0, take.moved, take.pick_res, owner) == Some("Bottom")
+    };
+    let between = ins.get(after).filter(|i| !rest(i))?;
+    let (new, last, used) = match both_arms(between, &rest) {
+        Some((new, last)) => (new, last, 1),
+        None => (between.clone(), ins.get(after + 1).filter(|i| rest(i))?, 2),
+    };
+    if !off_library(&new) {
+        return None;
+    }
+    let mut out = ins[..after].to_vec();
+    out.extend([last.clone(), new]);
+    out.extend_from_slice(&ins[after + used..]);
+    Some(out)
 }
 
 /// Whether `n` is `TransitionWhere { Before, from: Library, to: Graveyard }`

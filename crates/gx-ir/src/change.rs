@@ -190,4 +190,18 @@ pub enum Change {
         /// With a finality counter.
         finality: bool,
     },
+    /// Layer 6: has each keyword of a list that an object of a set has (CR 113.10, 613.1f), read anew by
+    /// a static ability (CR 611.3a) and once, as it is made, by an effect (CR 611.2c). Appended under
+    /// D-LABEL.
+    GainKeywordsOf(Box<KeywordsOf>),
+}
+
+/// The keywords of [`Change::GainKeywordsOf`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeywordsOf {
+    /// The objects.
+    pub set: crate::filter::ObjSet,
+    /// The keywords it can have from them. "Protection" is [`Keyword::Protection`] of no colour and
+    /// "landwalk" [`Keyword::Landwalk`] of no land, each with every quality; so is "hexproof" (CR 702.11e).
+    pub keywords: Vec<Keyword>,
 }

@@ -573,6 +573,8 @@ pub(crate) fn seat_cond(
                 st,
             )
         }
+        // CR 607.2f, 607.2m: the rule of the one word that was chosen.
+        StaticCond::ChosenWord(word) => Ok(crate::anchor::anchored_cond(*word)),
         StaticCond::SourceUntapped => {
             let untapped = Filter::Not(Box::new(Filter::Tapped));
             seat_cond(&StaticCond::SourceMatches(Box::new(untapped)), st)

@@ -374,6 +374,9 @@ pub enum Expr {
     CrewedBy(ObjRef),
     /// A number read of the revealed secret choices (CR 101.4).
     Secret(crate::secret::Answer),
+    /// The number of permanents the filter accepts that were attached to the creature that died, just
+    /// before it did (CR 603.10a). Only the body of a trigger on its death reads it.
+    WereAttached(Box<crate::filter::Filter>),
 }
 
 /// The turns [`Expr::Earlier`] looks back on.
@@ -509,4 +512,7 @@ pub enum DistinctProp {
     PlaneswalkerTypes,
     /// The names of the unlocked doors of the objects (CR 709.5, 709.5j).
     DoorNames,
+    /// All the card types of one object together (CR 205.2a): two objects have the same only when
+    /// each card type of one is one of the other.
+    CardTypeSets,
 }

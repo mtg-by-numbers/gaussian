@@ -1,0 +1,95 @@
+# CR 702.188a, 603.3: a real {1}{G} 2/3 legendary creature with Web-slinging
+# {4}{G}{G} (Oracle id d21d7557-9702-46c1-8277-42a3442084c2) gains 3 life and
+# creates two 2/1 green Spider tokens with reach on entry only if cast using
+# web-slinging. Cast normally for {1}{G} it gains no life and creates 0 tokens;
+# cast via web-slinging returning a tapped creature to hand (untapped creature
+# not offered) it gains 3 life and creates two 2/1 green reach Spider tokens.
+scenario real-web-slinging-lifegain-spider-tokens-d21d7557
+cites 702.188a 603.3
+source cr-rule 702.188a
+seats 2
+format duel
+tag oracle web-slinging trigger token reach lifegain
+def "Stand-in Web" oracle d21d7557-9702-46c1-8277-42a3442084c2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Web" as @w1
+card p1 hand "Stand-in Web" as @w2
+card p1 battlefield "Stand-in Bear" as @tapped_ally tapped
+card p1 battlefield "Stand-in Bear" as @untapped_ally
+card p1 battlefield "Stand-in Wood" as @g1 tapped
+card p1 battlefield "Stand-in Wood" as @g2 tapped
+card p1 battlefield "Stand-in Wood" as @g3 tapped
+card p1 battlefield "Stand-in Wood" as @g4 tapped
+card p1 battlefield "Stand-in Wood" as @g5 tapped
+card p1 battlefield "Stand-in Wood" as @g6 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Cast @w1 normally for {1}{G} (only normal cost affordable): no life gain, 0 tokens.
+p1 cast @w1
+p1 pass
+p2 pass
+
+[expect]
+zone @w1 battlefield
+life p1 20
+tokens p1 0
+
+[actions]
+# 2. Next p1 turn: tap @tapped_ally in combat (or use combat), then on main2 tap 6 Woods
+# for {4}{G}{G} and cast @w2 via web-slinging (choose alt cost 1):
+# offers @tapped_ally only (not @untapped_ally or @w1).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @tapped_ally p2
+p1 attack done
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 activate @g1
+p1 activate @g2
+p1 activate @g3
+p1 activate @g4
+p1 activate @g5
+p1 activate @g6
+p1 cast @w2
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered choose @tapped_ally
+not-offered choose @untapped_ally
+
+[actions]
+p1 choose @tapped_ally
+p1 pass
+p2 pass
+# Legend rule: keep @w2, then resolve web-slinging ETB trigger.
+p1 choose @w2
+p1 pass
+p2 pass
+
+[expect]
+zone @tapped_ally hand
+zone @w1 graveyard
+zone @w2 battlefield
+life p1 23
+tokens p1 2
+token @sp "2/1 Spider"
+colour @sp G
+has-keyword @sp reach

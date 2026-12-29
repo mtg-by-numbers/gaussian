@@ -183,9 +183,9 @@ pub const NO_EVENT_PLAYER: u8 = u8::MAX;
 pub const NO_TARGET_SEAT: u8 = u8::MAX;
 
 /// Subtype id cells a face carries (CR 205.3): no card of the pinned release
-/// prints more than four; 0 is an empty cell (02 "Subtypes in faces and
+/// prints more than six; 0 is an empty cell (02 "Subtypes in faces and
 /// filters"). An object's cells are [`OBJECT_SUBTYPE_CELLS`].
-pub const SUBTYPE_CELLS: usize = 4;
+pub const SUBTYPE_CELLS: usize = 6;
 
 /// A subtype part's `arg` that means every creature type (CR 205.3m,
 /// 702.73a) in place of packed ids.

@@ -17,7 +17,7 @@ use super::casting::Castings;
 use super::class::Levels;
 use super::faces::Faces;
 use super::statics::Statics;
-use super::{ABILITIES, trigger_routine, trigger_split};
+use super::{ability_routine, trigger_routine, trigger_split};
 
 const AB_ANY_PLAYER: u8 = 1 << 0;
 const AB_TAP: u8 = 1 << 1;
@@ -103,8 +103,8 @@ struct FlatTrigger {
 /// flex-pip presence, and per-card feature bitsets.
 pub(super) struct FlatBook {
     ab_rows: Vec<RowSpan>,
-    /// Precomputed `([nonmana, mana, tap], own_count)` masks for printed
-    /// abilities `0..8` of each card row.
+    /// Precomputed `([nonmana, mana, tap], own_count)` masks of the printed
+    /// abilities of each card row (`act_sets::fold_masks`).
     ab_masks: Vec<([u8; 3], u8)>,
     abilities: Vec<FlatAbility>,
     spells: Vec<FlatSpell>,
@@ -180,25 +180,10 @@ impl FlatBook {
             .len()
             .saturating_sub(usize::from(r.granted_abilities)) as u16;
         self.ab_rows.push(RowSpan { off, own, total });
-        let mut masks = [0u8; 3];
-        let own_clamped = own.min(8) as u8;
-        for (ai, a) in r
-            .abilities
-            .iter()
-            .take(usize::from(own_clamped))
-            .enumerate()
-        {
-            let bit = 1u8 << ai;
-            if a.mana {
-                masks[1] |= bit;
-            } else {
-                masks[0] |= bit;
-            }
-            if a.tap {
-                masks[2] |= bit;
-            }
-        }
-        self.ab_masks.push((masks, own_clamped));
+        let printed = r.abilities.iter().take(usize::from(own));
+        self.ab_masks.push(gx_view::act_sets::fold_masks(
+            printed.map(|a| (a.mana, a.tap)),
+        ));
         for (ai, a) in r.abilities.iter().enumerate() {
             let (ops_off, ops_len) = push_slice(&mut self.ops, &a.ops);
             let (consts_off, consts_len) = push_consts(&mut self.consts, &a.adds, &a.words);
@@ -419,7 +404,7 @@ impl FlatBook {
             .checked_sub(1)
             .and_then(|i| self.subtypes.get(i))
             .copied()
-            .unwrap_or([0; 4])
+            .unwrap_or([0; gx_prog::filter::SUBTYPE_CELLS])
     }
 
     #[inline]
@@ -450,7 +435,7 @@ impl FlatBook {
                 } else {
                     Timing::Instant
                 },
-                routine: ABILITIES + card * 8 + u16::from(i),
+                routine: ability_routine(card, i)?,
                 modes: a.modes,
                 divide: a.divide,
                 ..Spell::EMPTY

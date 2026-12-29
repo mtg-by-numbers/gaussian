@@ -66,9 +66,13 @@ fn moved_fold(
 ) -> Result<String, Refusal> {
     let op = if sum { "ADD" } else { "MAX" };
     match super::results::any(s) {
-        Some(r) if r.before => {
-            super::mill_this_way::read_before(Some((op, p)), r.k, r.filter_or_any(), c, t)
-        }
+        Some(r) if r.before => super::mill_this_way::read_before(
+            super::mill_this_way::Fold::Of(op, p),
+            r.k,
+            r.filter_or_any(),
+            c,
+            t,
+        ),
         Some(r) if r.filter.is_none() => moved_after(sum, op, p, r.k, c, t),
         // CR 608.2h: "the greatest power among creature cards exiled this way": each is read where it is,
         // and a card that was revealed is still in its library (CR 701.20b).
@@ -110,9 +114,13 @@ fn moved_after(
         return Err("engine:moved fold".into());
     }
     match super::results::moved_prop(k, p, t) {
-        Err(_) if t.this_way.lki_of(k) => {
-            super::mill_this_way::read_before(Some(("ADD", p)), k, &Filter::Any, c, t)
-        }
+        Err(_) if t.this_way.lki_of(k) => super::mill_this_way::read_before(
+            super::mill_this_way::Fold::Of("ADD", p),
+            k,
+            &Filter::Any,
+            c,
+            t,
+        ),
         res => res,
     }
 }
@@ -127,6 +135,19 @@ fn counters_in(
     let id = k.map_or(Ok(0), super::counter::of)?;
     let read = |v: u8, o: u8| format!("COUNT_COUNTERS r{v}, r{o}, #{id}");
     fold_over(("ADD", "#0"), &read, s, c, t)
+}
+
+/// How many different values of `p` the set `s` has (CR 107.3, 205.2a).
+fn different(
+    p: DistinctProp,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    match p {
+        DistinctProp::CardTypeSets => Err("engine:different sets of card types".into()),
+        _ => distinct(distinct_code(p), s, c, t),
+    }
 }
 
 /// The most objects of `s` that have one value of `p`: one name, one creature type, one card type (CR 201.2, 205.3m, 205.2a).
@@ -144,6 +165,7 @@ fn largest_group(
             distinct(values::CARD_TYPES, s, c, t)
         }
         DistinctProp::CardTypes => distinct(values::ONE_CARD_TYPE, s, c, t),
+        DistinctProp::CardTypeSets => distinct(values::ONE_TYPE_SET, s, c, t),
         _ => Err("engine:largest group of this property".into()),
     }
 }
@@ -191,7 +213,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             Ok("ctx.x".into())
         }
         Expr::Of(p, o) => of(*p, *o, c, t),
-        Expr::EventAmount => {
+        // CR 603.10a: the row counts what was attached as the creature dies (`layout::trigger`).
+        Expr::EventAmount | Expr::WereAttached(_) => {
             c.reads_event_amount = true;
             Ok("ctx.event_n".into())
         }
@@ -242,7 +265,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::ManaSpentColours(o) => mana_spent(*o, spent::COLOURS, c, t),
         Expr::ManaSpentMaxColour(o) => mana_spent(*o, spent::MAX_COLOUR, c, t),
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
-        Expr::Distinct(s, p) => distinct(distinct_code(*p), s, c, t),
+        Expr::Distinct(s, p) => different(*p, s, c, t),
         Expr::LargestGroup(s, p) => largest_group(*p, s, c, t),
         Expr::PartySize(p) | Expr::DungeonsCompleted(p) | Expr::Speed(p) => own_number(x, p, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.
@@ -713,6 +736,8 @@ pub(crate) fn distinct_code(p: DistinctProp) -> u8 {
         DistinctProp::CounterKinds => values::COUNTER_KINDS,
         DistinctProp::PlaneswalkerTypes => values::PLANESWALKER_TYPES,
         DistinctProp::DoorNames => values::DOOR_NAMES,
+        // Asked of a largest group only.
+        DistinctProp::CardTypeSets => values::ONE_TYPE_SET,
     }
 }
 

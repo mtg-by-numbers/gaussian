@@ -212,12 +212,12 @@ fn another_shape_refuses_by_name() {
     );
 }
 
-/// More than eight modes, or more than eight targets in all, refuse as the
+/// More than sixteen modes, or more than eight targets in all, refuse as the
 /// engine's limits (`Spell::modes`, eight targets a spell).
 #[test]
 fn the_engine_limits_refuse() {
-    let nine: Vec<String> = (0..9).map(|_| mode(&[], GAIN)).collect();
-    assert_eq!(refusal(ability::ability(&charm(&nine))), "engine:modes");
+    let seventeen: Vec<String> = (0..17).map(|_| mode(&[], GAIN)).collect();
+    assert_eq!(refusal(ability::ability(&charm(&seventeen))), "engine:modes");
     let many = vec![
         mode(&[ARTIFACT, ARTIFACT, ARTIFACT], DESTROY),
         mode(&[ARTIFACT, ARTIFACT, ARTIFACT], DESTROY),

@@ -1,0 +1,38 @@
+# A real creature (Oracle id 4d00c44b), board 1 of 3, played on its own text and rulings.
+scenario a-real-creature-4d00c44b-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 4d00c44b-8953-4b18-af73-2944321b6cd1
+def "Stand-in B" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in D" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p2 battlefield "Stand-in B" as @r
+card p1 battlefield "Stand-in C" as @g
+card p2 battlefield "Stand-in D" as @l
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r graveyard
+decision p1 priority

@@ -1,0 +1,55 @@
+# A real creature (Oracle id f21bbacb), board 1 of 1, played on its own text and rulings.
+scenario a-real-creature-f21bbacb-1
+cites 603.3 608.1 608.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle f21bbacb-0436-46fa-b361-582b766d3964
+def "Stand-in B" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Stand-in C" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @s
+card p1 hand "Stand-in B" as @t
+card p1 hand "Stand-in C" as @j
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 598016
+p1 op ADD_MANA p1 598272
+p1 op ADD_MANA p1 598528
+p1 op ADD_MANA p1 598784
+p1 op ADD_MANA p1 599040
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+decision p1 priority

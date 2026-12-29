@@ -1,0 +1,41 @@
+# Four seats. The return mode of a sorcery (af23d348) chosen twice has two targets; two Citizens come with it.
+scenario a-real-sorcery-returns-two-cards-makes-a-token-and-proliferates
+cites 700.2d
+source cr-rule 700.2d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Citizen" oracle af23d348-adc9-451e-af08-bf9b1986c591
+def "Card Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card Citizen" as @s
+mana p1 {5}{G}{G}
+card p1 graveyard "Card Bear" as @g
+card p1 graveyard "Card Hill" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 1
+p1 choose 4
+p1 choose 5
+p1 choose target @g
+p1 choose target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+zone @g hand
+zone @k hand
+stack 0

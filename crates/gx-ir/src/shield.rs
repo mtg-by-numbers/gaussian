@@ -195,6 +195,9 @@ pub struct MadeReplacement {
     pub once: bool,
     /// It is used up by that much damage: "the next N damage" (CR 615.7).
     pub amount: Option<crate::value::Value>,
+    /// The damage sources its controller chooses the one source of the event among as the effect is made
+    /// (CR 609.7a); `event` then names it as the pick just made. `None` when nothing is chosen.
+    pub chosen: Option<crate::filter::Filter>,
 }
 
 /// A replacement worded as a permanent's own is ("if you would draw a card, ... instead"), made by

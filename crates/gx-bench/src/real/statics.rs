@@ -5,7 +5,7 @@
 //! Each compiled `gx_compile::statics::StaticRow` is one [`Static`] whose
 //! routine id is [`BASE`]` + n` for the n-th static of the whole book, in card
 //! order then printed order (above the spell routines, which are card ids, and
-//! below the mana abilities at `0x2800`; up to 8,192 statics), and each of its
+//! below the activated abilities at `0x2000`; up to 6,144 statics), and each of its
 //! part rows one [`Part`]: a pump at layer 7c (CR 613.4c), a keyword grant
 //! at layer 6 (CR 613.1f), a control change at layer 2 (CR 613.1b), the
 //! scope mapped onto `ce::part::Filter` field by field.
@@ -56,7 +56,7 @@ const _: () = assert!(gx_compile::statics::cond::NOT == static_cond::NOT);
 /// book, above the spell rows (card ids) and below the mana abilities.
 pub const BASE: u16 = 0x0800;
 /// The first routine id past the statics' (the mana abilities').
-pub const END: u16 = 0x2800;
+pub const END: u16 = 0x2000;
 
 /// The statics of every card, by card id - 1.
 #[derive(Default)]

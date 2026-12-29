@@ -86,8 +86,9 @@ fn ends(list: &[Effect], out: &mut Vec<Option<Value>>) {
         }
         Some(Effect::May(v) | Effect::MayBy(_, v)) => ends(v, out),
         Some(Effect::KeywordAct(k)) => {
-            if let KeywordAct::Clash(v) = &**k {
-                ends(v, out);
+            if let KeywordAct::Clash { won, lost, .. } = &**k {
+                ends(won, out);
+                ends(lost, out);
             }
         }
         _ => {}

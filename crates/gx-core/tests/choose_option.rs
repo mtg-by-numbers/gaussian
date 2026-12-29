@@ -420,7 +420,7 @@ fn a_count_outside_the_range_is_refused() {
     use gx_prog::op::choose_option as cop;
     for imm in [
         BASE + 1,
-        BASE + 9,
+        BASE + 10,
         cop::pack(1, 1, 1),
         cop::pack(9, 1, 5),
         cop::pack(5, 0, 0),

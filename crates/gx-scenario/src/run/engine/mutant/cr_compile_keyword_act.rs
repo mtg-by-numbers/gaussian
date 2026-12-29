@@ -47,6 +47,10 @@ group! {
     /// A player who reveals no card in a clash counts as one who revealed a
     /// card of mana value 0 (wrong, CR 701.30d).
     ClashNoCardIsZero,
+    /// What is done when the clash is not won is done after a win too (wrong, CR 701.30d).
+    ClashOtherwiseIsAlso,
+    /// What is done to the player clashed with is done to the controller (wrong, CR 701.30b).
+    ClashOtherIsTheController,
     /// A one-shot skip hits the ability's controller instead of the named
     /// player (wrong, CR 500.11, 614.10).
     SkipNextHitsController,
@@ -156,6 +160,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ClashOtherwiseIsAlso,
+        &["701.30d"],
+        &["a-real-clash-won-makes-the-target-discard-two-and-no-third"],
+    ),
+    (
+        M::ClashOtherIsTheController,
+        &["701.30b"],
+        &["a-real-clash-won-keeps-the-creatures-of-the-other-player-tapped"],
+    ),
+    (
         M::SkipNextHitsController,
         &["500.11"],
         &[
@@ -233,14 +247,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FightNotAnAct, "gx-core::exec::damage::fight"),
     (M::ClashEveryPlayer, "gx-compile::routine::clash"),
     (M::ClashNoCardIsZero, "gx-compile::routine::clash"),
-    (
-        M::SkipNextHitsController,
-        "gx-compile::routine::keyword_act",
-    ),
-    (
-        M::SkipNextCollapsesStack,
-        "gx-compile::routine::keyword_act",
-    ),
+    (M::ClashOtherwiseIsAlso, "gx-compile::routine::clash"),
+    (M::ClashOtherIsTheController, "gx-compile::routine::clash"),
+    (M::SkipNextHitsController, "gx-compile::routine::keyword_act"),
+    (M::SkipNextCollapsesStack, "gx-compile::routine::keyword_act"),
     (M::SkipNextWrongPart, "gx-compile::routine::keyword_act"),
     (M::MountStaysUnsaddled, "gx-compile::routine::keyword_act"),
     (M::SaddledAtAnyTime, "gx-front::lower::ability::tapcost"),
@@ -274,6 +284,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
         M::ClashEveryPlayer => Some("clash-every-player"),
         M::ClashNoCardIsZero => Some("clash-no-card-is-zero"),
+        M::ClashOtherwiseIsAlso => Some("clash-otherwise-is-also"),
+        M::ClashOtherIsTheController => Some("clash-other-is-the-controller"),
         M::SkipNextHitsController => Some("skip-next-hits-controller"),
         M::SkipNextCollapsesStack => Some("skip-next-collapses-stack"),
         M::SkipNextWrongPart => Some("skip-next-wrong-part"),

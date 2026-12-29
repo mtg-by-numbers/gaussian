@@ -1,0 +1,46 @@
+scenario the-power-of-a-real-priest-is-the-number-in-its-controllers-party
+cites 604.3a 700.8
+source cr-rule 604.3a
+seats 2
+format duel
+tag cda count party oracle
+def "Band Priest" oracle a8730922-3f47-4c07-bdd5-4a0f557a3d3d
+def "Stand-in Cleric" oracle 6ddc1256-a166-464f-8136-bd111cba6327
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Dark Blow" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Band Priest" as @e
+card p1 battlefield "Stand-in Cleric" as @c
+card p1 battlefield "Stand-in Rogue" as @r
+card p2 battlefield "Stand-in Wizard" as @o
+card p1 battlefield "Bear"
+card p1 hand "Dark Blow" as @k
+card p1 hand "Stand-in Wizard" as @w
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+stats @e 2 2
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+
+[expect]
+stats @e 3 2
+
+[actions]
+p1 cast @k target @r
+p1 pass
+p2 pass
+
+[expect]
+stats @e 2 2
+zone @e battlefield

@@ -102,17 +102,23 @@ fn shapes_lower_and_read_all_fields() {
     }
 }
 
-/// Out-of-scope shapes stay refused: target `RedirectDamage`, `UntilExpired` with a
-/// redirect destination (never silently lowered to `ONCE`), extra body instructions,
-/// combat-only, non-`EndOfTurn`, mismatched `Result` id and `Players(All)`. (A source filter the
-/// row can't check again is refused by the compiler.)
+/// Damage from the chosen source dealt to a target instead is a made replacement that keeps the
+/// source (CR 609.7a). Out-of-scope shapes stay refused: `UntilExpired` with a redirect destination
+/// (never silently lowered to `ONCE`), extra body instructions, combat-only, non-`EndOfTurn`,
+/// mismatched `Result` id and `Players(All)`. (A source filter the row can't check again is refused
+/// by the compiler.)
 #[test]
 fn out_of_scope_shapes_stay_refused() {
     let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"args":{"index":0,"slot":1},"kind":"Target"},"kind":"One"},"kind":"Objects"}}}},"kind":"ModifyEvent"}"#;
     let redirect_you = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"Players"}}}},"kind":"ModifyEvent"}"#;
     let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Performed"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
+    let moved = pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[redirect]);
+    let made = ability::body(Some(&moved), Vec::new()).expect("lowers").effects;
+    assert!(
+        matches!(made.as_slice(), [Effect::MakeReplacement(m)] if m.once && m.chosen == Some(Filter::Any)),
+        "{made:?}"
+    );
     let refused = [
-        pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[redirect]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""UntilExpired""#, "EndOfTurn", "Any", &[redirect_you]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT, gain_life]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Combat", &[PREVENT]),

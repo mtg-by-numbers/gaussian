@@ -16,6 +16,8 @@ group! {
     EachObjectControllerNow,
     /// "Each of those creatures you don't control" is each of those creatures (wrong, CR 608.2c).
     EachTappedOfAnyKind,
+    /// "Up to one target" beside a run word needs its target (CR 601.2c).
+    OneBeforeRunIsRequired,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -46,8 +48,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EachTappedOfAnyKind,
-        &["603.3d"],
-        &["a-real-entry-trigger-taps-exactly-as-many-targets-as-its-source-was-cast-with"],
+        &["603.3d", "601.2c"],
+        &[
+            "a-real-entry-trigger-taps-exactly-as-many-targets-as-its-source-was-cast-with",
+            "a-real-sorcery-taps-nine-creatures-and-burns-those-that-fly",
+        ],
+    ),
+    (
+        M::OneBeforeRunIsRequired,
+        &["601.2c"],
+        &["a-real-ooze-takes-no-artifact-and-nine-creatures"],
     ),
 ];
 
@@ -60,6 +70,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::each_object",
     ),
     (M::EachTappedOfAnyKind, "gx-front::lower::xrun"),
+    (M::OneBeforeRunIsRequired, "gx-front::lower::xrun"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -69,5 +80,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EachObjectOneAtATime => "each-object-one-at-a-time",
         M::EachObjectControllerNow => "each-object-controller-now",
         M::EachTappedOfAnyKind => "each-tapped-of-any-kind",
+        M::OneBeforeRunIsRequired => "one-before-run-is-required",
     }
 }

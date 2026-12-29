@@ -13,7 +13,7 @@
 //! (CR 800.4a). An answer of 0 draws nothing: no `Draw` event is made.
 //! A number of cards that the player may not draw is not offered (`OPTION_DRAWS`, CR 121.2b, 121.3).
 //! For each player, every seat is asked before any seat draws (CR 608.2e,
-//! [`players::draws`](super::players)). Refused: a count that is not a fixed number from 1 to `OPTION_MAX - 1`, and
+//! [`players::draws`](super::players)). Refused: a count that is not a fixed number from 1 to `OPTION_BARS - 1`, and
 //! a position inside a union batch (the choice would split it).
 
 use gx_ir::filter::PlayerRef;
@@ -48,7 +48,7 @@ pub(super) fn ask(
         return Err("engine:draw up to a computed number".into());
     };
     let answers = u16::try_from(n).ok().and_then(|n| n.checked_add(1));
-    let Some(answers) = answers.filter(|a| (2..=gx_prog::op::OPTION_MAX).contains(a)) else {
+    let Some(answers) = answers.filter(|a| (2..=gx_prog::op::OPTION_BARS).contains(a)) else {
         return Err("engine:draw up to this many".into());
     };
     if t.batched {

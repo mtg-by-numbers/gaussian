@@ -1,0 +1,96 @@
+# CR 113.2c, 602.2: the real creature (Oracle id 2fdeb920) has the activated abilities of sixteen creature cards in
+# all graveyards, and one of them (705a1985) asks how often it was activated. A seventeenth card arrives between
+# its third activation and its fourth: the count goes on, and the creature is sacrificed at the end step.
+scenario a-real-given-ability-is-counted-among-more-than-sixteen-others
+cites 113.2c
+source cr-rule 113.2c
+seats 4
+format commander
+tag activate count given oracle multiplayer
+def "Stand-in Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Stand-in First" oracle 705a1985-ed39-4a4b-812e-a677170b596e
+def "Stand-in Other 1" oracle 0ebd8ab3-d4b7-480e-b7b1-267078edddf2
+def "Stand-in Other 2" oracle 123bfa86-4265-448f-97cd-2c0614212862
+def "Stand-in Other 3" oracle 1a587b8d-fcb4-47ca-9689-610897117166
+def "Stand-in Other 4" oracle 1eb6c28d-ebac-4016-ad07-c90081ee4983
+def "Stand-in Other 5" oracle 23c74c42-11bd-4fba-b1cb-93b96f5a11fb
+def "Stand-in Other 6" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Other 7" oracle 3ce8560d-dc68-4551-81c9-3a7b8d8da9a1
+def "Stand-in Other 8" oracle 3da87e58-6a4b-48c3-873c-bc654277d4df
+def "Stand-in Other 9" oracle 40d02b8c-fb0e-4607-855f-49fbcec2e209
+def "Stand-in Other 10" oracle 45baa5d1-79aa-4583-b938-0d5feaa5aa0c
+def "Stand-in Other 11" oracle 4863e1cf-3ef2-4c2d-a0ea-b73ca60c660d
+def "Stand-in Other 12" oracle 5140cd2f-af30-4405-b5e4-996ef6349f59
+def "Stand-in Other 13" oracle 5315ba59-ca80-498e-b21a-ed87e6a4c955
+def "Stand-in Other 14" oracle 54e7a6d4-d405-4627-93ab-8d8bd945fe02
+def "Stand-in Other 15" oracle 5791456c-7b3c-4e93-a6d1-94ab01858816
+def "Stand-in Other 16" oracle 65e07c0f-4eff-4b38-9785-63684d67c0d8
+
+[setup]
+card p1 battlefield "Stand-in Ooze" as @z
+card p1 graveyard "Stand-in First" as @a
+card p1 graveyard "Stand-in Other 1"
+card p2 graveyard "Stand-in Other 2"
+card p3 graveyard "Stand-in Other 3"
+card p4 graveyard "Stand-in Other 4"
+card p1 graveyard "Stand-in Other 5"
+card p2 graveyard "Stand-in Other 6"
+card p3 graveyard "Stand-in Other 7"
+card p4 graveyard "Stand-in Other 8"
+card p1 graveyard "Stand-in Other 9"
+card p2 graveyard "Stand-in Other 10"
+card p3 graveyard "Stand-in Other 11"
+card p4 graveyard "Stand-in Other 12"
+card p1 graveyard "Stand-in Other 13"
+card p2 graveyard "Stand-in Other 14"
+card p3 graveyard "Stand-in Other 15"
+card p1 hand "Stand-in Other 16" as @x
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @z ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @x graveyard
+p1 activate @z ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+stats @z 8 3
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z graveyard

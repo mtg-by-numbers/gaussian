@@ -193,7 +193,8 @@ fn distinct_kind(p: DistinctProp) -> Option<u8> {
         | DistinctProp::ColourPairs
         | DistinctProp::CounterKinds
         | DistinctProp::PlaneswalkerTypes
-        | DistinctProp::DoorNames => {
+        | DistinctProp::DoorNames
+        | DistinctProp::CardTypeSets => {
             return None;
         }
     })
@@ -550,6 +551,40 @@ fn attached_filter(
     }
 }
 
+/// The row that counts the objects of the event group that `f` accepts (CR 603.2c, 603.4). The filter
+/// asks what the event and the cast say, which no later change touches, so the ability does not ask
+/// again as it resolves (`cmps::retest`).
+fn group_row(f: &Filter, op: Cmp, n: i32, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
+    if on != Some(On::Enter) {
+        return Err("engine:event group test of this trigger".into());
+    }
+    // Wrong compile, for the scenarios (CR 603.4): one that passes is enough, whatever is asked.
+    let (op, n) = match crate::toggle::on("event-group-if-asks-for-one") {
+        true => (Cmp::Ge, 1),
+        false => (op, n),
+    };
+    let mut filter = filter::compile_with(f, Site::EventGroup, st, filter::fills::COND)?;
+    filter.needs |= gx_prog::filter::needs::EVENT_GROUP;
+    Ok(Cond {
+        kind: cond::COUNT,
+        filter,
+        cmp: code(op),
+        value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+    })
+}
+
+/// Whether `k` asks only how the event group entered ([`group_row`]).
+pub(super) fn of_the_group(k: &C) -> bool {
+    match k {
+        C::Compare(Value::Count(s), _, Value::Fixed(_)) => {
+            matches!(**s, ObjSet::EventGroupWhere(_))
+        }
+        C::Not(x) => of_the_group(x),
+        C::All(v) | C::Any(v) => v.iter().all(of_the_group),
+        _ => false,
+    }
+}
+
 /// The row of kind `kind` over the objects of `s` (CR 603.4).
 fn over_row(kind: u8, s: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond, Refusal> {
     let (f, excluded) = set_filter(s)?;
@@ -566,6 +601,7 @@ fn over_row(kind: u8, s: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond
 
 fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
     Ok(match f {
+        Fold::Count(ObjSet::EventGroupWhere(f), op, n) => group_row(&f, op, n, on, st)?,
         Fold::Count(s, op, n) => {
             let (f, excluded, kind) = count_set(&s, on)?;
             // Re-attach peeled identity exclusions (`Source` compiles to

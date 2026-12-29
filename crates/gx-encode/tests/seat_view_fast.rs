@@ -122,10 +122,10 @@ impl Program for FastProg {
         }
     }
 
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
         match card {
-            BEAR => [SUB_GOBLIN, 0, 0, 0],
-            _ => [0; 4],
+            BEAR => [SUB_GOBLIN, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 

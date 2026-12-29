@@ -181,9 +181,9 @@ impl Program for PlanBook {
     }
     fn subtypes(&self, c: u16, _: u8) -> gx_prog::filter::Subtypes {
         if c == SP_FD {
-            [SUB_KIN, 0, 0, 0]
+            [SUB_KIN, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {

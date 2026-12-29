@@ -38,9 +38,8 @@ use gx_view::sba_cand::ty::BASIC;
 /// Maximum triggered abilities scanned per face in [`CardFacts::build`].
 const MAX_TRIGGERS: u8 = 16;
 
-/// Activated abilities one [`FaceFacts`] holds (the program caps a face's
-/// abilities at [`MAX_ABILITIES`]).
-pub const ABILITIES: usize = MAX_ABILITIES as usize;
+/// Activated abilities one [`FaceFacts`] holds; the program lets a face have up to [`MAX_ABILITIES`].
+pub const ABILITIES: usize = 8;
 
 /// What a face's spell is, one bit per class.
 ///
@@ -615,7 +614,7 @@ fn abilities(p: &dyn Program, card: u16, face: u8, is_land: bool, out: &mut Face
             out.n_abilities = i + 1;
         }
     }
-    out.more = p.ability(card, face, MAX_ABILITIES).is_some();
+    out.more = p.ability(card, face, ABILITIES as u8).is_some();
 }
 
 /// Scans the face's triggered abilities for `HAS_TRIGGER`, `HAS_ETB`, and

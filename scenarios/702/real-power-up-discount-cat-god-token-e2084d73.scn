@@ -1,0 +1,117 @@
+# CR 702.193a, 702.193b, 509.1b: a real {1}{G} 2/2 legendary creature (Oracle
+# id e2084d73-5a4c-4b17-942a-93c1a1f7ac2a) has Power-up {5}{G} (reduced by
+# {1}{G} to {4} on the turn it entered, once only) putting a +1/+1 counter on
+# itself and creating a legendary 4/4 green Cat God token that cannot be blocked
+# by more than one creature. Verifies entry-turn discount beside an older copy,
+# one-time limit, and single-blocker restriction beside a normal attacker.
+scenario real-power-up-discount-cat-god-token-e2084d73
+cites 702.193a 702.193b
+source cr-rule 702.193a
+seats 2
+format duel
+tag oracle power-up counter token combat
+def "Stand-in Hero" oracle e2084d73-5a4c-4b17-942a-93c1a1f7ac2a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Hero" as @hero
+card p2 battlefield "Stand-in Hero" as @old
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+card p1 battlefield "Stand-in Wood" as @g3
+card p1 battlefield "Stand-in Wood" as @g4
+card p1 battlefield "Stand-in Wood" as @g5
+card p1 battlefield "Stand-in Wood" as @g6
+card p2 battlefield "Stand-in Wood" as @o1
+card p2 battlefield "Stand-in Wood" as @o2
+card p2 battlefield "Stand-in Wood" as @o3
+card p2 battlefield "Stand-in Wood" as @o4
+card p2 battlefield "Stand-in Wood" as @o5
+card p2 hand "Stand-in Wood" as @o6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{G}{4}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast @hero: its power-up cost {5}{G} is discounted by {1}{G} to {4} this turn.
+p1 cast @hero
+p1 pass
+p2 pass
+
+[expect]
+zone @hero battlefield
+pool p1 4
+offered activate @hero
+
+[actions]
+p1 activate @hero
+p1 pass
+p2 pass
+
+[expect]
+pool p1 0
+counter @hero +1/+1 1
+power @hero 3
+toughness @hero 3
+tokens p1 1
+token @god "4/4 Cat"
+is-legendary @god
+colour @god G
+subtype @god Cat
+subtype @god God
+# Even with 6 untapped Woods ({5}{G} available), @hero's power-up cannot be activated again.
+offered activate @g1
+not-offered activate @hero
+
+[actions]
+# On p2's turn, older @old has 5 Woods (enough for discounted {4}, short of {5}{G}):
+# not offered until p2 plays a 6th Wood to reach full {5}{G}.
+p1 pass-to p2 main1
+
+[expect]
+offered activate @o1
+not-offered activate @old
+
+[actions]
+p2 play @o6
+
+[expect]
+zone @o6 battlefield
+offered activate @old
+
+[actions]
+# On p1's next combat, @hero and @god both attack; once @b1 blocks @god,
+# @b2 cannot also block @god (though @b2 can still block @hero).
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @hero p2
+p1 attack @god p2
+p1 pass
+p2 pass
+p2 block @b1 @god
+
+[expect]
+not-offered block @b2 @god
+offered block @b2 @hero
+
+[actions]
+p2 block @b2 @hero
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+zone @b1 graveyard
+zone @b2 graveyard
+zone @god battlefield
+zone @hero battlefield

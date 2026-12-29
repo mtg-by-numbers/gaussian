@@ -42,8 +42,8 @@ impl Program for Prog {
         };
         Face { types, power: 2, toughness: 2, ..Face::default() }
     }
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
-        [if card == WOODS { 5 } else { 0 }, 0, 0, 0]
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        [if card == WOODS { 5 } else { 0 }, 0, 0, 0, 0, 0]
     }
     fn subtype_types(&self, id: u16) -> u16 {
         if (1..=5).contains(&id) { LAND } else { 0 }

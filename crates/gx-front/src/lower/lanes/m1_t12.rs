@@ -97,12 +97,12 @@ fn read_expr(t: &Value) -> Option<&Value> {
 }
 
 /// Lowers a reflexive trigger's announcement + body when its last target spec is
-/// an "up to `<read expr>` target" object word whose effects `xrun::gathers` reads
-/// as one run word (CR 601.2c, 603.12).
+/// an "up to `<read expr>` target" (`max` its number) or an "any number of target" object word whose
+/// effects `xrun::gathers` reads as one run word (CR 601.2c, 603.12, 115.1d).
 fn reflexive_run(
     ann: &Value,
     bd: &Value,
-    max: gx_ir::value::Value,
+    max: Option<gx_ir::value::Value>,
 ) -> Option<Result<Body, Refusal>> {
     let (t, others) = raw(ann, "targets")?.arr()?.split_last()?;
     let at = others.len();
@@ -114,7 +114,10 @@ fn reflexive_run(
         && plain("chooser")
         && plain("constraints")
         && plain("distribute")
-        && read_expr(t).is_some();
+        && match &max {
+            Some(_) => read_expr(t).is_some(),
+            None => raw(t, "count").and_then(Value::str) == Some("AnyNumber"),
+        };
     if !obj_ok || !others.iter().enumerate().all(|(i, o)| crate::lower::xrun::one(o, i)) {
         return None;
     }
@@ -148,7 +151,7 @@ fn reflexive_run(
         min_x: false,
         max_x: false,
     });
-    out.read = Some(TargetRead {
+    out.read = max.map(|max| TargetRead {
         start: place,
         places: 1,
         max,
@@ -263,9 +266,10 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
             body: Box::new(body?),
         });
     }
-    // CR 601.2d, 603.12: an amount divided as the trigger is put on the stack.
+    // CR 601.2d, 603.12: an amount divided as the trigger is put on the stack. CR 115.1d: "any number of
+    // target" objects, with no total that holds them few.
     if let (Some(ann), Some(bd)) = (ann_orig, bd_orig)
-        && let Some(body) = super::m1_t5::part(ann, bd)
+        && let Some(body) = super::m1_t5::part(ann, bd).or_else(|| reflexive_run(ann, bd, None))
     {
         return Ok(Effect::Reflexive {
             after,
@@ -284,7 +288,7 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
                 .ok_or_else(|| shape("target count"))?;
             let max = crate::lower::filter::number(expr)?;
             if let (Some(ao), Some(bo)) = (ann_orig, bd_orig)
-                && let Some(res) = reflexive_run(ao, bo, max.clone())
+                && let Some(res) = reflexive_run(ao, bo, Some(max.clone()))
             {
                 return Ok(Effect::Reflexive {
                     after,

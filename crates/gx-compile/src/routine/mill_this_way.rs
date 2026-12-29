@@ -577,12 +577,17 @@ fn found(k: u8, f: &Filter, t: &Text<'_>) -> Option<Filter> {
     Some(Filter::AllOf(vec![zone, f.clone()]))
 }
 
-/// `f` without its test "owned by the loop's player", and that player's seat register: a
-/// filter's words read a target of the stack object, never a register of the routine.
-fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<u8>, Filter) {
-    let looped = |x: &Filter| match x {
-        Filter::Owner(Relation::TargetPlayer(r)) if t.bound.iter().any(|b| b.1 == *r) => Some(*r),
-        _ => None,
+/// `f` without its test "owned" or "controlled by the loop's player", and what is read of a member
+/// ([`prop::OWNER`], [`prop::CONTROLLER`]) to be that player's seat register: a filter's words read a
+/// target of the stack object, never a register of the routine.
+fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<(u8, u8)>, Filter) {
+    let looped = |x: &Filter| {
+        let (whose, r) = match x {
+            Filter::Owner(Relation::TargetPlayer(r)) => (prop::OWNER, *r),
+            Filter::Controller(Relation::TargetPlayer(r)) => (prop::CONTROLLER, *r),
+            _ => return None,
+        };
+        t.bound.iter().any(|b| b.1 == r).then_some((whose, r))
     };
     match f {
         Filter::AllOf(v) => (
@@ -629,11 +634,11 @@ pub(super) fn count(
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
-    if let Some(s) = seat {
-        // CR 108.3: whose card it is, compared with the loop's seat. A member that
+    if let Some((whose, s)) = seat {
+        // CR 108.3, 109.5: whose it is, compared with the loop's seat. A member that
         // moved on is no object now (400.7): its dead register skips the ADD.
         let own = t.reg()?;
-        t.lines.push(format!("GET r{own}, r{o}, #{}", prop::OWNER));
+        t.lines.push(format!("GET r{own}, r{o}, #{whose}"));
         t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
         let at = t.lines.len();
         t.lines.push(format!("JUMP_IF r{own}, #{}", at + 2));
@@ -812,6 +817,10 @@ pub(super) fn each_in(
     op: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
     let mark = t.next;
+    // Whose they are of a loop's players is no word of a filter ([`of_loops_player`]).
+    if f.is_some_and(|f| of_loops_player(f, t).0.is_some()) {
+        return Err(results::THIS_WAY.into());
+    }
     let flt = match f {
         Some(filt) => Some(filter_ref(c, filt, t)?),
         None => None,
@@ -940,8 +949,8 @@ pub(super) fn fold_where(
     t.lines.push(String::new());
     // Wrong compile (scenario mutant, CR 108.3): each player's number is of every player's cards.
     let seat = seat.filter(|_| !crate::toggle::on("moved-sum-of-every-owner"));
-    let other = seat.map(|s| {
-        t.lines.push(format!("GET r{val}, r{o}, #{}", prop::OWNER));
+    let other = seat.map(|(whose, s)| {
+        t.lines.push(format!("GET r{val}, r{o}, #{whose}"));
         t.lines.push(format!("EQ r{val}, r{val}, r{s}"));
         hole(t)
     });
@@ -1017,29 +1026,41 @@ pub(super) fn no_regen(
     super::each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)
 }
 
-/// `Count(MovedBefore(k, f))` (`fold = None`), `Sum` (`Some(("ADD", p))`) or
-/// `Most` (`Some(("MAX", p))`): reads each moved member as it last existed from
+/// What [`read_before`] makes of the members that pass.
+#[derive(Clone, Copy)]
+pub(super) enum Fold<'a> {
+    /// How many they are.
+    Count,
+    /// A property of each, folded by this op: `ADD` or `MAX`.
+    Of(&'a str, Prop),
+    /// They themselves, added to this set register.
+    Into(u8),
+}
+
+/// `Count(MovedBefore(k, f))` ([`Fold::Count`]), `Sum` or `Most` ([`Fold::Of`]), or the
+/// members as they are now ([`Fold::Into`]): reads each moved member as it last existed from
 /// the frame's captured set LKI (CR 608.2h, 400.7j), and folds property `p` of
 /// the members that pass `f`. `f` is `Filter::Any` (a fold over every member)
 /// or a conjunction of a controller test, card type tests (`GET` of the image's
 /// type bit) and "nontoken", read of the member now: a token stays one when it
 /// leaves the battlefield (CR 111.7, 704.5d).
 pub(super) fn read_before(
-    fold: Option<(&str, Prop)>,
+    fold: Fold<'_>,
     k: u8,
     f: &Filter,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    let counts = matches!(fold, Fold::Count);
     let atoms: &[Filter] = match f {
         Filter::AllOf(v) => v,
-        Filter::Any if fold.is_some() => &[],
+        Filter::Any if !counts => &[],
         one => core::slice::from_ref(one),
     };
     let reg = results::set_at(usize::from(k), true, t)?;
     let lki = |p: u8| lki_code(p, reg);
     let tests = before_tests(atoms, reg)?;
-    if tests.is_empty() && fold.is_none() {
+    if tests.is_empty() && counts {
         return Err(results::THIS_WAY.into());
     }
     let acc = t.reg()?;
@@ -1049,11 +1070,7 @@ pub(super) fn read_before(
     let head = t.pc();
     t.lines.push(String::new());
     // A count adds the last test's 1 or 0; every other test skips the member.
-    let last = if fold.is_none() {
-        tests.len() - 1
-    } else {
-        tests.len()
-    };
+    let last = tests.len() - usize::from(counts);
     let mut skips = Vec::new();
     for (i, test) in tests.iter().enumerate() {
         match test {
@@ -1071,12 +1088,14 @@ pub(super) fn read_before(
             t.lines.push(String::new());
         }
     }
-    if let Some((op, p)) = fold {
-        let code = super::arith::prop_code(p) as u8;
-        t.lines.push(format!("GET r{v}, r{o}, #{}", lki(code)));
-        t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
-    } else {
-        t.lines.push(format!("ADD r{acc}, r{acc}, r{v}"));
+    match fold {
+        Fold::Count => t.lines.push(format!("ADD r{acc}, r{acc}, r{v}")),
+        Fold::Of(op, p) => {
+            let code = super::arith::prop_code(p) as u8;
+            t.lines.push(format!("GET r{v}, r{o}, #{}", lki(code)));
+            t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+        }
+        Fold::Into(set) => t.lines.push(format!("SET_ADD s{set}, r{o}, #0")),
     }
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));

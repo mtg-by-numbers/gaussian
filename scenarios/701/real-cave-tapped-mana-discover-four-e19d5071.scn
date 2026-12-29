@@ -1,0 +1,111 @@
+# CR 701.57a, 602.5d: a real Cave land (Oracle id
+# e19d5071-4ea1-4883-b067-a21e553f96e0) enters tapped, taps for {W}, and
+# sacrifices itself as a sorcery for {4}{W} to discover 4. Both discover
+# branches are played (casting the discovered card free and putting a second
+# discovered card into hand) while verifying skipped MV>4 cards return to the
+# bottom of the library and the discover activation is sorcery-only.
+scenario real-cave-tapped-mana-discover-four-e19d5071
+cites 701.57a
+source cr-rule 701.57a
+seats 2
+format duel
+tag oracle land discover mana sorcery
+def "Stand-in Cave" oracle e19d5071-4ea1-4883-b067-a21e553f96e0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Big" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Stand-in White" oracle e451b5aa-5832-42b3-8d72-f67e126a529f
+def "Stand-in Blue" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 hand "Stand-in Cave" as @c1
+card p1 battlefield "Stand-in Cave" as @c2
+card p1 battlefield "Stand-in Cave" as @c3
+card p1 battlefield "Stand-in Meadow" as @m1
+card p1 battlefield "Stand-in Meadow" as @m2
+card p1 battlefield "Stand-in Meadow" as @m3
+card p1 battlefield "Stand-in Meadow" as @m4
+card p1 battlefield "Stand-in Meadow" as @m5
+card p1 battlefield "Stand-in Meadow" as @m6
+card p1 battlefield "Stand-in Meadow" as @m7
+card p1 battlefield "Stand-in Meadow" as @m8
+card p1 battlefield "Stand-in Meadow" as @m9
+card p1 battlefield "Stand-in Meadow" as @m10
+card p1 hand "Stand-in White" as @white
+card p1 hand "Stand-in Blue" as @blue
+card p1 library "Stand-in Wood" as @draw_turn2
+card p1 library "Stand-in Big" as @skip_big
+card p1 library "Stand-in Bear" as @hit1
+card p1 library "Stand-in Bear" as @hit2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Enters tapped with Cave subtype.
+p1 play @c1
+
+[expect]
+zone @c1 battlefield
+tapped @c1
+subtype @c1 Cave
+
+[actions]
+# Mana ability ({T}: Add {W}) enables white spell, not blue.
+p1 activate @c2 ability 0
+
+[expect]
+tapped @c2
+pool p1 1
+castable @white
+not-castable @blue
+
+[actions]
+p1 cast @white
+p1 pass
+p2 pass
+# On opponent's turn, discover ability (1) is sorcery-only while mana ability (0) is offered.
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+offered activate @c3 0
+not-offered activate @c3 1
+
+[actions]
+# Back on p1 main1: draw step drew @draw_turn2; tap 5 Meadows and discover 4 from @c1.
+p2 pass-to p1 main1
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @c1 ability 1
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+zone @hit1 battlefield
+zone @skip_big library
+
+[actions]
+# Second discover 4 from @c3: declines casting @hit2 -> puts @hit2 into hand.
+p1 activate @m6
+p1 activate @m7
+p1 activate @m8
+p1 activate @m9
+p1 activate @m10
+p1 activate @c3 ability 1
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+zone @c3 graveyard
+zone @hit2 hand

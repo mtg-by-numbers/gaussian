@@ -67,9 +67,9 @@ impl Program for Cards {
 
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         if card == FRONTIER_ID && face == 0 {
-            [SIEGE_SUBTYPE, 0, 0, 0]
+            [SIEGE_SUBTYPE, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
 

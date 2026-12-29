@@ -228,22 +228,37 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
 }
 
 /// "Has all activated abilities of" a set of cards (CR 113.10, 613.1f): the cards exiled with the
-/// source, "the exiled card" among them (CR 607.2a), or cards in graveyards. Abilities of other
-/// kinds, a limit of the whole ("each of them only once each turn") and other sets are refused.
-fn gain_of(a: &Value) -> Result<Change, Refusal> {
+/// source, "the exiled card" among them (CR 607.2a), or cards in graveyards; or each keyword of a list
+/// that an object of a set has. Abilities of other kinds, a limit of the whole ("each of them only once
+/// each turn") and other sets are refused.
+pub(super) fn gain_of(a: &Value) -> Result<Change, Refusal> {
     let kinds = a.get("kinds").filter(|k| kind(k) == Some("List"));
     let activated = kinds.and_then(|k| args(k).arr()).is_some_and(|k| {
         matches!(k, [t] if kind(t) == Some("Term")
             && args(t).get("family").and_then(Value::str) == Some("CheckHasable")
             && args(t).get("form").and_then(Value::str) == Some("ActivatedAbility"))
     });
-    if !activated {
-        return Err("Change::GainAbilitiesOf kinds".to_owned());
-    }
     if a.get("once_each_turn") != Some(&Value::Bool(false)) {
         return Err("Change::GainAbilitiesOf once each turn".to_owned());
     }
     let objects = a.get("objects").unwrap_or(&Value::Null);
+    if !activated {
+        let list = kinds.and_then(|k| args(k).arr()).unwrap_or(&[]);
+        // A ward's cost is a quality that no list names (CR 702.21a).
+        let one = |t| {
+            lose::any_quality(t)
+                .ok()
+                .filter(|k| !matches!(k, Keyword::Ward(_)))
+        };
+        let keywords = list.iter().map(one).collect::<Option<Vec<_>>>();
+        let keywords = keywords.filter(|k| !k.is_empty());
+        return Ok(Change::GainKeywordsOf(Box::new(
+            gx_ir::change::KeywordsOf {
+                keywords: keywords.ok_or_else(|| "Change::GainAbilitiesOf kinds".to_owned())?,
+                set: super::filter::set(objects)?,
+            },
+        )));
+    }
     let of = super::filter::the_exiled(objects).unwrap_or(objects);
     match super::filter::set(of)? {
         s @ gx_ir::filter::ObjSet::Zone {

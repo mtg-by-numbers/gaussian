@@ -173,7 +173,8 @@ fn kicked_branch_any_number_keeps_up_to_mask_and_kicked_only() {
 }
 
 /// CR 700.2c, 603.12, 603.3d, 601.2c: modal and reflexive triggers compile
-/// "any number of target" words and still refuse "X target".
+/// "any number of target" words and still refuse "X target"; in a mode, where a word is spread over
+/// the eight places, one that its text lets pass them is refused, not cut short (#4344).
 #[test]
 fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
     let trig = |ann: &str, ins: &str| {
@@ -195,8 +196,8 @@ fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
         );
         trig(&ann, "")
     };
-    let row = compile(&modal(r#""AnyNumber""#)).expect("modal trigger");
-    assert_eq!((row.triggers[0].targets.len(), row.triggers[0].up_to), (5, 0x1E1F));
+    let cut = compile(&modal(r#""AnyNumber""#)).unwrap_err();
+    assert!(cut.contains("word of any number past eight places"), "{cut}");
     assert!(compile(&modal(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
 
     let refl = |c: &str| {
@@ -209,7 +210,8 @@ fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
         trig(r#"{"modes":null,"targets":[]}"#, &opt)
     };
     let row = compile(&refl(r#""AnyNumber""#)).expect("reflexive trigger");
-    assert_eq!(row.triggers.iter().find(|t| t.targets.len() == 8).unwrap().up_to, 0xFEFF);
+    // One run of targets, not eight places (CR 601.2c, 115.1d).
+    assert!(row.triggers.iter().any(|t| t.run_word != 0 && t.targets.len() < 8));
     assert!(compile(&refl(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
 }
 

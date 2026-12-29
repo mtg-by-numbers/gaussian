@@ -158,6 +158,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         Some("GrantAbility") => super::grant::change(a),
         // Layer 6 (CR 613.1f): loses a keyword.
         Some("LosesAbility") => super::statics::lose::change(a),
+        Some("GainAbilitiesOf") => super::statics::gain_of(a),
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),

@@ -28,6 +28,7 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
+use std::borrow::Cow;
 
 pub(super) mod recipient;
 pub use recipient::lowered as recipient_lowered;
@@ -248,21 +249,56 @@ fn sides(mut d: DamageEvent) -> TriggerEvent {
     TriggerEvent::PairOther(Box::new(TriggerEvent::Damage(Box::new(d))), sources)
 }
 
-/// A damage event `ev` whose recipients, or an attack whose defenders, are "a player who
-/// <condition>" (`Players(Matching)`, CR 603.2, 510.2, 508.3a): the same event to any player, as
+/// "The monarch" (CR 726.1) as the players who are it, of which there is at most one: `Matching` of that
+/// state; any other set as it is.
+fn holders(set: &Value) -> Cow<'_, Value> {
+    let who = args(set);
+    if kind(set) != Some("One") || kind(who) != Some("Holder") {
+        return Cow::Borrowed(set);
+    }
+    let obj =
+        |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.into(), v)).collect());
+    let node = |k: &str, a| obj(vec![("kind", Value::Str(k.into())), ("args", a)]);
+    let state = obj(vec![
+        ("player", node("Bound", Value::Int(0))),
+        ("state", args(who).clone()),
+    ]);
+    let who = obj(vec![
+        ("binding", Value::Int(0)),
+        ("condition", node("PlayerState", state)),
+    ]);
+    Cow::Owned(node("Matching", who))
+}
+
+/// A damage event `ev` whose recipients, an attack whose defenders, or a step whose player, are "a player who
+/// <condition>" (`Matching`, CR 603.2, 510.2, 508.3a, 603.2b), "the monarch" among them: the same event to any player, as
 /// JSON, and the leading effect that tests that player at the event and never
 /// again (it is no intervening "if", CR 603.4). The player the loop names by its
 /// binding is the event's player; or `None` for any other event.
 pub fn matching(ev: &Value) -> Option<Result<(Value, Effect), Refusal>> {
-    let (event, who) = [("Damage", "recipients"), ("Attack", "defenders")]
-        .into_iter()
-        .find(|(event, _)| ev.get(event).is_some())?;
+    let (event, who) = [
+        ("Damage", "recipients"),
+        ("Attack", "defenders"),
+        ("Turn", "players"),
+    ]
+    .into_iter()
+    .find(|(event, _)| ev.get(event).is_some())?;
     let d = ev.get(event)?;
-    let m = d.get(who)?.get("Players")?;
-    if kind(m) != Some("Matching") || super::atkdef::defender_cond(ev).is_some() {
+    let set = if event == "Turn" {
+        d.get(who)?
+    } else {
+        d.get(who)?.get("Players")?
+    };
+    let m = holders(set);
+    if kind(&m) != Some("Matching") || super::atkdef::defender_cond(ev).is_some() {
         return None;
     }
-    Some(matching_of((event, d), who, args(m)))
+    let since = crate::fields::mark();
+    let done = matching_of((event, d), who, args(&m));
+    if let (Ok(_), Cow::Owned(copy)) = (&done, &m) {
+        crate::fields::read_rewritten(since, set, copy);
+    }
+    Some(done)
 }
 
 fn matching_of(
@@ -287,6 +323,7 @@ fn matching_of(
     let members = members
         .iter()
         .map(|(k, v)| match k.as_str() {
+            k if k == who && event == "Turn" => (k.into(), any.clone()),
             k if k == who => (k.into(), Value::Obj(vec![("Players".into(), any.clone())])),
             _ => (k.clone(), v.clone()),
         })
@@ -301,7 +338,12 @@ fn rebound(v: &Value, n: i64) -> Value {
         Value::Obj(_)
             if kind(v) == Some("Bound") && v.get("args").and_then(Value::int) == Some(n) =>
         {
-            Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))])
+            // Wrong reading (scenario mutant): what the event's player is, is asked of you.
+            let who = match crate::toggle::on("matched-player-is-you") {
+                true => "AbilityController",
+                false => "EventSubject",
+            };
+            Value::Obj(vec![("kind".into(), Value::Str(who.into()))])
         }
         Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), rebound(x, n))).collect()),
         Value::Arr(a) => Value::Arr(a.iter().map(|x| rebound(x, n)).collect()),

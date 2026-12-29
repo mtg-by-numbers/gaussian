@@ -1,0 +1,45 @@
+# A real sorcery (Oracle id be1015a7): any number of creatures is sacrificed for it. The creature tapped for
+# its last mana can be one of them, since mana is made before the cost is paid (CR 601.2g, 601.2h), and
+# the target gets +2/+2 for each of the two (CR 608.2h).
+scenario a-creature-tapped-for-mana-is-also-one-of-any-number-sacrificed
+cites 601.2h 601.2b 608.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cost sacrifice x oracle multiplayer
+def "Stand-in Feast" oracle be1015a7-2ace-4b97-8884-202abae8401b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle 3a48541a-240b-4406-945c-1d0d032eca25
+
+[setup]
+card p1 hand "Stand-in Feast" as @s
+card p1 battlefield "Stand-in Elf" as @m
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0
+p1 cast @s x 2 target @t
+p1 choose @m
+p1 choose @a
+
+[expect]
+zone @m graveyard
+zone @a graveyard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 6 6

@@ -1,0 +1,54 @@
+# A real enchantment (Oracle id df54b79d), board 3 of 3, played on its own text and rulings.
+scenario a-real-enchantment-df54b79d-3
+cites 608.1 603.3
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle df54b79d-f31d-4582-86c0-1d34ec77be0f
+def "Stand-in B" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 battlefield "Stand-in B" as @a
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+toughness @a 3
+subtype @a Robot
+decision p1 priority

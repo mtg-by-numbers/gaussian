@@ -1,0 +1,83 @@
+# CR 702.3b: a real {1}{U} 3/3 Defender creature (Oracle id
+# d41ff489-7d74-4b06-b3a1-638f3e3303d1) can attack as though it didn't have
+# defender as long as its controller has cast a noncreature spell this turn.
+# Casting a creature spell on turn 1 does not unlock attacking (beside an ally
+# that can attack); casting a noncreature instant on turn 3 allows it to attack
+# for 3 combat damage; on turn 5 with no noncreature spell cast it cannot
+# attack again.
+scenario real-defender-noncreature-cast-can-attack-d41ff489
+cites 702.3b
+source cr-rule 702.3b
+seats 2
+format duel
+tag oracle defender combat cast static
+def "Stand-in Wall" oracle d41ff489-7d74-4b06-b3a1-638f3e3303d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 hand "Stand-in Bear" as @crea
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# Turn 1: creature spell does not satisfy noncreature cast condition -> @wall cannot attack.
+p1 cast @crea
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+has-keyword @wall defender
+not-offered attack @wall p2
+offered attack @ally p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 main1
+# Turn 3: cast noncreature instant @bolt -> @wall can attack as though it had no defender.
+p2 pass-to p1 main1
+p1 activate @r1
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+offered attack @wall p2
+
+[actions]
+p1 attack @wall p2
+p1 attack done
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 14
+tapped @wall
+
+[actions]
+# Turn 5: no noncreature spell cast this turn -> @wall cannot attack again.
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers
+not-offered attack @wall p2
+offered attack @ally p2

@@ -1,0 +1,90 @@
+# CR 611.3a, 406.1, 508.1c: six cards are in exile, of all four players: too few to attack. p1 foretells a card, and the seventh,
+# face down, counts as well. In p1's next turn the card is cast from exile: six again, and it may not attack.
+scenario a-real-creature-may-attack-only-with-seven-cards-in-exile
+cites 611.3a 406.1
+source cr-rule 611.3a
+seats 4
+format commander
+tag static-condition exile combat oracle multiplayer
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "God" oracle de41ad94-b9d7-4c2b-bfa6-394d18737228
+def "Kite" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+def "Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+autopay
+card p1 battlefield "God" as @god
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Isle" x 6
+card p1 hand "Kite" as @kite
+card p1 exile "Bear"
+card p2 exile "Bear" x 2
+card p3 exile "Isle" x 2
+card p4 exile "Relic"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered attack @god p2
+offered attack @bear p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 play @kite foretell
+
+[expect]
+face-down @kite
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @god p2
+offered attack @god p3
+
+[actions]
+p1 attack @god p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 cast @kite face 1 as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @kite battlefield
+not-offered attack @god p2
+decision p1 attackers

@@ -1,0 +1,31 @@
+# Four seats. The ability of a creature (bbee7921) puts a counter on it and makes a Hero, once in the whole game.
+scenario a-real-creature-powers-up-once-and-makes-a-hero
+cites 602.5b
+source cr-rule 602.5b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Hero" oracle bbee7921-19c9-4c70-8462-f16e7e9c25db
+
+[setup]
+card p1 battlefield "Card Hero" as @h
+mana p1 {6}{G}{6}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @h +1/+1 1
+tokens p1 1 creature
+stack 0
+not-offered activate @h

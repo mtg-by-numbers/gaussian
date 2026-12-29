@@ -12,9 +12,12 @@
 use super::m1_t4::raw;
 use super::Hooks;
 use crate::json::Value;
+use crate::lower::filter::cost_objects;
 use crate::lower::{Refusal, args, kind};
+use gx_ir::arith::Expr;
 use gx_ir::filter::ObjRef;
 use gx_ir::flow::Cond;
+use gx_ir::value::Value as Num;
 
 /// This lane has no hook: its readers are asked by name.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -23,13 +26,143 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 thread_local! {
     /// The sole `Casting::AdditionalCost` ability index of the face being
     /// lowered (when the face has one), so `PaymentRef::Casting { ability: k }`
     /// resolves even when another ability (e.g. a keyword mechanic) precedes it.
     static ADDITIONAL_AT: Cell<Option<i64>> = const { Cell::new(None) };
+    /// Whether the face announces one number that is no X, and no X (CR 601.2b, 107.3a).
+    static ONE_NUMBER: Cell<bool> = const { Cell::new(false) };
+    /// How many objects each part of the cost read last takes, `None` for the number announced.
+    static TAKEN: RefCell<Vec<Option<i32>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// "Any number" where a count is.
+pub(in crate::lower) const ANY_NUMBER: &str = "AnyNumber";
+
+/// See [`ONE_NUMBER`].
+pub(in crate::lower) fn one_number() -> bool {
+    ONE_NUMBER.with(Cell::get)
+}
+
+/// What cost part `p` takes: `choose` of a sacrifice, or of the one selection of a move, or how many
+/// counters its one removal takes.
+fn choose(p: &Value) -> &Value {
+    let a = p.obj().and_then(|m| m.first()).map(|(_, a)| a);
+    let a = a.unwrap_or(&Value::Null);
+    let first = |k: &str| field(a, k).arr().and_then(<[Value]>::first);
+    if let Some(off) = first("removals") {
+        let n = field(off, "amount");
+        return n.get("Count").unwrap_or_else(|| field(n, "AmongThem"));
+    }
+    field(first("selections").unwrap_or(a), "choose")
+}
+
+/// Whether cost part `p` takes any number of objects.
+pub(in crate::lower) fn is_any_number(p: &Value) -> bool {
+    choose(p).str() == Some(ANY_NUMBER)
+}
+
+/// Whether cost part `p` is paid as many times as a number announced: "any number" on a card with no
+/// other, or X.
+fn is_announced(p: &Value) -> bool {
+    let x = kind(field(choose(p), "Exactly")) == Some("AnnouncedX");
+    x || (one_number() && is_any_number(p))
+}
+
+/// How many costs in `v` take any number of something, and how often an X is named.
+fn numbers(v: &Value, cost: bool) -> (usize, usize) {
+    let each = |xs: Vec<(usize, usize)>| xs.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+    match v {
+        Value::Str(s) if s == ANY_NUMBER => (usize::from(cost), 0),
+        Value::Str(s) => (0, usize::from(["X", "AnnouncedX", "CastX"].contains(&s.as_str()))),
+        Value::Arr(xs) => each(xs.iter().map(|x| numbers(x, cost)).collect()),
+        Value::Obj(m) => each(m.iter().map(|(k, x)| numbers(x, cost || k == "cost")).collect()),
+        _ => (0, 0),
+    }
+}
+
+/// Runs `f` with what each part of `cost` takes known to the reads of it ([`announced`]).
+pub(in crate::lower) fn with_cost<T>(cost: &Value, f: impl FnOnce() -> T) -> T {
+    let parts = field(cost, "parts").arr().unwrap_or(&[]);
+    let of = |p: &Value| {
+        if is_announced(p) {
+            return None;
+        }
+        let one = kind(field(p.get("Sacrifice").unwrap_or(&Value::Null), "objects")) == Some("One");
+        Some(i32::from(one))
+    };
+    let parts = if parts.iter().any(is_announced) {
+        parts.iter().map(of).collect()
+    } else {
+        Vec::new()
+    };
+    let prev = TAKEN.with(|t| t.replace(parts));
+    let out = f();
+    TAKEN.with(|t| t.replace(prev));
+    out
+}
+
+/// "The number of counters removed this way", `v` naming the one cost part that took them, when a
+/// number was announced for it (CR 601.2b, 608.2h).
+pub(in crate::lower) fn counters_removed(v: &Value) -> Option<Num> {
+    let [k] = field(v, "component").arr()? else {
+        return None;
+    };
+    is_payment(field(v, "payment")).then_some(())?;
+    let k = k.int().and_then(|k| usize::try_from(k).ok())?;
+    TAKEN
+        .with(|t| t.borrow().get(k).copied())?
+        .is_none()
+        .then_some(Num::X)
+}
+
+/// The number of objects `v` that a cost took, when a number was announced for it: the number read is
+/// the one announced and paid, never a new count (CR 601.2b, 608.2h). `None` for any other set.
+pub(in crate::lower) fn announced(v: &Value) -> Option<Num> {
+    let sets = match kind(v)? {
+        "Union" => args(v).arr()?,
+        _ => std::slice::from_ref(v),
+    };
+    let (mut fixed, mut any) = (0, 0);
+    for s in sets {
+        let (payment, k, "Before", _) = cost_objects(s)? else {
+            return None;
+        };
+        is_payment(payment).then_some(())?;
+        match TAKEN.with(|t| t.borrow().get(usize::from(k)).copied())? {
+            None => any += 1,
+            Some(0) => return None,
+            // Wrong lowering (scenario mutant, CR 601.2b): what the other parts take is left out.
+            Some(_) if crate::toggle::on("announced-count-leaves-out-the-source") => {}
+            Some(n) => fixed += n,
+        }
+    }
+    if any != 1 {
+        return None;
+    }
+    sets.iter().for_each(crate::fields::read);
+    // Wrong lowering (scenario mutant, CR 601.2b): the number announced is read as one.
+    let x = if crate::toggle::on("announced-number-read-as-one") {
+        Num::Fixed(1)
+    } else {
+        Num::X
+    };
+    Some(match fixed {
+        0 => x,
+        n => Num::Expr(Box::new(Expr::Add(x, Num::Fixed(n)))),
+    })
+}
+
+/// The cost of the `AdditionalCost` ability `a`.
+fn additional(a: &Value) -> Option<&Value> {
+    let x = raw(a, "args")?;
+    match raw(x, "ability") {
+        Some(inner) => additional(inner),
+        None => raw(raw(x, "AdditionalCost")?, "cost"),
+    }
 }
 
 fn is_additional_cost(a: &Value) -> bool {
@@ -47,8 +180,12 @@ fn is_additional_cost(a: &Value) -> bool {
             .is_some()
 }
 
-/// Runs `f` with the face's sole `AdditionalCost` ability index recorded.
-pub(in crate::lower) fn with_additional<T>(abs: &[Value], f: impl FnOnce() -> T) -> T {
+/// Runs `f` with the face's sole `AdditionalCost` ability index recorded, and whether the one number
+/// it announces is no X, of its abilities or its `mana` cost.
+pub(in crate::lower) fn with_additional<T>(
+    abs: &[Value],
+    mana: Option<&Value>,
+    f: impl FnOnce() -> T) -> T {
     let mut hits = abs
         .iter()
         .enumerate()
@@ -59,7 +196,11 @@ pub(in crate::lower) fn with_additional<T>(abs: &[Value], f: impl FnOnce() -> T)
         _ => None,
     };
     let prev = ADDITIONAL_AT.with(|c| c.replace(sole));
-    let out = f();
+    let (any, x) = abs.iter().chain(mana).map(|a| numbers(a, false)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+    let one = ONE_NUMBER.with(|c| c.replace(any == 1 && x == 0));
+    let own = sole.and_then(|i| additional(abs.get(usize::try_from(i).ok()?)?));
+    let out = with_cost(own.unwrap_or(&Value::Null), f);
+    ONE_NUMBER.with(|c| c.set(one));
     ADDITIONAL_AT.with(|c| c.set(prev));
     out
 }

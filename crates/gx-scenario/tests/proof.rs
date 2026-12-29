@@ -11,8 +11,9 @@ gx_alloc::install!();
 use gx_scenario::ledger;
 use gx_scenario::proof::shown::shown;
 use gx_scenario::proof::{self, PROOFS, Proof, board::Stock};
-use gx_scenario::run::engine::Mutation;
-use gx_scenario::template::Verdict;
+use gx_scenario::run::engine::{CoreEngine, Mutation, without};
+use gx_scenario::run::{par_map, threads};
+use gx_scenario::template::{Verdict, judge};
 use gx_scenario::template::face::Corpus;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -28,6 +29,7 @@ const WANT: &[(&str, usize, Known)] = &[
     ("proof-triggers", 1284, &[]),
     ("proof-stands", 1143, &[]),
     ("proof-keywords", 3492, &[]),
+    ("proof-offers", 2627, &[]),
 ];
 
 /// The share, in percent, of the cases that must show a wrong engine or lowering and do.
@@ -37,7 +39,7 @@ const CAUGHT: usize = 98;
 /// `gx-template --proof` plays them all.
 const STEP: usize = 8;
 
-/// Cards per ability part played on a pull request across all seven templates.
+/// Cards per ability part played on a pull request across all eight templates.
 const PR_PER_SHAPE: usize = 1;
 const PR_STEP: usize = 8;
 
@@ -134,9 +136,12 @@ fn a_sample_of_every_ability_shape_does_what_its_text_says() {
     let stock = Stock::new(&corpus).expect("the board's cards are in the release");
     let pin = pin();
     let (mut bad, mut runs) = (Vec::new(), Vec::new());
-    for (p, &(wname, _, known)) in PROOFS.iter().zip(WANT) {
+    // To write the boards takes most of the time: one template on each thread.
+    let samples = par_map(PROOFS, threads(), |p| {
+        proof::sample(p, &corpus, &stock, PR_PER_SHAPE)
+    });
+    for ((p, &(wname, _, known)), cases) in PROOFS.iter().zip(WANT).zip(samples) {
         assert_eq!(p.name, wname);
-        let cases = proof::sample(p, &corpus, &stock, PR_PER_SHAPE);
         let (real, errs) = check(p, known, &cases, &pin, PR_STEP, None);
         bad.extend(errs);
         runs.push((cases, real));
@@ -164,6 +169,7 @@ const SHOWN: &[&str] = &[
     include_str!("proof_shown/proof-triggers.ids"),
     include_str!("proof_shown/proof-stands.ids"),
     include_str!("proof_shown/proof-keywords.ids"),
+    include_str!("proof_shown/proof-offers.ids"),
 ];
 
 /// With `GX_SHOWN_WRITE` naming `tests/proof_shown`, tries every ability and adds what is new.
@@ -192,7 +198,16 @@ fn still_shown(k: usize) {
     let cases = proof::cases_of(p, &corpus, &stock, |id| {
         write.is_some() || mine.contains_key(&id[..8])
     });
-    let got = shown(&cases, &pin(), p.wrong.first().copied(), |id| match write {
+    let printed: BTreeMap<&str, Vec<String>> = corpus
+        .faces
+        .iter()
+        .map(|f| {
+            let kinds = f.abilities.iter().map(|a| a.kind.clone()).collect();
+            (f.oracle_id.as_str(), kinds)
+        })
+        .collect();
+    let kinds = |id: &str| printed.get(id).cloned().unwrap_or_default();
+    let got = shown(&cases, &pin(), kinds, |id| match write {
         Some(_) => u64::MAX,
         None => mine[&id[..8]],
     });
@@ -247,6 +262,7 @@ shown_test!(
     every_ability_a_triggered_board_showed_is_still_shown_shard_l => 4,
     every_ability_a_standing_board_showed_is_still_shown_shard_m => 5,
     every_ability_a_keyword_board_showed_is_still_shown_shard_n => 6,
+    every_ability_an_offer_board_showed_is_still_shown_shard_p => 7,
 );
 
 macro_rules! shard_test {
@@ -265,4 +281,51 @@ shard_test!(
     a_triggered_ability_does_what_its_text_says_shard_e => 4,
     a_permanent_stands_there_as_its_text_says_shard_f => 5,
     a_keyword_does_what_the_rules_say_shard_g => 6,
+    a_player_is_offered_what_one_ability_allows_shard_o => 7,
 );
+
+/// A card that comes back onto the battlefield enters tapped as its own entry says (CR 614.1d).
+/// The template reads that itself, so a program built without the entry fails its board.
+#[test]
+fn a_program_without_the_tapped_entry_fails_the_board() {
+    let Some(corpus) = Corpus::open().expect("release opens") else {
+        return say("enters tapped: no .cards/oracle-grammar; skipped (no card played)");
+    };
+    let stock = Stock::new(&corpus).expect("the board's cards are in the release");
+    let p = PROOFS.iter().find(|p| p.name == "proof-activated");
+    let face = corpus.faces.iter().find(|f| f.oracle_id.starts_with("e5762815"));
+    let (p, face) = (p.expect("template"), face.expect("card"));
+    let cases = (p.make)(&stock, 0, face).cases;
+    let case = cases.iter().find(|s| s.case.text.contains("tapped @s"));
+    let case = &case.expect("a board that expects it tapped").case;
+    let play = || judge(case, &pin(), &mut CoreEngine::mutant(Mutation::None));
+    assert_eq!(play(), Verdict::Pass, "{}", case.text);
+    let printed: Vec<String> = face.abilities.iter().map(|a| a.kind.clone()).collect();
+    // The entry is printed first.
+    let without_entry = without(&face.oracle_id, 0, &printed, play);
+    assert!(matches!(without_entry, Verdict::Finding(_)), "{without_entry:?}");
+}
+
+/// A card's boards come from the card and the board cards alone, so adding or removing other
+/// cards leaves them, and what the lists under `tests/proof_shown/` hold, as they were.
+#[test]
+fn a_cards_boards_do_not_depend_on_the_other_cards() {
+    let Some(corpus) = Corpus::open().expect("release opens") else {
+        return say("same boards: no .cards/oracle-grammar; skipped (no card played)");
+    };
+    let stock = Stock::new(&corpus).expect("the board's cards are in the release");
+    let p = PROOFS.iter().find(|p| p.name == "proof-spell").expect("template");
+    let boards = |ids: &[&str], of: &str| -> Vec<String> {
+        let keep = |id: &str| ids.iter().any(|w| id.starts_with(w));
+        let cases = proof::cases_of(p, &corpus, &stock, keep).into_iter();
+        let mine = cases.filter(|(id, _)| id.starts_with(of));
+        mine.map(|(_, s)| s.case.text).collect()
+    };
+    // The second card's first targets give no whole board, so later ones are tried.
+    let pair = ["359ceca4", "6c75b92a"];
+    for of in pair {
+        let alone = boards(&[of], of);
+        assert!(!alone.is_empty(), "{of}");
+        assert_eq!(alone, boards(&pair, of), "{of}");
+    }
+}

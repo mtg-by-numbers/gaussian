@@ -42,6 +42,14 @@ group! {
     LifeWardCostsMana,
     /// What an object is given about its player does nothing (CR 113.10, 401.5).
     RuleOfThePlayerUnread,
+    /// The keywords of a set of cards are those of the first card that has any (CR 611.3a).
+    KeywordsOfOneCard,
+    /// "In a graveyard" is in the first player's (CR 404.2, 611.3a).
+    KeywordsOfOneGraveyard,
+    /// The keywords that others have are those of the first of them that has any (CR 608.2h).
+    KeywordsOfOnePermanent,
+    /// An effect finds what the others print, not what they have (CR 613.1f).
+    KeywordsFoundAsPrinted,
 }
 
 const KEPT: &str =
@@ -74,6 +82,11 @@ const OF_TWO: &str = "a-real-ban-bars-one-of-two-keywords-a-spell-gives";
 const SPLIT: &str = "a-real-ban-on-trample-splits-one-effect-on-every-creature";
 const HIDE: &str = "a-real-ban-on-hexproof-takes-hexproof-from-a-colour-too";
 const VENOM: &str = "a-real-ban-on-deathtouch-leaves-indestructible";
+const YARDS: &str =
+    "a-real-shapeshifter-has-the-keywords-of-creature-cards-in-every-graveyard";
+const ATTACKER: &str =
+    "a-real-attacker-gains-the-keywords-its-side-has-as-the-ability-resolves";
+const GIVEN: &str = "a-real-attacker-gains-the-keywords-an-aura-gives-another";
 const READ: &str = "a-real-ban-on-first-strike-comes-before-what-reads-first-strike";
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -100,6 +113,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SplitSecondPrintedAlone, "given-split-second-unread"),
     (M::LifeWardCostsMana, "granted-life-ward-costs-mana"),
     (M::RuleOfThePlayerUnread, "given-player-rule-unread"),
+    (M::KeywordsOfOneCard, "keywords-of-one-card"),
+    (M::KeywordsOfOneGraveyard, "keywords-of-one-graveyard"),
+    (M::KeywordsOfOnePermanent, "keywords-of-one-permanent"),
+    (M::KeywordsFoundAsPrinted, "keywords-found-as-printed"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -201,6 +218,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["401.5"],
         &["a-real-equipment-lets-the-controller-of-its-creature-look-at-the-top-card"],
     ),
+    (M::KeywordsOfOneCard, &["611.3a"], &[YARDS]),
+    (M::KeywordsOfOneGraveyard, &["611.3a"], &[YARDS]),
+    (M::KeywordsOfOnePermanent, &["608.2h"], &[ATTACKER]),
+    (M::KeywordsFoundAsPrinted, &["613.1f"], &[GIVEN]),
 ];
 
 /// The module each mutation breaks.
@@ -223,6 +244,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SplitSecondPrintedAlone, "gx-core::control::priority"),
     (M::LifeWardCostsMana, "gx-core::trigger::keyword"),
     (M::RuleOfThePlayerUnread, "gx-core::control::player_rules"),
+    (M::KeywordsOfOneCard, "gx-view::chars::granted::keywords_of"),
+    (M::KeywordsOfOneGraveyard, "gx-view::chars::granted::keywords_of"),
+    (M::KeywordsOfOnePermanent, "gx-core::exec::route"),
+    (M::KeywordsFoundAsPrinted, "gx-view::chars::granted::keywords_of"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -237,7 +262,11 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::BarredWaits
         | M::SplitSecondPrintedAlone
         | M::LifeWardCostsMana
-        | M::RuleOfThePlayerUnread => None,
+        | M::RuleOfThePlayerUnread
+        | M::KeywordsOfOneCard
+        | M::KeywordsOfOneGraveyard
+        | M::KeywordsOfOnePermanent
+        | M::KeywordsFoundAsPrinted => None,
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),
         M::PermanentsAlone => Some("protection-from-permanents-alone"),
         M::ProwessIsAWord => Some("granted-prowess-is-a-word"),

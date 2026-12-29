@@ -155,8 +155,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::CopiedAbilityForgetsItsOrigin,
-        &["607.5"],
-        &["a-copy-of-a-real-gained-ability-is-linked-to-the-same-card"],
+        &["607.5", "707.10"],
+        &[
+            "a-copy-of-a-real-gained-ability-is-linked-to-the-same-card",
+            "a-copy-of-a-real-given-ability-reads-the-count-of-the-same-ability",
+        ],
     ),
     (
         M::CopiedPairSharesExiles,

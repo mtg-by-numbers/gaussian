@@ -30,7 +30,8 @@
 //! a modal spell's "X target" or "up to X target" word, which takes the places the
 //! other modes' targets leave of five and keeps its count entry in the body (CR 107.3a),
 //! unless it is the spell's one such word and its mode reads it as a run word: then it is
-//! one place whose picks follow the body's places (#6639; `modeword::run_mode`).
+//! one place whose picks follow the body's places (#6639; `modeword::run_mode`). A word of objects that
+//! spreads with no total over its picks would be cut short there and is refused (`lanes::m1_t4::CUT`, #4344).
 //! A pick with a budget (CR 107.18, 700.2i; `min` may be 0) or with repetition
 //! `MayRepeat` (CR 700.2d; `max > 1`) lowers to one [`Effect::ModalWeighted`]: each
 //! mode is written as copies next to each other (as many as its weight fits in the
@@ -853,6 +854,9 @@ fn one_mode_in(
         if let (Some(o), Some(s)) = (release_ann, &spread) {
             crate::fields::read_rewritten(spread_since, o, &s.ann);
         }
+    }
+    if spread.as_ref().is_some_and(|s| s.cut) && !crate::toggle::on("modal-x-word-keeps-places") {
+        return Err(shape(lanes::m1_t4::CUT));
     }
     if let (Some(s), Some(w)) = (&spread, word) {
         record_word(w, s, first);

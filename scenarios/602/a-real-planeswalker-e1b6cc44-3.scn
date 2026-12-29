@@ -1,0 +1,44 @@
+# A real planeswalker (Oracle id e1b6cc44), board 3 of 3, played on its own text and rulings.
+scenario a-real-planeswalker-e1b6cc44-3
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle e1b6cc44-41b6-43d0-9fe9-722cebb1c47b
+def "Stand-in B" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in E" oracle b3b9a87d-cb95-435c-90b6-037406cab32e
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s counter loyalty 10
+card p1 graveyard "Stand-in B" as @r
+card p1 graveyard "Stand-in C" as @l
+card p1 graveyard "Stand-in D" as @g
+card p2 graveyard "Stand-in E" as @v
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r battlefield
+zone @g battlefield
+zone @l graveyard
+zone @v graveyard
+zone @s graveyard
+decision p1 priority

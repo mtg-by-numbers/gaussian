@@ -1102,7 +1102,7 @@ fn canon_of_four_hundred_objects() {
 }
 
 /// Per-turn granted activated ability marks (`ACT_ONCE_TURN_GRANT`,
-/// `ACT_COUNT_GRANT`, `ACT_TALLY_GRANT_KEY`) rewrite their low 13 timestamp
+/// `ACT_COUNT_GRANT`, `ACT_TALLY_GRANT`) rewrite their low 13 timestamp
 /// bits to canonical ranks, clear ended grants' timestamp bits, and export
 /// identical canonical bytes across raw timestamp shifts (CR 602.5c, 613.7).
 #[test]
@@ -1124,14 +1124,16 @@ fn per_turn_grant_links_rewrite_timestamps_to_ranks() {
         g.slots[usize::from(giver.slot)].timestamp = 25u32.wrapping_add(shift);
         let live_ts = (g.slots[usize::from(giver.slot)].timestamp as u16) & 0x1FFF;
         let dead_ts = (99u32.wrapping_add(shift) as u16) & 0x1FFF;
+        let older_ts = (98u32.wrapping_add(shift) as u16) & 0x1FFF;
         // Write one live and one ended row for each per-turn ts-valued grant id class.
-        let rows: [(u16, u16); 6] = [
-            (0x7E0F, (1u16 << 13) | live_ts), // ACT_ONCE_TURN_GRANT live
-            (0x7E0F, (1u16 << 13) | dead_ts), // ACT_ONCE_TURN_GRANT ended
-            (0x7E28, (2u16 << 13) | live_ts), // ACT_COUNT_GRANT_0 live
-            (0x7E2F, (2u16 << 13) | dead_ts), // ACT_COUNT_GRANT_7 ended
-            (0x7E18, (3u16 << 13) | live_ts), // ACT_TALLY_GRANT_KEY_0 live
-            (0x7E1B, (3u16 << 13) | dead_ts), // ACT_TALLY_GRANT_KEY_3 ended
+        let rows: [(u16, u16); 7] = [
+            (0x7E0F, (1u16 << 13) | live_ts),  // ACT_ONCE_TURN_GRANT live
+            (0x7E0F, (1u16 << 13) | dead_ts),  // ACT_ONCE_TURN_GRANT ended
+            (0x7E28, (2u16 << 13) | live_ts),  // ACT_COUNT_GRANT_0 live
+            (0x7E2F, (2u16 << 13) | dead_ts),  // ACT_COUNT_GRANT_7 ended
+            (0x7EB0, (3u16 << 13) | live_ts),  // ACT_TALLY_GRANT_0 live
+            (0x7EB3, (3u16 << 13) | dead_ts),  // ACT_TALLY_GRANT_3 ended
+            (0x7EC0, (3u16 << 13) | older_ts), // ACT_TALLY_OF, ended before it
         ];
         for (link, value) in rows {
             let ev = Event::new(gx_state::event::EventKind::LinkSet, 0)
@@ -1164,8 +1166,10 @@ fn per_turn_grant_links_rewrite_timestamps_to_ranks() {
     assert!(vals.contains(&(0x7E0F, 1 << 13)), "{vals:?}");
     assert!(vals.contains(&(0x7E28, (2 << 13) | 2)), "{vals:?}");
     assert!(vals.contains(&(0x7E2F, 2 << 13)), "{vals:?}");
-    assert!(vals.contains(&(0x7E18, (3 << 13) | 2)), "{vals:?}");
-    assert!(vals.contains(&(0x7E1B, 3 << 13)), "{vals:?}");
+    assert!(vals.contains(&(0x7EB0, (3 << 13) | 2)), "{vals:?}");
+    // Two ended grants whose uses are counted stay apart (CR 602.2, 113.7a): the youngest is the highest.
+    assert!(vals.contains(&(0x7EB3, (3 << 13) | 0x1FFF)), "{vals:?}");
+    assert!(vals.contains(&(0x7EC0, (3 << 13) | 0x1FFE)), "{vals:?}");
 
     for shift in [1u32, 0x2345, 0x12345] {
         let (other, _) = build(shift);

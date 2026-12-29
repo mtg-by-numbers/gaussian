@@ -9,7 +9,7 @@
 //! | a `Library::Put` of a zone set onto the battlefield the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its put loop: the objects that arrived | 400.7, 608.2c |
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
 //! | `If` on the count of `Created(_)` ("if you can't") | `COUNT_SET r, s0` | 608.2c |
-//! | an act on `NotCreated(set)` | `SET_OP sR, sR, #0`; `FOR_EACH_OBJ` of the set: `SET_ADD sR`; `SET_OP sR, s0, #3`; the loop over `sR` | 608.2c |
+//! | an act on `Without(set, Created(_))` | `SET_OP sR, sR, #0`; `FOR_EACH_OBJ` of the set: `SET_ADD sR`; `SET_OP sR, s0, #3`; the loop over `sR` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
 //! | `Continuous` on, or the count of, `CreatedWhere(_, f)` | `SET_OP sR, sR, #0`; `FOR_EACH_IN r, s0`: `TEST` of `f`, `SET_ADD sR`; then as above over `sR` | 608.2c, 611.2c |
 //!
@@ -43,6 +43,14 @@ pub(super) fn any_reads(list: &[Effect]) -> bool {
     list.iter().any(reads)
 }
 
+/// Whether `s` is what an earlier instruction created, or a set without it.
+fn of_created(s: &ObjSet) -> bool {
+    match s {
+        ObjSet::Without(_, those) => matches!(**those, ObjSet::Created(_)),
+        s => matches!(s, ObjSet::Created(_)),
+    }
+}
+
 /// Whether `e` reads the objects an earlier instruction created.
 fn reads(e: &Effect) -> bool {
     match e {
@@ -55,7 +63,7 @@ fn reads(e: &Effect) -> bool {
         | Effect::Regenerate(on)
         | Effect::RemoveDamage(on)
         | Effect::CantBeRegenerated(on)
-        | Effect::Move(on, _) => matches!(on, ObjSet::Created(_) | ObjSet::NotCreated(_)),
+        | Effect::Move(on, _) => of_created(on),
         Effect::Continuous(x) => matches!(
             x.on,
             Recipient::Objects(ObjSet::Created(_) | ObjSet::CreatedWhere(..))
@@ -81,7 +89,7 @@ fn reads(e: &Effect) -> bool {
                 host: AttachHost::Each(s) | AttachHost::Among(s),
                 ..
             } => matches!(s, ObjSet::Created(_)),
-            KeywordAct::Clash(win) => arm_reads(win),
+            KeywordAct::Clash { won, lost, .. } => arm_reads(won) || arm_reads(lost),
             _ => false,
         },
         // "You may attach an Equipment you control to it": one pick list for each.

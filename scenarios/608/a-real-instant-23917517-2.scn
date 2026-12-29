@@ -1,0 +1,44 @@
+# A real instant (Oracle id 23917517), board 2 of 2, played on its own text and rulings.
+scenario a-real-instant-23917517-2
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 23917517-7561-45b3-b156-77cd2f340466
+def "Stand-in B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in D" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p2 hand "Stand-in B" as @l
+card p1 battlefield "Stand-in C" as @z
+card p1 battlefield "Stand-in D" as @m
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @l target p1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @e target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l stack
+stack 1
+decision p1 priority

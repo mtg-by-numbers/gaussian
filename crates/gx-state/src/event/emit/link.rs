@@ -177,6 +177,28 @@ impl<B: ?Sized> Regions<'_, B> {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
+    /// Whether two more records fit: that many rows are free, or [`Self::reclaim`] finds them.
+    pub fn link_room(&self) -> bool {
+        let row = |i: &usize| zone::bit(self.links_free, *i);
+        if (0..self.links.len()).filter(row).take(2).count() == 2 {
+            return true;
+        }
+        self.link_room_reclaimed()
+    }
+
+    /// [`Self::link_room`] of a table with no two free rows.
+    #[cold]
+    #[inline(never)]
+    fn link_room_reclaimed(&self) -> bool {
+        let gives = |(i, r): &(usize, &Rec)| {
+            zone::bit(self.links_free, *i)
+                || r.link == PAID_OBJECT_LINK
+                || self.gone_unpaid(r)
+                || self.dead_mark(r)
+        };
+        self.links.iter().enumerate().filter(gives).take(2).count() == 2
+    }
+
     fn save_link(&mut self, row: usize, batch: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
@@ -233,14 +255,15 @@ impl<B: MarkOps> Regions<'_, B> {
     #[cold]
     #[inline(never)]
     fn reclaim_dead_mark(&self) -> Option<usize> {
-        (0..self.links.len()).find(|&i| {
-            self.links.get(i).is_some_and(|r| {
-                self.live(r.owner).is_err()
-                    && r.link != SECRET_LINK
-                    && (r.link >= ENGINE_MARK_MIN
-                        || (r.link <= CARD_LINK_MAX && !self.tag_in_exile(r.value)))
-            })
-        })
+        (0..self.links.len()).find(|&i| self.links.get(i).is_some_and(|r| self.dead_mark(r)))
+    }
+
+    /// Whether `r` is a row that [`Self::reclaim_dead_mark`] may take.
+    fn dead_mark(&self, r: &Rec) -> bool {
+        self.live(r.owner).is_err()
+            && r.link != SECRET_LINK
+            && (r.link >= ENGINE_MARK_MIN
+                || (r.link <= CARD_LINK_MAX && !self.tag_in_exile(r.value)))
     }
 
     /// Whether link tag `value` (the slot in bits 0 to 11, the low four

@@ -3,6 +3,7 @@
 
 use super::exceptions::Exceptions;
 use gx_prog::enter::Entry;
+use gx_prog::filter::FilterCx;
 use gx_state::event::emit::face_change;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -130,7 +131,12 @@ where
     all.iter_mut().zip(fixed).for_each(|(to, c)| *to = c);
     if let Some(c) = e.counted() {
         let you = chars::controller_at(&d.view(), si).unwrap_or(seat);
-        all[0].1 = counted_over(g, d, pcx, c, (you, ev.a, Some(si)))?;
+        let cx = FilterCx {
+            controller: you,
+            source: ev.a,
+            ..FilterCx::EMPTY
+        };
+        all[0].1 = counted_over(g, d, pcx, c, (&cx, Some(si)))?;
     }
     for (id, n) in all.into_iter().filter(|&(_, n)| n != 0) {
         insert_counter(rows, at, ev.batch, ev.a, seat, (id, n))?;

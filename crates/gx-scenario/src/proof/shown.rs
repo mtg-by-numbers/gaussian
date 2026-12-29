@@ -27,48 +27,38 @@ fn played(c: &Case) -> Case {
     c
 }
 
-/// The board without the action refused at line `at` and the steps that belong to it: the actions
-/// before it, then the state the last listing expects. The questions that listing and the ones
-/// between ask are the refused action's, so none of them is kept. `None` with no listing left.
-fn skipped(c: &Case, at: usize) -> Option<Case> {
-    let lines: Vec<&str> = c.text.lines().collect();
-    let last = lines.iter().rposition(|l| l.trim() == "[expect]")?;
-    let mut keep = lines.get(..at.checked_sub(1)?)?.to_vec();
-    while keep
-        .last()
-        .is_some_and(|l| l.trim().is_empty() || l.trim() == "[actions]")
-    {
-        keep.pop();
-    }
-    keep.extend(lines.get(last..)?.iter().filter(|l| {
-        !matches!(
-            l.split_whitespace().next(),
-            Some("decision" | "offered" | "not-offered")
-        )
-    }));
+/// The board without the tokens it waits for: with the ability that makes them out, a board that
+/// still names them cannot be set up, though what it counts can still be wrong.
+fn unawaited(c: &Case) -> Case {
     let mut c = c.clone();
+    let named: Vec<&str> = c
+        .text
+        .lines()
+        .filter_map(|l| l.strip_prefix("await ")?.split_whitespace().next())
+        .collect();
+    let keep: Vec<&str> = c
+        .text
+        .lines()
+        .filter(|l| !l.split_whitespace().any(|w| named.contains(&w)))
+        .collect();
     c.text = keep.join("\n") + "\n";
-    Some(c)
+    c
 }
 
-/// Whether the board shows ability `k`: without it an expectation fails. Where the board's own
-/// action is refused without it, the refusal is no proof: the board is played on without that
-/// action, an expectation must fail then, and the board must also fail with `nothing`, the engine
-/// whose effect does nothing, so that what fails is more than the price.
-fn shows(s: &Shown, pin: &Pin, id: &str, k: usize, nothing: Option<Mutation>) -> bool {
-    match without(id, k, || judge_one(s, pin, Mutation::None)) {
+/// Whether the board shows ability `k`: with the ability doing nothing ([`without`]) an
+/// expectation fails. An action the engine refuses, or a board that cannot be set up, shows
+/// nothing by itself; where the set-up waits for tokens nothing makes any more, the passing board
+/// is played without them, and an expectation must fail then.
+fn shows(s: &Shown, pin: &Pin, (id, k, printed): (&str, usize, &[String])) -> bool {
+    let play = |c: &Case| judge(c, pin, &mut CoreEngine::mutant(Mutation::None));
+    match without(id, k, printed, || judge_one(s, pin, Mutation::None)) {
         Verdict::Finding(_) => true,
-        Verdict::Misfit(why) => {
-            let line = why
-                .strip_prefix("refused: line ")
-                .and_then(|r| r.split(':').next()?.parse().ok());
-            let Some((board, wrong)) = line.and_then(|n| skipped(&s.case, n)).zip(nothing) else {
-                return false;
-            };
-            let on = without(id, k, || {
-                judge(&board, pin, &mut CoreEngine::mutant(Mutation::None))
-            });
-            matches!(on, Verdict::Finding(_)) && judge_one(s, pin, wrong) != Verdict::Pass
+        Verdict::Misfit(why) if why.contains("no token face") => {
+            let mut boards = std::iter::once(&s.case).chain(&s.also);
+            boards.find(|c| play(c) == Verdict::Pass).is_some_and(|c| {
+                let on = unawaited(c);
+                matches!(without(id, k, printed, || play(&on)), Verdict::Finding(_))
+            })
         }
         _ => false,
     }
@@ -80,7 +70,7 @@ fn shows(s: &Shown, pin: &Pin, id: &str, k: usize, nothing: Option<Mutation>) ->
 pub fn shown(
     cases: &[(&str, Shown)],
     pin: &Pin,
-    nothing: Option<Mutation>,
+    printed: impl Fn(&str) -> Vec<String> + Sync,
     want: impl Fn(&str) -> u64 + Sync,
 ) -> BTreeMap<String, u64> {
     let mut cards: BTreeMap<&str, Vec<&Shown>> = BTreeMap::new();
@@ -91,7 +81,7 @@ pub fn shown(
     }
     let cards: Vec<_> = cards.into_iter().collect();
     let masks = run::par_map(&cards, run::threads(), |(id, all)| {
-        let mut left = want(id);
+        let (mut left, printed) = (want(id), printed(id));
         let mut got = None;
         for s in all {
             if got.is_some() && left & s.abilities == 0 {
@@ -111,7 +101,7 @@ pub fn shown(
                 if left & s.abilities & (1 << k) == 0 {
                     continue;
                 }
-                if shows(&s, pin, id, k, nothing) {
+                if shows(&s, pin, (id, k, &printed)) {
                     *got |= 1 << k;
                     left &= !(1 << k);
                 }

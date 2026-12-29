@@ -513,7 +513,12 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     if p.can_move_battlefield {
         set = crate::lower::library::look::permanent_cards(set);
     }
-    let own = match &set {
+    // "Another card": whose zone it is does not change with what is left out of it (CR 608.2c).
+    let offered = match &set {
+        ObjSet::Without(all, _) => all,
+        whole => whole,
+    };
+    let own = match offered {
         ObjSet::Zone {
             zone: Zone::Graveyard,
             players: Some(_),

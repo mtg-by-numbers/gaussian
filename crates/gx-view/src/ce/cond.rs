@@ -62,7 +62,10 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
             .enumerate()
             .any(|(idx, st)| {
                 any_code(prog, (card, face, idx as u8), |c| {
-                    c == static_cond::LINKED_CREATURE_CARD
+                    matches!(
+                        c,
+                        static_cond::LINKED_CREATURE_CARD | static_cond::CHOSEN_WORD
+                    )
                 }) || (0..st.parts).any(|i| {
                     super::part_of(prog, st.routine, i).is_some_and(|p| {
                         p.op == super::part::Op::GrantActivatedOf
@@ -428,7 +431,7 @@ mod table_tests {
                 true,
                 true,
             ),
-            sc::LINKED_CREATURE_CARD => (
+            sc::LINKED_CREATURE_CARD | sc::CHOSEN_WORD => (
                 0,
                 d::LINKED_CREATURE_CARD,
                 true,
@@ -468,6 +471,17 @@ mod table_tests {
                 true,
             ),
             sc::SOURCE_MATCHES => (0, d::SOURCE_STATE, true, false, 2, false, true, true, true),
+            sc::EXILE_AT_LEAST => (
+                z::EXILE,
+                d::YARD_AT_LEAST,
+                true,
+                true,
+                2,
+                true,
+                true,
+                true,
+                true,
+            ),
             sc::HAND_AT_LEAST => (
                 z::HAND,
                 d::YARD_AT_LEAST,

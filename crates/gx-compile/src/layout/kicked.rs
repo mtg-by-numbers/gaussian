@@ -22,7 +22,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
         Cond::SomePlayer(x) => cond_mentions_kick(&x.cond),
-        Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
+        Cond::Compare(..) | Cond::Is(..) | Cond::Paid(_) | Cond::GiftPromised => false,
         // CR 601.2a, 603.2: the zone the event's spell was cast from.
         Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_)
@@ -51,7 +51,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::ActivePlayerIs(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)
-        | Cond::OpponentCount(..) => false,
+        | Cond::OpponentCount(..)
+        | Cond::Prime(_) => false,
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost read no kick.
         Cond::EchoDue
         | Cond::AltCostPaid(_)

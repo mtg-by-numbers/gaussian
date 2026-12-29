@@ -24,6 +24,7 @@ pub mod enter;
 pub mod filter;
 pub mod flex_leg;
 pub mod format;
+pub mod keyword_set;
 pub mod mana_rider;
 pub mod op;
 pub mod part;

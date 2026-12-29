@@ -147,7 +147,13 @@ fn moved_count(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     if r.before {
-        return super::mill_this_way::read_before(None, r.k, r.filter_or_any(), c, t);
+        return super::mill_this_way::read_before(
+            super::mill_this_way::Fold::Count,
+            r.k,
+            r.filter_or_any(),
+            c,
+            t,
+        );
     }
     let Some(f) = r.filter else {
         return super::results::count_this_way(r.k, t);

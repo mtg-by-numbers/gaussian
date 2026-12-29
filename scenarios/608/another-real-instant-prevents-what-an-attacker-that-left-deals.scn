@@ -1,0 +1,144 @@
+# A real instant (a2006755-8812-4aad-8567-e8df6e8923da) of p2 prevents the damage attacking creatures would
+# deal to p2 this turn. An attacker sacrificed for its damage was attacking as it left (CR 608.2h), and so was one that dies and
+# whose trigger deals it: prevented, flying or not. One that doesn't attack, one that damages p3 and one that attacked but is out of combat
+# by then all deal their damage. It can be cast only in the declare attackers step, by a player who was attacked.
+scenario another-real-instant-prevents-what-an-attacker-that-left-deals
+cites 608.2h 615.1
+source cr-rule 608.2h
+seats 4
+format commander
+tag replace damage combat lki oracle
+def "Stand-in Fog" oracle a2006755-8812-4aad-8567-e8df6e8923da
+def "Stand-in Soldier" oracle fdf2a8da-2933-44c5-b483-f035144da752
+def "Stand-in Flier" oracle 3fb2dbb3-e064-44bf-a8b6-10d58b1174d5
+def "Stand-in Myr" oracle f1e8f746-1837-4ea8-9a07-e57946883353
+
+[setup]
+card p2 hand "Stand-in Fog" as @k
+card p4 hand "Stand-in Fog" as @k4
+card p1 battlefield "Stand-in Soldier" as @a
+card p1 battlefield "Stand-in Soldier" as @late
+card p1 battlefield "Stand-in Soldier" as @stay
+card p1 battlefield "Stand-in Soldier" as @there
+card p1 battlefield "Stand-in Flier" as @fly
+card p1 battlefield "Stand-in Myr" as @m
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 op ADD_MANA p2 74752
+p2 op ADD_MANA p2 74752
+
+[expect]
+not-castable @k
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @late p2
+p1 attack @there p3
+p1 attack @fly p2
+p1 attack @m p2
+p1 pass
+p2 op ADD_MANA p2 74752
+p2 op ADD_MANA p2 74752
+
+[expect]
+castable @k
+
+[actions]
+p2 cast @k
+p2 pass
+p3 pass
+p4 op ADD_MANA p4 74752
+p4 op ADD_MANA p4 74752
+
+[expect]
+not-castable @k4
+
+[actions]
+p4 pass
+p1 pass
+
+[actions]
+p1 activate @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+life p2 40
+
+[actions]
+p1 activate @there target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+
+[actions]
+p1 activate @stay target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 op MOVE @m graveyard
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 op ADD_MANA p1 74496
+p1 op ADD_MANA p1 74496
+p1 op ADD_MANA p1 74496
+p1 activate @fly target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+damage @late 0
+life p2 38
+
+[actions]
+p1 activate @late target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36

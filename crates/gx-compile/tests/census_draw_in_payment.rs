@@ -42,22 +42,20 @@ fn draws(p: &CostPart) -> bool {
         | CostPart::Behold(_)
         | CostPart::ManaAnyNumberOfTimes(_)
         | CostPart::DiscardHand
-        | CostPart::TapX { .. }
+        | CostPart::Announced { .. }
         | CostPart::PayEnergy(_)
         | CostPart::PayEnergyAnyAmount
-        | CostPart::SacrificeX { .. }
         | CostPart::ManaChosenX(_)
         | CostPart::CollectEvidence(_)
         | CostPart::Blight(_)
         | CostPart::Exert
         | CostPart::TapHost
-        | CostPart::DiscardX { .. }
-        | CostPart::ExileX { .. }
         | CostPart::RevealHand
         | CostPart::ManaCostOf(_)
         | CostPart::SacrificeAll { .. }
         | CostPart::PayEnergyOneOrMore
         | CostPart::ManaCounted { .. }
+        | CostPart::Helped { .. }
         | CostPart::RemoveCountersFrom { .. }
         | CostPart::RevealCards { .. } => false,
     }

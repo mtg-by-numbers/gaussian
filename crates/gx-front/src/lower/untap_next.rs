@@ -71,6 +71,7 @@ fn skip_seats(a: &Value, p: &Value, c: &Value, set: ObjSet) -> Result<Effect, Re
         let rel = match who {
             PlayerRef::You => Relation::You,
             PlayerRef::Target(k) => Relation::TargetPlayer(k),
+            PlayerRef::Bound(k) => Relation::Bound(k),
             _ => return Err(refused()),
         };
         let ObjSet::Zone { filter, .. } = &set else {

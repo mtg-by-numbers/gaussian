@@ -129,6 +129,10 @@ pub enum StaticCond {
     /// has at least `u8` seat counters of kind `Counter` (CR 122.1f,
     /// 611.3a, 102.2, 800.4a; corrupted: `OpponentCountersAtLeast(Poison, 3)`).
     OpponentCountersAtLeast(crate::effect::Counter, u8),
+    // fam-entering (D-LABEL append)
+    /// Applies only while the word of this index is the one chosen as the static's source entered
+    /// (CR 607.2f, 607.2m, 614.12b).
+    ChosenWord(u8),
     // #2736 slice 2 (D-LABEL append)
     /// Applies only while the static's own source passes the filter ("as long
     /// as this has four or more charge counters", "as long as it is equipped";
@@ -239,6 +243,25 @@ pub enum StaticCond {
     /// Applies only while some opponent of the static's controller has more of what is measured
     /// than the controller (CR 102.2, 109.4, 611.3a): it serves only a rule for players.
     OpponentHasMore(crate::flow::Measure),
+    // conditions, appended (D-LABEL append)
+    /// At least `n` cards in exile, whoever owns them (CR 611.3a, 406.1).
+    ExileAtLeast(u8),
+    /// At least `n` card types among the cards exiled with the source under `link` (CR 611.3a, 607.2a,
+    /// 205.2a).
+    LinkedTypes {
+        /// The link.
+        link: u8,
+        /// The types there must be.
+        n: u8,
+    },
+    /// Applies only while the permanents the filter accepts have at least `n` unlocked doors among
+    /// them: a Room with both doors unlocked has two (CR 709.5, 611.3a).
+    DoorsAmong {
+        /// The Rooms whose doors count.
+        filter: Box<Filter>,
+        /// The least number of doors.
+        n: u8,
+    },
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -343,6 +366,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::CastEnters { tapped, finality } => {
             (34, i32::from(*tapped), i32::from(*finality), None)
         }
+        // The set and the list hold no bits in the key, as the filters above.
+        Change::GainKeywordsOf(_) => (35, 0, 0, None),
     }
 }
 

@@ -53,10 +53,11 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             Effect::ForEachObject(x) => push(&x.body, out),
             Effect::Repeat(_, v) => push(v, out),
             Effect::TokensEnter(x) => push(std::slice::from_ref(&x.make), out),
-            // What winning a clash does (CR 701.30d).
+            // What winning a clash does, or not winning it (CR 701.30d).
             Effect::KeywordAct(k) => {
-                if let KeywordAct::Clash(then) = &**k {
-                    push(then, out);
+                if let KeywordAct::Clash { won, lost, .. } = &**k {
+                    push(won, out);
+                    push(lost, out);
                 }
             }
             // A modal spell's modes (CR 700.2a), in printed order.

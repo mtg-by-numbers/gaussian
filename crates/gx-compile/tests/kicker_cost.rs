@@ -77,6 +77,16 @@ fn other_shapes_are_refused_by_name() {
     );
 }
 
+/// Whether a cast can pay the cost: beside mana, permanents sacrificed or tapped.
+fn paid(c: &Cost) -> bool {
+    c.parts.iter().all(|p| {
+        matches!(
+            p,
+            CostPart::Mana(_) | CostPart::Sacrifice { .. } | CostPart::TapUntapped { .. }
+        )
+    })
+}
+
 #[test]
 fn every_release_sacrifice_kicker_compiles() {
     let Some(dir) = ogram::default_dir() else {
@@ -92,7 +102,7 @@ fn every_release_sacrifice_kicker_compiles() {
             .card
             .abilities
             .iter()
-            .any(|a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::KickerCost(_))));
+            .any(|a| matches!(a, Ability::Casting(c) if matches!(&**c, Casting::KickerCost(k) if paid(k))));
         if !has {
             continue;
         }
@@ -154,8 +164,11 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
         pips: [0, 0, 0, 0, 1, 0],
         ..ManaCost::default()
     };
-    let row = layout::compile(&entwine_card(vec![CostPart::Mana(mana)], true), &Subtypes::default())
-        .expect("mana entwine compiles");
+    let row = layout::compile(
+        &entwine_card(vec![CostPart::Mana(mana)], true),
+        &Subtypes::default(),
+    )
+    .expect("mana entwine compiles");
     let [rec] = row.casting.records.as_slice() else {
         panic!("expected 1 casting record");
     };
@@ -165,8 +178,11 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
     assert_eq!(rec.alt.kind, 0);
     assert_eq!(row.identity & (1 << 4), 1 << 4, "green pip in identity");
 
-    let row = layout::compile(&entwine_card(vec![sacrifice(3)], true), &Subtypes::default())
-        .expect("sacrifice entwine compiles");
+    let row = layout::compile(
+        &entwine_card(vec![sacrifice(3)], true),
+        &Subtypes::default(),
+    )
+    .expect("sacrifice entwine compiles");
     let [rec] = row.casting.records.as_slice() else {
         panic!("expected 1 casting record");
     };
@@ -175,9 +191,12 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
     assert_eq!(rec.pips, [0; 8]);
 
     assert_eq!(
-        layout::compile(&entwine_card(vec![sacrifice(2)], false), &Subtypes::default())
-            .err()
-            .as_deref(),
+        layout::compile(
+            &entwine_card(vec![sacrifice(2)], false),
+            &Subtypes::default()
+        )
+        .err()
+        .as_deref(),
         Some("engine:entwine")
     );
     assert_eq!(
@@ -187,8 +206,10 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
         Some("engine:entwine cost")
     );
     let mut dup = entwine_card(vec![sacrifice(1)], true);
-    dup.abilities
-        .insert(0, Ability::Casting(Box::new(Casting::Kicker(vec![(None, 1)]))));
+    dup.abilities.insert(
+        0,
+        Ability::Casting(Box::new(Casting::Kicker(vec![(None, 1)]))),
+    );
     assert_eq!(
         layout::compile(&dup, &Subtypes::default()).err().as_deref(),
         Some("engine:entwine")

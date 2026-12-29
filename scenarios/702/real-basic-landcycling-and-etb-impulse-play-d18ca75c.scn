@@ -1,0 +1,80 @@
+# CR 702.29e, 603.3: a real {5}{R} 6/5 creature with Basic landcycling {1}{R}
+# (Oracle id d18ca75c-3572-4851-9580-27bafe10edd6) exiles the top card of its
+# controller's library on entry and lets them play it until the end of their
+# next turn. Basic landcycling discards copy 1 to search for a basic land
+# (nonland not offered); casting copy 2 exiles the top card which stays
+# playable on the controller's next turn and is cast from exile.
+scenario real-basic-landcycling-and-etb-impulse-play-d18ca75c
+cites 702.29e 603.3
+source cr-rule 702.29e
+seats 2
+format duel
+tag oracle cycling search trigger exile impulse
+def "Stand-in Elem" oracle d18ca75c-3572-4851-9580-27bafe10edd6
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 hand "Stand-in Elem" as @c1
+card p1 hand "Stand-in Elem" as @c2
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+card p1 library "Stand-in Bear" as @top_exile
+card p1 library "Stand-in Peak" as @basic
+card p1 library "Stand-in Bear" as @nonland
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+mana p1 {1}{R}{5}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Basic landcycling {1}{R}: discards @c1, searches for basic land @basic (not @nonland).
+p1 activate @c1 discard @c1
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+decision p1 choose
+offered choose @basic
+not-offered choose @nonland
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic hand
+zone @nonland library
+events Shuffle 1
+
+[actions]
+# 2. Cast @c2 for {5}{R}: ETB exiles top card (@top_exile) playable until end of next turn.
+p1 cast @c2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @c2 battlefield
+zone @top_exile exile
+castable-impulse @top_exile
+
+[actions]
+# Next p1 turn: @top_exile is still playable from exile; cast it paying 2 Woods.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+castable-impulse @top_exile
+
+[actions]
+p1 cast @top_exile as impulse pay @g1 pay @g2
+p1 pass
+p2 pass
+
+[expect]
+zone @top_exile battlefield

@@ -32,6 +32,10 @@ group! {
     OneForEachAnyQuality,
     /// "Instead 7 damage to each of them": the amount is divided as before (CR 608.2c).
     DividedInsteadIgnored,
+    /// An optional additional cost no keyword names kicks the spell (CR 702.33d).
+    OptionalCostIsAKicker,
+    /// A spell whose optional additional cost was paid does what it does unpaid (CR 118.8b).
+    OptionalCostBuysNothing,
 }
 
 const KICKED: &str = "a-real-kicked-spell-gives-any-number-of-creatures-indestructible";
@@ -91,6 +95,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2d"],
         &["a-real-divided-amount-is-dealt-whole-to-each-target-instead"],
     ),
+    (
+        M::OptionalCostIsAKicker,
+        &["702.33d"],
+        &["a-real-spell-with-its-optional-additional-cost-paid-is-no-kicked-spell"],
+    ),
+    (
+        M::OptionalCostBuysNothing,
+        &["601.2b"],
+        &[
+            "a-real-spell-does-more-only-if-its-optional-sacrifice-was-made",
+            "a-real-spell-lets-red-creatures-deal-damage-if-its-optional-mana-was-paid",
+        ],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -105,6 +122,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneForEachAnyQuality, "gx-front::lower::total_word"),
     (M::OneOrMoreMayBeNone, "gx-front::lower::xrun"),
     (M::DividedInsteadIgnored, "gx-front::lower::lanes::m1_t5"),
+    (M::OptionalCostIsAKicker, "gx-front::lower::dedup"),
+    (M::OptionalCostBuysNothing, "gx-front::lower::kicker_branch"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -121,5 +140,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OneForEachAnyQuality => "one-for-each-any-quality",
         M::OneOrMoreMayBeNone => "one-or-more-may-be-none",
         M::DividedInsteadIgnored => "divided-instead-ignored",
+        M::OptionalCostIsAKicker => "optional-cost-is-a-kicker",
+        M::OptionalCostBuysNothing => "optional-cost-buys-nothing",
     }
 }

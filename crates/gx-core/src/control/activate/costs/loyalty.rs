@@ -510,6 +510,12 @@ pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<Paid, StepError> {
     let routine = ab.effect.routine;
     let grant = cx.read(f.at as usize + super::GRANT_KEY, 2) as u16;
+    // Engine point (CR 602.2, 113.2c): wrong, two equal abilities an object was given have one count.
+    let grant = if counted(l) && gx_state::mutant::on("given-abilities-share-a-count") {
+        0
+    } else {
+        grant
+    };
     match l.kind {
         gx_prog::spell::leg::ONCE_PER_TURN => {
             let key = super::once_per_turn_key(l.n, routine);

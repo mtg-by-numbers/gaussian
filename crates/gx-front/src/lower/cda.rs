@@ -563,8 +563,8 @@ fn counts(v: &Value) -> bool {
 
 /// Whether `v` is an amount of one player or of the source that a defining size reads (CR 604.3a):
 /// the controller's own this-turn tally (CR 500.4) or life total (CR 119.1), the counters of one
-/// kind on the source itself or on the controller (CR 122.1), the most cards an opponent has in hand (CR 402.1), or a
-/// number less the greatest life total. Another player's, or counters of every kind, are not.
+/// kind on the source itself, on the controller or on a set of permanents (CR 122.1), the controller's party (CR 700.8),
+/// the most cards an opponent has in hand (CR 402.1), or a number less the greatest life total. Another player's, or counters of every kind, are not.
 fn own_amount(v: &Value) -> bool {
     let most = |e: &Expr, life: bool| match e {
         Expr::AmongPlayers(true, Measure::Life, PlayerSet::All) => life,
@@ -578,7 +578,10 @@ fn own_amount(v: &Value) -> bool {
         Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
         | Expr::Life(PlayerRef::You)
         | Expr::PlayerCounters(_, PlayerSet::One(PlayerRef::You))
-        | Expr::CountersOn(Some(_), ObjRef::Source) => true,
+        | Expr::CountersOn(Some(_), ObjRef::Source)
+        // CR 700.8, 122.1: the creatures of a party, the counters of one kind on permanents together.
+        | Expr::PartySize(PlayerRef::You)
+        | Expr::CountersIn(Some(_), _) => true,
         Expr::Sub(Num::Fixed(_), Num::Expr(x)) => most(x, true),
         e => most(e, false),
     }

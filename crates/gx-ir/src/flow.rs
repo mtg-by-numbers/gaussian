@@ -222,6 +222,9 @@ pub enum Cond {
     /// The card drawn is the first its player draws in that player's own draw step (CR 504.1, 121.2):
     /// asked of a draw as it happens, in [`Cond::OnEvent`].
     FirstStepDraw,
+    // fam-conditions, appended
+    /// The number is prime (CR 107.1): a whole number above 1 that only 1 and itself divide.
+    Prime(Value),
 }
 
 /// Who controls the spell or ability of a [`Cond::Caused`].

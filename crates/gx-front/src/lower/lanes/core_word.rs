@@ -29,6 +29,7 @@ use crate::lower::statics::is_inert;
 use crate::lower::{Refusal, args, empty, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::enter::{Choose, Entry};
+use gx_ir::statics::StaticCond;
 use std::cell::RefCell;
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -139,14 +140,10 @@ pub fn anchored_split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         } else {
             usize::MAX
         };
-        Ok(abs
-            .into_iter()
+        abs.into_iter()
             .take(keep)
-            .map(|ability| Ability::Anchored {
-                word,
-                ability: Box::new(ability),
-            })
-            .collect())
+            .map(|ability| of_word(word, ability))
+            .collect()
     }))
 }
 
@@ -231,9 +228,21 @@ fn anchored(x: &Value) -> Result<Ability, Refusal> {
     let Some([one]) = x.get("then").and_then(Value::arr) else {
         return Err(shape("anchor then list"));
     };
-    let ability = super::super::ability::ability(one)?;
-    Ok(Ability::Anchored {
-        word,
-        ability: Box::new(ability),
-    })
+    of_word(word, super::super::ability::ability(one)?)
+}
+
+/// `ability` for the word of index `word` alone (CR 607.2m): a static ability is one under the condition that
+/// the word was chosen (CR 611.3a), any other is anchored to it.
+fn of_word(word: u8, ability: Ability) -> Result<Ability, Refusal> {
+    let Ability::Static(mut s) = ability else {
+        return Ok(Ability::Anchored {
+            word,
+            ability: Box::new(ability),
+        });
+    };
+    // A second condition has no place yet.
+    if s.cond.replace(StaticCond::ChosenWord(word)).is_some() {
+        return Err(shape("anchor word on Static"));
+    }
+    Ok(Ability::Static(s))
 }

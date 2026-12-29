@@ -10,7 +10,7 @@
 //!   answer and nothing is asked; with none the answer is 0. With [`OPTION_DRAWS`] in the immediate
 //!   the options are numbers of cards to draw, and those the seat may not draw are barred too.
 //! - Multi-pick: `CHOOSE_VALUE dst, #choose_option::pack(n, min, max), seat`
-//!   (`2 <= n <= OPTION_MAX`, `0 <= min <= max <= n`, `max >= 1`) pushes a
+//!   (`2 <= n <= OPTION_BARS`, `0 <= min <= max <= n`, `max >= 1`) pushes a
 //!   multi-pick `kind::OPTION` frame (chosen options leave the list, `DONE`
 //!   once `picked >= min`) and delivers the `1 << i` bitmask into `dst`.
 //!
@@ -115,7 +115,9 @@ impl Exec<'_> {
                 reg,
             })
         } else {
-            Err(one(pc.wrapping_add(1), seat, (n, barred as u8), reg))
+            // One past the first eight that can't be done has no bit in the frame: a counted stall, never offered.
+            let barred = u8::try_from(barred).map_err(|_| ExecError::Number(pc))?;
+            Err(one(pc.wrapping_add(1), seat, (n, barred), reg))
         }
     }
 }

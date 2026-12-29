@@ -11,7 +11,7 @@
 //! | `BasicLandType` | Plains, Island, Swamp, Mountain, Forest (CR 305.6) | a `ChosenType` change, `Chosen(LandType)` |
 //! | `LandType`, listed | the options | the same |
 //! | `PermanentType` | the six permanent types (CR 110.4) | `Chosen(CardType)` |
-//! | `CardType`, listed | the options (CR 205.2a) | `Chosen(CardType)` |
+//! | `CardType`, listed or any | the options, or the nine a card can have (CR 205.2a) | `Chosen(CardType)` |
 //! | `Filter`, listed | the options, "land or nonland" | `ChosenFilter` |
 //! | `Parity` | odd, even (CR 107.1) | `ChosenParity` |
 //!
@@ -19,14 +19,14 @@
 //! it or reads a result made in between; the rest stays outside. The controller's choice is
 //! [`Effect::ChooseAmong`], another player's [`Effect::ChooseAmongBy`] (CR 608.2d). It is one
 //! decision on resolution, not a mode chosen on casting (CR 700.2). A choice nothing names, a list
-//! of more than eight, a nested choice and any other `Chosen` read in the range, but for the
+//! of more than [`MAX_LISTS`], a nested choice and any other `Chosen` read in the range, but for the
 //! creature type the source chose as it entered, keep the refusal of the `ChooseValue`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
 use super::{Refusal, args, kind};
 use crate::json::Value;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, MAX_LISTS};
 use gx_ir::filter::PlayerRef;
 
 /// The colours in the order the choice poses them (CR 105.1).
@@ -45,11 +45,21 @@ pub const PERMANENTS: [&str; 6] = [
     "Planeswalker",
 ];
 
+/// The card types that a card can have and a text lists when any may be chosen (CR 205.2a).
+pub const CARD_TYPES: [&str; 9] = [
+    "Artifact",
+    "Battle",
+    "Creature",
+    "Enchantment",
+    "Instant",
+    "Kindred",
+    "Land",
+    "Planeswalker",
+    "Sorcery",
+];
+
 /// The two qualities a number has (CR 107.1), in the order the choice poses them.
 pub const PARITY: [&str; 2] = ["Odd", "Even"];
-
-/// The most lists a choice has (`gx_prog::op::OPTION_MAX`).
-const LISTS_MAX: usize = 8;
 
 /// A result number at or above this is not read by a later instruction.
 const UNUSED: u64 = 0x8000_0000;
@@ -148,7 +158,7 @@ fn choice(inst: &Value) -> Option<Choice<'_>> {
         }
         k => listed(k, options)?,
     };
-    let single = many || count("Exactly") && (2..=LISTS_MAX).contains(&values.len());
+    let single = many || count("Exactly") && (2..=MAX_LISTS).contains(&values.len());
     let plain = ["except", "ordered", "random", "secret", "unchosen"]
         .iter()
         .all(|k| empty(at(t, k)));
@@ -179,6 +189,10 @@ fn listed<'a>(k: &str, options: &'a Value) -> Option<(Sort, Vec<Named<'a>>)> {
         }
         ("PermanentType", []) => {
             let types = PERMANENTS.iter().map(|w| Named::Card(w));
+            (Sort::CardType, types.collect())
+        }
+        ("CardType", []) => {
+            let types = CARD_TYPES.iter().map(|w| Named::Card(w));
             (Sort::CardType, types.collect())
         }
         ("CardType", _) => {

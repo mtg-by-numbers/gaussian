@@ -1,0 +1,34 @@
+# Four seats. An artifact (4d9554de) is tapped when it becomes tapped for another cost: its second ability needs only a
+# creature, so a tapped one still gives the green mana.
+scenario a-real-artifact-that-is-tapped-taps-a-creature-for-a-mana
+cites 605.1
+source cr-rule 605.1
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Leg" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card Relic" oracle 4d9554de-c005-41ab-a941-39328ebff9de
+
+[setup]
+card p1 battlefield "Card Relic" as @x tapped
+card p1 battlefield "Card Leg" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @x 0
+not-offered activate @x 4
+offered activate @x 5
+offered activate @x 9
+
+[actions]
+p1 activate @x ability 9
+p1 choose @l
+
+[expect]
+pool p1 1
+tapped @l

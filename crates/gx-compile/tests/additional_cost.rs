@@ -210,11 +210,19 @@ fn yard() -> ObjSet {
 /// CR 107.3a, 601.2b, 701.9a, 406.2: "discard X cards" and "exile X cards from
 /// your graveyard" are one `ADDITIONAL` record whose leg pays the announced X;
 /// a face with an `{X}` of its own shares the one X.
+fn exile_x(set: ObjSet) -> CostPart {
+    CostPart::times_x(CostPart::Move {
+        set,
+        count: 1,
+        to: gx_ir::effect::Destination::Exile,
+    })
+}
+
 #[test]
 fn x_cards_are_one_additional_record_with_an_x_leg() {
     for (part, want) in [
-        (CostPart::DiscardX { filter: Filter::Any }, spell_legs::DISCARD_X),
-        (CostPart::ExileX { set: yard() }, spell_legs::EXILE_GY_X),
+        (CostPart::times_x(discard(1, false)), spell_legs::DISCARD_X),
+        (exile_x(yard()), spell_legs::EXILE_GY_X),
     ] {
         let row = compiled(vec![part.clone()]).expect("compiles");
         let [rec] = row.casting.records.as_slice() else {
@@ -237,13 +245,14 @@ fn x_cards_are_one_additional_record_with_an_x_leg() {
 /// CR 107.3a, 701.21a: "sacrifice X creatures" is one `ADDITIONAL` record.
 #[test]
 fn sacrifice_x_is_one_additional_record_with_a_sacrifice_x_leg() {
-    let row = compiled(vec![CostPart::SacrificeX {
+    let row = compiled(vec![CostPart::times_x(CostPart::Sacrifice {
         set: ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
             filter: Filter::Type(CardType::Creature),
         },
-    }]).expect("compiles");
+        count: 1,
+    })]).expect("compiles");
     let rec = row
         .casting
         .records
@@ -261,9 +270,9 @@ fn x_cards_beside_other_parts_or_off_the_graveyard_are_refused() {
         filter: Filter::Any,
     };
     for parts in [
-        vec![CostPart::ExileX { set: hand }],
-        vec![CostPart::DiscardX { filter: Filter::Any }, discard(1, false)],
-        vec![CostPart::DiscardX { filter: Filter::Any }, CostPart::PayLife(Value::X)],
+        vec![exile_x(hand)],
+        vec![CostPart::times_x(discard(1, false)), discard(1, false)],
+        vec![CostPart::times_x(discard(1, false)), CostPart::PayLife(Value::X)],
     ] {
         assert!(compiled(parts).is_err());
     }

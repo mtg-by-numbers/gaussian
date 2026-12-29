@@ -92,6 +92,7 @@ pub(super) fn game_effect(a: &Value) -> Result<Effect, Refusal> {
         until,
         once: false,
         amount: None,
+        chosen: None,
     })))
 }
 
@@ -197,13 +198,25 @@ pub(super) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     if ins[at + 2..].iter().any(|i| reads(i, r)) {
         return None;
     }
-    let (to, change) = next_time(a, &["Any"])?;
+    let next = next_time(a, &["Any"]);
     // Wrong lowering (scenario mutant `PreventSourceDropsFilter`): any source is offered
     // (CR 615.9).
     let sources = if crate::toggle::on("prevent-source-drops-filter") {
         Ok(Filter::Any)
     } else {
         filter::filter(of)
+    };
+    let Some((to, change)) = next else {
+        let made = made_of_chosen(a)?;
+        return Some((
+            2,
+            sources.map(|of| {
+                Effect::MakeReplacement(Box::new(MadeReplacement {
+                    chosen: Some(of),
+                    ..made
+                }))
+            }),
+        ));
     };
     Some((
         2,
@@ -220,6 +233,36 @@ pub(super) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
             ),
         }),
     ))
+}
+
+/// The effect of the arguments `a` ([`about`]) on damage of the source that was just chosen, where
+/// [`next_time`] has no name for it: read as one on any source, which is then that one (CR 609.7a).
+fn made_of_chosen(a: &Value) -> Option<MadeReplacement> {
+    let any = Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]);
+    let within = |v: &Value, k: &str, x: Value| {
+        let kv = v.obj()?.iter();
+        let kv = kv.map(|(n, w)| (n.clone(), if n == k { x.clone() } else { w.clone() }));
+        Some(Value::Obj(kv.collect()))
+    };
+    let event = field(a, "event");
+    let of_any = within(event.get("Damage")?, "sources", any)?;
+    let copy = within(a, "event", within(event, "Damage", of_any)?)?;
+    let since = crate::fields::mark();
+    let mut x = made_of(&copy, field(&copy, "event"))?;
+    crate::fields::read_rewritten(since, a, &copy);
+    let MadeEvent::Damage { kind, sources, .. } = &mut x.event;
+    // Only the next damage of any kind, dealt to another instead: no card asks for a prevention here, for
+    // combat damage only or for a whole turn.
+    if !x.once
+        || !matches!(
+            (kind, &x.change),
+            (DamageClass::Any, MadeChange::Redirect(_))
+        )
+    {
+        return None;
+    }
+    *sources = Filter::SameObject(ObjRef::Picked(u8::MAX));
+    Some(x)
 }
 
 /// The arguments of the `CreateReplacement` `i` about damage of the source that result `r` holds.
@@ -616,6 +659,16 @@ fn read(a: &Value) -> Option<Result<Effect, Refusal>> {
 /// The record of the `CreateReplacement` arguments `a` with `event` as its event, `None`
 /// for a part no reader has.
 fn made(a: &Value, event: &Value) -> Option<MadeReplacement> {
+    // "The next time" serves one source (CR 615.8), so the effect must name it: several that
+    // pass a filter may deal damage at once.
+    made_of(a, event).filter(|made| {
+        let MadeEvent::Damage { sources, .. } = &made.event;
+        !made.once || matches!(sources, Filter::SameObject(_))
+    })
+}
+
+/// [`made`], whatever its sources are.
+fn made_of(a: &Value, event: &Value) -> Option<MadeReplacement> {
     let (once, amount) = limit(field(a, "limit"))?;
     let each = field(a, "limit").get("DamageToEach").is_some();
     let mut event = event.get("Damage").and_then(|d| damage(d, each))?;
@@ -625,17 +678,14 @@ fn made(a: &Value, event: &Value) -> Option<MadeReplacement> {
         let MadeEvent::Damage { to, .. } = &mut event;
         drop_other(to, &Filter::SameObject(ObjRef::Target(i)));
     }
-    let made = MadeReplacement {
+    Some(MadeReplacement {
         change,
         event,
         until: until(field(a, "duration"))?,
         once,
         amount,
-    };
-    // "The next time" serves one source (CR 615.8), so the effect must name it: several that
-    // pass a filter may deal damage at once.
-    let MadeEvent::Damage { sources, .. } = &made.event;
-    (!made.once || matches!(sources, Filter::SameObject(_))).then_some(made)
+        chosen: None,
+    })
 }
 
 /// Takes "other than `it`" out of the objects `to` describes.

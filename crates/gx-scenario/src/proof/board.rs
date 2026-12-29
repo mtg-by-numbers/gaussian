@@ -145,6 +145,10 @@ fn stock_spells(corpus: &Corpus) -> Option<(Face, Face, (Face, i64))> {
 }
 
 impl<'a> Stock<'a> {
+    pub(super) fn corpus(&self) -> &'a Corpus {
+        self.corpus
+    }
+
     pub fn new(corpus: &'a Corpus) -> Option<Stock<'a>> {
         let body = |sz, col| {
             corpus.first(|f| {
@@ -403,12 +407,15 @@ fn stock_guards(corpus: &Corpus, probes: &[(char, Face)], big: &Face) -> Option<
     Some(guards)
 }
 
-pub(super) fn facts(w: &World, c: usize) -> String {
-    let pri = w
-        .more
+fn priority(w: &World, c: usize) -> usize {
+    w.more
         .active
         .filter(|_| w.more.brawl.is_none() || !w.asks.is_empty())
-        .unwrap_or(c);
+        .unwrap_or(c)
+}
+
+pub(super) fn facts(w: &World, c: usize) -> String {
+    let pri = priority(w, c);
     let mut out = vec![format!("decision p{pri} priority {}", w.step)];
     seat_facts(w, &mut out);
     let granted: BTreeSet<&str> = w
@@ -428,6 +435,29 @@ pub(super) fn facts(w: &World, c: usize) -> String {
         .filter(|t| !matches!(t.zone, Zone::Library | Zone::Gone))
         .for_each(|t| thing_facts(t, &granted, &mut out));
     out.join("\n")
+}
+
+/// The checks that a predefined token has its ability (CR 111.10), written after a board's
+/// facts: it is offered to whoever has priority, once they hold the mana it costs.
+pub(super) fn token_abilities(w: &World, c: usize) -> String {
+    let pri = priority(w, c);
+    let offered = |names: &[&str]| -> String {
+        w.things
+            .iter()
+            .filter(|t| t.token && t.zone == Zone::Field && !t.tapped && t.ctl == pri)
+            .filter(|t| t.card.subtypes.iter().any(|x| names.contains(&x.as_str())))
+            .map(|t| format!("\noffered activate @{} 0", t.tag))
+            .collect()
+    };
+    let mut out = offered(&["Treasure", "Gold"]);
+    let paid = offered(&["Food", "Clue", "Lander"]);
+    if let (false, Some(adds)) = (paid.is_empty(), brawl::adds(pri, &[Sym::Generic(2)])) {
+        out.push_str(&format!(
+            "\n\n[actions]\n{}\n\n[expect]{paid}",
+            adds.join("\n")
+        ));
+    }
+    out
 }
 
 fn seat_facts(w: &World, out: &mut Vec<String>) {

@@ -190,9 +190,35 @@ impl Exec<'_> {
             // Engine point (CR 701.25a, wrong): the cards put into the graveyard are counted.
             let gone = gx_state::mutant::on("surveil-kept-counts-the-gone");
             self.kept(c, if gone { st.n - st.keep } else { st.keep });
+            self.collect::<J, L, G>(g, d, log, c, pc)?;
         }
         self.finish(g, (seat, st), surveil, (&stands, &list), pc)?;
         self.looked(seat, surveil, seen(st.n), pc)
+    }
+
+    /// Has the set register the high byte of operand `to` names, one past its number, collect the cards
+    /// the last run's batch moves: those this surveil put away and no others (CR 701.25a, 608.2c). As
+    /// `COLLECT_NEXT` does it, from the batch that is staged next.
+    fn collect<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        to: Arg,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let Arg::Imm(r) = to else { return Ok(()) };
+        // Engine point (CR 608.2c, wrong): the cards put away are not kept track of.
+        let Some(s) = (r >> 8)
+            .checked_sub(1)
+            .filter(|_| !gx_state::mutant::on("surveil-forgets-the-gone"))
+        else {
+            return Ok(());
+        };
+        self.collect_from_next::<J, L, G>(g, d, log, (s, s, s as u8), pc, Opcode::Surveil)
     }
 
     /// Writes how many cards a surveil kept on top into the register its operand `to` names, if any

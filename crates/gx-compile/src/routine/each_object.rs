@@ -73,7 +73,7 @@ pub(super) fn whose(k: u8, code: u8, t: &mut Text<'_>) -> Result<String, Refusal
 }
 
 /// Whether the passes' instances of `e` are one simultaneous step: it makes, moves or changes
-/// objects, puts counters on one or deals damage. Cards are drawn one at a time (CR 121.2) and life is one player's.
+/// objects, puts counters on one, deals damage or makes a prevention. Cards are drawn one at a time (CR 121.2) and life is one player's.
 fn at_once(e: &Effect) -> Result<bool, Refusal> {
     Ok(match e {
         Effect::CreateTokens(_)
@@ -83,6 +83,7 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
         | Effect::Damage { .. }
         | Effect::DamageFrom { .. }
         | Effect::Attach { .. }
+        | Effect::CreateShield(_)
         | Effect::AddCounters {
             on: ObjSet::One(_), ..
         } => true,

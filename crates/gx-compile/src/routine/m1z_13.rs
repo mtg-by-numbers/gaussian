@@ -10,7 +10,8 @@
 //! | anywhere else | refused `engine:event subject outside a trigger` | 603.2 |
 //!
 //! `TEST` reads a live object as it is now and an object that left its zone
-//! from the copy the group held (CR 608.2h); a dead member tests false. A test that asks whether
+//! from the copy the group held (CR 608.2h), but for its counters, which are counted
+//! ([`super::counter_test::of_event`]). A test that asks whether
 //! the object is on the battlefield says no for one that left (CR 603.4).
 
 use super::{Compiled, Refusal, Text, event_group_filter_ref};
@@ -27,18 +28,29 @@ pub(super) fn event_subject_is(
         return Err("engine:event subject outside a trigger".into());
     }
     super::counter_test::of_member(f)?;
-    let test = super::filter_ref(c, f, t)?;
-    let group = event_group_filter_ref(c);
-    let (acc, member, hit) = (t.reg()?, t.reg()?, t.reg()?);
+    let test = match super::counter_test::apart(f) {
+        true => None,
+        false => Some(super::filter_ref(c, f, t)?),
+    };
+    let (acc, member) = (t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.lines.len();
     t.lines.push(String::new());
-    t.lines.push(format!("TEST r{hit}, {test}, r{member}"));
+    let m = format!("r{member}");
+    let hit = match test {
+        None => super::counter_test::of_event(&m, f, c, t)?,
+        Some(test) => {
+            let d = t.reg()?;
+            t.lines.push(format!("TEST r{d}, {test}, {m}"));
+            d
+        }
+    };
     if stands(f) {
-        super::flow::only_live(hit, &format!("r{member}"), t)?;
+        super::flow::only_live(hit, &m, t)?;
     }
     t.lines.push(format!("MAX r{acc}, r{acc}, r{hit}"));
     t.lines.push(format!("NEXT #{head}"));
+    let group = event_group_filter_ref(c);
     let end = t.lines.len();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");

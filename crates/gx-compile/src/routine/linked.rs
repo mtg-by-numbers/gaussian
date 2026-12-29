@@ -235,7 +235,9 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         // CR 607.2a, 611.3a: a static that reads the link ("as long as a card
         // exiled with this is a creature card") makes the face's exile the writer.
         if let Ability::Static(s) = a
-            && let Some(StaticCond::LinkedCreatureCard(n)) = s.cond
+            && let Some(
+                StaticCond::LinkedCreatureCard(n) | StaticCond::LinkedTypes { link: n, .. },
+            ) = s.cond
         {
             return Some(n);
         }

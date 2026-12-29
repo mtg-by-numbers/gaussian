@@ -1,0 +1,41 @@
+# The effect is about damage to its controller alone: what the chosen source deals to another creature stays there and
+# uses nothing up, so the damage to the player after it is still dealt to the creature (CR 614.9).
+scenario a-real-creature-does-not-take-what-the-chosen-source-deals-to-another-creature
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage source oracle
+def "Card A" oracle a1ed2274-7774-4c65-a95b-28ae5e225994
+def "Card B" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card C" as @bear
+card p2 battlefield "Card B" as @t
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 pass
+p1 activate @c
+p1 pass
+p2 pass
+p1 choose @t
+p2 activate @t target @bear
+p2 pass
+p1 pass
+
+[expect]
+damage @bear 1
+damage @c 0
+
+[actions]
+p2 op DEAL_DAMAGE @t p1 1
+
+[expect]
+life p1 20
+damage @c 1

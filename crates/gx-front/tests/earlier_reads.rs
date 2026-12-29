@@ -176,6 +176,19 @@ const READS: &[(&str, &[&str])] = &[
         "640a7d2c-42c4-4ea7-bd5b-72f12a65785e",
         &["number: Some(Count(Moved(128)))", "count: Expr(EventAmount)"],
     ),
+    // Every card of a graveyard but the ones moved, and those moved that a player controls.
+    (
+        "0fb9a8a2-4331-4259-9460-a37397554962",
+        &["Without(Zone { zone: Graveyard, players: Some(One(Bound(0)))", ", Moved(1))"],
+    ),
+    (
+        "a5866d5e-ee03-4bca-9964-0d391eae9011",
+        &["Without(Zone { zone: Graveyard, players: Some(One(You))", ", Moved(0))"],
+    ),
+    (
+        "a5b0f351-5536-41ec-aa09-1e5344a0effb",
+        &["Count(MovedWhere(0, AllOf([Zone(Battlefield), Controller(Bound(0))])))"],
+    ),
     // Whether the spell was countered (CR 701.6a).
     (
         "bc2f807b-555d-4a62-ab14-75fe62c64b97",
@@ -197,8 +210,8 @@ fn a_later_instruction_reads_what_an_earlier_one_moved() {
 /// Reads that name no one instruction, or that the typed form writes as another text would
 /// be written, refuse by name.
 const REFUSED: &[(&str, &str)] = &[
-    // Every card but the ones moved.
-    ("0fb9a8a2-4331-4259-9460-a37397554962", "shape:earlier read"),
+    // Those destroyed, on the battlefield they were taken from: no object is there now (CR 400.7).
+    ("21c77cdb-9ba1-4621-b096-7eb94c076cef", "shape:earlier zone"),
     // Two instructions do the action the word names.
     ("9567d963-4815-466b-a319-6d138b6a0cd2", "shape:earlier ambiguous"),
 ];

@@ -257,12 +257,6 @@ const ROWS: [(&str, usize, usize); 25] = [
     ("fd57dfa5-f29d-4b79-8748-c34a73efb7f0", 2, 1),
 ];
 
-/// Cards whose range the lane leaves alone, and the reason each reports.
-const REFUSED: [(&str, &str); 1] = [
-    // Non-kicker cost branch site.
-    ("8025313d-048d-4a43-bc01-22398939a7e7", "shape:conditional cast cost"),
-];
-
 /// Red before: each of the first table refused with `Count::Between`.
 #[test]
 fn real_cards_with_a_range_word_read_the_number_their_text_states() {
@@ -278,11 +272,5 @@ fn real_cards_with_a_range_word_read_the_number_their_text_states() {
             .collect();
         assert_eq!(read.matches("UpTo(").count(), (most - 1) * words, "{id}: {read}");
         assert!(!read.contains(", 0)"), "{id}: a first target left optional: {read}");
-    }
-    for (id, why) in REFUSED {
-        let named = of(id).any(|f| {
-            lower::judge(&schema, f).is_err_and(|e| e.iter().any(|r| r == why))
-        });
-        assert!(named, "{id}: not refused with {why}");
     }
 }

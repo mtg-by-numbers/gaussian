@@ -1,0 +1,43 @@
+# CR 601.2a: The real creature (Oracle id 7555c429) triggers when it or nontoken creatures its
+# controller controls enter, if none of them were cast or no mana was spent to cast them.
+# A creature spell that costs {0} was cast, and for no mana. One that an opponent casts is not its controller's.
+scenario a-real-trigger-draws-for-a-creature-cast-for-no-mana
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag trigger enters group mana oracle multiplayer
+def "Stand-in Ninja" oracle 7555c429-5f2d-4171-b6b0-8e3c8da7f314
+def "Stand-in Frame" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Ninja" as @n
+card p1 hand "Stand-in Frame" as @a
+card p2 battlefield "Stand-in Ninja" as @m
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p2 hand 0

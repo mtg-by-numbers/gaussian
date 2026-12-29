@@ -35,16 +35,21 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TriggerRunHeldToEight,
-        &["603.3d"],
+        &["603.3d", "115.1d"],
         &[
             "a-real-trigger-puts-counters-on-nine-chosen-creatures",
             "a-real-trigger-shuffles-nine-cards-from-a-target-players-graveyard",
+            "a-real-ooze-doubles-the-counters-of-nine-other-targets",
+            "a-real-attacker-doubles-the-counters-of-nine-target-permanents",
         ],
     ),
     (
         M::DividedRunHeldToSeven,
-        &["601.2d"],
-        &["a-real-divided-damage-gives-each-of-nine-targets-its-share"],
+        &["601.2c", "601.2d"],
+        &[
+            "a-real-divided-damage-gives-each-of-nine-targets-its-share",
+            "a-real-spirit-divides-eight-counters-among-eight-creatures",
+        ],
     ),
     (
         M::RunSharesSwapped,

@@ -261,6 +261,34 @@ exile this card" of every reader, and an ability of the source's own has no such
 resolutions (CR 603.7h) keeps the tag in `RESOLVED_ORIGIN` for the turn. What the receiver chose is no
 choice for it (CR 607.5a, `MADE_UNLINKED`). A linked mana ability of a set is a counted capacity stall.
 
+#### Keywords of a set
+
+"Has flying as long as a creature card in a graveyard has flying, and the same is true for ..." and the
+effect that finds the same among a player's creatures (CR 113.10, 613.1f) ask one question,
+`chars::granted::keywords_of::Found`: which keywords of a list do the objects of a set have? A keyword
+with a quality (landwalk, "hexproof from", protection) comes with each quality that one of them has
+(CR 702.14a, 702.11d, 702.16b).
+
+- A static's part is `GrantKeywordsOf`: one word (`gx_prog::keyword_set`) holds the list and the set, which
+  is the creature cards in every graveyard, or those in exile, with a counter of one kind or not. It is
+  read each time the layer applies the part (CR 611.3a), so its entry asks for a full walk. A card there has
+  what its face says; one that has lost its abilities has none. For each thing found the walk applies the
+  `AddKeywords` part that any other grant is, so a loss of all abilities, a ban and the trace need no case
+  of their own.
+- An effect finds the keywords once, as it is made (CR 611.2c): `KEYWORDS_OF` fills two registers from what
+  the permanents have now, and the `ADD_EFFECT` after it keeps them in its record. Its parts carry the list and
+  each reads its own bits (`entry_part`); a reader of the part alone sees the whole list, which is never less.
+  All plain keywords, the basic landwalks with one other, the "hexproof from" qualities and the colours of
+  protection fit in one record. A second landwalk of no basic type and each other protection are effects of
+  their own, made straight after it.
+- Those later effects have the next timestamps, not the same one. No other effect can tell: nothing is made
+  between them, they end together, and all of them only add.
+- An effect that doesn't have room for all its records and locked sets is a counted stall before the first is
+  made.
+- No part gives "hexproof from" a card type, or a quality that a permanent's own choice names, and a shared
+  protection would keep the Auras that the first one keeps (CR 702.16n). So a list with hexproof, and an
+  effect whose list has protection, are refused by name.
+
 The abilities a copy effect gives are linked in the same way to themselves alone (CR 607.5), also as a copy of
 the same card: `chars::chosen::Choices::copied` tells the effect by its number, `MADE_UNLINKED` keeps that beside a linked
 ability made meanwhile and each card that one exiled, and `card_of` compares it. The object's own pair finds its
@@ -870,7 +898,10 @@ share the `YARD_AT_LEAST` `dyn_code` bit: they read slot `ZONE` and `INCARNATION
 which that bit already pulls. The types are folded by `chars::sig::type_bits`, as a resolving
 `COUNT_DISTINCT` folds them: a card with two types counts both, a split card the types of both halves. "At
 most `n`" of the hand or life is the negation of "at least `n + 1`"; "drawn two or more cards this turn" is
-`TurnHistory(Draws, 2)`.
+`TurnHistory(Draws, 2)`. "Seven or more cards in exile" (`ExileAtLeast`, `EXILE_AT_LEAST`, CR 406.1) is the same
+gate over the cards of every player in exile, face-down ones too, and wakes with the same bit. "Four or more card
+types among cards exiled with this creature" (`LinkedTypes`, CR 607.2a) is `LINKED_CREATURE_CARD` with the number
+of card types in its argument: it folds the types of the source's linked cards.
 
 The first four read a designation, which the `ce` stamp already covers. The codes from
 `static_cond::DYNAMIC` on read board state. A program whose statics use one sets

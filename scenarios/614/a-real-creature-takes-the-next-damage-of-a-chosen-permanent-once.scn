@@ -1,0 +1,48 @@
+# Another player's creature is chosen as a source of damage. Its next damage to the player is dealt to the creature
+# with the ability instead, and what it deals after that is dealt to the player: the effect is used up (CR 614.9).
+scenario a-real-creature-takes-the-next-damage-of-a-chosen-permanent-once
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage source oracle
+def "Card A" oracle a1ed2274-7774-4c65-a95b-28ae5e225994
+def "Card B" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p2 battlefield "Card B" as @t
+card p2 battlefield "Card C" as @bear
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 pass
+p1 activate @c
+p1 pass
+p2 pass
+p1 choose @t
+p2 op DEAL_DAMAGE @bear p1 2
+
+[expect]
+life p1 18
+damage @c 0
+
+[actions]
+p2 activate @t target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
+damage @c 1
+
+[actions]
+p2 op DEAL_DAMAGE @t p1 1
+
+[expect]
+life p1 17
+damage @c 1

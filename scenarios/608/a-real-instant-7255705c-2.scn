@@ -1,0 +1,49 @@
+# A real instant (Oracle id 7255705c), board 2 of 2, played on its own text and rulings.
+scenario a-real-instant-7255705c-2
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 7255705c-b788-4bb1-824a-9262f4a0864e
+def "Stand-in B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in E" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 library "Stand-in B" as @l1
+card p1 library "Stand-in C" as @l2
+card p1 library "Stand-in D" as @l3
+card p1 library "Stand-in E" as @l4
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l1
+p1 choose @l2
+p1 choose done
+p1 choose p3
+p3 choose @l1
+p3 choose @l2
+
+[expect]
+zone @l1 graveyard
+zone @l2 graveyard
+zone @l3 library
+decision p1 priority

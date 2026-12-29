@@ -3,18 +3,18 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `Clash { actor: One(AbilityController), opponents: OpponentsOf(AbilityController), won: [block], lost: [empty block] }` | `KeywordAct::Clash(the won block's effects)` | 701.30a-d |
+//! | `Clash { actor: One(AbilityController), opponents: OpponentsOf(AbilityController), won: [block], lost: [block] }` | `KeywordAct::Clash` with both blocks' effects | 701.30a-d |
+//! | the same with `opponents: One(p)` ("clash with defending player") | the same, `with: Some(p)` | 701.30b |
+//! | `PlayerRef::ClashOpponent` in a block | `PlayerRef::Bound(CLASHED)` ([`super::players`]) | 701.30b |
 //!
-//! The node is the controller and the one opponent they choose; its effects
-//! run only when the controller wins (a tie is won by nobody). The won block is
-//! lowered as a nested body: its reads of earlier effects name the clash's own
-//! top-level index, as an `If` arm's do (`ability::nest`).
+//! The node is the controller and one other player; the won block runs only when the controller wins
+//! (a tie is won by nobody), and the lost block otherwise. Both are lowered as nested bodies: their
+//! reads of earlier effects name the clash's own top-level index, as an `If` arm's do
+//! (`ability::nest`).
 //!
-//! Refused by name: another clasher or another set of opponents
-//! (`shape:clash players`), more than one won block (`shape:clash won`), and an
-//! "otherwise" step the node cannot hold (`shape:clash otherwise`). The outcome
-//! read after the clash (`Condition::Outcome`) and the trigger on winning one
-//! (`PlayerEvent::WinsClash`) keep their kind refusals (#4760, PR 2).
+//! Refused by name: another clasher or another set of opponents (`shape:clash players`), and more than
+//! one block for either end (`shape:clash won`, `shape:clash lost`). The outcome read after the clash
+//! (`Condition::Outcome`) keeps its kind refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); rules: [701-information.md](../../../../docs/rules/701-information.md).
 
@@ -32,29 +32,38 @@ fn block(b: &Value) -> &[Value] {
     b.get("instructions").and_then(Value::arr).unwrap_or(&[])
 }
 
-/// Lowers the arguments `a` of `Operation::Clash` (CR 701.30): the controller
-/// clashes with one opponent they choose, and the won block runs when they win.
+/// The effects of the one block of `list`, none when it is empty.
+fn step(list: &Value, refused: &str) -> Result<Vec<Effect>, Refusal> {
+    match list.arr().unwrap_or(&[]) {
+        [] => Ok(Vec::new()),
+        [b] => super::ability::instructions(block(b)),
+        _ => Err(shape(refused)),
+    }
+}
+
+/// Lowers the arguments `a` of `Operation::Clash` (CR 701.30): the controller clashes with one player,
+/// the won block runs when they win and the lost one when they do not.
 pub(crate) fn effect(a: &Value) -> Result<Effect, Refusal> {
     let keys = ["actor", "opponents", "won", "lost"];
     super::statics::check_keys(a, &keys).map_err(|_| shape("clash"))?;
-    let actor = a.get("actor").unwrap_or(&Value::Null);
-    let opponents = a.get("opponents").unwrap_or(&Value::Null);
-    // CR 701.30b: "you" clash with one of "your opponents".
-    let you = kind(actor) == Some("One") && controller(args(actor));
-    let theirs = kind(opponents) == Some("OpponentsOf") && controller(args(opponents));
-    if !you || !theirs {
+    let at = |k| a.get(k).unwrap_or(&Value::Null);
+    let (actor, opponents) = (at("actor"), at("opponents"));
+    if kind(actor) != Some("One") || !controller(args(actor)) {
         return Err(shape("clash players"));
     }
-    let lost = a.get("lost").and_then(Value::arr).unwrap_or(&[]);
-    // A step for a lost (or tied) clash, "otherwise ...": the node runs effects
-    // on a win only.
-    if lost.iter().any(|b| !block(b).is_empty()) {
-        return Err(shape("clash otherwise"));
-    }
-    let won = match a.get("won").and_then(Value::arr).unwrap_or(&[]) {
-        [] => Vec::new(),
-        [b] => super::ability::instructions(block(b))?,
-        _ => return Err(shape("clash won")),
+    let with = match kind(opponents) {
+        // CR 701.30b: "an opponent" is one that the controller chooses.
+        Some("OpponentsOf") if controller(args(opponents)) => None,
+        Some("One") => Some(super::filter::player_ref(args(opponents))?),
+        _ => return Err(shape("clash players")),
     };
-    Ok(Effect::KeywordAct(Box::new(KeywordAct::Clash(won))))
+    let (won, lost) = (
+        step(at("won"), "clash won")?,
+        step(at("lost"), "clash lost")?,
+    );
+    Ok(Effect::KeywordAct(Box::new(KeywordAct::Clash {
+        with,
+        won,
+        lost,
+    })))
 }

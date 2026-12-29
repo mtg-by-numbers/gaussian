@@ -12,7 +12,7 @@
 //! Cost: built once with the program; a read is one vector index, made
 //! only for a modal spell's or trigger's mode and target stages.
 
-use super::{ABILITIES, statics, trigger_split};
+use super::{ability_split, statics, trigger_split};
 use gx_compile::layout::Row;
 use gx_prog::spell::mode_history::NONE;
 use gx_prog::spell::{ModePick, ModeWhen};
@@ -80,8 +80,8 @@ impl Modes {
         if let Some(t) = trigger_split(routine) {
             return self.trigger(t).map_or(&[], |t| &t.0);
         }
-        if let Some(k) = routine.checked_sub(ABILITIES) {
-            return self.ability(k).map_or(&[], |a| &a.0);
+        if let Some(a) = ability_split(routine) {
+            return self.ability(a).map_or(&[], |a| &a.0);
         }
         (routine < statics::BASE)
             .then(|| {
@@ -93,10 +93,10 @@ impl Modes {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The offsets and mode memory of the activated ability at `k` past [`ABILITIES`].
-    fn ability(&self, k: u16) -> Option<&(Vec<u8>, u8)> {
-        let c = usize::from(k / 8).checked_sub(1)?;
-        self.by_ability.get(c)?.get(usize::from(k % 8))
+    /// The offsets and mode memory of the activated ability `i` of card `c`.
+    fn ability(&self, (c, i): (u16, u8)) -> Option<&(Vec<u8>, u8)> {
+        let c = usize::from(c).checked_sub(1)?;
+        self.by_ability.get(c)?.get(usize::from(i))
     }
 
     /// The offsets and pick of trigger `i` of card `c`.
@@ -171,11 +171,8 @@ impl Modes {
     /// How long the trigger whose routine is `routine` remembers its chosen
     /// modes (`Program::mode_history`); `NONE` for a spell or another id.
     pub fn history_of_routine(&self, routine: u16) -> u8 {
-        if let Some(k) = routine
-            .checked_sub(ABILITIES)
-            .filter(|_| trigger_split(routine).is_none())
-        {
-            return self.ability(k).map_or(NONE, |a| a.1);
+        if let Some(a) = ability_split(routine) {
+            return self.ability(a).map_or(NONE, |a| a.1);
         }
         trigger_split(routine)
             .and_then(|(c, i)| {

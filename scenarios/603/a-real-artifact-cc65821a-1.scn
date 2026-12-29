@@ -1,0 +1,53 @@
+# A real artifact (Oracle id cc65821a), board 1 of 1, played on its own text and rulings.
+scenario a-real-artifact-cc65821a-1
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in A" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Under Test" oracle cc65821a-1893-4087-b461-35cf9fd26c71
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Stand-in A" as @g
+card p1 battlefield "Stand-in A" as @r
+card p1 battlefield "Stand-in B" as @h9
+card p1 battlefield "Card Under Test" as @s attached @g
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Bear
+
+[expect]
+tokens p1 2 artifact
+life p2 36
+decision p1 priority

@@ -380,7 +380,10 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
                 .and_then(|e| e.get("Attack")?.get("by"))
                 .is_some_and(|x| !x.is_null())
     };
-    let before = ATTACKER_NAMED.with(|c| c.replace(ev.get("Batch").is_some_and(by)));
+    // CR 508.3d: "whenever a player attacks" names that player only.
+    let declares = |p: &Value| p.get("event").and_then(Value::str) == Some("Attacks");
+    let named = ev.get("Batch").is_some_and(by) || ev.get("Player").is_some_and(declares);
+    let before = ATTACKER_NAMED.with(|c| c.replace(named));
     let out = f();
     ATTACKER_NAMED.with(|c| c.set(before));
     out

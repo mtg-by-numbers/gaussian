@@ -6,7 +6,7 @@
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
-use crate::marks::link::{ACT_TALLY_GRANT_N, LINK_ORIGIN};
+use crate::marks::link::{ACT_TALLY_OF, LINK_ORIGIN};
 use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
@@ -470,13 +470,13 @@ impl Exec<'_> {
         }
         let origin = crate::marks::origin(&g.regions(), orig, LINK_ORIGIN);
         self.stage_origin(new, (LINK_ORIGIN, origin), pc)?;
-        let count = crate::marks::link_value(g, orig, ACT_TALLY_GRANT_N);
+        let count = crate::marks::link_value(g, orig, ACT_TALLY_OF);
         if count == 0 {
             return Ok(());
         }
         let ev = Event::new(K::LinkSet, 0)
             .with_a(new)
-            .with_b(u32::from(ACT_TALLY_GRANT_N) | u32::from(count) << 16);
+            .with_b(u32::from(ACT_TALLY_OF) | u32::from(count) << 16);
         self.stage(ev, pc)
     }
 

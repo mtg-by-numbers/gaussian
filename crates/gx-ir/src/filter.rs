@@ -667,6 +667,12 @@ pub enum Filter {
     /// The object's spell, or the permanent it became, was cast (CR 601.2a, 603.4); a copy or an
     /// object put onto the battlefield was not (CR 707.10, 400.7).
     WasCast,
+    /// The object entered the battlefield from this zone (CR 603.6a). Only of the objects that
+    /// entered together in a trigger's event ([`ObjSet::EventGroupWhere`]).
+    EnteredFrom(Zone),
+    /// Some mana was spent to cast the object's spell (CR 601.2h): none was for a copy, or an object
+    /// that was not cast. Read where [`Self::EnteredFrom`] is.
+    ManaWasSpent,
 }
 
 /// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is
@@ -863,12 +869,16 @@ pub enum ObjSet {
     /// fewer when the library holds fewer (CR 401.1, 608.2c): "put the top card of your
     /// library into your graveyard", which mills nothing.
     Top(Box<Top>),
-    /// The members of a zone set that the token creation before this instruction did not make:
-    /// "all other creatures" after "create X tokens" (CR 111.1, 608.2c).
-    NotCreated(Box<ObjSet>),
+    /// The members of a zone set `.0` that are none of `.1`, what an earlier instruction made or
+    /// moved: "all other creatures" after "create X tokens", "each card in their graveyard that wasn't
+    /// put there this way" (CR 608.2c, 400.7j).
+    Without(Box<ObjSet>, Box<ObjSet>),
     /// The objects the creating instruction numbered `.0` made that pass `.1` as they are now: "if the
     /// token isn't a creature, it becomes one" (CR 111.1, 608.2c).
     CreatedWhere(u8, Box<Filter>),
+    /// The objects of the triggering event batch that pass the filter: "if none of them were cast"
+    /// (CR 603.2c, 603.4). The filter asks only how each came to enter, which never changes.
+    EventGroupWhere(Box<Filter>),
 }
 
 /// The payload of [`ObjSet::Top`].

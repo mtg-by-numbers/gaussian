@@ -136,8 +136,9 @@ pub use level::{casting_active, cda_active, level_of, record_active, repl_active
 mod granted;
 pub use granted::{
     Kept, hexproofs as granted_hexproofs, high_water as granted_high_water,
-    landwalks as granted_landwalks, protections as granted_protections,
-    protections_chosen as granted_protections_chosen, routines as granted_routines,
+    keywords_of::Found as KeywordsFound, landwalks as granted_landwalks,
+    protections as granted_protections, protections_chosen as granted_protections_chosen,
+    routines as granted_routines,
 };
 mod members;
 use members::{counter_pt_pass, seed_walk};
@@ -566,11 +567,11 @@ impl Walk<'_, '_> {
             visit(L6Step::new(&p, derive::has(mem, *target), (e.src, e.ts)));
         }
         let ctl = effect_controller(self.f, self.walk, e);
-        if p.op.is_pt_count() || p.op == Op::GrantActivatedOf {
-            if p.op == Op::GrantActivatedOf {
-                self.grant_of_set(&p, mem, ctl, e)?;
-            } else {
-                self.apply_mod_pt_count(&p, mem, ctl, e);
+        if p.op.is_pt_count() || p.op.is_of_set() {
+            match p.op {
+                Op::GrantActivatedOf => self.grant_of_set(&p, mem, ctl, e)?,
+                Op::GrantKeywordsOf => self.grant_keywords_of(&p, mem, ctl, e)?,
+                _ => self.apply_mod_pt_count(&p, mem, ctl, e),
             }
             derive::put(self.started, e.effect as usize, true);
             return Ok(());

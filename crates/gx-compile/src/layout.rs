@@ -72,8 +72,8 @@ pub mod counters;
 /// Card type bits, 02-signature order.
 pub mod types;
 
-/// Activated abilities a face may have (`control::activate::MAX_ABILITIES`).
-pub const MAX_ABILITIES: usize = 8;
+/// Activated abilities a face may have.
+pub const MAX_ABILITIES: usize = gx_prog::spell::MAX_ABILITIES as usize;
 /// Targets a spell may have (CR 601.2c; `Spell::targets`, at most 8).
 pub const MAX_TARGETS: usize = 8;
 /// Hybrid and Phyrexian symbols one activated cost may carry: the
@@ -637,7 +637,8 @@ impl Row {
     /// reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {
         let has_get = |ops: &[Op]| gets(ops, gx_prog::filter::prop::MANA_SPENT);
-        let cond_ms = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
+        let cond_ms =
+            |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT || c.filter.asks_mana_spent();
         // CR 601.2h: a target filter whose operand is the mana spent.
         let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.reads_mana_spent());
         has_get(&self.ops)
@@ -741,21 +742,33 @@ pub(crate) fn compile_with(
     compile_rows(c, st, on_ability)
 }
 
+/// The ids of the subtypes of a face (CR 205.3).
+fn face_subtypes(c: &Card, st: &Subtypes) -> Result<gx_prog::filter::Subtypes, Refusal> {
+    let mut subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
+    if c.subtypes.len() > subtypes.len() {
+        return Err("engine:subtype count".into());
+    }
+    // Scoped wrong compile (CR 205.3): a face has its first four only.
+    let read = if crate::toggle::on("subtypes-past-four-lost") {
+        4
+    } else {
+        subtypes.len()
+    };
+    for (d, s) in subtypes.iter_mut().zip(&c.subtypes).take(read) {
+        *d = st.id(s)?;
+    }
+    Ok(subtypes)
+}
+
 /// [`compile_with`] of a card with no graveyard-scoped trigger.
 fn compile_rows(
     c: &Card,
     st: &Subtypes,
     on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
 ) -> Result<Row, Refusal> {
-    let mut subtypes = [0u16; gx_prog::filter::SUBTYPE_CELLS];
-    if c.subtypes.len() > subtypes.len() {
-        return Err("engine:subtypes past four".into());
-    }
+    let subtypes = face_subtypes(c, st)?;
     if identity::prints_type_mana(c) {
         return Err("engine:own mana ability like its land type's (#7867)".into());
-    }
-    for (d, s) in subtypes.iter_mut().zip(&c.subtypes) {
-        *d = st.id(s)?;
     }
     let t = c
         .types

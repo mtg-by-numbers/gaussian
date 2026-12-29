@@ -252,6 +252,8 @@ fn samples() -> Vec<Filter> {
         F::Nameless,
         F::SharesNameWith(ObjRef::Target(0)),
         F::CastFrom(Zone::Hand),
+        F::EnteredFrom(Zone::Graveyard),
+        F::ManaWasSpent,
         F::IsAttached,
         F::WasCast,
         F::HadToAttack,
@@ -350,6 +352,8 @@ fn listed(f: &Filter) {
         | F::Nameless
         | F::SharesNameWith(_)
         | F::CastFrom(_)
+        | F::EnteredFrom(_)
+        | F::ManaWasSpent
         | F::IsAttached
         | F::WasCast
         | F::HadToAttack

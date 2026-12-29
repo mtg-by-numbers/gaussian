@@ -175,13 +175,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E18",
-        "mirror of link::ACT_TALLY_GRANT_KEY (gx-blob cannot import gx-core), pinned by blob_link_tag",
+        "0x7EB0",
+        "mirror of link::ACT_TALLY_GRANT (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E1B",
-        "mirror of the last id of link::ACT_TALLY_GRANT_KEY's four, pinned by blob_link_tag",
+        "0x7EC0",
+        "mirror of link::ACT_TALLY_OF, the id after its sixteen, pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",

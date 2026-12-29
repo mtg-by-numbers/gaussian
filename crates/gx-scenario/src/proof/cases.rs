@@ -4,7 +4,7 @@
 
 mod post;
 
-use super::board::{Board, LOYALTY, Stock, X, board, facts, setup, simple};
+use super::board::{Board, LOYALTY, Stock, X, board, facts, setup, simple, token_abilities};
 use super::cost::{Cost, Part};
 use super::shape::UNREAD;
 use super::text::{self, Cond, Kind, Op, Target, Text};
@@ -414,6 +414,7 @@ fn build_variants(
     if let Some(ef) = extra_fact {
         final_facts.push_str(&format!("\n{ef}"));
     }
+    final_facts.push_str(&token_abilities(&b.world, b.c));
     let mut cases = Vec::new();
     for asks in ask_paths {
         let mut body = match happened {

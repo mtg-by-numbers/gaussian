@@ -1,0 +1,94 @@
+# CR 603.3, 701.22a: a real {2}{W} 2/3 creature (Oracle id
+# e08debdc-2db5-4562-8a02-4158bfc0db88) triggers only on its controller's
+# second spell each turn, putting a +1/+1 counter on itself and scrying 1.
+# Tested across three spells on turn 1 (triggers on spell 2 only, putting the
+# top card on bottom) and two spells on turn 2 (triggers again, keeping top).
+scenario real-flurry-second-spell-counter-scry-e08debdc
+cites 603.3 701.22a
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger counter scry
+def "Stand-in Monk" oracle e08debdc-2db5-4562-8a02-4158bfc0db88
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+life p2 30
+card p1 battlefield "Stand-in Monk" as @monk
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Peak" as @r2
+card p1 hand "Stand-in Bolt" as @s1
+card p1 hand "Stand-in Bolt" as @s2
+card p1 hand "Stand-in Bolt" as @s3
+card p1 hand "Stand-in Bolt" as @s4
+card p1 hand "Stand-in Bolt" as @s5
+card p1 library "Stand-in Bolt" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Stand-in Bolt" as @top3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+mana p1 {R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# Spell 1: does not trigger.
+p1 cast @s1 target p2
+p1 pass
+p2 pass
+
+[expect]
+counter @monk +1/+1 0
+power @monk 2
+toughness @monk 3
+
+[actions]
+# Spell 2: triggers, adds a +1/+1 counter, scry 1 sends @top1 to bottom.
+p1 cast @s2 target p2
+p1 pass
+p2 pass
+p1 choose @top1
+p1 pass
+p2 pass
+
+[expect]
+counter @monk +1/+1 1
+power @monk 3
+toughness @monk 4
+library p1 @top2 @top3
+
+[actions]
+# Spell 3 in same turn: does not trigger again.
+p1 cast @s3 target p2
+p1 pass
+p2 pass
+
+[expect]
+counter @monk +1/+1 1
+
+[actions]
+# Next p1 turn: @top2 drawn in draw step; casting two more spells triggers
+# again and scry 1 keeps @top3 on top.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @s4 target p2 pay @r1
+p1 pass
+p2 pass
+p1 cast @s5 target p2 pay @r2
+p1 pass
+p2 pass
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @top2 hand
+counter @monk +1/+1 2
+power @monk 4
+toughness @monk 5
+library p1 @top3

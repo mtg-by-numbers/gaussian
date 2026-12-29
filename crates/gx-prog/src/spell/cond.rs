@@ -402,6 +402,7 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     LIFE,
     OPPONENTS,
     MONARCH,
+    CHOSEN_WORD,
     TURN_HISTORY,
     ATTACKED_THIS_TURN,
     ACTIVE,

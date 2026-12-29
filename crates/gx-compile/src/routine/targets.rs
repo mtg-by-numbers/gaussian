@@ -14,10 +14,12 @@ mod paid_by;
 mod reads;
 use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
-use gx_ir::arith::Expr;
+use gx_ir::arith::Expr::{self, OpponentsAttacked, Speed, StartingLife};
 use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
-use gx_ir::filter::Filter::{BlockedBy, BlockingObject, Crewed, CrewedBy};
-use gx_ir::filter::Filter::{DealtDamageTo, SharesWith, WasDealtDamageBy};
+use gx_ir::filter::Filter::{
+    AttachedTo, BlockedBy, BlockingObject, Crewed, CrewedBy, DealtDamageTo, SameObject,
+    SharesNameWith, SharesWith, WasDealtDamageBy,
+};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::secret::Answer;
@@ -103,6 +105,8 @@ pub(super) struct Seen {
     pub(super) back: Vec<(Value, bool)>,
     /// The history tests a condition makes of a target ([`history`]).
     history: Vec<(u8, Filter)>,
+    /// What `Expr::WereAttached` counts, once each ([`were_attached`]).
+    attached: Vec<Filter>,
     /// The first link a set or a test of the body reads (`Filter::ExiledWith`, CR 607.2a).
     linked: Option<u8>,
     /// The body's own object was moved so far, and a test of its cast came after that
@@ -262,6 +266,16 @@ pub(super) fn carried_number(b: &Body) -> Result<Option<Value>, Refusal> {
         (None, _) => Ok(None),
         (v, true) => Ok(v),
         _ => Err("engine:reflexive two numbers".into()),
+    }
+}
+
+/// The permanents whose number attached to the creature that died the body reads (CR 603.10a): the
+/// trigger keeps one number, so a second refuses.
+pub(crate) fn were_attached(b: &Body) -> Result<Option<Filter>, Refusal> {
+    let mut seen = outside(b);
+    match (seen.attached.pop(), seen.attached.is_empty()) {
+        (f, true) => Ok(f),
+        _ => Err("engine:two numbers of what was attached".into()),
     }
 }
 
@@ -531,8 +545,15 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
-        ObjSet::NotCreated(all) => obj_set(all, seen),
+        ObjSet::Without(all, those) => {
+            obj_set(all, seen);
+            obj_set(those, seen);
+        }
         ObjSet::CreatedWhere(_, f) => filter(f, seen),
+        ObjSet::EventGroupWhere(f) => {
+            seen.event_group = true;
+            filter(f, seen);
+        }
         ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => {
@@ -592,10 +613,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::HasAttached(x)
         | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => filter(x, seen),
-        Filter::SameObject(o) | Filter::AttachedTo(o) | Filter::SharesNameWith(o) => {
-            obj_ref(*o, seen)
-        }
-        BlockingObject(o) | WasDealtDamageBy(o) | DealtDamageTo(o) => obj_ref(*o, seen),
+        SameObject(o) | AttachedTo(o) | DealtDamageTo(o) => obj_ref(*o, seen),
+        SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::Player(q) => quality(q, seen),
@@ -661,6 +680,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::WasCast
         | Filter::HasFamily(_)
         | Filter::CastFrom(_)
+        | Filter::EnteredFrom(_)
+        | Filter::ManaWasSpent
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
     }
@@ -735,6 +756,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::CastSpellX => (seen.outer, seen.event_x) = (true, true), // CR 603.12
             Expr::SubjectCountersLki(_) => seen.outer = true,              // CR 603.12
             Expr::EventAmount => seen.event_amount = true,
+            Expr::WereAttached(f) => attached(f, seen),
             Expr::IdentityColours(_)
             | Expr::PlayersLost
             | Expr::TimesActivated
@@ -756,8 +778,8 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::Excess(i, of) => keep(&mut seen.excess, (*i, *of)),
-            Expr::StartingLife(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
-            Expr::Speed(p) | Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
+            StartingLife(p) | OpponentsAttacked(p) | Speed(p) => player_ref(*p, seen),
+            Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
             Expr::DealtTo { to, by, .. } => dealt_to(*to, by.as_ref(), seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
@@ -778,6 +800,13 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }
+}
+
+/// What was attached to the creature that died, a number the event carries (CR 603.10a).
+fn attached(f: &Filter, seen: &mut Seen) {
+    seen.event_amount = true;
+    keep(&mut seen.attached, f.clone());
+    filter(f, seen);
 }
 
 /// A characteristic of one object: of a target, or of the object a cost paid.
@@ -816,6 +845,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             value(a, seen);
             value(b, seen);
         }
+        Cond::Prime(n) => value(n, seen),
         Cond::Is(ObjRef::Paid(k), f) => {
             seen.refs.push((ObjRef::Paid(*k), super::asof::Read::Info));
             note_paid_cond(*k, f, seen);
@@ -907,6 +937,7 @@ fn made(x: &gx_ir::shield::MadeReplacement, seen: &mut Seen) {
     use gx_ir::shield::{MadeEvent, MadeTo};
     let MadeEvent::Damage { sources, to, .. } = &x.event;
     filter(sources, seen);
+    x.chosen.iter().for_each(|f| filter(f, seen));
     match to {
         MadeTo::Named(to) => recipient(to, seen),
         MadeTo::Described { objects, players } => {
@@ -1073,7 +1104,13 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
             }
             value(count, seen);
         }
-        KeywordAct::Clash(then) => effects(then, seen),
+        KeywordAct::Clash { with, won, lost } => {
+            if let Some(p) = with {
+                player_ref(*p, seen);
+            }
+            effects(won, seen);
+            effects(lost, seen);
+        }
         KeywordAct::ChosePlayer {
             chooser,
             from,

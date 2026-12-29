@@ -27,6 +27,7 @@ fn all_damage() -> MadeReplacement {
         until: Duration::EndOfTurn,
         once: false,
         amount: None,
+        chosen: None,
     }
 }
 
@@ -139,6 +140,28 @@ fn what_one_row_cannot_keep_is_refused() {
     ] {
         assert_eq!(compile(x).err().as_deref(), Some(why));
     }
+}
+
+/// CR 609.7a: the row keeps the source that was chosen, asks for that one, and says that it may stand for an
+/// object that is gone. What was asked of the source is no part of it (CR 609.7b).
+#[test]
+fn a_row_keeps_the_chosen_source() {
+    let you = MadeTo::Described { objects: None, players: Some(PlayerSet::One(PlayerRef::You)) };
+    let of = |f| compile(MadeReplacement {
+        event: damage(Filter::SameObject(ObjRef::Picked(u8::MAX)), you.clone()),
+        change: MadeChange::Redirect(RedirectTo::Source),
+        once: true,
+        chosen: Some(f),
+        ..all_damage()
+    });
+    let r = of(Filter::Any).expect("compiles");
+    assert_eq!(r.created[0].source, gx_prog::repl::filter::SHIELD_SOURCE);
+    assert!(text(&r).contains("CHOOSE_OBJS"), "{}", text(&r));
+    let form = gx_prog::op::SHIELD_BODY_CHOSEN | gx_prog::op::SHIELD_BODY_ONCE;
+    assert!(text(&r).contains(&format!("#{form}")), "{}", text(&r));
+    assert_eq!(gx_prog::op::with_body_chosen(gx_prog::op::SHIELD_ONCE_SOURCE), None);
+    let why = of(Filter::Type(CardType::Artifact)).err();
+    assert_eq!(why.as_deref(), Some("engine:replacement chosen source"));
 }
 
 /// CR 614.9: the row of a redirect keeps where the damage goes, so whom it was for is a filter

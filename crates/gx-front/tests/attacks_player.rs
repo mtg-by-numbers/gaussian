@@ -142,7 +142,7 @@ fn an_opponent_attacks_a_player_counts_their_creatures() {
 }
 
 /// Attackers of a player other than you or an opponent, an `including` and a count that is not "at
-/// least" keep their refusals.
+/// least" keep their refusals; one or more that attack any players are one event.
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let exactly = r#"["Equal",{"kind":"Constant","args":2}]"#;
@@ -156,10 +156,14 @@ fn every_other_shape_keeps_its_refusal() {
         ),
         batch("null", "null", ALL, "Defender", r#"{"kind":"Source"}"#),
         batch(exactly, "null", ALL, "Defender", "null"),
-        batch("null", "null", ALL, "Whole", "null"),
     ] {
         assert!(event(&ev).is_err(), "{ev} lowers");
     }
+    let whole = event(&batch("null", "null", ALL, "Whole", "null"));
+    assert!(
+        matches!(&whole, Ok(TriggerEvent::Batch(e)) if matches!(**e, TriggerEvent::Attacks(_))),
+        "{whole:?}"
+    );
 }
 
 /// Real cards of the pool (Oracle ids): the seven that read the new batch

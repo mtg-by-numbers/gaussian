@@ -1,0 +1,51 @@
+# Two spells of one name are on the stack, and the player they are aimed at chooses the first one as a source of
+# damage. The other one hurts that player; the damage of the chosen one is dealt to the creature (CR 614.9).
+scenario a-real-creature-takes-the-damage-of-the-one-chosen-spell-of-two-alike
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage source oracle
+def "Card A" oracle a1ed2274-7774-4c65-a95b-28ae5e225994
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p2 hand "Card B" as @one
+card p2 hand "Card B" as @two
+mana p2 {R}{R}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 cast @one target p1
+p2 cast @two target p1
+p2 pass
+p1 activate @c
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+
+[actions]
+p1 choose @one
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
+damage @c 0
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
+damage @c 2
+stack 0

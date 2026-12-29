@@ -1,0 +1,39 @@
+# 7f527852: p1 wins the clash with p3 and chooses the hand for the creature of p2.
+scenario a-real-clash-won-may-still-return-the-creature-to-the-hand
+cites 701.30d
+source cr-rule 701.30d
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Card A" oracle 7f527852-bf7d-43a3-be0b-784c73ed88aa
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 battlefield "Card B" as @t
+card p1 library "Card B" as @mine
+card p2 library "Card C" as @theirs
+card p3 library "Card C" as @third
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 choose no
+p3 choose no
+p1 choose 0
+[expect]
+decision p1 priority
+zone @t hand
+count p2 library 7

@@ -146,6 +146,11 @@ types the first last had when it left: `gx-core::act::left_types` (608.2h).
 
 ![Mana pool, 64 bytes](img/05-mana-pool.svg)
 
+How often an ability was activated this turn, for one whose uses are counted (602.5b), is kept in binary:
+one row for each set bit, whose id is the bit and whose value is the ability, or the grant that gave it
+(602.5c). So any number of abilities of one object count apart, to 65,535 uses each. The table all marks share is the
+limit that stays: without room for one more use the ability is not offered.
+
 A row that links an exiled card to what exiled it ends once nothing can read it (CR 607.2a, 400.7):
 the card has left exile, or the exiler has left and no ability on the stack, waiting trigger, delayed
 trigger or play permission has it as its source. `control::links` frees it where the state-based actions
@@ -598,7 +603,8 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   row (equip, fortify) has empty ones, so the tables stay row-aligned. A
   choice of types prints no mana symbol, so it adds nothing to colour
   identity (CR 903.4); named mana and equip and fortify costs do. A face
-  holds at most 8 abilities; more is refused `engine:ability count`.
+  holds at most ten (`spell::MAX_ABILITIES`); more is refused `engine:ability count`. A slot with more than the eight
+  its inline masks hold is marked as one with many given abilities is (`act_sets::OVERFLOW`) and decoded from the program.
 - **A chosen colour is read where the mana is added.** "Add one mana of the
   chosen colour" (CR 607.2, 106.1) is one `ADD_MANA` word whose type nibble
   is the reserved `mana::CHOSEN`, never stored in a pool: the potential
@@ -2330,7 +2336,11 @@ are always offered.
   `DIV rM, rM, #2`; then `DIV rT, rM, #2`, `MUL rT, rT, #2`, `NE rT, rM, rT`
   (bit `m` of the word: the op set has no bitwise `AND`), `JUMP_IF_NOT rT,
   #next`, the mode's effects. Every chosen mode runs, in printed order (700.2a);
-  a "choose one" word has one bit, so it runs one mode as before.
+  a "choose one" word has one bit, so it runs one mode as before. A body that
+  does not fit eight registers so is lowered once more and reads the word anew for each mode (`MODE rM`,
+  `DIV rM, rM, #2^m`), so that no register keeps it while a mode runs. The same
+  mode again (700.2d; at most 16 places, `MAX_MODES`) with a payment in it is
+  refused (`engine:payment in a repeated mode`).
 - **Total.** `ModePick::surcharge` times the chosen modes past the first joins
   the additional costs at stage 5 (601.2f, 702.120a), and the X bound counts it.
 - **Cost.** A spell that is not modal reads `Spell::modes` once. A modal one
@@ -3272,7 +3282,12 @@ ranges (the modes are chosen before X, CR 601.2b), so no pick is asked and an X 
 room is no stall; with the mode chosen the target stage steps over the word's place wherever it
 lies and goes on to the picks after the last place of the chosen modes (`cast::modes::targets_stage`).
 Two such words in one spell, a spell whose modes repeat or have a budget, and a modal ability's
-"any number" word keep the spread. An open run's pick with no candidate left is not asked, as an
+"any number" word keep the spread. A spread that holds an object word below the picks its text allows
+is refused by name, in a mode as in an ability (`shape:word of any number past eight places`,
+`lanes::m1_t4::CUT`, #4344); two are left: a word of damage prevented to its objects and by them
+(two rows of the shield table each), and a word of a kicked branch. So "any number of target" objects in
+a mode, whose place the engine looks for before the picks (`cast::run::place_of`), and two such words in
+one ability are off until they have runs. An open run's pick with no candidate left is not asked, as an
 "up to" place is not (CR 601.2c, 115.6; `upto::only_done`): the cast goes on as if `DONE` were
 chosen. An activated ability's open X word still asks it (no compiled card has one). A copy
 that takes new targets reads the picks it holds, each asked anew, and holds none for a mode its
@@ -3294,6 +3309,11 @@ that a per-target cost would leave unpayable is not offered and the word ends, a
 `n + X`), skipping the unchosen entries. Other effects over the word keep the spread until a
 later slice adds their `routine::word` forms, and so does an activated ability's open word
 (`activate::targets::picks` neither sizes nor ends an open run yet).
+
+A word beside others (#4344): "up to one target" may stand before the run word. A prevention of the
+damage the word's objects deal, damage to each of them with a quality, and a change on what the word's
+move puts onto the battlefield are read from the run. A full table while such a spell resolves is a
+counted stall before any of the step is done, so the cast can be taken back.
 
 More effects (#4344 design B, slice 3): `lower::xrun` also takes a move of the word to another
 zone (CR 400.6) and a continuous effect on it (CR 611.2c), which `routine::word` already compiles as

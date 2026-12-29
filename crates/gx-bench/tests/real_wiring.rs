@@ -352,8 +352,12 @@ fn printed_ability_masks_matches_ability_walk() {
         .iter()
         .filter(|l| !another_face_refuses(l, &st))
         .filter(|l| compile_row(l, &st).is_ok())
-        .take(SAMPLE_CAP)
         .collect();
+    // The first faces, and each face of more than eight abilities: under the 1,024 rows of a book.
+    let long = |l: &Lowered| compile_row(l, &st).is_ok_and(|r| r.abilities.len() > 8);
+    let (far, near): (Vec<&Lowered>, Vec<&Lowered>) = sample.into_iter().partition(|l| long(l));
+    assert!(!far.is_empty(), "no face of more than eight abilities");
+    let sample: Vec<&Lowered> = far.into_iter().chain(near).take(SAMPLE_CAP / 2).collect();
     let book = RealBook::of(&sample).expect("RealBook::of");
     let mut with_abilities = 0usize;
     for card in 0..=(sample.len() as u16 + 1) {
@@ -368,7 +372,7 @@ fn printed_ability_masks_matches_ability_walk() {
                     break;
                 };
                 want_own = i + 1;
-                let bit = 1u8 << i;
+                let bit = 1u8.checked_shl(u32::from(i)).unwrap_or(0);
                 if ab.mana {
                     want_masks[1] |= bit;
                 } else {
@@ -377,6 +381,10 @@ fn printed_ability_masks_matches_ability_walk() {
                 if ab.tap {
                     want_masks[2] |= bit;
                 }
+            }
+            // A face of more than eight has no masks: each says "ask".
+            if want_own > 8 {
+                want_masks = [0xFF, 0xFF, 0];
             }
             assert_eq!(
                 (got_masks, got_own),

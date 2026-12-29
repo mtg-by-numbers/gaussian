@@ -217,13 +217,34 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
         return true;
     }
     if let Some(c) = source_mod::departed_chars(g, src) {
-        return pf::test(f, &chars::candidate(prog, &c, src, f, None), &fx);
+        let mut c = chars::candidate(prog, &c, src, f, None);
+        as_it_left(g, &mut c, f, src);
+        return pf::test(f, &c, &fx);
     }
     if slot_of(g, src).is_none() {
         return source_mod::source_chars(g, ch, src)
             .is_some_and(|c| pf::test(f, &chars::candidate(prog, &c, src, f, None), &fx));
     }
     object_ok(g, prog, ch, (f, &fx), src)
+}
+
+/// Fills what `f` asks of damage source `src`, which has left, beside its characteristics: the
+/// counters it had and what the turn had done to it as it left (CR 113.7a, 608.2h). Whether it
+/// attacked or blocked stands in its characteristics' copy.
+fn as_it_left<G: EmitStore + ?Sized>(g: &mut G, c: &mut Candidate, f: &pf::Filter, src: u32) {
+    // Engine point (CR 608.2h): wrong, what has left has no counters and no turn behind it.
+    if gx_state::mutant::on("left-source-state-lost") {
+        return;
+    }
+    if f.reads_counters() {
+        let kind = match f.counter_kind() {
+            pf::atom::ANY_COUNTER => 0,
+            kind => kind,
+        };
+        let n = crate::act::lki::held_lki_counters(g, None, src, kind).unwrap_or(0);
+        c.counters = i16::try_from(n).unwrap_or(i16::MAX);
+    }
+    crate::facts::fill_turn_history_obj(c, f, g, None, src);
 }
 
 /// Wrong engine (scenario mutant `ReplProgramFilterIgnored`): the row is not tested.

@@ -337,10 +337,10 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
     for w in &c.with {
         let (n, x) = match w.n {
             Value::Fixed(n) => (u8::try_from(n).unwrap_or(0), false),
-            Value::X => (1, true),
+            Value::X => (0, true),
             _ => (0, false),
         };
-        if n == 0 {
+        if n == 0 && !x {
             return Err("engine:enter copy counters".into());
         }
         let test = match &w.test {
@@ -467,6 +467,18 @@ pub fn row_with_filters(
     let cell = rows.counted_too.is_some() || rows.devours.is_some() || rows.tapped_if.is_some();
     if rows.pair0_if && cell {
         return Err("engine:enter counters under a test beside a second count".into());
+    }
+    counted_by_choice(rows)
+}
+
+/// Whether what the entry counts by a choice is one it makes (CR 607.2d): the type or the player that it chooses,
+/// in its first count alone.
+fn counted_by_choice(rows: &Rows) -> Result<(), Refusal> {
+    let chosen = |c: &Option<Cond>| c.as_ref().is_some_and(|c| c.filter.reads_chosen());
+    let asked = matches!(rows.choose.map(kept_kind), Some(kind::TYPE | kind::PLAYER));
+    let turned = rows.turned_up.as_ref().is_some_and(|r| chosen(&r.counted));
+    if chosen(&rows.counted) && !asked || chosen(&rows.counted_too) || turned {
+        return Err("engine:enter counted filter".into());
     }
     Ok(())
 }
@@ -689,6 +701,20 @@ fn counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(),
             false,
         ),
         Value::X => (0, true),
+        // CR 107.1b: a number less X.
+        Value::Expr(e) => match &**e {
+            // Wrong on purpose under a toggle: X itself.
+            gx_ir::arith::Expr::Sub(Value::Fixed(_), Value::X)
+                if crate::toggle::on("enter-less-x-is-x") =>
+            {
+                (0, true)
+            }
+            gx_ir::arith::Expr::Sub(Value::Fixed(n), Value::X) => (
+                u8::try_from(*n).map_err(|_| "engine:enter counter amount")?,
+                true,
+            ),
+            _ => return Err("engine:enter counter amount".into()),
+        },
         _ => return Err("engine:enter counter amount".into()),
     };
     add(rows, id, n, x)
@@ -727,7 +753,10 @@ fn over_objects(
             Some(counter_id(*k).and_then(|k| of(&[set], counts::COUNTERS, k)))
         }
         // The kinds of counters and the names of open doors are not what a characteristic says.
-        Expr::Distinct(_, DistinctProp::CounterKinds | DistinctProp::DoorNames) => None,
+        Expr::Distinct(
+            _,
+            DistinctProp::CounterKinds | DistinctProp::DoorNames | DistinctProp::CardTypeSets,
+        ) => None,
         Expr::Distinct(set, p) => {
             let code = crate::routine::arith::distinct_code(*p);
             Some(of(&[set], counts::DISTINCT, code))
@@ -821,8 +850,14 @@ fn count_row(sets: &[&ObjSet], st: &Subtypes, mode: u8, granted: bool) -> Result
     } else {
         Filter::AnyOf(arms)
     };
-    let filter = crate::filter::compile(&f, Site::Other, st)?;
-    if filter.reads_attached() || filter.reads_chosen() {
+    // CR 607.2d: what this entry chooses is known as it counts.
+    let fills = if granted {
+        0
+    } else {
+        crate::filter::fills::CHOICE
+    };
+    let filter = crate::filter::compile_with(&f, Site::Other, st, fills)?;
+    if filter.reads_attached() {
         return Err("engine:enter counted filter".into());
     }
     Ok(Cond {

@@ -10,13 +10,14 @@
 //! reads its count by `COUNT_COUNTERS` (the live cells, or once it left the
 //! counts its ability's last-known row holds, CR 608.2h, 122.2); every other
 //! object refuses
-//! `engine:counter test of a gone object`, never a wrong answer. An
+//! `engine:counter test of a gone object`, never a wrong answer. The member of a trigger's
+//! event group is counted the same way ([`of_event`]): the group holds the counts of one that left. An
 //! attachment-state test (CR 700.9) follows the same rule and refuses
 //! `engine:attachment state of a gone object`, but for the source of a trigger, whose
 //! last-known row keeps the three answers ([`kept_as_worn`]); so does one of a kind of ability, for
 //! the last-known row keeps that an effect gave abilities and not which.
 
-use super::{Refusal, Text};
+use super::{Compiled, Refusal, Text};
 use gx_ir::filter::{Filter, KeywordFamily, ObjRef};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Opcode, spec::EventKind as K};
@@ -159,9 +160,57 @@ pub(super) fn source_read(
     f: &Filter,
     t: &mut Text<'_>,
 ) -> Result<Option<String>, Refusal> {
-    let (ObjRef::Source, Some((kind, cmp, n, neg))) = (o, lone(f, false)) else {
-        return Ok(None);
+    match (o, lone(f, false)) {
+        (ObjRef::Source, Some(atom)) => Ok(Some(format!("r{}", counted("ctx.self", atom, t)?))),
+        _ => Ok(None),
+    }
+}
+
+/// Whether [`of_event`] reads what `f` asks, for it asks about counters.
+pub(super) fn apart(f: &Filter) -> bool {
+    // Wrong compile (scenario mutant): one that left has no counters.
+    in_filter(f) && !crate::toggle::on("gone-member-has-no-counters")
+}
+
+/// The register that says whether the member `m` of the trigger's event group passes `f` (CR 608.2h): what `f` asks
+/// about counters is counted, for a member that left or phased out reads 0 in every `TEST`.
+pub(super) fn of_event(
+    m: &str,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    if !in_filter(f) {
+        let (test, d) = (super::filter_ref(c, f, t)?, t.reg()?);
+        t.lines.push(format!("TEST r{d}, {test}, {m}"));
+        return Ok(d);
+    }
+    if let Some(atom) = lone(f, false) {
+        return counted(m, atom, t);
+    }
+    let Filter::AllOf(all) = f else {
+        return Err(GONE.into());
     };
+    let mut every: Option<u8> = None;
+    for f in all {
+        let one = of_event(m, f, c, t)?;
+        every = Some(match every {
+            None => one,
+            Some(d) => {
+                t.lines.push(format!("MIN r{d}, r{d}, r{one}"));
+                d
+            }
+        });
+    }
+    every.ok_or_else(|| GONE.into())
+}
+
+/// The register that says whether object `o` has as many counters as the atom asks for.
+fn counted(
+    o: &str,
+    (kind, cmp, n, neg): (u8, Cmp, i16, bool),
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
     // CR 122.1: kind 0 of `COUNT_COUNTERS` is every kind.
     let kind = match kind {
         gx_prog::filter::atom::ANY_COUNTER => 0,
@@ -169,8 +218,7 @@ pub(super) fn source_read(
     };
     let cmp = if neg { crate::filter::invert(cmp) } else { cmp };
     let (d, k) = (t.reg()?, t.reg()?);
-    t.lines
-        .push(format!("COUNT_COUNTERS r{d}, ctx.self, #{kind}"));
+    t.lines.push(format!("COUNT_COUNTERS r{d}, {o}, #{kind}"));
     t.lines.push(format!("LOAD r{k}, #{n}"));
     let (name, x, y) = match cmp {
         Cmp::Lt => ("LT", d, k),
@@ -181,5 +229,5 @@ pub(super) fn source_read(
         Cmp::Ne => ("NE", d, k),
     };
     t.lines.push(format!("{name} r{d}, r{x}, r{y}"));
-    Ok(Some(format!("r{d}")))
+    Ok(d)
 }

@@ -16,26 +16,24 @@
 //! lookup and a walk of its counter cells only for a program trigger of its
 //! own source's move. A card discarded for a cycling cost costs one flag test more.
 
+use gx_prog::filter as pf;
 use gx_state::event::emit::CYCLED;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::Cause;
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, Source};
 use gx_view::sba_cand::counter::PLUS_ONE;
 use gx_view::sba_cand::counters_in;
-use gx_view::trig_index::filter;
+use gx_view::trig_index::{ABILITY_RECORD, filter};
 
 use super::Seen;
 
 /// The +1/+1 counters the source of program entry `e` had as its own move
 /// `at` occurs (CR 603.10a), saturated to the pending row's two bytes; 0 for
 /// any other match. Engine point: the count reads as 0.
-pub(super) fn amount<G: EmitStore + ?Sized>(
-    g: &mut G,
-    e: &TrigEntry,
-    at: &Seen<'_>,
-    back: bool,
-) -> u16 {
+fn amount<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>, back: bool) -> u16 {
     let cycled = !back
         && at.ev.flags() & CYCLED != 0
         && at.ev.cause == Cause::Discard as u8
@@ -47,6 +45,79 @@ pub(super) fn amount<G: EmitStore + ?Sized>(
         return 0;
     }
     if back { counters(g, at) } else { cast_x(g, at) }
+}
+
+/// The number the pending trigger of entry `e` carries: what was [`attached`], else [`amount`].
+pub(super) fn number<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    (ctl, back): (u8, bool),
+) -> u16 {
+    attached((g, d, prog), e, at, (ctl, back)).unwrap_or_else(|| amount(g, e, at, back))
+}
+
+/// How many permanents that pass the filter of entry `e`'s row were attached to the creature whose
+/// death `at` is (CR 603.10a), saturated to the pending row's two bytes; `None` for a row that does not
+/// count them, or outside the phase that looks back (`back`). The batch is not written yet, so each stands as it was just before, under the player who
+/// controlled it, whatever becomes of it. A program with no such row pays one test of its table word.
+#[inline]
+fn attached<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    (ctl, back): (u8, bool),
+) -> Option<u16> {
+    use gx_prog::side::{TRIGGER_OTHER, flag};
+    let left = back && at.ev.kind == K::ZoneMove as u8;
+    (left
+        && prog.side_flags() & flag(TRIGGER_OTHER) != 0
+        && e.subject_filter & filter::PROGRAM != 0)
+        .then(|| were_attached((g, d, prog), e, at, ctl))?
+}
+
+/// [`attached`] in a program with such a table.
+#[cold]
+#[inline(never)]
+fn were_attached<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> Option<u16> {
+    use gx_prog::side::{TRIGGER_OTHER, key};
+    let id = e.ability & !ABILITY_RECORD;
+    let row = prog.trigger_by_routine(id)?;
+    let f = (row.on == gx_prog::spell::On::Die)
+        .then(|| prog.side_filter(TRIGGER_OTHER, key(id, 0, 0)))??;
+    let v = d.view();
+    let r = g.regions();
+    let cx = pf::FilterCx {
+        controller: ctl,
+        source: e.source,
+        ..pf::FilterCx::default()
+    };
+    // Engine points (CR 109.4, 603.10a): wrong, whoever controlled them, or one at most.
+    let anyone = gx_state::mutant::on("attached-count-asks-nothing");
+    let n = (r.slots.iter().enumerate())
+        .filter(|(_, s)| s.attached == at.subject)
+        .filter(|(si, s)| {
+            chars::get(&v, *si).is_some_and(|ch| {
+                let me = ObjRef {
+                    slot: *si as u16,
+                    incarnation: s.incarnation,
+                };
+                let c = chars::candidate(prog, &ch, me.to_u32(), f, Some(s));
+                anyone || pf::test(f, &c, &cx)
+            })
+        })
+        .count();
+    let n = if gx_state::mutant::on("attached-count-is-one") {
+        n.min(1)
+    } else {
+        n
+    };
+    Some(u16::try_from(n).unwrap_or(u16::MAX))
 }
 
 /// Whether `at` is the move of program entry `e`'s own source: what both counts are about.

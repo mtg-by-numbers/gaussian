@@ -113,7 +113,7 @@ pub mod choose_hand {
 /// into `dst`.
 ///
 /// Bit layout:
-/// - bits `0..=3`: `n` (`2..=OPTION_MAX`)
+/// - bits `0..=3`: `n` (`2..=OPTION_BARS`)
 /// - bits `4..=7`: `min` (`0..=max`)
 /// - bit `8`: [`OPTION_BASE`](super::super::OPTION_BASE) (`0x0100`)
 /// - bit `9`: [`OPTION_LIVE`](super::super::OPTION_LIVE) (`0x0200`, optional)
@@ -121,7 +121,7 @@ pub mod choose_hand {
 /// - bits `11..=14`: `max` (`1..=n`)
 /// - bit `15`: reserved (must be 0)
 pub mod choose_option {
-    use super::super::{OPTION_BASE, OPTION_LIVE, OPTION_MAX};
+    use super::super::{OPTION_BARS, OPTION_BASE, OPTION_LIVE};
 
     /// Bit 10 of `CHOOSE_VALUE`'s choice immediate: multi-pick option set.
     pub const MULTI: u16 = 0x0400;
@@ -147,7 +147,7 @@ pub mod choose_option {
         let min = ((imm >> 4) & 0x0F) as u8;
         let max = ((imm >> 11) & 0x0F) as u8;
         let live_only = imm & OPTION_LIVE != 0;
-        if n < 2 || (n as u16) > OPTION_MAX || max == 0 || min > max || max > n {
+        if n < 2 || (n as u16) > OPTION_BARS || max == 0 || min > max || max > n {
             return None;
         }
         Some((n, min, max, live_only))

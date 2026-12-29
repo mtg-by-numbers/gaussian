@@ -21,15 +21,27 @@ use gx_view::derive::Program;
 use super::{create_owner, insert};
 use crate::replace::{ReplError, Rows};
 
-/// Inserts the prepared rows at `at` after the move of the object `me` (slot
-/// `si`, staged as `ev`) and returns the index after them.
-#[cold]
-#[inline(never)]
+/// [`rows_as`] for an object that enters as its own card.
 pub(super) fn rows<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     rows: &mut Rows<'_>,
+    place: (usize, usize, u32, &Event),
+) -> Result<usize, ReplError> {
+    rows_as(g, prog, rows, place, None)
+}
+
+/// Inserts the prepared rows at `at` after the move of the object `me` (slot
+/// `si`, staged as `ev`) and returns the index after them. `copied` is the card
+/// it enters as a copy of: the prepare spell is part of what is copied (CR 723.2b, 614.12).
+#[cold]
+#[inline(never)]
+pub(super) fn rows_as<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows<'_>,
     (mut at, si, me, ev): (usize, usize, u32, &Event),
+    copied: Option<u16>,
 ) -> Result<usize, ReplError> {
     let create = ev.cause == Cause::Create as u8;
     let (card, owner) = if create {
@@ -38,6 +50,9 @@ pub(super) fn rows<G: EmitStore + ?Sized>(
         let s = g.regions().slots.get(si).ok_or(ReplError::Staging)?;
         (s.card, s.owner())
     };
+    // The wrong engine reads the printed card of a permanent that enters as a copy.
+    let copied = copied.filter(|_| !gx_state::mutant::on("entry-copy-prepares-its-own-card"));
+    let card = copied.unwrap_or(card);
     if prog.layout(card) != layout::PREPARE {
         return Ok(at);
     }

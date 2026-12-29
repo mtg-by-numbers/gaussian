@@ -445,12 +445,14 @@ mod table_tests {
             | cond::HOST_CONTROLLER_NOT_MONARCH
             | cond::YARD_AT_LEAST
             | cond::LINKED_CREATURE_CARD
+            | cond::CHOSEN_WORD
             | cond::TURN_HISTORY
             | cond::MAX_SPEED
             | cond::START_YOUR_ENGINES
             | cond::OPPONENT_SEAT_COUNTERS
             | cond::YARD_TYPES_AT_LEAST
             | cond::HAND_AT_LEAST
+            | cond::EXILE_AT_LEAST
             | cond::YARD_SUBTYPE_AT_LEAST
             | cond::DEVOTION_AT_LEAST => (true, 0, 0, 0),
             _ => (true, 4, 4, 4),

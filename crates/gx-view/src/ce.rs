@@ -504,6 +504,12 @@ fn record_entry(
     if p.op.is_anew() {
         flags |= flag::FULL_WALK;
     }
+    // Two bytes each of the record's hash, or the keywords it found: no walk reads more of it.
+    let hash = if finds(&p) {
+        gx_prog::keyword_set::word([rec.regs[0], rec.regs[1]])
+    } else {
+        hash
+    };
     Some(CeEntry {
         src: rec.src,
         ts: rec.ts,
@@ -577,6 +583,13 @@ pub fn bars(p: &part::Part) -> bool {
     p.op == part::Op::RemoveKeywords && p.arg & gx_prog::cant_have::CANT_HAVE != 0
 }
 
+/// Whether the record of the keyword part `p` keeps which of its keywords it gives, found as the effect
+/// was made (CR 611.2c; [`gx_prog::keyword_set`]).
+#[inline]
+pub const fn finds(p: &part::Part) -> bool {
+    p.from_regs && matches!(p.op, part::Op::AddKeywords)
+}
+
 /// The timestamp the entry of a static's part `p` sorts by, `ts` being the static's: no effect,
 /// newer or not, gives a keyword past one that says its objects can't have it, so that one comes
 /// last in its layer (CR 113.11).
@@ -589,11 +602,19 @@ pub(crate) fn static_ts(p: &part::Part, ts: u32) -> u32 {
     }
 }
 
-/// The part entry `e` applies: its routine's, less the keywords its record leaves out (CR 113.11).
+/// The part entry `e` applies: its routine's, with the keywords its record found (CR 611.2c), less those
+/// it leaves out (CR 113.11).
 #[inline]
 pub fn entry_part(prog: &dyn Program, e: &CeEntry) -> Option<part::Part> {
     let mut p = part_of(prog, e.routine, e.part)?;
-    if e.cluster != 0 && p.op == part::Op::AddKeywords {
+    if p.op != part::Op::AddKeywords {
+        return Some(p);
+    }
+    if finds(&p) {
+        let word = gx_prog::keyword_set::word([e.filter as i16, e.value]);
+        p.arg = gx_prog::keyword_set::given(p.arg, p.ext, word);
+    }
+    if e.cluster != 0 {
         p.arg &= !gx_prog::cant_have::bits(e.cluster);
     }
     Some(p)

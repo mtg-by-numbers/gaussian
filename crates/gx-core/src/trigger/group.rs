@@ -1,12 +1,14 @@
 //! Event-group collection and `TriggerPend` staging for "one or more" batch
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
+use super::observe::Seen;
+use super::subject::subject_of;
 use super::{
     Before, Match, Matches, TrigError, attacked_before, facts_before, gone_image, is_free, kept,
-    left_source, lki_image, put_image, slot_of,
+    left_source, lki_image, program, put_image, slot_of,
 };
-use crate::act::lki::LeftRows;
-use gx_prog::spell::cond;
+use crate::act::lki::{BeforeRow, LeftRows};
+use gx_prog::spell::{Cond, cond};
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, act_kind, bytes_to_words, pend as pbit, pending_to_bytes,
 };
@@ -102,6 +104,77 @@ fn mark<D: Buffer + ?Sized>(
         }
     }
     Ok(())
+}
+
+/// Whether the "if" of batch entry `e` about the objects that entered together holds (CR 603.2c,
+/// 603.4): true for a row that has none.
+#[inline]
+pub(super) fn if_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    ctl: u8,
+    m: &Matches,
+) -> bool {
+    if e.subject_filter & trig_index::filter::PROGRAM == 0 {
+        return true;
+    }
+    let c = prog.trigger_cond(e.ability & !ABILITY_RECORD);
+    c.kind == cond::NONE || group_if((g, d, prog), (e, &c), at, ctl, m)
+}
+
+/// [`if_holds`] of a row with the condition `c`: its test or the two of a compound.
+#[cold]
+#[inline(never)]
+fn group_if<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    (e, c): (&TrigEntry, &Cond),
+    at: &Seen<'_>,
+    ctl: u8,
+    m: &Matches,
+) -> bool {
+    let row = TrigEntry {
+        ability: e.ability & !ABILITY_RECORD,
+        ..*e
+    };
+    let [a, b] = match c.kind {
+        cond::ANY_OF | cond::ALL_OF => prog.trigger_cond_members(row.ability),
+        _ => [*c, *c],
+    };
+    let Some(t) = prog
+        .trigger_by_routine(row.ability)
+        .filter(|_| a.filter.is_event_group())
+    else {
+        return true;
+    };
+    let mut holds = |x: &Cond| {
+        let (mut n, mut entered) = (0, 0);
+        for (ri, ev) in at.rows.iter().enumerate() {
+            let before = m.before().get(ri).copied().unwrap_or(BeforeRow::NONE);
+            let one = Seen::of((at.rows, ri, ev), subject_of(g, ev, false), before);
+            if !program::event_ok(g, d, prog, &t, &row, &one, ctl) {
+                continue;
+            }
+            entered += 1;
+            // Engine point (CR 603.2c): wrong, the first one alone is asked.
+            if entered > 1 && gx_state::mutant::on("group-if-asks-the-first") {
+                break;
+            }
+            n += i32::from(program::entered_passes(
+                (g, d, prog),
+                (&t, &row),
+                &x.filter,
+                &one,
+                ctl,
+            ));
+        }
+        super::cond::compare(n, x.cmp, x.value)
+    };
+    match c.kind {
+        cond::ANY_OF => holds(&a) || holds(&b),
+        cond::ALL_OF => holds(&a) && holds(&b),
+        _ => holds(&a),
+    }
 }
 
 /// Whether the pending row of match `x` of entry `e` keeps its event's other object and no group: a

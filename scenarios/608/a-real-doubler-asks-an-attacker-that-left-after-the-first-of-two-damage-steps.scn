@@ -1,0 +1,57 @@
+# A real replacement (22008c3b-6e15-41cc-a15c-7871495191aa) doubles the damage of its player's creatures that have counters. An
+# attacker with first strike and a counter deals 4 for 2 and then leaves, before the others deal damage. One sacrificed for
+# its own damage between the two steps had its counter as it left, so its 2 is 4 (CR 608.2h, 510.4). One whose counter is
+# taken off in between deals its plain 2 in the second step.
+scenario a-real-doubler-asks-an-attacker-that-left-after-the-first-of-two-damage-steps
+cites 608.2h 614.1a
+source cr-rule 608.2h
+seats 2
+format duel
+tag replace damage combat counter lki oracle
+def "Stand-in Turtle" oracle 22008c3b-6e15-41cc-a15c-7871495191aa
+def "Stand-in Soldier" oracle fdf2a8da-2933-44c5-b483-f035144da752
+def "Stand-in Knight" oracle ef2a24f5-ce5e-4054-843a-2cae0c66318a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Turtle"
+card p1 battlefield "Stand-in Soldier" as @a counter feather 1
+card p1 battlefield "Stand-in Knight" as @k counter feather 1
+card p1 battlefield "Stand-in Bear" as @b counter feather 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @k p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+
+[actions]
+p1 op MOVE @k exile
+p1 op REMOVE_COUNTERS @b feather 1
+p1 activate @a target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
+life p2 12
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 10

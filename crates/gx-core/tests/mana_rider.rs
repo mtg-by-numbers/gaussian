@@ -97,7 +97,7 @@ impl Program for Book {
         }
     }
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
-        [[0; 4], [0; 4], [1, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0, 0], [0; 4], [1, 0, 0, 0]]
+        [[0; gx_prog::filter::SUBTYPE_CELLS], [0; gx_prog::filter::SUBTYPE_CELLS], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0], [0; gx_prog::filter::SUBTYPE_CELLS], [1, 0, 0, 0, 0, 0]]
             [usize::from(c).min(6)]
     }
     fn mana_riders(&self) -> &[Row] {

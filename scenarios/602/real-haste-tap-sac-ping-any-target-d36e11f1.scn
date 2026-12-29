@@ -1,0 +1,57 @@
+# CR 602.2b, 702.10a: a real {R} 1/1 Haste creature (Oracle id
+# d36e11f1-6ab3-4273-8114-a8fbbe21c1c3) has an activated ability sacrificing
+# itself while tapping to deal 1 damage to any target. Cast onto the
+# Cast onto the battlefield, one copy immediately activates its tap-sacrifice
+# ability on its entry turn to deal 1 damage to an opponent's creature, and a
+# second copy attacks immediately via haste for 1 combat damage.
+scenario real-haste-tap-sac-ping-any-target-d36e11f1
+cites 602.2b 702.10a
+source cr-rule 602.2b
+seats 2
+format duel
+tag oracle haste activated sacrifice damage
+def "Stand-in Pirate" oracle d36e11f1-6ab3-4273-8114-a8fbbe21c1c3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Pirate" as @g1
+card p1 hand "Stand-in Pirate" as @g2
+card p2 battlefield "Stand-in Bear" as @foe tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast both copies; @g1 immediately taps and sacrifices (haste) to ping @foe for 1.
+p1 cast @g1
+p1 pass
+p2 pass
+p1 cast @g2
+p1 pass
+p2 pass
+p1 activate @g1 target @foe
+p1 pass
+p2 pass
+
+[expect]
+zone @g1 graveyard
+damage @foe 1
+zone @g2 battlefield
+has-keyword @g2 haste
+
+[actions]
+# @g2 attacks immediately via haste (sole attacker) for 1 combat damage.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @g2 p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+tapped @g2

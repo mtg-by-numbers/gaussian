@@ -32,7 +32,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ArrivalChangesMissing,
         &["611.2e"],
-        &["a-real-attacked-player-picks-the-creature-that-returns-as-a-vampire"],
+        &[
+            "a-real-attacked-player-picks-the-creature-that-returns-as-a-vampire",
+            "a-real-sorcery-returns-nine-cards-that-are-four-four-creatures",
+        ],
     ),
 ];
 

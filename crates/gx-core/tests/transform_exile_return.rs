@@ -144,9 +144,9 @@ impl Program for Book {
 
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         match (card, face) {
-            (c, 0) if is_saga(c) => [SAGA_SUBTYPE, 0, 0, 0],
-            (SAGA_YOU | SAGA_OWNER, 1) => [SPIRIT_SUBTYPE, 0, 0, 0],
-            _ => [0; 4],
+            (c, 0) if is_saga(c) => [SAGA_SUBTYPE, 0, 0, 0, 0, 0],
+            (SAGA_YOU | SAGA_OWNER, 1) => [SPIRIT_SUBTYPE, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 

@@ -36,6 +36,7 @@ mod cmps;
 mod count;
 mod may;
 pub(in crate::routine) mod once;
+mod prime;
 pub(crate) mod row;
 mod union;
 use super::{Compiled, Text, amount, filter_ref, resolve_obj};
@@ -772,6 +773,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
             t.lines.push(format!("{name} {d}, {x}, {y}"));
             d
         }
+        C::Prime(n) => prime::test(n, c, t)?,
         C::Is(o, f) => is_cond(*o, f, c, t)?,
         C::Not(x) => match &**x {
             C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) && !asks_bearer(*o, f) => {

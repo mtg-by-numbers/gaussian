@@ -27,6 +27,23 @@ use gx_prog::repl::permanent;
 
 /// Compiles `x`: its definition and the `SHIELD` op that stages the row.
 pub(super) fn line(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Some(of) = &x.chosen else {
+        return row(x, c, t);
+    };
+    // The row keeps no property of the source to ask for again (CR 609.7b, 615.9).
+    if *of != Filter::Any {
+        return Err("engine:replacement chosen source".into());
+    }
+    super::shield::of_chosen(of, c, t, |o, c, t| {
+        t.picked.push(o);
+        let made = row(x, c, t);
+        t.picked.pop();
+        made
+    })
+}
+
+/// [`line`] once the source it may choose is chosen.
+fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let MadeEvent::Damage { kind, sources, to } = &x.event;
     let from = named_source(sources, t)?;
     let to_one = match to {
@@ -45,6 +62,8 @@ pub(super) fn line(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> R
     let two = || Refusal::from("engine:replacement names two objects");
     let mut pf = c.made_filters(t.st);
     let source = match &from {
+        // It may stand for an object that is gone (CR 609.7a).
+        Some(o) if is_kept(o) && x.chosen.is_some() => filter::SHIELD_SOURCE,
         Some(o) if is_kept(o) => filter::SELF,
         Some(_) => return Err(two()),
         None => pf.made_source(sources, *kind == DamageClass::Combat)?,
@@ -81,6 +100,9 @@ pub(super) fn line(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> R
     }
     if x.amount.is_some() {
         form |= SHIELD_BODY_COUNTED;
+    }
+    if x.chosen.is_some() {
+        form = gx_prog::op::with_body_chosen(form).ok_or("engine:replacement chosen source")?;
     }
     let op = |o: &str| format!("SHIELD {o}, {left}, #{form}");
     match keeps {
@@ -176,7 +198,9 @@ fn described(
 fn named_source(sources: &Filter, t: &Text<'_>) -> Result<Option<Recipient>, Refusal> {
     let one = |o| Ok(Some(Recipient::Objects(ObjSet::One(o))));
     match sources {
-        Filter::SameObject(o @ (ObjRef::Target(_) | ObjRef::EventSubject)) => one(*o),
+        Filter::SameObject(
+            o @ (ObjRef::Target(_) | ObjRef::EventSubject | ObjRef::Picked(u8::MAX)),
+        ) => one(*o),
         Filter::SameObject(ObjRef::Source) => Ok(None),
         // The row keeps no property of a chosen source to check again (CR 609.7b, 615.9).
         Filter::SameObject(_) => Err("engine:replacement chosen source".into()),

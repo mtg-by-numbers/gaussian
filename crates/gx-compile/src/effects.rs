@@ -39,6 +39,7 @@ pub(crate) use chosen::reads as sets_chosen_type;
 mod dynamic;
 mod grant;
 mod merge;
+pub(crate) mod of_set;
 mod play;
 pub(crate) mod seat;
 pub(crate) mod spell_control;
@@ -353,7 +354,10 @@ fn parts(
                 // made (CR 611.2c), which the walk does not do.
                 Change::SetPtFromLinked(_) => return Err(not_built("set pt from linked")),
                 Change::AddTypesFromLinked(_) => return Err(not_built("add types from linked")),
-                Change::GainActivatedOf(_) => return Err(not_built("abilities of a set")),
+                // The keywords of one are `of_set::tables`'s, of an effect with no other change.
+                Change::GainActivatedOf(_) | Change::GainKeywordsOf(_) => {
+                    return Err(not_built("abilities of a set"));
+                }
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(..) => EffectPart::new(crate::layout::copy::copy_of()?, true),
                 // M1P-0b (seam M1P): the permit, mana and small lanes build these.
@@ -362,9 +366,7 @@ fn parts(
                 | Change::CastFromHandFree(_)
                 | Change::PlayFromGraveyardPerType
                 | Change::PlayLandsFromGraveyard(_)
-                | Change::PlayLimited { .. } => {
-                    return crate::routine::m1p::permit::not_built();
-                }
+                | Change::PlayLimited { .. } => return m1p::permit::not_built(),
                 Change::RetainMana(_) => return m1p::mana::not_built(),
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
@@ -614,16 +616,11 @@ pub(crate) fn table_with(
     });
     for e in all {
         let prev = before.replace(e);
-        if t.len() == MAX_EFFECTS && has_part(e) {
+        if t.len() >= MAX_EFFECTS && has_part(e) {
             return Err("engine:effect count".into());
         }
         if let Effect::Continuous(x) = e {
-            let doubles = has_double(x);
-            if doubles && x_pump(x)?.is_some() {
-                return Err("engine:effect two X pumps".into());
-            }
-            let regs = chosen::needs_regs(x, doubles)?.then_some(X_REGS);
-            t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
+            t.extend(continuous(x, st, granted)?);
         }
         if let Some(parts) = ring_parts(e).or_else(|| suspect::parts(e)) {
             t.push(parts);
@@ -661,7 +658,29 @@ pub(crate) fn table_with(
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
     }
+    // The effects of one instruction can be two ([`of_set::tables`]).
+    if t.len() > MAX_EFFECTS {
+        return Err("engine:effect count".into());
+    }
     Ok(t)
+}
+
+/// The parts of each effect that `x` makes.
+fn continuous(
+    x: &Continuous,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Result<Vec<Vec<EffectPart>>, Refusal> {
+    if let Some(of) = of_set::of(x) {
+        of_set::note(of, st);
+        return of_set::tables(x, of);
+    }
+    let doubles = has_double(x);
+    if doubles && x_pump(x)?.is_some() {
+        return Err("engine:effect two X pumps".into());
+    }
+    let regs = chosen::needs_regs(x, doubles)?.then_some(X_REGS);
+    Ok(vec![live::scope(x, st, parts(x, regs, st, granted)?)?])
 }
 
 /// The abilities that the exception of the copy `e` makes gives (CR 707.9a), one place left for "this ability".
@@ -779,6 +798,7 @@ pub fn sets(lines: &[String]) -> u8 {
 /// copied value.
 pub(crate) fn loads(x: &Continuous) -> Result<bool, Refusal> {
     Ok(chosen::reads(x)
+        || of_set::of(x).is_some()
         || has_double(x)
         || x_pump(x)?.is_some()
         || crate::layout::copy::one(x)?.is_some()
@@ -991,8 +1011,11 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     {
         return Err("engine:counter duration on a set".to_owned());
     }
-    let doubles = has_double(x);
     let dur = chosen::duration(dur, x);
+    if let Some(of) = of_set::of(x) {
+        return of_set::line(x, of, (part, dur), c, t);
+    }
+    let doubles = has_double(x);
     if let Recipient::Objects(s) = &x.on
         && let Some(r) = crate::routine::results::plain(s)
     {

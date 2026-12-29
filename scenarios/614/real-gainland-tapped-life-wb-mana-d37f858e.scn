@@ -1,0 +1,69 @@
+# CR 614.1c, 605.3b, 603.3: a real white-black gainland (Oracle id
+# d37f858e-03c8-4594-9b92-cd03699a1591) enters tapped, gains 1 life on entry,
+# and taps for {W} (ability 0) or {B} (ability 1). Played by both seats to
+# verify tapped entry, entry life gain, and each mana ability enabling only its
+# own colour spell.
+scenario real-gainland-tapped-life-wb-mana-d37f858e
+cites 614.1c 605.3b 603.3
+source cr-rule 614.1c
+seats 2
+format duel
+tag oracle land replacement lifegain mana
+def "Stand-in Mire" oracle d37f858e-03c8-4594-9b92-cd03699a1591
+def "Stand-in White" oracle e451b5aa-5832-42b3-8d72-f67e126a529f
+def "Stand-in Black" oracle d07e0d88-8b7f-423d-97b7-cf7b80d8924c
+
+[setup]
+card p1 hand "Stand-in Mire" as @l1
+card p2 hand "Stand-in Mire" as @l2
+card p1 hand "Stand-in White" as @p1_w
+card p1 hand "Stand-in Black" as @p1_b
+card p2 hand "Stand-in White" as @p2_w
+card p2 hand "Stand-in Black" as @p2_b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l1
+p1 pass
+p2 pass
+
+[expect]
+zone @l1 battlefield
+tapped @l1
+life p1 21
+
+[actions]
+p1 pass-to p2 main1
+p2 play @l2
+p2 pass
+p1 pass
+
+[expect]
+zone @l2 battlefield
+tapped @l2
+life p2 21
+
+[actions]
+# Turn 3: p1 taps @l1 ability 0 ({W}): white spell castable, black not.
+p2 pass-to p1 main1
+p1 activate @l1 ability 0
+
+[expect]
+tapped @l1
+pool p1 1
+castable @p1_w
+not-castable @p1_b
+
+[actions]
+# Turn 4: p2 taps @l2 ability 1 ({B}): black spell castable, white not.
+p1 pass-to p2 main1
+p2 activate @l2 ability 1
+
+[expect]
+tapped @l2
+pool p2 1
+castable @p2_b
+not-castable @p2_w

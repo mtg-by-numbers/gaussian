@@ -217,6 +217,17 @@ pub enum Op {
     /// Layer 6: every activated ability of the cards this word names (CR 113.10, 613.1f;
     /// `gx_view`'s `GrantActivatedOf`).
     GrantActivatedOf(u64),
+    /// Layer 6: each keyword of a list that a creature card of a set has, by a word of
+    /// `gx_prog::keyword_set` (CR 113.10, 613.1f; `gx_view`'s `GrantKeywordsOf`).
+    GrantKeywordsOf(u64),
+    /// Layer 6: those keywords of `list` that an effect found as it was made (CR 611.2c), whose bits
+    /// start at bit `at` of what its record keeps (`gx_prog::keyword_set`).
+    KeywordsFound {
+        /// The keywords it may give.
+        list: u64,
+        /// Where its bits start, or `gx_prog::keyword_set::MORE`.
+        at: u16,
+    },
     /// A part of an effect's Ring-bearer designation (CR 701.54a, 701.54c).
     RingBearer(crate::rule::Ring),
     /// A part of a suspect designation (CR 701.60c).
@@ -224,6 +235,14 @@ pub enum Op {
 }
 
 impl Op {
+    /// Where the bits of a [`Op::KeywordsFound`] part start, 0 for any other: the part's `ext`.
+    pub const fn found_at(self) -> u16 {
+        match self {
+            Self::KeywordsFound { at, .. } => at,
+            _ => 0,
+        }
+    }
+
     /// The count word of an op that counts for a size (`gx_prog::count`), `None` for any other.
     pub const fn count_word(self) -> Option<u64> {
         match self {
@@ -710,11 +729,17 @@ fn cond_arg(
         Some(StaticCond::HostControllerNotMonarch) => (cond::HOST_CONTROLLER_NOT_MONARCH, (0, 0)),
         // CR 607.2a, 611.3a: the link number rides in the argument.
         Some(&StaticCond::LinkedCreatureCard(n)) => (cond::LINKED_CREATURE_CARD, (0, n)),
+        // CR 607.2f, 607.2m: the index of the word rides in the argument.
+        Some(&StaticCond::ChosenWord(n)) => (cond::CHOSEN_WORD, (0, n)),
         // CR 611.3a, 109.4: a count over any type, its filter beside the row (`gate`).
         Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
         // CR 611.3a, 122.1: the counters on them, by the same row and filter.
         Some(&StaticCond::CountersAmong { n, .. }) => {
             (cond::CONTROLS_AT_LEAST, (cond::COUNTERS_ON_THEM, n))
+        }
+        // CR 611.3a, 709.5: the unlocked doors of them, the same way.
+        Some(&StaticCond::DoorsAmong { n, .. }) => {
+            (cond::CONTROLS_AT_LEAST, (cond::DOORS_ON_THEM, n))
         }
         // CR 611.3a, 303.4: the host's filter rides beside the row (`gate`).
         Some(StaticCond::HostMatches(_)) => (cond::HOST_MATCHES, (0, 0)),
@@ -724,6 +749,12 @@ fn cond_arg(
         Some(StaticCond::YardAtLeast { filter, n }) => gate::yard_cond(filter, *n, st)?,
         // CR 611.3a, 205.2a, 404.1, 709.4: the types are counted in the walk.
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
+        // CR 611.3a, 406.1: every card in exile is counted in the walk.
+        Some(&StaticCond::ExileAtLeast(n)) => (cond::EXILE_AT_LEAST, (0, n)),
+        // CR 607.2a, 205.2a: the types stand where a creature card has none.
+        Some(&StaticCond::LinkedTypes { link, n: n @ 1.. }) => {
+            (cond::LINKED_CREATURE_CARD, (n.into(), link))
+        }
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
         Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
         // CR 611.3a, 402.3: every player's hand is counted in the walk.
@@ -757,6 +788,7 @@ fn cond_arg(
             | StaticCond::DefenderControlsMost(_)
             | StaticCond::PowersAtLeast { .. }
             | StaticCond::OpponentHasMore(_)
+            | StaticCond::LinkedTypes { .. }
             | StaticCond::TurnHistory(..)
             | StaticCond::Watched(..)
             | StaticCond::All(_)
@@ -855,7 +887,9 @@ fn cond_gate(
 ) -> Result<Option<gx_prog::filter::Filter>, Refusal> {
     Ok(match c {
         Some(
-            StaticCond::ControlsWhere { filter, .. } | StaticCond::CountersAmong { filter, .. },
+            StaticCond::ControlsWhere { filter, .. }
+            | StaticCond::CountersAmong { filter, .. }
+            | StaticCond::DoorsAmong { filter, .. },
         ) => Some(gate::filter(filter, parts, st, "controls where")?),
         Some(StaticCond::HostMatches(filter)) => {
             Some(gate::filter(filter, parts, st, "host matches")?)
@@ -1016,6 +1050,9 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         Change::AddTypesFromLinked(n) => Op::AddTypesLinked(n),
         Change::GainActivatedOf(of) => {
             Op::GrantActivatedOf(crate::routine::linked::set_word(&of, st)?)
+        }
+        Change::GainKeywordsOf(of) => {
+            Op::GrantKeywordsOf(crate::effects::of_set::static_word(&of, st)?)
         }
         // M1P-0b (seam M1P): the permit, mana and small lanes build these.
         Change::PlayFromTop { .. }

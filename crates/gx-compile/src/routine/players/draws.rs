@@ -6,7 +6,7 @@
 //! |---|---|
 //! | one `DrawUpTo { player: bound seat, n }` | `LOAD rA, #0`; `FOR_EACH_SEAT rS, #seats, #e`, the seat's `CHOOSE_VALUE rD`, `rD` times 8 once per seat number, `ADD rA, rA, rD`, `NEXT`; then `FOR_EACH_SEAT rS, #seats, #e2`, `rA` divided by 8 once per seat number, its lowest octal digit into `rD`, `DRAW rS, rD`, `NEXT` |
 //!
-//! `rA` holds one octal digit per seat (a number is at most `OPTION_MAX - 1`,
+//! `rA` holds one octal digit per seat (a number is at most `OPTION_BARS - 1`,
 //! 7, and there are at most 8 seats), at the place of the seat's number, so a
 //! seat that leaves after naming its number moves no other seat's (CR 800.4a).
 //! The active player performs all of their draws first, then each other player
@@ -19,7 +19,7 @@ use gx_ir::filter::PlayerRef;
 use gx_ir::players::{ForEach, Seats};
 
 // One octal digit holds every answer.
-const _: () = assert!(gx_prog::op::OPTION_MAX <= 8);
+const _: () = assert!(gx_prog::op::OPTION_BARS <= 8);
 
 /// Compiles `x` as one round of numbers and then the draws when its body has
 /// that shape; `Ok(false)` leaves `x` to the loop of `players::line`.
