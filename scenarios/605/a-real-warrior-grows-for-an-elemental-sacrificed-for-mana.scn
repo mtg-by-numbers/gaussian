@@ -1,0 +1,61 @@
+# A real creature (Oracle id bbed284c-987a-4765-b3a8-4f18a228ad0e) gets +1/+0 when its controller
+# activates an ability of an Elemental. One that is sacrificed to pay for its own mana was an
+# Elemental when the ability was activated. An elf is none, and an opponent who does the same is
+# not heard.
+scenario a-real-warrior-grows-for-an-elemental-sacrificed-for-mana
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag trigger activated mana oracle multiplayer
+def "Evidence Stand-in" oracle bbed284c-987a-4765-b3a8-4f18a228ad0e
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Burst Elemental" oracle 7779525d-080d-4669-bb65-af532bf0983e
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @w
+card p1 battlefield "Burst Elemental" as @b
+card p1 battlefield "Small Elf" as @elf
+card p2 battlefield "Burst Elemental" as @far
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @w 2 4
+
+[actions]
+p1 activate @elf ability 0
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 activate @b ability 0
+
+[expect]
+zone @b graveyard
+pool p1 3
+count p1 stack 1
+stats @w 2 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @w 3 4
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 activate @far ability 0
+
+[expect]
+count p1 stack 0
+stats @w 3 4

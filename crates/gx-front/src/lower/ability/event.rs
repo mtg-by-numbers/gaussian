@@ -606,9 +606,9 @@ fn becomes_target(b: &Value) -> Result<TriggerEvent, Refusal> {
     Ok(TriggerEvent::BecomesTarget { objects, by, of })
 }
 
-/// "Whenever a player activates an ability" (CR 602.2). A mana ability is never heard: a shape that says
-/// neither that it is none nor what no mana ability is, a loyalty ability or one with a target (CR 605.1a),
-/// is refused, as is a source that may be a card anywhere, whose last known information is not kept.
+/// "Whenever a player activates an ability" (CR 602.2). A mana ability is heard too (CR 605.1a), unless the
+/// shape says that it is none, or says what no mana ability is, a loyalty ability or one with a target. A
+/// source that may be a card anywhere, whose last known information is not kept, is refused.
 fn activated(a: &Value) -> Result<TriggerEvent, Refusal> {
     #[derive(Default)]
     struct Said {
@@ -652,11 +652,8 @@ fn activated(a: &Value) -> Result<TriggerEvent, Refusal> {
     }
     let mut s = Said::default();
     read(field(a, "abilities"), &mut s)?;
-    // CR 605.1a: a loyalty ability or one with a target is none; one a keyword names may be, and is heard.
-    let mana = !s.no_mana && !matches!(s.sort, None | Some(AbilitySort::Loyalty));
-    if !(s.no_mana || s.sort.is_some() || s.targets.is_some()) {
-        return Err(shape("activated ability that may be a mana ability"));
-    }
+    // CR 605.1a: a loyalty ability or one with a target is none; any other may be, and is heard.
+    let mana = !s.no_mana && s.sort != Some(AbilitySort::Loyalty) && s.targets.is_none();
     let source = (s.source.into_iter()).fold(Filter::Any, crate::lower::filter::and);
     let there = |f: &Filter| match f {
         Filter::Any | Filter::SameObject(_) | Filter::Zone(Zone::Battlefield) => true,

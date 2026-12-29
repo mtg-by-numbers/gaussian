@@ -28,6 +28,12 @@ group! {
     TappedThatMadeNone,
     /// The mana a mana ability made before it stopped for a replacement choice is not heard (wrong, CR 106.12a).
     ManaBeforeAChoiceForgotten,
+    /// A tap for mana is heard as an activation of its own beside the ability's (wrong, CR 602.2, 106.12).
+    TapForManaIsAnActivationToo,
+    /// A mana ability whose cost took its source is not heard as an activation (wrong, CR 602.2, 113.7a).
+    ActivationForgetsASourceThatLeft,
+    /// Of the mana abilities whose source is taken away only the one on top is heard (wrong, CR 602.2b, 605.3b).
+    ActivationOfTheTopAbilityAlone,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -47,6 +53,18 @@ pub const POINTS: &[(M, &str)] = &[
         M::ManaBeforeAChoiceForgotten,
         "mana-before-a-replacement-choice-forgotten",
     ),
+    (
+        M::TapForManaIsAnActivationToo,
+        "tap-for-mana-is-an-activation-too",
+    ),
+    (
+        M::ActivationForgetsASourceThatLeft,
+        "activation-forgets-a-source-that-left",
+    ),
+    (
+        M::ActivationOfTheTopAbilityAlone,
+        "activation-of-the-top-ability-alone",
+    ),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -59,7 +77,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::LookEmptyLibraryNotHeard | M::ActivatedSortIgnored | M::ManaAbilityOfASortUnheard
         | M::TappedForgetsASourceThatLeft
         | M::TappedThatMadeNone
-        | M::ManaBeforeAChoiceForgotten => {
+        | M::ManaBeforeAChoiceForgotten
+        | M::TapForManaIsAnActivationToo
+        | M::ActivationForgetsASourceThatLeft
+        | M::ActivationOfTheTopAbilityAlone => {
             None
         }
     }
@@ -67,6 +88,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
+
+const GIVEN_UP: &str = "a-real-creature-given-up-to-pay-for-its-own-mana-is-still-heard";
 
 /// Claim-scoped wrong engines: the CR ids and the scenario stems each must kill
 /// on an `[expect]` fact.
@@ -129,7 +152,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ManaAbilityOfASortUnheard,
         &["605.3b"],
-        &["a-real-exhaust-mana-ability-is-heard-as-an-exhaust-ability"],
+        &[
+            "a-real-exhaust-mana-ability-is-heard-as-an-exhaust-ability",
+            "a-real-elf-draws-for-the-first-ability-of-a-creature-each-turn",
+            "a-real-elf-draws-before-the-spell-its-mana-paid-for",
+            "a-real-elf-draws-for-its-own-ability-and-again-in-the-next-turn",
+        ],
+    ),
+    (
+        M::TapForManaIsAnActivationToo,
+        &["605.3b"],
+        &["a-real-warrior-grows-once-for-an-elemental-tapped-and-sacrificed"],
+    ),
+    (
+        M::ActivationForgetsASourceThatLeft,
+        &["605.3b"],
+        &[
+            "a-real-warrior-grows-once-for-an-elemental-tapped-and-sacrificed",
+            "a-real-warrior-grows-for-an-elemental-sacrificed-for-mana",
+            GIVEN_UP,
+        ],
+    ),
+    (
+        M::ActivationOfTheTopAbilityAlone,
+        &["605.3b"],
+        &[GIVEN_UP],
     ),
 ];
 
@@ -147,5 +194,16 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ManaBeforeAChoiceForgotten,
         "gx-core::control::activate::stages",
+    ),    (
+        M::TapForManaIsAnActivationToo,
+        "gx-core::trigger::activated",
+    ),
+    (
+        M::ActivationForgetsASourceThatLeft,
+        "gx-core::trigger::tapped",
+    ),
+    (
+        M::ActivationOfTheTopAbilityAlone,
+        "gx-core::trigger::tapped",
     ),
 ];

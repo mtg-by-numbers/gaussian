@@ -675,10 +675,12 @@ pub mod ability_sort {
     /// On a row, the ability is a mana ability (CR 605.1a); on a trigger, it hears those too.
     pub const MANA: u8 = 0x80;
 
-    /// Whether a trigger with the word `want` hears an ability with the word `is`.
+    /// Whether a trigger with the word `want` hears an ability with the word `is`. A tap for mana that made
+    /// some is a row of its own beside the activation, so only a trigger that names it hears it.
     #[must_use]
     pub const fn hears(want: u8, is: u8) -> bool {
-        (is & MANA == 0 || want & MANA != 0) && (want & !MANA == 0 || want & !MANA == is & !MANA)
+        let any = want & !MANA == 0 && is & !MANA != TAPPED_FOR_MANA;
+        (is & MANA == 0 || want & MANA != 0) && (any || want & !MANA == is & !MANA)
     }
 }
 

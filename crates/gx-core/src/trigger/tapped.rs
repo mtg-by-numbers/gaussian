@@ -28,7 +28,7 @@ use gx_view::sba_cand::counter;
 use gx_view::trig_index;
 
 use super::{Match, Matches, TrigError, activated, bits, door, group};
-use crate::control::activate::{hears, tapped_source};
+use crate::control::activate::{ManaSource, hears, mana_source, mana_sources, tapped_source};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::marks::done;
 
@@ -41,7 +41,8 @@ pub(crate) fn any<G: EmitStore + ?Sized>(
     rows: &[Event],
     rare: u32,
 ) -> bool {
-    rare & rare::MANA_TRIGGER != 0 && source(g, prog, rows).is_some()
+    rare & rare::MANA_TRIGGER != 0
+        && tapped_source(g, prog).is_some_and(|(_, src)| moved(rows, src).is_some())
 }
 
 /// What `ev` does to its permanent that a program with the parts `asked` ([`rare::FIRST_TAP`],
@@ -110,17 +111,10 @@ pub(crate) fn mark<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     Ok(())
 }
 
-/// The row that moves the source, who tapped it for mana, and what it was.
-#[cold]
-#[inline(never)]
-fn source<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn Program,
-    rows: &[Event],
-) -> Option<(u16, u8, ObjRef)> {
-    let (seat, src) = tapped_source(g, prog)?;
+/// The row that moves the source `src` of the mana ability on top.
+fn moved(rows: &[Event], src: ObjRef) -> Option<u16> {
     let moves = |ev: &Event| kind_of(ev.kind) == Some(K::ZoneMove) && ev.a == src.to_u32();
-    Some((rows.iter().position(moves)? as u16, seat, src))
+    rows.iter().position(moves).map(|i| i as u16)
 }
 
 /// Phase 2: a match for each "tapped for mana" row that hears the source, whatever mana it makes.
@@ -133,7 +127,10 @@ pub(crate) fn hear<G: EmitStore, D: Buffer + ?Sized>(
     rows: &[Event],
     out: &mut Matches<'_>,
 ) -> Result<(), TrigError> {
-    let Some((row, seat, src)) = source(g, prog, rows) else {
+    let Some((seat, src)) = tapped_source(g, prog) else {
+        return Ok(());
+    };
+    let Some(row) = moved(rows, src) else {
         return Ok(());
     };
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
@@ -158,8 +155,10 @@ pub(crate) fn hear<G: EmitStore, D: Buffer + ?Sized>(
     Ok(())
 }
 
-/// Pends in `batch` the triggers with no mana ability of their own that hear the source of the mana ability on top,
-/// which `rows` are about to take away for its mana.
+/// Pends in `batch` the triggers with no mana ability of their own that hear the source of a mana ability which
+/// `rows` are about to take away: those that hear the tap for mana of the one on top, with `{T}` in its cost, and
+/// those that hear the activation (CR 602.2) of any on the control stack. One below the top loses its source to
+/// the cost of another that pays for it (CR 602.2b, 605.3a).
 #[cold]
 #[inline(never)]
 pub(crate) fn leaves<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -171,16 +170,39 @@ pub(crate) fn leaves<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let Some((_, seat, src)) = source(g, pcx.prog, rows) else {
+    let gone = |m: &ManaSource| moved(rows, m.src).is_some();
+    if !mana_sources(g, pcx.prog).any(|(_, m)| gone(&m)) {
         return Ok(());
-    };
+    }
+    let top = mana_source(g, pcx.prog).filter(gone);
     // Engine point (CR 113.7a): wrong, a source paid for its own mana is not heard.
     if gx_state::mutant::on("tapped-for-mana-forgets-a-source-that-left") {
         return Ok(());
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(TrigError::Derive)?;
-    let ev = activated::row((src.to_u32(), 0), seat, TAPPED_FOR_MANA | MANA);
-    door::observe_act::<J, L, G>((g, d, log), pcx, ev, batch)
+    if let Some(m) = top.filter(|m| m.taps) {
+        let ev = activated::row((m.src.to_u32(), 0), m.seat, TAPPED_FOR_MANA | MANA);
+        door::observe_act::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, ev, batch)?;
+    }
+    // Engine point (CR 602.2, 113.7a): wrong, an activation whose cost took its source is not heard.
+    if gx_state::mutant::on("activation-forgets-a-source-that-left") {
+        return Ok(());
+    }
+    // Engine point (CR 602.2b): wrong, only the ability on top is asked.
+    let all = !gx_state::mutant::on("activation-of-the-top-ability-alone");
+    for n in 0.. {
+        let next = mana_sources(g, pcx.prog)
+            .take(if all { usize::MAX } else { 1 })
+            .filter(|(_, m)| gone(m))
+            .nth(n);
+        let Some((_, m)) = next else {
+            break;
+        };
+        let sort = pcx.prog.ability_sort(m.routine) | MANA;
+        let ev = activated::row((m.src.to_u32(), 0), m.seat, sort);
+        door::observe_act::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, ev, batch)?;
+    }
+    Ok(())
 }
 
 /// Observes that `seat` tapped `src` for mana as the mana ability ends (CR 106.12a), when it `made` some; a source

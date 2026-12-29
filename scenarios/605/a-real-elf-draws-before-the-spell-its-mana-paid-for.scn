@@ -1,0 +1,54 @@
+# A mana ability of a creature is activated while a spell is cast. The trigger of a real creature
+# (Oracle id 3f4d6f91-95ad-4687-8899-5a21a0abb49e) waits until the spell is cast and goes on the
+# stack above it, so the card is drawn first.
+scenario a-real-elf-draws-before-the-spell-its-mana-paid-for
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag trigger activated mana oracle multiplayer
+def "Evidence Stand-in" oracle 3f4d6f91-95ad-4687-8899-5a21a0abb49e
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @e
+card p1 battlefield "Small Elf" as @one
+card p2 battlefield "Ash Bear" as @bear
+card p1 hand "Green Growth" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 activate @one ability 0
+
+[expect]
+count p1 stack 2
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p1 stack 1
+zone @spell stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+count p1 hand 1

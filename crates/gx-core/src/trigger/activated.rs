@@ -2,8 +2,9 @@
 //!
 //! No event of the catalogue says that an ability became activated, so the frame of the activation, once
 //! every cost is paid (CR 602.2b, 601.2i), stages one `Act` row and observes it as a batch of its own, as
-//! [`super::becomes_target`] does. The row is never emitted. A mana ability has no stack object and is not
-//! heard (CR 605.3b) unless the trigger names a sort of ability that may be one, nor is a copy of an ability, which is not activated (CR 707.10). Design:
+//! [`super::becomes_target`] does. The row is never emitted. A mana ability has no stack object
+//! (CR 605.3b) and is heard by the triggers that hear those too, once it ends, or, when its cost takes its source
+//! away, just before that ([`super::tapped::leaves`]). A copy of an ability is not activated (CR 707.10). Design:
 //! [08-triggers.md](../../../../docs/hld/08-triggers.md) ("Observe").
 
 use gx_prog::spell::ability_sort;
@@ -27,11 +28,16 @@ pub(super) fn fits(sort: u8, ev: &Event) -> bool {
     {
         return true;
     }
+    // Engine point (CR 602.2, 106.12): wrong, a tap for mana is a second activation of the ability.
+    if sort == ability_sort::MANA && gx_state::mutant::on("tap-for-mana-is-an-activation-too") {
+        return true;
+    }
     ability_sort::hears(sort, is)
 }
 
-/// Observes that `seat` activated the mana ability of `source` with the routine `routine` (CR 605.3b), of a
-/// sort a trigger can name. Asked as [`heard`] is.
+/// Observes that `seat` activated the mana ability of `source` with the routine `routine` (CR 602.2, 605.3b).
+/// One whose source has left was heard as that left ([`super::tapped::leaves`]). Asked
+/// as [`heard`] is.
 #[cold]
 #[inline(never)]
 pub(crate) fn mana_heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -41,8 +47,9 @@ pub(crate) fn mana_heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     routine: u16,
 ) -> Result<(), StepError> {
     let sort = cx.env.derive.prog.ability_sort(routine);
-    // Engine point (CR 605.1a, 603.2): wrong, a mana ability is never of a sort a trigger names.
-    if sort == 0 || gx_state::mutant::on("mana-ability-of-a-sort-unheard") {
+    let left = store::resolve(cx.g.regions().slots, source).is_none();
+    // Engine point (CR 605.1a, 603.2): wrong, no activation of a mana ability is heard.
+    if left || gx_state::mutant::on("mana-ability-of-a-sort-unheard") {
         return Ok(());
     }
     observe(cx, (source.to_u32(), 0), seat, sort | ability_sort::MANA)
