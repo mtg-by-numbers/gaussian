@@ -1,0 +1,36 @@
+# Four seats. Alone, a land (59a82f57) with an ability for a mana of a type that a land of its player could make has none to
+# make: the ability is offered, costs its life and gives nothing.
+scenario a-real-land-that-could-make-no-type-is-tapped-for-no-mana
+cites 106.7
+source cr-rule 106.7
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Sky" oracle 59a82f57-fe2f-4834-a4ee-4b948eef1e12
+
+[setup]
+card p1 battlefield "Card Sky" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @x 0
+not-offered activate @x 4
+not-offered activate @x 5
+offered activate @x 6
+
+[actions]
+p1 activate @x ability 6
+
+[expect]
+pool p1 0
+tapped @x
+stack 0
+life p1 39
+life p2 40
+life p3 40
+life p4 40

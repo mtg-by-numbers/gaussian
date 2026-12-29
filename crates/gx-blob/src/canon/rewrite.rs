@@ -2,7 +2,7 @@
 //! every stored reference to CIx and every timestamp to its rank (12
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
-use super::{Item, Parts, PartsMut, W, item, live_excl, until_is_obj, used};
+use super::{Item, Parts, PartsMut, W, item, live_excl, rows, until_is_obj, used};
 use gx_state::event::emit::{
     ce_scope, lki_row_attacked_retarget, lki_row_objects_retarget, lki_row_spell_retarget,
 };
@@ -128,10 +128,15 @@ const ACT_ONCE_TURN_GRANT_LINK: u16 = 0x7E0F;
 /// each turn" ability (CR 113.2c, 602.5c, 613.7).
 const ACT_COUNT_GRANT_LINKS: (u16, u16) = (0x7E28, 0x7E2F);
 
-/// `gx_core::marks::link::ACT_TALLY_GRANT_KEY` and the last id of its four-id
-/// block: per-turn key rows of a granted count-limited "activate no more than
-/// N times each turn" ability (CR 113.2c, 602.5c, 613.7).
-const ACT_TALLY_GRANT_KEY_LINKS: (u16, u16) = (0x7E18, 0x7E1B);
+/// `gx_core::marks::link::ACT_TALLY_GRANT` and `ACT_TALLY_OF`, the id after its sixteen: the rows
+/// that count the uses this turn of a given ability, and the note of which one an ability on the
+/// stack is (CR 113.2c, 602.5c, 613.7).
+const ACT_TALLY_GRANT_LINKS: (u16, u16) = (0x7EB0, 0x7EC0);
+
+/// Whether `link` is one of [`ACT_TALLY_GRANT_LINKS`].
+const fn counts_uses(link: u16) -> bool {
+    link >= ACT_TALLY_GRANT_LINKS.0 && link <= ACT_TALLY_GRANT_LINKS.1
+}
 
 /// The timestamp bits of a timestamp-valued grant mark's `value`.
 pub(super) const TS_MASK: u16 = 0x1FFF;
@@ -145,18 +150,42 @@ pub const fn is_ts_valued_link(link: u16) -> bool {
         || link == TRIG_ONCE_GRANT_LINK
         || link == ACT_ONCE_TURN_GRANT_LINK
         || (link >= ACT_COUNT_GRANT_LINKS.0 && link <= ACT_COUNT_GRANT_LINKS.1)
-        || (link >= ACT_TALLY_GRANT_KEY_LINKS.0 && link <= ACT_TALLY_GRANT_KEY_LINKS.1)
+        || counts_uses(link)
 }
 
 /// A ts-valued `value` with its timestamp bits replaced by the rank of the
 /// effect or object that has them (the oldest, if a wrap gives two); a row no
 /// item matches names a grant that ended, which no timestamp is reused for, so
-/// its bits are cleared.
+/// its bits are cleared; but for a count of uses ([`gone_rank`]).
 fn re_ts(v: u16, items: &[Item]) -> u16 {
+    (v & !TS_MASK) | ts_rank(v, items).unwrap_or(0)
+}
+
+/// The rank of the effect or object whose timestamp the bits of `v` are.
+fn ts_rank(v: u16, items: &[Item]) -> Option<u16> {
     let at = items.iter().position(|it| {
         matches!(it.tag(), item::CE | item::SLOT) && it.ts() as u16 & TS_MASK == v & TS_MASK
+    })?;
+    Some((at as u16 + 1) & TS_MASK)
+}
+
+/// The timestamp bits of a row that counts the uses of an ability whose grant ended: abilities on the stack still
+/// read it (CR 602.2, 113.7a), so two of them stay apart. The youngest gets the highest number, which no rank
+/// reaches, the next one the number below. Their age is what tells them apart, as the bits wrap.
+fn gone_rank(v: u16, p: &Parts<'_>, items: &[Item]) -> u16 {
+    let next = p.header.next_ts as u16;
+    let age = |v: u16| next.wrapping_sub(v) & TS_MASK;
+    let gone = |v: u16| ts_rank(v, items).is_none();
+    let counts = || {
+        rows(p.links)
+            .filter(|(_, r)| counts_uses(r.link))
+            .map(|(_, r)| r.value)
+    };
+    let younger = counts().enumerate().filter(|&(i, x)| {
+        // Each timestamp once: at its first row.
+        age(x) < age(v) && gone(x) && !counts().take(i).any(|y| age(y) == age(x))
     });
-    (v & !TS_MASK) | at.map_or(0, |r| (r as u16 + 1) & TS_MASK)
+    TS_MASK - younger.count() as u16
 }
 
 /// Packs an `ObjRef` into the 16-bit link tag held in `LinkedAbilityRecord.value`:
@@ -522,7 +551,12 @@ pub(super) fn rank_rest(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     }
     for (i, r) in o.links.iter_mut().enumerate() {
         if used(p.links.1, i) && is_ts_valued_link(r.link) {
-            r.value = re_ts(r.value, items);
+            r.value = match r.value {
+                v if counts_uses(r.link) && ts_rank(v, items).is_none() => {
+                    v & !TS_MASK | gone_rank(v, p, items)
+                }
+                v => re_ts(v, items),
+            };
         }
     }
     o.header.next_ts = w.n_items as u32 + 1;

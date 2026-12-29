@@ -1,0 +1,34 @@
+# A real enchantment (Oracle id 3f8f72d8), board 1 of 3, played on its own text and rulings.
+scenario a-real-enchantment-3f8f72d8-1
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the event the ability reads is made by an op (ADD_COUNTERS): no cast takes part in what the ability does"
+def "Card Under Test" oracle 3f8f72d8-5c3a-4f31-8741-3c1a55d9b739
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s counter lore 2
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p1
+zone @s graveyard
+decision p1 priority

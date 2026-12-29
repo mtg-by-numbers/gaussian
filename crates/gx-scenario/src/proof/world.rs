@@ -12,7 +12,8 @@ mod step;
 
 use super::text::{Aim, Cond, Filt, Kind, Num, Op, Sel, Target, Token, Who};
 use crate::template::expand::units;
-use crate::template::face::{Face, Sym};
+use crate::template::face::{Ab, Face, Sym, arr_at, at, str_at};
+use gx_front::json::Value;
 pub use more::{Before, More, Tape};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,11 +54,7 @@ impl Facts {
             keywords: f.keywords.clone(),
             size: f.size,
             mana_value: i64::from(units(&f.cost, 0)),
-            enters_tapped: f.abilities.iter().any(|a| {
-                a.kind == "Replacement"
-                    && super::standing::beside(a, true)
-                        .is_some_and(|ops| ops == [Op::Tap(Sel::This, true)])
-            }),
+            enters_tapped: f.abilities.iter().any(enters_tapped),
         }
     }
 
@@ -76,6 +73,28 @@ impl Facts {
     pub(super) fn is(&self, t: &str) -> bool {
         self.types.iter().any(|x| x == t)
     }
+}
+
+/// Whether the ability says without a condition that its card enters tapped (CR 614.1c,
+/// 614.1d): one of its own entry's instructions sets it tapped, whatever stands beside it. Read
+/// from the release's form here and not by the compiler's reader, whose program it checks.
+fn enters_tapped(a: &Ab) -> bool {
+    let word = |p: &[&str]| str_at(&a.value, p);
+    a.kind == "Replacement"
+        && word(&["active"]) == Some("SourceEntering")
+        && word(&["event", "Enter", "objects", "kind"]) == Some("SameObject")
+        && word(&["event", "Enter", "objects", "args", "kind"]) == Some("Source")
+        && arr_at(&a.value, &["body", "instructions"]).is_some_and(|all| {
+            all.iter().any(|i| {
+                let to = ["args", "operation", "args", "change", "SetTapped"];
+                str_at(i, &["kind"]) == Some("Effect")
+                    && match at(i, &to) {
+                        Some(Value::Bool(set)) => *set,
+                        Some(list) => list.arr() == Some(&[Value::Bool(true)]),
+                        None => false,
+                    }
+            })
+        })
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

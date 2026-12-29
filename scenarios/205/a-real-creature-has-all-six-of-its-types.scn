@@ -1,0 +1,20 @@
+# Four seats. A creature (bbee7921) has six creature types, the first and the last among them.
+scenario a-real-creature-has-all-six-of-its-types
+cites 205.3
+source cr-rule 205.3
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Hero" oracle bbee7921-19c9-4c70-8462-f16e7e9c25db
+
+[setup]
+card p1 battlefield "Card Hero" as @h
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+subtype @h Hero

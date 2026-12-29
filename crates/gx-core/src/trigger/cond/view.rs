@@ -94,6 +94,8 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         cond::MONARCH => monarch_row(g, c, ctl),
+        // CR 607.2m: "as long as" of one of two words, for a rule of its controller.
+        cond::CHOSEN_WORD => super::chosen_word(g, source, c.value),
         cond::CITYS_BLESSING => blessed_row(g, ctl),
         cond::RENOWNED => renowned_row(g, source, c),
         cond::DURING_COMBAT => super::during_combat(g),

@@ -1,0 +1,65 @@
+# CR 723.3a, 723.3c: a real {2}{R} 2/3 preparation creature (Oracle id
+# d1af8018-35b5-4b6f-93c8-1ed6bd8c92b1) enters prepared with a {B/R} sorcery
+# prepare spell dealing 1 damage to target opponent, and has a tap-discard-draw
+# loot ability. Cast onto the battlefield it is prepared; casting its prepare
+# spell deals 1 damage to p2 and unprepares it (no longer castable beside a
+# normal spell in hand); on the next turn it activates its loot ability.
+scenario real-prepared-sorcerer-loot-and-hybrid-burn-d1af8018
+cites 723.3a 723.3c
+source cr-rule 723.3a
+seats 2
+format duel
+tag oracle prepare sorcery hybrid loot
+def "Stand-in Sorc" oracle d1af8018-35b5-4b6f-93c8-1ed6bd8c92b1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Sorc" as @sorc
+card p1 hand "Stand-in Bear" as @scrap
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Stand-in Bear" as @draw_t2
+card p1 library "Stand-in Bear" as @looted
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{R}{B}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sorc
+p1 pass
+p2 pass
+
+[expect]
+zone @sorc battlefield
+prepared @sorc
+castable-as @sorc prepared
+
+[actions]
+# Cast prepare spell paying {B} of {B/R}: deals 1 to p2 and unprepares @sorc.
+p1 cast @sorc as prepared
+p1 choose 0
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+not-prepared @sorc
+not-castable-as @sorc prepared
+castable @bolt
+
+[actions]
+# Next p1 turn: @sorc is no longer summoning sick; tap and discard @scrap to draw @looted.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @sorc discard @scrap
+p1 pass
+p2 pass
+
+[expect]
+tapped @sorc
+zone @draw_t2 hand
+zone @scrap graveyard
+zone @looted hand

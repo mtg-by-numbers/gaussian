@@ -42,6 +42,8 @@ mod hideaway;
 #[path = "run_word.rs"]
 mod run_word;
 pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_unplayable, is_land};
+#[path = "keywords_of.rs"]
+mod keywords_of;
 #[path = "linked.rs"]
 mod linked;
 pub(crate) use linked::{exiled_by, is_over, origin, origin_is_over};
@@ -173,8 +175,9 @@ impl Exec<'_> {
                 self.delay_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
             Opcode::Unearth => self.unearth_step::<J, L, G>(g, d, log, at)?,
-            // CR 701.19a: a regeneration shield (`effect`).
-            Opcode::Regenerate => self.effect_step(g, d, routine, ins, pc)?,
+            // CR 701.19a: a regeneration shield; CR 113.10, 611.2c: the keywords that the objects of a set
+            // have now, for the effect that gives them (`effect`).
+            Opcode::Regenerate | Opcode::KeywordsOf => self.effect_step(g, d, routine, ins, pc)?,
             // CR 701.19c: a destroy no regeneration shield replaces.
             Opcode::DestroyNoRegen => {
                 self.destroy_no_regen_step::<J, L, G, C>(g, d, log, chance, at)?

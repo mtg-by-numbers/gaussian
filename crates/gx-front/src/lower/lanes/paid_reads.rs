@@ -246,7 +246,7 @@ fn sacrifice(inst: &Value) -> Option<(i64, Option<Value>)> {
 /// instructions of an `If`'s arms too, but not in a body of its own (a delayed
 /// or reflexive trigger, CR 603.7c), whose reads stay and refuse.
 fn marked(v: &Value, took: &Took) -> Value {
-    if let Some(new) = in_graveyard(v, took)
+    if let Some(new) = results::put_there(v, &|of| set(of, took, "After"))
         .or_else(|| test(v, took))
         .or_else(|| set(v, took, "Before"))
     {
@@ -303,23 +303,4 @@ fn test(v: &Value, took: &Took) -> Option<Value> {
     let t = set(field(args(v), "objects"), took, "Before")?;
     let t = with(&t, BEFORE, Value::Bool(true));
     Some(with(v, "args", with(args(v), "objects", t)))
-}
-
-/// "That card": the card in a graveyard that the sacrifice made (CR 400.7j), a
-/// card of any graveyard that is in the set the payment moved.
-fn in_graveyard(v: &Value, took: &Took) -> Option<Value> {
-    let a = args(v);
-    let f = field(a, "filter");
-    if kind(v) != Some("Zone") || kind(a) != Some("Card") || kind(f) != Some("InSet") {
-        return None;
-    }
-    let scope = field(field(a, "scope"), "Players");
-    if field(scope, "zone").str() != Some("Graveyard")
-        || kind(field(scope, "players")) != Some("All")
-    {
-        return None;
-    }
-    let t = set(args(f), took, "After")?;
-    crate::fields::read(field(a, "scope"));
-    Some(t)
 }

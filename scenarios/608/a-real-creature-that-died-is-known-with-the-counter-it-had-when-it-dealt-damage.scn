@@ -1,0 +1,46 @@
+# p1's creature has a +1/+1 counter and deals combat damage to p2. The trigger of c9db8f36 waits as the creature is
+# destroyed. Its counter is read as it last was (CR 608.2h), so p1 draws a card.
+scenario a-real-creature-that-died-is-known-with-the-counter-it-had-when-it-dealt-damage
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger counters
+def "Stand-in Teacher" oracle c9db8f36-2c72-403e-b2b7-7cdfba5feaa4
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Teacher" as @t
+card p1 battlefield "Stand-in Cub" as @cub counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cub p2
+p1 pass-to p1 damage
+
+[expect]
+stack 1
+count p1 hand 0
+
+[actions]
+p1 op DESTROY @cub
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 hand 1

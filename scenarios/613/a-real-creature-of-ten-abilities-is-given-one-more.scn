@@ -1,0 +1,32 @@
+# Four seats. An enchantment (043f869d) gives a creature (9640225a) that has ten mana abilities five more, and its tenth is still its own.
+scenario a-real-creature-of-ten-abilities-is-given-one-more
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Adher" oracle 9640225a-8f31-495f-b9de-53ed348ff24b
+def "Card Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Rite" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+
+[setup]
+card p1 battlefield "Card Adher" as @x
+card p1 battlefield "Card Hill" as @b
+card p1 battlefield "Card Rite" as @r
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+offered activate @x 9
+offered activate @x 10
+
+[actions]
+p1 activate @x ability 9
+
+[expect]
+pool p1 3

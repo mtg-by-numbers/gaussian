@@ -1,0 +1,92 @@
+# An attacking creature gains, until end of turn, each keyword of a list that a creature of its controller has as the ability
+# resolves (Oracle id 7716ad72-9e96-4915-bc1e-e12b4d0f6f9c). One with first strike and one that flies are there then, and
+# one with deathtouch has died in response: the attacker gains the first two alone, no other creature gains any, and it still
+# flies when the one that flew has died too.
+scenario a-real-attacker-gains-the-keywords-its-side-has-as-the-ability-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag keyword multiplayer oracle attack trigger
+def "Speaker" oracle 7716ad72-9e96-4915-bc1e-e12b4d0f6f9c
+def "Stand-in Devil" oracle 124c8663-21f3-4cd8-a060-9d04be35c43f
+def "Crow" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Gila" oracle 1551cd95-1e68-404f-be1d-cc9c7f447210
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Speaker" as @a
+card p1 battlefield "Stand-in Devil" as @first
+card p1 battlefield "Crow" as @crow
+card p1 battlefield "Gila" as @gila
+card p2 battlefield "Moss Bear" as @theirs
+card p2 hand "Dark End" as @e1
+card p2 hand "Dark End" as @e2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p2 op ADD_MANA p2 74240
+p2 op ADD_MANA p2 74240
+p2 op ADD_MANA p2 75008
+p2 op ADD_MANA p2 74240
+p2 op ADD_MANA p2 74240
+p2 op ADD_MANA p2 75008
+p1 pass
+p2 cast @e1 target @gila
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @gila graveyard
+stack 1
+not-keyword @a flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @a flying
+has-keyword @a first-strike
+has-keyword @a vigilance
+not-keyword @a deathtouch
+not-keyword @a haste
+not-keyword @first flying
+not-keyword @crow first-strike
+
+[actions]
+p1 pass
+p2 cast @e2 target @crow
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @crow graveyard
+has-keyword @a flying
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @a flying
+has-keyword @a vigilance

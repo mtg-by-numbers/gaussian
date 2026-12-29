@@ -231,9 +231,9 @@ impl Program for Prog {
 
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
         match card {
-            CARD_GROVE | CARD_BOG_GROVE => [SUB_FOREST, 0, 0, 0],
-            CARD_GOBLIN_HOUND => [SUB_GOBLIN, 0, 0, 0],
-            CARD_QUAD_MOOR => [SUB_PLAINS, SUB_ISLAND, SUB_SWAMP, SUB_MOUNTAIN],
+            CARD_GROVE | CARD_BOG_GROVE => [SUB_FOREST, 0, 0, 0, 0, 0],
+            CARD_GOBLIN_HOUND => [SUB_GOBLIN, 0, 0, 0, 0, 0],
+            CARD_QUAD_MOOR => [SUB_PLAINS, SUB_ISLAND, SUB_SWAMP, SUB_MOUNTAIN, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }

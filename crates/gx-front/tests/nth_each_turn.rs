@@ -285,8 +285,8 @@ fn an_attack_at_the_leader_is_the_defender_most_life_test() {
 }
 
 /// CR 702.105a, 508.1: the same player set in the attack event is tested once,
-/// when the attack is declared (dethrone's own shape), and so is "the least life"; on any
-/// attackers but the source it refuses.
+/// when the attack is declared (dethrone's own shape), and so is "the least life"; of any
+/// creature it is asked of the player each one attacks.
 #[test]
 fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
     let event = |attackers: &str, defenders: &str| {
@@ -303,7 +303,12 @@ fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
         ))))
     );
     let any = r#"{"args":"Creature","kind":"CardType"}"#;
-    assert!(lowered(&triggered(&event(any, &leader), "null")).is_err());
+    let (each, asked) = lowered(&triggered(&event(any, &leader), "null")).expect("lowers");
+    assert!(each.names_attacked(), "{each:?}");
+    let Some(Effect::Intervening(Cond::OnEvent(once))) = asked.first() else {
+        panic!("{asked:?}");
+    };
+    assert!(format!("{once:?}").contains("Life(EventSubject)"), "{once:?}");
     let least = leader.replace("Maximum", "Minimum");
     let (event, effects) = lowered(&triggered(&event(me, &least), "null")).expect("lowers");
     assert!(event.names_attacked(), "{event:?}");

@@ -28,3 +28,15 @@ fn an_exile_from_another_players_graveyard_is_undone_and_forked() {
         "400/a-creature-owned-by-another-kept-in-its-graveyard-gives-nothing",
     );
 }
+
+/// The counters of a creature that died, or phased out, while the trigger about it waited are read from the group it
+/// is a member of (CR 608.2h).
+#[test]
+fn a_counter_read_of_a_creature_that_is_gone_is_undone_and_forked() {
+    each_action_undone_and_forked(
+        "608/a-real-creature-that-died-is-known-with-the-counter-it-had-when-it-dealt-damage",
+    );
+    each_action_undone_and_forked(
+        "608/a-real-creature-that-phased-out-is-known-with-the-counter-it-had-when-it-dealt-damage",
+    );
+}

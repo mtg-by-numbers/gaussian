@@ -1,0 +1,47 @@
+# Oracle id e9bc324e-c200-45ef-8b9b-52a61d0f7374, kicked: the two lands found are untapped 3/3 creatures; a land that was there stays
+# tapped and no creature (CR 608.2h).
+scenario a-real-kicked-search-makes-the-lands-it-put-creatures
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag search kicker land oracle multiplayer
+def "Wild Hunt" oracle e9bc324e-c200-45ef-8b9b-52a61d0f7374
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 hand "Wild Hunt" as @x
+card p1 battlefield "Green Wood" as @old tapped
+card p1 library "Green Wood" as @a
+card p1 library "Green Wood" as @b
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a @b
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+untapped @a
+untapped @b
+has-type @a creature
+has-type @b creature
+has-type @b land
+power @b 3
+toughness @b 3
+has-keyword @b haste
+tapped @old
+not-type @old creature
+stack 0

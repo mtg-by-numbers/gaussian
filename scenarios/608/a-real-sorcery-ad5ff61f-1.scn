@@ -1,0 +1,43 @@
+# A real sorcery (Oracle id ad5ff61f), board 1 of 1, played on its own text and rulings.
+scenario a-real-sorcery-ad5ff61f-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44
+def "Stand-in B" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Stand-in C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in D" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 graveyard "Stand-in B" as @a
+card p1 graveyard "Stand-in C" as @r
+card p1 graveyard "Stand-in C" as @r2
+card p1 graveyard "Stand-in D" as @o
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e target @a target @r target @r2 target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @r battlefield
+zone @r2 battlefield
+zone @o battlefield
+zone @e exile
+decision p1 priority

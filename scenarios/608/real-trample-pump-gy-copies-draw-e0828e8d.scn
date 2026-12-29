@@ -1,0 +1,52 @@
+# CR 608.2h, 608.2n: a real {R} sorcery (Oracle id
+# e0828e8d-f01f-4088-9123-6d923ddb3242) grants trample and +X/+0 until end of
+# turn where X is 1 plus the number of same-named cards in its controller's
+# graveyard, then draws a card. With two copies and one unrelated card in the
+# graveyard (the resolving spell is still on the stack), X is 3, giving +3/+0
+# and trample until end of turn and drawing the top library card.
+scenario real-trample-pump-gy-copies-draw-e0828e8d
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle sorcery pump trample graveyard draw
+def "Stand-in Rage" oracle e0828e8d-f01f-4088-9123-6d923ddb3242
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Rage" as @spell
+card p1 graveyard "Stand-in Rage" as @gy1
+card p1 graveyard "Stand-in Rage" as @gy2
+card p1 graveyard "Stand-in Bear" as @other
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Stand-in Bear" as @drawn
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @spell graveyard
+zone @drawn hand
+power @bear 5
+toughness @bear 2
+has-keyword @bear trample
+
+[actions]
+# Advance past combat into next turn: pump and trample wear off at cleanup.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @bear 2
+toughness @bear 2
+not-keyword @bear trample

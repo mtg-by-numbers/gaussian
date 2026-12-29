@@ -23,7 +23,7 @@ fn payment(from: ObjRef, counter: Option<Counter>, count: Value) -> Body {
             Effect::Pay(Box::new(Pay {
                 cost: Cost {
                     parts: vec![CostPart::RemoveCounters {
-                        from,
+                        from: gx_ir::filter::ObjSet::One(from),
                         counter,
                         count,
                     }],

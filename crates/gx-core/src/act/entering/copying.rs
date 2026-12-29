@@ -28,7 +28,7 @@ use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
 use gx_state::event::emit::{
     PATCH_WORDS, RECORD_WORDS, ce_flag, dur, record_from_words, record_to_words,
 };
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeRecord;
@@ -417,6 +417,34 @@ pub(crate) fn staged_copy(rows: &[Event], ev: &Event) -> Option<u32> {
     record_row(rows, ev).and_then(|i| rows.get(i)).map(|r| r.b)
 }
 
+/// Whether the X of the spell that the object move `ev` puts down is none of what it is then: it enters as a copy,
+/// and the X of what it copies is 0 (CR 107.3g).
+#[cold]
+pub(super) fn ends_x(rows: &[Event], ev: &Event) -> bool {
+    // Engine point (CR 107.3g, wrong): the copied card has the X of the copier.
+    record_row(rows, ev).is_some() && !gx_state::mutant::on("copied-card-has-the-copiers-x")
+}
+
+/// Stages before the move at row `mi` that the spell it puts down has no X any more ([`ends_x`]): what the copied
+/// card says of X as it has entered reads 0 too. Returns by how many rows the move is further on.
+fn stage_no_x<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (mi, si, mv): (usize, usize, &Event),
+) -> Result<usize, ReplError> {
+    let r = g.regions();
+    let stack = gx_state::zone::stack(r.n);
+    let cast = (r.slots.get(si)).is_some_and(|s| s.cast_x != 0 && s.zone == stack);
+    if !cast || super::late::is_create(mv) || !ends_x(rows.rows(), mv) {
+        return Ok(0);
+    }
+    let ev = Event::new(K::StackWord, mv.batch)
+        .with_a(mv.a)
+        .with_c(stack_word::c(stack_word::X, 0, 1));
+    insert(rows, mi, ev)?;
+    Ok(1)
+}
+
 /// The row of `rows` with the record of what the object move `ev` makes copies.
 fn record_row(rows: &[Event], ev: &Event) -> Option<usize> {
     let me = super::made_ref(ev);
@@ -441,6 +469,16 @@ const WAITS: u8 = 8;
 pub(super) fn waiting(prog: &dyn Program, rows: &[Event], ev: &Event) -> Option<Entry> {
     let r = rows.get(record_row(rows, ev)?)?;
     (r.flags() & WAITS != 0).then(|| copied_entry(prog, r.b).uncopied())
+}
+
+/// The entry of the object move `ev` makes, when it enters as a copy.
+pub(super) fn copied(prog: &dyn Program, rows: &[Event], ev: &Event) -> Option<Entry> {
+    // Engine point (CR 707.5, wrong): a copy whose entry had nothing to wait for counts nothing.
+    if gx_state::mutant::on("copied-choice-not-counted") {
+        return waiting(prog, rows, ev);
+    }
+    let r = rows.get(record_row(rows, ev)?)?;
+    Some(copied_entry(prog, r.b).uncopied())
 }
 
 /// Phase 1 is over: no copy waits any more.
@@ -720,6 +758,8 @@ where
             &printed,
             (&chain, &mut with),
         )?;
+        let n = stage_no_x(g, rows, (mi, si, &mv))?;
+        (mi, first, at) = (mi + n, first + n, at + n);
     }
     own_effects(
         (g, d, pcx),
@@ -745,6 +785,9 @@ fn own_effects<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
+    // The card it is a copy of, which its record names.
+    let record = rows.rows().get(first).filter(|_| first < at);
+    let copied = record.map(|r| copy_val::card(r.b));
     let waits = first < at && can_wait((g, d, pcx), rows, mi)?;
     if waits && tapped {
         *rows.ev.get_mut(mi).ok_or(ReplError::Staging)? = own::entered_tapped(mv);
@@ -769,7 +812,7 @@ where
     at = copy_grants(g, d, pcx, rows, (mv, si, me, at), (&mut acc, &e))?;
     at = super::asks::along(rows, (at, mv.batch, me), own, &mut acc)?;
     at = super::stage_counters(rows, (at, mv.batch, me, seat), acc)?;
-    echo_and_prepared(g, pcx, rows, (at, si, me, mv), &e)
+    echo_and_prepared(g, pcx, rows, (at, si, me, mv), (&e, copied))
 }
 
 /// The spell's X that the object of the move `mv` enters with (CR 107.3m), 0 for a token.
@@ -1039,13 +1082,14 @@ where
     Ok(own::granted((g, d, pcx), (rows, &mut granters, acc), k, mv)?.0)
 }
 
-/// Stages the echo seat row and the prepared rows of the entry `e` of the object `me` at `at`.
+/// Stages the echo seat row and the prepared rows of the entry `e` of the object `me` at `at`; `copied` is the
+/// card it is a copy of.
 fn echo_and_prepared<G: EmitStore + Source>(
     g: &mut G,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
     (mut at, si, me, mv): (usize, usize, u32, &Event),
-    e: &Entry,
+    (e, copied): (&Entry, Option<u16>),
 ) -> Result<(), ReplError> {
     if e.flags & flags::ECHO != 0
         && let Some(seat) = chosen::chooser_in(g, rows.rows(), at, me)
@@ -1054,7 +1098,7 @@ fn echo_and_prepared<G: EmitStore + Source>(
         at += 1;
     }
     if e.prepared {
-        super::prepared::rows(g, pcx.prog, rows, (at, si, me, mv))?;
+        super::prepared::rows_as(g, pcx.prog, rows, (at, si, me, mv), copied)?;
     }
     Ok(())
 }

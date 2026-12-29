@@ -190,14 +190,13 @@ fn gathered(
     let linked = linked::picked_mapped(s);
     // Scoped wrong compile (CR 608.2b): a scan finds a target that is no longer legal too.
     let targets = members::tested(s).filter(|_| !crate::toggle::on("illegal-target-in-the-set"));
-    if linked.is_none() && targets.is_none() && !matches!(s, ObjSet::Top(_) | ObjSet::NotCreated(_))
-    {
+    if linked.is_none() && targets.is_none() && !matches!(s, ObjSet::Top(_) | ObjSet::Without(..)) {
         return Ok(None);
     }
     if t.batched || t.found_live {
         return Err("engine:gathered set in a batch".into());
     }
-    if matches!(s, ObjSet::NotCreated(_)) {
+    if matches!(s, ObjSet::Without(_, those) if matches!(**those, ObjSet::Created(_))) {
         created::ready(t)?;
     }
     let reg = sacrifice::free_set(t, "gathered set")?;
@@ -212,14 +211,15 @@ fn gathered(
         }
         return Ok(Some((reg, Some(rest))));
     }
-    if let ObjSet::NotCreated(all) = s {
+    if let ObjSet::Without(all, those) = s {
         t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
         each_zone_ops(all, true, t, c, |o, lines| {
             lines.push(format!("SET_ADD s{reg}, {o}, #0"));
         })?;
         // Scoped wrong compile (CR 608.2c): the objects just created are among them.
         if !crate::toggle::on("others-hold-the-created") {
-            t.lines.push(format!("SET_OP s{reg}, s0, #3"));
+            let out = earlier_set(those, c, t)?;
+            t.lines.push(format!("SET_OP s{reg}, s{out}, #3"));
         }
     }
     if let ObjSet::Top(x) = s {
@@ -232,6 +232,33 @@ fn gathered(
         t.next = mark;
     }
     Ok(Some((reg, None)))
+}
+
+/// The set register that holds `those`, what an earlier instruction made or moved (CR 608.2c, 400.7j).
+pub(super) fn earlier_set(
+    those: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    let Some(r) = results::any(those) else {
+        return match those {
+            ObjSet::Created(_) => Ok(0),
+            _ => Err("engine:gathered set".into()),
+        };
+    };
+    let Some(f) = r.filter else {
+        return r.set(t);
+    };
+    let part = sacrifice::free_set(t, "gathered set")?;
+    t.lines.push(format!("SET_OP s{part}, s{part}, #0"));
+    if r.before {
+        mill_this_way::read_before(mill_this_way::Fold::Into(part), r.k, f, c, t)?;
+    } else {
+        mill_this_way::each_moved_ops(r.k, f, false, c, t, |o, lines| {
+            lines.push(format!("SET_ADD s{part}, {o}, #0"));
+        })?;
+    }
+    Ok(part)
 }
 
 /// Emits the live-owner pre-check jump before a zone loop when needed.

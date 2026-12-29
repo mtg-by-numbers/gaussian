@@ -71,9 +71,9 @@ impl Program for Book {
     }
     fn subtypes(&self, c: u16, _: u8) -> ProgSubtypes {
         match c {
-            STUB_HUMAN => [self.1, 0, 0, 0],
-            STUB_BEAST => [self.2, 0, 0, 0],
-            _ => [0; 4],
+            STUB_HUMAN => [self.1, 0, 0, 0, 0, 0],
+            STUB_BEAST => [self.2, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {

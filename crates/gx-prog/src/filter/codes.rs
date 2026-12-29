@@ -289,6 +289,8 @@ pub mod values {
     pub const DOOR_NAMES: u8 = 12;
     /// The size of the largest group with a card type in common (CR 205.2a).
     pub const ONE_CARD_TYPE: u8 = 13;
+    /// The size of the largest group whose sets of card types are equal (CR 205.2a).
+    pub const ONE_TYPE_SET: u8 = 14;
     /// Set beside a code: the routine's own source is left out ("other").
     pub const OTHER: u8 = 0x80;
     /// Set beside a code: the members of a set register are counted, not the objects a filter
@@ -323,7 +325,7 @@ pub mod values {
             false => None,
         };
         let most = if set.is_some() { REGISTERS } else { 1 };
-        if prop > ONE_CARD_TYPE || reg >= most {
+        if prop > ONE_TYPE_SET || reg >= most {
             return None;
         }
         Some(Asked {

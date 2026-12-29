@@ -71,22 +71,20 @@ fn up_to_x_and_any_number_words_alone_are_open_run_words() {
     }
 }
 
-/// An "any number" word beside an effect the run word does not gather keeps the spread.
+/// An "any number" word beside an effect the run word does not gather is refused.
 #[test]
-fn an_any_number_word_with_another_effect_keeps_the_spread() {
+#[should_panic(expected = "word of any number past eight places")]
+fn an_any_number_word_with_another_effect_is_refused_by_name() {
     let any = WORD.replace(r#"{"Exactly":{"kind":"AnnouncedX"}}"#, r#""AnyNumber""#);
-    let b = lowered_word(&any, &[TAP_WORD, DAMAGE_WORD]);
-    assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
-    assert!(b.counts.is_empty());
+    lowered_word(&any, &[TAP_WORD, DAMAGE_WORD]);
 }
 
 /// Another effect beside the word is one the compile step does not gather over a run
-/// word yet: the word keeps its places up to the room the spread leaves (eight).
+/// word yet: eight places would cut the word short, so it is refused (#4344).
 #[test]
-fn a_body_with_another_effect_keeps_the_spread() {
-    let b = lowered(&[TAP_WORD, DAMAGE_WORD]);
-    assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
-    assert!(!format!("{:?}", b.effects).contains("RunWord"));
+#[should_panic(expected = "word of any number past eight places")]
+fn a_body_with_another_effect_is_refused_by_name() {
+    lowered(&[TAP_WORD, DAMAGE_WORD]);
 }
 
 const UNTAP_WORD: &str = r#"{"args":{"operation":{"args":{"objects":{"args":0,"kind":"Targets"},
@@ -124,10 +122,9 @@ fn an_activated_x_target_word_alone_is_one_place_and_a_run_word() {
     assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 1, true, true));
 }
 
-/// An activated ability with another effect beside the word keeps the spread.
+/// An activated ability with another effect beside the word is refused as well.
 #[test]
-fn an_activated_body_with_another_effect_keeps_the_spread() {
-    let b = activated(&[UNTAP_WORD, DAMAGE_WORD]);
-    assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
-    assert!(!format!("{:?}", b.effects).contains("RunWord"));
+#[should_panic(expected = "word of any number past eight places")]
+fn an_activated_body_with_another_effect_is_refused_by_name() {
+    activated(&[UNTAP_WORD, DAMAGE_WORD]);
 }

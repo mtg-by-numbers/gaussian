@@ -38,7 +38,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         Face { types: if card == RELIC { ARTIFACT } else { CREATURE }, name: u32::from(card), ..Face::default() }
     }
-    fn subtypes(&self, _: u16, _: u8) -> Subtypes { [0; 4] }
+    fn subtypes(&self, _: u16, _: u8) -> Subtypes { [0; gx_prog::filter::SUBTYPE_CELLS] }
     fn has_entry_grants(&self) -> bool { true }
     fn entry_grants(&self, card: u16, _: u8) -> &[Grant] { if card == GRANT { &GRANT_ONE } else { &[] } }
 }

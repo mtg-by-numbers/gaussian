@@ -51,6 +51,9 @@ struct Args {
     kills: bool,
     /// `--proof`: the proof templates, every card each one reads.
     proof: Vec<&'static proof::Proof>,
+    /// `--unread`: with `--proof`, plays nothing; a line per skipped card with the node the
+    /// reader failed on.
+    unread: bool,
     /// `--real`: no wrong engine and no wrong lowering plays them.
     real: bool,
 }
@@ -63,6 +66,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         gaps: None,
         kills: false,
         proof: Vec::new(),
+        unread: false,
         real: false,
     };
     let mut it = args.iter().peekable();
@@ -97,6 +101,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 a.gaps = Some(n.ok_or("--top needs a number")?);
             }
             "--kills" => a.kills = true,
+            "--unread" => a.unread = true,
             "--real" => a.real = true,
             "--proof" => a.proof.extend(proof::PROOFS),
             other => return Err(format!("unknown argument {other:?}")),
@@ -109,7 +114,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         && a.proof.is_empty()
     {
         return Err(
-            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR] [--gaps [--top N]] [--kills] [--proof [--real]]"
+            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR] [--gaps [--top N]] [--kills] [--proof [--real | --unread]]"
                 .into(),
         );
     }
@@ -218,6 +223,20 @@ fn run_template(spec: &Spec, corpus: &Corpus, ctx: &Ctx) {
     );
 }
 
+/// A line per template and skipped card: the reason and the node the reader failed on (`?` when
+/// no read failed, or a reader that is not marked did).
+fn list_unread(proofs: &[&proof::Proof], corpus: &Corpus) {
+    let Some(stock) = proof::board::Stock::new(corpus) else {
+        eprintln!("gx-template: the release lacks a card of the proof board");
+        return;
+    };
+    for p in proofs {
+        for (id, why, node) in proof::cases(p, corpus, &stock).nodes {
+            println!("{}\t{id}\t{why}\t{node}", p.name);
+        }
+    }
+}
+
 /// Every card each proof template reads: one line per template, one per card that did not pass.
 fn run_proofs(proofs: &[&proof::Proof], real: bool, corpus: &Corpus, ctx: &Ctx) {
     let Some(stock) = proof::board::Stock::new(corpus) else {
@@ -305,7 +324,11 @@ fn run_corpus(args: &Args, files: &[PathBuf], ctx: &Ctx) -> Result<(), String> {
         run_template(spec, &corpus, ctx);
     }
     if !args.proof.is_empty() {
-        run_proofs(&args.proof, args.real, &corpus, ctx);
+        if args.unread {
+            list_unread(&args.proof, &corpus);
+        } else {
+            run_proofs(&args.proof, args.real, &corpus, ctx);
+        }
     }
     if args.gaps.is_none() && !args.kills {
         return Ok(());

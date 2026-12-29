@@ -83,6 +83,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::FlipWonBy(_) => "FlipWonBy",
         C::TributeNotPaid => "TributeNotPaid",
         C::DeclaredAttacker => "DeclaredAttacker",
+        C::Prime(_) => "Prime",
     };
     Err(format!("engine:intervening if {name}"))
 }
@@ -317,6 +318,9 @@ pub(super) fn retest(
     if matches!(k, C::SubjectCounters(..) | C::TributeNotPaid) && t.trigger {
         return Ok(());
     }
+    if t.trigger && super::row::of_the_group(k) {
+        return Ok(());
+    }
     if (matches!(
         k,
         C::Holds(SeatDesignation::Monarch | SeatDesignation::Initiative, _)
@@ -347,7 +351,7 @@ fn asks(k: &C, c: &mut super::Compiled, t: &mut super::Text<'_>) -> Result<(), R
 }
 
 /// A condition `k` of the event alone (CR 603.2). What the player attacked is, "a player who has
-/// more life than you" (CR 508.3a), no row kind asks: the row runs the ops the routine holds for it
+/// more life than you" (CR 508.3a), or whose step it is, "the monarch's" (CR 603.2b), no row kind asks: the row runs the ops the routine holds for it
 /// (`layout::tested`), which the ability jumps over as it resolves. So does a state trigger's row for
 /// its state (CR 603.8). Any other writes nothing here.
 pub(super) fn on_event(
@@ -356,7 +360,7 @@ pub(super) fn on_event(
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
     let state = super::super::follow::state();
-    if !state && !super::super::follow::names_attacked() {
+    if !state && !super::super::follow::names_player() {
         return Ok(());
     }
     let (at, next, named) = (t.lines.len(), t.next, t.reads_event_subject);

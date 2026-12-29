@@ -1,0 +1,40 @@
+# A real creature (Oracle id df7500e8), board 3 of 3, played on its own text and rulings.
+scenario a-real-creature-df7500e8-3
+cites 603.3 608.1 608.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle df7500e8-76b4-49b3-a427-9a28ffa14637
+def "Stand-in B" oracle 1b09d0cf-403c-4a15-aeee-602a1bdaf0c1
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p2 battlefield "Stand-in B" as @d
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d battlefield
+count p2 hand 2
+decision p1 priority

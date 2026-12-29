@@ -39,6 +39,8 @@ group! {
     /// A condition on the player attacked ("a player who has more life than you") is asked again
     /// as the ability resolves (wrong, CR 508.3a, 603.4).
     AttackedPlayerTestedAgain,
+    /// "A player who is ..." of an event, "the monarch" among them, is the ability's controller (wrong, CR 726.1).
+    MatchedPlayerIsYou,
     /// How many of a declaration's attackers attack, or attacked, you is counted over the
     /// battlefield as the ability resolves (wrong, CR 608.2h).
     AttackersOfYouOnTheBattlefield,
@@ -108,6 +110,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-attack-on-the-richest-player-counts-though-they-lose-life-after"],
     ),
     (
+        M::MatchedPlayerIsYou,
+        &["726.1"],
+        &[
+            "a-real-creature-gains-its-keywords-as-it-attacks-the-monarch",
+            "a-real-ability-draws-in-the-end-step-of-the-monarch-and-of-no-one-else",
+        ],
+    ),
+    (
         M::AttackersOfYouOnTheBattlefield,
         &["608.2h"],
         &[
@@ -139,6 +149,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackedPlayerIsTheAttacker, "gx-front::lower::players"),
     (M::AttackingPlayerIsYou, "gx-front::lower::players"),
     (M::AttackedPlayerTestedAgain, "gx-compile::routine::flow"),
+    (M::MatchedPlayerIsYou, "gx-front::lower::dmgtrig"),
     (M::AttackersOfYouOnTheBattlefield, "gx-compile::routine::attackers"),
     (M::AttackedYouAskedAgain, "gx-front::lower::lanes::m1p_raid"),
     (M::AddedPartInAnyTurn, "gx-compile::routine::m1p_combat"),
@@ -160,6 +171,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AttackedPlayerIsTheAttacker => Some("attacked-player-is-the-attacker"),
         M::AttackingPlayerIsYou => Some("attacking-player-is-you"),
         M::AttackedPlayerTestedAgain => Some("attacked-player-tested-again"),
+        M::MatchedPlayerIsYou => Some("matched-player-is-you"),
         M::AttackersOfYouOnTheBattlefield => Some("attackers-of-you-counted-on-the-battlefield"),
         M::AttackedYouAskedAgain => Some("attacked-you-asked-again"),
         M::AddedPartInAnyTurn => Some("added-part-in-any-turn"),

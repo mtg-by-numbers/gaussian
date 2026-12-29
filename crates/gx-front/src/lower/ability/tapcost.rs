@@ -6,9 +6,10 @@
 //! | Parser shape | Lowers to |
 //! |---|---|
 //! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(Constant n)] }` | `TapUntapped { count, set }` |
-//! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(AnnouncedX)] }` | `TapX { set }` (the X no mana symbol shows, CR 107.3a, 601.2b) |
+//! | `ChangeTapState { tapped: true, selections: [one, choose: Exactly(AnnouncedX)] }` | `Announced { X, TapUntapped }` (the X no mana symbol shows, CR 107.3a, 601.2b) |
 //! | `ChangeTapState { tapped: true, selections: [`One(AttachedTo(Source))`, choose: null] }` | `TapHost` ("tap enchanted creature", CR 701.26a) |
 //! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set, of: Neither }`, or `Crew` in a crew ability ([`crewed`]) |
+//! | `Teamwork(N)` | `TapPower { power: N, set: creatures you control, of: Neither }` (CR 702.194a) |
 //! | `Mechanic { mechanic: Saddle, amount: N }` ([`saddle`]) | an activated ability at sorcery speed: `TapPower { power: N, set: other creatures you control, of: Saddle }`, then `BecomeSaddled` |
 //!
 //! The `Not Tapped` atom goes: the leg taps untapped permanents only
@@ -39,6 +40,12 @@ pub(super) fn part(k: &str, a: &Value) -> Option<Result<CostPart, Refusal>> {
         // `tapped: false` is the shared arm's "untap this" (CR 107.6).
         "ChangeTapState" if taps(a) => Some(tap(a)),
         "Constrained" => Some(power(a)),
+        // CR 702.194a: teamwork N taps creatures the caster controls.
+        "Teamwork" => Some(
+            (a.int().and_then(|n| u8::try_from(n).ok()))
+                .map(|n| creatures(n, PowerTap::Neither, Vec::new()))
+                .ok_or_else(|| shape("tap cost")),
+        ),
         _ => None,
     }
 }
@@ -158,9 +165,10 @@ fn tap(a: &Value) -> Result<CostPart, Refusal> {
     }
     let choose = field(sel, "choose");
     if choose.get("Exactly").and_then(kind) == Some("AnnouncedX") {
-        return Ok(CostPart::TapX {
+        return Ok(CostPart::times_x(CostPart::TapUntapped {
+            count: 1,
             set: tap_set(field(sel, "objects"), true)?,
-        });
+        }));
     }
     let Some(count) = constant(choose.get("Exactly").unwrap_or(&Value::Null)) else {
         return Err(count_refusal(choose));
@@ -229,28 +237,38 @@ fn power(a: &Value) -> Result<CostPart, Refusal> {
     })
 }
 
+/// "Tap any number of creatures you control with total power N or more", of those that pass `more` too.
+fn creatures(power: u8, of: PowerTap, more: Vec<Filter>) -> CostPart {
+    let mut all = vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ];
+    all.extend(more);
+    CostPart::TapPower {
+        power,
+        set: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(all),
+        },
+        of,
+    }
+}
+
 /// Saddle N (CR 702.171a): crew's cost, over creatures and without its bonus, at sorcery speed;
 /// the source becomes saddled. `None` when `x` is more than a constant N.
 pub(in crate::lower) fn saddle(x: &Value) -> Option<Ability> {
     if !null(x.get("cost")) || !null(x.get("filter")) {
         return None;
     }
-    let creatures = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::You),
-        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-    ]);
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     Some(Ability::Activated {
         cost: Cost {
-            parts: vec![CostPart::TapPower {
-                power: constant(field(x, "amount"))?,
-                set: ObjSet::Zone {
-                    zone: Zone::Battlefield,
-                    players: None,
-                    filter: creatures,
-                },
-                of: PowerTap::Saddle,
-            }],
+            parts: vec![creatures(
+                constant(field(x, "amount"))?,
+                PowerTap::Saddle,
+                vec![other],
+            )],
         },
         limits: Limits {
             sorcery: !crate::toggle::on("saddle-any-time"),

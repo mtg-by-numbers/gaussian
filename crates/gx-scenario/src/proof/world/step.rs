@@ -163,7 +163,13 @@ impl World {
     fn tokens(&mut self, w: &Who, n: &Num, t: &Token) -> Option<()> {
         let n = self.non_zero(self.num(n)?);
         (n <= 8 && t.size.is_none_or(|(_, h)| h > 0)).then_some(())?;
+        let spent = t
+            .subtypes
+            .iter()
+            .any(|x| ["Treasure", "Gold", "Food", "Clue", "Lander"].contains(&x.as_str()));
         for s in self.turn_order(w)? {
+            // Only the player with the board's priority can be asked about the token's ability.
+            (!spent || (s == self.you && !t.tapped)).then_some(())?;
             for _ in 0..n {
                 let i = self.new_token(Facts::token(t), s);
                 self.things[i].tapped = t.tapped;

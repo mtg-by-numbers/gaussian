@@ -137,6 +137,13 @@ impl super::Filter {
             .any(|a| a.kind == FACT && a.value == PAID_OPTION)
     }
 
+    /// Whether an atom tests [`atom::fact::MANA_SPENT`](super::atom::fact::MANA_SPENT).
+    pub fn asks_mana_spent(&self) -> bool {
+        use super::atom::{FACT, fact::MANA_SPENT};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == FACT && a.value == MANA_SPENT)
+    }
+
     /// Whether an atom tests [`GOADED`] (CR 701.15b).
     pub fn reads_goaded(&self) -> bool {
         self.holds(super::atom::GOADED)

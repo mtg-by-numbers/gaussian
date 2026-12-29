@@ -353,7 +353,7 @@ fn entry(
             // source as its source (`gx-core` `exec::pay`), so the activation
             // cost's exact shape is the same leg; any other is refused.
             CostPart::RemoveCounters {
-                from: ObjRef::Source,
+                from: ObjSet::One(ObjRef::Source),
                 counter: Some(_),
                 count: gx_ir::value::Value::Fixed(1..=255),
             } => legs.push(crate::layout::parts::leg(part, st)?),

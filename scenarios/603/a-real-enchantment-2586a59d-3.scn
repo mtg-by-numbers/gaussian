@@ -1,0 +1,41 @@
+# A real enchantment (Oracle id 2586a59d), board 3 of 4, played on its own text and rulings.
+scenario a-real-enchantment-2586a59d-3
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 2586a59d-8501-4c22-9d69-f4bf91de7024
+def "Stand-in B" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in C" oracle b3b9a87d-cb95-435c-90b6-037406cab32e
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 battlefield "Stand-in B" as @l
+card p1 battlefield "Stand-in C" as @v
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target p2
+p1 op DESTROY @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+decision p1 priority

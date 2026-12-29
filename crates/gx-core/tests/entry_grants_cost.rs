@@ -66,8 +66,8 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
         match card {
-            FONT_SERAPH | DAWN_ANGEL => [SUB_ANGEL, 0, 0, 0],
-            _ => [0; 4],
+            FONT_SERAPH | DAWN_ANGEL => [SUB_ANGEL, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn has_entries(&self) -> bool {

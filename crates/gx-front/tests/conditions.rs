@@ -441,3 +441,27 @@ fn poisoned_and_in_their_main_phase_player_states_lower() {
         Cond::During(gx_ir::casting::Period::Main, gx_ir::casting::Turns::Yours)
     );
 }
+
+/// The condition of a branch over `c`.
+fn branch(c: &str) -> Option<Cond> {
+    match leading(&creature(&trigger(UPKEEP, "null", &monarch_if(c))))? {
+        Effect::If { cond, .. } => Some(cond),
+        other => panic!("not a branch: {other:?}"),
+    }
+}
+
+/// CR 107.1: "a prime number of lands" asks of the number itself.
+#[test]
+fn a_prime_number_of_lands_is_asked_of_the_count() {
+    let lands = r#"{"kind":"IsPrime","args":{"kind":"CountObjects","args":{"kind":"Zone","args":{"filter":{"kind":"CardType","args":"Land"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}}"#;
+    let got = branch(lands).expect("lowers");
+    assert!(matches!(got, Cond::Prime(Num::Count(_))), "{got:?}");
+}
+
+/// CR 508.6: a player attacks another when a creature the first controls attacks the second.
+#[test]
+fn a_player_attacks_you_by_a_creature_that_does() {
+    let c = r#"{"kind":"PlayerAttacks","args":{"attacker":{"kind":"Active"},"defender":{"kind":"AbilityController"}}}"#;
+    let text = format!("{:?}", branch(c).expect("lowers"));
+    assert!(text.contains("AttackingPlayer(You)"), "{text}");
+}

@@ -1,0 +1,51 @@
+scenario sd-oe-2n
+cites 601.3c
+source cr-rule 601.3c
+seats 4
+format commander
+tag oracle
+def "C efcebigopcmol" oracle 86ef2ceb-b7e6-4451-92ec-8528ea191d3a
+def "C runeclawbear" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "C hillgiant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 graveyard "C efcebigopcmol" as @e
+card p1 library "C runeclawbear" as @l1
+card p1 hand "C hillgiant" as @x
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 598016
+p1 op ADD_MANA p1 598272
+p1 op ADD_MANA p1 598528
+p1 op ADD_MANA p1 598784
+p1 op ADD_MANA p1 599040
+p1 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+zone @e graveyard
+count p1 hand 2
+decision p1 priority

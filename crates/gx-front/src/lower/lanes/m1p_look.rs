@@ -44,7 +44,7 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// The synthetic operation a matched look chain becomes.
-const LOOK: &str = "GxLookArrange";
+pub(in crate::lower) const LOOK: &str = "GxLookArrange";
 /// The synthetic operation a matched put-on-top becomes.
 const TOP: &str = "GxPutFoundOnTop";
 
@@ -492,6 +492,10 @@ fn rewrite(ins: &[Value], general: bool) -> Option<Vec<Value>> {
 }
 
 fn folds(ins: &[Value], general: bool) -> Option<Vec<Value>> {
+    // Read part by part the rest stays where the text has it.
+    let first = (0..ins.len()).filter(|_| !general);
+    let first = first.filter_map(|i| look_read::rest_first(ins, i)).next();
+    let ins = first.as_deref().unwrap_or(ins);
     let mut out = Vec::with_capacity(ins.len());
     let mut same = 0;
     let mut searched: Vec<i64> = Vec::new();

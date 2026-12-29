@@ -1,0 +1,55 @@
+# CR 603.2, 701.8a, 115.1d: a real {W} 1/1 creature (Oracle id
+# e451b5aa-5832-42b3-8d72-f67e126a529f) gains 3 life when it dies and can
+# sacrifice itself for {2} to destroy up to one target artifact or enchantment.
+# First copy destroys an enchantment and gains 3 life; second copy chooses zero
+# targets (up-to-one) and still gains 3 life while leaving the artifact intact.
+scenario real-sac-destroy-art-ench-and-dies-gain-life-e451b5aa
+cites 603.3 701.8a
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle sacrifice destroy lifegain trigger target
+def "Stand-in Herd" oracle e451b5aa-5832-42b3-8d72-f67e126a529f
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Charm" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Herd" as @c1
+card p1 battlefield "Stand-in Herd" as @c2
+card p2 battlefield "Stand-in Relic" as @art
+card p2 battlefield "Stand-in Charm" as @ench
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{2}
+turn p1 main1
+priority p1
+
+[actions]
+# Activate @c1 targeting @ench: both dies trigger (+3 life) and destroy resolve.
+p1 activate @c1 target @ench
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+zone @ench graveyard
+zone @art battlefield
+zone @foe battlefield
+life p1 23
+
+[actions]
+# Activate @c2 choosing zero targets (up to one): gains 3 life and leaves @art intact.
+p1 activate @c2 target done
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @c2 graveyard
+zone @art battlefield
+life p1 26

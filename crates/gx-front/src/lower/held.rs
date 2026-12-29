@@ -23,10 +23,6 @@
 //! subtype, so an artifact creature keeps its own artifact types (CR 205.1a: the new one replaces them). Off
 //! until a subtype beside a set card type is set too.
 //!
-//! `705a1985` and `0887dc95` have an ability that counts its own activations. An object keeps such a count for
-//! four of its abilities in a turn; the fifth, on a creature that was given five of them, would stop the game
-//! (CR 602.2, 113.2c). Off until the count belongs to the ability and not to a place on the object.
-//!
 //! `0727ce6a` deals its damage to its controller and to a target, which may be that player too. The card data
 //! names the two as one union, whose members are each dealt the damage once. The rules do not say whether a
 //! player named twice is dealt it once or twice (CR 120.3a, 608.2c). Off until that is known.
@@ -34,6 +30,9 @@
 //! `db616096` may return itself attached to a creature that shares a type with the one that died. Its player is
 //! asked also when the card has left the graveyard and when no such creature is there, so when it can't be done
 //! (CR 608.2d). Off until both are tested before the question (#7905).
+//!
+//! `317ab0b3` clashes with the defending player. When that player has left the game before the ability resolves,
+//! every player left would clash (CR 701.30b). Off until the clash is then its controller's alone.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -49,9 +48,9 @@ const DRAWS_IN_A_PAYMENT: &str =
 const SUBTYPE_ADDED: &str =
     "card data:a subtype beside a set card type is added, not set (CR 205.1a)";
 
-/// The refusal of a card that counts the activations of its own ability.
-const COUNTED_ABILITY: &str =
-    "engine:a fifth ability of one object that counts its activations (CR 602.2, 113.2c)";
+/// The refusal of a card that clashes with a player it names.
+const GONE_CLASHES: &str =
+    "engine:a clash with a player who has left the game is with every player (CR 701.30b)";
 
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
@@ -63,8 +62,6 @@ const HELD: &[(&str, &str)] = &[
     ("faffc9fb-32b3-4015-8c3f-e6b45002c050", MODE_WORD),
     ("b187aeeb-5cf5-4b73-a3ef-f39188d2ba33", DRAWS_IN_A_PAYMENT),
     ("e7c5a568-3855-4a20-9edf-01a8a6a4ba97", SUBTYPE_ADDED),
-    ("705a1985-ed39-4a4b-812e-a677170b596e", COUNTED_ABILITY),
-    ("0887dc95-3e75-4f72-bf05-4067d3785376", COUNTED_ABILITY),
     (
         "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37",
         "rules:damage to one player named twice: the rules do not say (CR 120.3a, 608.2c)",
@@ -73,6 +70,7 @@ const HELD: &[(&str, &str)] = &[
         "db616096-ce15-4c32-b8ff-0fda4dd3b0de",
         "compile:a step asked about though its Aura or every host is gone (CR 608.2d)",
     ),
+    ("317ab0b3-1163-4893-a881-4c397feb213d", GONE_CLASHES),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

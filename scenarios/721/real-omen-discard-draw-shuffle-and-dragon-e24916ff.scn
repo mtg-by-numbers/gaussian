@@ -1,0 +1,75 @@
+# CR 721.3d, 702.10a: a real Omen card (Oracle id
+# e24916ff-7566-4f27-8e31-732311a4a88c) has a {1}{R} Omen sorcery inset that
+# discards a card to draw two cards and shuffles itself into its owner's library
+# instead of going to the graveyard, plus a {4}{R} 3/3 flying haste Dragon main
+# face with {1}{R} firebreathing. Both faces and all abilities are exercised.
+scenario real-omen-discard-draw-shuffle-and-dragon-e24916ff
+cites 721.3d
+source cr-rule 721.3d
+seats 2
+format duel
+tag oracle omen shuffle creature flying haste activated
+def "Stand-in Dragon" oracle e24916ff-7566-4f27-8e31-732311a4a88c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Dragon" as @omen
+card p1 hand "Stand-in Dragon" as @drag
+card p1 hand "Stand-in Bear" as @disc
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 2
+card p2 library "Filler Card" x 8
+mana p1 {1}{R}{4}{R}{1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast Omen face: discard @disc, draw @d1 and @d2, shuffle @omen into library (3 cards total).
+tape shuffle p1 1 2 3
+p1 cast @omen face 1 as inset
+p1 pass
+p2 pass
+p1 choose @disc
+
+[expect]
+zone @disc graveyard
+zone @d1 hand
+zone @d2 hand
+zone @omen library
+count p1 library 3
+
+[actions]
+# Cast creature face: 3/3 with flying and haste, pump +1/+0 via {1}{R}, attack same turn.
+p1 cast @drag
+p1 pass
+p2 pass
+
+[expect]
+zone @drag battlefield
+power @drag 3
+toughness @drag 3
+has-keyword @drag flying
+has-keyword @drag haste
+
+[actions]
+p1 activate @drag
+p1 pass
+p2 pass
+
+[expect]
+power @drag 4
+toughness @drag 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @drag p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 16

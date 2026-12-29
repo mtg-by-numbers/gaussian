@@ -1,0 +1,56 @@
+# CR 608.2h: a real {1}{G} sorcery (Oracle id
+# d4030d30-4c24-458c-87a9-c2f80bb68d27) has one or two target creatures its
+# controller controls each deal damage equal to their power to target creature
+# an opponent controls. Tested with one attacker (2/2 deals 2 damage to a 4/4)
+# and with two attackers (2/2 + 3/3 deal 5 lethal damage to a 5/5) while both
+# controlled creatures take 0 damage.
+scenario real-one-or-two-allies-bite-foe-d4030d30
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle sorcery damage target
+def "Stand-in Bite" oracle d4030d30-4c24-458c-87a9-c2f80bb68d27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Giant" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Big" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 hand "Stand-in Bite" as @s1
+card p1 hand "Stand-in Bite" as @s2
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Elk" as @elk
+card p2 battlefield "Stand-in Giant" as @foe4
+card p2 battlefield "Stand-in Big" as @foe5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{G}{1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Single controlled creature (@bear, power 2) deals 2 damage to 4/4 @foe4.
+p1 cast @s1 target @bear target done target @foe4
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 graveyard
+zone @foe4 battlefield
+damage @foe4 2
+damage @bear 0
+
+[actions]
+# 2. Two controlled creatures (@bear power 2 + @elk power 3) deal 5 lethal damage to 5/5 @foe5.
+p1 cast @s2 target @bear target @elk target @foe5
+p1 pass
+p2 pass
+
+[expect]
+zone @s2 graveyard
+zone @foe5 graveyard
+zone @bear battlefield
+zone @elk battlefield
+damage @bear 0
+damage @elk 0

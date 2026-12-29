@@ -134,20 +134,20 @@ fn damage_from_the_other_place_to_each_pick_is_a_run_word() {
     assert_eq!((*source, to), (ObjRef::Target(0), &Recipient::Objects(ObjSet::RunWord)));
 }
 
-/// A body that names the word's first target on its own (damage from it) keeps the spread.
+/// A body that names the word's first target on its own (damage from it) is refused.
 #[test]
-fn damage_from_the_words_own_place_keeps_the_spread() {
+#[should_panic(expected = "word of any number past eight places")]
+fn damage_from_the_words_own_place_is_refused_by_name() {
     let from_word = DAMAGE_FROM_FIRST
         .replace(r#""args":{"index":0,"slot":0}"#, r#""args":{"index":0,"slot":1}"#);
-    let b = spell(&[MINE, X_CREATURES], &[&from_word]);
-    assert!(!format!("{:?}", b.effects).contains("RunWord"), "{:?}", b.effects);
+    spell(&[MINE, X_CREATURES], &[&from_word]);
 }
 
-/// CR 115.1: a word before another spec keeps the spread (its place is not the last).
+/// CR 115.1: a word before another spec is refused (its place is not the last).
 #[test]
-fn a_word_before_a_player_place_keeps_the_spread() {
+#[should_panic(expected = "word of any number past eight places")]
+fn a_word_before_a_player_place_is_refused_by_name() {
     let player = PLAYER.replace(r#""slot":0"#, r#""slot":1"#);
     let word = their_cards(ANY, 0).replace(r#""index":0,"slot":0"#, r#""index":0,"slot":1"#);
-    let b = spell(&[&word, &player], &[&to_library(0, "Top")]);
-    assert!(!format!("{:?}", b.effects).contains("RunWord"), "{:?}", b.effects);
+    spell(&[&word, &player], &[&to_library(0, "Top")]);
 }

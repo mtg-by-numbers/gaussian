@@ -49,7 +49,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ShieldFromEverySource,
         &["615.1"],
-        &["a-real-spell-prevents-all-damage-one-target-spell-would-deal"],
+        &[
+            "a-real-spell-prevents-all-damage-one-target-spell-would-deal",
+            "a-real-x-instant-names-nine-sources-of-combat-damage",
+        ],
     ),
     (
         M::MadeForItsMaker,

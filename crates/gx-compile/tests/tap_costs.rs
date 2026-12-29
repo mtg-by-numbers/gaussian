@@ -219,8 +219,11 @@ fn a_tap_cost_of_another_set_is_refused() {
 /// announced; a mana ability announces nothing (CR 605.3b) and refuses it.
 #[test]
 fn a_tap_of_x_is_one_announcing_leg() {
-    let tap = || CostPart::TapX {
-        set: zone(Filter::Type(CardType::Artifact)),
+    let tap = || {
+        CostPart::times_x(CostPart::TapUntapped {
+            count: 1,
+            set: zone(Filter::Type(CardType::Artifact)),
+        })
     };
     let st = Subtypes::default();
     let gain = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::X);
@@ -247,7 +250,7 @@ fn a_tap_of_x_is_one_announcing_leg() {
 /// is announced; "another" is refused, and a mana ability refuses it too.
 #[test]
 fn a_sacrifice_of_x_is_one_announcing_leg() {
-    let part = |set| CostPart::SacrificeX { set };
+    let part = |set| CostPart::times_x(CostPart::Sacrifice { set, count: 1 });
     let st = Subtypes::default();
     let gain = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::X);
     let body = |e| Body {

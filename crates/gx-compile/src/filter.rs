@@ -84,6 +84,9 @@ pub enum Site {
     /// An object as it enters the battlefield (CR 614.12): what [`Site::Other`] is, and the zone
     /// its spell was cast from is read.
     Entering,
+    /// An object of the event group of a trigger, as the event occurs (CR 603.2c, 603.4): only how it
+    /// came to enter, the zone it came from, whether it was cast, from where and for what mana.
+    EventGroup,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
@@ -588,7 +591,10 @@ fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
         // CR 601.2a, 601.2f, 601.2i: the zone a spell is cast from, read only where a cost is set and
         // as the spell becomes cast.
         Filter::CastFrom(z) => {
-            if !matches!(site, Site::SpellCost | Site::CastWatch | Site::Entering) {
+            if !matches!(
+                site,
+                Site::SpellCost | Site::CastWatch | Site::Entering | Site::EventGroup
+            ) {
                 return Err("engine:cast from filter site".into());
             }
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
@@ -621,6 +627,25 @@ fn parity(p: Prop, odd: bool) -> Result<Lit, Refusal> {
     ))
 }
 
+/// How an object of the event group came to enter; `None` for any other filter.
+fn how_it_entered(f: &Filter, neg: bool, site: Site) -> Option<Result<Lit, Refusal>> {
+    let lit = match f {
+        // CR 603.6a: the zone it came from, which the event says and nothing keeps.
+        Filter::EnteredFrom(z) => sig_lit(sig::ZONE + zone_code(*z), neg),
+        // CR 601.2h.
+        Filter::ManaWasSpent => Lit::Atom(
+            atom::FACT,
+            if neg { cmp::NE } else { cmp::EQ },
+            atom::fact::MANA_SPENT,
+        ),
+        _ => return None,
+    };
+    Some(match site {
+        Site::EventGroup => Ok(lit),
+        _ => Err("engine:how it entered filter site".into()),
+    })
+}
+
 pub(super) fn literal(
     f: &Filter,
     neg: bool,
@@ -628,7 +653,8 @@ pub(super) fn literal(
     table: &Subtypes,
     sx: &Scratch<'_>,
 ) -> Result<Lit, Refusal> {
-    if let Some(lit) = turn_history_lit(f, neg).or_else(|| state_lit(f, neg).map(Ok)) {
+    let known = turn_history_lit(f, neg).or_else(|| state_lit(f, neg).map(Ok));
+    if let Some(lit) = known.or_else(|| how_it_entered(f, neg, site)) {
         return lit;
     }
     Ok(match f {
@@ -692,6 +718,8 @@ pub(super) fn literal(
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CountersPut { .. }
         | Filter::Paired { .. }
+        | Filter::EnteredFrom(_)
+        | Filter::ManaWasSpent
         | Filter::AttackedLastTurn { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
@@ -706,15 +734,9 @@ pub(super) fn literal(
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
-        Filter::Compare(p, c, Value::Fixed(n)) => {
-            let v = i16::try_from(*n).map_err(|_| "compile:filter constant".to_owned())?;
-            Lit::Atom(prop_atom(*p)?, turned(*c, neg), v)
-        }
         Filter::Parity(p, odd) => parity(*p, *odd != neg)?,
-        // A right side that is not a constant: an operand the site reads
-        // through the filter context ([`cmp::OPND0`], CR 107.3a, 601.2b).
         Filter::Compare(p, c, v) => {
-            let (flag, k) = operand::place(v, site, table, sx)?;
+            let (flag, k) = compared_with(v, site, table, sx)?;
             Lit::Atom(prop_atom(*p)?, turned(*c, neg) | flag, k)
         }
         Filter::Subtype(s) => subtype_lit(table.id(s)?, neg)?,
@@ -745,6 +767,21 @@ pub(super) fn literal(
         | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
     })
+}
+
+/// What a filter compares with: a constant, or an operand the site reads through the filter context
+/// ([`cmp::OPND0`], CR 107.3a, 601.2b), with its flag.
+fn compared_with(
+    v: &Value,
+    site: Site,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<(u8, i16), Refusal> {
+    let Value::Fixed(n) = v else {
+        return operand::place(v, site, table, sx);
+    };
+    let n = i16::try_from(*n).map_err(|_| "compile:filter constant".to_owned())?;
+    Ok((0, n))
 }
 
 /// CR 205.3: a residual atom on the subtype's program id.

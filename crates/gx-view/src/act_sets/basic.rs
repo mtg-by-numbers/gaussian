@@ -114,9 +114,9 @@ pub fn basic_mana_mask(prog: &dyn Program, e: &ChEntry, face: Option<(u16, u8)>)
 /// of them once it lost its abilities (CR 613.1f), else the intrinsic mana ability of each basic land type it
 /// no longer has, or has as no land (305.6, 205.1a, 707.9): a copy that is only an artifact makes no {G}.
 #[inline]
-pub fn printed_lost(prog: &dyn Program, e: &ChEntry, face: Option<(u16, u8)>) -> u8 {
+pub fn printed_lost(prog: &dyn Program, e: &ChEntry, face: Option<(u16, u8)>) -> u16 {
     if e.flags & ch_flag::LOST_ALL != 0 {
-        u8::MAX
+        u16::MAX
     } else if e.flags & ch_flag::SUBTYPES == 0 {
         0
     } else {
@@ -126,12 +126,17 @@ pub fn printed_lost(prog: &dyn Program, e: &ChEntry, face: Option<(u16, u8)>) ->
 
 /// [`printed_lost`] of slot `si`, which reads the entry only of a slot whose subtypes changed.
 #[inline]
-pub fn printed_lost_at(prog: &dyn Program, v: &View<'_>, face: Option<(u16, u8)>, si: usize) -> u8 {
+pub fn printed_lost_at(
+    prog: &dyn Program,
+    v: &View<'_>,
+    face: Option<(u16, u8)>,
+    si: usize,
+) -> u16 {
     let flags = chars::flags_at(v.chars, si);
     if flags & (ch_flag::LOST_ALL | ch_flag::SUBTYPES) == 0 {
         0
     } else if flags & ch_flag::LOST_ALL != 0 {
-        u8::MAX
+        u16::MAX
     } else {
         chars::get(v, si).map_or(0, |e| type_lost(prog, &e, face))
     }
@@ -139,7 +144,7 @@ pub fn printed_lost_at(prog: &dyn Program, v: &View<'_>, face: Option<(u16, u8)>
 
 #[cold]
 #[inline(never)]
-fn type_lost(prog: &dyn Program, e: &ChEntry, face: Option<(u16, u8)>) -> u8 {
+fn type_lost(prog: &dyn Program, e: &ChEntry, face: Option<(u16, u8)>) -> u16 {
     let Some((card, f)) = face.filter(|&(c, f)| prog.face(c, f).types & ty::LAND != 0) else {
         return 0;
     };

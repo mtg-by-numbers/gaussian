@@ -258,6 +258,9 @@ fn shield_union(f: &Filter) -> Option<Vec<u8>> {
     (out.len() > 1).then_some(out)
 }
 
+/// The refusal of a body whose targets hold every register: a word of any number may be cut short there (CR 601.2c).
+pub(super) const CUT: &str = "compile:eight targets hold every register";
+
 /// Whether refusal `e` of a body that has a word may be met by gathering it: the
 /// registers ran out, or an effect that names objects one at a time met the
 /// word as one set.
@@ -699,10 +702,6 @@ fn looped(
     let own = !t.batched;
     if shuffle.is_some() && !own {
         return Err("compile:registers".into());
-    }
-    // Scoped wrong compile (CR 608.2f): a word read inside an open batch acts on nothing.
-    if !own && crate::toggle::on("batched-word-dropped") {
-        return Ok(());
     }
     let was = t.batched;
     if own {

@@ -25,7 +25,7 @@
 use super::flow::{can, can_be_impossible};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, MAX_LISTS};
 use gx_ir::filter::PlayerRef;
 
 /// The choice `e` (`ChooseAmong` or `ChooseSubset`) with `f` applied to each step of each list.
@@ -83,6 +83,8 @@ pub(super) fn effect(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     }
 }
 
+const _: () = assert!(MAX_LISTS == gx_prog::op::OPTION_MAX as usize);
+
 /// Compiles "choose one of `lists`" into `t`, chosen by `who`, else by the controller. Nothing
 /// suspends inside an open batch (CR 101.4).
 fn line(
@@ -91,6 +93,13 @@ fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 205.2a): the last of nine is not offered.
+    let lists = match lists {
+        [some @ .., _] if some.len() == 8 && crate::toggle::on("ninth-card-type-not-offered") => {
+            some
+        }
+        all => all,
+    };
     let n = u16::try_from(lists.len()).unwrap_or(u16::MAX);
     if !(2..=gx_prog::op::OPTION_MAX).contains(&n) {
         return Err("engine:choose among".into());
@@ -163,6 +172,9 @@ fn barred(
         let Some(e) = list.first().filter(|_| first[i]) else {
             continue;
         };
+        if i >= usize::from(gx_prog::op::OPTION_BARS) {
+            return Err("compile:option that can be impossible".into());
+        }
         let mark = t.next;
         let can = can(e, c, t)?;
         t.lines.push(format!("JUMP_IF {can}, #{}", t.pc() + 2));
@@ -176,7 +188,7 @@ fn barred(
 /// Compiles "choose one or more of `n` options" into `t`: `lists` holds one
 /// per non-empty set, `2^n - 1` of them (CR 608.2d, 105.1).
 fn subset(lists: &[Vec<Effect>], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let n = (2..=gx_prog::op::OPTION_MAX)
+    let n = (2..=gx_prog::op::OPTION_BARS)
         .find(|n| lists.len() + 1 == 1 << n)
         .ok_or("engine:choose subset")?;
     let n = u8::try_from(n).map_err(|_| "engine:choose subset")?;

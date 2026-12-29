@@ -31,6 +31,8 @@ group! {
     ProcessDoneOnce,
     /// A process that is repeated once goes on for as long as its test holds (wrong, CR 608.2).
     ProcessUncounted,
+    /// "Another" and "all other" cards take in what an earlier instruction moved (wrong, CR 608.2h).
+    BesideIgnored,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -46,6 +48,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenMoveForgotten => "earlier-chosen-move-forgotten",
         M::ProcessDoneOnce => "repeat-process-once",
         M::ProcessUncounted => "repeat-process-uncounted",
+        M::BesideIgnored => "earlier-beside-ignored",
     }
 }
 
@@ -127,6 +130,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-draw-is-done-once-again-with-eight-lands",
         ],
     ),
+    (
+        M::BesideIgnored,
+        &["608.2h"],
+        &[
+            "a-real-mass-return-leaves-out-the-creatures-just-sacrificed",
+            "a-real-return-of-another-card-is-not-offered-the-sacrificed-one",
+            "a-real-return-of-all-other-cards-leaves-out-the-one-sacrificed",
+        ],
+    ),
+    (
+        M::FilterIgnored,
+        &["608.2h"],
+        &["a-real-draw-counts-the-opponents-who-control-a-returned-permanent"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -141,4 +158,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenMoveForgotten, "gx-front::lower::lanes::pick_set"),
     (M::ProcessDoneOnce, "gx-compile::routine::repeat"),
     (M::ProcessUncounted, "gx-compile::routine::repeat"),
+    (M::BesideIgnored, "gx-front::lower::filter"),
 ];

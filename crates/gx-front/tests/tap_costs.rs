@@ -327,16 +327,16 @@ fn a_plain_tap_cost_is_still_the_sources_own() {
     );
 }
 
-/// A count of "any number" outside a tap cost keeps its own refusal
-/// (CR 602.2b).
+/// A count of "any number" is a number announced (CR 601.2b, 602.2b), which a face known to
+/// announce no other number has; any other refuses.
 #[test]
-fn any_number_outside_the_cost_position_is_still_refused() {
+fn any_number_of_a_face_not_known_to_announce_one_is_refused() {
     let sacrifice = r#"{"Sacrifice":{"choose":"AnyNumber",
         "objects":{"args":{"kind":"Source"},"kind":"One"}}}"#;
-    assert_eq!(refused(ordinary(sacrifice)), "shape:cost count");
+    assert_eq!(refused(ordinary(sacrifice)), "engine:announced cost count");
 }
 
-/// "Tap X untapped artifacts you control" (CR 107.3a, 602.2b) is a `TapX` of the set.
+/// "Tap X untapped artifacts you control" (CR 107.3a, 602.2b) is a tap of the set, X times.
 #[test]
 fn tapping_x_artifacts_is_a_tap_of_the_announced_x() {
     let part = |filter: &str| {
@@ -347,16 +347,17 @@ fn tapping_x_artifacts_is_a_tap_of_the_announced_x() {
     };
     let artifact = r#"{"args":"Artifact","kind":"CardType"}"#;
     let mine = format!(r#"{{"args":[{artifact},{YOU_CONTROL},{NOT_TAPPED}],"kind":"AllOf"}}"#);
-    let want = CostPart::TapX {
+    let want = CostPart::times_x(CostPart::TapUntapped {
+        count: 1,
         set: battlefield(Filter::AllOf(vec![
             Filter::Type(CardType::Artifact),
             Filter::Controller(Relation::You),
         ])),
-    };
+    });
     assert_eq!(cost_of(&activated(ordinary(&part(&mine)))).parts, vec![want]);
 }
 
-/// "Sacrifice X permanents" (CR 107.3a, 602.2b, 701.21a) is a `SacrificeX` of the set;
+/// "Sacrifice X permanents" (CR 107.3a, 602.2b, 701.21a) is a sacrifice of the set, X times;
 /// a constant count stays a plain sacrifice.
 #[test]
 fn sacrificing_x_permanents_is_a_sacrifice_of_the_announced_x() {
@@ -368,10 +369,12 @@ fn sacrificing_x_permanents_is_a_sacrifice_of_the_announced_x() {
     };
     let x = part(r#"{"Exactly":{"kind":"AnnouncedX"}}"#);
     let parts = cost_of(&activated(ordinary(&x))).parts.clone();
-    let [CostPart::SacrificeX { set: x }] = &parts[..] else {
-        panic!("{parts:?}");
-    };
+    let xs = parts;
     let two = part(r#"{"Exactly":{"args":2,"kind":"Constant"}}"#);
     let parts = cost_of(&activated(ordinary(&two))).parts.clone();
-    assert_eq!(parts, vec![CostPart::Sacrifice { set: x.clone(), count: 2 }]);
+    let [CostPart::Sacrifice { set, count: 2 }] = &parts[..] else {
+        panic!("{parts:?}");
+    };
+    let one = CostPart::Sacrifice { set: set.clone(), count: 1 };
+    assert_eq!(xs, vec![CostPart::times_x(one)]);
 }

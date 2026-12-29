@@ -1,0 +1,25 @@
+# Four seats. An artifact (7132b0ad) reads the mana value of the commander that its player controls, eight.
+scenario a-real-artifact-gives-mana-for-the-greatest-commander
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Chair" oracle 7132b0ad-7bab-4379-ad82-a9af289f835e
+def "Card Zet" oracle 7da0e5de-3e4c-420a-8685-991206100b9d
+
+[setup]
+card p1 battlefield "Card Chair" as @x
+card p1 battlefield "Card Zet" as @z commander
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 9
+
+[expect]
+pool p1 8

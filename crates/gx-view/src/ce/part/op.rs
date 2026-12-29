@@ -108,6 +108,10 @@ pub enum Op {
     GrantActivatedOf,
     /// Layer 3: the name becomes the one with the id `arg`, in place of every name (CR 612.8, 613.1c).
     SetName,
+    /// Layer 6: the member has each keyword of a list that a creature card of a set has, read anew
+    /// each walk (CR 113.10, 613.1f, 611.3a): `arg` holds the list and the set
+    /// ([`gx_prog::keyword_set`]). The walk applies an [`Op::AddKeywords`] part for each it finds.
+    GrantKeywordsOf,
 }
 
 pub use gx_prog::count::{
@@ -153,7 +157,12 @@ impl Op {
     /// Whether what this op does is worked out anew from other objects, so that its entry carries
     /// `flag::FULL_WALK` (CR 611.3a).
     pub const fn is_anew(self) -> bool {
-        self.is_pt_count() || matches!(self, Self::GrantStatic | Self::GrantActivatedOf)
+        self.is_pt_count() || self.is_of_set() || matches!(self, Self::GrantStatic)
+    }
+
+    /// Whether this op gives what the objects of a set have (CR 113.10).
+    pub const fn is_of_set(self) -> bool {
+        matches!(self, Self::GrantActivatedOf | Self::GrantKeywordsOf)
     }
 
     /// Whether this op writes power or toughness in layer 7 (CR 613.4).

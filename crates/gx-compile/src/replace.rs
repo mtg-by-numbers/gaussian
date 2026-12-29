@@ -136,12 +136,12 @@ impl<'a> ProgFilters<'a> {
     /// 609.7): a fact a departed source does not keep is refused by name. The source of
     /// combat damage alone (`combat_only`) is in the combat then (CR 510.2), read as it is.
     pub fn source(&mut self, f: &Filter, combat_only: bool) -> Result<u16, Refusal> {
-        use crate::filter::fills::{CHOICE, COMBAT_SOURCE};
+        use crate::filter::fills::{CHOICE, COMBAT_SOURCE, DAMAGE_SOURCE};
         if combat_only {
             return self.build(f, COMBAT_SOURCE | CHOICE);
         }
         crate::routine::m1p::dmgrepl_any::left_source(f)?;
-        self.build(f, CHOICE)
+        self.build(f, DAMAGE_SOURCE | CHOICE)
     }
 
     /// The code of `f` as the source filter of a row an effect makes (CR 611.2,
@@ -158,7 +158,7 @@ impl<'a> ProgFilters<'a> {
             return self.push(f, crate::filter::fills::COMBAT_SOURCE);
         }
         crate::routine::m1p::dmgrepl_any::left_source(f)?;
-        self.push(f, 0)
+        self.push(f, crate::filter::fills::DAMAGE_SOURCE)
     }
 
     /// The code of `f` as the affected filter of a row an effect makes (CR 611.2c, 614.1):

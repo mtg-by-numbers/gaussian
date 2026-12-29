@@ -1582,6 +1582,7 @@ accepts either legal form and asserts `tape-empty` rather than a shuffled order.
 
 | `proof-stands` | a permanent that enters tapped or with counters, or whose static abilities change sizes, colours, types or keywords; where a condition decides, once with it and once without | the wrong lowerings below |
 | `proof-keywords` | a permanent, each of its keywords and combat rules in turn on a board where the rules give another result without it | `KeywordsUnread` |
+| `proof-offers` | one ability that changes what a player is offered or how combat damage falls (haste, flying or reach as a block, flash, trample, an aura's target, equip), with the object that must not be offered beside the one that must; checked by switching the ability off | none |
 
 The first two wrong engines finish the object without following its text (an engine point in
 `gx-core::control::resolve`), so a case that passes under one checked only that the card was
@@ -1618,11 +1619,11 @@ mistake: settle it with the rule and the card's text before any of them is chang
 
 **What stays shown.** `tests/proof_shown/` holds a file per template with a line per card that
 has a passing board: the first eight characters of its Oracle id and a mask of abilities. Bit `k`
-says that a board claiming the whole of ability `k` also fails an expectation when `k` is taken
-out of the card's program (`run::engine::without`, for tests only). Where the board's action is
-refused without the ability, the refusal counts for nothing: the board is played on without that
-action and the questions it asked, an expectation must fail then, and the board must also fail when
-the effect does nothing. A mask can be 0. The targets `proof_h` to `_n` fail
+says that a board claiming the whole of ability `k` fails an expectation when `k` is made to do
+nothing (`run::engine::without`, for tests only): an ability with a body keeps its cost, event and
+targets and loses its effects, so it is still activated; any other is taken out. A refused action
+or a board that cannot be set up counts for nothing. A mask can be 0. The targets `proof_h` to
+`_n` fail
 when a listed card has no passing board or loses a bit; a line goes only by hand. To add what is
 new, run them through Cargo with `GX_SHOWN_WRITE` naming the directory:
 `GX_SHOWN_WRITE=$PWD/crates/gx-scenario/tests/proof_shown cargo test -p gx-scenario --test tests --

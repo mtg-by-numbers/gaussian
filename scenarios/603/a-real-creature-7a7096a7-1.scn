@@ -1,0 +1,38 @@
+# A real creature (Oracle id 7a7096a7), board 1 of 1, played on its own text and rulings.
+scenario a-real-creature-7a7096a7-1
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the event the ability reads is made by an op (DESTROY): no cast takes part in what the ability does"
+def "Card Under Test" oracle 7a7096a7-ef1b-4015-b1eb-5c2174d7ec9a
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s counter +1/+1 3
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+
+[expect]
+power @s 4
+toughness @s 4
+
+[actions]
+p1 op DESTROY @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+decision p1 priority

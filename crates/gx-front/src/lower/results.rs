@@ -10,9 +10,9 @@
 //! | `MovedBy { player: Bound(b), result: r }`, counted | a discard, or a move of hands' or graveyards' cards, also as the one step of a loop over the players | `ObjSet::MovedWhere(i, owned by b)` | 608.2c, 108.3 |
 //! | the same, or of the controller, also in a `Matching { filter, .. }` | a sacrifice | `ObjSet::MovedBefore(i, controlled by b, and the filter)` | 608.2c, 608.2h |
 //! | the same | a loop in which each player discards any number of cards | as of a discard | 608.2c, 608.2d |
-//! | `Zone { exile, InSet(MovedBy { player: Bound(b) }) }` | an exile of graveyards' cards | `ObjSet::MovedWhere(i, in exile and owned by b)` | 108.3, 400.7 |
 //! | `Earlier { what: Milled }`, bare or in a `Matching` | the body's only mill | as `Recorded` | 608.2c |
-//! | `Zone { a graveyard's cards, InSet(Earlier { what: PutInGraveyard }) }` | the body's only instruction that puts permanents into a graveyard, a destroy or a sacrifice | `ObjSet::MovedWhere(i, in a graveyard)` | 608.2c, 400.7j |
+//! | `Zone { z, InSet(any read above) and other tests }` | an instruction that moved objects to `z` | `ObjSet::MovedWhere(i, in z, whose, and the tests)` | 608.2c, 400.7j |
+//! | the same with `Not(InSet(..))` | the same | `ObjSet::Without(the zone, the moved set)` | 608.2c |
 //! | `ObjectMatches` of a destroy's, a sacrifice's or a return's `Result { phase: Before }` | that instruction | `Count(MovedWhere(i, filter)) >= 1`; for "dies", `filter` is "in a graveyard" | 608.2c, 608.2h, 700.4 |
 //! | `Performed(r)` | a destroy, also the one step of a "may" | `Count(Moved(i))`: what was not destroyed did not move | 608.2c, 701.8b, 702.12b |
 //! | `Expr::Earlier { what: Returned, measure: Count, by }` | a move to its owner's hand | the count of `ObjSet::Moved(i)`; by you, of `MovedWhere(i, owned by you)` | 608.2c, 108.3 |
@@ -209,8 +209,8 @@ const YOURS: &str = "yours";
 const THEIRS: &str = "theirs";
 /// Those the loop's player controlled, as they last existed (CR 608.2h).
 const HELD: &str = "held";
-/// Those now in a graveyard.
-const YARD: &str = "graveyard";
+/// Those of the read inside that pass the tests of the zone around it.
+const WITHIN: &str = "within";
 
 /// Whether `v` is a read [`resolve`] marks and has not marked.
 pub(in crate::lower) fn is_read(v: &Value) -> bool {
@@ -414,10 +414,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     match kind(n) {
         Some("Matching") if is_read(e) => passing(ins, j, n, e),
         Some("Matching") if kind(e) == Some("Transition") => destroyed_of(ins, j, n, e),
-        Some("Zone") => match exiled_of(ins, j, n)? {
-            Some(read) => Ok(Some(read)),
-            None => graveyard_of(ins, j, n),
-        },
+        Some("Zone") => within(ins, j, n),
         Some("ObjectMatches") => was_moved(ins, j, n),
         Some("CountObjects") if is_read(a) => counted(ins, j, n, a),
         Some("ObjectProperty") => exiled_card(ins, j, n),
@@ -625,33 +622,149 @@ fn looped(p: &Producer<'_>, read: &Value) -> Result<&'static str, Refusal> {
     }
 }
 
-/// `Zone { exile, cards, InSet(MovedBy { the loop's player }) }`: the cards of an earlier
-/// exile that player owns and that are still in exile (CR 108.3, 400.7).
-fn exiled_of(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+/// The tests of a filter that all hold.
+fn tests(f: &Value) -> &[Value] {
+    match kind(f) {
+        Some("AllOf") => args(f).arr().unwrap_or(&[]),
+        _ => std::slice::from_ref(f),
+    }
+}
+
+/// The read `x` tests membership of, and whether it is "one of those" or "none of those".
+fn member(x: &Value) -> Option<(&Value, bool)> {
+    let (of, is) = match kind(x)? {
+        "Not" => (args(x), false),
+        _ => (x, true),
+    };
+    (kind(of) == Some("InSet")).then(|| (args(of), is))
+}
+
+/// The zone the arguments `a` of a `Zone` name.
+fn scoped_zone(a: &Value) -> Option<&str> {
+    let scope = a.get("scope")?;
+    let theirs = || scope.get("Players")?.get("zone").and_then(Value::str);
+    scope.get("Shared").and_then(Value::str).or_else(theirs)
+}
+
+/// A `Zone` whose filter asks if an object is one of those an earlier instruction moved, or is none of
+/// them (CR 608.2c, 400.7j): what is asked about is the object the move made, so a card that went
+/// elsewhere, or left again since, is not one.
+fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let a = args(n);
     let f = a.get("filter").unwrap_or(&Value::Null);
-    let exile = a
-        .get("scope")
-        .and_then(|s| s.get("Shared"))
-        .and_then(Value::str)
-        == Some("Exile");
-    if !exile || kind(f) != Some("InSet") || kind(args(f)) != Some("MovedBy") {
+    let all = tests(f);
+    let mut reads = (all.iter().enumerate())
+        .filter_map(|(k, x)| Some((k, member(x)?)))
+        .filter(|(_, (e, _))| is_read(e));
+    let Some((k, (e, is))) = reads.next() else {
+        return Ok(None);
+    };
+    if reads.next().is_some() {
+        return Err(shape("earlier read"));
+    }
+    // An instruction that acts on objects where they are has another reader (`affected`).
+    if let ("Recorded", Some(r)) = (kind(e).unwrap_or(""), args(e).int())
+        && mover(ins, j, r, PRODUCERS)?.is_none()
+    {
         return Ok(None);
     }
-    let (p, who) = set_read(ins, j, args(f))?;
-    if !(matches!(who, By::Bound) && p.kind == "Move" && p.to("Exile") && p.of_own_cards()) {
-        return Err(shape("earlier per player"));
+    let (p, who) = set_read(ins, j, e)?;
+    // In the zone they were taken from the text means them as they last were there, which is no set
+    // of objects that are there now (CR 400.7).
+    if !scoped_zone(a).is_some_and(|z| p.to(z) || (z == "Graveyard" && p.does("PutInGraveyard"))) {
+        return Err(shape("earlier zone"));
     }
-    if a.get("kind").and_then(Value::str) != Some("Card") {
-        return Err(shape("earlier per player"));
+    let how = match who {
+        By::Nobody => ALL,
+        By::You if p.kind == "Sacrifice" => HELD,
+        _ => looped(&p, e)?,
+    };
+    let inner = mark(e, p.at, how);
+    crate::fields::read(e);
+    let test = match is {
+        true => with(&all[k], "args", inner),
+        false => with(&all[k], "args", with(args(&all[k]), "args", inner)),
+    };
+    let new = if kind(f) == Some("AllOf") {
+        let mut all = all.to_vec();
+        all[k] = test;
+        with(f, "args", Value::Arr(all))
+    } else {
+        test
+    };
+    let zone = with(n, "args", with(a, "filter", new));
+    Ok(Some(if is { mark(&zone, p.at, WITHIN) } else { zone }))
+}
+
+/// "That card" and "all other cards" after a payment: the node `v` with the card in a graveyard that
+/// the payment made (`made` of the node that names it, CR 400.7j, 608.2c), as the set itself or left
+/// out of another. `None` for any other node.
+pub(in crate::lower) fn put_there(
+    v: &Value,
+    made: &dyn Fn(&Value) -> Option<Value>,
+) -> Option<Value> {
+    let a = args(v);
+    if kind(v) == Some("Difference") {
+        let those = made(a.get("excluding")?)?;
+        return Some(with(v, "args", with(a, "excluding", those)));
     }
-    crate::fields::read(f);
-    let inner = with(f, "args", mark(args(f), p.at, THEIRS));
-    Ok(Some(mark(
-        &with(n, "args", with(a, "filter", inner)),
-        p.at,
-        THEIRS,
-    )))
+    let f = a.get("filter").filter(|f| kind(f) == Some("InSet"))?;
+    let scope = a.get("scope")?.get("Players")?;
+    let yards = scope.get("zone").and_then(Value::str) == Some("Graveyard")
+        && scope.get("players").and_then(kind) == Some("All");
+    if kind(v) != Some("Zone") || a.get("kind").and_then(Value::str) != Some("Card") || !yards {
+        return None;
+    }
+    let those = made(args(f))?;
+    crate::fields::read(a.get("scope")?);
+    Some(those)
+}
+
+/// The objects a [`WITHIN`] mark on the `Zone` `v` names.
+fn of_zone(v: &Value) -> Result<ObjSet, Refusal> {
+    let a = args(v);
+    let scope = a.get("scope").unwrap_or(&Value::Null);
+    let (zone, _) = crate::lower::filter::scope(scope)?;
+    let mut all = Vec::new();
+    // Wrong lowering (scenario mutant): what was moved is read, wherever it went.
+    if !crate::toggle::on("earlier-died-anywhere") {
+        all.push(Filter::Zone(zone));
+    }
+    if let Some(p) = scope.get("Players").and_then(|s| s.get("players")) {
+        match crate::lower::filter::owned_by(p)? {
+            Filter::Any => {}
+            Filter::Owner(r) if zone == Zone::Battlefield => all.push(Filter::Controller(r)),
+            f => all.push(f),
+        }
+    }
+    let mut from = None;
+    for x in tests(a.get("filter").unwrap_or(&Value::Null)) {
+        match member(x).filter(|(e, is)| *is && marked(e)) {
+            Some((e, _)) => from = Some(moved(e)?),
+            None => all.push(crate::lower::filter::filter(x)?),
+        }
+    }
+    let i = m1_thisway::index(v)?;
+    // Wrong lowering (scenario mutant): every moved object passes.
+    if crate::toggle::on("earlier-filter-ignored") {
+        return Ok(ObjSet::Moved(i));
+    }
+    let one = |mut all: Vec<Filter>| match all.len() {
+        1 => all.remove(0),
+        _ => Filter::AllOf(all),
+    };
+    Ok(match from {
+        Some(ObjSet::MovedBefore(i, w)) => {
+            all.push(*w);
+            ObjSet::MovedBefore(i, Box::new(one(all)))
+        }
+        Some(ObjSet::MovedWhere(i, w)) => {
+            all.push(*w);
+            ObjSet::MovedWhere(i, Box::new(one(all)))
+        }
+        _ if all.is_empty() => ObjSet::Moved(i),
+        _ => ObjSet::MovedWhere(i, Box::new(one(all))),
+    })
 }
 
 /// `Matching { filter, objects }` of `objects` `e`: the milled or discarded cards that pass.
@@ -716,34 +829,6 @@ pub(in crate::lower) fn prefix(ins: &[Value], i: usize) -> Swap<Vec<Value>> {
 pub(in crate::lower) fn matching(objects: &Value) -> bool {
     let of = args(objects).get("objects").and_then(kind);
     kind(objects) == Some("Matching") && matches!(of, Some("Recorded" | "MovedBy" | "Earlier"))
-}
-
-/// `Zone { graveyards of all, cards, InSet(Earlier { PutInGraveyard }) }`: the cards a
-/// destroy or a sacrifice put there (CR 400.7j). A card that went elsewhere is not one.
-fn graveyard_of(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
-    let a = args(n);
-    let f = a.get("filter").unwrap_or(&Value::Null);
-    if kind(f) != Some("InSet") || !is_read(args(f)) {
-        return Ok(None);
-    }
-    let scope = a.get("scope").and_then(|s| s.get("Players"));
-    let field = |k: &str| scope.and_then(|s| s.get(k)).and_then(Value::str);
-    let cards = a.get("kind").and_then(Value::str) == Some("Card");
-    let (p, who) = set_read(ins, j, args(f))?;
-    let whose = scope.and_then(|s| s.get("players"));
-    let all = field("zone") == Some("Graveyard") && whose.and_then(kind) == Some("All") && cards;
-    let named = args(args(f)).get("what").and_then(Value::str) == Some("PutInGraveyard");
-    if !(all && named && matches!(p.kind, "Destroy" | "Sacrifice") && matches!(who, By::Nobody)) {
-        return Err(shape("earlier read"));
-    }
-    crate::fields::read(f);
-    // The read inside is marked too, so that no later walk resolves it again.
-    let inner = with(f, "args", mark(args(f), p.at, ALL));
-    Ok(Some(mark(
-        &with(n, "args", with(a, "filter", inner)),
-        p.at,
-        YARD,
-    )))
 }
 
 /// `ObjectProperty { object: Result { index: 0, result: r } }` of an exile of one top card:
@@ -901,11 +986,8 @@ fn prop(p: Option<&Value>) -> Result<Prop, Refusal> {
 /// The loop's player a marked `MovedBy`, or the `InSet` around one, names, or the ability's
 /// controller.
 fn relation(v: &Value) -> Result<Relation, Refusal> {
-    let by = match kind(v) {
-        Some("Zone") => args(args(v).get("filter").unwrap_or(&Value::Null)),
-        _ => v,
-    };
-    let p = args(by).get("player").unwrap_or(&Value::Null);
+    let p = args(v).get("player").or_else(|| args(v).get("by"));
+    let p = p.unwrap_or(&Value::Null);
     let p = if kind(p) == Some("One") { args(p) } else { p };
     if kind(p) == Some("AbilityController") {
         return Ok(Relation::You);
@@ -932,18 +1014,13 @@ pub(in crate::lower) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
         }
         Some(THEIRS) => {
             let own = Filter::Owner(relation(v)?);
-            Ok(only(match kind(v) {
-                Some("Zone") => Filter::AllOf(vec![Filter::Zone(Zone::Exile), own]),
-                _ => own,
-            }))
+            Ok(only(own))
         }
         Some(HELD) => Ok(ObjSet::MovedBefore(
             i,
             Box::new(Filter::Controller(relation(v)?)),
         )),
-        // Wrong lowering (scenario mutant): what was destroyed is read, wherever it went.
-        Some(YARD) if crate::toggle::on("earlier-died-anywhere") => Ok(ObjSet::Moved(i)),
-        Some(YARD) => Ok(only(Filter::Zone(Zone::Graveyard))),
+        Some(WITHIN) => of_zone(v),
         // Wrong lowering (scenario mutant): every moved object passes.
         Some(MATCHING) if crate::toggle::on("earlier-filter-ignored") => Ok(ObjSet::Moved(i)),
         Some(MATCHING) => {

@@ -154,8 +154,8 @@ fn an_anchored_static_is_refused_and_a_condition_is_kept() {
 }
 
 /// The pool's two-word cards that the front lowers: the one whose two anchors
-/// are triggered abilities compiles, and the one that anchors a static ability
-/// refuses by name (CR 607.2m). The rest never reach the compiler: each keeps
+/// are triggered abilities compiles, and so do those that anchor a static
+/// ability or a permission (CR 607.2m, 611.3a). The rest never reach the compiler: each keeps
 /// the refusal of a kind its own body still needs (measured at the pinned
 /// release, `the_two_word_cards_of_the_pool_lower` in `gx-front`).
 #[test]
@@ -167,9 +167,10 @@ fn the_lowered_two_word_cards_compile() {
         println!("anchor_words: SKIP: {}", ogram::ABSENT);
         return;
     };
-    // The two the front lowers; every other card of the fourteen is refused
+    // The three the front lowers; every other card of the fourteen is refused
     // before the compiler sees it.
-    const LOWERED: [&str; 2] = [
+    const LOWERED: [&str; 3] = [
+        "295a831c-490e-42ba-afc1-dab3524a4f0c",
         "4d819d35-5cd3-48f1-a77a-b7c3ff82c62e",
         "e7af31ff-fa1b-4225-b3bc-fde80ac72d0a",
     ];
@@ -188,12 +189,12 @@ fn the_lowered_two_word_cards_compile() {
             .card;
         match compile(&card, &st) {
             Ok(_) => compiled += 1,
-            Err(r) => assert_eq!(r, "shape:anchor word on Static", "{}", f.oracle_id),
+            Err(r) => panic!("{} refuses: {r}", f.oracle_id),
         }
     })
     .expect("faces decode");
-    assert_eq!(seen, 2, "both lowered cards are in the release");
-    assert_eq!(compiled, 1, "one anchors only triggered abilities");
+    assert_eq!(seen, 3, "the lowered cards are in the release");
+    assert_eq!(compiled, 3, "anchored triggers, static abilities and permissions");
 }
 
 /// CR 607.2m, 611.2a: each trigger row holds the effects of its own text, an anchored one and

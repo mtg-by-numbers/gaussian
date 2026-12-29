@@ -130,7 +130,7 @@ fn a_subset_of_any_other_count_refuses() {
 /// One list or more lists than the decision offers refuse.
 #[test]
 fn too_few_or_too_many_lists_refuse() {
-    for n in [1, 9] {
+    for n in [1, 10] {
         let r = layout::compile(&sorcery_with(lists(n)), &Subtypes::default());
         assert!(r.is_err(), "{n} lists refuse");
     }

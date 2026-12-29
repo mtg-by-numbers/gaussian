@@ -292,8 +292,8 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         match (card, face) {
-            (ANGEL | MORPH_ANGEL, 0) | (ADV_ANGEL, 0) | (MDFC_ANGEL, 1) => [ANGEL_SUB, 0, 0, 0],
-            (CHANGELING_SPELL, 0) => [OTHER_CREATURE_SUB, 0, 0, 0],
+            (ANGEL | MORPH_ANGEL, 0) | (ADV_ANGEL, 0) | (MDFC_ANGEL, 1) => [ANGEL_SUB, 0, 0, 0, 0, 0],
+            (CHANGELING_SPELL, 0) => [OTHER_CREATURE_SUB, 0, 0, 0, 0, 0],
             _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }

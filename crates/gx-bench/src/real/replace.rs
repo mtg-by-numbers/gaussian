@@ -37,7 +37,7 @@ pub struct Replaces {
     /// (`Program::repl_routine`, D-M1S-3; CR 615.1), if any.
     created: Vec<Vec<ReplDef>>,
     /// Per card, each activated ability's created shield (in `Row::abilities`
-    /// order), served by its routine id (`ABILITIES + card * 8 + i`; CR 602.2).
+    /// order), served by its routine id (`ability_routine(card, i)`; CR 602.2).
     ability_created: Vec<Vec<Vec<ReplDef>>>,
     /// Per card, each triggered ability's created shield (in `Row::triggers`
     /// order), served by its routine id (`TRIGGERS + card * 8 + i`; CR 603.3).
@@ -107,7 +107,7 @@ impl Replaces {
     /// The shield routine `routine` creates (`Program::repl_routine`), or
     /// `None` for a routine that creates none: a spell's routine id is its
     /// card id, an activated ability's decodes through `trig::printed_ability`
-    /// (`ABILITIES + card * 8 + i`), and a triggered ability's is
+    /// (`ability_routine(card, i)`), and a triggered ability's is
     /// `TRIGGERS + card * 8 + i` below `ENGINE_BASE`.
     pub fn created(&self, routine: u16) -> Option<ReplDef> {
         self.created_at(routine, 0)
@@ -119,7 +119,7 @@ impl Replaces {
             let i = usize::from(routine).checked_sub(1)?;
             return self.created.get(i)?.get(idx).copied();
         }
-        if let Some((card, i)) = super::trig::printed_ability(routine) {
+        if let Some((card, i)) = super::ability_split(routine) {
             let c = usize::from(card).checked_sub(1)?;
             return self
                 .ability_created

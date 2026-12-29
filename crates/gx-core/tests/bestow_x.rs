@@ -339,7 +339,7 @@ impl Program for Book {
         match (card, face) {
             (SERPENT, 0) => self.sub0,
             (SERPENT, 1) => self.sub1,
-            _ => [0; 4],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 

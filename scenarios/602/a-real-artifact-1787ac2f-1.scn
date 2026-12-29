@@ -1,0 +1,48 @@
+# A real artifact (Oracle id 1787ac2f), board 1 of 1, played on its own text and rulings.
+scenario a-real-artifact-1787ac2f-1
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 1787ac2f-762d-4f3a-b7e5-12db6d3d470d
+def "Stand-in B" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in C" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Stand-in D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 battlefield "Stand-in B" as @a
+card p1 library "Stand-in C" as @l1
+card p1 library "Stand-in D" as @l2
+card p1 library "Stand-in B" as @l3
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+p1 activate @s
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose @l3
+
+[actions]
+p1 choose @l1
+
+[expect]
+zone @l1 battlefield
+zone @a graveyard
+decision p1 priority

@@ -1,0 +1,45 @@
+# Four seats. The ability of a creature (25afddd2) gives another protection from creatures until end of turn: no
+# creature can block it.
+scenario a-real-creature-gives-protection-from-a-chosen-card-type
+cites 702.16f
+source cr-rule 702.16f
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Prot" oracle 25afddd2-6e48-4742-b34e-e3b5def7c0fd
+
+[setup]
+card p1 battlefield "Card Prot" as @p
+card p1 battlefield "Card Bear" as @a
+card p2 battlefield "Card Hill" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @p target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+tapped @p
+stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+
+[expect]
+not-offered block @b @a

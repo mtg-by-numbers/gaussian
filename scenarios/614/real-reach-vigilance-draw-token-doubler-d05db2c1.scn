@@ -1,0 +1,93 @@
+# CR 614.6, 611.3a: a real {4}{W}{U} 3/5 Reach Vigilance legendary creature
+# (Oracle id d05db2c1-a19a-4803-8e8a-fa2f9b798181) doubles every card draw
+# except the first draw of each of its controller's draw steps, and doubles
+# tokens created under its controller's control. Verifies first draw-step draw
+# stays 1, a spell draw draws 2, a two-token spell creates 4 tokens, vigilance
+# attacks without tapping, and reach blocks a flying attacker.
+scenario real-reach-vigilance-draw-token-doubler-d05db2c1
+cites 614.6 611.3a
+source cr-rule 614.6
+seats 2
+format duel
+tag oracle replacement draw token reach vigilance
+def "Stand-in King" oracle d05db2c1-a19a-4803-8e8a-fa2f9b798181
+def "Stand-in Draw" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Muster" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Flyer" oracle 013e4281-4e3e-47c2-ac9a-f570668bcb16
+
+[setup]
+card p1 battlefield "Stand-in King" as @king
+card p1 hand "Stand-in Draw" as @draw_spell
+card p1 hand "Stand-in Muster" as @muster
+card p2 battlefield "Stand-in Flyer" as @flyer
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Bear" as @c2
+card p1 library "Stand-in Bear" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {U}{1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+# Spell draw is not the first draw of draw step: draws 2 cards (@c1, @c2).
+p1 cast @draw_spell
+p1 pass
+p2 pass
+
+[expect]
+zone @draw_spell graveyard
+zone @c1 hand
+zone @c2 hand
+zone @c3 library
+
+[actions]
+# Token spell normally makes 2 tokens: doubled to 4 Soldier tokens.
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+zone @muster graveyard
+tokens p1 4
+
+[actions]
+# Vigilance: @king attacks without tapping, then on p2's turn blocks @flyer via reach.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @king p2
+
+[expect]
+attacking @king
+untapped @king
+
+[actions]
+p1 pass
+p2 pass
+p2 block done
+p1 pass
+p2 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @flyer p1
+p2 pass
+p1 pass
+p1 block @king @flyer
+p2 pass
+p1 pass
+
+[expect]
+life p2 17
+zone @flyer graveyard
+zone @king battlefield
+
+[actions]
+# First draw of p1's next draw step is NOT doubled: draws only @c3.
+p2 pass-to p1 main1
+
+[expect]
+zone @c3 hand
+count p1 hand 3

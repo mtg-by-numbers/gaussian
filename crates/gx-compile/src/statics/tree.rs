@@ -346,8 +346,10 @@ impl Builder<'_> {
         let g = cond::gate(code);
         // A row the walk does not decide, or one nothing says what wakes, is no leaf; and a
         // count that reaches the flag of a negation would read as one.
-        // The link of an exiled card is numbered over the rows alone (`routine::linked`).
-        if g.when != When::Walk || unknown(code) || code == cond::LINKED_CREATURE_CARD {
+        // The link of an exiled card is numbered over the rows alone (`routine::linked`), and a tree is
+        // not woken by a card in exile.
+        let alone = matches!(code, cond::LINKED_CREATURE_CARD | cond::EXILE_AT_LEAST);
+        if g.when != When::Walk || unknown(code) || alone {
             return Err(format!("engine:static tree leaf {}", name(c)));
         }
         if arg.1 & cond::NOT != 0 && !matches!(c, StaticCond::Not(_)) {

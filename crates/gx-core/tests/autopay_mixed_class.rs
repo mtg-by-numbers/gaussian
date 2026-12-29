@@ -164,7 +164,7 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, _: u8) -> Subtypes {
         match card {
-            SPELL => [SUB1, 0, 0, 0],
+            SPELL => [SUB1, 0, 0, 0, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }

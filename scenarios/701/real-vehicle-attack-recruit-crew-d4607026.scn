@@ -1,0 +1,89 @@
+# CR 701.70a, 702.122b, 508.1m, 603.3: a real {2}{U} 4/4 Vehicle with Crew 2
+# (Oracle id d4607026-80b2-4fa6-99d5-694cd3b43868) recruits whenever its
+# controller attacks (draw a card, discard a card, and create a 1/1 white Human
+# Soldier token if a nonland card was discarded). Turn 1 attacks with an ally
+# while uncrewed (ruling 2026-06-29) and discards a nonland to create a token;
+# turn 3 crews the Vehicle, attacks with it, and discards a land (no new token).
+scenario real-vehicle-attack-recruit-crew-d4607026
+cites 701.70a 702.122b 508.1m 603.3
+source cr-rule 701.70a
+seats 2
+format duel
+tag oracle vehicle crew attack recruit token
+def "Stand-in Boat" oracle d4607026-80b2-4fa6-99d5-694cd3b43868
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Boat" as @boat
+card p1 battlefield "Stand-in Bear" as @pilot
+card p1 hand "Stand-in Bear" as @nl
+card p1 hand "Stand-in Isle" as @land
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @draw_t3
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+# Turn 1: attack with @pilot while @boat is uncrewed -> recruit triggers; discard nonland @nl -> 1/1 Soldier token.
+p1 pass
+p2 pass
+p1 attack @pilot p2
+p1 pass
+p2 pass
+p1 choose @nl
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+not-type @boat creature
+zone @d1 hand
+zone @nl graveyard
+tokens p1 1
+token @sol "1/1"
+colour @sol W
+subtype @sol Human
+subtype @sol Soldier
+life p2 18
+
+[actions]
+# Turn 3: crew @boat with @pilot, attack with 4/4 @boat -> recruit discards land @land -> 0 new tokens.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @boat
+p1 choose @pilot
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+tapped @pilot
+has-type @boat creature
+power @boat 4
+toughness @boat 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @boat p2
+p1 attack done
+p1 pass
+p2 pass
+p1 choose @land
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @draw_t3 hand
+zone @d2 hand
+zone @land graveyard
+tokens p1 1
+life p2 14

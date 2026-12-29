@@ -1,0 +1,100 @@
+# CR 700.2a: a real {1}{G} modal instant (Oracle id
+# d1663b51-37a1-45a0-b477-2d3e7dd0828e) chooses between destroying target
+# creature with flying, or putting a +1/+1 counter on target creature its
+# controller controls and giving it trample and hexproof until end of turn.
+# Both modes are played: mode 0 destroys a flyer (ground creature not offered),
+# and mode 1 pumps an ally with a +1/+1 counter, hexproof (blocking opponent
+# targeting beside a non-hexproof ally), and trample past a blocker.
+scenario real-modal-destroy-flyer-or-counter-trample-hexproof-d1663b51
+cites 700.2a
+source cr-rule 700.2a
+seats 2
+format duel
+tag oracle instant modal flying destroy counter trample hexproof
+def "Stand-in Shot" oracle d1663b51-37a1-45a0-b477-2d3e7dd0828e
+def "Stand-in Flyer" oracle 013e4281-4e3e-47c2-ac9a-f570668bcb16
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Shot" as @s1
+card p1 hand "Stand-in Shot" as @s2
+card p1 battlefield "Stand-in Elk" as @elk
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Flyer" as @flyer
+card p2 battlefield "Stand-in Bear" as @blocker
+card p2 hand "Stand-in Murder" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{G}{1}{G}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# Mode 0: destroy target creature with flying (@flyer offered, @blocker not offered).
+p1 cast @s1 mode 0
+
+[expect]
+decision p1 choose
+offered target @flyer
+not-offered target @blocker
+
+[actions]
+p1 choose target @flyer
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 graveyard
+zone @flyer graveyard
+zone @blocker battlefield
+
+[actions]
+# Mode 1: +1/+1 counter + trample + hexproof on @elk; opponent cannot target @elk with @kill.
+p1 cast @s2 mode 1 target @elk
+p1 pass
+p2 pass
+
+[expect]
+zone @s2 graveyard
+counter @elk +1/+1 1
+power @elk 4
+toughness @elk 4
+has-keyword @elk trample
+has-keyword @elk hexproof
+
+[actions]
+p1 pass
+p2 cast @kill
+
+[expect]
+decision p2 choose
+offered target @ally
+not-offered target @elk
+
+[actions]
+p2 choose target @ally
+p2 pass
+p1 pass
+
+[expect]
+zone @ally graveyard
+
+[actions]
+# Combat: 4/4 trample @elk tramples 2 excess damage past 2/2 @blocker.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @elk p2
+p1 pass
+p2 pass
+p2 block @blocker @elk
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+zone @blocker graveyard
+life p2 18

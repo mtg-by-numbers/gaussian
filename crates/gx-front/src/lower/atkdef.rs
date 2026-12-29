@@ -298,8 +298,8 @@ fn attacks_other(
     match players {
         PlayerSet::Opponents(PlayerRef::You) => {}
         PlayerSet::All if mine && !walkers => {}
-        // The creature this is attached to, whoever controls it: any player, no planeswalker.
-        PlayerSet::All if !walkers && attackers == Filter::SameObject(ObjRef::AttachedToSource) => {
+        // Creatures whoever controls them, as the one this is attached to: any player, no planeswalker.
+        PlayerSet::All if !walkers => {
             let each = [Relation::You, Relation::Opponent].map(Filter::AttackingPlayer);
             return Ok(TriggerEvent::Attacks(Filter::AllOf(vec![
                 attackers,

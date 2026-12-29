@@ -451,6 +451,7 @@ mod table_tests {
             | cond::OPPONENT_SEAT_COUNTERS
             | cond::YARD_TYPES_AT_LEAST
             | cond::HAND_AT_LEAST
+            | cond::EXILE_AT_LEAST
             | cond::YARD_SUBTYPE_AT_LEAST
             | cond::DEVOTION_AT_LEAST => (true, 0, 0, 0),
             _ => (true, 4, 4, 4),

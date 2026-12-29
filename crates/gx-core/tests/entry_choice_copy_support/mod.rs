@@ -212,9 +212,9 @@ impl Program for Book {
 
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
         match card {
-            GOBLIN_TYPE_BEAST => [GOBLIN, 0, 0, 0],
-            TYPE_BEAST => [MERFOLK, 0, 0, 0],
-            _ => [0; 4],
+            GOBLIN_TYPE_BEAST => [GOBLIN, 0, 0, 0, 0, 0],
+            TYPE_BEAST => [MERFOLK, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 

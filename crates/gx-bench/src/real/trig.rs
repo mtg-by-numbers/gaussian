@@ -2,17 +2,8 @@
 //! as `Program` serves them: a row's trigger, and the intervening "if" of
 //! one routine; and which activated abilities a face prints.
 
-use super::{ABILITIES, RealBook, TRIGGERS};
+use super::RealBook;
 use gx_prog::spell::{Ability, Trigger};
-
-/// The card id and ability index of printed activated-ability routine
-/// `routine`, or `None` for another routine (`Program::ability_by_routine`).
-pub(super) fn printed_ability(routine: u16) -> Option<(u16, u8)> {
-    let k = (routine < TRIGGERS)
-        .then(|| routine.checked_sub(ABILITIES))
-        .flatten()?;
-    Some((k / 8, (k % 8) as u8))
-}
 
 impl RealBook {
     /// The zone printed trigger `i` of card row `card` works from

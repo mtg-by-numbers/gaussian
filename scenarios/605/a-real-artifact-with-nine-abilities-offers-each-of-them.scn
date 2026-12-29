@@ -1,0 +1,64 @@
+# Four seats. An artifact (11c7662f) has nine activated abilities, five of them one mana ability of any colour. The last
+# one untaps it.
+scenario a-real-artifact-with-nine-abilities-offers-each-of-them
+cites 605.1
+source cr-rule 605.1
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Staff" oracle 11c7662f-e688-40a6-98fd-6ae89d231b44
+
+[setup]
+card p1 battlefield "Card Staff" as @x
+card p1 hand "Card Bear" as @k
+mana p1 {5}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+offered activate @x 1
+offered activate @x 2
+offered activate @x 3
+offered activate @x 4
+offered activate @x 5
+offered activate @x 6
+offered activate @x 7
+offered activate @x 8
+
+[actions]
+p1 activate @x ability 7
+
+[expect]
+life p1 36
+tapped @x
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+offered activate @x 8
+not-offered activate @x 0
+not-offered activate @x 7
+
+[actions]
+p1 activate @x ability 8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @x
+pool p1 0
+offered activate @x 7
+not-offered activate @x 8

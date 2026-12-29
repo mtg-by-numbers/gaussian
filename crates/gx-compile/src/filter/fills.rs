@@ -72,8 +72,11 @@ pub const MADE: u16 = counters::AT_SCOPE | needs::MARK;
 /// The source of combat damage, live as it is dealt (CR 510.2): its counters,
 /// its attachments and its place in the combat.
 pub const COMBAT_SOURCE: u16 = counters::AT_SCOPE | needs::DEFENDER;
-/// The source's entry choice (CR 607.2) and no more: a replacement's
-/// damage source, a cost modifier's spell, a play-from-the-top permission
+/// The source of any damage, which may have left (CR 608.2h): its counters, whether it is in the
+/// combat and whether it entered this turn. What a source that left doesn't keep is refused before
+/// (`left_source`).
+pub const DAMAGE_SOURCE: u16 = counters::AT_SCOPE | needs::DEFENDER;
+/// The source's entry choice (CR 607.2) and no more: a cost modifier's spell, a play-from-the-top permission
 /// and a protection quality.
 pub const CHOICE: u16 = needs::CHOSEN;
 /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom

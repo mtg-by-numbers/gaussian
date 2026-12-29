@@ -32,7 +32,7 @@ fn asks(code: u8) -> Touch {
 
 #[test]
 fn every_condition_the_layers_ask_says_what_it_reads() {
-    for code in cond::NONE + 1..=cond::DUNGEONS_DONE {
+    for code in (cond::NONE + 1..=cond::DUNGEONS_DONE).chain([cond::CHOSEN_WORD, cond::EXILE_AT_LEAST]) {
         let g = gate(code);
         let asked = !matches!(g.when, When::Elsewhere) && code != cond::COMPOUND;
         let says = g.reads.slot | g.reads.own | g.reads.seat != 0 || g.reads.active;

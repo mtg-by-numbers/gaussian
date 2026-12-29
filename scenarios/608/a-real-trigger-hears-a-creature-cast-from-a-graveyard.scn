@@ -1,0 +1,43 @@
+# CR 608.2h: The real creature (Oracle id aea8345a) triggers when other creatures its
+# controller controls enter, if one or more of them entered from a graveyard or was cast from one. A creature
+# card cast from the graveyard enters from the stack, and was cast from a graveyard.
+scenario a-real-trigger-hears-a-creature-cast-from-a-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger enters group counters cast oracle multiplayer
+def "Stand-in Rune" oracle aea8345a-191d-4c62-8d15-a716a9934b66
+def "Stand-in Veteran" oracle 0761a0e7-d443-4bab-bb15-307c83d4a6a1
+
+[setup]
+card p1 battlefield "Stand-in Rune" as @n
+card p1 graveyard "Stand-in Veteran" as @a
+mana p1 {W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a as disturb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @n +1/+1 1
+counter @a +1/+1 1

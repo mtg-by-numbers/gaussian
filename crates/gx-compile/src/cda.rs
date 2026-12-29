@@ -182,10 +182,12 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     op_of(x, st).map(Some)
 }
 
-/// Subtype ids packed 16 bits each, the layer-4 part's `arg` (the cells
-/// hold four).
+/// The subtype ids a layer-4 part's `arg` holds, 16 bits each.
+const PACKED: usize = 4;
+
+/// Subtype ids packed 16 bits each, the layer-4 part's `arg`.
 fn pack(names: &[String], st: &Subtypes, too_many: &str) -> Result<u64, Refusal> {
-    if names.len() > gx_prog::filter::SUBTYPE_CELLS {
+    if names.len() > PACKED {
         return Err(too_many.into());
     }
     names
@@ -357,6 +359,8 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::SetBasePtCount(_, _)
         | Op::SetPtLinked(_)
         | Op::GrantActivatedOf(_)
+        | Op::GrantKeywordsOf(_)
+        | Op::KeywordsFound { .. }
         | Op::RingBearer(_)
         | Op::Suspect(_) => Layer4Kind::Other,
     }

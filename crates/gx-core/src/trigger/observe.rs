@@ -181,7 +181,7 @@ pub(super) struct Seen<'a> {
 
 impl<'a> Seen<'a> {
     /// Row `ri` of `rows`, `ev`, with its object and its pre-batch record.
-    fn of(
+    pub(super) fn of(
         (rows, ri, ev): (&'a [Event], usize, &'a Event),
         subject: u32,
         before: BeforeRow,
@@ -497,8 +497,8 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         continue;
                     }
                     let subject = leader_subject(g, prog, &e, &at);
-                    let mut amount =
-                        dmgtrig::all_sources(rows, ev, carry::amount(g, &e, &at, back));
+                    let n = carry::number((g, d, prog), &e, &at, (ctl, back));
+                    let mut amount = dmgtrig::all_sources(rows, ev, n);
                     if ev.kind == K::DamageDealt as u8
                         && let Some(n) = dmgtrig::of_batch(g, d, prog, (&e, ctl), &at)
                     {
@@ -816,6 +816,10 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 EntryMatch::None
             };
         }
+    }
+    // CR 603.2c, 603.4: an "if" about the objects that entered together is asked once, of them all.
+    if is_batch && !group::if_holds((g, d, prog), e, at, ctl, m) {
+        return EntryMatch::None;
     }
     if condition_holds(g, d, e.condition, ctl) {
         EntryMatch::Leader(ctl)

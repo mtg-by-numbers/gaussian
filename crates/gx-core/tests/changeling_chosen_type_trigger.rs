@@ -112,14 +112,14 @@ impl Program for Book {
 
     fn subtypes(&self, card: u16, face: u8) -> Subtypes {
         if face != 0 {
-            return [0; 4];
+            return [0; gx_prog::filter::SUBTYPE_CELLS];
         }
         match card {
-            CARD_OTHER_CREATURE => [OTHER_SUBTYPE, 0, 0, 0],
-            CARD_MATCHING_CREATURE => [CHOSEN_SUBTYPE, 0, 0, 0],
+            CARD_OTHER_CREATURE => [OTHER_SUBTYPE, 0, 0, 0, 0, 0],
+            CARD_MATCHING_CREATURE => [CHOSEN_SUBTYPE, 0, 0, 0, 0, 0],
             // Changeling has NO printed subtype matching CHOSEN_SUBTYPE.
-            CARD_CHANGELING => [0; 4],
-            _ => [0; 4],
+            CARD_CHANGELING => [0; gx_prog::filter::SUBTYPE_CELLS],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 

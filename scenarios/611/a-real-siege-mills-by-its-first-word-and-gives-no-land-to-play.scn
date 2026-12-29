@@ -1,0 +1,44 @@
+scenario a-real-siege-mills-by-its-first-word-and-gives-no-land-to-play
+cites 611.3a 607.2d
+source cr-rule 611.3a
+seats 2
+format duel
+tag anchor word static permission trigger oracle
+def "Wood Siege" oracle 295a831c-490e-42ba-afc1-dab3524a4f0c
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Clean Water" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+card p1 hand "Wood Siege" as @w
+card p1 graveyard "Stand-in Forest" as @l
+card p1 hand "Clean Water" as @s
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p1 choose 0
+
+[expect]
+chosen-word @w 0
+not-playable @l
+
+[actions]
+p1 cast @s
+p1 choose target p2
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p2 graveyard 4
+count p2 library 5

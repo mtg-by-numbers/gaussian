@@ -136,6 +136,10 @@ fn read(f: &Filter, of: &mut Option<PlayerRef>, mask: &mut u16) -> bool {
             *of = Some(PlayerRef::Target(*k));
             true
         }
+        Filter::Controller(Relation::Bound(k)) if of.is_none() => {
+            *of = Some(PlayerRef::Bound(*k));
+            true
+        }
         f if *mask == 0 => {
             *mask = card_types(f).unwrap_or(0);
             *mask != 0

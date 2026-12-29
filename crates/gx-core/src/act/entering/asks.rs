@@ -44,7 +44,7 @@ pub(super) struct Choices {
     price: (u16, bool),
     /// The kinds of counter it may enter with (CR 614.12a).
     either: gx_prog::enter::Either,
-    /// Whether the creature type is asked before phase 1 (`super::retype::asked_early`).
+    /// Whether the creature type or the player is asked before phase 1 (`super::retype::asked_early`).
     early: bool,
 }
 
@@ -81,7 +81,7 @@ impl Choices {
         self
     }
 
-    /// The same, its creature type asked before phase 1 if `early`.
+    /// The same, its creature type or player asked before phase 1 if `early`.
     pub(super) const fn early(mut self, early: bool) -> Self {
         self.early = early;
         self
@@ -119,7 +119,7 @@ impl Choices {
             let row = at;
             at = stage_mark(rows, (at, batch, me), r.link, acc)?;
             if self.early
-                && r.link == link::CHOSEN_TYPE_LINK
+                && matches!(r.link, link::CHOSEN_TYPE_LINK | link::CHOSEN_PLAYER_LINK)
                 && let Some(m) = rows.ev.get_mut(row)
             {
                 *m = m.with_c(chosen::EARLY);

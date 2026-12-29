@@ -35,6 +35,10 @@ fn a_keyword_an_ability_gives_is_undone_saved_and_loaded() {
         "702/a-real-creature-gives-renown-and-a-creature-is-renowned-after-its-first-hit",
         "702/a-real-creature-gives-demonstrate-and-its-caster-declines",
         "702/a-real-creature-that-enters-as-a-copy-has-dethrone-too-and-a-token-copy-of-it-has-both",
+        "611/a-real-shapeshifter-has-the-keywords-of-creature-cards-in-every-graveyard",
+        "611/a-real-shapeshifter-reads-what-graveyard-cards-print-beside-what-they-are-given",
+        "608/a-real-attacker-gains-the-keywords-its-side-has-as-the-ability-resolves",
+        "613/a-real-attacker-gains-the-keywords-an-aura-gives-another",
     ] {
         each_action_undone_and_forked(name);
     }

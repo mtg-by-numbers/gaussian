@@ -128,8 +128,8 @@ pub const fn counter_in(id: u16) -> Option<u8> {
         None
     }
 }
-/// The most options a `CHOOSE_VALUE` option choice offers.
-pub const OPTION_MAX: u16 = 8;
+/// The most options a `CHOOSE_VALUE` option choice offers: the card types a card can have are nine (CR 205.2a).
+pub const OPTION_MAX: u16 = 9;
 /// A flag of the option immediate: a seat that has left is not asked and the
 /// answer stays 0, where otherwise its choice passes to a live seat (CR 800.4g).
 pub const OPTION_LIVE: u16 = 0x200;
@@ -143,6 +143,9 @@ const _: () = assert!(OPTION_DRAWS & (OPTION_BASE | OPTION_LIVE | choose_option:
 /// 608.2d): bit `OPTION_BARRED + i` for option `i`, above the seat. They are not listed, and with
 /// one option left or none nothing is asked.
 pub const OPTION_BARRED: u32 = 8;
+/// How many options, from the first, can be left out, and the most that a choice of several has: a frame holds one
+/// byte of them.
+pub const OPTION_BARS: u16 = 8;
 /// `EXCHANGE_LIFE`'s third operand, where the second is a permanent (CR 701.12g).
 pub mod life_for {
     const TOUGHNESS: u16 = 0x10;
@@ -168,6 +171,9 @@ pub const SHIELD_PLAIN: u16 = 0x80;
 pub const SHIELD_BODY_ONCE: u16 = 1 << 10;
 /// Beside [`SHIELD_BODY_ONCE`]: the row covers the next `b` damage, so 0 makes none (CR 615.7).
 pub const SHIELD_BODY_COUNTED: u16 = 1 << 11;
+/// In the `form` of a body row: what it keeps is a damage source that was chosen, which may stand for an object
+/// that is gone (CR 609.7a).
+pub const SHIELD_BODY_CHOSEN: u16 = 1 << 14;
 /// Where the `form` of a body row holds the code of what ends it, two bits: the shield row's own
 /// `expires` code (07-shield.toml; CR 611.2a).
 const SHIELD_BODY_ENDS: u32 = 12;
@@ -179,6 +185,15 @@ pub const fn with_body_ends(form: u16, ends: u8) -> Option<u16> {
         return None;
     }
     Some(form & !(3 << SHIELD_BODY_ENDS) | (ends as u16) << SHIELD_BODY_ENDS)
+}
+
+/// `form` of a body row that keeps a chosen damage source ([`SHIELD_BODY_CHOSEN`]); `None` for any other form,
+/// where the bit is a property of the source.
+pub const fn with_body_chosen(form: u16) -> Option<u16> {
+    if form & 0xFF >= SHIELD_PLAIN {
+        return None;
+    }
+    Some(form | SHIELD_BODY_CHOSEN)
 }
 
 /// The code of what ends the body row of `form`; `None` where [`with_body_ends`] writes none. In a

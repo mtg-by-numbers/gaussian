@@ -73,6 +73,8 @@ group! {
     CopyCountersWithoutCopy,
     /// The counters a text adds to the copy stay when it goes on to be a copy of something else (wrong, CR 707.9e).
     CopyCountersOfBothTexts,
+    /// What a permanent copies has the X that the copier was cast with (wrong, CR 707.5, 107.3g).
+    CopiedCardHasTheCopiersX,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -102,6 +104,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyCountersUntested, "entry-copy-counters-untested"),
     (M::CopyCountersWithoutCopy, "entry-copy-counters-without-copy"),
     (M::CopyCountersOfBothTexts, "entry-copy-counters-of-both-texts"),
+    (M::CopiedCardHasTheCopiersX, "copied-card-has-the-copiers-x"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -206,6 +209,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyLooksInOneGraveyard, &["707.5"], &[ANY_YARD]),
     (M::CopyCountersUntested, &["614.12"], &[NO_CREATURE, MORE_LOYALTY, YOUR_CREATURE]),
     (M::CopyCountersWithoutCopy, &["614.12"], &[NO_COPY]),
+    (
+        M::CopiedCardHasTheCopiersX,
+        &["707.5"],
+        &[
+            "a-copy-cast-with-four-of-a-serpent-that-has-an-x-has-four-counters-and-not-eight",
+            "a-copy-cast-with-five-counts-the-number-less-x-of-what-it-copies-with-x-zero",
+            "a-copy-cast-with-three-makes-no-tokens-by-the-x-of-what-it-copies",
+        ],
+    ),
     (M::CopyCountersOfBothTexts, &["707.9e"], &[LAST_TEXT, X_THEN_CREATURE]),
     (M::CopyIgnoresArrival, &["707.5"], &[DIED, NOT_DIED]),
 ];
@@ -233,4 +245,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyCountersUntested, "gx-core::act::entering::copying"),
     (M::CopyCountersWithoutCopy, "gx-core::act::entering::copying"),
     (M::CopyCountersOfBothTexts, "gx-core::act::entering::copying"),
+    (M::CopiedCardHasTheCopiersX, "gx-core::act::entering::copying"),
 ];

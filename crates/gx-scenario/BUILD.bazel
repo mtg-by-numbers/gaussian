@@ -373,12 +373,12 @@ gx_tests(
         "packed",
     ],
     # `template` took 197 s of 300 s on a busy machine: its three slowest checks are a target of their own.
-    # `proof` runs a shape sample on PRs. `proof_a`..`proof_g` run all seven templates in full, and
-    # `proof_h`..`proof_n` hold them to the abilities listed in tests/proof_shown/; no CI
+    # `proof` runs a shape sample on PRs. `proof_a`..`proof_g` and `proof_o` run all eight templates in full, and
+    # `proof_h`..`proof_n` and `proof_p` hold them to the abilities listed in tests/proof_shown/; no CI
     # run lists them yet (MAIN_ONLY in tools/ci/shard.py), so they are run by hand and at each batch's closing.
     shards = {
         "payment_truth": ["a", "b", "c", "d"],
-        "proof": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"],
+        "proof": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"],
         "reloads": ["a", "b", "c"],
         "corpus": ["a", "b"],
         "template": ["a"],
@@ -427,6 +427,8 @@ gx_tests(
         "proof_l": 2,
         "proof_m": 2,
         "proof_n": 2,
+        "proof_o": 2,
+        "proof_p": 2,
     },
     oracle = ORACLE,
     data = {

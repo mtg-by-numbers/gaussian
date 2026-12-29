@@ -449,12 +449,12 @@ fn static_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
-/// At most four subtypes (02 "Subtypes in faces and filters") and eight
+/// At most six subtypes (02 "Subtypes in faces and filters") and eight
 /// statics, `control-enchanted` included, and a `grant-trigger` names one
 /// of the def's granted triggers.
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if d.statics.subtypes.len() > gx_prog::filter::SUBTYPE_CELLS {
-        return err(line, "a def has at most 4 subtypes");
+        return err(line, "a def has at most 6 subtypes");
     }
     if d.statics.list.len() + usize::from(d.attach.control) > 8 {
         return err(

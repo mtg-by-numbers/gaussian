@@ -6,8 +6,7 @@
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Effect, Mana};
 
-/// Activated abilities a face may have (`gx-core` `MAX_ABILITIES`).
-const ABILITIES: usize = 8;
+use crate::layout::MAX_ABILITIES as ABILITIES;
 
 /// Splits a top-level `Effect::If` whose `then` and `otherwise` branches each
 /// carry one `AddManaChoice` with identical colours and identity flag into one

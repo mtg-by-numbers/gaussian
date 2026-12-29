@@ -202,6 +202,9 @@ impl Exec<'_> {
         match ins.op {
             Opcode::Shield => self.shield_step(g, routine, ins, pc),
             Opcode::Regenerate => self.regenerate_step(g, routine, ins, pc),
+            Opcode::KeywordsOf => {
+                self.keywords_of_step(g, d, &super::route::At { routine, ins, pc })
+            }
             _ => self.add_effect_step(g, d, routine, ins, pc),
         }
     }
@@ -247,10 +250,16 @@ impl Exec<'_> {
         if remaining == 0 && (plain || counted) {
             return Ok(());
         }
+        // CR 609.7a: an ability on the stack stands for its source that is gone, which was chosen.
+        let chosen = !plain && Self::imm(c) & gx_prog::op::SHIELD_BODY_CHOSEN != 0;
+        let departed = chosen
+            .then(|| crate::control::choose::departed::named(g, recipient))
+            .flatten();
         // A recipient ObjRef that no longer resolves makes nothing (CR 608.2b, 400.7).
-        if recipient >= SEAT_LIMIT && live(g, recipient).is_none() {
+        if recipient >= SEAT_LIMIT && departed.is_none() && live(g, recipient).is_none() {
             return Ok(());
         }
+        let recipient = departed.unwrap_or(recipient);
         if !plain && form > 0 && gx_state::mutant::on("body-shield-index-ignored") {
             return Ok(());
         }

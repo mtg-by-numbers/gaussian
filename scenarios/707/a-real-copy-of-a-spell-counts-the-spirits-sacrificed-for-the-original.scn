@@ -1,0 +1,58 @@
+# A real sorcery (Oracle id efbe96b5) is cast with two Spirits sacrificed and copied (Oracle id a1f55890): the
+# number is a choice made as the spell was cast, so the copy has it and pays nothing (CR 707.10). Each
+# makes its target lose 2 life and 2 for each of the two, and its controller gain as much.
+scenario a-real-copy-of-a-spell-counts-the-spirits-sacrificed-for-the-original
+cites 707.10 601.2b 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag cost sacrifice x oracle multiplayer
+def "Stand-in Drain" oracle efbe96b5-1f58-4818-a346-ea554813adbc
+def "Stand-in Spirit" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Echo" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Stand-in Drain" as @s
+card p1 hand "Stand-in Echo" as @e
+card p1 battlefield "Stand-in Spirit" as @a
+card p1 battlefield "Stand-in Spirit" as @b
+card p1 battlefield "Stand-in Spirit" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {C}{C}{B}{B}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 2 target p2
+p1 choose @a
+p1 choose @b
+p1 cast @e target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 34
+life p2 40
+life p1 46
+zone @c battlefield
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+life p1 52

@@ -21,7 +21,7 @@ use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
 mod again;
-mod costs;
+pub(super) mod costs;
 pub(super) mod event;
 pub(in crate::lower) mod nest;
 mod once;
@@ -1053,10 +1053,9 @@ fn activated(x: &Value) -> Result<Ability, Refusal> {
     let mut cost = cost(field(x, "cost"))?;
     cost.parts.extend(red);
     let scope = super::mana::could_scope();
-    let body = match super::modal::trigger(x) {
-        Some(modal) => modal?,
-        None => chosen_body(x)?,
-    };
+    let body = super::lanes::paid_cast::with_cost(field(x, "cost"), || {
+        super::modal::trigger(x).unwrap_or_else(|| chosen_body(x))
+    })?;
     if let Some(f) = scope.take() {
         if limits.cond.is_some() {
             return Err(shape("mana could produce"));

@@ -1,0 +1,32 @@
+scenario a-real-beast-cast-with-nothing-or-put-there-by-a-spell-has-each-counter
+cites 614.1c
+source cr-rule 614.1c
+seats 2
+format duel
+tag entry counters x tapped graveyard oracle
+def "Slow Beast" oracle d04bce9a-822b-4a52-8826-b503ef5f5b2e
+def "Grave Call" oracle 30d9e200-b944-43ff-89b8-a550a788ae03
+
+[setup]
+card p1 graveyard "Slow Beast" as @g
+card p1 hand "Grave Call" as @s
+card p1 hand "Slow Beast" as @e
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e x 0
+p1 pass
+p2 pass
+p1 cast @s target @g
+p1 pass
+p2 pass
+
+[expect]
+tapped @e
+counter @e stun 3
+tapped @g
+counter @g stun 3

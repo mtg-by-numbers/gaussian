@@ -335,13 +335,16 @@ fn a_source_filter_that_reads_state_a_departed_source_lacks_refuses() {
         })
     };
     let me = Filter::SameObject(ObjRef::Source);
-    for f in [Filter::Tapped, Filter::EnteredThisTurn, Filter::Enchanted] {
+    for f in [Filter::Tapped, Filter::AttackedThisTurn, Filter::Enchanted] {
         let want = Err("engine:damage source reads state of a source that has left".to_string());
         assert_eq!(
             prevent(Filter::Not(Box::new(f.clone())), me.clone()),
             want,
             "{f:?}"
         );
+    }
+    for f in [Filter::EnteredThisTurn, Filter::Attacking] {
+        assert!(prevent(f, me.clone()).is_ok());
     }
     assert!(prevent(Filter::Any, Filter::Tapped).is_ok());
 }

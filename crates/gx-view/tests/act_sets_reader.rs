@@ -71,8 +71,8 @@ impl Program for Prog {
         };
         Face { types, power: 1, toughness: 1, name: u32::from(card), ..Face::default() }
     }
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
-        [if card == TYPED { 5 } else { 0 }, 0, 0, 0]
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        [if card == TYPED { 5 } else { 0 }, 0, 0, 0, 0, 0]
     }
     fn subtype_types(&self, id: u16) -> u16 {
         if (1..=5).contains(&id) { LAND } else { 0 }

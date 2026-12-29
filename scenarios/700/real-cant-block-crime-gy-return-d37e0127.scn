@@ -1,0 +1,85 @@
+# CR 700.13, 603.3: a real {B} 2/2 creature (Oracle id
+# d37e0127-6f68-438e-8b9e-a71bb3c34733) cannot block and triggers from its
+# owner's graveyard whenever they commit a crime, allowing them to pay {B} to
+# return it to the battlefield. Targeting an own creature is not a crime (no
+# trigger); targeting an opponent commits a crime (tested declining and paying
+# {B}); once on the battlefield it cannot block beside an ally that can.
+scenario real-cant-block-crime-gy-return-d37e0127
+cites 700.13 603.3
+source cr-rule 700.13
+seats 2
+format duel
+tag oracle crime graveyard trigger return combat
+def "Stand-in Miner" oracle d37e0127-6f68-438e-8b9e-a71bb3c34733
+def "Stand-in Giant" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 graveyard "Stand-in Miner" as @miner
+card p1 battlefield "Stand-in Giant" as @ally
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Bolt" as @own_bolt
+card p1 hand "Stand-in Bolt" as @crime1
+card p1 hand "Stand-in Bolt" as @crime2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {R}{R}{R}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Targeting own creature is NOT a crime: @miner does not trigger.
+p1 cast @own_bolt target @ally
+p1 pass
+p2 pass
+
+[expect]
+damage @ally 3
+zone @miner graveyard
+
+[actions]
+# 2. Targeting opponent IS a crime: trigger resolves, p1 declines paying {B}.
+p1 cast @crime1 target p2
+p1 pass
+p2 pass
+p1 choose no
+p1 pass
+p2 pass
+
+[expect]
+zone @miner graveyard
+life p2 17
+pool p1 2
+
+[actions]
+# 3. Second crime: p1 pays {B} -> @miner returns to battlefield.
+p1 cast @crime2 target p2
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @miner battlefield
+life p2 14
+pool p1 0
+
+[actions]
+# 4. On p2's combat, @miner cannot block @foe (while @ally can).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @foe p1
+p2 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+not-offered block @miner @foe
+offered block @ally @foe

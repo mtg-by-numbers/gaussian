@@ -1,0 +1,70 @@
+# A real instant (Oracle id 19a8c2d3): any number of Spirits may be sacrificed as it is cast. The number
+# is announced with the cast, from none to the three its caster controls (CR 601.2b), and only their
+# Spirits can be chosen (CR 701.21a). Two are: the target gets +3/+0 and two times +3/+0 (CR 608.2h).
+scenario a-real-spell-sacrifices-two-of-any-number-of-spirits-and-counts-both
+cites 608.2h 701.21a
+source cr-rule 608.2h
+seats 4
+format commander
+tag cost sacrifice x oracle multiplayer
+def "Stand-in Blade" oracle 19a8c2d3-b06e-4a76-bb28-8928ce84186c
+def "Stand-in Spirit" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Blade" as @s
+card p1 battlefield "Stand-in Spirit" as @a
+card p1 battlefield "Stand-in Spirit" as @b
+card p1 battlefield "Stand-in Spirit" as @c
+card p1 battlefield "Stand-in Bear" as @t
+card p2 battlefield "Stand-in Spirit" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+p1 choose target @t
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @t
+not-offered choose @o
+
+[actions]
+p1 choose @a
+p1 choose @c
+
+[expect]
+zone @a graveyard
+zone @c graveyard
+zone @b battlefield
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 11 2
+zone @s graveyard

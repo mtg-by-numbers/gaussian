@@ -22,19 +22,17 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::CollectEvidence(_) => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
+            CostPart::Announced { part, .. } => cost(&Cost { parts: vec![(**part).clone()] }, seen),
             CostPart::Sacrifice { set, .. }
-            | CostPart::SacrificeX { set }
             | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
-            | CostPart::DiscardX { filter: f }
+            | CostPart::Helped { by: f, .. }
             | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) | CostPart::ManaCounted { x: v, .. } => value(v, seen),
-            CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
+            CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
             CostPart::ManaCostOf(r) => obj_ref(*r, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
-            | CostPart::TapX { set }
-            | CostPart::ExileX { set }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }

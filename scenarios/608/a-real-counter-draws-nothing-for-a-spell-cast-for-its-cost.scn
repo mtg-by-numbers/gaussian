@@ -1,0 +1,35 @@
+# CR 608.2h: The real spell (Oracle id 1525cbc1) counters a spell, and draws a card if less mana was spent on it
+# than its mana value. A spell of 2 cast for two mana is none.
+scenario a-real-counter-draws-nothing-for-a-spell-cast-for-its-cost
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter mana spent oracle multiplayer
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Denier" oracle 1525cbc1-0d95-4f58-99fb-136e54c4d486
+
+[setup]
+card p1 hand "Stand-in Cub" as @c
+card p2 hand "Stand-in Denier" as @u
+mana p1 {C}{G}
+mana p2 {C}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 cast @u target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+count p2 hand 0

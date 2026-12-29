@@ -19,6 +19,8 @@ pub struct ModeSpread {
     pub distinct: Vec<(u8, u8)>,
     pub word: Option<TargetCount>,
     pub totals: Vec<TargetTotal>,
+    /// Whether the word has fewer places than its text allows picks (`SpreadSpecs::cut`).
+    pub cut: bool,
 }
 
 /// How many targets the words of mode announcement `ann` spread to, a variable
@@ -109,6 +111,7 @@ pub fn spread_mode(
         distinct: spread.distinct,
         word,
         totals: spread.totals,
+        cut: spread.cut,
     })
 }
 
@@ -149,5 +152,6 @@ pub fn run_mode(ann: &Value, body: &Value) -> Option<ModeSpread> {
         distinct: Vec::new(),
         word: Some(word),
         totals: Vec::new(),
+        cut: false,
     })
 }

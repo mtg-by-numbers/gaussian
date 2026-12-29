@@ -1,0 +1,52 @@
+# A real instant (Oracle id 16774611), board 1 of 2, played on its own text and rulings.
+scenario a-real-instant-16774611-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 16774611-c004-4383-b4e1-4a43a9b1f4aa
+def "Stand-in B" oracle c180ed02-07f4-4538-9bea-8c249234a8e2
+def "Stand-in C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p2 battlefield "Stand-in B" as @x
+card p1 hand "Stand-in C" as @k
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @k target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+
+[actions]
+p1 cast @e target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+decision p1 priority

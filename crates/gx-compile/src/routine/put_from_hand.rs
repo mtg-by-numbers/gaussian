@@ -297,9 +297,21 @@ pub(super) fn cards_into(
         return linked(x, picked, gather, c, t);
     }
     // CR 608.2d, 400.3: a card of a graveyard that is not the chooser's own.
-    match other_yards(x) {
-        Some(from) => yards(x, from, (gather, None), c, t),
-        None => own_cards(x, gather, c, t),
+    match (other_yards(x), &x.set) {
+        (Some(from), _) => yards(x, from, (gather, None), c, t),
+        // CR 608.2c: "another card", none of those an earlier instruction moved.
+        (None, ObjSet::Without(all, those)) => {
+            let part = super::each_obj::earlier_set(those, c, t)?;
+            match &**all {
+                ObjSet::Zone {
+                    zone: Zone::Graveyard,
+                    players: Some(whose),
+                    filter,
+                } => yards(x, (whose, filter), (gather, Some(part)), c, t),
+                _ => Err("engine:choose cards set".into()),
+            }
+        }
+        (None, _) => own_cards(x, gather, c, t),
     }
 }
 

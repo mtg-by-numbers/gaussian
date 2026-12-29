@@ -132,6 +132,9 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
         // or entry replacement reads it; `gx-compile` refuses it elsewhere).
         Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
         Some("CountObjects") => count_objects(args(v)),
+        Some("PaidCountersRemoved") => {
+            super::lanes::paid_cast::counters_removed(args(v)).map_or_else(|| refuse("Expr", v), Ok)
+        }
         // In a damage trigger's body only (the dmgtrig family).
         Some("EventAmount") => super::dmgtrig::amount().map_or_else(|| refuse("Expr", v), Ok),
         // CR 603.7c: the number a delayed trigger keeps, marked by the `m1p_delayed` lane.
@@ -824,6 +827,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("Condition") => super::history::object::candidate(a)?,
+        Some("EnteredFrom") => entered_from(v, a)?,
         Some("SameObject") => same_object(a)?,
         Some("InSet") => in_targets(v)?,
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
@@ -914,6 +918,14 @@ pub fn and(a: Filter, b: Filter) -> Filter {
 /// Counts objects in `v`, summing arms of a `Union` only when every arm
 /// targets a distinct zone (guaranteed disjoint, no double counting).
 fn count_objects(v: &Value) -> Result<Num, Refusal> {
+    if let Some(f) = were_attached(v) {
+        return Ok(Num::Expr(Box::new(gx_ir::arith::Expr::WereAttached(
+            Box::new(f?),
+        ))));
+    }
+    if let Some(n) = super::lanes::paid_cast::announced(v) {
+        return Ok(n);
+    }
     if kind(v) != Some("Union") {
         return Ok(Num::Count(Box::new(set(v)?)));
     }
@@ -930,6 +942,33 @@ fn count_objects(v: &Value) -> Result<Num, Refusal> {
     Ok(iter.fold(first, |acc, x| {
         Num::Expr(Box::new(gx_ir::arith::Expr::Add(acc, x)))
     }))
+}
+
+/// The zone an object entered from, whoever's it was (CR 603.6a): a zone of some players refuses.
+fn entered_from(v: &Value, a: &Value) -> Result<Filter, Refusal> {
+    match scope(a)? {
+        (z, None | Some(PlayerSet::All)) => Ok(Filter::EnteredFrom(z)),
+        _ => refuse("ObjectFilter", v),
+    }
+}
+
+/// The filter of what was attached to the creature that died, when that is the set `v` (CR 603.10a);
+/// `None` for any other set.
+fn were_attached(v: &Value) -> Option<Result<Filter, Refusal>> {
+    let a = args(v);
+    let test = a
+        .get("filter")
+        .filter(|f| kind(f) == Some("WasAttachedTo"))?;
+    (kind(v) == Some("Matching") && kind(args(test)) == Some("EventSubject")).then_some(())?;
+    Some(match set(a.get("objects")?) {
+        Ok(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) => Ok(filter),
+        Ok(_) => Err(shape("were attached")),
+        Err(why) => Err(why),
+    })
 }
 
 /// Whether `parts` are objects of different zones: an object is in one of them alone, so what
@@ -996,13 +1035,31 @@ pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// "Other than it": the objects of a zone without one named object, the set `v` with members `a`.
+/// The set `all` without `those` (CR 608.2c).
+fn all_but(all: ObjSet, those: ObjSet) -> ObjSet {
+    // Wrong lowering (scenario mutant): nothing is left out.
+    if crate::toggle::on("earlier-beside-ignored") {
+        return all;
+    }
+    ObjSet::Without(Box::new(all), Box::new(those))
+}
+
+/// "Other than it": the objects of a zone without one named object, or without what an earlier
+/// instruction moved (CR 608.2c), the set `v` with members `a`.
 fn without_one(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
-    let out = a.get("excluding").filter(|x| kind(x) == Some("One"));
-    let Some(o) = out.map(|x| obj_ref(args(x))).transpose()? else {
-        return refuse("ObjectSet", v);
-    };
-    match set(a.get("objects").unwrap_or(&Value::Null))? {
+    let out = a.get("excluding").unwrap_or(&Value::Null);
+    let all = set(a.get("objects").unwrap_or(&Value::Null));
+    if kind(out) != Some("One") {
+        return match (all?, set(out)?) {
+            (
+                all @ ObjSet::Zone { .. },
+                those @ (ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..)),
+            ) => Ok(all_but(all, those)),
+            _ => refuse("ObjectSet", v),
+        };
+    }
+    let o = obj_ref(args(out))?;
+    match all? {
         ObjSet::Zone {
             zone,
             players,
@@ -1060,8 +1117,11 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                 players,
                 filter: and(k, f),
             };
-            match beside_created(raw) {
-                Some(rest) => Ok(ObjSet::NotCreated(Box::new(all(rest?)))),
+            match beside(raw) {
+                Some(split) => {
+                    let (rest, those) = split?;
+                    Ok(all_but(all(rest), those))
+                }
                 None => Ok(all(filter(raw)?)),
             }
         }
@@ -1087,22 +1147,26 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
     }
 }
 
-/// The rest of an `AllOf` with one member "is none of the objects just created" (CR 111.1,
-/// 608.2c); `None` for every other filter.
-fn beside_created(f: &Value) -> Option<Result<Filter, Refusal>> {
-    let made = |x: &&Value| {
-        let set = args(args(x));
+/// The filter `f` of a set that leaves out what an earlier instruction made or moved ("other than
+/// those", CR 608.2c), without that test, and the objects it leaves out.
+fn beside(f: &Value) -> Option<Result<(Filter, ObjSet), Refusal>> {
+    let out = |x: &&Value| {
+        let those = args(args(x));
         kind(x) == Some("Not")
             && kind(args(x)) == Some("InSet")
-            && kind(set) == Some("Created")
-            && args(set).int().is_some()
+            && (kind(those) == Some("Created") && args(those).int().is_some()
+                || super::results::marked(those))
     };
     let xs = (kind(f) == Some("AllOf")).then(|| args(f).arr())??;
-    if xs.iter().filter(made).count() != 1 {
+    let mut those = xs.iter().filter(out);
+    let (Some(x), None) = (those.next(), those.next()) else {
         return None;
-    }
-    let rest = xs.iter().filter(|x| !made(x)).map(filter);
-    Some(rest.collect::<Result<_, _>>().map(Filter::AllOf))
+    };
+    let rest = xs.iter().filter(|x| !out(x)).map(filter);
+    Some(
+        rest.collect::<Result<_, _>>()
+            .and_then(|rest| Ok((Filter::AllOf(rest), set(args(args(x)))?))),
+    )
 }
 
 /// "One of those", the targets of one word (CR 115.1, 608.2c): the object is one of its places.
@@ -1324,11 +1388,32 @@ fn present_state_only(f: &Value) -> bool {
     }
 }
 
+/// Whether `f` asks only how an object came to enter: whether and from where it was cast, what was
+/// spent, the zone it entered from. None of it changes, so what is asked as the event occurs is not
+/// asked again (CR 603.4, 608.2h).
+fn how_it_came(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(how_it_came),
+        Filter::Not(f) => how_it_came(f),
+        f => matches!(
+            f,
+            Filter::WasCast | Filter::CastFrom(_) | Filter::EnteredFrom(_) | Filter::ManaWasSpent
+        ),
+    }
+}
+
 /// Lowers `ObjectSet::Matching { filter, objects }` when `filter` passes
 /// [`present_state_only`] and `objects` lowers to an [`ObjSet::Zone`]
 /// (CR 109.2, 506.4, 608.2c), or to a union of them, each arm tested.
 fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
     let f_node = a.get("filter").unwrap_or(&Value::Null);
+    if a.get("objects").and_then(kind) == Some("EventGroup") {
+        let f = filter(f_node)?;
+        return match how_it_came(&f) {
+            true => Ok(ObjSet::EventGroupWhere(Box::new(f))),
+            false => Err(shape("event group test")),
+        };
+    }
     if !present_state_only(f_node) {
         return refuse("ObjectSet", v);
     }

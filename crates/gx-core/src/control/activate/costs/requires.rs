@@ -827,6 +827,10 @@ pub(super) fn max_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     // CR 602.2: the uses are counted alone, and nothing limits them.
     if l.n & spell_legs::COUNT_ONLY != 0 {
+        // Wrong engine (CR 118.3): it can be activated three times.
+        if gx_state::mutant::on("counted-activations-limited") {
+            return 3;
+        }
         return u16::MAX;
     }
     if gx_state::mutant::on("act-max-count-unread") {

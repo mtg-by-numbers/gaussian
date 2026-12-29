@@ -1,0 +1,28 @@
+scenario a-copy-cast-with-five-counts-the-number-less-x-of-what-it-copies-with-x-zero
+cites 707.5
+source cr-rule 707.5
+seats 2
+format duel
+tag entry copy counters x oracle
+def "Other Face" oracle 7c35f3fd-c64e-4944-a4d5-37ce916d23c3
+def "Slow Beast" oracle d04bce9a-822b-4a52-8826-b503ef5f5b2e
+
+[setup]
+card p2 battlefield "Slow Beast" as @t
+card p1 hand "Other Face" as @e
+mana p1 {C}{C}{C}{C}{C}{C}{C}{G}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e x 5
+p1 pass
+p2 pass
+p1 choose @t
+
+[expect]
+counter @e stun 3
+counter @e +1/+1 5
+tapped @e

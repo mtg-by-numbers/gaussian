@@ -71,6 +71,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-shield-prevents-damage-from-the-chosen-source-of-an-ability-that-had-died",
             "a-real-shield-prevents-damage-from-a-chosen-creature-that-is-back-in-hand",
             "a-real-shield-prevents-damage-from-a-chosen-creature-whose-card-has-returned-since",
+            "a-real-creature-takes-the-damage-of-the-chosen-source-of-an-ability-that-had-died",
+            "a-real-samurai-takes-the-damage-of-a-chosen-creature-whose-card-has-returned-since",
         ],
     ),
 ];

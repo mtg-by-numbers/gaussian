@@ -1,0 +1,76 @@
+# CR 303.4f, 608.2h: a real creature (Oracle id b4dbbf56) attacks and an Aura from among the top six
+# cards is put onto the battlefield. It enters attached to a creature its controller chooses, an
+# opponent's too. It is no Equipment, so nobody is asked to attach it again; the Equipment that was
+# looked at goes under the library with the rest.
+scenario a-real-aura-put-from-the-top-cards-asks-for-no-attachment-after-it-entered
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger look attach equipment aura library oracle multiplayer
+def "Stand-in Hunter" oracle b4dbbf56-d7df-4183-bb48-cfc6b4d0468f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Rage" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Stand-in Oath" oracle 0af6f3ce-59e8-4797-aa1b-dbdb5288fe3d
+
+[setup]
+card p1 battlefield "Stand-in Hunter" as @h
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @o
+card p1 library "Stand-in Blade" as @e
+card p1 library "Stand-in Rage" as @a
+card p1 library "Stand-in Oath" as @w
+card p1 library "Stand-in Bear" as @c
+card p1 library "Filler Card" x 2
+card p1 library "Stand-in Bear" as @seventh
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @h p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @e
+offered choose @a
+not-offered choose @c
+not-offered choose @seventh
+offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+offered choose @h
+offered choose @b
+offered choose @o
+
+[actions]
+p1 choose @o
+
+[expect]
+zone @a battlefield
+attached @a @o
+zone @e library
+tape-empty
+count p1 library 12
+library p1 @seventh
+decision p1 priority

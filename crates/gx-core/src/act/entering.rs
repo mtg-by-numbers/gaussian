@@ -559,7 +559,11 @@ where
         return Ok(n.saturating_mul(counted_times(c)));
     }
     let controller = own::counted_ctl(g, si, ev);
-    counted_over(g, d, pcx, c, (controller, FilterCx::EMPTY.source, None))
+    let cx = FilterCx {
+        controller,
+        ..FilterCx::EMPTY
+    };
+    counted_over(g, d, pcx, c, (&cx, None))
 }
 
 /// [`counted_amount`] of a grant of the permanent `source` that `controller` controls: no fact of a
@@ -578,7 +582,14 @@ where
 {
     match spell_fact::of_player(g, c, controller) {
         Some(n) => Ok(n.saturating_mul(counted_times(c))),
-        None => counted_over(g, d, pcx, c, (controller, source, None)),
+        None => {
+            let cx = FilterCx {
+                controller,
+                source,
+                ..FilterCx::EMPTY
+            };
+            counted_over(g, d, pcx, c, (&cx, None))
+        }
     }
 }
 
@@ -593,7 +604,7 @@ fn counted_times(c: &Cond) -> u16 {
     }
 }
 
-/// [`counted_amount`] over the objects themselves for the player `controller` and the permanent `source`,
+/// [`counted_amount`] over the objects themselves, tested with `cx` (its player, its permanent and what was chosen),
 /// without the object in slot `but`: a permanent that is turned face up is on the battlefield as it counts
 /// the others (CR 708.11).
 fn counted_over<G: EmitStore + Source + ?Sized>(
@@ -601,7 +612,7 @@ fn counted_over<G: EmitStore + Source + ?Sized>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     c: &Cond,
-    (controller, source, but): (u8, u32, Option<usize>),
+    (cx, but): (&FilterCx, Option<usize>),
 ) -> Result<u16, ReplError>
 where
     G::Derived: Buffer,
@@ -610,17 +621,12 @@ where
     // Engine point (CR 708.11; wrong): it counts itself.
     let but = but.filter(|_| !gx_state::mutant::on("turned-up-counts-itself"));
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let cx = FilterCx {
-        controller,
-        source,
-        ..FilterCx::EMPTY
-    };
     let v = d.view();
     if kind == counted::DISTINCT {
         let each = gx_state::mutant::on("enter-counted-distinct-is-count");
         let mut seen = chars::values::Values::new(c.value as u8);
         let mut fits = true;
-        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |_, e| {
+        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, cx, |_, e| {
             fits &= seen.add(pcx.prog, e, each).is_some();
         });
         // More values than the engine holds is a capacity stall, never a smaller number.
@@ -630,7 +636,7 @@ where
     let mut n = 0i32;
     if kind == counted::COUNTERS && !gx_state::mutant::on("enter-counted-counters-is-count") {
         let mut on: crate::control::combat::SlotSet = [0; crate::control::activate::SLOT_WORDS];
-        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |i, _| {
+        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, cx, |i, _| {
             if let Some(w) = on.get_mut(i / 32) {
                 *w |= 1 << (i % 32);
             }
@@ -640,7 +646,7 @@ where
         });
         return Ok(u16::try_from(sum).unwrap_or(u16::MAX).saturating_mul(times));
     }
-    crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |i, e| {
+    crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, cx, |i, e| {
         n = match kind {
             _ if but == Some(i) => n,
             counted::MAX_POWER if !gx_state::mutant::on("enter-counted-max-is-count") => {

@@ -113,7 +113,7 @@ impl Program for Book {
             WOOD => FOREST_ID,
             _ => 0,
         };
-        [id as u16, 0, 0, 0]
+        [id as u16, 0, 0, 0, 0, 0]
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]

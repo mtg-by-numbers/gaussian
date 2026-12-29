@@ -47,6 +47,9 @@ mod body;
 pub use body::{
     Body, Chooser, TargetChooser, TargetCount, TargetRead, TargetTotal, TotalCap, TotalProp,
 };
+/// The most lists a choice of one value has (CR 608.2d): the card types that a card can have are nine (205.2a).
+pub const MAX_LISTS: usize = 9;
+
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Effect {

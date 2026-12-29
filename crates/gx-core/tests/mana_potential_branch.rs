@@ -311,7 +311,7 @@ impl Program for Book {
     fn subtypes(&self, card: u16, _: u8) -> [u16; SUBTYPE_CELLS] {
         self.asked.set(self.asked.get() + 1);
         match card {
-            HUGE | TINY => [DRUID, 0, 0, 0],
+            HUGE | TINY => [DRUID, 0, 0, 0, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }

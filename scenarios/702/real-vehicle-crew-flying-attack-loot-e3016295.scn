@@ -1,0 +1,74 @@
+# CR 702.122b, 508.1m, 702.9b: a real {3} 3/2 flying Vehicle (Oracle id
+# e3016295-00f7-4daf-91b0-57653733b103) loots when it attacks and has Crew 2.
+# Crewed by tapping a 2/2, it becomes a 3/2 flying creature, loots on attack
+# (moving drawn card to hand and discarded card to graveyard), cannot be blocked
+# by a ground blocker (which can block a ground ally), and deals 3 combat damage.
+scenario real-vehicle-crew-flying-attack-loot-e3016295
+cites 702.122b 508.1m
+source cr-rule 702.122b
+seats 2
+format duel
+tag oracle vehicle crew flying attack loot
+def "Stand-in Racer" oracle e3016295-00f7-4daf-91b0-57653733b103
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Racer" as @veh
+card p1 battlefield "Stand-in Bear" as @pilot
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @ground
+card p1 hand "Stand-in Bear" as @disc
+card p1 library "Stand-in Bear" as @drawn
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-type @veh creature
+
+[actions]
+# Crew 2 tapping @pilot animates @veh into a 3/2 flying artifact creature.
+p1 activate @veh
+p1 choose @pilot
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+tapped @pilot
+has-type @veh creature
+power @veh 3
+toughness @veh 2
+has-keyword @veh flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @veh p2
+p1 attack @ally p2
+p1 pass
+p2 pass
+# Attack trigger draws @drawn, then discards @disc.
+p1 choose @disc
+
+[expect]
+zone @drawn hand
+zone @disc graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @ground @veh
+offered block @ground @ally
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+life p2 15

@@ -6,10 +6,11 @@
 use super::{field, tapcost};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, set, subtype};
+use crate::lower::lanes::paid_cast::ANY_NUMBER;
 use crate::lower::{Refusal, args, empty, kind, shape};
-use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost, Many};
 use gx_ir::effect::{Destination, Mana};
-use gx_ir::filter::{Colour, Filter, ObjRef};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, Relation};
 
 /// A mana type name, colourless included.
 pub fn mana(n: Option<&str>) -> Option<Mana> {
@@ -107,6 +108,18 @@ fn source_only(sel: &Value) -> bool {
         && kind(args(field(s, "objects"))) == Some("Source"))
 }
 
+/// `part` any number of times: the number is announced as an X is (CR 601.2b), and is read as one only
+/// on a card with no X and no second such number.
+pub(in crate::lower) fn any_number(part: CostPart) -> Result<CostPart, Refusal> {
+    if !crate::lower::lanes::paid_cast::one_number() {
+        return Err("engine:announced cost count".into());
+    }
+    Ok(CostPart::Announced {
+        many: Many::Least(0),
+        part: Box::new(part),
+    })
+}
+
 /// A `Sacrifice` cost part: of the announced X (CR 107.3a), of every permanent
 /// of a set when no number is written over one ("sacrifice all lands you
 /// control", CR 602.2b), else of a count.
@@ -115,7 +128,9 @@ fn sacrifice_part(a: &Value) -> Result<CostPart, Refusal> {
     let set = set(objects)?;
     Ok(
         if choose.get("Exactly").and_then(kind) == Some("AnnouncedX") {
-            CostPart::SacrificeX { set }
+            CostPart::times_x(CostPart::Sacrifice { set, count: 1 })
+        } else if choose.str() == Some(ANY_NUMBER) {
+            any_number(CostPart::Sacrifice { set, count: 1 })?
         } else if choose.is_null() && kind(objects) == Some("Zone") {
             CostPart::SacrificeAll { set }
         } else {
@@ -329,6 +344,17 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         "Move" => moved(a)?,
         "Behold" => behold(a)?,
+        // CR 701.67a: an untapped artifact or creature for each generic mana.
+        "Waterbend" => CostPart::Helped {
+            mana: mana_cost(a)?,
+            by: Filter::AllOf(vec![
+                Filter::AnyOf(vec![
+                    Filter::Type(CardType::Artifact),
+                    Filter::Type(CardType::Creature),
+                ]),
+                Filter::Controller(Relation::You),
+            ]),
+        },
         // CR 107.1c: "pay any amount of {R}", the symbols paid once per unit.
         "ManaAnyNumberOfTimes" => CostPart::ManaAnyNumberOfTimes(mana_cost(a)?),
         "Choice" => one_of(a)?,
@@ -383,11 +409,13 @@ fn moved(a: &Value) -> Result<CostPart, Refusal> {
     if choose.is_null() && !one_object(objects) {
         return Err(shape("cost move all"));
     }
-    Ok(CostPart::Move {
+    let any = choose.str() == Some(ANY_NUMBER);
+    let part = CostPart::Move {
         set: set(objects)?,
-        count: moved_count(choose)?,
+        count: if any { 1 } else { moved_count(choose)? },
         to: moved_to(field(a, "destination"))?,
-    })
+    };
+    if any { any_number(part) } else { Ok(part) }
 }
 
 /// Whether `set` is one object by its form: a reference to one, or one card taken off a

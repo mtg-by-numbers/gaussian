@@ -35,6 +35,7 @@ use crate::derive::{self, DeriveError, Refresh};
 use gx_state::facts::chars_spill_kind;
 use gx_state::store::d06_layers::ChEntry;
 
+pub mod keywords_of;
 mod of_set;
 mod pool;
 use pool::write_pool;

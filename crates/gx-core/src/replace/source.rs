@@ -195,7 +195,7 @@ fn stood_for<G: EmitStore + ?Sized>(g: &mut G, chosen: u32, src: u32) -> bool {
             .any(|(k, l)| l.old == src && !zone::bit(r.lki_free, k) && !itself(l.to))
 }
 
-/// Whether damage source `src` is the one the chosen-source shield row
+/// Whether damage source `src` is the one the chosen-source shield or body row
 /// `shield` names (CR 615.6, 400.7), or the departed one it stands for ([`stood_for`]), and still has a property the row asks for
 /// (CR 615.9, 609.7b): else nothing is prevented and the shield is not used.
 pub(super) fn chosen<G: EmitStore + ?Sized>(
@@ -207,13 +207,19 @@ pub(super) fn chosen<G: EmitStore + ?Sized>(
     if shield == gx_view::repl_index::NIL {
         return false;
     }
-    let row = g.regions().shields.get(usize::from(shield)).copied();
-    let Some(sh) =
-        row.filter(|sh| sh.source != 0 && (sh.source == src || stood_for(g, sh.source, src)))
-    else {
+    let Some(sh) = g.regions().shields.get(usize::from(shield)).copied() else {
         return false;
     };
-    let props = (sh.source_filter >> op::SHIELD_PROPS_SHIFT) as u8;
+    // A body row has its maker as its source: it keeps the chosen one, and nothing it is asked again.
+    let (it, props) = if sh.flags & gx_state::event::emit::shield_flag::BODY != 0 {
+        (sh.recipient, 0)
+    } else {
+        let props = (sh.source_filter >> op::SHIELD_PROPS_SHIFT) as u8;
+        (sh.source, props)
+    };
+    if it == 0 || (it != src && !stood_for(g, it, src)) {
+        return false;
+    }
     // Wrong engine (debug builds only): the source's properties are not
     // rechecked as the damage would be dealt.
     if props == 0 || gx_state::mutant::on("chosen-source-shield-keeps-no-properties") {

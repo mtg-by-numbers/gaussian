@@ -6,7 +6,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::{ABILITIES, RealBook, trigger_routine};
+use super::super::{RealBook, ability_routine, trigger_routine};
 use super::SideTable;
 use gx_compile::layout::Row;
 use gx_prog::side::{self, Permit};
@@ -98,8 +98,8 @@ pub(super) fn rows(rows: &[Row]) -> Result<Vec<(By, Permit)>, String> {
     };
     for (card, r) in (1u16..).zip(rows) {
         put(Some(card), &r.permits)?;
-        for (i, a) in (0u16..).zip(&r.abilities) {
-            put(card.checked_mul(8).map(|c| ABILITIES + c + i), &a.permits)?;
+        for (i, a) in (0u8..).zip(&r.abilities) {
+            put(ability_routine(card, i), &a.permits)?;
         }
         for (i, t) in (0u8..).zip(&r.triggers) {
             put(trigger_routine(card, i), &t.permits)?;

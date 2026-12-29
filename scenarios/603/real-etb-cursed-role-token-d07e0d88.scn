@@ -1,0 +1,69 @@
+# CR 603.3, 603.3d: a real {B} 3/2 creature (Oracle id
+# d07e0d88-8b7f-423d-97b7-cf7b80d8924c) creates a Cursed Role token attached to
+# a target creature its controller controls on entry, setting its base power
+# and toughness to 1/1. An opponent's creature is not offered; a second Cursed
+# Role attached by the same controller to the same creature sends the earlier
+# Role token to the graveyard as a state-based action.
+scenario real-etb-cursed-role-token-d07e0d88
+cites 603.3 603.3d
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger token role aura sba
+def "Stand-in Warlock" oracle d07e0d88-8b7f-423d-97b7-cf7b80d8924c
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Warlock" as @w1
+card p1 hand "Stand-in Warlock" as @w2
+card p1 battlefield "Stand-in Elk" as @elk
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w1
+p1 pass
+p2 pass
+
+[expect]
+zone @w1 battlefield
+decision p1 choose
+offered target @elk
+offered target @w1
+not-offered target @foe
+
+[actions]
+p1 choose target @elk
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1
+token @r1 "Role"
+attached @r1 @elk
+subtype @r1 Role
+subtype @r1 Aura
+power @elk 1
+toughness @elk 1
+
+[actions]
+# Second Warlock puts a second Cursed Role on @elk: older Role @r1 leaves by SBA.
+p1 cast @w2
+p1 pass
+p2 pass
+p1 choose target @elk
+p1 pass
+p2 pass
+
+[expect]
+stale @r1
+tokens p1 1
+token @r2 "Role"
+attached @r2 @elk
+power @elk 1
+toughness @elk 1

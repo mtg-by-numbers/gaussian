@@ -64,8 +64,9 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// another player; 11: a last-known row says whether its object was equipped, enchanted or modified, a rule for the
 /// rest of the game is an effect and no mark, the counters and the tapped state a spell enters with are links, and a
 /// check of state-based actions may stand after a text that took the place of one; 12: a turn counts its main phases,
-/// the points a permanent was dealt this turn are links by seat, and a waiting mark says what enters blocks).
-pub const HISTORY_REV: u16 = 12;
+/// the points a permanent was dealt this turn are links by seat, and a waiting mark says what enters blocks; 13: the
+/// uses of an ability in a turn are counted in rows by the ability, one for each bit of the count).
+pub const HISTORY_REV: u16 = 13;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

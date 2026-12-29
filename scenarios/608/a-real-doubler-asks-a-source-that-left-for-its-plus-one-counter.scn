@@ -1,0 +1,91 @@
+# A real enchantment (bd655e8b-f192-4635-9e23-357b6f89ef8f) gives its player's nontoken creatures riot and doubles the damage
+# of those with a +1/+1 counter. A creature that took the counter and is sacrificed had it as it left (CR 608.2h): its 1 is 2.
+# One that took haste deals 1, and so does nobody else's kind of counter: with a feather counter 2 stays 2.
+scenario a-real-doubler-asks-a-source-that-left-for-its-plus-one-counter
+cites 608.2h 614.1a
+source cr-rule 608.2h
+seats 4
+format commander
+tag replace damage counter keyword lki oracle
+def "Stand-in Unrest" oracle bd655e8b-f192-4635-9e23-357b6f89ef8f
+def "Stand-in Soldier" oracle fdf2a8da-2933-44c5-b483-f035144da752
+def "Stand-in Goblin" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Stand-in Myr" oracle f1e8f746-1837-4ea8-9a07-e57946883353
+
+[setup]
+card p1 battlefield "Stand-in Unrest"
+card p1 battlefield "Stand-in Soldier" as @a counter feather 1
+card p1 battlefield "Stand-in Myr" as @m counter +1/+1 1
+card p1 hand "Stand-in Goblin" as @x
+card p1 hand "Stand-in Goblin" as @y
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+stats @x 2 2
+
+[actions]
+p1 activate @x target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 cast @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+stats @y 1 1
+has-keyword @y haste
+
+[actions]
+p1 activate @y target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 activate @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+
+[actions]
+p1 op MOVE @m graveyard
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 36

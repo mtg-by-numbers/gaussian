@@ -13,7 +13,7 @@ use crate::effect::Effect;
 
 /// Most modes a modal spell lowers with (a mode word names mode `m` as bit
 /// `m`, and a routine tests it with an immediate). The engine reads 30 at most.
-pub const MAX_MODES: usize = 8;
+pub const MAX_MODES: usize = 16;
 const _: () = assert!(MAX_MODES <= 30);
 
 /// Most targets a spell's modes hold in all (`gx-prog` `spell::MAX_TARGETS`).

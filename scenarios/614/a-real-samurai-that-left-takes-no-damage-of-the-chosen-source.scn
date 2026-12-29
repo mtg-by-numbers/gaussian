@@ -1,0 +1,48 @@
+# The creature with the ability dies before the chosen spell deals its damage. Nothing takes the damage in its place, so
+# the player is dealt it (CR 614.9).
+scenario a-real-samurai-that-left-takes-no-damage-of-the-chosen-source
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage source oracle
+def "Card A" oracle e4acac65-112b-48fc-bea3-44747c1389a3
+def "Card B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p2 hand "Card B" as @one
+card p2 hand "Card B" as @two
+card p2 hand "Card C" as @three
+mana p2 {R}{R}{R}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 cast @one target p1
+p2 pass
+p1 activate @c ability 0
+p1 pass
+p2 pass
+p1 choose @one
+p2 cast @two target @c
+p2 pass
+p1 pass
+p2 cast @three target @c
+p2 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+life p1 20
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p1 17
+stack 0

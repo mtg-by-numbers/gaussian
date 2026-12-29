@@ -474,33 +474,16 @@ fn classify_with(
     e: &gx_state::store::d06_layers::ChEntry,
 ) -> Result<Option<act_sets::Class>, DeriveError> {
     let face = chars::ability_face(prog, copies, s, v.chars, si);
-    let mut m = [0u8; 3];
-    if let Some((card, f_idx)) = face {
-        if let Some((pm, _)) = prog.printed_ability_masks(card, f_idx) {
-            m = pm;
-        } else {
-            for i in 0..act_sets::MAX_ABILITIES {
-                let Some(ab) = prog.ability(card, f_idx, i) else {
-                    break;
-                };
-                let bit = 1u8 << i;
-                if ab.mana {
-                    m[1] |= bit;
-                } else {
-                    m[0] |= bit;
-                }
-                if ab.tap {
-                    m[2] |= bit;
-                }
-            }
-        }
+    let (mut m, _) = act_sets::printed_masks(prog, face);
+    if act_sets::is_overflow(m) {
+        return act_sets::try_classify(f, v, prog, si);
     }
     let granted = e.granted != 0;
     let has_sub = e.flags & chars::ch_flag::SUBTYPES != 0;
     if m == [0; 3] && !granted && !has_sub {
         return Ok(None);
     }
-    let kept = !act_sets::printed_lost(prog, e, face);
+    let kept = !(act_sets::printed_lost(prog, e, face) as u8);
     m = m.map(|x| x & kept);
     let basic = if has_sub {
         act_sets::basic_mana_mask(prog, e, face)

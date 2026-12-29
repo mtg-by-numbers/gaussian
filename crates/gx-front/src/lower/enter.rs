@@ -976,12 +976,25 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             .ok_or_else(|| shape("enter counter amount")),
         Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
         Some("Add") => sums::amount(v), // CR 122.6, 614.1c
+        Some("Subtract") => less_x(v),
         // Each alone or times a constant ("two counters for each ...").
         Some(
             "CountObjects" | "Aggregate" | "TimesKicked" | "ManaSpent" | "ConvokeCount"
             | "Multiply" | "EventHistory" | "CountCounters" | "PlayerNumber",
         ) => entering(v),
         _ => Err(shape("enter counter amount")),
+    }
+}
+
+/// "Equal to three minus X" (CR 107.1b, 107.3m): a constant less the X of the spell the permanent was.
+fn less_x(v: &Value) -> Result<Num, Refusal> {
+    let refuse = || shape("enter counter amount");
+    let [n, x] = args(v).arr().ok_or_else(refuse)? else {
+        return Err(refuse());
+    };
+    match (amount(n)?, amount(x)?) {
+        (n @ Num::Fixed(_), Num::X) => Ok(Num::Expr(Box::new(Expr::Sub(n, Num::X)))),
+        _ => Err(refuse()),
     }
 }
 

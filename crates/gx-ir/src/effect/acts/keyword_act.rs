@@ -5,6 +5,10 @@
 use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use crate::value::Value;
 
+/// The binding of the player the controller clashes with (CR 701.30b), and of whether the
+/// controller won: apart from every loop's, which count from 0, and every bound number's.
+pub const CLASHED: u8 = 250;
+
 /// One keyword action (CR 701).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum KeywordAct {
@@ -90,10 +94,18 @@ pub enum KeywordAct {
     /// one opponent, and only those two players clash. Both reveal the top
     /// card of their library; then each, in turn order from the active player,
     /// may put theirs on the bottom (CR 701.30c); then the cards move together.
-    /// The effects run only when the controller's card has the greater mana
-    /// value: "if you win" (CR 701.30d). A tie is won by nobody. With no
-    /// opponent left nothing happens.
-    Clash(Vec<crate::effect::Effect>),
+    /// With no opponent left nobody wins.
+    Clash {
+        /// The one player to clash with, "defending player" or a target;
+        /// `None`: the opponent the controller chooses.
+        with: Option<crate::filter::PlayerRef>,
+        /// Done only when the controller's card has the greater mana value: "if you win"
+        /// (CR 701.30d). A tie is won by nobody. Both lists read the other player as
+        /// `PlayerRef::Bound(CLASHED)`.
+        won: Vec<crate::effect::Effect>,
+        /// Done when the controller does not win, "otherwise".
+        lost: Vec<crate::effect::Effect>,
+    },
     // SIGN: gx-d99c #5152 list 095, appended
     /// During the next turn of `player`, the creatures that player controls attack
     /// `object` if able (CR 508.1d, 611.2a, 500.1).

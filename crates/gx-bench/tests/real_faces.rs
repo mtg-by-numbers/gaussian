@@ -148,7 +148,7 @@ fn the_program_serves_the_faces() {
         book.spell(2, 0).is_some() && book.spell(2, 1).is_some(),
         "both faces of the second modal card are spells"
     );
-    assert_ne!(book.subtypes(2, 1), [1; 4], "subtypes resolve by face");
+    assert_ne!(book.subtypes(2, 1), [1; 6], "subtypes resolve by face");
     assert_ne!(
         book.face(2, 0).name,
         book.face(2, 1).name,

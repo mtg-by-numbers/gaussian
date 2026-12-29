@@ -531,6 +531,10 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     if matches!(s, ObjSet::Held) {
         return Err("engine:held set".into());
     }
+    // CR 603.4: only a trigger's own "if" asks how the group entered (`flow::row`).
+    if matches!(s, ObjSet::EventGroupWhere(_)) {
+        return Err("engine:event group test outside a trigger's if".into());
+    }
     // CR 608.2c: a moved set is counted (`routine::this_way`), never an effect's
     // set or a filter's.
     if super::results::any(s).is_some() {

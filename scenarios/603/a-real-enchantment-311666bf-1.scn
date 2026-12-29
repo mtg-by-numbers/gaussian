@@ -1,0 +1,50 @@
+# A real enchantment (Oracle id 311666bf), board 1 of 1, played on its own text and rulings.
+scenario a-real-enchantment-311666bf-1
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in A" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Card Under Test" oracle 311666bf-705b-4f78-a0b3-0d5bf46db205
+def "Stand-in C" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p2 battlefield "Stand-in A" as @o
+card p1 battlefield "Card Under Test" as @s attached @o
+card p1 hand "Stand-in C" as @q
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose 0
+p1 op ADD_MANA p1 598016
+p1 op ADD_MANA p1 598272
+p1 op ADD_MANA p1 598528
+p1 op ADD_MANA p1 598784
+p1 op ADD_MANA p1 599040
+p1 cast @q target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o graveyard
+decision p1 priority

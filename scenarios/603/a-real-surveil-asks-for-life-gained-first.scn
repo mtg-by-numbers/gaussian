@@ -1,0 +1,34 @@
+# CR 603.4: The real creature (Oracle id a139eb7f) surveils 1 at the end step if its controller gained life,
+# and gives back a card whose mana value is at most the life gained this turn. With no life gained it does not trigger.
+scenario a-real-surveil-asks-for-life-gained-first
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag surveil graveyard hand life oracle multiplayer
+def "Stand-in Confidant" oracle a139eb7f-3853-490c-a839-35d0e5aed7b5
+def "Stand-in Salve" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+def "Stand-in Weaver" oracle 0a2e2d97-1348-4fa6-ad94-4da23ad8f43b
+
+[setup]
+card p1 battlefield "Stand-in Confidant" as @w
+card p1 hand "Stand-in Salve" as @s
+card p1 library "Stand-in Weaver" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 0

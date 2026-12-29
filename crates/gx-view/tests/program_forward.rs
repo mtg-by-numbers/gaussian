@@ -370,7 +370,7 @@ impl Program for NonDefault {
         }
     }
     fn subtypes(&self, _: u16, _: u8) -> gx_prog::filter::Subtypes {
-        [1, 2, 3, 4]
+        [1, 2, 3, 4, 5, 6]
     }
     fn subtype_types(&self, _: u16) -> u16 {
         0b1000
@@ -685,7 +685,7 @@ impl Program for Wrap {
 fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.face(5, 0).name, 6);
     assert_eq!(p.face_down(0).power, 9);
-    assert_eq!(p.subtypes(1, 0), [1, 2, 3, 4]);
+    assert_eq!(p.subtypes(1, 0), [1, 2, 3, 4, 5, 6]);
     assert_eq!(p.subtype_types(1), 0b1000);
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);

@@ -192,9 +192,12 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::RunWord
         | ObjSet::Affected(_)
         | ObjSet::Entering(_) => {}
-        ObjSet::MovedWhere(_, f) => filter(f, seen),
+        ObjSet::MovedWhere(_, f) | ObjSet::EventGroupWhere(f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
-        ObjSet::NotCreated(all) => obj_set(all, seen),
+        ObjSet::Without(all, those) => {
+            obj_set(all, seen);
+            obj_set(those, seen);
+        }
         ObjSet::CreatedWhere(_, f) => filter(f, seen),
         ObjSet::Top(x) => {
             player_ref(x.player, seen);
@@ -303,6 +306,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Paired { .. }
         | Filter::AttackedLastTurn { .. }
         | Filter::CastFrom(_)
+        | Filter::EnteredFrom(_)
+        | Filter::ManaWasSpent
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
     }
@@ -318,6 +323,7 @@ fn value(v: &Value, seen: &mut Seen) {
             value(n, seen);
         }
         Value::Expr(e) => match &**e {
+            Expr::WereAttached(f) => filter(f, seen),
             Expr::Mul(a, b)
             | Expr::Add(a, b)
             | Expr::Sub(a, b)
@@ -412,6 +418,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             player_ref(*p, seen);
             measure(m, seen);
         }
+        Cond::Prime(n) => value(n, seen),
         Cond::Holds(_, p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
@@ -821,8 +828,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*player, seen);
                 attach_host(host, seen);
             }
-            gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
-            gx_ir::effect::KeywordAct::ChosePlayer {
+            gx_ir::effect::KeywordAct::Clash { with, won, lost } => {
+            if let Some(p) = with {
+                player_ref(*p, seen);
+            }
+            effects(won, seen);
+            effects(lost, seen);
+        }
+        gx_ir::effect::KeywordAct::ChosePlayer {
                 chooser,
                 from,
                 gains,

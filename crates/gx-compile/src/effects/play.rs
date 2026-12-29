@@ -178,7 +178,7 @@ fn of_types(f: &Filter) -> bool {
 }
 
 /// The tests that all have to hold for `f` to hold.
-fn conjuncts<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
+pub(super) fn conjuncts<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
     match f {
         Filter::AllOf(v) => v.iter().for_each(|x| conjuncts(x, out)),
         _ => out.push(f),

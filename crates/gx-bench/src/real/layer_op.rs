@@ -86,10 +86,16 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         ),
         COp::GrantActivated(i) => grant(
             Op::GrantActivated,
-            super::ABILITIES + g.card * 8 + u16::from(i),
+            super::ability_routine(g.card, i).unwrap_or(0),
         ),
         // CR 113.10, 613.1f: the word is the part's own; the walk reads the cards it names.
         COp::GrantActivatedOf(a) => (layer::L6, Op::GrantActivatedOf, a, 0, 0),
+        COp::GrantKeywordsOf(a) => (layer::L6, Op::GrantKeywordsOf, a, 0, 0),
+        // CR 611.2c: the record keeps which of them the effect found, from two registers.
+        COp::KeywordsFound { list, .. } => {
+            let (p, t) = gx_compile::effects::X_REGS;
+            (layer::L6, Op::AddKeywords, list, p.into(), t.into())
+        }
         COp::GrantStatic(i) => grant(Op::GrantStatic, g.statics + u16::from(i)),
         // CR 611.2a, 613.10: a player's, of no layer the walk of the objects runs.
         COp::SeatStatic(i, kept) => (

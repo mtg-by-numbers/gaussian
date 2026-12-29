@@ -64,6 +64,11 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
         // CR 205.2a, 709.4: the card types among every card of your graveyard.
         Expr::Distinct(set, DistinctProp::CardTypes) => match own_cards(set) {
             Some((Zone::Graveyard, Filter::Any)) => StaticCond::YardTypesAtLeast(n),
+            // CR 607.2a: among the cards exiled with the source.
+            None if n > 0 => {
+                let link = linked(set).ok_or_else(|| shape("static card types"))?;
+                StaticCond::LinkedTypes { link, n }
+            }
             _ => return Err(shape("static card types")),
         },
         // CR 208.1: "three or more creatures with different powers", of permanents of a kind.
@@ -142,6 +147,26 @@ fn own_cards(set: &ObjSet) -> Option<(Zone, Filter)> {
     }
 }
 
+/// The cards in exile, of every player, that `set` names (CR 406.1).
+fn in_exile(set: &ObjSet) -> Option<Filter> {
+    match set {
+        ObjSet::Zone {
+            zone: Zone::Exile,
+            players: None,
+            filter,
+        } => Some(cards(filter.clone())),
+        _ => None,
+    }
+}
+
+/// The link of the cards exiled with the source, when `set` is all of them (CR 607.2a).
+fn linked(set: &ObjSet) -> Option<u8> {
+    match in_exile(set)? {
+        Filter::ExiledWith { link } => Some(link),
+        _ => None,
+    }
+}
+
 /// "More cards in hand than each opponent" (CR 402.3), when that is what "`left` over `most`" says.
 pub(super) fn most_in_hand(left: &Num, most: &Expr) -> Option<StaticCond> {
     let Expr::AmongPlayers(true, theirs, PlayerSet::Opponents(PlayerRef::You)) = most else {
@@ -171,8 +196,45 @@ pub(super) fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
             players: None,
             filter,
         } => permanents(filter, n),
+        // CR 406.1: "seven or more cards in exile".
+        _ if in_exile(set) == Some(Filter::Any) => Ok(StaticCond::ExileAtLeast(n)),
         _ => Err(shape("static count")),
     }
+}
+
+/// "Two or more unlocked doors among Rooms you control" (CR 709.5, 611.3a). The card data counts the
+/// Rooms that have an unlocked door; the text counts the doors, and a Room with both unlocked has two,
+/// so the condition is read as the text has it.
+pub(super) fn doors(c: &Value) -> Option<Result<StaticCond, Refusal>> {
+    let (left, t) = (args(c).get("left")?, args(c).get("test")?);
+    let rooms = args(left);
+    let is = kind(c) == Some("Compare")
+        && kind(left) == Some("CountObjects")
+        && kind(rooms) == Some("Matching")
+        && args(rooms)
+            .get("filter")
+            .is_some_and(|f| kind(f) == Some("State") && args(f).str() == Some("UnlockedDoor"));
+    is.then(|| {
+        let least = args(t);
+        let n = args(least.get("value").unwrap_or(&Value::Null)).int();
+        let n = n.and_then(|n| u8::try_from(n).ok()).filter(|n| *n < 128);
+        let set = super::super::filter::set(args(rooms).get("objects").unwrap_or(&Value::Null))?;
+        match (set, least.get("comparison").and_then(Value::str), n) {
+            (
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter,
+                },
+                Some("GreaterOrEqual"),
+                Some(n),
+            ) => Ok(StaticCond::DoorsAmong {
+                filter: Box::new(filter),
+                n,
+            }),
+            _ => Err(shape("static doors")),
+        }
+    })
 }
 
 /// At least `n` counters of any kind on permanents of a kind, all together (CR 122.1). The filter asks

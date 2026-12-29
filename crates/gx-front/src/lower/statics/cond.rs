@@ -60,6 +60,9 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("AllOf" | "AnyOf") => tree::list(c, s),
         Some("Compare") => {
             cond_keys(a, &["left", "test"])?;
+            if let Some(doors) = gate::doors(c) {
+                return doors;
+            }
             if let Some(k) = over_start(c) {
                 return Ok(StaticCond::LifeOverStart(k));
             }

@@ -285,6 +285,8 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     {
         return per_target_additional(parts, beyond);
     }
+    // CR 601.2b: "you may sacrifice any number" is the choice of a number, none among them.
+    let req = req || parts.iter().any(super::lanes::paid_cast::is_any_number);
     let once = req && a.get("repetition").and_then(Value::str) == Some("Once");
     let mana = parts
         .iter()
@@ -363,10 +365,7 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
                 life_or_move = true;
             }
             // CR 107.3a: "pay X life", the X announced with the spell.
-            CostPart::PayLife(gx_ir::value::Value::X)
-            | CostPart::DiscardX { .. }
-            | CostPart::ExileX { .. }
-            | CostPart::SacrificeX { .. } => other += 1,
+            CostPart::PayLife(gx_ir::value::Value::X) | CostPart::Announced { .. } => other += 1,
             CostPart::TapUntapped {
                 count,
                 set:
@@ -385,7 +384,7 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
                 other += 1;
                 life_or_move = true;
             }
-            CostPart::RevealHand => other += 1,
+            CostPart::RevealHand | CostPart::Helped { .. } => other += 1,
             _ => return Err(bad()),
         }
     }

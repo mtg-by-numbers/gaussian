@@ -247,11 +247,12 @@ because its effect reads what it milled, which no stub table can. `marks` is the
 number (D-ARCH1), and no two of its ids or blocks overlap. Those codes live in the engine's own region,
 `ENGINE_BASE` `0x7C00..=0x7FFF`, which is reserved (D-1459-29): the
 real-card program's four windows all end below it - spells are card ids,
-statics `0x0800`, abilities `0x2800`, triggers `0x4800`, 8 ids per card
-over at most 1,023 cards, so the last is `0x67FF`; a face's triggers 8 to 11
+statics `0x0800` (6,144 of them), abilities `0x2800`, triggers `0x4800`, 8 ids per card
+over at most 1,023 cards, so the last is `0x67FF`; a face's abilities 8 and 9
+(`spell::MAX_ABILITIES` is 10) have 2 ids per card from `0x2000`; a face's triggers 8 to 11
 (`spell::MAX_TRIGGERS` is 12; the owner's decision 12-15, #3495) have 4 ids per
 card from `0x6800` (the last is `0x77FB`). `gx-bench::real::windows`
-(`trigger_routine`, `trigger_split`) is the one place the packing is written, so
+(`trigger_routine`, `trigger_split`, `ability_routine`, `ability_split`) is the one place the packing is written, so
 every id of a face of up to eight triggers is where it was. That is the rule, not a
 coincidence: `exec::pay` and the cost-only frame ask
 `ward_cost_ability` before `Program::cost_ability`, so a keyword code that

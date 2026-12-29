@@ -1,0 +1,112 @@
+# CR 508.6, 508.1b, 603.4: p2 attacks p3 and p1's planeswalker, so p2 is not attacking p1, and p2 chooses an attacker, which gets
+# +2/+0. p3 attacks p1 and p4: only the other ability triggers. p1 attacks p2, never themself, and chooses their own creature.
+scenario a-real-ability-asks-if-the-attacking-player-attacks-you-too
+cites 508.6 508.1b 603.4
+source cr-rule 508.6
+seats 4
+format commander
+tag intervening-if attack trigger oracle multiplayer
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Trapper" oracle debbbdb2-2fa8-413f-b394-977212915c65
+def "Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+card p1 battlefield "Trapper" as @trap
+card p1 battlefield "Bear" as @mine
+card p1 battlefield "Walker" as @walker counter loyalty 9
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Giant" as @b
+card p3 battlefield "Bear" as @c
+card p3 battlefield "Giant" as @d
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a @walker
+p2 attack @b p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 block done
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+life p3 35
+life p1 40
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @c p1
+p3 attack @d p4
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 choose target @d
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 block done
+p3 pass-to p3 main2
+
+[expect]
+life p1 38
+life p4 39
+
+[actions]
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mine p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @mine
+p1 pass-to p1 main2
+
+[expect]
+life p2 36

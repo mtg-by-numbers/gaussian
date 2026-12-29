@@ -10,8 +10,9 @@ use gx_front::json;
 use gx_front::lower::{ability, statics};
 use gx_ir::ability::Ability;
 use gx_ir::arith::History;
-use gx_ir::filter::CardType;
+use gx_ir::filter::{CardType, Filter};
 use gx_ir::statics::StaticCond;
+use gx_ir::value::Cmp;
 
 /// "This creature can't attack" (CR 508.1c).
 const CANT_ATTACK: &str = r#"{"kind":"Rule","args":{"Prohibit":{"Attack":"Any"}}}"#;
@@ -264,4 +265,67 @@ fn otherwise_collapses_double_negation() {
         Some(StaticCond::Not(Box::new(StaticCond::HandAtLeast(1))))
     );
     assert_eq!(b.cond, Some(StaticCond::HandAtLeast(1)));
+}
+
+/// A `Compare` of `left`, at least `n`.
+fn least(left: &str, n: i32) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{left},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":{n}}}}}}}}}}}"#
+    )
+}
+
+/// The cards in exile that `filter` accepts, whoever owns them.
+fn in_exile(filter: &str) -> String {
+    format!(
+        r#"{{"kind":"Zone","args":{{"scope":{{"Shared":"Exile"}},"kind":"Card","filter":{filter}}}}}"#
+    )
+}
+
+/// CR 406.1, 611.3a: "unless there are seven or more cards in exile" counts every card there; a kind of card
+/// is not read.
+#[test]
+fn the_cards_in_exile_are_counted_for_every_player() {
+    let count = |f: &str| format!(r#"{{"kind":"CountObjects","args":{}}}"#, in_exile(f));
+    let any = not(&least(&count(r#"{"kind":"Any"}"#), 7));
+    let want = StaticCond::Not(Box::new(StaticCond::ExileAtLeast(7)));
+    assert_eq!(cond(&any, CANT_ATTACK), Ok(want));
+    assert!(cond(&not(&least(&count(CREATURE), 7)), CANT_ATTACK).is_err());
+}
+
+/// CR 607.2a, 205.2a: "four or more card types among cards exiled with this creature"; of all the cards in
+/// exile, or of the names of those, the refusal stays.
+#[test]
+fn the_card_types_of_the_linked_cards_are_counted() {
+    let types = |f: &str, p: &str| {
+        let of = in_exile(f);
+        format!(r#"{{"kind":"CountDistinct","args":{{"objects":{of},"property":"{p}"}}}}"#)
+    };
+    let with = r#"{"kind":"ExiledWith","args":{"kind":"Source"}}"#;
+    let got = cond(&least(&types(with, "CardTypes"), 4), CANT_ATTACK);
+    assert!(
+        matches!(got, Ok(StaticCond::LinkedTypes { n: 4, .. })),
+        "{got:?}"
+    );
+    for (f, p) in [(r#"{"kind":"Any"}"#, "CardTypes"), (with, "Names")] {
+        assert!(
+            cond(&least(&types(f, p), 4), CANT_ATTACK).is_err(),
+            "{f} {p}"
+        );
+    }
+}
+
+/// CR 208.1, 303.4: "its toughness is greater than its power" compares the two sizes of one object, the
+/// host; its toughness with the source's power is another test.
+#[test]
+fn the_sizes_of_the_host_are_compared_with_each_other() {
+    const HOST: &str = r#"{"kind":"AttachedTo","args":{"kind":"Source"}}"#;
+    let than = |of: &str| {
+        format!(
+            r#"{{"kind":"ObjectMatches","args":{{"object":{HOST},"filter":{{"kind":"Property","args":{{"property":"Toughness","test":{{"kind":"Compare","args":{{"comparison":"Greater","value":{{"kind":"ObjectProperty","args":{{"object":{of},"property":"Power","information":"CurrentOrLastKnown"}}}}}}}}}}}}}}}}"#
+        )
+    };
+    let below = Filter::PowerVsToughness(Cmp::Lt);
+    let want = StaticCond::HostMatches(Box::new(below));
+    assert_eq!(cond(&than(HOST), CANT_ATTACK), Ok(want.clone()));
+    assert_ne!(cond(&than(r#"{"kind":"Source"}"#), CANT_ATTACK), Ok(want));
 }

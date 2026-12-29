@@ -6,7 +6,7 @@ mod parts;
 
 pub use parts::Part;
 
-use super::text::{Num, Sel, Who, colour, num, only, tag, variant, who};
+use super::text::{Num, Sel, Who, at_node, colour, num, only, tag, variant, who};
 use crate::template::face::{Sym, arr_at, str_at, sym};
 use gx_front::json::Value;
 
@@ -34,6 +34,10 @@ impl Cost {
 }
 
 pub fn cost(v: &Value) -> Option<Cost> {
+    at_node("cost", v, read_cost(v))
+}
+
+fn read_cost(v: &Value) -> Option<Cost> {
     only(v, &["parts"])?;
     let mut c = Cost::default();
     for p in arr_at(v, &["parts"])? {

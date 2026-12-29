@@ -95,7 +95,9 @@ impl Row {
             .iter()
             .filter_map(gx_prog::enter::Grant::row);
         let mut rows = grants.filter_map(|k| self.repl_filters.get(usize::from(k)));
-        self.any_filter_at_all(Filter::reads_was_cast) || rows.any(Filter::reads_cast_from)
+        self.any_filter_at_all(Filter::reads_was_cast)
+            || rows.any(Filter::reads_cast_from)
+            || self.asks_cond(|c| c.filter.reads_cast_from())
     }
 
     /// Whether two targets of this face must share a creature type (`Program::shares_target_types`,
@@ -133,7 +135,8 @@ impl Row {
     }
 
     /// Whether a routine of this face asks whether an object is equipped, enchanted or modified (CR 700.9),
-    /// which it may do of one that left ([`gx_prog::side::WORN_KEPT`]).
+    /// or a replacement of it for an object's counters, which it may do of one that left
+    /// ([`gx_prog::side::WORN_KEPT`]).
     pub fn tests_worn(&self) -> bool {
         let routines = core::iter::once(&self.words)
             .chain(self.abilities.iter().map(|a| &a.words))
@@ -141,6 +144,10 @@ impl Row {
         routines
             .into_iter()
             .any(|w| in_words(w, Filter::reads_worn))
+            || (self.repl_filters.iter().chain(&self.created_filters))
+                .chain(self.abilities.iter().flat_map(|a| &a.created_filters))
+                .chain(self.triggers.iter().flat_map(|t| &t.created_filters))
+                .any(Filter::reads_counters)
     }
 
     /// Whether a trigger of this face hears an act written only for it ([`gx_prog::side::ACTS_ON`]).

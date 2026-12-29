@@ -178,10 +178,11 @@ pub enum CostPart {
     },
     /// Pay life (CR 119.4).
     PayLife(Value),
-    /// Remove counters from an object (CR 122.8).
+    /// Remove counters from an object, or from among the objects of a set, as many off each as the
+    /// payer chooses (CR 118.3, 122.8).
     RemoveCounters {
-        /// The object.
-        from: ObjRef,
+        /// The object, or the set.
+        from: ObjSet,
         /// The kind (None: any).
         counter: Option<Counter>,
         /// How many.
@@ -249,12 +250,6 @@ pub enum CostPart {
     /// Discard every card in the payer's hand at once; an empty hand pays it
     /// (CR 118.3, 701.9a).
     DiscardHand,
-    /// Tap as many untapped objects of the set as the announced X, which no
-    /// mana symbol shows (CR 107.3a, 602.2b; #4579).
-    TapX {
-        /// The objects chosen from.
-        set: ObjSet,
-    },
     // #4986 (D-LABEL append)
     /// Pay this many energy: the payer removes that many energy counters from
     /// themselves, and cannot pay with fewer (CR 107.14, 118.3).
@@ -263,13 +258,6 @@ pub enum CostPart {
     /// payment is made, from none up to what they hold ("pay any amount of
     /// {E}", CR 107.14, 107.1b, 118.12).
     PayEnergyAnyAmount,
-    // #2728 (D-LABEL append)
-    /// Sacrifice as many objects of the set as the announced X, which no mana
-    /// symbol shows (CR 107.3a, 602.2b, 701.21a).
-    SacrificeX {
-        /// The objects chosen from.
-        set: ObjSet,
-    },
     // SIGN: #5159 list 096 PR a, appended
     /// Pay this mana cost with the `{X}` the payer picks as the payment is
     /// made, from 0 up to what they can pay ("you may pay {X}{R}", CR 107.3f,
@@ -309,21 +297,6 @@ pub enum CostPart {
     /// test, as it is no `{T}` of that permanent (CR 302.6). Unpayable while
     /// the source is attached to nothing or the host is already tapped.
     TapHost,
-    // SIGN: gx-d99c #4579 (a spell's additional cost of X cards), appended
-    /// Discard as many cards that pass `filter` as the X announced with the
-    /// spell, which no mana symbol shows (CR 107.3a, 601.2b, 701.9a): an
-    /// additional cost of a spell, never a random discard.
-    DiscardX {
-        /// What each card must be.
-        filter: Filter,
-    },
-    /// Exile as many cards of the set, in the payer's graveyard, as the X
-    /// announced with the spell, which no mana symbol shows (CR 107.3a,
-    /// 601.2b, 406.2): an additional cost of a spell.
-    ExileX {
-        /// The cards chosen from.
-        set: ObjSet,
-    },
     // SIGN: gx-c4b2 #5626 (reveal your hand as a casting cost), appended
     /// Reveal every card in the payer's hand at once (CR 118.3, 118.9,
     /// 601.2b, 701.16a); an empty hand pays it.
@@ -362,6 +335,43 @@ pub enum CostPart {
         /// What each card must be.
         filter: Filter,
     },
+    /// Pay `mana`; for each generic mana in it the payer may tap an untapped permanent they control that
+    /// passes `by` in place of that mana, and in place of no other mana of the whole cost (waterbend, CR
+    /// 701.67a, 701.67b).
+    Helped {
+        /// The mana.
+        mana: ManaCost,
+        /// What each permanent must be.
+        by: Filter,
+    },
+    /// `part`, written with a count of one, as many times as the number announced with the spell or
+    /// ability, which no mana symbol shows (CR 107.3a, 601.2b, 602.2b): "sacrifice X creatures",
+    /// "discard X cards", "sacrifice any number of creatures".
+    Announced {
+        /// Which number it is.
+        many: Many,
+        /// What is paid that many times.
+        part: Box<CostPart>,
+    },
+}
+
+/// The number of a [`CostPart::Announced`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Many {
+    /// The X announced, which the rest of the cost and the text may name too (CR 107.3a).
+    X,
+    /// A number of its own, this at least ("any number of", "one or more").
+    Least(u8),
+}
+
+impl CostPart {
+    /// `part`, X times (CR 107.3a).
+    pub fn times_x(part: CostPart) -> CostPart {
+        CostPart::Announced {
+            many: Many::X,
+            part: Box::new(part),
+        }
+    }
 }
 
 /// A cost: its parts in printed order.

@@ -1,0 +1,71 @@
+# CR 507.1, 603.3, 603.3d: a real {2}{R} 2/2 creature (Oracle id
+# d0e58b8e-2c41-4602-a905-c2a6086ecf70) gives a target creature its controller
+# controls +1/+0 and first strike until end of turn at the beginning of combat
+# on its controller's turn. An opponent's creature is not offered; the buffed
+# 3/2 kills a 2/2 blocker in the first-strike step without taking damage, the
+# bonus wears off on the next turn, and it does not trigger on the opponent's
+# combat.
+scenario real-combat-pump-first-strike-d0e58b8e
+cites 507.1 603.3 603.3d
+source cr-rule 507.1
+seats 2
+format duel
+tag oracle combat trigger pump first-strike
+def "Stand-in Artificer" oracle d0e58b8e-2c41-4602-a905-c2a6086ecf70
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Artificer" as @art
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Beginning of p1 combat: offers p1's creatures only (not @foe).
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered target @ally
+offered target @art
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+
+[expect]
+power @ally 3
+toughness @ally 2
+has-keyword @ally first-strike
+
+[actions]
+# @ally attacks into 2/2 @foe and kills it in first-strike damage taking 0 damage.
+p1 pass
+p2 pass
+p1 attack @ally p2
+p1 pass
+p2 pass
+p2 block @foe @ally
+p1 pass
+p2 pass
+
+[expect]
+zone @foe graveyard
+zone @ally battlefield
+damage @ally 0
+
+[actions]
+# On p2's turn, bonus has expired and beginning of p2's combat does not trigger.
+p1 pass-to p2 begin-combat
+
+[expect]
+power @ally 2
+toughness @ally 2
+not-keyword @ally first-strike
+decision p2 priority

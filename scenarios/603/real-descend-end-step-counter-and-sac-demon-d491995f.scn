@@ -1,0 +1,104 @@
+# CR 603.4, 603.3: a real {1}{B} enchantment (Oracle id
+# d491995f-e9b2-4187-852c-8a4c2495eaca) puts a +1/+1 counter on a target
+# creature its controller controls at the beginning of their end step if they
+# descended this turn (a permanent card went to their graveyard), and can be
+# sacrificed for {5}{B}{B} to create a 4/3 white and black flying Vampire Demon
+# token. Turn 1 puts only an instant in the graveyard (no descend, no counter);
+# turn 3 sends a creature card to graveyard (descends, adds +1/+1 counter), and
+# then sacrifices the enchantment for the 4/3 flying token.
+scenario real-descend-end-step-counter-and-sac-demon-d491995f
+cites 603.4 603.3
+source cr-rule 603.4
+seats 2
+format duel
+tag oracle enchantment descend trigger counter sacrifice token flying
+def "Stand-in Shrine" oracle d491995f-e9b2-4187-852c-8a4c2495eaca
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Shrine" as @shrine
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bear" as @sac_bear
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Bog" as @b1
+card p1 battlefield "Stand-in Bog" as @b2
+card p1 battlefield "Stand-in Bog" as @b3
+card p1 battlefield "Stand-in Bog" as @b4
+card p1 battlefield "Stand-in Bog" as @b5
+card p1 battlefield "Stand-in Bog" as @b6
+card p1 battlefield "Stand-in Bog" as @b7
+card p1 hand "Stand-in Bolt" as @bolt1
+card p1 hand "Stand-in Bolt" as @bolt2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Turn 1: instant @bolt1 goes to graveyard -> not a permanent card -> did NOT descend.
+p1 activate @r1
+p1 cast @bolt1 target p2
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+zone @bolt1 graveyard
+counter @ally +1/+1 0
+decision p1 priority
+
+[actions]
+# Turn 3: bolt @sac_bear -> permanent card enters graveyard -> descended -> end step adds +1/+1 counter.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @r1
+p1 cast @bolt2 target @sac_bear
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p1 choose target @ally
+p1 pass
+p2 pass
+
+[expect]
+zone @sac_bear graveyard
+counter @ally +1/+1 1
+power @ally 3
+toughness @ally 3
+
+[actions]
+# Sacrifice @shrine for {5}{B}{B}: creates a 4/3 white and black Vampire Demon token with flying.
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 activate @b4
+p1 activate @b5
+p1 activate @b6
+p1 activate @b7
+p1 activate @shrine
+p1 pass
+p2 pass
+
+[expect]
+zone @shrine graveyard
+tokens p1 1
+token @dem "4/3"
+power @dem 4
+toughness @dem 3
+colour @dem W B
+subtype @dem Vampire
+subtype @dem Demon
+has-keyword @dem flying

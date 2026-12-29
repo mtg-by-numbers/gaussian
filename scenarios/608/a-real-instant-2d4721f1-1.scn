@@ -1,0 +1,57 @@
+# A real instant (Oracle id 2d4721f1), board 1 of 1, played on its own text and rulings.
+scenario a-real-instant-2d4721f1-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 2d4721f1-1a49-45aa-99d5-ab8c6f3f3ab6
+def "Stand-in B" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p2 battlefield "Stand-in B" as @w
+card p1 hand "Stand-in C" as @l
+card p1 hand "Stand-in C" as @k
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e kick 1 target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+
+[actions]
+p1 cast @l target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @w 0
+
+[actions]
+p1 cast @k target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @w 1
+decision p1 priority

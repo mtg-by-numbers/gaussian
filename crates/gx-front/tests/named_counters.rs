@@ -148,7 +148,7 @@ fn removing_a_named_counter_from_the_source_lowers() {
     assert_eq!(
         cost_of(&a).parts,
         vec![CostPart::RemoveCounters {
-            from: ObjRef::Source,
+            from: ObjSet::One(ObjRef::Source),
             counter: Some(Counter::Page),
             count: Num::Fixed(1),
         }]
@@ -201,7 +201,7 @@ fn the_m1p_named_counters_lower_to_their_kinds() {
         assert_eq!(
             cost_of(&a).parts,
             vec![CostPart::RemoveCounters {
-                from: ObjRef::Source,
+                from: ObjSet::One(ObjRef::Source),
                 counter: Some(want),
                 count: Num::Fixed(1),
             }],
@@ -238,7 +238,7 @@ fn the_plain_counters_lower_to_their_index() {
         assert_eq!(
             cost_of(&a).parts,
             vec![CostPart::RemoveCounters {
-                from: ObjRef::Source,
+                from: ObjSet::One(ObjRef::Source),
                 counter: Some(want),
                 count: Num::Fixed(3),
             }],
@@ -269,7 +269,7 @@ fn a_gold_cost_removal_by_the_controller_lowers() {
     assert_eq!(
         cost_of(&a).parts,
         vec![CostPart::RemoveCounters {
-            from: ObjRef::Source,
+            from: ObjSet::One(ObjRef::Source),
             counter: Some(Counter::Gold),
             count: Num::Fixed(1),
         }]

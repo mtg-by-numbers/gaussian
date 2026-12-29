@@ -227,8 +227,20 @@ fn reads_counters(s: &Spell<'_>) -> bool {
     })
 }
 
+/// Whether effect `s` deals damage in a game where a replacement asks for the counters of a source of
+/// damage that has left ([`gx_prog::side::WORN_KEPT`]; CR 608.2h, 614.1a).
+fn damages(prog: &dyn Program, s: &Spell<'_>) -> bool {
+    use Opcode::{DealDamage, DealDamageExcess, DealDamageUnpreventable};
+    prog.side_flags() & gx_prog::side::flag(gx_prog::side::WORN_KEPT) != 0
+        && (s.ops.iter()).any(|o| {
+            [DealDamage, DealDamageExcess, DealDamageUnpreventable]
+                .iter()
+                .any(|d| o.is(*d))
+        })
+}
+
 /// The slot of `obj`, when it has counters and an ability that phase 2 matched in `m`, on `obj`
-/// or of `obj`, reads counters.
+/// or of `obj`, reads counters or deals damage that a replacement may ask them of.
 fn counted<B: ?Sized, D: Buffer + ?Sized>(
     r: &Regions<'_, B>,
     d: &D,
@@ -252,7 +264,7 @@ fn counted<B: ?Sized, D: Buffer + ?Sized>(
                 && e.ability & ABILITY_RECORD == 0
                 && prog
                     .trigger_by_routine(e.ability)
-                    .is_some_and(|t| reads_counters(&t.effect))
+                    .is_some_and(|t| reads_counters(&t.effect) || damages(prog, &t.effect))
         })
         .then_some(*s)
 }

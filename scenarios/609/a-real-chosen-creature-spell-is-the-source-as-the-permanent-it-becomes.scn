@@ -1,0 +1,41 @@
+# A creature spell is chosen as a source of damage. The effect also applies to the damage of the permanent it becomes as
+# it resolves (CR 609.7a).
+scenario a-real-chosen-creature-spell-is-the-source-as-the-permanent-it-becomes
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag replace damage source oracle
+def "Card A" oracle a1ed2274-7774-4c65-a95b-28ae5e225994
+def "Card B" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p2 hand "Card B" as @b
+mana p2 {R}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 cast @b
+p2 pass
+p1 activate @c
+p1 pass
+p2 pass
+p1 choose @b
+p2 pass
+p1 pass
+
+[expect]
+zone @b battlefield
+
+[actions]
+p2 activate @b target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 20
+damage @c 1

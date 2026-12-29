@@ -9,7 +9,7 @@
 //! them the ability's place among the grants of that timestamp, mana abilities left out (1 to 7; more fall
 //! back to the routine's mark), stored in `ACT_ONCE_GRANT` (object-lifetime),
 //! `ACT_ONCE_TURN_GRANT` (per-turn), `ACT_COUNT_GRANT` (per-turn fixed count), or
-//! `ACT_TALLY_GRANT_KEY` (per-turn dynamic count). `gx-blob::canon` rewrites the
+//! `ACT_TALLY_GRANT` (per-turn dynamic count). `gx-blob::canon` rewrites the
 //! timestamp bits to the entry's rank, so the mark survives an export and import;
 //! only a wrap (two live grants on one permanent 8192 timestamps apart) joins two
 //! grants, and a rank is below 8192. The `Activate` frame keeps the key in its

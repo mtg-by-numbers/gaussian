@@ -50,6 +50,12 @@ group! {
     HeldHostEmpty,
     /// The object an event is about is sacrificed whoever controls it by then (wrong, CR 701.21a).
     EventObjectSacrificedByAnyone,
+    /// The count of an ability's activations leaves out the one that resolves (wrong, CR 608.2h).
+    ActivationsLessThisOne,
+    /// An ability whose activations are counted can be activated three times (wrong, CR 118.3).
+    CountedActivationsLimited,
+    /// Two equal abilities that an object was given have one count of activations (wrong, CR 113.2c).
+    GivenAbilitiesShareACount,
     /// An ability an effect gave is not found among more than sixteen given ones (wrong, CR 602.5c).
     GivenAbilityLostAmongMany,
     /// An Aura goes to a player it can't enchant (wrong, CR 303.4j).
@@ -68,6 +74,22 @@ group! {
     ThisGameLeavesThisTurnOut,
     /// "This game" is this turn and the last one (wrong, CR 500.7).
     ThisGameForgetsOlderTurns,
+    /// One object of a group that passes is enough, whatever number is asked (wrong, CR 608.2h).
+    GroupIfAsksForOne,
+    /// Only the first object of a group that entered together is asked (wrong, CR 608.2h).
+    GroupIfAsksTheFirst,
+    /// No mana was spent on what entered (wrong, CR 603.4).
+    GroupManaUnread,
+    /// What entered was cast from nowhere (wrong, CR 608.2h).
+    GroupCastFromUnread,
+    /// Every permanent that was attached to the creature that died counts (wrong, CR 109.4).
+    AttachedCountAsksNothing,
+    /// One permanent was attached, however many were (wrong, CR 603.10a).
+    AttachedCountIsOne,
+    /// The cards a surveil put away are not known later (wrong, CR 608.2h).
+    SurveilForgetsTheGone,
+    /// A Room with both doors unlocked has one (wrong, CR 709.5).
+    DoorsCountRooms,
 }
 
 /// The `crate::toggle::on` name of a variant that breaks the front end or the compiler.
@@ -91,6 +113,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CrewedByIsOne => "crewed-by-is-one",
         M::SharedTypeCountsTheTypes => "shared-type-counts-the-types",
         M::ThisGameLeavesThisTurnOut => "this-game-leaves-this-turn-out",
+        M::GroupIfAsksForOne => "event-group-if-asks-for-one",
         _ => return None,
     })
 }
@@ -103,12 +126,22 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OneNameForARoom, "door-names-one-for-each-room"),
     (M::LostAreTheLiving, "lost-players-are-the-living"),
     (M::CycledXReadsZero, "cycled-x-reads-zero"),
+    (M::ActivationsLessThisOne, "activations-less-this-one"),
+    (M::CountedActivationsLimited, "counted-activations-limited"),
+    (M::GivenAbilitiesShareACount, "given-abilities-share-a-count"),
     (M::GivenAbilityLostAmongMany, "given-ability-lost-among-many"),
     (M::AuraGoesToAnyPlayer, "aura-goes-to-any-player"),
     (M::EveryTurnIsAnExtraTurn, "every-turn-is-an-extra-turn"),
     (M::AnyAbilityIsALoyaltyAbility, "any-ability-is-a-loyalty-ability"),
     (M::CrewedByThoseStillThere, "crewed-by-those-still-there"),
     (M::ThisGameForgetsOlderTurns, "this-game-forgets-older-turns"),
+    (M::GroupIfAsksTheFirst, "group-if-asks-the-first"),
+    (M::GroupManaUnread, "group-mana-unread"),
+    (M::GroupCastFromUnread, "group-cast-from-unread"),
+    (M::AttachedCountAsksNothing, "attached-count-asks-nothing"),
+    (M::AttachedCountIsOne, "attached-count-is-one"),
+    (M::SurveilForgetsTheGone, "surveil-forgets-the-gone"),
+    (M::DoorsCountRooms, "static-doors-count-rooms"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -267,6 +300,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-aura-takes-no-creature-that-another-player-took"],
     ),
     (
+        M::ActivationsLessThisOne,
+        &["608.2h"],
+        &[
+            "a-real-creature-activated-four-times-is-sacrificed-at-the-end-step",
+            "a-real-ability-counts-its-activations-under-each-controller",
+        ],
+    ),
+    (
+        M::CountedActivationsLimited,
+        &["118.3"],
+        &["a-real-ability-that-counts-its-activations-has-no-limit"],
+    ),
+    (
+        M::GivenAbilitiesShareACount,
+        &["113.2c"],
+        &["two-real-given-abilities-that-count-their-activations-count-apart"],
+    ),
+    (
         M::GivenAbilityLostAmongMany,
         &["602.5c"],
         &["a-real-once-each-turn-ability-stays-used-among-more-than-sixteen-others"],
@@ -279,6 +330,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SharedTypeCountsTheTypes, &["205.2a"], &["a-real-saga-gives-life-when-every-card-exiled-with-it-is-a-creature"]),
     (M::ThisGameLeavesThisTurnOut, &["608.2h"], &["a-real-spacecraft-takes-one-extra-turn-a-game"]),
     (M::ThisGameForgetsOlderTurns, &["608.2h"], &["a-real-spacecraft-remembers-an-extra-turn-of-many-turns-ago"]),
+    (M::GroupIfAsksForOne, &["608.2h"], &["a-real-trigger-draws-for-creatures-that-were-not-cast"]),
+    (M::GroupIfAsksTheFirst, &["608.2h"], &["a-real-trigger-counts-one-of-the-group-from-a-graveyard"]),
+    (M::GroupManaUnread, &["603.4"], &["a-real-trigger-draws-nothing-for-a-creature-cast-for-mana", "a-real-trigger-draws-nothing-for-itself-cast-for-mana"]),
+    (M::GroupCastFromUnread, &["608.2h"], &["a-real-trigger-hears-a-creature-cast-from-a-graveyard", "a-real-trigger-remembers-a-creature-that-left-before-it-resolves"]),
+    (M::AttachedCountAsksNothing, &["608.2h"], &["a-real-trigger-draws-nothing-for-another-players-aura", "a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),
+    (M::AttachedCountIsOne, &["608.2h"], &["a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),
+    (M::SurveilForgetsTheGone, &["608.2h"], &["a-real-surveil-gives-back-the-card-it-put-away", "a-real-surveil-gives-back-a-card-worth-the-life-gained"]),
+    (M::DoorsCountRooms, &["709.5"], &["a-real-static-counts-both-doors-of-one-room"]),
 ];
 
 /// The module each engine point breaks.
@@ -305,6 +364,18 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldHostEmpty, "gx-compile::routine::delayed_trigger"),
     (M::EventObjectSacrificedByAnyone, "gx-compile::routine::sacrifice"),
     (
+        M::ActivationsLessThisOne,
+        "gx-core::control::activate::costs::loyalty::tally",
+    ),
+    (
+        M::CountedActivationsLimited,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::GivenAbilitiesShareACount,
+        "gx-core::control::activate::costs::loyalty",
+    ),
+    (
         M::GivenAbilityLostAmongMany,
         "gx-core::control::activate::costs::grant",
     ),
@@ -317,4 +388,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SharedTypeCountsTheTypes, "gx-compile::routine::arith"),
     (M::ThisGameLeavesThisTurnOut, "gx-compile::routine::m1p_history"),
     (M::ThisGameForgetsOlderTurns, "gx-core::control::turn"),
+    (M::GroupIfAsksForOne, "gx-compile::routine::flow::row"),
+    (M::GroupIfAsksTheFirst, "gx-core::trigger::group"),
+    (M::GroupManaUnread, "gx-core::trigger::program"),
+    (M::GroupCastFromUnread, "gx-core::trigger::program"),
+    (M::AttachedCountAsksNothing, "gx-core::trigger::carry"),
+    (M::AttachedCountIsOne, "gx-core::trigger::carry"),
+    (M::SurveilForgetsTheGone, "gx-core::exec::library::scry"),
+    (M::DoorsCountRooms, "gx-view::chars::scope::board"),
 ];

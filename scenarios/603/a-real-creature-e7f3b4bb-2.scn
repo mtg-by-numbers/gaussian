@@ -1,0 +1,36 @@
+# A real creature (Oracle id e7f3b4bb), board 2 of 2, played on its own text and rulings.
+scenario a-real-creature-e7f3b4bb-2
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle e7f3b4bb-ebf5-4e59-8f0b-aa26f78e9edc
+def "Stand-in B" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p2 battlefield "Stand-in B" as @o
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+
+[expect]
+zone @o graveyard
+life p2 37
+decision p1 priority

@@ -31,11 +31,13 @@ const MECHANICS: [&str; 5] = ["ForMirrodin", "JobSelect", "Fabricate", "Mentor",
 /// Refusals of a card's other ability, not of its keyword (a training card
 /// whose second ability counts counters put on a batch of creatures, a
 /// job select equipment whose other static grants a static ability, and a giver of
-/// training whose end step ability asks for creatures with counters).
-const OTHER_ABILITY: [&str; 3] = [
+/// training whose end step ability asks for creatures with counters, and a cost of
+/// counters taken from among several creatures).
+const OTHER_ABILITY: [&str; 4] = [
     "engine:batch counters trigger",
     "engine:granted ability kind",
     "engine:counter filter site",
+    "engine:counters among",
 ];
 const MECHANICS_N: usize = MECHANICS.len();
 

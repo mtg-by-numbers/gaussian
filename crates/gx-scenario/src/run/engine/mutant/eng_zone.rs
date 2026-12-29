@@ -181,7 +181,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SpellShieldsDropped,
         &["400.7b", "609.7a"],
-        &["a-chosen-source-prevention-shield-carries-to-the-permanent"],
+        &[
+            "a-chosen-source-prevention-shield-carries-to-the-permanent",
+            "a-real-chosen-creature-spell-is-the-source-as-the-permanent-it-becomes",
+        ],
     ),
     (
         M::ReboundIgnoresCastZone,

@@ -1,0 +1,73 @@
+# CR 603.3: a real {2}{W} 1/3 creature (Oracle id
+# d2e6fbcb-ebbd-40e8-8a01-b675fcacaf8e) creates a 1/1 white Bird creature token
+# with flying whenever an enchantment its controller controls is put into a
+# graveyard from the battlefield. Destroying an opponent's enchantment or its
+# controller's own non-enchantment artifact creates no token; destroying its
+# controller's own enchantment creates one 1/1 white flying Bird token.
+scenario real-enchantment-dies-bird-token-d2e6fbcb
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger enchantment graveyard token flying
+def "Stand-in Knight" oracle d2e6fbcb-ebbd-40e8-8a01-b675fcacaf8e
+def "Stand-in Charm" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Breaker" oracle e451b5aa-5832-42b3-8d72-f67e126a529f
+
+[setup]
+card p1 battlefield "Stand-in Knight" as @knight
+card p1 battlefield "Stand-in Charm" as @own_ench
+card p1 battlefield "Stand-in Relic" as @own_art
+card p2 battlefield "Stand-in Charm" as @opp_ench
+card p1 battlefield "Stand-in Breaker" as @k1
+card p1 battlefield "Stand-in Breaker" as @k2
+card p1 battlefield "Stand-in Breaker" as @k3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{2}{2}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Destroy opponent's enchantment: does not trigger @knight.
+p1 activate @k1 target @opp_ench
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @opp_ench graveyard
+tokens p1 0
+
+[actions]
+# 2. Destroy own non-enchantment artifact: does not trigger @knight.
+p1 activate @k2 target @own_art
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @own_art graveyard
+tokens p1 0
+
+[actions]
+# 3. Destroy own enchantment: triggers @knight to create a 1/1 white Bird token with flying.
+p1 activate @k3 target @own_ench
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @own_ench graveyard
+tokens p1 1
+token @bird "1/1 Bird"
+colour @bird W
+has-keyword @bird flying
+power @bird 1
+toughness @bird 1

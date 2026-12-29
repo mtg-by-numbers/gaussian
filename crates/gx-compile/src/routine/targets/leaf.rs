@@ -40,14 +40,18 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::Blight(_) => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Sacrifice { set, .. }
-            | CostPart::SacrificeX { set }
-            | CostPart::SacrificeAll { set } => obj_set(set, seen),
+            CostPart::Announced { part, .. } => cost(
+                &Cost {
+                    parts: vec![(**part).clone()],
+                },
+                seen,
+            ),
+            CostPart::Sacrifice { set, .. } | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
-            | CostPart::DiscardX { filter: f }
+            | CostPart::Helped { by: f, .. }
             | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) | CostPart::ManaCounted { x: v, .. } => value(v, seen),
-            CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
+            CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
             // The object whose mana cost is paid (CR 118.6).
             CostPart::ManaCostOf(r) => obj_ref(*r, seen),
             // A tap of other permanents reads its set, so a target the set
@@ -55,8 +59,6 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             // 702.122a).
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
-            | CostPart::TapX { set }
-            | CostPart::ExileX { set }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }

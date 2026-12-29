@@ -231,7 +231,7 @@ fn tapped<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    (e, si, ev): (&Entry, usize, &Event),
+    (rs, e, si, ev): (&[Event], &Entry, usize, &Event),
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
@@ -253,7 +253,7 @@ where
     if e.flags & flags::TAPPED_IF == 0 {
         return Ok(false);
     }
-    holds(g, d, pcx, &e.conds, (si, ev))
+    holds(g, d, pcx, &e.conds, (rs, si, ev))
 }
 
 /// The controller the object in slot `si` moved by `ev` will have, and the
@@ -295,7 +295,7 @@ fn holds<G: EmitStore + Source + ?Sized>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     conds: &[gx_prog::spell::Cond],
-    (si, ev): (usize, &Event),
+    (rs, si, ev): (&[Event], usize, &Event),
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
@@ -304,7 +304,14 @@ where
     let (ctl, from) = entering_ctl(g, (si, ev));
     let mut all = true;
     for c in conds {
-        all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from, None);
+        // CR 107.3g: the X of a copied card is 0, whatever was chosen for the copier's.
+        let no_x = c.kind == gx_prog::spell::cond::CAST_X && super::copying::ends_x(rs, ev);
+        all = all
+            && if no_x {
+                crate::trigger::cond::compare(0, c.cmp, c.value)
+            } else {
+                crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from, None)
+            };
     }
     Ok(all)
 }
@@ -333,12 +340,18 @@ where
     if asks_copy(Some(*e), ev) {
         return Ok((super::copying::stage_mark(rows, at, (ev.batch, me))?, true));
     }
-    let tap = tapped(g, d, pcx, (e, si, ev))?;
+    let tap = tapped(g, d, pcx, (rows.rows(), e, si, ev))?;
     // CR 614.1c: the keyword it enters with stays on it as a mark; whatever orders its counters leaves it.
     let kw = crate::marks::link::ENTERED_KEYWORD;
     if e.gives != 0
         && !asks::marked(rows.rows(), me, kw)
-        && holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))?
+        && holds(
+            g,
+            d,
+            pcx,
+            core::slice::from_ref(&e.pair1_if),
+            (rows.rows(), si, ev),
+        )?
     {
         let mark = Event::new(K::LinkSet, ev.batch).with_a(me);
         insert(
@@ -356,7 +369,15 @@ where
     // own option of the order and are asked when that option is applied ([`deferred_own`]).
     let early = super::retype::asked_early(g, pcx.prog, rows.rows(), (si, ev, e));
     let mut asks = Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev)).early(early);
-    if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))? {
+    if asks.counters_if()
+        && !holds(
+            g,
+            d,
+            pcx,
+            core::slice::from_ref(&e.pair1_if),
+            (rows.rows(), si, ev),
+        )?
+    {
         asks = asks.no_counters();
     }
     let can_wait = ev.cause != Cause::Create as u8 || (*late && !picks_objects(e));
@@ -397,7 +418,7 @@ where
     let test = core::slice::from_ref(e.with_if());
     // Engine point (CR 614.1c, wrong): the ability comes whatever its test says.
     let any = gx_state::mutant::on("enter-ability-if-ignored");
-    if rows.rows().iter().any(is) || !any && !holds(g, d, pcx, test, (si, ev))? {
+    if rows.rows().iter().any(is) || !any && !holds(g, d, pcx, test, (rows.rows(), si, ev))? {
         return Ok(None);
     }
     let (ctl, _) = entering_ctl(g, (si, ev));
@@ -434,7 +455,7 @@ where
     G::Derived: Buffer,
 {
     let mut own_acc: grant::Counters = [(0, 0); grant::KINDS];
-    collect_own_counters((g, d, pcx), (si, ev, e), &mut own_acc)?;
+    collect_own_counters((g, d, pcx), rows.rows(), (si, ev, e), &mut own_acc)?;
     if !tap && own_acc[0].1 == 0 {
         return Ok(());
     }
@@ -457,7 +478,7 @@ fn pair_holds<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    (e, i, si, ev): (&Entry, usize, usize, &Event),
+    (rs, e, i, si, ev): (&[Event], &Entry, usize, usize, &Event),
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
@@ -466,13 +487,14 @@ where
     if test.kind == gx_prog::spell::cond::NONE || gx_state::mutant::on("enter-pair1-if-ignored") {
         return Ok(true);
     }
-    holds(g, d, pcx, core::slice::from_ref(test), (si, ev))
+    holds(g, d, pcx, core::slice::from_ref(test), (rs, si, ev))
 }
 
 /// Adds an entering permanent's own fixed, X, conditional, and counted counters
 /// into `acc` (CR 107.3m, 122.6, 614.1c, 614.12).
 fn collect_own_counters<G: EmitStore + Source + ?Sized>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rs: &[Event],
     (si, ev, e): (usize, &Event, &Entry),
     acc: &mut grant::Counters,
 ) -> Result<(), ReplError>
@@ -485,24 +507,31 @@ where
     } else {
         u8::try_from(g.regions().slots.get(si).map_or(0, |s| s.cast_x)).unwrap_or(u8::MAX)
     };
+    // CR 107.3g: the X of a copied card is 0, whatever was chosen for the copier's.
+    let x = if x != 0 && super::copying::ends_x(rs, ev) {
+        0
+    } else {
+        x
+    };
     for k in 0..2 {
         if let Some((id, n)) = e.counter(k, x) {
             // Engine point (CR 614.12, wrong): the other counters of one condition come without it.
             let both = k == 0 && gx_state::mutant::on("enter-pair0-if-ignored");
-            if !both && !pair_holds(g, d, pcx, (e, k, si, ev))? {
+            if !both && !pair_holds(g, d, pcx, (rs, e, k, si, ev))? {
                 continue;
             }
             grant::add_counter(acc, id, u16::from(n))?;
         }
     }
-    if let Some(c) = e.counted() {
+    // A count of what is chosen as it enters comes with the answer (`super::retype::after_choice`).
+    if let Some(c) = e.counted().filter(|c| !c.filter.reads_chosen()) {
         let n = super::counted_amount(g, d, pcx, c, (si, ev))?;
         grant::add_counter(acc, e.counters[0].0, n)?;
     }
     // CR 122.6, 608.2c: the second count, under its test if it has one.
     if let Some(c) = e.counted_too()
         && !gx_state::mutant::on("enter-second-count-dropped")
-        && pair_holds(g, d, pcx, (e, 1, si, ev))?
+        && pair_holds(g, d, pcx, (rs, e, 1, si, ev))?
     {
         let n = super::counted_amount(g, d, pcx, c, (si, ev))?;
         grant::add_counter(acc, e.counters[1].0, n)?;
@@ -536,7 +565,7 @@ const fn picks_objects(e: &Entry) -> bool {
 
 /// The slot and the entry of what `ev` puts onto the battlefield: what enters as a copy does what the
 /// copied card says (CR 616.1c, 707.5), once that is chosen.
-fn says<G: EmitStore + ?Sized>(
+pub(super) fn says<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     rs: &[Event],
@@ -594,9 +623,10 @@ where
         return Ok(false);
     }
     let me = super::made_ref_of(g, &ev, si);
-    let tap = tapped(g, d, pcx, (&e, si, &ev))?;
-    let mut asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev));
-    if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, &ev))? {
+    let tap = tapped(g, d, pcx, (rs, &e, si, &ev))?;
+    let mut asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev))
+        .early(super::retype::counts_chosen(&e).is_some());
+    if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (rs, si, &ev))? {
         asks = asks.no_counters();
     }
     // A token there is no room to ask has no option either.
@@ -605,7 +635,7 @@ where
     }
     let asks = asks.unasked(rows.rows(), me);
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-    collect_own_counters((g, d, pcx), (si, &ev, &e), &mut acc)?;
+    collect_own_counters((g, d, pcx), rows.rows(), (si, &ev, &e), &mut acc)?;
     let has = tap || acc[0].1 != 0 || !asks.none();
     if apply && has {
         // Right after the move and what belongs to it.

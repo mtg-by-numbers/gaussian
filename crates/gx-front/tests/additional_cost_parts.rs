@@ -19,7 +19,7 @@ use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
-use gx_ir::cost::CostPart;
+use gx_ir::cost::{CostPart, Many};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::value::Value as Num;
@@ -293,9 +293,9 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
         // The X of the spell, paid in life (CR 107.3a).
         ("025939a0-424a-41bf-8fc9-2ef9ea5485f7", "PayLife(X)"),
         // The X of the spell, paid in cards (CR 107.3a).
-        ("728d2e30-2f36-4054-81db-29b01e376a82", "DiscardX"),
-        ("561c68d8-b727-48d8-a832-2e42d1345fac", "ExileX"),
-        ("00e36265-0cd8-4084-adf5-d1ed44f0d689", "ExileX"),
+        ("728d2e30-2f36-4054-81db-29b01e376a82", "Announced { many: X, part: Discard"),
+        ("561c68d8-b727-48d8-a832-2e42d1345fac", "Announced { many: X, part: Move"),
+        ("00e36265-0cd8-4084-adf5-d1ed44f0d689", "Announced { many: X, part: Move"),
         // Tap untapped permanents.
         ("07c7e4d4-6452-437b-9f17-b0ec1fd9f702", "TapUntapped"),
         ("18ba355d-a25f-4a5d-b734-11739b0b86af", "TapUntapped"),
@@ -328,7 +328,7 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
     );
 }
 
-/// `728d2e30`: "discard X cards" is one `DiscardX` part (CR 107.3a, 701.9a).
+/// `728d2e30`: "discard X cards" is one discard, X times (CR 107.3a, 701.9a).
 #[test]
 fn discard_x_lowers_to_a_discard_x_part() {
     let Casting::AdditionalCost(c) = lowered(DISCARD_X) else {
@@ -336,21 +336,26 @@ fn discard_x_lowers_to_a_discard_x_part() {
     };
     assert_eq!(
         c.parts,
-        vec![CostPart::DiscardX {
-            filter: gx_ir::filter::Filter::Any
-        }]
+        vec![CostPart::times_x(CostPart::Discard {
+            count: 1,
+            filter: gx_ir::filter::Filter::Any,
+            random: false,
+        })]
     );
 }
 
-/// `561c68d8`: "exile X cards from your graveyard" is one `ExileX` part of the
+/// `561c68d8`: "exile X cards from your graveyard" is one exile, X times, of the
 /// caster's graveyard (CR 107.3a, 406.2).
 #[test]
 fn exile_x_from_the_graveyard_lowers_to_an_exile_x_part() {
     let Casting::AdditionalCost(c) = lowered(MOVE_X) else {
         panic!("not an additional cost")
     };
-    let [CostPart::ExileX { set }] = c.parts.as_slice() else {
-        panic!("not one exile X part: {:?}", c.parts)
+    let [CostPart::Announced { many: Many::X, part }] = c.parts.as_slice() else {
+        panic!("not one part of X: {:?}", c.parts)
+    };
+    let CostPart::Move { set, count: 1, .. } = &**part else {
+        panic!("no exile: {part:?}")
     };
     assert!(matches!(
         set,
@@ -374,13 +379,16 @@ fn the_shared_cost_lowering_still_refuses_an_x_discard_and_an_x_exile() {
     }
 }
 
-/// `c82cc78b`: "sacrifice X creatures" is one `SacrificeX` part (CR 107.3a, 701.21a).
+/// `c82cc78b`: "sacrifice X creatures" is one sacrifice, X times (CR 107.3a, 701.21a).
 #[test]
 fn sacrifice_x_lowers_to_a_sacrifice_x_part() {
     let Casting::AdditionalCost(c) = lowered(SACRIFICE_X) else {
         panic!("not an additional cost")
     };
-    assert!(matches!(c.parts.as_slice(), [CostPart::SacrificeX { .. }]));
+    let [CostPart::Announced { many: Many::X, part }] = c.parts.as_slice() else {
+        panic!("not one part of X: {:?}", c.parts)
+    };
+    assert!(matches!(**part, CostPart::Sacrifice { count: 1, .. }));
 }
 
 /// CR 601.2c, 601.2f, 118.9d: mana "for each target beyond the first" lowers

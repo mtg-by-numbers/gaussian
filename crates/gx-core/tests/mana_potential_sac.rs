@@ -86,7 +86,7 @@ impl Program for Book {
     }
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
         self.3.set(self.3.get() + 1);
-        [[0; 4], [SUB_KIN, 0, 0, 0]][usize::from((2..=7).contains(&c))]
+        [[0; gx_prog::filter::SUBTYPE_CELLS], [SUB_KIN, 0, 0, 0, 0, 0]][usize::from((2..=7).contains(&c))]
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
         let mut s = (c == SPELL).then_some(Spell::EMPTY)?;

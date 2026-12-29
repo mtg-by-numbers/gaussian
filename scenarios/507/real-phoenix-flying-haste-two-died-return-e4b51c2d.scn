@@ -1,0 +1,94 @@
+# CR 507.1, 603.4, 702.9b, 702.10a: a real {3}{B} 3/2 flying haste Phoenix
+# (Oracle id e4b51c2d-7e56-435b-89d6-85e33df65879) returns from its owner's
+# graveyard at the beginning of their combat if two or more creatures died that
+# turn. On turn 1 only one creature dies so it stays in the graveyard; on turn 2
+# two creatures die so it returns, attacks immediately via haste, evades a
+# ground blocker via flying (which can block a ground ally), and deals 3 damage.
+scenario real-phoenix-flying-haste-two-died-return-e4b51c2d
+cites 507.1 603.4
+source cr-rule 507.1
+seats 2
+format duel
+tag oracle graveyard combat trigger flying haste
+def "Stand-in Phoenix" oracle e4b51c2d-7e56-435b-89d6-85e33df65879
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 graveyard "Stand-in Phoenix" as @phx
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bear" as @d1
+card p1 battlefield "Stand-in Bear" as @d2
+card p1 battlefield "Stand-in Bear" as @d3
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Peak" as @r2
+card p2 battlefield "Stand-in Bear" as @ground
+card p1 hand "Stand-in Bolt" as @b1
+card p1 hand "Stand-in Bolt" as @b2
+card p1 hand "Stand-in Bolt" as @b3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+# Turn 1: only 1 creature dies -> Phoenix stays in graveyard at beginning of combat.
+p1 cast @b1 target @d1
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+
+[expect]
+zone @d1 graveyard
+zone @phx graveyard
+
+[actions]
+# Skip turn 1 combat; on turn 2, two creatures die before combat -> Phoenix returns.
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 cast @b2 target @d2 pay @r1
+p1 pass
+p2 pass
+p1 cast @b3 target @d3 pay @r2
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+zone @d2 graveyard
+zone @d3 graveyard
+zone @phx battlefield
+has-keyword @phx flying
+has-keyword @phx haste
+
+[actions]
+# Both @phx and @ally attack (all p1 attackers); ground blocker cannot block flying Phoenix (can block @ally).
+p1 pass
+p2 pass
+p1 attack @phx p2
+p1 attack @ally p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @ground @phx
+offered block @ground @ally
+
+[actions]
+p2 block @ground @ally
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @phx battlefield

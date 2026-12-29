@@ -1,0 +1,53 @@
+# A real enchantment (Oracle id a89f9072), board 2 of 3, played on its own text and rulings.
+scenario a-real-enchantment-a89f9072-2
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the event the ability reads is made by an op (MOVE): no cast takes part in what the ability does"
+def "Card Under Test" oracle a89f9072-cf06-429f-a9b8-c11b5731ddd3
+def "Stand-in B" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 battlefield "Stand-in B" as @m
+card p2 battlefield "Stand-in B" as @n
+card p3 battlefield "Stand-in B" as @o
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 op MOVE @m graveyard
+p1 op MOVE @n graveyard
+p1 op MOVE @o graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @s 4
+toughness @s 4
+has-keyword @s deathtouch
+has-keyword @s lifelink
+subtype @s Gorgon
+has-type @s enchantment
+decision p1 priority

@@ -503,8 +503,7 @@ fn release_modal_prevent_next_cards_shift_mode_two_target() {
 /// CR 614.9, 615.7: a created redirect to this permanent or to you lowers to a
 /// `RedirectNext` over the prevention shield of the same shape: all the damage
 /// this turn (`u16::MAX`), the next N, or a chosen source's next damage. The
-/// chosen source with destination "this" refuses: the shield row has no room
-/// for the permanent beside the source.
+/// chosen source with destination "this" is a made replacement that keeps the source (CR 609.7a).
 #[test]
 fn release_created_redirect_cards_lower() {
     let Some(dir) = ogram::default_dir() else {
@@ -535,6 +534,7 @@ fn release_created_redirect_cards_lower() {
         });
         assert!(has, "{id}: expected {want:?} in {:?}", lowered.card.abilities);
     }
-    let beacon = ix.lower_one("a1ed2274-7774-4c65-a95b-28ae5e225994");
-    assert!(!matches!(beacon, Ok(Some(_))), "chosen source to this must refuse");
+    let beacon = ix.lower_one("a1ed2274-7774-4c65-a95b-28ae5e225994").expect("lowers");
+    let text = format!("{:?}", beacon.expect("the card lowers").card.abilities);
+    assert!(text.contains("MakeReplacement") && text.contains("chosen: Some("), "{text}");
 }

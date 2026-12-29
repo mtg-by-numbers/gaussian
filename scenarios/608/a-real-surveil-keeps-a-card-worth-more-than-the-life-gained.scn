@@ -1,0 +1,51 @@
+# CR 608.2h: The real creature (Oracle id a139eb7f) surveils 1 at the end step if its controller gained life,
+# and gives back a card whose mana value is at most the life gained this turn. A card of 6 for 4 life does not.
+scenario a-real-surveil-keeps-a-card-worth-more-than-the-life-gained
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag surveil graveyard hand life oracle multiplayer
+def "Stand-in Confidant" oracle a139eb7f-3853-490c-a839-35d0e5aed7b5
+def "Stand-in Salve" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+def "Stand-in Swap" oracle 0ee9a743-c678-4a76-b106-53f57a84848d
+
+[setup]
+card p1 battlefield "Stand-in Confidant" as @w
+card p1 hand "Stand-in Salve" as @s
+card p1 library "Stand-in Swap" as @x
+mana p1 {C}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+
+[expect]
+zone @x graveyard
+count p1 stack 0

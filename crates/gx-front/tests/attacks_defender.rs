@@ -176,11 +176,12 @@ fn an_attack_on_an_opponent_tests_whom_it_attacks() {
     }
 }
 
-/// Any player's creature may attack you, so "a player" is not "an opponent" (CR 802.2).
+/// Any player's creature may attack you, so "a player" is not "an opponent" (CR 802.2): it is you or one.
 #[test]
 fn another_defender_set_refuses() {
+    let (event, _) = triggered(&attacked(r#"{"Players":{"kind":"All"}}"#, &lose_life(YOU)));
+    assert_eq!(event, TriggerEvent::Attacks(any_player()));
     for defenders in [
-        r#"{"Players":{"kind":"All"}}"#,
         r#"{"PlayersAndPlaneswalkers":{"kind":"All"}}"#,
         r#"{"Objects":{"kind":"Any"}}"#,
     ] {
@@ -190,6 +191,17 @@ fn another_defender_set_refuses() {
     // CR 508.3a: whomever it attacks, a creature attacking is heard.
     let (event, _) = triggered(&attacked(r#""Any""#, &lose_life(YOU)));
     assert_eq!(event, TriggerEvent::Attacks(Filter::Type(CardType::Creature)));
+}
+
+/// A creature that attacks a player, whoever that is.
+fn any_player() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::AnyOf(vec![
+            Filter::AttackingPlayer(Relation::You),
+            Filter::AttackingPlayer(Relation::Opponent),
+        ]),
+    ])
 }
 
 /// An unread key on the event refuses rather than being dropped.
@@ -324,8 +336,8 @@ fn an_any_of_a_plain_attack_and_a_defender_refuses() {
 
 /// CR 508.3a, 508.1b, 506.2, 603.2: an attack by the source at a player who
 /// controls at least N of a filter lowers to `Attacks(Source)` plus a
-/// declaration-time `Cond::DefenderCount`; a `by`, a second attacker, or a
-/// planeswalker defender set still refuses.
+/// declaration-time `Cond::DefenderCount`, and one by any creature to an attack on a
+/// player with the same condition; a `by` or a planeswalker defender set still refuses.
 #[test]
 fn defender_count_attack_lowers_and_rejects_other_shapes() {
     let matching = r#"{"args":{"binding":0,"condition":{"args":{
@@ -368,10 +380,12 @@ fn defender_count_attack_lowers_and_rejects_other_shapes() {
             Cond::DefenderCount(want, Cmp::Ge, Num::Fixed(8))
         ))))
     );
-    // A `by`, a second/non-source attacker, or a planeswalker set still refuses.
+    // A `by` or a planeswalker set still refuses.
     assert_eq!(refusal(&mk(me, YOU, &players)), "shape:attack by");
     let any = r#"{"args":"Creature","kind":"CardType"}"#;
-    assert_eq!(refusal(&mk(any, "null", &players)), "shape:attack defenders");
+    let (event, effects) = triggered(&mk(any, "null", &players));
+    assert_eq!(event, TriggerEvent::Attacks(any_player()));
+    assert!(matches!(effects.first(), Some(Effect::Intervening(Cond::OnEvent(_)))), "{effects:?}");
     let walkers = format!(r#"{{"PlayersAndPlaneswalkers":{matching}}}"#);
     assert_eq!(refusal(&mk(me, "null", &walkers)), "PlayerSet::Matching");
 }

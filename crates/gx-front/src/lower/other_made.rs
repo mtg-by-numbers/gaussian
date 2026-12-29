@@ -3,7 +3,7 @@
 //! The release writes "other" as "not the source". A spell is no permanent (CR 110.1), so among
 //! permanents that leaves nothing out: a spell that creates a token and then acts on "each other"
 //! one means other than the token it just created. [`spell`] says so in the words the release has
-//! for it (`InSet(Created(r))`), which `filter::beside_created` reads for every kind of source.
+//! for it (`InSet(Created(k))`), which `filter::beside` reads for every kind of source.
 //! With nothing created before it, "other" names nobody known and is refused by name.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
@@ -69,21 +69,29 @@ fn put(v: &mut Value, made: &Value) -> usize {
 /// it created; `None` when it says no such thing.
 pub(super) fn spell(x: &Value) -> Option<Result<Value, Refusal>> {
     let mut copy = x.clone();
-    let mut made = None;
+    let mut made: Option<Result<Value, Refusal>> = None;
     let mut unknown = 0;
     let mut n = 0;
     if let Some(Value::Arr(list)) =
         field_mut(&mut copy, "body").and_then(|b| field_mut(b, "instructions"))
     {
-        for i in list {
+        for at in 0..list.len() {
             match &made {
-                Some(m) => n += put(i, m),
-                None => unknown += put(i, &Value::Null),
+                Some(Ok(m)) => n += put(&mut list[at], m),
+                // A place that has no number is refused only where an "other" asks for it.
+                Some(Err(e)) => {
+                    if put(&mut list[at], &Value::Null) > 0 {
+                        return Some(Err(e.clone()));
+                    }
+                }
+                None => unknown += put(&mut list[at], &Value::Null),
             }
-            let does = raw(i, "args");
-            let of = |k| does.and_then(|d| raw(d, k));
-            if of("operation").is_some_and(|o| is(o, "CreateTokens")) {
-                made = of("result").map(|r| node("Created", r.clone()));
+            let does = raw(&list[at], "args").and_then(|d| raw(d, "operation"));
+            if does.is_some_and(|o| is(o, "CreateTokens")) {
+                // The set is named by the effect that makes it, as every reader of it does.
+                let k = super::results::start(&list[..at])
+                    .and_then(|k| i64::try_from(k).map_err(|_| shape("created objects")));
+                made = Some(k.map(|k| node("Created", Value::Int(k))));
             }
         }
     }

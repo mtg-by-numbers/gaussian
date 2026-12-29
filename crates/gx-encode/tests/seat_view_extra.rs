@@ -101,11 +101,11 @@ impl Program for TestProg {
         }
     }
 
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
         match card {
-            LEGEND_CREATURE => [SUB_GOBLIN, 0, 0, 0],
-            EXILED_CARD => [SUB_WARRIOR, 0, 0, 0],
-            _ => [0; 4],
+            LEGEND_CREATURE => [SUB_GOBLIN, 0, 0, 0, 0, 0],
+            EXILED_CARD => [SUB_WARRIOR, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 

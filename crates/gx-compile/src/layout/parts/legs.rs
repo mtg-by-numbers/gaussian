@@ -4,7 +4,7 @@
 //! announced mana cost adds (CR 107.3a, 107.4e). Split out of `parts` with no
 //! change of behaviour; `parts` re-exports what its callers use.
 
-use gx_ir::cost::{CostPart, PowerTap};
+use gx_ir::cost::{CostPart, Many, PowerTap};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -144,15 +144,33 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
     filter::compile(&f, Site::Other, st)
 }
 
-/// A sacrifice of X: one `SACRIFICE_X` leg, the announced X setting how many
-/// (CR 107.3a, 602.2b); "another" stays refused.
-fn sacrifice_x_leg(set: &ObjSet, st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    match sacrifice_leg(set, 1, st)? {
-        l if l.kind == spell::leg::SACRIFICE => Ok(spell::Leg {
-            kind: gx_prog::spell_legs::SACRIFICE_X,
-            ..l
-        }),
-        _ => Err("engine:cost sacrifice X".into()),
+/// A sacrifice or a tap of X: one leg, the announced X setting how many (CR 107.3a, 602.2b); a
+/// sacrifice of "another" stays refused.
+fn announced_leg(many: Many, part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    use gx_prog::spell_legs::{SACRIFICE_X, TAP_UNTAPPED_X};
+    let l = leg_inner(part, st)?;
+    let kind = match (part, l.kind) {
+        (CostPart::Sacrifice { .. }, spell::leg::SACRIFICE) => SACRIFICE_X,
+        (CostPart::Sacrifice { .. }, _) => return Err("engine:cost sacrifice X".into()),
+        (_, spell::leg::TAP_UNTAPPED) => TAP_UNTAPPED_X,
+        _ if many == Many::X && !matches!(part, CostPart::RemoveCounters { .. }) => {
+            return Err(part_reason(part).into());
+        }
+        _ => return Err(COUNT.into()),
+    };
+    sole(many)?;
+    Ok(spell::Leg { kind, ..l })
+}
+
+/// The refusal of a number the payment cannot announce.
+const COUNT: &str = "engine:announced cost count";
+
+/// CR 601.2b, 107.3a: a number of its own is announced as the X of a card that names no X, from 0 up
+/// (the front end asks for the first, `lanes::paid_cast`).
+pub(crate) fn sole(many: Many) -> Result<(), Refusal> {
+    match many {
+        Many::X | Many::Least(0) => Ok(()),
+        Many::Least(_) => Err(COUNT.into()),
     }
 }
 
@@ -368,7 +386,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::Sacrifice { set, count } => sacrifice_leg(set, u16::from(*count), st)?,
-        CostPart::SacrificeX { set } => sacrifice_x_leg(set, st)?,
+        CostPart::Announced { many, part } => announced_leg(*many, part, st)?,
         CostPart::SacrificeAll { set } => sacrifice_all_leg(set, st)?,
         CostPart::Discard {
             count,
@@ -403,9 +421,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         },
         // CR 602.2b: a tap of other permanents the activator controls, and
         // CR 702.122a: crew's any-number tap whose power sums to `n`.
-        CostPart::TapUntapped { .. } | CostPart::TapX { .. } | CostPart::TapPower { .. } => {
-            tap_leg(part, st)?
-        }
+        CostPart::TapUntapped { .. } | CostPart::TapPower { .. } => tap_leg(part, st)?,
         // CR 601.2f, 118.7: not paid, but changes the mana cost's generic part
         // (`gx-core::control::activate::costs::reduce`).
         CostPart::ManaChange { more, by } => mana_change_leg(*more, by, st)?,
@@ -423,10 +439,15 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::RemoveCounters {
-            from: ObjRef::Source,
+            from: ObjSet::One(ObjRef::Source),
             counter,
             count: Value::Fixed(n),
         } => remove_self_leg(*counter, *n)?,
+        // CR 118.3: how many come off each is the payer's choice, a decision no leg has.
+        CostPart::RemoveCounters {
+            from: ObjSet::Zone { .. },
+            ..
+        } => return Err("engine:counters among".into()),
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
@@ -591,7 +612,6 @@ fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             };
             (kind, u16::from(*power), set, true)
         }
-        CostPart::TapX { set } => (gx_prog::spell_legs::TAP_UNTAPPED_X, 1, set, false),
         _ => return Err("engine:cost part other".into()),
     };
     Ok(spell::Leg {
@@ -599,6 +619,15 @@ fn tap_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         n,
         filter: tap_set(set, another, st)?,
     })
+}
+
+/// The refusal of the part `p` of a cost that takes only some kinds, `why` for all but the mana others help
+/// to pay, which the engine asks of no cost yet (CR 701.67a).
+pub(crate) fn no_leg(p: &CostPart, why: &str) -> Refusal {
+    match p {
+        CostPart::Helped { .. } => part_reason(p).into(),
+        _ => why.into(),
+    }
 }
 
 /// The census reason of a cost part no leg is built for, named by its variant.
@@ -609,11 +638,9 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Untap => "engine:cost part untap",
         CostPart::Exert => "engine:cost part exert",
         CostPart::TapHost => "engine:cost part tap host",
-        CostPart::Sacrifice { .. }
-        | CostPart::SacrificeX { .. }
-        | CostPart::SacrificeAll { .. } => "engine:cost part sacrifice",
-        CostPart::Discard { .. } | CostPart::DiscardX { .. } => "engine:cost part discard",
-        CostPart::ExileX { .. } => "engine:cost part move",
+        CostPart::Announced { part, .. } => part_reason(part),
+        CostPart::Sacrifice { .. } | CostPart::SacrificeAll { .. } => "engine:cost part sacrifice",
+        CostPart::Discard { .. } => "engine:cost part discard",
         CostPart::DiscardHand => "engine:cost part discard hand",
         CostPart::RevealHand => "engine:cost part reveal hand",
         CostPart::PayLife(_) => "engine:cost part life",
@@ -628,6 +655,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::ManaAnyNumberOfTimes(_) => "engine:cost part any amount",
         CostPart::ManaCostOf(_) => "engine:cost part mana cost of",
         CostPart::ManaCounted { .. } => "engine:cost part counted mana",
+        CostPart::Helped { .. } => "engine:mana with helpers",
         _ => "engine:cost part other",
     }
 }

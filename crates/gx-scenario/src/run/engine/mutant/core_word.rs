@@ -35,7 +35,11 @@ pub const POINTS: &[(M, &str)] = &[(M::AnchorIgnored, "anchor-ignored")];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::AnchorIgnored,
+    &["611.3a"],
+    &["a-real-siege-mills-by-its-first-word-and-gives-no-land-to-play"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[

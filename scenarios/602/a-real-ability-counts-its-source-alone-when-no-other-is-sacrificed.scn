@@ -1,0 +1,42 @@
+# A real activated ability (Oracle id 99eb572b) with no other creature sacrificed: the source still counts, so one
+# token is made (CR 601.2b, 608.2h).
+scenario a-real-ability-counts-its-source-alone-when-no-other-is-sacrificed
+cites 602.2b 601.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost sacrifice x oracle multiplayer
+def "Stand-in Evan" oracle 99eb572b-85b1-4d78-aea8-4400a5b7e508
+def "Stand-in Spirit" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Eld" oracle 33826f91-7680-4a4c-be39-db6c2c0bd465
+
+[setup]
+card p1 battlefield "Stand-in Evan" as @s
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Spirit" as @c
+card p1 battlefield "Stand-in Eld" as @e
+card p2 battlefield "Stand-in Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s x 0
+
+[expect]
+zone @s graveyard
+zone @a battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1

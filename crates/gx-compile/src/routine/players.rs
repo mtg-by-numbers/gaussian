@@ -642,6 +642,7 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
 pub(super) fn cond(c: &Cond, k: u8, r: u8) -> Cond {
     match c {
         Cond::Compare(a, m, b) => Cond::Compare(number(a, k, r), *m, number(b, k, r)),
+        Cond::Prime(n) => Cond::Prime(number(n, k, r)),
         Cond::OpponentCounters(c, m, n) => Cond::OpponentCounters(*c, *m, number(n, k, r)),
         Cond::Not(x) => Cond::Not(Box::new(cond(x, k, r))),
         Cond::All(v) => Cond::All(v.iter().map(|x| cond(x, k, r)).collect()),

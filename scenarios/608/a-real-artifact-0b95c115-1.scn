@@ -1,0 +1,40 @@
+# A real artifact (Oracle id 0b95c115), board 1 of 2, played on its own text and rulings.
+scenario a-real-artifact-0b95c115-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 0b95c115-6745-4ce1-896b-9021e93c161e
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+tape pick 8 0
+tape pick 7 0
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+p1 activate @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 library 8
+count p2 exile 0
+decision p1 priority

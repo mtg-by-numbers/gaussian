@@ -194,8 +194,8 @@ impl Program for Guide {
     }
     fn subtypes(&self, card: u16, _: u8) -> Subtypes {
         match card {
-            ZOMBIE => [ZOMBIE_TYPE, 0, 0, 0],
-            SOLDIER => [SOLDIER_TYPE, 0, 0, 0],
+            ZOMBIE => [ZOMBIE_TYPE, 0, 0, 0, 0, 0],
+            SOLDIER => [SOLDIER_TYPE, 0, 0, 0, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }

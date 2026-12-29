@@ -137,8 +137,8 @@ impl Program for Prog {
         }
     }
 
-    fn subtypes(&self, card: u16, _face: u8) -> [u16; 4] {
-        [if card == CARD_GOBLIN { SUB_GOBLIN } else { 0 }, 0, 0, 0]
+    fn subtypes(&self, card: u16, _face: u8) -> gx_prog::filter::Subtypes {
+        [if card == CARD_GOBLIN { SUB_GOBLIN } else { 0 }, 0, 0, 0, 0, 0]
     }
 
     fn statics(&self, card: u16, _face: u8) -> &[Static] {

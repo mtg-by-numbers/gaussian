@@ -1,0 +1,53 @@
+# A real creature (Oracle id 1c233e08), board 1 of 1, played on its own text and rulings.
+scenario a-real-creature-1c233e08-1
+cites 603.3 608.1 608.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 1c233e08-d5a3-48d7-9074-20393896a480
+def "Stand-in B" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in D" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 graveyard "Stand-in B" as @y
+card p2 hand "Stand-in C" as @a
+card p2 hand "Stand-in D" as @b2
+card p2 hand "Stand-in B" as @c3
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @a
+p2 choose @b2
+
+[expect]
+not-offered choose @c3
+
+[actions]
+p1 choose @b2
+
+[expect]
+zone @b2 graveyard
+zone @a hand
+decision p1 priority

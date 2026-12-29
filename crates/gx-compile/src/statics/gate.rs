@@ -191,7 +191,7 @@ pub(super) fn filter(
         _ => 0,
     };
     // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
-    let pt = if counted && parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
+    let pt = if parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
         cf::CHARS_PT
     } else {
         0

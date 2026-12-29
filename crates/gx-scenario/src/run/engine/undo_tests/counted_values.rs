@@ -79,3 +79,17 @@ fn the_mana_value_of_a_returned_card_is_undone_saved_and_loaded() {
         "608/a-real-attacker-that-returns-a-copier-costs-the-mana-value-it-had-in-the-graveyard",
     );
 }
+
+/// The uses of an ability are counted in rows that a use frees and writes: taken back, forked, saved and loaded
+/// (CR 602.5b), also while a copy that reads the count waits on the stack (CR 707.10), and with five abilities of
+/// one object counted at once.
+#[test]
+fn counted_uses_are_undone_forked_and_saved() {
+    each_action_undone_and_forked(
+        "707/a-copy-of-a-real-given-ability-reads-an-activation-made-while-it-waits",
+    );
+    each_action_undone_and_forked(
+        "113/five-real-given-abilities-that-count-their-activations-count-apart",
+    );
+    each_action_undone_and_forked("113/a-real-given-ability-keeps-its-count-when-its-card-leaves");
+}

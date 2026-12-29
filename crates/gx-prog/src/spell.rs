@@ -804,6 +804,11 @@ impl CountRead {
 /// owner decision 12-15, #3495).
 pub const MAX_TRIGGERS: u8 = 12;
 
+/// The most activated abilities a face prints: a mana ability of any colour is five (CR 106.1b, 602.1). One card
+/// lists more than eight only with two of those. `gx-compile::layout`, `gx-view::act_sets` and
+/// `gx-bench::real::windows` read this number.
+pub const MAX_ABILITIES: u8 = 10;
+
 /// [`Ability::identity`] of the ability that adds no mana: offered only to a
 /// seat whose commander identity has no colour or is undefined, beside the
 /// per-colour abilities (CR 106.5, 903.4f). No colour bit.
