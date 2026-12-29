@@ -9,13 +9,13 @@ tag cost cast oracle
 def "Card Under Test" oracle 6e26a525-2584-490d-b106-621c1a30e1fd
 def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
 def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Red Spell" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
 
 [setup]
 card p1 hand "Card Under Test" as @s
 card p1 hand "Giant" as @h1
 card p1 hand "Bear" as @h2
-card p2 hand "Shock" as @x
+card p2 hand "Red Spell" as @x
 mana p1 {1}{U}{U}
 mana p2 {R}
 card p1 library "Filler Card" x 5
