@@ -274,6 +274,16 @@ project, so an issue or a pull request may name a case and give our results.
 | the corpus pin | its commit in `tools/spike/pins.toml`, outside the repository |
 | the release names the adapter reports | `mcr-2026-08-07` and `oracle-2026-08-22` (`gx_oracle::vizier::CORPUS_RULES`, `CORPUS_ORACLE`); `GX_VIZIER_RULES`, `GX_VIZIER_ORACLE` override them |
 
+The newest full run is of 2026-12-28, on main at `6a04503534`. It was run by hand.
+
+| Cases | Count |
+|---|---|
+| in the corpus | 106,588 |
+| supported by the adapter | 85,290 (80.0%) |
+| supported and passed | 84,746 (99.36% of supported) |
+| supported and not passed | 544 |
+| engine faults | 0 |
+
 Nothing of the corpus is in the repository: no case, no card name, no runner code. The adapter
 was written from the protocol's description, and its tests use fixtures of our own with Oracle
 ids our scenarios already use.
