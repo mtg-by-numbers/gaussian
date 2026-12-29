@@ -60,6 +60,7 @@ pub(in crate::control::combat) fn payable<
         let of = Of::Mana {
             total: *need,
             admit,
+            help: 0,
         };
         let said = steps::ask(cx, seat, of).map(|(said, _)| said.told.answer);
         Ok(match said {

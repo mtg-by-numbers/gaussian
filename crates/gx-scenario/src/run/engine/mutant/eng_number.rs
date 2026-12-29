@@ -94,6 +94,8 @@ group! {
     SurveilForgetsTheGone,
     /// A Room with both doors unlocked has one (wrong, CR 709.5).
     DoorsCountRooms,
+    /// What a card would be as a spell is read off the card, not after the effects (wrong, CR 601.2f).
+    WouldBeSpellReadsPrinted,
 }
 
 /// The `crate::toggle::on` name of a variant that breaks the front end or the compiler.
@@ -148,6 +150,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttachedCountIsOne, "attached-count-is-one"),
     (M::SurveilForgetsTheGone, "surveil-forgets-the-gone"),
     (M::DoorsCountRooms, "static-doors-count-rooms"),
+    (M::WouldBeSpellReadsPrinted, "would-be-spell-reads-printed"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -354,6 +357,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AttachedCountIsOne, &["608.2h"], &["a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),
     (M::SurveilForgetsTheGone, &["608.2h"], &["a-real-surveil-gives-back-the-card-it-put-away", "a-real-surveil-gives-back-a-card-worth-the-life-gained"]),
     (M::DoorsCountRooms, &["709.5"], &["a-real-static-counts-both-doors-of-one-room"]),
+    (
+        M::WouldBeSpellReadsPrinted,
+        &["601.2f", "601.3e", "708.4"],
+        &[
+            "a-real-spell-to-be-is-an-enchantment-for-what-it-costs",
+            "a-real-spell-to-be-that-is-taxed-is-not-offered-for-its-printed-cost",
+            "a-real-face-down-spell-to-be-is-an-enchantment-too",
+            "a-real-prototyped-spell-to-be-is-an-enchantment-too",
+            "a-real-back-face-to-be-is-an-enchantment-too",
+            "a-real-spell-to-be-has-flash-as-the-enchantment-it-will-be",
+            "a-real-graveyard-spell-to-be-has-the-type-an-effect-adds",
+            "a-real-face-down-graveyard-spell-to-be-has-the-type-an-effect-adds",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -414,4 +431,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachedCountIsOne, "gx-core::trigger::carry"),
     (M::SurveilForgetsTheGone, "gx-core::exec::library::scry"),
     (M::DoorsCountRooms, "gx-view::chars::scope::board"),
+    (M::WouldBeSpellReadsPrinted, "gx-view::chars::trace"),
 ];

@@ -286,7 +286,7 @@ pub(in crate::layout) fn power_up_of(
     own: Option<&gx_ir::cost::ManaCost>,
 ) -> Result<(), Refusal> {
     use gx_ir::cost::FlexPip;
-    if !r.legs.iter().any(leg::by_own_cost) {
+    if !r.legs.iter().any(|l| l.kind == leg::LESS_BY_OWN_COST) {
         return Ok(());
     }
     let asks = |c: gx_ir::filter::Colour| r.cost.get(c as usize).is_some_and(|&n| n > 0);

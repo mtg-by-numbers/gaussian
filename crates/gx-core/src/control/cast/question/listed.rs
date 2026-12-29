@@ -54,20 +54,19 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if recs.iter().any(|c| c.flags & OTHER_WAY != 0) {
         a.left |= left::WAY;
     }
-    let choice = recs.iter().find(|c| c.choice());
     let mut spell = spell;
     a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;
-    let mut own = required_cost::additional_leg(prog, cx.g, slot, face);
-    match (choice, way) {
-        (Some(c), 0) => own = Some(c.alt),
-        (Some(c), 1) => {
+    // CR 601.2b, 118.8: a choice of costs is paid one way, and there is one way without a choice.
+    match required_cost::nth_way(recs, way) {
+        Some(c) => {
             for (p, m) in spell.additional.iter_mut().zip(c.pips) {
                 *p = p.saturating_add(m);
             }
         }
-        (None, 0) => {}
-        _ => return Err(Skip::NoPlay),
+        None if way == 0 => {}
+        None => return Err(Skip::NoPlay),
     }
+    let own = required_cost::leg_of(prog, cx.g, (slot, face), way);
     let tax = if command {
         commander::tax(cx.g, slot)
     } else {
@@ -85,17 +84,17 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 }
 
 /// The cast of `spell`, face `face` of the card in `slot`, whose cost is that of the way it is cast, with
-/// the additional cost that is paid beside it (CR 118.8, 118.9d; `choice` as [`required_cost::leg_of`] has
+/// the additional cost that is paid beside it (CR 118.8, 118.9d; `way` as [`required_cost::leg_of`] has
 /// it), at the price `price` that targets make. Says what the board grants it to help to pay with
 /// ([`beside`]).
 pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
-    (spell, price, choice): (&Spell<'_>, Price, bool),
+    (spell, price, way): (&Spell<'_>, Price, u8),
     a: &mut Asked,
 ) -> Result<u8, Skip> {
-    let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (slot, face), choice);
+    let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (slot, face), way);
     let id = (slot, card, face);
     priced(cx, seat, id, (spell, 0, Some(price)), (own, false), a)
 }
@@ -114,14 +113,14 @@ pub(in crate::control) fn prices<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 }
 
 /// What the spell in `slot`, now on the stack, takes and has beside mana: its additional cost, and the
-/// permanents that help to pay (CR 601.2h, 702.51a, 702.126a); `grants` and `choice` as [`spell`] has them.
+/// permanents that help to pay (CR 601.2h, 702.51a, 702.126a); `grants` and `way` as [`spell`] has them.
 pub(in crate::control) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (id, choice): ((u16, u16, u8, u8), bool),
+    (id, way): ((u16, u16, u8, u8), u8),
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (id.0, id.2), choice);
+    let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (id.0, id.2), way);
     if let Some(l) = &own {
         let o = at(cx.g, id.0);
         super::own(cx, seat, o, l, a)?;
@@ -179,7 +178,7 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let any = origin::top_permit::how(cx, seat, (slot, face))?;
     a.set_total(
         t,
-        admit::listing_spell(cx, (card, face), None) | any.admit(),
+        admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit(),
     );
     if let Some(l) = own {
         let mut read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {

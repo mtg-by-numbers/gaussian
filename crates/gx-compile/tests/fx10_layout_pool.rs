@@ -7,11 +7,12 @@
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
-use gx_compile::layout::{compile, identity, identity_of};
+use gx_compile::layout::{compile, identity, identity_of, several};
 use gx_compile::{effects, tokens};
 use gx_front::{lower, ogram};
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
+use gx_ir::effect::Body;
 use gx_ir::filter::CardType;
 use gx_ir::keyword::Keyword;
 
@@ -30,7 +31,6 @@ fn rows_of(a: &Ability, twins: bool) -> usize {
         a if yard_trigger(a) => 0,
         Ability::Keyword(
             Keyword::Equip(_)
-            | Keyword::EquipWhere { .. }
             | Keyword::Fortify(_)
             | Keyword::Unearth(_)
             | Keyword::Encore(_),
@@ -38,8 +38,14 @@ fn rows_of(a: &Ability, twins: bool) -> usize {
         | Ability::Scoped(_) => 1,
         // CR 702.151a: reconfigure's attach and unattach.
         Ability::Keyword(Keyword::Reconfigure(_)) => 2,
+        // CR 602.2b: a cost paid one way of several is a row for each way.
+        Ability::Keyword(Keyword::EquipWhere { cost, .. }) => {
+            several(cost, &Limits::default(), &Body::default(), &Subtypes::default())
+                .expect("compiled")
+                .map_or(1, |v| v.len())
+        }
         Ability::Activated { cost, limits, body } => {
-            gx_compile::layout::mana_split(cost, limits, body, &Subtypes::default())
+            several(cost, limits, body, &Subtypes::default())
                 .expect("compiled")
                 .map_or(1, |v| {
                     // CR 106.7: the row for no type to produce, when the face has room.

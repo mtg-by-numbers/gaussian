@@ -1141,8 +1141,8 @@ creature for a mana ability and for the cost its mana pays. A yes of the walk is
 where that could be, and only a certain no, for every way to pay, takes the play off the list. That
 is where:
 
-- the play's own cost takes an object, or taps, delve or an effect help to pay it, and the walk
-  met a mana ability that takes an object;
+- the play's own cost takes an object or asks for one that has to stay (a card to show), or taps, delve
+  or an effect help to pay it, and the walk met a mana ability that takes an object;
 - the walk met a mana ability that taps other permanents, whatever the play takes;
 - the play's own life and what the mana abilities could take are together more than the seat has;
 - creatures help to pay and a mana ability costs mana: that mana could be a creature's own, for
@@ -1354,7 +1354,7 @@ permanents cannot pay: one of them can have a mana ability with no `{T}`, used b
 The tap is the cast's own cost in the question, so what it taps is tapped for nothing else.
 
 **A mana ability that costs mana** goes in with its cost (`Use::fee`): the total its activation
-locks (`costs::reduce::reduced_total`, CR 601.2f), with the mask of an ability of its source
+locks (`costs::reduce::total`, CR 601.2f), with the mask of an ability of its source
 (`admit::listing`, CR 106.6), not the spell's. Left out and noted are a cost lowered by a count of
 permanents, which the payment could change, and a symbol to announce (CR 107.4e), which a mana
 ability has no step for: the compiler makes one ability of each half of a hybrid symbol
@@ -1852,9 +1852,14 @@ ability that costs mana is still the judge's question, out of one budget for the
 
 A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
 first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
-refused at once, as one that a resolving spell allows for free. Every other way to cast that is not from the
-hand at the printed cost asks `offered::spell` with the card on the stack (`Of::Life`): the cost of that way,
-once for each price that targets make of it, with all that helps to pay. A sure no takes it off the list.
+refused at once, as one that a resolving spell allows for free.
+
+A cast from another zone, or for another cost, that the count pays for is asked about too where its own cost
+could take what a mana ability takes: a card to discard, to show or to exile, a permanent, life
+(`cast::twice::elsewhere`; CR 118.3, 118.9d). `offered::spell` asks with the card on the stack (`Of::Spell`):
+the cost of that way, once for each price that targets make of it, with all that helps to pay. A sure no takes
+it off the list. The mana symbols that leave a choice, and a part that only this way to cast asks for
+(retrace, jump-start), are not in the question, which is then easier to pay than the cast: its no still holds.
 
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
@@ -1874,6 +1879,12 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   pays is one flag of the parts table (`gx_prog::part`, `flag::CAST`). It is offered where the search pays the
   whole cost with it (`required_cost::together`): one permanent is the part or the mana that it makes, not
   both (CR 118.3).
+- **A required cost paid one way of several.** "Discard a card or pay {2}" is one record for each way
+  (`flag::CHOICE`), with that way's mana and its part that is no mana (CR 118.8, 601.2b). The list asks about
+  one way after another, whatever zone the card is in, and the spell is there for the first that can be paid:
+  what the way takes makes no mana for it (`cast::twice`). The announcement offers the ways the search says yes to, in printed order, before targets
+  and X; where there is only one it asks nothing. The frame holds the number of the way
+  (`required_cost::way_of`), and all that is paid later reads that record.
 - **A part by power, and one that takes nothing away.** Teamwork taps creatures of a total power
   (`Play::power`; CR 702.194a). At the end of a way to pay, the search tries the strongest creature for it
   first, and leaves one to help with the mana only with all that help alike. A part that shows a card or puts
@@ -2245,7 +2256,10 @@ mark, so rollback clears them (D6), permanent resolution preserves them
 `announce::x_max` pass the chosen kick sum as an additional-cost part to
 `cost::total`, so increases and reductions apply to it. The listing merges the
 casting family's casts into the printed ones by slot (`legal::Held`), so the
-list stays ascending.
+list stays ascending. A spell that asks for less once kicked, because a target is the
+unkicked spell's alone or "any number" of modes may be none, is listed when only its
+kicked form can be cast: from any zone, for any cost (118.9d) and as something resolves
+(`kick::easier`, asked by `origin::printed_testable_for`).
 
 #### Cast from another zone
 

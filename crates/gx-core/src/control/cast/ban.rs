@@ -56,11 +56,12 @@ const HELD: usize = 128;
 /// The 64-value windows of X that a byte spans.
 const WINDOWS: u16 = 4;
 
-/// The spell a cast would make: who casts it, its card, the face, the
+/// The spell a cast would make: who casts it, its slot and card, the face, the
 /// cast-as mode and the zone code it is cast from (`exec::zone_code`).
 #[derive(Clone, Copy)]
 pub(in crate::control) struct Asked {
     seat: u8,
+    slot: u16,
     card: u16,
     face: u8,
     mode: u8,
@@ -339,11 +340,10 @@ impl<'p> Bans<'p> {
     }
 
     /// The X of window `w` (64 values) with which the cast `asked` makes a spell no
-    /// ban covers (CR 601.3a, 202.3e). `sig` is what the spell is on the stack, when
-    /// it is there.
-    fn escapes(&self, asked: Asked, sig: Option<u128>, w: u16) -> u64 {
-        let mut c = candidate(self.prog, asked);
-        c.sig = with_origin(sig.unwrap_or(c.sig), asked.from, None);
+    /// ban covers (CR 601.3a, 202.3e). `c` is what the spell would be, or is on the
+    /// stack.
+    fn escapes(&self, (asked, mut c): (Asked, Candidate), w: u16) -> u64 {
+        c.sig = with_origin(c.sig, asked.from, None);
         let (per, base) = (symbols(self.prog, asked), c.mana_value);
         // Wrong on purpose under a mutant: only X = 0 is looked at.
         let zero = gx_state::mutant::on("cast-ban-reads-x-as-zero");
@@ -356,9 +356,8 @@ impl<'p> Bans<'p> {
 
     /// Whether some X takes the cast `asked` out of every ban; X is 0 unless
     /// `x` (CR 107.3b).
-    fn some(&self, asked: Asked, x: bool) -> bool {
-        self.escapes(asked, None, 0) & 1 != 0
-            || (x && (0..WINDOWS).any(|w| self.escapes(asked, None, w) != 0))
+    fn some(&self, asked: (Asked, Candidate), x: bool) -> bool {
+        self.escapes(asked, 0) & 1 != 0 || (x && (0..WINDOWS).any(|w| self.escapes(asked, w) != 0))
     }
 }
 
@@ -375,13 +374,35 @@ fn symbols(prog: &dyn Program, asked: Asked) -> u8 {
     }
 }
 
+/// [`candidate`] of a card not yet cast, with what the effects of the game would make of the
+/// spell ([`costmods::as_spell`]).
+fn would<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    asked: Asked,
+) -> (Asked, Candidate) {
+    let prog = cx.env.derive.prog;
+    let down = reads_down(asked).then(|| prog.face_down_profile(asked.card));
+    let e = costmods::as_spell(cx, asked.seat, (asked.slot, asked.face), down);
+    let mut c = candidate(prog, asked);
+    if let Some(e) = e {
+        c.sig = u128::from_le_bytes(e.signature);
+        (c.power, c.toughness) = (e.power, e.toughness);
+    }
+    (asked, c)
+}
+
+/// Whether the ban is asked about a face-down spell.
+fn reads_down(asked: Asked) -> bool {
+    // Wrong on purpose under a mutant: the printed card is asked about.
+    asked.mode == cast_as::FACE_DOWN && !gx_state::mutant::on("cast-ban-reads-printed")
+}
+
 /// The spell `asked` as it would be on the stack, with X at 0: the face's own
 /// values, or the face-down ones (CR 708.4). The mana value of a double-faced
 /// card's back is its front's (CR 202.3b).
 fn candidate(prog: &dyn Program, asked: Asked) -> Candidate {
     let Asked { card, face, .. } = asked;
-    // Wrong on purpose under a mutant: the printed card is asked about.
-    let down = asked.mode == cast_as::FACE_DOWN && !gx_state::mutant::on("cast-ban-reads-printed");
+    let down = reads_down(asked);
     let profile = down.then(|| prog.face_down_profile(card));
     let at = (card, face);
     let mut c = costmods::face_candidate(prog, asked.seat, at, profile, None, false, false);
@@ -433,6 +454,7 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         Some(a) => a,
         None if on_stack => Asked {
             seat: s.controller(),
+            slot,
             card: s.card,
             face: s.face,
             mode: s.cast_as,
@@ -447,10 +469,18 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(None);
     };
     let v = cx.d.view();
-    let sig = on_stack
-        .then(|| chars::get(&v, usize::from(slot)).map(|e| u128::from_le_bytes(e.signature)))
+    let entry = on_stack
+        .then(|| chars::get(&v, usize::from(slot)))
         .flatten();
-    Ok(Some(bans.escapes(asked, sig, w)))
+    let spell = match entry {
+        Some(e) => {
+            let mut c = candidate(prog, asked);
+            c.sig = u128::from_le_bytes(e.signature);
+            (asked, c)
+        }
+        None => would(cx, asked),
+    };
+    Ok(Some(bans.escapes(spell, w)))
 }
 
 /// Whether a ban leaves out some X of the spell in `slot` ([`window`]).
@@ -505,14 +535,15 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 c
             }
         };
-        let ok = match asked_of(cx, seat, arg_of(code)) {
+        let asked = asked_of(cx, seat, arg_of(code)).map(|(a, x)| (would(cx, a), x));
+        let ok = match asked {
             // An X the ban bounds: the same listing says whether one of the X it
             // leaves has its targets and can be paid.
-            Some((asked, true)) if bans.some(asked, true) => {
-                (0..WINDOWS).all(|w| bans.escapes(asked, None, w) == !0)
-                    || listed(cx, (seat, asked), code, af.as_deref_mut(), walk)
+            Some((spell, true)) if bans.some(spell, true) => {
+                (0..WINDOWS).all(|w| bans.escapes(spell, w) == !0)
+                    || listed(cx, (seat, spell.0), code, af.as_deref_mut(), walk)
             }
-            Some((asked, x)) => bans.some(asked, x),
+            Some((spell, x)) => bans.some(spell, x),
             None => true,
         };
         if ok && !sink.push(code) {
@@ -533,6 +564,7 @@ fn asked_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (slot, _, _) = faces::split(arg);
     let asked = Asked {
         seat,
+        slot,
         card: cx.g.regions().slots.get(usize::from(slot))?.card,
         face: r.face,
         mode: r.cast_as,
@@ -576,13 +608,13 @@ fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     n > HELD || codes.iter().take(n).any(|&c| c == code)
 }
 
-/// `test`, whether `seat` can cast face `face` of `card` in mode `mode` from
+/// `test`, whether `seat` can cast face `face` of `card` in `slot` in mode `mode` from
 /// zone code `from` during a resolution (CR 608.2g), asked of the X that the
 /// bans on that player leave (CR 101.2, 601.3a); X is 0 unless `x` (CR 107.3b).
 pub(super) fn casting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (card, face, mode, from): (u16, u8, u8, u8),
+    (slot, card, face, mode, from): (u16, u16, u8, u8, u8),
     x: bool,
     test: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<bool, StepError>,
 ) -> Result<bool, StepError> {
@@ -594,12 +626,13 @@ pub(super) fn casting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     };
     let asked = Asked {
         seat,
+        slot,
         card,
         face,
         mode,
         from,
     };
-    if !bans.some(asked, x) {
+    if !bans.some(would(cx, asked), x) {
         return Ok(false);
     }
     let was = cx.ban_for.replace(asked);
@@ -608,13 +641,13 @@ pub(super) fn casting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     ok
 }
 
-/// Whether `seat` could begin to cast `card` from the hand as far as the bans go
+/// Whether `seat` could begin to cast `card`, in `slot`, from the hand as far as the bans go
 /// (CR 702.62a, 601.3a): some face, a face-down cast or some X escapes them.
 /// What the cast would cost is not asked.
 pub(super) fn could_begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    card: u16,
+    (slot, card): (u16, u16),
 ) -> Result<bool, StepError> {
     let Some(bans) = of(cx, seat)? else {
         return Ok(true);
@@ -640,12 +673,13 @@ pub(super) fn could_begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         .any(|(face, mode)| {
             let asked = Asked {
                 seat,
+                slot,
                 card,
                 face,
                 mode,
                 from: crate::exec::zone_code::HAND,
             };
-            bans.some(asked, true)
+            bans.some(would(cx, asked), true)
         }))
 }
 

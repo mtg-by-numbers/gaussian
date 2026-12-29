@@ -866,14 +866,14 @@ pub(in crate::control) const fn how(k: u8) -> Option<How> {
     })
 }
 
-/// Whether a leg of kind `k` is no payment: a limit or a reduction the caller has read.
+/// Whether a leg of kind `k` is no payment: a limit or a change of the total the caller has read.
 pub(in crate::control) const fn passive(l: &Leg) -> bool {
     matches!(
         l.kind,
         leg::ONCE_PER_TURN
             | leg::INSTANT_ONLY
-            | leg::REDUCE_EACH
-            | leg::REDUCE_IF
+            | leg::MANA_CHANGE
+            | leg::LESS_BY_OWN_COST
             | leg::LOYALTY_ADD
             | leg::LOYALTY_REMOVE
             | leg::ADD_COUNTERS_SELF

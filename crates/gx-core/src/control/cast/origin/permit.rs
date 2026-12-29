@@ -35,7 +35,7 @@ use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone;
 use gx_view::derive::{Buffer, Program, ViewId};
 
-use super::super::SlotWalk;
+use super::super::{SlotWalk, costmods};
 use super::spend::Spend;
 use crate::control::land::land_faces;
 use crate::control::{Ctx, GameStore, StepError, step};
@@ -359,15 +359,22 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     crate::trigger::cond::holds_view(cx.g, &v, prog, &p.cond, seat, card)
 }
 
-/// Whether `p` covers the spell that face `face` of `card` is (CR 601.3e).
-fn covers(prog: &dyn Program, p: &Permit, seat: u8, (card, face): (u16, u8)) -> bool {
+/// Whether `p` covers the spell that face `face` of `card`, in `slot`, would be (CR 601.3e).
+fn covers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: &Permit,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> bool {
     // The wrong engine (`permit-row-covers-any-spell`) asks nothing of it.
     let Some(f) =
         (p.spells.as_ref()).filter(|_| !gx_state::mutant::on("permit-row-covers-any-spell"))
     else {
         return true;
     };
-    let cand = super::super::costmods::filter_candidate(prog, seat, (card, face), None, f);
+    let prog = cx.env.derive.prog;
+    let would = costmods::as_spell(cx, seat, (slot, face), None);
+    let cand = costmods::filter_candidate(prog, seat, (card, face), would, f);
     let fx = gx_prog::filter::FilterCx {
         controller: seat,
         ..gx_prog::filter::FilterCx::default()
@@ -385,7 +392,6 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     lands: bool,
     walk: &mut SlotWalk,
 ) {
-    let prog = cx.env.derive.prog;
     for i in 0..cx.g.regions().links.len() {
         let Some((p, owner)) = held(cx, seat, i) else {
             continue;
@@ -398,7 +404,7 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         };
         for slot in all {
             if let Some(card) = names(cx.g, p, owner, slot)
-                && plays(prog, p, seat, card, lands)
+                && plays(cx, p, seat, (slot, card), lands)
             {
                 walk.insert(slot);
             }
@@ -407,13 +413,20 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Whether `p` lets `seat` play `card` as a land (`lands`), or cast one of its faces.
-fn plays(prog: &dyn Program, p: &Permit, seat: u8, card: u16, lands: bool) -> bool {
+fn plays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: &Permit,
+    seat: u8,
+    (slot, card): (u16, u16),
+    lands: bool,
+) -> bool {
+    let prog = cx.env.derive.prog;
     if lands {
         land_faces(prog, prog.features().faces, card) != 0
             && (!p.cast_only || gx_state::mutant::on("permit-row-cast-only-plays-lands"))
     } else {
         prog.face(card, 0).types & LAND == 0
-            && super::faced::faces_of(prog, card).any(|f| covers(prog, p, seat, (card, f)))
+            && super::faced::faces_of(prog, card).any(|f| covers(cx, p, seat, (slot, card, f)))
     }
 }
 
@@ -463,9 +476,9 @@ pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             continue;
         }
         let by = match pays {
-            None => plays(prog, p, seat, card, true),
-            Some(None) => p.price != price::FREE && covers(prog, p, seat, (card, face)),
-            Some(Some(how)) => p.price == how && covers(prog, p, seat, (card, face)),
+            None => plays(cx, p, seat, (slot, card), true),
+            Some(None) => p.price != price::FREE && covers(cx, p, seat, (slot, card, face)),
+            Some(Some(how)) => p.price == how && covers(cx, p, seat, (slot, card, face)),
         };
         // Engine point (CR 601.3): wrong, any play of the card uses the permission for one up.
         let any = gx_state::mutant::on("one-of-permit-used-up-by-any-play");
@@ -540,7 +553,7 @@ pub(super) fn terms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
-        if !covers(prog, p, seat, (card, face)) {
+        if !covers(cx, p, seat, (slot, card, face)) {
             continue;
         }
         let how = match p.price {
@@ -582,7 +595,7 @@ pub(super) fn both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if on(cx.g, prog, i, slot)
             && let Some((p, owner)) = held(cx, seat, i)
             && let Some(card) = names(cx.g, p, owner, slot)
-            && covers(prog, p, seat, (card, face))
+            && covers(cx, p, seat, (slot, card, face))
         {
             match p.price {
                 price::FREE => {}

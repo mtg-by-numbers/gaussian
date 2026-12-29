@@ -108,6 +108,7 @@ pub use list_help::list;
 pub(in crate::control) use list_help::{Reads, list_with_afford, relist_moved, walk_of};
 pub(crate) use origin::inactive_alt_mask;
 pub(super) use required_cost::additional_leg;
+pub use required_cost::{UNSAID, nth_way, way_of};
 pub(crate) use targets::code_of;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};

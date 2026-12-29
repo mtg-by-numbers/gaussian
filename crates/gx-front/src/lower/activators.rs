@@ -109,12 +109,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Re
     lim.cond = lim
         .cond
         .filter(|_| !toggle::on("activation-restriction-dropped"));
-    // Wrong lowering (scenario mutant `ActivationReductionDropped`, CR 601.2f, 118.7): the full
-    // cost is locked.
-    Ok((
-        lim,
-        red.filter(|_| !toggle::on("activation-reduction-dropped")),
-    ))
+    Ok((lim, red))
 }
 
 /// The keyword that is itself a limit of once each turn and a condition: boast, only if the

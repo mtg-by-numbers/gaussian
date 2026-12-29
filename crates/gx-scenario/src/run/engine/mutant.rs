@@ -482,15 +482,22 @@ impl<G: Layout> Game<G> {
         kind: Kind,
     ) -> u32 {
         let count = u32::from(dec.count);
-        let kind = if kind == Kind::Verb
-            && self.mutation == Mutation::ShareShifted
-            && matches!(
-                gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
-                Some(gx_core::control::cast::Asked::Share)
-            ) {
-            Kind::Share
-        } else {
-            kind
+        let kind = match (kind, self.mutation) {
+            (Kind::Verb, Mutation::ShareShifted)
+                if matches!(
+                    gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
+                    Some(gx_core::control::cast::Asked::Share)
+                ) =>
+            {
+                Kind::Share
+            }
+            // CR 601.2b: the way that a choice of costs is paid is announced.
+            (Kind::Verb, Mutation::AnnounceIgnored)
+                if self.cast_choice_pending().unwrap_or(false) =>
+            {
+                Kind::Announce
+            }
+            _ => kind,
         };
         if let Some(i) = self.mutation.ext_choice(index, count, kind) {
             return i;

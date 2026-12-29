@@ -27,6 +27,40 @@ pub fn ability_mask(prog: &dyn Program, e: &ChEntry, on_bf: bool) -> Result<u128
         ))
 }
 
+/// The mask that the spell of face `face` of `card`, or of the face-down profile `down`, pays: what
+/// it is by its entry, on the stack or as it would be there (CR 601.3e, 613.1), else by what is
+/// printed (CR 708.2a, 712.8c, 716.3a, 702.73a).
+pub(super) fn mask_of(
+    prog: &dyn Program,
+    (card, face): (u16, u8),
+    down: Option<u8>,
+    entry: Option<&ChEntry>,
+) -> Result<u128, StepError> {
+    let list = prog.mana_subtypes();
+    if let Some(profile) = down.filter(|_| entry.is_none()) {
+        let types = prog.face_down(profile).types;
+        return Ok(
+            mask_for(Some(types), None, &[], false, prog) | prop::bits(list, prop::Props::DOWN)
+        );
+    }
+    let printed = prog.face(card, face);
+    let (types, subs, all_creature) = match entry {
+        Some(e) => (
+            gx_view::chars::types(e),
+            gx_view::chars::subtypes(prog, e),
+            e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
+        ),
+        None => (
+            printed.types,
+            gx_prog::filter::object_subtypes(prog.subtypes(card, face)),
+            printed.keywords & gx_view::chars::kw::CHANGELING != 0,
+        ),
+    };
+    Ok(typed_bits(prog, types, &subs, all_creature, false)?
+        | mask_for(Some(types), None, &subs, all_creature, prog)
+        | prop::spell_bits(list, entry, &printed))
+}
+
 /// The mask the spell in slot row `s` pays ([`cast_mask`] without the context,
 /// `entry` its `chars` entry if it has one): the harness reads it too.
 pub fn spell_mask(
@@ -34,22 +68,7 @@ pub fn spell_mask(
     s: &Slot,
     entry: Option<&ChEntry>,
 ) -> Result<u128, StepError> {
-    if s.status & gx_state::zone::status::FACE_DOWN != 0
-        || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN
-    {
-        return Ok(
-            mask_for(Some(prog.face_down(s.down).types), None, &[], false, prog)
-                | prop::bits(prog.mana_subtypes(), prop::Props::DOWN),
-        );
-    }
-    let printed = prog.face(s.card, s.face);
-    let subs = prog.subtypes(s.card, s.face);
-    let all_creature = if let Some(e) = entry {
-        e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0
-    } else {
-        printed.keywords & gx_view::chars::kw::CHANGELING != 0
-    };
-    Ok(typed_bits(prog, printed.types, &subs, all_creature, false)?
-        | mask_for(Some(printed.types), None, &subs, all_creature, prog)
-        | prop::spell_bits(prog.mana_subtypes(), entry, &printed))
+    let down = s.status & gx_state::zone::status::FACE_DOWN != 0
+        || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN;
+    mask_of(prog, (s.card, s.face), down.then_some(s.down), entry)
 }

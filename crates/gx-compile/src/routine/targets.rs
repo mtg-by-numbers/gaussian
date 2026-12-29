@@ -178,6 +178,13 @@ pub(super) fn used(b: &Body) -> u8 {
     seen.hi
 }
 
+/// Whether `v` reads a target or an object that a cost takes.
+pub(super) fn names_a_choice(v: &Value) -> bool {
+    let mut seen = Seen::default();
+    value(v, &mut seen);
+    seen.hi > 0 || seen.paid != 0 || seen.paid_other
+}
+
 /// Whether one of `list` reads a target.
 pub(super) fn reads_any(list: &[Effect]) -> bool {
     let mut seen = Seen::default();

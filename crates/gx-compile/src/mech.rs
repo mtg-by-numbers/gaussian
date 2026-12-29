@@ -349,7 +349,8 @@ fn equip_sort(row: AbilityRow) -> AbilityRow {
 /// at sorcery speed: the cost legs are the ones an activated ability has, the
 /// target filter is tested as it is activated and as it resolves (CR 608.2b),
 /// and the attaching does nothing when the target is gone, as a creature
-/// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses.
+/// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses. A cost paid
+/// one way of several is a row for each way (`layout::split::ways`).
 fn equip_where(
     (cost, target, once): (&gx_ir::cost::Cost, &Filter, bool),
     (c, row): (&Card, &mut Row),
@@ -358,19 +359,25 @@ fn equip_where(
     if !subtype(c, "Equipment") {
         return Err("engine:equip variant".into());
     }
-    let r = equip_row(cost, Some(target), once, st)?;
-    if crate::toggle::on("equip-falls-off-without-the-quality") {
-        // Wrong (CR 702.6c): the limit is the attachment's own, tested every
-        // time state-based actions are checked.
-        row.mech.attach = attach::AURA;
-        row.mech.enchant = types::CREATURE;
-        row.enchant_filter = r.targets.first().map(|t| t.filter);
-        row.targets = r.targets.clone();
+    let ways = crate::layout::split::ways(cost, st);
+    if once && ways.is_some() {
+        return Err("engine:uses of a split ability".into());
     }
-    if row.abilities.len() == MAX_ABILITIES {
-        return Err("engine:ability count".into());
+    for cost in ways.as_deref().unwrap_or(core::slice::from_ref(cost)) {
+        let r = equip_row(cost, Some(target), once, st)?;
+        if crate::toggle::on("equip-falls-off-without-the-quality") {
+            // Wrong (CR 702.6c): the limit is the attachment's own, tested every
+            // time state-based actions are checked.
+            row.mech.attach = attach::AURA;
+            row.mech.enchant = types::CREATURE;
+            row.enchant_filter = r.targets.first().map(|t| t.filter);
+            row.targets = r.targets.clone();
+        }
+        if row.abilities.len() == MAX_ABILITIES {
+            return Err("engine:ability count".into());
+        }
+        row.abilities.push(r);
     }
-    row.abilities.push(r);
     Ok(())
 }
 
@@ -447,8 +454,10 @@ fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(
     let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
-            CostPart::Mana(m) if mana.is_none() => mana = Some(*m),
-            CostPart::Helped { .. } => return Err(crate::routine::pay::HELPERS_LATER.into()),
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. } if mana.is_none() => {
+                mana = Some(*m);
+                legs.extend(crate::routine::pay::helpers(part, &cost.parts)?);
+            }
             _ => {
                 let l = crate::routine::pay_leg(part, st)?;
                 // A leg over the source, a random pick or a choice was never played.

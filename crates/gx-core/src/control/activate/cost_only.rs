@@ -17,6 +17,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone;
 
+use crate::control::question::offered;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
 /// Whether `seat` can pay the cost a cost-only frame is about to make for
@@ -34,7 +35,24 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(false);
     }
     let admit = crate::control::admit::cost_only(cx);
-    super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), admit)
+    let mut af = super::afford::Afford::new();
+    if super::afford::pays_with_admit(cx, seat, slot, ab, &mut af, admit)? {
+        return Ok(true);
+    }
+    // CR 701.67a: what is tapped to help pays too.
+    let Some(n) = super::stages::helps(ab) else {
+        return Ok(false);
+    };
+    // Wrong engines: nothing helps here; mana that is for abilities alone pays (CR 106.6).
+    if gx_state::mutant::on("resolving-cost-takes-no-help") {
+        return Ok(false);
+    }
+    let admit = if gx_state::mutant::on("resolving-cost-takes-mana-for-abilities") {
+        crate::mana::any::BARE
+    } else {
+        admit
+    };
+    Ok(offered::asked_for(cx, seat, (ab.cost, admit, n)))
 }
 
 /// Whether `seat` can pay the parts of `ab`, a cost that an instruction makes: what they take is caused by what

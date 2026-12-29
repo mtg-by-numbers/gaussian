@@ -1,5 +1,5 @@
 //! "This ability costs {1} less to activate for each other artifact you
-//! control" (`leg::REDUCE_EACH`, CR 601.2f, 118.7) through the activation
+//! control" (`leg::MANA_CHANGE`, CR 601.2f, 118.7) through the activation
 //! listing: the count is the activator's own phased-in artifacts, never the
 //! source and never an opponent's, so only the seat with enough of its own
 //! pays the reduced total. Every run is armed: zero allocations.
@@ -11,7 +11,7 @@ use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Env, StoreRng};
 use gx_core::legal::{Sink, class, code};
-use gx_prog::filter::{Atom, Clause, Filter, SUBTYPE_CELLS, Subtypes, atom, cmp};
+use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, SUBTYPE_CELLS, Subtypes, atom, cmp, patch};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing, leg};
 use gx_state::event::emit::mana;
@@ -55,9 +55,11 @@ const R_MANOR: u16 = 103;
 
 const DECK: [u16; 20] = [FILLER; 20];
 
-/// Permanents with subtype `VAMPIRE`, as `gx-compile` lowers `Filter::Subtype`.
+/// Permanents its controller controls with subtype `VAMPIRE`, as `gx-compile` lowers them.
 fn vampire_filter() -> Filter {
     let mut f = Filter::ANY;
+    f.clauses[0].patch = patch::CTRL_EQ;
+    f.n = 1;
     f.atoms[0] = Atom {
         kind: atom::SUBTYPE,
         cmp: cmp::EQ,
@@ -76,7 +78,7 @@ fn other_artifact() -> Filter {
     f.clauses[0] = Clause {
         mask: ty,
         want: ty,
-        ..Clause::default()
+        patch: patch::CTRL_EQ,
     };
     f.n = 1;
     f.atoms[0] = Atom {
@@ -90,29 +92,33 @@ fn other_artifact() -> Filter {
 }
 
 struct Book {
-    ops: [Op; 3],
+    /// The routine, and behind its end the count of the filter in the ability's words.
+    ops: [Op; 4],
+    others: [u32; MAX_WORDS],
+    vampires: [u32; MAX_WORDS],
     legs: [Leg; 1],
-    manor_legs: [Leg; 1],
     stone: [Op; 3],
 }
 
 impl Book {
     fn new() -> Self {
-        let mut ops = [Op::ZERO; 3];
-        gx_prog::op::assemble("GAIN_LIFE ctx.controller, #1\nRET", &mut ops).unwrap();
+        let mut ops = [Op::ZERO; 4];
+        gx_prog::op::assemble("GAIN_LIFE ctx.controller, #1\nRET\nCOUNT r0, #0", &mut ops).unwrap();
         let mut stone = [Op::ZERO; 3];
         gx_prog::op::assemble("ADD_MANA ctx.controller, k0\nRET", &mut stone).unwrap();
+        let words = |f: Filter| {
+            let mut out = [0; MAX_WORDS];
+            f.encode(&mut out);
+            out
+        };
         Self {
             ops,
+            others: words(other_artifact()),
+            vampires: words(vampire_filter()),
             legs: [Leg {
-                kind: leg::REDUCE_EACH,
-                n: 1,
-                filter: other_artifact(),
-            }],
-            manor_legs: [Leg {
-                kind: leg::REDUCE_EACH,
-                n: 1,
-                filter: vampire_filter(),
+                kind: leg::MANA_CHANGE,
+                n: 2,
+                filter: Filter::ANY,
             }],
             stone,
         }
@@ -128,7 +134,7 @@ impl Book {
             mana: false,
             effect: Spell {
                 ops: &self.ops,
-                consts: &[],
+                consts: &self.others,
                 timing: Timing::Instant,
                 routine: R_ENGINE,
                 regs: 1,
@@ -197,13 +203,13 @@ impl Book {
             mana: false,
             effect: Spell {
                 ops: &self.ops,
-                consts: &[],
+                consts: &self.vampires,
                 timing: Timing::Instant,
                 routine: R_MANOR,
                 regs: 1,
                 ..Spell::EMPTY
             },
-            costs: &self.manor_legs,
+            costs: &self.legs,
             identity: 0,
             zone: 0,
         }

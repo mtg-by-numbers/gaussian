@@ -149,8 +149,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ActWornUnfilled,
-        &["602.5", "601.2f"],
-        &["a-real-ability-reads-modified-creatures", "a-real-ability-costs-one-less-for-each-modified-creature"],
+        &["602.5"],
+        &["a-real-ability-reads-modified-creatures"],
     ),
     (
         M::ActDifferentCountsObjects,

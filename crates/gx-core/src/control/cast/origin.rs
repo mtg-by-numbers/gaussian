@@ -639,7 +639,8 @@ fn own_ways<
 }
 
 /// `printed_testable` for branch `mode`: `0` printed, `1` alt, `2` kicked (CR 118.9, 702.33d).
-/// A spell whose modes cannot be chosen is asked about kicked too, if it then needs none (CR 107.1c, 601.2b).
+/// A spell that asks for less once kicked is asked about kicked too, whatever it is cast from and for whatever cost
+/// ([`super::kick::easier`]; CR 118.9d, 601.2b).
 pub(super) fn printed_testable_for<
     J: Journal,
     L: FullLog + ?Sized,
@@ -658,17 +659,21 @@ pub(super) fn printed_testable_for<
     if testable_from(cx, seat, at, spell, memo, branch)? {
         return Ok(true);
     }
-    let Some(bare) = super::modes::several::modeless_kicked(cx.env.derive.prog, spell) else {
+    // Engine point (CR 118.9d, wrong): only a card in a hand is cast kicked for the target it then has.
+    let bare = super::kick::easier(cx.env.derive.prog, spell).filter(|s| {
+        s.modes != spell.modes || !gx_state::mutant::on("kicked-for-a-target-from-a-hand-only")
+    });
+    let Some(bare) = bare else {
         return Ok(false);
     };
     let as_kicked = if branch.1 == 0 { 2 } else { branch.1 };
     super::kick::any_paid(cx, seat, at, &bare, memo, (branch.0, as_kicked))
 }
 
-/// [`printed_testable_for`] with the modes that `spell` must choose.
+/// [`printed_testable_for`] of `spell` as it stands.
 /// A card cast from `seat`'s own graveyard is held back from the cost legs of
 /// its mana abilities while it is tested ([`Listing::hold`], CR 601.2a).
-fn testable_from<
+pub(super) fn testable_from<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -708,7 +713,8 @@ fn testable_from<
     ok
 }
 
-/// [`printed_testable_for`] against the potential `memo` holds now.
+/// [`printed_testable_for`] against the potential `memo` holds now, a choice of costs paid in any of its ways
+/// (CR 601.2b, 118.8).
 fn testable_here<
     J: Journal,
     L: FullLog + ?Sized,
@@ -719,18 +725,45 @@ fn testable_here<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, card, face): (u16, u16, u8),
+    at: (u16, u16, u8),
     spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    branch: (bool, u8),
+) -> Result<bool, StepError> {
+    let ways = if cx.env.has_casting {
+        super::required_cost::ways(cx.env.derive.prog, (at.1, at.2))
+    } else {
+        1
+    };
+    for way in 0..ways {
+        if testable_way(cx, seat, at, (spell, way), memo, branch)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn testable_way<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    (spell, way): (&Spell<'_>, u8),
     memo: &mut Listing<MODS, FLEX>,
     (printed_cost, mode): (bool, u8),
 ) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, face);
     // CR 601.3: the card's own cast restriction binds every way to cast it.
-    if cx.env.has_casting && !super::turn_bound::allows(cx, (seat, slot), (card, face))? {
-        return Ok(false);
-    }
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
+    if (cx.env.has_casting && !super::turn_bound::allows(cx, (seat, slot), (card, face))?)
+        || !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
+    {
         return Ok(false);
     }
     // CR 601.3e, 702.8a: a flash permission applies to every way of casting,
@@ -745,22 +778,47 @@ fn testable_here<
         }
     }
     let spell = ff.as_ref().unwrap_or(spell);
-    // CR 601.2b, 118.3, 118.8, 118.9d: a required additional cost nothing can
-    // pay is no cast; a cost choice whose sacrifice cannot be paid prices its
-    // mana surcharge into the total before target and mana pricing.
-    let (mut own, mut tap, id) = (None, false, (seat, slot, card, face));
+    // CR 601.2b, 118.3, 118.8, 118.9d: a required additional cost nothing can pay is no cast; the
+    // mana of the way that is asked about is in the total before target and mana pricing.
+    let (mut own, mut tap, id) = (None, None, (seat, slot, card, face));
+    let how = (&mut own, &mut tap, Some(printed_cost));
     if cx.env.has_casting
         && !gx_state::mutant::on("origin-additional-cost-unchecked")
-        && !super::required_cost::listed(cx, id, spell, (&mut own, &mut tap, Some(printed_cost)))?
+        && !super::required_cost::listed(cx, id, (spell, way), how)?
     {
         return Ok(false);
     }
     // CR 700.2h: a spell that must pay for one of its modes.
-    if let Some(ok) = super::mode_cost::origin(cx, memo, id, (spell, &own), printed_cost)? {
-        return Ok(ok);
-    }
+    let ok = match super::mode_cost::origin(cx, memo, id, (spell, &own), printed_cost)? {
+        Some(ok) => ok,
+        None => {
+            let spell = own.unwrap_or(*spell);
+            walk_pays(cx, memo, id, spell, (printed_cost, mode, tap))?
+        }
+    };
+    let spell = own.as_ref().unwrap_or(spell);
+    let twice = |cx| super::twice::elsewhere(cx, memo, id, (spell, way, printed_cost));
+    Ok(ok && !(cx.env.has_casting && twice(cx)))
+}
+
+/// Whether the walk that `memo` holds pays for the cast of `spell`, the total of its way in it, `tap` as
+/// [`super::required_cost::listed`] sets it; and its targets are there (CR 601.2c, 601.2f, 601.2g).
+fn walk_pays<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    id: (u8, u16, u16, u8),
+    mut spell: Spell<'_>,
+    (printed_cost, mode, tap): (bool, u8, Option<u8>),
+) -> Result<bool, StepError> {
+    let ((seat, slot, card, face), spell) = (id, &mut spell);
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
-    let spell = &mut own.unwrap_or(*spell);
     if !super::candidates::feasible_branch(cx, spell, (slot, seat), (card, face), mode)?
         || !super::required_cost::check_tap(cx, memo, id, spell, (false, printed_cost, tap))?
     {
@@ -786,7 +844,7 @@ fn testable_here<
     }
     let red = listed_reduction(cx, seat, slot, (card, face))?;
     // CR 609.4b: other mana may pay for some of the total, wherever the card is cast from.
-    let any = top_permit::listed(cx, memo, seat, (card, face))?;
+    let any = top_permit::listed(cx, memo, seat, (slot, card, face))?;
     if FLEX
         && printed_cost
         && let Some(ok) = super::flex::listing_pays(
@@ -801,7 +859,7 @@ fn testable_here<
     {
         return Ok(ok);
     }
-    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
+    let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
     let t = locked_total(spell, &red);
     Ok(memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting

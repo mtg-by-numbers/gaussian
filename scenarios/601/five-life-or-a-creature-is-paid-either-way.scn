@@ -1,0 +1,72 @@
+# "Pay 5 life or sacrifice a creature or enchantment" (CR 601.2b, 118.8, 119.4).
+scenario five-life-or-a-creature-is-paid-either-way
+cites 601.2b
+source cr-rule 601.2b
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle e47d57dc-2e69-4939-8aec-077595f2ae05
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p1 hand "Card Under Test" as @b
+card p1 battlefield "Stand-in Bear" as @m
+card p1 battlefield "Stand-in Relic" as @r
+card p2 battlefield "Stand-in Bear" as @f1
+card p2 battlefield "Stand-in Bear" as @f2
+mana p1 {W}{W}{B}{B}
+life p1 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f1 graveyard
+zone @m battlefield
+life p1 15
+pool p1 2
+
+[actions]
+p1 cast @b
+p1 choose 1
+p1 choose @f2
+
+[expect]
+offered choose @m
+not-offered choose @r
+not-offered choose @f2
+
+[actions]
+p1 choose @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @f2 graveyard
+life p1 15
+pool p1 0

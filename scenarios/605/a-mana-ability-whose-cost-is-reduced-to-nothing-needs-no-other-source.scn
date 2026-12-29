@@ -6,7 +6,7 @@ source cr-rule 605.3a
 seats 2
 format duel
 tag activate cost mana
-def "Plain Mill" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G} reduce-each "artifact you-control another" 1
+def "Plain Mill" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET; COUNT r0, #1" adds {G} filter "artifact you-control another" cost-changes less 2
 def "Plain Gear" artifact
 
 [setup]

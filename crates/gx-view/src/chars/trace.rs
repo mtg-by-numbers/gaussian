@@ -53,6 +53,22 @@ pub(super) fn note_base(walk: &[ChEntry], target: usize, out: &mut Option<(i16, 
     *out = walk.get(target).map(|x| (x.power, x.toughness));
 }
 
+/// What a walk that commits nothing takes one slot for, in place of what it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Would {
+    /// The permanent, turned face up (CR 702.37e, 702.168d, 708.8).
+    FaceUp,
+    /// The spell its card would be on the stack, with X at 0 (CR 601.3e).
+    Spell {
+        /// The seat that would cast it, its controller (CR 601.2a).
+        by: u8,
+        /// The face that would be up (CR 709.3a, 712.8c, 715.3a).
+        face: u8,
+        /// The face-down profile, for one cast face down (CR 708.4).
+        down: Option<u8>,
+    },
+}
+
 impl L6Step {
     /// The step of the ability `routine` that `op` gives, of the object `src`.
     pub(super) fn given(op: Op, routine: u16, reaches: bool, (src, ts): (u32, u32)) -> Self {
@@ -82,13 +98,13 @@ impl L6Step {
 /// Runs the walk a from-zero refresh runs over the work buffers without
 /// committing: no `chars` byte, no dirty bit and no generation moves. The full
 /// seed puts every slot below `derived`'s mark in R, so nothing the walk reads
-/// is a committed entry of a slot the seed left alone. With `face_up`, that
-/// slot is re-seeded without `status::FACE_DOWN` (CR 702.37e, 702.168d, 708.8).
+/// is a committed entry of a slot the seed left alone. With `would`, that
+/// slot is seeded again as what it would be ([`Would`]).
 #[cold]
 #[inline(never)]
 fn probe_walk<'a>(
     r: &'a mut Refresh<'_, '_, '_>,
-    face_up: Option<usize>,
+    would: Option<(usize, Would)>,
     visit: Option<Visit<'a>>,
 ) -> Result<(), DeriveError> {
     let hi = r.parts.dr.high();
@@ -108,11 +124,11 @@ fn probe_walk<'a>(
         }
     }
     super::seed_walk(r, n_entries, r_words, hi);
-    if let Some(si) = face_up
+    if let Some((si, would)) = would
         && let Some(x) = r.work.walk.get_mut(si)
     {
         let sizes = super::base::sizes_live(r.facts, r.prog);
-        super::base::write_base_face_up(r.facts, r.prog, si, sizes, x);
+        super::base::write_base_would(r.facts, r.prog, (si, would), sizes, x);
     }
     if n_entries != 0 {
         r.work.started.fill(0);
@@ -181,6 +197,63 @@ where
     P: Program,
     W: Work + ?Sized,
 {
+    would_be(g, d, (p, w), (target, Would::FaceUp))
+}
+
+/// The characteristics the card in slot `target` would have as the spell `spell` ([`Would::Spell`]), after
+/// every continuous effect that would apply to it on the stack (CR 601.3e, 611.3a, 613.1): whether
+/// it may be cast, and what for, is asked of the spell it would be. A spell already on the stack is
+/// itself. `None` when no live effect
+/// reaches a zone off the battlefield, and the spell is what its face says.
+pub fn as_spell<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    p: &P,
+    w: &mut W,
+    (target, spell): (usize, Would),
+) -> Result<Option<ChEntry>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    if p.side_flags() & flag(ZONE_SCOPE) == 0 {
+        return Ok(None);
+    }
+    super::pull(g, d, p, w)?;
+    let prog: &dyn Program = p;
+    let named = |e: gx_state::store::d06_layers::CeEntry| {
+        super::scope::reaches_zones(ce::scope_filter(prog, &e))
+    };
+    // Engine point (CR 601.3e): wrong, the card is asked about as it is printed.
+    if !ce::entries(&d.view()).any(named) || gx_state::mutant::on("would-be-spell-reads-printed") {
+        return Ok(None);
+    }
+    // Once it is on the stack it is what its entry says.
+    let now = super::get(&d.view(), target).filter(super::was_spell);
+    if now.is_some() {
+        return Ok(now);
+    }
+    would_be(g, d, (p, w), (target, spell))
+}
+
+/// The characteristics slot `target` would have as [`Would`] says, after every continuous effect that
+/// would apply to it across layers 1 to 7. `None` for a slot past `derived`'s mark.
+#[cold]
+fn would_be<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    (p, w): (&P, &mut W),
+    (target, would): (usize, Would),
+) -> Result<Option<ChEntry>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
     super::pull(g, d, p, w)?;
     let facts = g.facts();
     let mut parts = d.parts();
@@ -198,7 +271,7 @@ where
         take_seat: 0,
         take_slot: 0,
     };
-    probe_walk(&mut r, Some(target), None)?;
+    probe_walk(&mut r, Some((target, would)), None)?;
     Ok(r.work.walk.get(target).copied())
 }
 

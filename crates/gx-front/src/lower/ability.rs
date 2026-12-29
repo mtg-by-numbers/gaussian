@@ -35,7 +35,7 @@ pub(in crate::lower) use unions::{
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
-pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action, one_of};
+pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action, reveal};
 pub use event::trigger_event;
 pub use parts::effects_of;
 

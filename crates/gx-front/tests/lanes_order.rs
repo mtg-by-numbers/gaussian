@@ -13,7 +13,7 @@ const TODAY: &str = "\
     m1_l19 m1_s11 m1_t4 m1_t5 m1_t12 m1_t14b m1_t15 \
     m1_thisway m1_z6 m1_z8 m1_z9 m1_z13 core_word core_copy \
     permit_moved m1p_look m1p_reveal m1p_raid m1p_copytok m1p_dmgrepl \
-    m1p_loyalty m1p_combat m1p_kw m1p_fight m1p_addcost m1p_delayed m1p_choose \
+    m1p_loyalty m1p_combat m1p_kw m1p_fight m1p_delayed m1p_choose \
     sb_trig sb_delayed";
 
 /// The text of `lanes/<name>` in the hashed lowering sources.

@@ -140,14 +140,15 @@ enum End {
 }
 
 /// The part of kind `k` that the board can pay.
-fn part_of(k: u8) -> Leg {
+fn part_of(k: u8, of: Use) -> Leg {
     let n = match k {
         part::ADD_COUNTERS_SELF | part::REMOVE_COUNTERS_SELF => 1 | u16::from(counter::PLUS_ONE) << 8,
         // One or more of them.
         part::REMOVE_COUNTERS_SELF_X => 1 | u16::from(counter::PLUS_ONE) << 8,
         part::REMOVE_COUNTERS_FROM => 1 | (atom::ANY_COUNTER as u16) << 8,
-        // A change of the total by nothing.
-        part::REDUCE_EACH | part::REDUCE_IF | part::RECORD_PAID => 0,
+        // A change of the total by nothing: where its number is counted, or none.
+        part::MANA_CHANGE => 1 + u16::from(of == Use::Inside),
+        part::LESS_BY_OWN_COST | part::RECORD_PAID => 0,
         part::REQUIRES_OPPONENT => spell_legs::OPP_POISON,
         part::COULD_PRODUCE => 5,
         part::FORAGE => 3,
@@ -173,8 +174,8 @@ struct Book {
     of: Use,
     part: [Leg; 1],
     records: [[Casting; 1]; 2],
-    add: [Op; 3],
-    ret: [Op; 2],
+    add: [Op; 4],
+    ret: [Op; 3],
     toll: [Op; 8],
 }
 
@@ -186,9 +187,10 @@ fn generic(n: u8) -> Pips {
 
 impl Book {
     fn new(k: u8, of: Use) -> Self {
-        let (mut add, mut ret, mut toll) = ([Op::ZERO; 3], [Op::ZERO; 2], [Op::ZERO; 8]);
-        assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-        assemble("RET", &mut ret).unwrap();
+        let (mut add, mut ret, mut toll) = ([Op::ZERO; 4], [Op::ZERO; 3], [Op::ZERO; 8]);
+        // Behind the end of each stands the number, 0, that a change of the total counts.
+        assemble("ADD_MANA ctx.controller, k0\nRET\nLOAD r0, #0", &mut add).unwrap();
+        assemble("RET\nLOAD r0, #0", &mut ret).unwrap();
         let text = "PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
                     DRAW ctx.controller, #3\nRET";
         assemble(text, &mut toll).unwrap();
@@ -196,13 +198,13 @@ impl Book {
             [Casting {
                 flags,
                 pips,
-                alt: part_of(k),
+                alt: part_of(k, of),
                 ..Default::default()
             }]
         };
         Self {
             of,
-            part: [part_of(k)],
+            part: [part_of(k, of)],
             records: [
                 record(flag::ADDITIONAL, [0; 8]),
                 record(flag::ALTERNATIVE, generic(2)),
@@ -608,7 +610,7 @@ const NONE_SUCH: [(Use, &[u8]); 6] = [
     // ability has.
     (Use::Added, &[part::SACRIFICE_SELF, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::LIFE_HALF, part::ONCE_EVER, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::EXERT_SELF, part::MAX_PER_TURN, part::TAP_HOST, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::REMOVE_COUNTERS_SELF_X]),
     // An alternative cost with a part of another kind is not compiled, and the engine reads none there.
-    (Use::Other, &[part::SACRIFICE_SELF, part::SACRIFICE_OTHER, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::SACRIFICE_OTHER_POWER, part::TAP_POWER, part::REDUCE_EACH, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::SACRIFICE_POWER, part::SACRIFICE_TOUGHNESS, part::SACRIFICE_OTHER_TOUGHNESS, part::SACRIFICE_MANA_VALUE, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::BEHOLD, part::LIFE_HALF, part::ONCE_EVER, part::SACRIFICE_OTHER_MANA_VALUE, part::REDUCE_IF, part::RECORD_PAID, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::SACRIFICE_X, part::COLLECT_EVIDENCE, part::BLIGHT, part::FORAGE, part::EXERT_SELF, part::REMOVE_COUNTERS_FROM, part::MAX_PER_TURN, part::TAP_HOST, part::TAP_POWER_SADDLE, part::LIFE_VALUE, part::DISCARD_X, part::EXILE_GY_X, part::PUT_FROM_HAND_TOP, part::CRAFT_EXILE, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::HELPED, part::REMOVE_COUNTERS_SELF_X]),
+    (Use::Other, &[part::SACRIFICE_SELF, part::SACRIFICE_OTHER, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::SACRIFICE_OTHER_POWER, part::TAP_POWER, part::MANA_CHANGE, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::SACRIFICE_POWER, part::SACRIFICE_TOUGHNESS, part::SACRIFICE_OTHER_TOUGHNESS, part::SACRIFICE_MANA_VALUE, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::BEHOLD, part::LIFE_HALF, part::ONCE_EVER, part::SACRIFICE_OTHER_MANA_VALUE, part::LESS_BY_OWN_COST, part::RECORD_PAID, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::SACRIFICE_X, part::COLLECT_EVIDENCE, part::BLIGHT, part::FORAGE, part::EXERT_SELF, part::REMOVE_COUNTERS_FROM, part::MAX_PER_TURN, part::TAP_HOST, part::TAP_POWER_SADDLE, part::LIFE_VALUE, part::DISCARD_X, part::EXILE_GY_X, part::PUT_FROM_HAND_TOP, part::CRAFT_EXILE, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::HELPED, part::REMOVE_COUNTERS_SELF_X]),
     // CR 606.1: a loyalty cost is that of an ability of its permanent.
     (Use::Resolving, &[part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::LOYALTY_REMOVE_X, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, ]),
     // CR 118.3, 400.7: what is gone can't be tapped, untapped, given up or marked, and "its mana cost" is asked

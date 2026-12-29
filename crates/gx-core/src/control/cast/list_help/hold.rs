@@ -452,8 +452,9 @@ fn has(s: &[u32; SLOT_WORDS], slot: u16) -> bool {
 }
 
 /// What [`Listing::ask_for`] gives back to [`Listing::asked_for`]: what the
-/// mana was for before, and whether a walk without held cards stood in then.
-pub(in crate::control::cast) type Asked = (HandFor, bool);
+/// mana was for before, whether a walk without held cards stood in then, and whether an effect
+/// reaches the card in its zone, so that its answer is its own.
+pub(in crate::control::cast) type Asked = (HandFor, bool, bool);
 
 /// The board on which the payment judge reads the mana abilities for a cast that has not begun
 /// ([`Listing::reads`], which alone makes one, so that nobody asks without that test).
@@ -489,13 +490,18 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> Result<Asked, StepError> {
         let was = core::mem::replace(&mut cx.env.hand_for, HandFor::Cast { slot, face });
         let stands = self.shared.is_some();
+        // CR 613.1: where an effect reaches the card, what another copy's test kept is not its answer.
+        let own = super::super::costmods::as_spell(cx, seat, (slot, face), None).is_some();
+        if own {
+            self.clear_paid();
+        }
         if self.legs_looked()
             && let Err(e) = self.hold_hand(cx, seat)
         {
-            self.asked_for(cx, (was, stands));
+            self.asked_for(cx, (was, stands, own));
             return Err(e);
         }
-        Ok((was, stands))
+        Ok((was, stands, own))
     }
 
     /// Whether a leg of the listing's own full walk looked at anything.
@@ -514,9 +520,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     >(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        (was, stands): Asked,
+        (was, stands, own): Asked,
     ) {
         cx.env.hand_for = was;
+        if own {
+            self.clear_paid();
+        }
         if !stands && self.shared.is_some() {
             self.release();
             self.clear_paid();

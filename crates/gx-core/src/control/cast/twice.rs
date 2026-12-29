@@ -4,7 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::casting::Casting;
-use gx_prog::spell::{FlexPip, Pips};
+use gx_prog::spell::{FlexPip, Pips, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -12,7 +12,7 @@ use super::super::activate::Met;
 use super::super::question::offered;
 use super::super::question::twice::{self, Takes};
 use super::super::{Ctx, GameStore, commander};
-use super::{Listing, convoke, costmods, list_help};
+use super::{Listing, convoke, costmods, list_help, required_cost};
 use crate::legal::{class, code};
 
 /// What marks a face in the answers that a listing keeps (`Asker`) as asked about here: for this
@@ -23,7 +23,7 @@ const TWIN: u8 = 0x80;
 /// Whether the walk pays for the printed cast of face `face` of the card in `slot` only with
 /// something its own cost, what helps to pay it or a mana ability takes too (CR 118.3, 119.4,
 /// 702.51a; `question::twice`): the judge, asked where two could want the same thing, surely says
-/// no, whichever way the cost is paid.
+/// no, whichever way the cost is paid. The walk had a cost choice paid the `way`-th way.
 #[cold]
 #[inline(never)]
 pub(super) fn counted<
@@ -38,8 +38,9 @@ pub(super) fn counted<
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
+    way: u8,
 ) -> bool {
-    if !refused(cx, memo, (seat, slot, card, face)) {
+    if !refused(cx, memo, (seat, slot, card, face), way) {
         return false;
     }
     // Another copy in the hand cannot be paid for either; a commander has a tax of its own.
@@ -60,6 +61,7 @@ fn refused<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     (seat, slot, card, face): (u8, u16, u16, u8),
+    way: u8,
 ) -> bool {
     let prog = cx.env.derive.prog;
     let recs = prog.casting(card, face);
@@ -68,7 +70,9 @@ fn refused<
     } else {
         &[]
     };
-    let legs = recs.iter().fold(Takes::default(), |t, c| t.and(&c.alt));
+    let chosen = required_cost::nth_way(recs, way);
+    let paid = recs.iter().filter(|c| !c.choice()).chain(chosen);
+    let legs = paid.fold(Takes::default(), |t, c| t.and(&c.alt));
     // CR 119.4, 601.2g: a cost of more life than there is yet is paid only where the search says so.
     if twice::beyond(cx.g, seat, legs.life) {
         return offered::cast(cx, seat, (slot, face, 0)) != Some(true);
@@ -95,6 +99,42 @@ fn refused<
         return false;
     }
     at_each_price(cx, memo, (seat, slot, card, face), symbols)
+}
+
+/// Whether the walk pays for the cast of face `face` of the card in `slot`, from another zone than the hand or
+/// for another cost than the printed one, only with something that its own cost takes too (CR 118.3, 118.9d,
+/// 119.4, 601.2h): the search surely says no. `spell` has the cost of the way it is cast, `printed` whether
+/// that is the printed one, and a cost choice is paid the `way`-th way.
+#[cold]
+#[inline(never)]
+pub(super) fn elsewhere<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    (spell, way, printed): (&Spell<'_>, u8, bool),
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let Some(l) = required_cost::leg_of(prog, cx.g, (slot, face), way) else {
+        return false;
+    };
+    let takes = Takes::default().and(&l);
+    // CR 119.4, 601.2g: a mana ability has to give life first, for mana that the cast costs. The search is
+    // not told the symbols of a printed cost (CR 107.4e), which could be all its mana.
+    let short = twice::beyond(cx.g, seat, takes.life);
+    if short && printed && !prog.flex_pips(card, face).is_empty()
+        || !short && !takes.shared(cx, seat, memo.met.as_ref())
+        || twice::count_alone()
+    {
+        return false;
+    }
+    offered::spell(cx, seat, (slot, card, face), (spell, way, !short)) == Some(false)
 }
 
 /// Whether plain sources surely pay the most that the cast could cost, beside what it `takes`: then

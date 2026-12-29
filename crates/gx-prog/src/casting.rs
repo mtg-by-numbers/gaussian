@@ -69,11 +69,12 @@ pub mod flag {
     /// not permanents (CR 601.2f, 118.7a: "for each instant and sorcery card in
     /// your graveyard"); the card cast is on the stack by then (CR 601.2a).
     pub const FROM_YARD: u32 = 2048;
-    /// A required additional cost the caster pays one way of two, chosen as
-    /// the spell is announced (CR 601.2b, 118.8): the
-    /// [`super::Casting::alt`] leg, or the mana [`super::Casting::pips`]
-    /// added to the total ("sacrifice a creature or pay {3}{B}"). Never read
-    /// as [`ADDITIONAL`], whose pips are always added.
+    /// One way to pay a required additional cost that is paid one way of
+    /// several, chosen as the spell is announced (CR 601.2b, 118.8): the mana
+    /// [`super::Casting::pips`] added to the total and the
+    /// [`super::Casting::alt`] leg ("sacrifice a creature or pay {3}{B}" is
+    /// two records, each with one of them). The records stand in printed
+    /// order. Never read as [`ADDITIONAL`], whose pips are always added.
     pub const CHOICE: u32 = 8192;
     /// With [`REDUCE`]: the reduction [`super::Casting::pips`] applies only
     /// while the spell's target 0 passes [`super::Casting::alt`]'s filter
@@ -562,8 +563,8 @@ impl Casting {
         self.flags & flag::ALTERNATIVE != 0
     }
 
-    /// Whether this record is a required additional cost paid one way of
-    /// two ([`flag::CHOICE`], CR 601.2b, 118.8).
+    /// Whether this record is one way of a required additional cost that is
+    /// paid one way of several ([`flag::CHOICE`], CR 601.2b, 118.8).
     pub const fn choice(&self) -> bool {
         self.flags & flag::CHOICE != 0
     }

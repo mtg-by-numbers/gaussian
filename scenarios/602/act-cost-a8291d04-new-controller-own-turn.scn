@@ -1,0 +1,35 @@
+# CR 602.2b, 601.2f: p2 controls p1's a8291d04 during p2's turn, so activator's turn makes ability 0 cost {0}.
+scenario act-cost-a8291d04-new-controller-own-turn
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle a8291d04-240e-456b-8c86-1fb4eb460476
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src controller p2
+card p1 battlefield "Plain Scorpion" as @tgt
+mana p2 {1}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p2 activate @src ability 0 target @tgt
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 1
+tapped @src
+tapped @tgt

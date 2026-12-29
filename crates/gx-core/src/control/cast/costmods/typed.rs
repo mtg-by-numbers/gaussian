@@ -11,6 +11,7 @@ use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::chars::ch_flag;
@@ -96,6 +97,49 @@ pub(super) fn chars_pt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return None;
     }
     chars::get(&cx.d.view(), usize::from(slot)).map(|e| (e.power, e.toughness))
+}
+
+/// What the card in `slot` is as the spell `seat` would cast it as: with its face `face` up, or the
+/// face-down profile `down` (CR 601.3e, 613.1). `None` in a game where no effect reaches a zone off
+/// the battlefield: the spell is what its face says. A stall is one the views of the same decision
+/// report, so here it is `None` too.
+#[inline]
+pub(in crate::control) fn as_spell<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    down: Option<u8>,
+) -> Option<ChEntry> {
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    if cx.env.derive.prog.side_flags() & flag(ZONE_SCOPE) == 0 {
+        return None;
+    }
+    let by = chars::Would::Spell {
+        by: seat,
+        face,
+        down,
+    };
+    would_be(cx, slot, by)
+}
+
+#[cold]
+#[inline(never)]
+fn would_be<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    spell: chars::Would,
+) -> Option<ChEntry> {
+    let env = &mut *cx.env;
+    let at = (usize::from(slot), spell);
+    let (prog, work) = (&env.derive.prog, &mut env.derive.work);
+    chars::as_spell(&*cx.g, &mut *cx.d, prog, work, at)
+        .ok()
+        .flatten()
 }
 
 /// Whether the card in `slot` carries the commander marker, for a modifier that reads it (`reads`).

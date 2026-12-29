@@ -148,7 +148,7 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     super::ban::casting(
         cx,
         seat,
-        (slot.card, face, mode, from),
+        (card.slot, slot.card, face, mode, from),
         spell.x != 0,
         |cx| super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face),
     )

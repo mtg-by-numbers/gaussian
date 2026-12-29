@@ -37,6 +37,9 @@ pub mod loss;
 pub mod steps;
 pub mod window;
 
+/// No object's slot.
+const NOTHING: u16 = u16::MAX;
+
 /// The payment that is asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
@@ -49,18 +52,21 @@ pub enum Of {
     Play {
         /// The code.
         code: u32,
-        /// A cost choice has two ways, and [`OTHER`] is the alternative cost of the card's face.
+        /// A cost choice has one for each of its records, and [`OTHER`] is the alternative cost of the card's
+        /// face.
         way: u8,
         /// How its symbols are paid, if it has any.
         symbols: Option<u16>,
     },
     /// A cost of mana alone on the board as it stands, whatever asks for it: an attack or a block that
-    /// is not declared yet (CR 508.1h, 509.1d).
+    /// is not declared yet (CR 508.1h, 509.1d), or what resolves (CR 118.12).
     Mana {
         /// The locked total.
         total: Pips,
         /// The restricted mana it admits.
         admit: u128,
+        /// How much of its generic mana artifacts and creatures of the payer can be tapped for (CR 701.67a).
+        help: u8,
     },
     /// The same and what the spell's own cost asks for besides, once it is on the stack (CR 118.8, 601.2a).
     Spell {
@@ -68,8 +74,8 @@ pub enum Of {
         total: Pips,
         /// The restricted mana it admits.
         admit: u128,
-        /// Whether a choice of costs is paid the way that is no mana (`cast::required_cost::leg_of`).
-        choice: bool,
+        /// The way a choice of costs is paid (`cast::required_cost::leg_of`).
+        way: u8,
         /// Its slot, card and face, and what the board grants it to help to pay with
         /// (`cast::question::beside`).
         spell: (u16, u16, u8, u8),
@@ -117,8 +123,8 @@ pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (nth < ways).then(|| (n != 0).then(|| twice::choices(own, nth)))
 }
 
-/// The [`Of::Play::way`] of an alternative cost (CR 118.9).
-pub const OTHER: u8 = 2;
+/// The [`Of::Play::way`] of an alternative cost (CR 118.9): past every way of a cost choice.
+pub const OTHER: u8 = gx_prog::casting::MAX_PER_FACE as u8;
 
 /// Why a payment is not asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,6 +156,24 @@ impl From<StepError> for Left {
     }
 }
 
+/// What is left to pay in the mana window of the spell or ability in frame `f` (CR 601.2g).
+fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    f: FrameRef,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    a.in_hand = false;
+    a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
+    a.q.admit = super::super::admit::admit(cx, f)?;
+    a.spent = cast::convoke::spent::owner(cx, f);
+    match f.kind {
+        FrameKind::Cast => cast::question::window(cx, seat, f, a),
+        FrameKind::Activate => activate::question::window(cx, f, a),
+        _ => Err(Skip::Frame),
+    }
+}
+
 /// The play alone: its total, what that admits and what it takes, with no mana ability read; and the
 /// slot and the face of the card that leaves its zone when it is cast (CR 601.2a). `from` is that zone where
 /// the card is on the stack already.
@@ -168,20 +192,24 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.spares = true;
     cx.pull(ViewId::Chars)?;
     let (code, way, symbols) = match of {
-        Of::Mana { total, admit } => {
+        Of::Mana { total, admit, help } => {
             a.in_hand = false;
             (a.q.total, a.q.admit) = (total, admit);
+            if help != 0 {
+                let tp = cast::convoke::TapPay::ability(help, (NOTHING, false));
+                cast::question::help(cx, seat, (NOTHING, tp), &mut a)?;
+            }
             return Ok((a, None));
         }
         Of::Spell {
             total,
             admit,
-            choice,
+            way,
             spell,
         } => {
             a.in_hand = false;
             (a.q.total, a.q.admit) = (total, admit);
-            cast::question::beside(cx, seat, (spell, choice), &mut a)?;
+            cast::question::beside(cx, seat, (spell, way), &mut a)?;
             return Ok((a, None));
         }
         // CR 508.1i, 509.1e: what was chosen is tapped already, and nothing but mana is paid.
@@ -191,23 +219,18 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 FrameKind::DeclareAttackers | FrameKind::DeclareBlockers
             ) =>
         {
-            let total = super::super::combat::owed(cx, f).1;
-            let admit = super::super::admit::combat_tax(cx);
-            return play(cx, seat, (Of::Mana { total, admit }, None));
+            let of = Of::Mana {
+                total: super::super::combat::owed(cx, f).1,
+                admit: super::super::admit::combat_tax(cx),
+                help: 0,
+            };
+            return play(cx, seat, (of, None));
         }
         Of::Window(f) | Of::Rest(f, _) => {
-            a.in_hand = false;
             if let Of::Rest(_, without) = of {
                 a.without = without;
             }
-            a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
-            a.q.admit = super::super::admit::admit(cx, f)?;
-            a.spent = cast::convoke::spent::owner(cx, f);
-            match f.kind {
-                FrameKind::Cast => cast::question::window(cx, seat, f, &mut a)?,
-                FrameKind::Activate => activate::question::window(cx, f, &mut a)?,
-                _ => return Err(Skip::Frame),
-            }
+            window(cx, seat, f, &mut a)?;
             return Ok((a, None));
         }
         Of::Play { code, way, symbols } => (code, way, symbols),

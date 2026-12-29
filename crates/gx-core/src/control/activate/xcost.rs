@@ -278,7 +278,7 @@ fn pays_begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if tap_x(ab) || reads_x(ab) || af.sure(ab) {
         return Ok(counted);
     }
-    let mut total = super::costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    let mut total = super::costs::reduce::total(cx, seat, slot, ab)?;
     add(ab, x, &mut total);
     Ok(flex::searched(cx, (f, seat), ab, (total, 0), 0).unwrap_or(counted))
 }

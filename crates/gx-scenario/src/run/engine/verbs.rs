@@ -616,7 +616,7 @@ impl<G: Layout> Game<G> {
                 && self.listed(code(class::CHOOSE, 1))?;
             p = if ha && wok && aok && two {
                 CastPending::AltCost
-            } else if addl & (1 << 14) == 0 && hc {
+            } else if cast::way_of(addl) == cast::UNSAID && hc {
                 CastPending::CostChoice
             } else {
                 match cast::asked(&mut *self.g, &self.prog, d.frame) {
@@ -654,6 +654,15 @@ impl CoreEngine {
             Either::N2(g) => g.cast_probe(h),
             Either::N4(g) => g.cast_probe(h),
             Either::N8(g) => g.cast_probe(h),
+        })
+    }
+
+    /// The way to pay the cost choice a cast asks for ([`cast_costs`]), for an object named as `kind`.
+    pub fn cost_way(&mut self, kind: Option<&str>) -> Option<Result<Option<u32>, Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.cost_way(kind),
+            Either::N4(g) => g.cost_way(kind),
+            Either::N8(g) => g.cost_way(kind),
         })
     }
 }

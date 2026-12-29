@@ -1,0 +1,62 @@
+# Another player's spell targets the creature: its ward asks that player for a waterbend cost of {4}, which two creatures and two
+# artifacts of theirs pay (CR 701.67a, 702.21a).
+scenario waterbend-ward-of-be922360-is-paid-by-artifacts-and-creatures
+cites 701.67 701.67a 702.21a
+source cr-rule 702.21a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle be922360-ee9f-4cfb-bf10-d481c5de5cb1
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Red Spell" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p2 hand "Red Spell" as @s
+card p2 battlefield "Stand-in Bear" as @h1
+card p2 battlefield "Stand-in Bear" as @h2
+card p2 battlefield "Stand-in Relic" as @h3
+card p2 battlefield "Stand-in Relic" as @h4
+card p1 battlefield "Stand-in Bear" as @mine
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p2
+
+[actions]
+p2 cast @s target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+p2 convoke
+
+[expect]
+not-offered choose @mine
+
+[actions]
+p2 choose @h1
+p2 choose @h2
+p2 choose @h3
+p2 choose @h4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c 3
+pool p2 0
+tapped @h4
+zone @s graveyard

@@ -1,0 +1,48 @@
+# CR 118.7a, 700.8a, ruling 2020-09-25: full party of 4 (plus an extra Rogue) reduces d3ee7f5d's {4}{U} to {U}, never below {U}.
+scenario act-cost-d3ee7f5d-full-party-coloured-floor
+cites 118.7a 700.8a 602.2b 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle d3ee7f5d-56b4-4d87-9642-dcd8449dfb45
+def "Plain Cleric" oracle a4fed66f-ef3c-4547-8612-46e65d63ef1f
+def "Plain Rogue" oracle d8f6f61a-39c2-4bac-9f16-a5e6340f6301
+def "Plain Cat Warrior" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Plain Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Blue Gem" oracle d5ed1233-df87-4b90-8918-13922ec95249
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Plain Cleric"
+card p1 battlefield "Plain Rogue"
+card p1 battlefield "Plain Cat Warrior"
+card p1 battlefield "Plain Wizard"
+card p1 hand "Blue Gem" as @gem
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gem
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+power @src 3
+toughness @src 3

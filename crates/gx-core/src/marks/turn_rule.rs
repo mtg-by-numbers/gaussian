@@ -149,12 +149,12 @@ pub struct Next {
 }
 
 /// The first of `seat`'s "next spell" rows at index `from` or later that covers a spell with the card
-/// types `types`, printed on `face` (`None` for a spell cast face down, which has no subtypes, CR 708.2a).
+/// types `types` and the subtypes `kinds`.
 pub fn next_row<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::ce::part::Program,
     (seat, mut from): (u8, usize),
-    (types, face): (u16, Option<(u16, u8)>),
+    (types, kinds): (u16, &Kinds),
 ) -> Option<Next> {
     let (id, want) = pack(seat, gx_prog::player_rule::kind::NEXT_SPELL, 0);
     loop {
@@ -172,7 +172,7 @@ pub fn next_row<G: gx_state::event::EmitStore + ?Sized>(
         let set = row.n & spells::SET;
         let hit = if set == 0 {
             let ty = chosen_beside(g, row.owner);
-            ty != 0 && face.is_some_and(|f| has_type(prog, f, ty))
+            ty != 0 && kinds.has(prog, ty)
         } else {
             set & covered(types) != 0
         };
@@ -196,11 +196,46 @@ fn chosen_beside<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, owner: u32) 
     super::link_value(g, owner, link::NEXT_SPELL_TYPE)
 }
 
-/// Whether the printed face has the creature type `ty` (CR 205.3m, 702.73a).
-fn has_type(prog: &dyn gx_view::ce::part::Program, (card, face): (u16, u8), ty: u16) -> bool {
-    prog.subtypes(card, face).contains(&ty)
-        || prog.face(card, face).keywords & gx_view::chars::kw::CHANGELING != 0
-            && prog.is_creature_subtype(ty)
+/// The subtypes of a spell, as a rule about spells of a creature type asks for them (CR 205.3m, 702.73a).
+pub struct Kinds {
+    subs: gx_prog::filter::ObjectSubtypes,
+    every: bool,
+}
+
+impl Kinds {
+    /// Those of `would`, what the card would be or is as a spell (`costmods::as_spell`), or else those that
+    /// the face `up` prints; a spell cast face down (`None`) has none of its own (CR 708.2a).
+    pub fn of(
+        prog: &dyn gx_view::ce::part::Program,
+        up: Option<(u16, u8)>,
+        would: Option<&gx_state::store::d06_layers::ChEntry>,
+    ) -> Self {
+        use gx_view::chars::{ch_flag, kw, subtypes};
+        if let Some(e) = would {
+            return Self {
+                subs: subtypes(prog, e),
+                every: e.flags & ch_flag::ALL_CREATURE_TYPES != 0,
+            };
+        }
+        let subs = up.map_or_else(Default::default, |(card, face)| {
+            gx_prog::filter::object_subtypes(prog.subtypes(card, face))
+        });
+        let every = up.is_some_and(|(c, f)| prog.face(c, f).keywords & kw::CHANGELING != 0);
+        Self { subs, every }
+    }
+
+    /// Whether the subtype `ty` is one of them.
+    pub fn has(&self, prog: &dyn gx_view::ce::part::Program, ty: u16) -> bool {
+        self.subs.contains(&ty) || self.every && prog.is_creature_subtype(ty)
+    }
+
+    /// The same without what a changeling has: every creature type.
+    pub fn listed(self) -> Self {
+        Self {
+            every: false,
+            ..self
+        }
+    }
 }
 
 /// Whether an effect keeps the spell in slot `si` of the stack from being countered (CR 101.2,

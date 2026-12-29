@@ -72,8 +72,9 @@ macro_rules! on_game {
 }
 
 /// The face nibbles of a face-down cast from a graveyard: by a rule for one spell
-/// of each type, by a once-each-turn rule (`top_permit::down`, CR 708.4, 601.3).
-pub(super) const YARD_DOWN: [u8; 2] = [7, 8];
+/// of each type (its creature spell), by a once-each-turn rule, and by the first for a type that an
+/// effect gives the spell (`top_permit::down`, CR 708.4, 601.3, 205.2a).
+pub(super) const YARD_DOWN: [u8; 6] = [7, 8, 9, 10, 12, 13];
 
 impl CoreEngine {
     /// The live slot a handle currently names, if on any zone with its bound incarnation.
@@ -230,10 +231,13 @@ impl<G: Layout> Game<G> {
                 let mode = (*mode & 0xff) as u8;
                 let c = |f| code(class::CAST, gx_core::control::cast::operand(slot, f, mode));
                 // CR 708.4: from a graveyard the face nibble names the rule used.
-                Some(match self.yard_down(slot, face, mode) {
-                    true => YARD_DOWN.map(c),
-                    false => [c(face); 2],
-                })
+                let face = if self.yard_down(slot, face, mode) {
+                    let ways = YARD_DOWN.map(|f| (f, self.listed(c(f)).unwrap_or(false)));
+                    ways.iter().find(|w| w.1).map_or(YARD_DOWN[0], |w| w.0)
+                } else {
+                    face
+                };
+                Some([c(face); 2])
             }
             (Verb::Activate, [Arg::Handle(h), Arg::Int(i)]) => {
                 // A permanent that entered during the game (played, cast,

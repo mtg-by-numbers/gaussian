@@ -15,8 +15,9 @@ use gx_state::rng::ChanceSource;
 use super::super::{Ctx, GameStore, StepError, admit, commander};
 use super::on_stack;
 use super::{
-    Listing, UNCASTABLE, candidates, costmods, flash_for, flex, fused_cost, legend, list_help,
-    locked_total, mode_cost, origin, required_cost, stack_empty, total, turn_bound, twice,
+    Listing, UNCASTABLE, candidates, costmods, flash_for, flex, fused_cost, kick, legend,
+    list_help, locked_total, mode_cost, origin, required_cost, stack_empty, total, turn_bound,
+    twice,
 };
 
 /// [`castable_in`](super::castable_in) for a card already read: `at` is its
@@ -117,21 +118,33 @@ fn card_test<
     } else if lean || !records(cx, card, face) {
         lean = true;
         // CR 118.3: what its cost takes, or one mana ability, is no mana for it too.
-        printed::<J, L, G, C, MODS, FLEX, false>(cx, seat, slot, at, face, memo, command)?
+        printed::<J, L, G, C, MODS, FLEX, false>(cx, seat, slot, at, (face, 0), memo, command)?
             && !((memo.legs_looked()
                 || memo.helped
                 || memo.met.as_ref().is_some_and(|m| m.life_tight))
-                && twice::counted(cx, memo, seat, (slot, card, face)))
+                && twice::counted(cx, memo, seat, (slot, card, face), 0))
     } else {
-        printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
-            && !twice::counted(cx, memo, seat, (slot, card, face))
+        // CR 601.2b, 118.8: a choice of costs is paid one way.
+        let (ways, mut way, mut ok) = (
+            required_cost::ways(cx.env.derive.prog, (card, face)),
+            0,
+            false,
+        );
+        while !ok && way < ways {
+            let id = (face, way);
+            ok = printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, id, memo, command)?
+                && !twice::counted(cx, memo, seat, (slot, card, face), way);
+            way += 1;
+        }
+        ok
     };
     // CR 601.2b, 702.33d, 118.9: failing that, a kicked cast (for a spell
     // with unkicked-only targets) or an alternative cost.
     if ok || lean {
         return Ok(ok);
     }
-    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, false)
+    Ok(kick::castable(cx, seat, slot, at, face, memo)?
+        || origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, false)?)
 }
 
 /// [`castable_in`](super::castable_in) for one card outside a listing
@@ -287,7 +300,7 @@ fn unaffordable_targeted<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (card, face): (u16, u8),
+    (slot, card, face): (u16, u16, u8),
     spell: &gx_prog::spell::Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
@@ -305,7 +318,7 @@ fn unaffordable_targeted<
         && (memo.has_pot() || list_help::cells_first(cx, memo, seat, false))
         && memo.exact
     {
-        let Ok(any) = origin::top_permit::listed(cx, memo, seat, (card, face)) else {
+        let Ok(any) = origin::top_permit::listed(cx, memo, seat, (slot, card, face)) else {
             return false;
         };
         let (t, admit) = (locked_total(spell, &[0; 8]), any.admit());
@@ -323,7 +336,7 @@ fn unaffordable_targeted<
 
 /// The printed cast's test for a card no earlier copy answered (CR 601.2,
 /// 117.1a, 307.5); `command` is whether it is cast from the command zone
-/// (CR 903.8). `CASTING` is whether
+/// (CR 903.8), and `way` the way a choice of costs is paid. `CASTING` is whether
 /// the face has casting records, the only case in which a turn bound,
 /// a flash-for surcharge or a required cost can apply; without them those
 /// tests and the spell copies they make are not compiled in.
@@ -341,7 +354,7 @@ fn printed<
     seat: u8,
     slot: u16,
     at: (u16, bool),
-    face: u8,
+    (face, way): (u8, u8),
     memo: &mut Listing<MODS, FLEX>,
     command: bool,
 ) -> Result<bool, StepError> {
@@ -395,8 +408,8 @@ fn printed<
         return Ok(false);
     }
     // CR 601.2b, 118.3, 118.8: a required cost nothing can pay is no cast.
-    let (mut own, mut tap, id) = (None, false, (seat, slot, card, face));
-    if CASTING && !required_cost::listed(cx, id, spell, (&mut own, &mut tap, None))? {
+    let (mut own, mut tap, id) = (None, None, (seat, slot, card, face));
+    if CASTING && !required_cost::listed(cx, id, (spell, way), (&mut own, &mut tap, None))? {
         return Ok(false);
     }
     let spell = own.as_ref().unwrap_or(spell);
@@ -416,7 +429,11 @@ fn printed<
             cx, memo, seat, at, spell, tap,
         );
     }
-    if MODS && !CASTING && !command && unaffordable_targeted(cx, seat, (card, face), spell, memo) {
+    if MODS
+        && !CASTING
+        && !command
+        && unaffordable_targeted(cx, seat, (slot, card, face), spell, memo)
+    {
         return Ok(false);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
@@ -426,7 +443,7 @@ fn printed<
     let there = on_stack::moves_targets(cx, &spell, (slot, seat))?;
     if !on_stack::judged(cx, there, (slot, seat, face), |cx| {
         candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)
-    })? || !required_cost::check_tap(cx, memo, id, &spell, (command, true, CASTING && tap))?
+    })? || !required_cost::check_tap(cx, memo, id, &spell, (command, true, tap))?
     {
         return Ok(false);
     }
@@ -448,10 +465,10 @@ fn printed<
     // answer is its own and is never shared with a copy in hand.
     if command {
         // One flag-gated admission mask read (0 with no restricted mana, #791).
-        let admit = admit::listing_spell(cx, (card, face), None);
+        let admit = admit::spell_to_be(cx, seat, (slot, card, face), None);
         let tax = commander::tax(cx.g, slot);
         let t = total::with_generic(locked_total(&spell, &red), tax);
-        let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
+        let any = origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
         let admit = admit | any.admit();
         return list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit);
     }

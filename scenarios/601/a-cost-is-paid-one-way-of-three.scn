@@ -1,0 +1,71 @@
+# "Sacrifice a creature, discard a card, or pay 4 life": three ways to pay, the creature given up (CR 601.2b, 118.8). Then each
+# opponent gives up a creature, a card and 4 life.
+scenario a-cost-is-paid-one-way-of-three
+cites 601.2b
+source cr-rule 601.2b
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle 74de3356-9779-40f9-9881-fe795a1d5bbd
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p1 hand "Filler Card" as @f
+card p1 battlefield "Stand-in Bear" as @m
+card p2 battlefield "Stand-in Bear" as @o
+card p2 battlefield "Stand-in Bear" as @o2
+card p2 hand "Filler Card" as @h2
+card p3 battlefield "Stand-in Bear" as @q
+mana p1 {B}{B}{B}{B}{B}{B}{B}
+life p1 20
+life p2 20
+life p3 20
+life p4 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 0
+
+[expect]
+offered choose @m
+not-offered choose @f
+not-offered choose @o
+
+[actions]
+p1 choose @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @o
+p3 choose @q
+
+[expect]
+zone @m graveyard
+zone @o graveyard
+zone @q graveyard
+zone @h2 graveyard
+zone @f hand
+life p1 20
+life p2 16
+life p4 16

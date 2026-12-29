@@ -1,0 +1,35 @@
+# CR 601.2f: 0 Wurms for p1 (an 8/8 Wurm for p2) keep 1cf27d78 at {7}{G}.
+scenario act-cost-1cf27d78-zero-and-opponent-wurm
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 1cf27d78-d6ae-4fa2-9c8d-c277913f821c
+def "Great Wurm" oracle 5114f3e0-339d-46d6-9d44-97fa0afbd7c5
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p2 battlefield "Great Wurm"
+mana p1 {7}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+tokens p1 1 creature

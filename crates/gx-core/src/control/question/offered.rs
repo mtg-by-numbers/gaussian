@@ -20,14 +20,14 @@ use crate::control::real;
 use crate::legal::{class, code};
 use crate::payment::search::Answer as Told;
 
-/// The ways to pay the printed cost of a cast: a cost choice has two.
-const PRINTED: Range<u8> = 0..2;
+/// The ways to pay the printed cost of a cast: a cost choice has one for each of its records.
+const PRINTED: Range<u8> = 0..OTHER;
 
 /// The most ways to pay its symbols a play is asked about with, each a question.
 const SYMBOLS: usize = 16;
 
 /// Whether the cast of face `face` of the card in `slot` as `mode` can be paid for. Mode 0 is the
-/// printed cast, its cost paid either way.
+/// printed cast, its cost paid any way.
 pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -54,27 +54,30 @@ pub(in crate::control) fn alternative<
     says(cx, seat, play, OTHER..OTHER + 1)
 }
 
-/// Whether the cast of `spell`, face `face` of the card in `slot`, can be paid for though its own cost
-/// cannot be yet: it asks for more life, or for more cards of the graveyard, than there are. A mana ability
-/// would have to give some first, which takes a total with mana in it (CR 601.2g, 119.4). `spell` has the
-/// cost of the way it is cast, `choice` as `required_cost::leg_of` has it; `None`: not known. No other
-/// answer stands in for this one, so it is asked while a wrong engine is on too.
+/// Whether the cast of `spell`, face `face` of the card in `slot`, can be paid for. `spell` has the cost of
+/// the way it is cast, `way` as `required_cost::leg_of` has it. `there`: its own cost can be paid with what is
+/// there now. Else it asks for more life, or for more cards of the graveyard, than there are, and a mana
+/// ability would have to give some first, which takes a total with mana in it (CR 601.2g, 119.4). `None`:
+/// not known. No other answer stands in for this one, so it is asked while a wrong engine is on too.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
-    (spell, choice): (&gx_prog::spell::Spell<'_>, bool),
+    (spell, way, there): (&gx_prog::spell::Spell<'_>, u8, bool),
 ) -> Option<bool> {
     let id = (slot, card, face);
     let (prices, more) = cast::question::prices(cx, seat, id).ok()??;
     let mut sure = true;
     for price in prices {
         let mut a = Asked::new();
-        a.spares = true;
-        let grants = cast::question::spell(cx, seat, id, (spell, price, choice), &mut a).ok()?;
+        (a.spares, a.packed) = (true, true);
+        let grants = cast::question::spell(cx, seat, id, (spell, price, way), &mut a).ok()?;
         if a.q.total == [0; 8] {
+            if there {
+                return Some(true);
+            }
             // A target that adds to the cost puts mana into it.
             sure &= !more;
             continue;
@@ -82,7 +85,7 @@ pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         let of = Of::Spell {
             total: a.q.total,
             admit: a.q.admit,
-            choice,
+            way,
             spell: (slot, card, face, grants),
         };
         // The card is there before a mana ability is used (CR 601.2a, 601.2g), wherever it comes from.
@@ -112,6 +115,40 @@ pub(in crate::control) fn activation<
 ) -> Option<bool> {
     let play = code(class::ACTIVATE, activate::operand(slot, i));
     says(cx, seat, play, 0..1)
+}
+
+/// Whether what helps pays for the rest of the cost of ability `i` of the object in `slot`, some of whose generic mana
+/// artifacts and creatures can be tapped for (CR 701.67a, 602.2b). No other answer stands in for this one or the
+/// next, so they are asked while a wrong engine is on too; one that ends at a limit is a yes, as the payment can be
+/// given up and a play that can be paid for never is refused.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, i): (u16, u8),
+) -> bool {
+    let play = code(class::ACTIVATE, activate::operand(slot, i));
+    each(cx, seat, play, 0..1) != Some(false)
+}
+
+/// Whether `seat` can pay the mana `total` that something asks for as it resolves (CR 118.12), where `admit` says which
+/// restricted mana it admits and `help` of its generic mana can be paid by tapping artifacts and creatures (CR
+/// 701.67a).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn asked_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (total, admit, help): (Pips, u128, u8),
+) -> bool {
+    let of = Of::Mana { total, admit, help };
+    !steps::ask(cx, seat, of).is_ok_and(|(said, _)| said.told.answer == Told::No)
 }
 
 /// What the search says of the play `code` with its cost paid one of the `ways`; `None` where it does

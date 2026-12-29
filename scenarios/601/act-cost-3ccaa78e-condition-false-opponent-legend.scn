@@ -1,0 +1,36 @@
+# CR 601.2f: no legendary creature for p1 (one for p2) keeps 3ccaa78e at {4}{W}.
+scenario act-cost-3ccaa78e-condition-false-opponent-legend
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 3ccaa78e-f3e5-4de4-b53c-cecd73a73b9c
+def "Legend Octopus" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p2 battlefield "Legend Octopus"
+mana p1 {4}{W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+power @src 2
+toughness @src 2

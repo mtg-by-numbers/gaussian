@@ -1,0 +1,42 @@
+# CR 118.7a, ruling 2022-09-09: an 8/8 Wurm boosted to power 10 reduces 1cf27d78's {7}{G} to {G}, never below {G}.
+scenario act-cost-1cf27d78-coloured-floor
+cites 118.7a 602.2b 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 1cf27d78-d6ae-4fa2-9c8d-c277913f821c
+def "Great Wurm" oracle 5114f3e0-339d-46d6-9d44-97fa0afbd7c5
+def "Green Gem" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Great Wurm"
+card p1 hand "Green Gem" as @gem
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gem
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+tokens p1 1 creature

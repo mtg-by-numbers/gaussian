@@ -21,6 +21,7 @@ use gx_state::event::emit::commander as cmdr;
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::level_src;
 use gx_view::chars::{self, ch_flag};
@@ -35,6 +36,7 @@ pub(super) mod taxed;
 pub(super) mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
+pub(in crate::control) use typed::as_spell;
 use typed::{chars_pt, is_commander, slot_obj, source_ctl, source_face};
 
 /// The most modifiers kept for one caster.
@@ -484,7 +486,7 @@ impl Active {
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         o: ObjRef,
-    ) -> Result<(Candidate, Option<gx_state::store::d06_layers::ChEntry>), StepError> {
+    ) -> Result<(Candidate, Option<ChEntry>), StepError> {
         cx.pull(ViewId::Chars)?;
         let prog = cx.env.derive.prog;
         let v = cx.d.view();
@@ -492,15 +494,6 @@ impl Active {
             return Ok((Candidate::default(), None));
         };
         let cand = Candidate {
-            sig: u128::from_le_bytes(e.signature),
-            power: e.power,
-            toughness: e.toughness,
-            mana_value: e.mana_value,
-            subtypes: if self.subtypes {
-                chars::subtypes(prog, &e)
-            } else {
-                [0; gx_prog::filter::OBJECT_SUBTYPE_CELLS]
-            },
             obj: o.to_u32(),
             // CR 903.3: the spell's slot keeps the marker on the stack.
             commander: self.commanders
@@ -510,27 +503,26 @@ impl Active {
                     .slots
                     .get(usize::from(o.slot))
                     .is_some_and(chars::is_commander),
-            // CR 601.2a: no cost is set on a spell that asks how it was cast.
-            was_cast: false,
-            // A spell on the stack is not attacking (CR 508.1b).
-            defender: 0,
-            // CR 122.1: a cost modifier's filter compiles no counters atom.
-            counters: 0,
-            printed: 0,
-            turn_history: 0,
-            attached_to: 0,
-            worn: 0,
-            family: 0,
-
-            // These sites compile no name atom: a name is not read.
-            name: 0,
-            blocked_by: 0,
-            // CR 120.3a: a spell has dealt no damage.
-            seat_history: 0,
-            desig: 0,
-            host: 0,
+            ..entry_candidate(prog, &e, self.subtypes)
         };
         Ok((cand, Some(e)))
+    }
+}
+
+/// The candidate of a spell with the entry `e`: one on the stack, or what a card would be there
+/// ([`as_spell`]). No mark of its object is read.
+pub(super) fn entry_candidate(prog: &dyn Program, e: &ChEntry, subtypes: bool) -> Candidate {
+    Candidate {
+        sig: u128::from_le_bytes(e.signature),
+        power: e.power,
+        toughness: e.toughness,
+        mana_value: e.mana_value,
+        subtypes: if subtypes {
+            chars::subtypes(prog, e)
+        } else {
+            [0; gx_prog::filter::OBJECT_SUBTYPE_CELLS]
+        },
+        ..Candidate::default()
     }
 }
 
@@ -603,17 +595,21 @@ pub(super) fn face_candidate(
 
 /// Candidate for a static spell-filter check on face `(card, face)` before it
 /// is on the stack, filling subtypes, CDA P/T, and changeling / all-creature
-/// types when `filter` reads subtypes (CR 205.3m, 601.3, 601.3e, 702.73a).
+/// types when `filter` reads subtypes (CR 205.3m, 601.3, 601.3e, 702.73a). An entry of the spell
+/// itself ([`as_spell`]) says all of it; one of the card where it lies, its size and subtypes.
 pub(super) fn filter_candidate(
     prog: &dyn Program,
     caster: u8,
     (card, face): (u16, u8),
-    entry: Option<gx_state::store::d06_layers::ChEntry>,
+    entry: Option<ChEntry>,
     filter: &pf::Filter,
 ) -> Candidate {
     let subs = filter.reads_subtypes();
     let pt = entry.map(|e| (e.power, e.toughness));
-    let mut cand = face_candidate(prog, caster, (card, face), None, pt, false, subs);
+    let mut cand = match entry.filter(chars::was_spell) {
+        Some(e) => entry_candidate(prog, &e, subs),
+        None => face_candidate(prog, caster, (card, face), None, pt, false, subs),
+    };
     if subs {
         let base = match entry {
             Some(e) if e.flags & ch_flag::SUBTYPES != 0 => e.subtypes,
@@ -762,14 +758,23 @@ pub(super) fn apply_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     };
     let prog = cx.env.derive.prog;
     let is_cmdr = is_commander(cx, active.commanders, slot);
-    let pt = chars_pt(cx, slot, face, face_down);
-    let mut c = active.face_candidate(prog, seat, (card, face), face_down, pt, is_cmdr);
+    let would = as_spell(cx, seat, (slot, face), face_down);
+    let mut c = match &would {
+        Some(e) => Candidate {
+            commander: is_cmdr,
+            ..entry_candidate(prog, e, active.subtypes)
+        },
+        None => {
+            let pt = chars_pt(cx, slot, face, face_down);
+            active.face_candidate(prog, seat, (card, face), face_down, pt, is_cmdr)
+        }
+    };
     c.sig = listing_origin(cx, active.cast_from, slot, c.sig);
     c.obj = slot_obj(cx, active.others, slot);
     // CR 202.3e: with the X asked about.
     c.mana_value = c.mana_value.saturating_add(cx.x_value);
     let mut grants = 0u8;
-    let (inc, mut red, only) = active.apply(prog, &c, None, Some(&mut grants));
+    let (inc, mut red, only) = active.apply(prog, &c, would.as_ref(), Some(&mut grants));
     for (r, p) in red.iter_mut().zip(own) {
         *r = r.saturating_add(p);
     }
@@ -905,7 +910,7 @@ pub(super) fn pays_as<
         || memo.held.any()
         || memo.active.as_ref().is_some_and(Active::per_zone);
     // CR 708.2a: a face-down spell has no colour, no name and costs {3}.
-    let any = super::origin::top_permit::listed(cx, memo, seat, (card, face))?;
+    let any = super::origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
     if FLEX
         && !opt.judge
         && opt.face_down.is_none()
@@ -929,7 +934,8 @@ pub(super) fn pays_as<
     }
     let base = super::origin::top_permit::unreduced(base, any);
     let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
-    let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down) | any.admit();
+    let admit =
+        super::super::admit::spell_to_be(cx, seat, (slot, card, face), opt.face_down) | any.admit();
     let at = (slot, card, face, grants);
     let ok = pays_total(
         cx,

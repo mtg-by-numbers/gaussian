@@ -265,7 +265,7 @@ pub(super) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let Some(mut ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(OPEN);
     };
-    ab.cost = costs::reduce::reduced_total(cx, seat, slot, &ab)?;
+    ab.cost = costs::reduce::total(cx, seat, slot, &ab)?;
     let Some(add) = activate::question::coming(cx, slot, &ab)? else {
         return Ok(OPEN);
     };

@@ -23,15 +23,15 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::ce::part::layout;
-use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk, faces,
-    header_byte, passes_face, spent_of,
+    FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk,
+    entry_as, faces, header_byte, passes_face, spent_of,
 };
 use crate::control::cast::{Listing, OBJ, PART, SEAT, flag, operand, price};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
@@ -104,7 +104,7 @@ fn want_limited(r: &PlayerRule, zbits: u8, free: bool, mine: bool, any_turn: boo
 fn usable<G: EmitStore + ?Sized>(
     (prog, g): (&dyn Program, &mut G),
     seat: u8,
-    (at, entry): ((u16, u8), Option<gx_state::store::d06_layers::ChEntry>),
+    (at, entry): ((u16, u8), Option<ChEntry>),
     face_down: bool,
     s: &Src,
 ) -> Option<Option<u16>> {
@@ -120,7 +120,7 @@ fn usable<G: EmitStore + ?Sized>(
         None
     };
     let ok = if face_down {
-        down::covers(prog, g, seat, at.0, s)
+        down::covers(prog, g, seat, (at.0, entry), s)
     } else {
         passes_face(prog, g, seat, at, entry, s)
     };
@@ -142,9 +142,10 @@ pub(super) fn covers_down_listed<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
-    card: u16,
+    (slot, card): (u16, u16),
 ) -> bool {
     let prog = cx.env.derive.prog;
+    let entry = down::entry(cx, seat, (slot, card));
     let (mine, any) = (
         header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
         any_turn(),
@@ -155,7 +156,7 @@ pub(super) fn covers_down_listed<
         seat,
         |r| want_limited(r, limited::GRAVE, false, mine, any),
         |g, s| {
-            if usable((prog, g), seat, ((card, 0), None), true, s).is_some() {
+            if usable((prog, g), seat, ((card, 0), entry), true, s).is_some() {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -251,9 +252,7 @@ fn face<
     if prog.face(card, f).no_cost {
         return true;
     }
-    let entry = (f == 0)
-        .then(|| chars::get(&cx.d.view(), usize::from(slot)))
-        .flatten();
+    let entry = entry_as(cx, seat, (slot, f));
     let (mine, any) = (
         header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
         any_turn(),
@@ -354,14 +353,16 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     cx.pull(ViewId::Chars)?;
     let f = faces::marked(prog, (card, zbits == limited::GRAVE), mark);
-    let entry = (f == 0)
-        .then(|| chars::get(&cx.d.view(), usize::from(obj.slot)))
-        .flatten();
     let (mine, any) = (
         header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
         any_turn(),
     );
     let (free, face_down) = (mark & 1 != 0, mark & down::MARK != 0);
+    let entry = if face_down {
+        down::entry(cx, seat, (obj.slot, card))
+    } else {
+        entry_as(cx, seat, (obj.slot, f))
+    };
     // Stops only where no other permission could differ.
     let _ = each_walk(
         prog,

@@ -44,7 +44,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander};
 /// cast fails: the face's
 /// `ALTERNATIVE` record, its condition, and the printed cast's other tests
 /// with the record's cost (plus a commander's tax, CR 903.8) as the mana cost.
-/// Also tries a kicked cast (CR 702.33d) in the same scan. With `instant` its timing doesn't matter (CR 608.2g).
+/// With `instant` its timing doesn't matter (CR 608.2g).
 #[inline(never)]
 pub(in crate::control::cast) fn alt_castable<
     J: Journal,
@@ -63,14 +63,11 @@ pub(in crate::control::cast) fn alt_castable<
     instant: bool,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let (mut alt, mut kick) = (None, false);
-    for c in prog.casting(card, face) {
-        kick |= c.is_kick();
-        alt = alt.or_else(|| c.alternative().then_some(*c));
-    }
-    if kick && kick::castable(cx, seat, slot, (card, in_hand), face, memo)? {
-        return Ok(true);
-    }
+    let alt = prog
+        .casting(card, face)
+        .iter()
+        .find(|c| c.alternative())
+        .copied();
     let Some(rec) = alt.filter(|_| !gx_state::mutant::on("alt-cost-not-listed")) else {
         return Ok(false);
     };
@@ -147,7 +144,7 @@ fn printed_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(prog.alt_rider(card, face) != gx_prog::casting::rider::SNEAK
         || spell.timing == Timing::Instant
         || prog.face(card, face).keywords & gx_view::chars::kw::FLASH != 0
-        || super::super::flash::ok(cx, seat, (card, face))?)
+        || super::super::flash::ok(cx, seat, (o.slot, card, face))?)
 }
 
 /// Whether `spell`, at the alternative cost with the other part `l`, can be cast and paid for.
@@ -168,7 +165,7 @@ fn pays<
 ) -> Result<bool, StepError> {
     let id = (slot, card, face);
     // CR 118.3, 118.8, 118.9d: `printed_testable_for` enforces required additional
-    // costs and prices any unpayable cost-choice mana surcharge into `spell`.
+    // costs and prices the mana of a cost choice's way into `spell`.
     let paid = memo.with_leg(cx, (seat, slot, face), l, |cx, memo| {
         printed_testable_for(cx, seat, id, spell, memo, (false, 1))
     })?;

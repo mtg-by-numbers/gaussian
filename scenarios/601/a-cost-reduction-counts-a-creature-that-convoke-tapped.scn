@@ -6,7 +6,7 @@ source cr-rule 601.2f
 seats 2
 format duel
 tag activate mana cost
-def "Card L" land activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G} reduce-each "creature you-control" 1
+def "Card L" land activated {1}{T} "ADD_MANA ctx.controller, k0; RET; COUNT r0, #1" adds {G} filter "creature you-control" cost-changes less 2
 def "Card P" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
 def "Card M" creature 1/1
 def "Card S" sorcery cost {1}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"

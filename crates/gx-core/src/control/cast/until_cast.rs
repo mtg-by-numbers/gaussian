@@ -16,6 +16,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::next_incarnation;
 
+use super::costmods;
 use crate::control::{Ctx, GameStore, StepError};
 
 /// Ends what lasts until the card that is the spell `o` now was cast from exile, and uses up the
@@ -97,9 +98,10 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let types = turn_rule::types_at(prog, (s.status, s.card, s.face));
     let up = s.status & gx_state::zone::status::FACE_DOWN == 0;
-    let spell = (types, up.then_some((s.card, s.face)));
+    let would = costmods::as_spell(cx, seat, (o.slot, s.face), (!up).then_some(s.down));
+    let kinds = turn_rule::Kinds::of(prog, up.then_some((s.card, s.face)), would.as_ref());
     let (mut batch, mut from, mut shield) = (None, 0, false);
-    while let Some(row) = turn_rule::next_row(cx.g, prog, (seat, from), spell) {
+    while let Some(row) = turn_rule::next_row(cx.g, prog, (seat, from), (types, &kinds)) {
         let b = match batch {
             Some(b) => b,
             None => cx.batch()?,

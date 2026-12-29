@@ -110,11 +110,15 @@ pub(super) fn castable<
     let open = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
         && stack_empty(cx.g)
         && main_phase(cx.g);
+    let asked = super::flash::Asked {
+        slot,
+        card,
+        face: 0,
+        down: Some(profile),
+    };
     if !open
         && (gx_state::mutant::on("face-down-cast-ignores-flash-permission")
-            || !memo
-                .sorcery_ok(cx, seat, (card, 0, Some(profile)))
-                .unwrap_or(false))
+            || !memo.sorcery_ok(cx, seat, asked).unwrap_or(false))
     {
         return false;
     }
@@ -152,7 +156,7 @@ pub(super) fn castable<
             memo.restore_paid(saved);
             return false;
         }
-        let admit = super::super::admit::listing_spell(cx, (card, 0), Some(profile));
+        let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, 0), Some(profile));
         let red: Pips = [0; 8];
         memo.pays(&locked_total(&spell, &red), admit)
     };

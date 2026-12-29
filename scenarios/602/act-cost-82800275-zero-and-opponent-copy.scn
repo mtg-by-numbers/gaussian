@@ -1,0 +1,36 @@
+# CR 602.2b, 601.2f: 0 pressure counters on p1's 82800275 (5 on p2's copy) keep ability 5 at {8}.
+scenario act-cost-82800275-zero-and-opponent-copy
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 82800275-1edf-4aa0-af9e-59dea82d7c6a
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p2 battlefield "Cost Subject" as @other counter pressure 5
+card p2 battlefield "Plain Scorpion" as @tgt
+mana p1 {8}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 5
+
+[actions]
+p1 activate @src ability 5 target @tgt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src graveyard
+zone @tgt graveyard
+pool p1 0

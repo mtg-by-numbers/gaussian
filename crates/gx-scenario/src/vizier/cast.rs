@@ -604,7 +604,11 @@ impl Driver<'_> {
                     aok = true;
                     self.pick(by, Arg::Int(i64::from(alt == Some(true))))?;
                 }
-                CP::CostChoice => self.pick(by, Arg::Int(i64::from(costs.is_empty())))?,
+                CP::CostChoice => {
+                    let way = ok(self.eng.cost_way(costs.first().map(|(k, _)| *k)))?;
+                    let way = way.map_or(i64::from(costs.is_empty()), i64::from);
+                    self.pick(by, Arg::Int(way))?;
+                }
                 CP::Kick(_) | CP::Gift => {
                     let (i, g) = if let CP::Kick(k) = p {
                         (k, false)

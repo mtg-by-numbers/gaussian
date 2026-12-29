@@ -622,7 +622,7 @@ pub(super) fn listing_pays_granted<
         0
     };
     let base = total::with_generic(spell.cost, tax);
-    let admit = super::super::admit::listing_spell(cx, (card, face), None) | any.admit();
+    let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
     let have = seat_life(cx.g, seat);
     let life = spare_life(cx, seat, have);
     let mut with_convoke;
@@ -747,7 +747,7 @@ pub(super) fn listing_plain<
     red: &Pips,
     command: bool,
 ) -> Option<bool> {
-    let any = super::origin::top_permit::listed(cx, memo, seat, (id.1, id.2)).ok()?;
+    let any = super::origin::top_permit::listed(cx, memo, seat, id).ok()?;
     let (ok, first) = listing_pays_granted(
         cx,
         seat,

@@ -1309,8 +1309,17 @@ pub(super) fn opponent_count(
     let mark = t.next;
     let (s, k, cnt, o) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
+    // Wrong compile (CR 102.2): what the opponents have is counted together.
+    let sum = crate::toggle::on("opponents-counted-together")
+        .then(|| t.reg())
+        .transpose()?;
+    t.lines.extend(sum.map(|r| format!("LOAD r{r}, #0")));
     let head = open(t);
     count_of(s, (&theirs, by), (cnt, o, k), t);
+    if let Some(r) = sum {
+        t.lines.push(format!("ADD r{r}, r{r}, r{cnt}"));
+        t.lines.push(format!("LOAD r{cnt}, r{r}"));
+    }
     let (name, x, y) = match op {
         Cmp::Lt => ("LT", format!("r{cnt}"), bound),
         Cmp::Le => ("LE", format!("r{cnt}"), bound),

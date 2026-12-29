@@ -1,0 +1,51 @@
+# 1a44261a lets p1 cast 4236851b without paying its mana cost. The only creature has mana value 5: p1 pays the kicker {2}{B}
+# alone and destroys it (CR 118.9d, 702.33d).
+scenario a-real-spell-cast-without-paying-its-mana-cost-is-kicked-for-the-target-that-its-kicker-gives-it
+cites 702.33d
+source cr-rule 702.33d
+seats 4
+format commander
+tag cost kicker cast oracle multiplayer
+def "Stand-in Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Card Under Test" oracle 4236851b-5366-43a1-bde4-f525b4fbcbce
+def "Stand-in Machine" oracle 1a44261a-2b6a-45dc-91a4-b2eb219ba6fb
+
+[setup]
+card p1 battlefield "Stand-in Machine" as @k
+card p1 hand "Card Under Test" as @x
+card p3 battlefield "Stand-in Ox" as @ox
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @x hand-limited-free
+not-castable @x
+
+[actions]
+p1 cast @x as hand-limited-free
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+
+[actions]
+p1 choose 1
+p1 choose target @ox
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox graveyard

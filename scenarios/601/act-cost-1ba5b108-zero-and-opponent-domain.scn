@@ -1,0 +1,41 @@
+# CR 601.2f, 305.6, ruling 2022-09-09: Waste Field adds 0 and p2's 3 basic types do not count, so 1ba5b108 costs {5}.
+scenario act-cost-1ba5b108-zero-and-opponent-domain
+cites 601.2f 305.6
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 1ba5b108-59cb-4af1-88cb-d3ceaaf00784
+def "Waste Field" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Waste Field" tapped
+card p2 battlefield "White Field" tapped
+card p2 battlefield "Blue Isle" tapped
+card p2 battlefield "Black Bog" tapped
+mana p1 {5}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+count p1 hand 1

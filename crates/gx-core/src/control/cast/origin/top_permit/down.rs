@@ -32,6 +32,7 @@ use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::derive::Program;
@@ -70,8 +71,7 @@ pub(super) fn push<
     if !prog.has_face_down_cast(card) || gx_state::mutant::on("top-permit-face-down-unoffered") {
         return true;
     }
-    let profile = prog.face_down_profile(card);
-    let spell = costmods::face_candidate(prog, seat, (card, 0), Some(profile), None, false, false);
+    let would = entry(cx, seat, (slot, card));
     // Engine point (CR 601.3e, wrong): the permission is asked about the
     // printed face, not the face-down spell.
     let printed = gx_state::mutant::on("top-permit-face-down-reads-printed");
@@ -84,7 +84,7 @@ pub(super) fn push<
             let ok = if printed {
                 passes(prog, g, seat, card, None, s)
             } else {
-                passes_as(prog, g, seat, spell, s)
+                passes_down(prog, g, seat, (card, would), s)
             };
             if ok {
                 ControlFlow::Break(())
@@ -103,6 +103,10 @@ pub(super) fn push<
 /// graveyard that uses the creature allowance of a rule for one spell of each
 /// permanent type.
 pub(super) const TYPE_FACE: u8 = 7;
+/// The same of the allowance of [`TYPES_OF`]'s first type, for a face-down spell that an effect gives
+/// another permanent type (CR 205.2a, 611.3a); the other types follow.
+const TYPE_FACES: u8 = 9;
+const TYPE_LAST: u8 = TYPE_FACES + TYPES_OF.len() as u8 - 1;
 /// The same of a cast that uses a once-each-turn rule ([`each_turn::FACE`]).
 pub(super) const TURN_FACE: u8 = each_turn::FACE;
 /// In the mark [`begin`] leaves for `burn`: the spell is cast face down.
@@ -123,6 +127,9 @@ fn reads_printed() -> bool {
 pub(super) const fn begin(face: u8, mode: u8) -> Option<(u8, u8, u8, u8)> {
     match (mode, face) {
         (cast_as::FACE_DOWN, TYPE_FACE) => Some((0, MARK | CREATURE, 0, mode)),
+        (cast_as::FACE_DOWN, TYPE_FACES..=TYPE_LAST) => {
+            Some((0, MARK | (face - TYPE_FACES + 1), 0, mode))
+        }
         (cast_as::FACE_DOWN, TURN_FACE) => Some((0, MARK | each_turn::BURN, 0, mode)),
         _ => None,
     }
@@ -160,21 +167,47 @@ pub(super) fn spends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     burn & !MARK
 }
 
+/// What the card `(slot, card)` cast face down by `seat` would be, where the face-down profile does
+/// not say it ([`costmods::as_spell`]).
+pub(super) fn entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+) -> Option<ChEntry> {
+    let profile = cx.env.derive.prog.face_down_profile(card);
+    costmods::as_spell(cx, seat, (slot, 0), Some(profile))
+}
+
+/// Whether the face-down spell of `card`, with its entry if it has one ([`entry`]), passes the
+/// filter of `src`.
+fn passes_down<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    (card, entry): (u16, Option<ChEntry>),
+    src: &Src,
+) -> bool {
+    if entry.is_some() {
+        return passes(prog, g, seat, card, entry, src);
+    }
+    let profile = Some(prog.face_down_profile(card));
+    let spell = costmods::face_candidate(prog, seat, (card, 0), profile, None, false, false);
+    passes_as(prog, g, seat, spell, src)
+}
+
 /// Whether the rule `src` covers `card` cast face down from the graveyard by
 /// `seat` (CR 601.3e, 708.4).
 pub(super) fn covers<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     seat: u8,
-    card: u16,
+    (card, entry): (u16, Option<ChEntry>),
     src: &Src,
 ) -> bool {
     if reads_printed() {
         return passes(prog, g, seat, card, None, src);
     }
-    let profile = Some(prog.face_down_profile(card));
-    let spell = costmods::face_candidate(prog, seat, (card, 0), profile, None, false, false);
-    passes_as(prog, g, seat, spell, src)
+    passes_down(prog, g, seat, (card, entry), src)
 }
 
 /// Pushes the face-down casts of the card `(slot, card)` of `seat`'s graveyard,
@@ -205,20 +238,33 @@ pub(super) fn yard<
         return true;
     }
     // CR 601.3: the rule for each type is for the seat's own turns.
-    let by_type = kinds.has(Kinds::GRAVE_TYPE)
-        && header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
-        && {
-            let types = if reads_printed() {
-                prog.face(card, 0).types
-            } else {
-                prog.face_down(prog.face_down_profile(card)).types
-            };
-            open_types_listed(cx, memo, seat, types) != 0
+    let mine = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat;
+    let open = if kinds.has(Kinds::GRAVE_TYPE) && mine {
+        let types = if reads_printed() {
+            prog.face(card, 0).types
+        } else {
+            entry(cx, seat, (slot, card)).map_or_else(
+                || prog.face_down(prog.face_down_profile(card)).types,
+                |e| gx_view::chars::types(&e),
+            )
         };
-    let by_turn = kinds.has(Kinds::LIMITED) && each_turn::covers_down_listed(cx, memo, seat, card);
-    if !(by_type || by_turn) || !facedown::castable(cx, seat, (slot, card), memo) {
+        open_types_listed(cx, memo, seat, types)
+    } else {
+        0
+    };
+    let by_turn =
+        kinds.has(Kinds::LIMITED) && each_turn::covers_down_listed(cx, memo, seat, (slot, card));
+    if (open == 0 && !by_turn) || !facedown::castable(cx, seat, (slot, card), memo) {
         return true;
     }
     let down = |face| code(class::CAST, operand(slot, face, cast_as::FACE_DOWN));
-    (!by_type || sink.push(down(TYPE_FACE))) && (!by_turn || sink.push(down(TURN_FACE)))
+    let creature = open & 1 << (CREATURE - 1) != 0 || open != 0 && reads_printed();
+    if creature && !sink.push(down(TYPE_FACE)) || by_turn && !sink.push(down(TURN_FACE)) {
+        return false;
+    }
+    // CR 205.2a: one operand for each type its caster may choose.
+    let others = (0..TYPES_OF.len() as u8).filter(|&i| i + 1 != CREATURE && !reads_printed());
+    others
+        .filter(|&i| open & 1 << i != 0)
+        .all(|i| sink.push(down(TYPE_FACES + i)))
 }

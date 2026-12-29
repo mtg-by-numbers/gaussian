@@ -43,6 +43,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::store::d06_layers::ChEntry;
 use gx_view::derive::{Buffer, Program};
 
 mod masks;
@@ -347,11 +348,7 @@ pub fn typed_source(
 
 /// [`typed_source`] of the creature whose `chars` entry is `e`, for a readout: 0
 /// with no entry or on a stall.
-pub fn typed_ability(
-    prog: &dyn Program,
-    e: Option<&gx_state::store::d06_layers::ChEntry>,
-    on_bf: bool,
-) -> u128 {
+pub fn typed_ability(prog: &dyn Program, e: Option<&ChEntry>, on_bf: bool) -> u128 {
     let Some(e) = e else {
         return 0;
     };
@@ -400,35 +397,33 @@ fn cast_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell_mask(prog, &s, entry.as_ref())
 }
 
-/// The `admit` argument for a cast listing candidate `(card, face)` (or
-/// `Some(profile)` for a face-down cast; CR 708.2a, 712.8c, 716.3a, 702.73a).
+/// The `admit` argument for a cast listing candidate `(slot, card, face)` of `seat` (or
+/// `Some(profile)` for a face-down cast): what the spell would pay with on the stack
+/// ([`masks::mask_of`]).
 #[inline]
-pub(super) fn listing_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn spell_to_be<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (card, face): (u16, u8),
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
     face_down: Option<u8>,
 ) -> u128 {
     if !cx.env.restricted_mana {
         return 0;
     }
-    listing_spell_slow(cx.env.derive.prog, (card, face), face_down)
+    let would = super::cast::costmods::as_spell(cx, seat, (slot, face), face_down);
+    listing_spell_slow(cx.env.derive.prog, (card, face), face_down, would.as_ref())
 }
 
 #[cold]
 #[inline(never)]
-fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Option<u8>) -> u128 {
-    if let Some(profile) = face_down {
-        let down = mask_for(Some(prog.face_down(profile).types), None, &[], false, prog);
-        return down | prop::bits(prog.mana_subtypes(), prop::Props::DOWN);
-    }
-    let f = prog.face(card, face);
-    let subs = prog.subtypes(card, face);
-    let all_creature = f.keywords & gx_view::chars::kw::CHANGELING != 0;
-    // A printed face has at most four types: never a stall.
-    let typed = typed_bits(prog, f.types, &subs, all_creature, false).unwrap_or(0);
-    typed
-        | mask_for(Some(f.types), None, &subs, all_creature, prog)
-        | prop::spell_bits(prog.mana_subtypes(), None, &f)
+fn listing_spell_slow(
+    prog: &dyn Program,
+    at: (u16, u8),
+    face_down: Option<u8>,
+    would: Option<&ChEntry>,
+) -> u128 {
+    // More than five creature types admits none here, and the cast reports the stall.
+    masks::mask_of(prog, at, face_down, would).unwrap_or(0)
 }
 
 /// The `admit` argument for the payment the `Cast` or `Activate` frame `f`

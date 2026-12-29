@@ -263,19 +263,34 @@ fn reveals_itself(a: &Value) -> bool {
         && matches!(a.get("random"), Some(Value::Bool(false)))
 }
 
-/// "Reveal a card with a quality from your hand" (CR 118.3, 701.20a): the payer picks so many cards.
+/// "Reveal so many cards, or any number of cards, of a kind from your hand" (CR 118.3, 701.20a).
+pub(in crate::lower) fn reveal(a: &Value) -> Result<CostPart, Refusal> {
+    let count = match field(a, "count") {
+        c if c.str() == Some("AnyNumber") => None,
+        c => {
+            let n = c.get("Exactly").and_then(crate::lower::constant);
+            let n = n.and_then(|n| u8::try_from(n).ok()).filter(|&n| n >= 1);
+            Some(n.ok_or_else(|| "CostPart::Reveal".to_owned())?)
+        }
+    };
+    if matches!(a.get("random"), Some(Value::Bool(true))) {
+        return Err("CostPart::Reveal".to_owned());
+    }
+    Ok(CostPart::RevealCards {
+        count,
+        filter: filter(field(a, "filter"))?,
+    })
+}
+
+/// What a cost shows: its source, or one card of a kind from a hand (CR 701.20a).
 fn revealed(a: &Value) -> Result<CostPart, Refusal> {
-    let plain = matches!(a.get("random"), None | Some(Value::Bool(false)));
-    let count = field(a, "count")
-        .get("Exactly")
-        .and_then(crate::lower::constant);
-    let count = count.and_then(|n| u8::try_from(n).ok()).filter(|&n| n >= 1);
-    match count {
-        Some(n) if plain => Ok(CostPart::RevealCards {
-            count: Some(n),
-            filter: filter(field(a, "filter"))?,
-        }),
-        _ => Err("CostPart::Reveal".to_owned()),
+    if reveals_itself(a) {
+        return Ok(CostPart::Behold(Filter::SameObject(ObjRef::Source)));
+    }
+    match reveal(a)? {
+        // CR 107.3a: how many are shown is the X of the text, and no cost says so.
+        CostPart::RevealCards { count: None, .. } => Err("CostPart::Reveal".to_owned()),
+        one => Ok(one),
     }
 }
 
@@ -316,7 +331,6 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         // CR 107.3a, 602.2b: "sacrifice X permanents" takes the announced X.
         // CR 701.43a: "exert this creature", the source alone.
         "Exert" if kind(a) == Some("Source") => CostPart::Exert,
-        "Reveal" if reveals_itself(a) => CostPart::Behold(Filter::SameObject(ObjRef::Source)),
         "Reveal" => revealed(a)?,
         "Sacrifice" => sacrifice_part(a)?,
         "Discard" => CostPart::Discard {
@@ -381,7 +395,7 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
 }
 
 /// The options of a `Choice`, each a `Cost`; fewer than two refuse.
-pub(in crate::lower) fn one_of(a: &Value) -> Result<CostPart, Refusal> {
+fn one_of(a: &Value) -> Result<CostPart, Refusal> {
     let opts = a
         .arr()
         .filter(|o| o.len() >= 2)

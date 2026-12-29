@@ -1,5 +1,6 @@
 //! `gx-compile::layout::split`: whether an activated ability's choice of
-//! mana types splits into one ability per type (CR 605.1a, 106.1, 608.2d).
+//! mana types splits into one ability per type (CR 605.1a, 106.1, 608.2d), and
+//! a cost that is paid one way of several into one per way (CR 601.2b, 602.2b).
 
 use gx_ir::cost::{Cost, CostPart, FlexList, FlexPip};
 use gx_ir::effect::Body;
@@ -51,6 +52,61 @@ fn halves(cost: &Cost) -> Vec<Cost> {
             one
         })
         .collect()
+}
+
+/// The abilities that one activated ability compiles to: one for each type of a choice of mana types
+/// ([`mana_split`]), else one for each way to pay its cost. Its player chooses by choosing the ability.
+pub fn several(
+    cost: &Cost,
+    limits: &gx_ir::ability::Limits,
+    body: &Body,
+    st: &Subtypes,
+) -> Result<Option<Vec<Part>>, Refusal> {
+    let split = mana_split(cost, limits, body, st)?;
+    let ways = || Some(ways(cost, st)?.into_iter().map(|c| (c, body.clone(), 0)));
+    Ok(split.or_else(|| Some(ways()?.collect())))
+}
+
+/// The costs that `cost` stands for where one of its parts is paid one way of several ("{3} or {B}, {T}"), in
+/// printed order, each with the parts that are always paid (CR 601.2b, 602.2b). A forage is one part, though it's
+/// paid one way of two (CR 701.61a).
+pub(crate) fn ways(cost: &Cost, st: &Subtypes) -> Option<Vec<Cost>> {
+    let choice = |p: &CostPart| match p {
+        CostPart::OneOf(ways) if super::parts::leg(p, st).is_err() => Some(ways.clone()),
+        _ => None,
+    };
+    let (at, ways) = cost
+        .parts
+        .iter()
+        .enumerate()
+        .find_map(|(i, p)| Some((i, choice(p)?)))?;
+    let with = |way: Cost| {
+        let mut one = cost.clone();
+        one.parts.splice(at..=at, way.parts);
+        one
+    };
+    // Wrong compile (scenario mutant): the ability has the first way alone.
+    let n = if crate::toggle::on("ability-cost-paid-the-first-way") {
+        1
+    } else {
+        ways.len()
+    };
+    Some(ways.into_iter().take(n).map(with).collect())
+}
+
+/// Gives the once-only limits of `r`, one of the abilities that one ability compiles to, the `key` that they
+/// share (CR 602.5b). A number of uses above one is counted for each by itself: no such ability is split.
+pub(super) fn share(r: &mut super::AbilityRow, key: u16) -> Result<(), Refusal> {
+    use gx_prog::spell::leg::ONCE_PER_TURN;
+    use gx_prog::spell_legs::{MAX_PER_TURN, ONCE_EVER};
+    for l in &mut r.legs {
+        match l.kind {
+            ONCE_PER_TURN | ONCE_EVER => l.n = key,
+            MAX_PER_TURN => return Err("engine:uses of a split ability".into()),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// The abilities an activated ability with a choice of mana types compiles to

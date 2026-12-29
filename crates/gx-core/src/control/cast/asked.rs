@@ -255,44 +255,8 @@ fn restricted<G: EmitStore>(
     let list = prog.mana_subtypes();
     match kind {
         FrameKind::Cast => {
-            let face_down = s.status & gx_state::zone::status::FACE_DOWN != 0
-                || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN;
-            if face_down {
-                let types = prog.face_down(s.down).types;
-                return crate::control::admit::mask(Some(types), None, &[], list)
-                    | crate::control::admit::prop::bits(
-                        list,
-                        crate::control::admit::prop::Props::DOWN,
-                    );
-            }
-            let face = prog.face(s.card, s.face);
-            let subs = prog.subtypes(s.card, s.face);
-            let mut m = crate::control::admit::mask(Some(face.types), None, &subs, list);
-            m |= crate::control::admit::prop::spell_bits(
-                list,
-                ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)))
-                    .as_ref(),
-                &face,
-            );
-            let changeling = match ch.and_then(|v| gx_view::chars::get(v, usize::from(slot))) {
-                Some(e) => e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
-                None => face.keywords & gx_view::chars::kw::CHANGELING != 0,
-            };
-            // A printed face has at most four types: never a stall.
-            m |= crate::control::admit::typed_bits(prog, face.types, &subs, changeling, false)
-                .unwrap_or(0);
-            if changeling {
-                for (k, &e) in list.iter().take(64).enumerate() {
-                    let id = crate::control::admit::entry_id(e);
-                    if id != 0
-                        && prog.is_creature_subtype(id)
-                        && crate::control::admit::entry_admits(e, face.types)
-                    {
-                        m |= 1u128 << (64 + k as u32);
-                    }
-                }
-            }
-            m
+            let e = ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)));
+            crate::control::admit::spell_mask(prog, &s, e.as_ref()).unwrap_or(0)
         }
         FrameKind::Activate => {
             if flags & super::super::activate::flag::COST_ONLY != 0 {

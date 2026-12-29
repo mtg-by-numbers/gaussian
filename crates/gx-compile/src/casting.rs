@@ -357,7 +357,13 @@ pub(crate) fn row_with_watches(
         // CR 702.42a, 118.8: entwine optional additional cost on a modal spell.
         Casting::Entwine(c) => entwine(c, st, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
-        Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
+        Casting::AdditionalCost(c) => match &c.parts[..] {
+            // CR 701.61a: a forage is one part, though it's paid one way of two.
+            [part @ CostPart::OneOf(ways)] if crate::layout::parts::leg(part, st).is_err() => {
+                return choice(ways, st, rows);
+            }
+            _ => additional_cost(c, st, rows)?,
+        },
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
         // one permission a face.
@@ -576,10 +582,6 @@ fn additional_cost(
     rows: &Rows,
 ) -> Result<prog::Casting, Refusal> {
     let bad = || "engine:additional cost part".to_owned();
-    // CR 118.8: "sacrifice a creature or pay {3}{B}" (M1P-13a).
-    if let [CostPart::OneOf(opts)] = &c.parts[..] {
-        return crate::routine::m1p::addcost::choice(opts, st, &rows.records);
-    }
     if rows
         .records
         .iter()
@@ -611,7 +613,32 @@ fn additional_cost(
     })
 }
 
-/// The mana and the one part that is no mana of the optional additional cost `c` (CR 601.2b, 601.2h, 702.33a);
+/// The records of a required additional cost that is paid one of `ways` ("sacrifice a creature or pay {3}", CR
+/// 601.2b, 118.8), in printed order: one for each, with its mana and its part that is no mana. Never beside a
+/// kicker, an alternative cost or a part that is always paid.
+fn choice(ways: &[gx_ir::cost::Cost], st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    let beside = |r: &prog::Casting| r.alternative() || r.alt.kind != 0 || r.is_kick();
+    if rows.records.iter().any(beside) || rows.records.len() + ways.len() > MAX_PER_FACE {
+        return Err("engine:additional cost count".into());
+    }
+    for way in ways {
+        let (pips, alt) = optional_cost(way, st, "engine:additional cost choice")?;
+        // CR 118.3, 701.20a: the list counts a card that is shown and then discarded for mana.
+        if alt.is_some_and(|l| l.kind == gx_prog::part::REVEAL) {
+            return Err("engine:additional cost reveal".into());
+        }
+        rows.records.push(prog::Casting {
+            flags: flag::CHOICE,
+            pips,
+            alt: alt.unwrap_or(prog::Casting::NONE.alt),
+            ..Default::default()
+        });
+    }
+    Ok(())
+}
+
+/// The mana and the one part that is no mana of a cost `c` a cast pays if its caster chooses it (CR 601.2b,
+/// 601.2h, 118.8, 702.33a);
 /// any other cost is refused, `why` where its part has no name for it.
 fn optional_cost(
     c: &gx_ir::cost::Cost,
@@ -654,7 +681,7 @@ fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refu
 /// The record of a kicker or multikicker `x` (CR 702.33a-c) beside the face's
 /// earlier `rows`.
 fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusal> {
-    // A cost choice's answer shares the kick flags' word (M1P-13a).
+    // A cost choice's answer shares the kick flags' word.
     if rows.records.iter().any(prog::Casting::choice) {
         return Err("engine:additional cost count".into());
     }
@@ -752,6 +779,11 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
     // 702.143c, 118.9), and a foretold card may be cast for either.
     if row.mech.foretell.is_some() && row.casting.records.iter().any(prog::Casting::alternative) {
         return Err("engine:foretell beside an alternative cost".into());
+    }
+    // CR 107.4e, 118.8: a cast from a graveyard or a library asks for no way while a symbol is open.
+    let choice = |r: &prog::Casting| r.flags & flag::CHOICE != 0;
+    if !row.flex.is_empty() && row.casting.records.iter().any(choice) {
+        return Err("engine:cost choice beside a hybrid symbol".into());
     }
     xlife::check_alt(row)
 }

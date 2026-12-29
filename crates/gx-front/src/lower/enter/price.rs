@@ -6,8 +6,9 @@
 //!
 //! Design: [07-replacement.md](../../../../../docs/hld/07-replacement.md).
 
-use super::{Refusal, args, filter, flow, kind, shape};
+use super::{Refusal, args, flow, kind, shape};
 use crate::json::Value;
+use crate::lower::ability;
 use gx_ir::cost::CostPart;
 use gx_ir::enter::{Entry, Price, Priced};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -35,9 +36,22 @@ fn price(p: &Value, test: &Value) -> Result<Price, Refusal> {
     let (true, Some([part])) = (by_you && kind(test) == Some("If"), parts) else {
         return Err(refuse());
     };
-    let (part, shown) = match part.get("Reveal") {
-        Some(r) => revealed(r)?,
-        None => (crate::lower::ability::cost_part(part)?, None),
+    let part = match part.get("Reveal") {
+        Some(r) => match ability::reveal(r) {
+            // One card, or any number: `each` counts them.
+            Ok(
+                one @ CostPart::RevealCards {
+                    count: None | Some(1),
+                    ..
+                },
+            ) => one,
+            _ => return Err(refuse()),
+        },
+        None => ability::cost_part(part)?,
+    };
+    let shown = match &part {
+        CostPart::RevealCards { filter, .. } => Some(filter),
+        _ => None,
     };
     if part == CostPart::PayLife(Num::Fixed(0)) {
         return Err(refuse());
@@ -49,7 +63,7 @@ fn price(p: &Value, test: &Value) -> Result<Price, Refusal> {
     } else {
         (c, "then", "otherwise")
     };
-    let or_control = paid(c, shown.as_ref())?;
+    let or_control = paid(c, shown)?;
     let then = match (branch(a, made)?, branch(a, none)?) {
         (None, Some(t @ (Priced::Tapped | Priced::Buried)))
         | (Some(t @ (Priced::Counters(_) | Priced::Each(_))), None) => t,
@@ -65,28 +79,6 @@ fn price(p: &Value, test: &Value) -> Result<Price, Refusal> {
         or_control,
         must,
     })
-}
-
-/// "Reveal one card, or any number of cards, of a kind from your hand" (CR 701.20a), and the kind.
-fn revealed(r: &Value) -> Result<(CostPart, Option<Filter>), Refusal> {
-    let one = |c: &Value| {
-        let n = c.get("Exactly")?;
-        (kind(n) == Some("Constant") && args(n).int() == Some(1)).then_some(Some(1))
-    };
-    let count = r
-        .get("count")
-        .and_then(|c| match c.str() {
-            Some("AnyNumber") => Some(None),
-            _ => one(c),
-        })
-        .filter(|_| r.get("random") != Some(&Value::Bool(true)))
-        .ok_or_else(|| shape("enter payment"))?;
-    let filter = filter::filter(r.get("filter").unwrap_or(&Value::Null))?;
-    let part = CostPart::RevealCards {
-        count,
-        filter: filter.clone(),
-    };
-    Ok((part, Some(filter)))
 }
 
 /// Whether `c`, "it was paid", also holds when you control a permanent like the one card `shown`.

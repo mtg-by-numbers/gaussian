@@ -1000,31 +1000,22 @@ pub mod leg {
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.
     pub use crate::part::LIFE_IDENTITY;
+    /// Not paid: the ability costs less generic mana, or more with [`MORE`], by the number its own
+    /// routine counts (CR 601.2f, 118.7): the ops from op `n & !MORE`, behind the routine's end, to
+    /// the last leave it in register 0. Counted once, when the total is determined
+    /// (`gx-core::control::activate::costs::reduce`).
+    pub use crate::part::MANA_CHANGE;
     /// Return `n` permanents the activator controls that pass the filter to
     /// their owners' hands as a cost, each a `Choose` decision (CR 118.3,
     /// 602.2b), `n` of them (`gx-core::control::activate::costs::moved`).
     pub use crate::part::MOVE;
     /// [`MOVE`], to exile (CR 118.3, 406.2).
     pub use crate::part::MOVE_EXILE;
-    /// Not paid: reduces the mana cost's generic part by `n` for each permanent
-    /// the activator controls that passes the filter (CR 601.2f); `n` is
-    /// the per-object amount. Counted when the total is locked
-    /// (`gx-core::control::activate::costs::reduce`).
-    pub use crate::part::REDUCE_EACH;
-    /// Not paid: reduces the mana cost's generic part by `n & 0xFF` while some
-    /// one opponent of the activator controls at least `n >> 8` permanents that
-    /// pass the filter, each opponent counted alone (CR 601.2f, 118.7); tested
-    /// when the total is locked (`gx-core::control::activate::costs::reduce`).
-    /// With `n` [`BY_OWN_COST`] it is a power-up ability's reduction instead.
-    pub use crate::part::REDUCE_IF;
-    /// The `n` of a [`REDUCE_IF`] leg that lowers the cost by the source's own
-    /// mana cost, type by type, while the source entered this turn (CR
-    /// 702.193a, 702.193b). The filter is unused.
-    pub const BY_OWN_COST: u16 = 0;
-    /// Whether `l` is a [`BY_OWN_COST`] reduction.
-    pub const fn by_own_cost(l: &super::Leg) -> bool {
-        l.kind == REDUCE_IF && l.n == BY_OWN_COST
-    }
+    /// The bit of a [`MANA_CHANGE`]'s `n` that says that the ability costs more.
+    pub const MORE: u16 = 1 << 15;
+    /// Not paid: a power-up ability costs less by its source's own mana cost, type by type, while
+    /// the source entered this turn (CR 702.193a, 702.193b). `n` and the filter are unused.
+    pub use crate::part::LESS_BY_OWN_COST;
     /// Remove `n & 0xFF` counters of the kind `n >> 8` from the source as a
     /// cost (CR 118.3, 602.2b, 122.6); unpayable while it has fewer.
     pub use crate::part::REMOVE_COUNTERS_SELF;

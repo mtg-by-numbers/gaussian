@@ -320,13 +320,20 @@ fn loyalty_x_cost_compiles() {
     assert_eq!(face(paid_with(CostPart::LoyaltyX)), None);
 }
 
-/// `CostPart::OneOf` (CR 118.8).
+/// `CostPart::OneOf` (CR 601.2b, 602.2b): an ability for each way to pay the cost.
 #[test]
-fn one_of_cost_refuses() {
-    let got = face(paid_with(CostPart::OneOf(vec![Cost {
-        parts: vec![CostPart::Tap],
-    }])));
-    assert_eq!(got, want("engine:m1p addcost not built"));
+fn one_of_cost_is_an_ability_for_each_way() {
+    let way = |part| Cost { parts: vec![part] };
+    let card = Card {
+        abilities: vec![paid_with(CostPart::OneOf(vec![
+            way(CostPart::Tap),
+            way(CostPart::PayLife(Value::Fixed(2))),
+        ]))],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let ways: Vec<_> = row.abilities.iter().map(|a| (a.tap, a.legs.len())).collect();
+    assert_eq!(ways, [(true, 0), (false, 1)]);
 }
 
 /// `CostPart::Behold` (CR 701.4a, 702.57b): the behold leg an activation pays

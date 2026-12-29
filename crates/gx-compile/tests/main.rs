@@ -22,8 +22,6 @@ files! {
     activate_only_if_more = "activate_only_if_more.rs",
     activate_only_if_rest = "activate_only_if_rest.rs",
     activate_reduce = "activate_reduce.rs",
-    activate_reduce_if = "activate_reduce_if.rs",
-    activate_reduce_lowered = "activate_reduce_lowered.rs",
     activated_x = "activated_x.rs",
     additional_cost = "additional_cost.rs",
     adventure_rows = "adventure_rows.rs",

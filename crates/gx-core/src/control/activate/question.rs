@@ -1155,7 +1155,7 @@ fn fee<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut fee = Fee {
         // The total the activation locks, and the restricted mana its payment takes: an ability of
         // this source, not the spell being cast (CR 601.2f, 602.2b, 106.6).
-        pips: costs::reduce::reduced_total(cx, seat, slot, ab)?,
+        pips: costs::reduce::total(cx, seat, slot, ab)?,
         admit: admit::listing(cx, seat, slot, Some(ab))?,
         either: 0,
     };

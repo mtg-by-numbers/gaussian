@@ -108,9 +108,7 @@ pub(crate) fn ability_row(
                 legs.extend(parts::helpers(part)?);
             }
             CostPart::Tap => tap = true,
-            CostPart::Untap => legs.push(parts::untap_leg()),
-            CostPart::Exert => legs.push(parts::exert_leg()),
-            CostPart::TapHost => legs.push(parts::tap_host_leg()),
+            CostPart::ManaChange { .. } => {}
             other => legs.push(parts::leg_among(other, &cost.parts, st)?),
         }
     }
@@ -148,8 +146,9 @@ pub(crate) fn ability_row(
     // CR 605.1a: a loyalty ability is never a mana ability, whatever it adds.
     let loyalty = parts::loyalty(cost);
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
-    let c = paid::object_read(c, !mana && paid, (&mut legs, body, st))?;
+    let c = paid::object_read(c, !mana && paid, (&mut legs, cost, body, st))?;
     count_uses(&c.ops, &mut legs)?;
+    legs.extend(parts::mana_changes(cost, &c.numbers));
     parts::check_mana_limits(&legs, mana, limits)?;
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
@@ -307,7 +306,7 @@ fn rows_after(c: &Card, idx: usize, st: &Subtypes) -> usize {
         .iter()
         .skip(idx + 1)
         .map(|a| match a {
-            Ability::Activated { cost, limits, body } => mana_split(cost, limits, body, st)
+            Ability::Activated { cost, limits, body } => several(cost, limits, body, st)
                 .ok()
                 .flatten()
                 .map_or(1, |v| v.len()),
@@ -405,8 +404,9 @@ pub(super) fn abilities<'a>(
             Ability::Activated { cost, limits, body } => {
                 // A choice of mana types is one ability per type (106.1),
                 // but only a mana ability may be split: anywhere else the
-                // choice is made at resolution (CR 605.1a, 608.2d).
-                let split = mana_split(cost, limits, body, st)?;
+                // choice is made at resolution (CR 605.1a, 608.2d). A cost paid one
+                // way of several is one ability per way (601.2b, 602.2b).
+                let split = several(cost, limits, body, st)?;
                 let (t, e) = (
                     tok.next().unwrap_or_default(),
                     eff.next().unwrap_or_default(),
@@ -429,12 +429,9 @@ pub(super) fn abilities<'a>(
                     }
                     let mut r = ability_row(cost, limits, b, st, id)?;
                     parts::act_mode::power_up_of(&r, c.cost.as_ref())?;
-                    if split.is_some() && !r.mana {
-                        return Err("engine:mana choice outside an ability".into());
-                    }
-                    r.mana_with_prev = split.is_some() && row.abilities.len() > a0;
+                    r.mana_with_prev = r.mana && row.abilities.len() > a0;
                     if let Some(key) = shared_once {
-                        share_once(&mut r, key);
+                        super::split::share(&mut r, key)?;
                     }
                     row.abilities.push(r);
                     ta.push(t.clone());
@@ -506,15 +503,6 @@ fn one_this_ability(row: &Row) -> Result<(), Refusal> {
         return Err("engine:copy exception this ability".into());
     }
     Ok(())
-}
-
-/// Gives the once-only limits of `r` the `key` that the parts of one split ability share.
-fn share_once(r: &mut AbilityRow, key: u16) {
-    for l in &mut r.legs {
-        if l.kind == spell::leg::ONCE_PER_TURN || l.kind == gx_prog::spell_legs::ONCE_EVER {
-            l.n = key;
-        }
-    }
 }
 
 /// Compiles an ability anchored to a word onto `row`: its trigger with the word's own

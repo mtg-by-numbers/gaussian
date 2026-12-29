@@ -1,0 +1,42 @@
+# CR 601.2f, ruling 2022-04-29: p2 controls p1's b01e9ff2 with 0 cards in p2's graveyard (p1 has 5 mana values), paying {3}{U}.
+scenario act-cost-b01e9ff2-new-controller
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle b01e9ff2-865a-401e-a839-568cd4a0451d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Plain Soldier" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Plain Warrior" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Small Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Cost Subject" as @src controller p2
+card p1 graveyard "White Field"
+card p1 graveyard "Plain Soldier"
+card p1 graveyard "Plain Scorpion"
+card p1 graveyard "Plain Warrior"
+card p1 graveyard "Small Wurm"
+mana p2 {3}{U}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p2 activate @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 0
+stack 0

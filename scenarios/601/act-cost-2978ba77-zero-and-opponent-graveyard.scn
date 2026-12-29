@@ -1,0 +1,40 @@
+# CR 601.2f: 0 creature cards in p1's graveyard (only 3 in p2's and 2 instants in p1's) keep 2978ba77 at {5}.
+scenario act-cost-2978ba77-zero-and-opponent-graveyard
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 2978ba77-c0ce-4411-99c7-ef05dd602c8d
+def "Plain Spell One" oracle 0544b707-ec67-43e3-a25d-fd7005ab673d
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 graveyard "Plain Spell One" x 2
+card p2 graveyard "Plain Scorpion" x 3
+mana p1 {5}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+life p1 40
+life p2 38
+life p3 38
+life p4 38

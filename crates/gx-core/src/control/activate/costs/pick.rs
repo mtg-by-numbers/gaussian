@@ -142,8 +142,8 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The spell whose open payment tapped permanents for convoke or improvise that leg `l`, no tap
 /// leg, may not take ([`FitCtx::spent`]); 0 for none. A leg that gives its objects up takes none of
-/// them (CR 601.2g, 601.2h); a counter leg keeps them. A condition or a reduction takes nothing: a
-/// tapped permanent is still controlled and counts (CR 602.5b, 601.2f, 702.51a).
+/// them (CR 601.2g, 601.2h); a counter leg keeps them. A condition takes nothing: a
+/// tapped permanent is still controlled and counts (CR 602.5b, 702.51a).
 #[inline(always)]
 fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -156,7 +156,7 @@ fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return 0;
     }
     let spell = crate::control::cast::convoke::spent::walk_owner(cx);
-    // Engine point (CR 602.5b, 601.2f): wrong, neither counts them.
+    // Engine point (CR 602.5b): wrong, it does not count them.
     if spell != 0
         && crate::control::question::passive(l)
         && !gx_state::mutant::on("tap-paid-counts-for-nothing")
@@ -168,7 +168,7 @@ fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// The sources that the payments around the one open now still need, for leg `l` of an ability of
 /// the permanent in `me` ([`outer::further`]). Only a mana ability has payments around its own,
-/// each an `Activate` frame. A condition or a reduction takes nothing (CR 602.5b, 601.2f): what
+/// each an `Activate` frame. A condition takes nothing (CR 602.5b): what
 /// another cost still needs counts for it.
 #[inline(always)]
 fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -176,7 +176,7 @@ fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     me: u16,
     l: &Leg,
 ) -> Further {
-    // Engine point (CR 602.5b, 601.2f): wrong, neither counts it.
+    // Engine point (CR 602.5b): wrong, it does not count it.
     let takes = || {
         !crate::control::question::passive(l)
             || gx_state::mutant::on("outer-source-counts-for-nothing")

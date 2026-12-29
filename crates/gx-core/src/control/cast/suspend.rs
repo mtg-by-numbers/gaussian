@@ -74,7 +74,7 @@ pub(in crate::control) fn could_begin<
         return Ok(None);
     }
     // CR 601.3: a player who can't cast the card can't begin to.
-    if !super::ban::could_begin(cx, seat, card)? {
+    if !super::ban::could_begin(cx, seat, (slot, card))? {
         return Ok(None);
     }
     let sorcery = spell.timing == Timing::Sorcery
@@ -86,7 +86,7 @@ pub(in crate::control) fn could_begin<
             core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, active),
         );
         let open = active == seat && stack_empty(cx.g) && main_phase(cx.g);
-        if !open && !super::flash::ok(cx, seat, (card, 0))? {
+        if !open && !super::flash::ok(cx, seat, (slot, card, 0))? {
             return Ok(None);
         }
     }

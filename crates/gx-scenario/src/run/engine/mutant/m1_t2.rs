@@ -1,17 +1,42 @@
-//! `gx-scenario::run::engine::mutant::m1_t2`: the wrong engines of the
-//! M1T-2 lane. Seam stub (SEAM-M1): the lane adds its variants, `ALL` and
-//! `SCOPED` rows, `HOMES` rows and [`Hooks`] methods here, and its
-//! snapshot needs in [`plan`]; no other file under `mutant/` changes.
+//! `gx-scenario::run::engine::mutant::m1_t2`: the wrong engines of "this ability costs {n} less, or more,
+//! to activate ..." (CR 601.2f, 118.7), points of `gx-core::control::activate::costs::reduce`.
 
 use super::hooks::Hooks;
 
 group! {
     M1T2;
-    /// "This ability costs {n} less for each ..." is never applied: the
-    /// reduction leg's per-object amount counts nothing, so the whole mana
-    /// cost is charged (CR 601.2f, 118.7).
-    ActivationReductionDropped,
+    /// The number is never read, so the ability costs what it says (CR 601.2f).
+    ActivationCostNumberIgnored,
+    /// "You" is the next player in turn order as the number is counted (CR 109.5).
+    ActivationCostNumberOfTheNextSeat,
+    /// What costs more costs less (CR 601.2f).
+    ActivationCostMoreIsLess,
+    /// Less than no generic mana takes coloured symbols away too (CR 118.7a).
+    ActivationCostLessTakesColours,
+    /// The total is counted again as it is paid, after the mana for it was made (CR 601.2f).
+    TotalCountedAgainAsItIsPaid,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::ActivationCostNumberIgnored,
+        "activation-cost-number-ignored",
+    ),
+    (
+        M::ActivationCostNumberOfTheNextSeat,
+        "activation-cost-number-of-the-next-seat",
+    ),
+    (M::ActivationCostMoreIsLess, "activation-cost-more-is-less"),
+    (
+        M::ActivationCostLessTakesColours,
+        "activation-cost-less-takes-colours",
+    ),
+    (
+        M::TotalCountedAgainAsItIsPaid,
+        "activation-total-counted-again",
+    ),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -19,21 +44,71 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ActivationReductionDropped,
-    &["601.2f"],
-    &[
-        "an-activation-costs-one-less-for-each-artifact",
-        "a-real-land-activation-costs-one-less-for-each-vampire",
-    ],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ActivationCostNumberIgnored,
+        &["601.2f"],
+        &[
+            "an-activation-costs-one-less-for-each-artifact",
+            "a-real-land-activation-costs-one-less-for-each-vampire",
+            "act-cost-28a21e56-increase-adds-generic",
+        ],
+    ),
+    (
+        M::ActivationCostNumberOfTheNextSeat,
+        &["601.2f"],
+        &[
+            "act-cost-00187de2-zero-and-opponent-graveyard",
+            "act-cost-53745903-new-controller",
+        ],
+    ),
+    (
+        M::ActivationCostMoreIsLess,
+        &["601.2f"],
+        &["act-cost-28a21e56-increase-adds-generic"],
+    ),
+    (
+        M::ActivationCostLessTakesColours,
+        &["118.7a"],
+        &[
+            "act-cost-00187de2-coloured-floor",
+            "act-cost-1c197b3c-coloured-floor",
+        ],
+    ),
+    (
+        M::TotalCountedAgainAsItIsPaid,
+        &["601.2f"],
+        &[
+            "act-cost-00187de2-locked-before-exile-mana",
+            "act-cost-28a21e56-locked-before-discard-mana",
+            "act-cost-5454dddf-locked-before-remove-counter",
+        ],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::ActivationCostNumberIgnored,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (
+        M::ActivationCostNumberOfTheNextSeat,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (
+        M::ActivationCostMoreIsLess,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (
+        M::ActivationCostLessTakesColours,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (M::TotalCountedAgainAsItIsPaid, "gx-core::control::activate"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
-/// (`HookPlan::of`): the leg is compiled wrong (`program::words::legs`), so
-/// the engine needs no snapshot and neither `ext` hook.
+/// (`HookPlan::of`): neither a snapshot nor an `ext` hook.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::NONE
 }
@@ -68,7 +143,7 @@ mod tests {
     #[test]
     fn an_activation_reduction_that_counts_nothing_charges_the_whole_cost() {
         let (msg, line) = killed(
-            "ActivationReductionDropped",
+            "ActivationCostNumberIgnored",
             "602/an-activation-costs-one-less-for-each-artifact.scn",
         );
         assert_eq!(line, 55, "{msg}");
@@ -81,9 +156,9 @@ mod tests {
     /// CR 601.2f, 118.7, 207.2c: dropping the real land's per-Vampire reduction
     /// charges the full `{5}`, so `{4}` with one Vampire does not offer the ability.
     #[test]
-    fn a_real_lands_vampire_reduction_kills_activation_reduction_dropped() {
+    fn a_real_lands_vampire_reduction_kills_a_number_ignored() {
         let (msg, line) = killed(
-            "ActivationReductionDropped",
+            "ActivationCostNumberIgnored",
             "602/a-real-land-activation-costs-one-less-for-each-vampire.scn",
         );
         assert_eq!(line, 40, "{msg}");

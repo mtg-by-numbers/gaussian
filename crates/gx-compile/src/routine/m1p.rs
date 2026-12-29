@@ -3,9 +3,6 @@
 //! so `routine.rs` gains one line. Until a lane lands, its stub refuses every
 //! IR shape it owns by name, and a stub no shape calls yet is allowed unused.
 
-#[allow(dead_code)]
-#[path = "m1p_addcost.rs"]
-pub(crate) mod addcost;
 #[path = "m1p_castcond.rs"]
 pub(crate) mod castcond;
 #[allow(dead_code)]
