@@ -614,6 +614,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   source with no mark — the choice never made, or a permanent that left the
   game (400.7) — resolves to no word and adds nothing (106.5), as mana of no
   type does.
+- **Mana for another player pays nothing here.** An `ADD_MANA` whose player is not
+  the ability's controller, or is chosen as it resolves, gives no unit to the
+  potential, the search or automatic payment (`potential::word::yield_raw`, CR 106.4,
+  601.2g). What a permanent could produce, what it is tapped for and what a trigger
+  adds for "that player" read the word whoever gets it (`word_of`, CR 106.7, 106.12a).
 - **Flexible units (bucketed).** A source whose two or more cost-free ready mana
   abilities each add one unit of the same restriction key (class and
   attributes) is one flexible unit with a type mask of the types it adds; a

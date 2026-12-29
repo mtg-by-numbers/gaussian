@@ -4,6 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
 use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Ctx as Of, Instr, Opcode};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -11,23 +12,50 @@ use gx_state::rng::ChanceSource;
 use super::super::{Ctx, GameStore};
 use crate::mana;
 
-/// The mana word an `ADD_MANA` op adds when its amount is a constant or an
-/// immediate (a register amount is not known before the ability runs). A word
+/// The mana word an `ADD_MANA` op adds for the ability's controller when its amount
+/// is a constant or an immediate (a register amount is not known before the ability runs). A word
 /// limited to the type its source chose (`unit::OF_TYPE`) is none: its class
 /// is a placeholder only [`yield_chosen`] resolves, so a reader of the raw
 /// word (the automatic payment) never takes it for a fixed unit.
 pub(crate) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
-    let w = yield_raw(op, consts)?;
-    (!unit::of_type(unit::attr(unit::key_of(w)))).then_some(w)
+    yield_raw(op, consts).filter(own_type)
+}
+
+/// [`word_of`] without an `OF_TYPE` placeholder.
+pub(super) fn fixed(op: Op, consts: &[u32]) -> Option<u32> {
+    word_of(op, consts).filter(own_type)
+}
+
+/// Whether the word `w` is not limited to the type its source chose.
+fn own_type(w: &u32) -> bool {
+    !unit::of_type(unit::attr(unit::key_of(*w)))
 }
 
 /// [`yield_of`] with an `OF_TYPE` placeholder kept.
 pub(in crate::control::activate) fn yield_raw(op: Op, consts: &[u32]) -> Option<u32> {
-    use gx_prog::op::{Arg, Instr, Opcode};
-    if !op.is(Opcode::AddMana) {
-        return None;
-    }
-    let ins = Instr::decode(op).ok()?;
+    added(op).filter(pays_you).and_then(|i| word(&i, consts))
+}
+
+/// [`yield_raw`] whoever gets the mana: what an ability could produce (CR 106.7), what a permanent is tapped
+/// for (CR 106.12a), and what a trigger adds for "that player".
+pub(in crate::control::activate) fn word_of(op: Op, consts: &[u32]) -> Option<u32> {
+    added(op).and_then(|i| word(&i, consts))
+}
+
+/// `op` where it is an `ADD_MANA`.
+fn added(op: Op) -> Option<Instr> {
+    let ins = op.is(Opcode::AddMana).then(|| Instr::decode(op).ok());
+    ins.flatten()
+}
+
+/// Whether the `ADD_MANA` `ins` puts its mana into the pool of the ability's controller: another player's mana,
+/// or that of one who is chosen as the ability resolves, pays nothing of theirs (CR 106.4, 601.2g).
+pub(super) fn pays_you(ins: &Instr) -> bool {
+    matches!(ins.args.first(), Some(Arg::Ctx(Of::Controller)))
+}
+
+/// The word that the `ADD_MANA` `ins` adds, unless it is computed.
+fn word(ins: &Instr, consts: &[u32]) -> Option<u32> {
     match ins.args.get(1)? {
         Arg::Const(k) => consts.get(*k as usize).copied(),
         Arg::Imm(v) => Some(u32::from(*v)),
@@ -43,7 +71,12 @@ pub(in crate::control::activate) fn yield_chosen(
     consts: &[u32],
     (chosen, snow): (u16, bool),
 ) -> Option<u32> {
-    let w = yield_raw(op, consts)?;
+    settled(yield_raw(op, consts)?, (chosen, snow))
+}
+
+/// The word `w` with what the source `chosen` for it and the Snow supertype applied; `None` where nothing was
+/// chosen that it needs.
+pub(in crate::control::activate) fn settled(w: u32, (chosen, snow): (u16, bool)) -> Option<u32> {
     let colour = (chosen & 0xf) as u8;
     let w = mana::resolved_for(
         w,
@@ -89,4 +122,31 @@ fn chosen_rank<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let ty = crate::chosen::chosen_type(cx.g, usize::from(slot)).unwrap_or(0);
     cx.env.derive.prog.creature_rank(ty)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// CR 106.4, 601.2g: mana that another player gets, or one who is chosen, is none of the controller's; the
+    /// ability could produce it all the same (CR 106.7).
+    #[test]
+    fn mana_for_another_player_is_none_of_the_controllers() {
+        let add = |who| {
+            let args = [who, Arg::Const(0), Arg::None];
+            let op = Opcode::AddMana;
+            Instr { op, args }.encode().expect("an op")
+        };
+        let green = [unit::word(unit::key_of(74752), 1)];
+        let yours = add(Arg::Ctx(Of::Controller));
+        assert_eq!(yield_raw(yours, &green), Some(green[0]));
+        assert_eq!(yield_of(yours, &green), Some(green[0]));
+        for who in [Arg::Reg(1), Arg::Ctx(Of::Active), Arg::Ctx(Of::Owner)] {
+            let other = add(who);
+            assert_eq!(yield_raw(other, &green), None, "{who:?}");
+            assert_eq!(yield_of(other, &green), None, "{who:?}");
+            assert_eq!(yield_chosen(other, &green, (0, false)), None, "{who:?}");
+            assert_eq!(word_of(other, &green), Some(green[0]), "{who:?}");
+        }
+    }
 }

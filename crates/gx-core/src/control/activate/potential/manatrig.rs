@@ -11,9 +11,8 @@
 
 use super::branch::counted_type;
 use super::slot::lost_ab;
-use super::{
-    Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready, yield_of,
-};
+use super::word::fixed;
+use super::{Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready};
 use crate::control::activate::SLOT_WORDS;
 use crate::mana::{self, Supply};
 use gx_prog::spell::On;
@@ -262,7 +261,7 @@ fn sac_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut [u32
         return;
     };
     for &op in t.effect.ops {
-        if let Some(w) = yield_of(op, t.effect.consts) {
+        if let Some(w) = fixed(op, t.effect.consts) {
             mana::merge(gain, mana::with_snow(w, row.snow));
         }
     }
@@ -379,7 +378,7 @@ pub(super) fn bonus<
             budget.commit_single(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?;
             let mut made = 0u16;
             for (pc, &op) in ab.effect.ops.iter().enumerate() {
-                if let Some(w) = yield_of(op, ab.effect.consts) {
+                if let Some(w) = fixed(op, ab.effect.consts) {
                     made |= 1 << unit::ty(unit::key_of(w));
                 } else if op.is(gx_prog::op::Opcode::AddMana)
                     && let Some(ty) = counted_type(cx, &ab, seat, slot, pc)

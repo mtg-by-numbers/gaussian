@@ -377,7 +377,7 @@ fn note_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut b.makes
     };
     for &op in ab.effect.ops {
-        if let Some(w) = potential::yield_raw(op, ab.effect.consts) {
+        if let Some(w) = potential::word_of(op, ab.effect.consts) {
             let wk = unit::key_of(w);
             if unit::ty(wk) == unit::CHOSEN || unit::of_type(unit::attr(wk)) {
                 *cacheable = false;
@@ -523,11 +523,11 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     consts: &[u32],
     chosen: &mut Option<u16>,
 ) -> Option<u8> {
-    let w = potential::yield_raw(op, consts)?;
+    let w = potential::word_of(op, consts)?;
     let key = unit::key_of(w);
     let w = if unit::ty(key) == unit::CHOSEN || unit::of_type(unit::attr(key)) {
         let c = *chosen.get_or_insert_with(|| potential::chosen_ty(cx, si));
-        potential::yield_chosen(op, consts, (c, false))?
+        potential::settled(w, (c, false))?
     } else {
         w
     };
