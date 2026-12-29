@@ -128,6 +128,8 @@ pub enum Change {
         your_turn: bool,
         /// Any number of times: no use is spent.
         any_number: bool,
+        /// A land that passes the filter may be played with the use instead (CR 305.1, 601.1a).
+        lands: bool,
     },
     /// Layer 7b: base power, base toughness or both become computed numbers evaluated
     /// when the effect is made (CR 611.2c, 613.4b), as [`Change::PumpExpr`]'s are.

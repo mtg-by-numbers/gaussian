@@ -5,7 +5,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::filter::Subtypes;
+use gx_compile::filter::{self, Site, Subtypes};
 use gx_compile::layout;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
@@ -162,6 +162,18 @@ fn something_shared_with_a_set_compiles_where_it_is_asked_and_refuses_by_name_el
     ]);
     assert_eq!(
         refusal(two).as_deref(),
+        Some("engine:filter shares with two sets")
+    );
+    // To have nothing in common with any of two sets is one question; with one or the other is not.
+    let none = |zone| Filter::Not(Box::new(shares(SetProp::Name, zone)));
+    let both = vec![none(Zone::Graveyard), none(Zone::Battlefield)];
+    let event = |f| {
+        let st = Subtypes::default();
+        filter::compile_with(&f, Site::TriggerSubject, &st, filter::fills::TRIGGER).err()
+    };
+    assert_eq!(event(Filter::AllOf(both.clone())), None);
+    assert_eq!(
+        event(Filter::AnyOf(both)).as_deref(),
         Some("engine:filter shares with two sets")
     );
 }

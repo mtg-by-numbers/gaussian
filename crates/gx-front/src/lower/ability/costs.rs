@@ -347,11 +347,7 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
             gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => CostPart::PayEnergy(n as u8),
             _ => return Err(shape("energy cost amount")),
         },
-        // CR 701.59a: a cost of its own kind, not built as one.
-        "Keyword" if field(a, "action").str() == Some("CollectEvidence") => {
-            return Err("CostKeyword::CollectEvidence".to_owned());
-        }
-        // CR 701.68a, 701.61a: blight and forage as parts of a cost.
+        // CR 701.59a, 701.61a, 701.68a: evidence, forage and blight as parts of a cost.
         "Keyword" => crate::lower::keyword_act::cost_part(a)?,
         // CR 118.3, 118.9, 601.2b, 701.16a: "reveal your hand" as a cost.
         "PlayerAction" if is_reveal_hand_action(a) => CostPart::RevealHand,

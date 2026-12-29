@@ -95,6 +95,10 @@ fn compile(f: &gx_ir::filter::Filter, st: &Subtypes) -> Result<gx_prog::filter::
     if g.reads_targets_of_stack() {
         return Err(filter::TARGETS_SITE.into());
     }
+    // CR 109.3, 205.3m: nor what it has in common with another object.
+    if g.reads_source_ref() || g.shared_sets().next().is_some() {
+        return Err("engine:filter shares with".into());
+    }
     // CR 508.1b, 701.15b: the row's test fills no combat fact.
     if g.reads_combat_defender() {
         return Err(filter::DEFENDER_SITE.into());

@@ -1,0 +1,87 @@
+# Four seats. Oracle id 378ae023-04d3-44cc-9248-3d787796ed6c. p2 has no cards in their library and p1 has one: p1's creature is a 2/5 with a
+# +1/+1 counter. Drawing the last card makes it 10/10 with the counter, flying and vigilance; the next draw is skipped, so
+# p1 stays in the game (CR 104.3c). A card put back ends it, and drawing that one begins it again (CR 611.3a).
+scenario a-real-creature-is-ten-ten-as-its-players-last-card-is-drawn
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static-condition library draw oracle multiplayer
+def "Shifting Thought" oracle 378ae023-04d3-44cc-9248-3d787796ed6c
+def "Quick Thaw" oracle 0101f891-e54c-43e5-86f3-263d95060fcd
+def "Green Return" oracle 31a331a0-3065-4ecb-9e6a-ab11e241833b
+
+[setup]
+autopay
+card p1 battlefield "Shifting Thought" as @s counter +1/+1 1
+card p1 battlefield "Shifting Thought" as @two
+card p3 battlefield "Shifting Thought" as @theirs
+card p1 hand "Quick Thaw" as @a
+card p1 hand "Quick Thaw" as @b
+card p1 hand "Quick Thaw" as @c
+card p1 hand "Green Return" as @back
+mana p1 {U}{U}{U}{U}{U}{U}{G}
+card p1 library "Filler Card" as @last
+card p1 graveyard "Filler Card" as @old
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+stats @s 3 6
+stats @two 2 5
+stats @theirs 2 5
+not-keyword @s flying
+
+[actions]
+p1 cast @a target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @last hand
+stats @s 11 11
+stats @two 10 10
+stats @theirs 2 5
+has-keyword @s flying
+has-keyword @s vigilance
+has-keyword @s hexproof
+not-keyword @theirs flying
+
+[actions]
+p1 cast @b target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+decision p1 priority
+
+[actions]
+p1 cast @back target @old
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @old library
+stats @s 3 6
+not-keyword @s vigilance
+
+[actions]
+p1 cast @c target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @old hand
+stats @s 11 11
+count p1 hand 2

@@ -121,6 +121,13 @@ pub(super) fn linked(b: &Body) -> Option<u8> {
     outside(b).linked
 }
 
+/// The link of the exiled cards that `f` asks about.
+pub(super) fn linked_in(f: &Filter) -> Option<u8> {
+    let mut seen = Seen::default();
+    filter(f, &mut seen);
+    seen.linked
+}
+
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
 pub(crate) fn mask(list: &[Effect]) -> u8 {
     let mut seen = Seen::default();
@@ -620,6 +627,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         SameObject(o) | AttachedTo(o) | DealtDamageTo(o) => obj_ref(*o, seen),
         SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
+        Filter::SharesWithSet(_, s) | Filter::SharesWithOther(_, s) => obj_set(s, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
@@ -658,8 +666,6 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
-        | Filter::SharesWithSet(..)
-        | Filter::SharesWithOther(..)
         | Filter::Transformed
         | Filter::FaceDown
         | Filter::Unblocked
@@ -678,6 +684,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::CountersPut { .. }
         | Filter::Paired { .. }
         | Filter::AttackedLastTurn { .. }
+        | Filter::HasDealtDamage { .. }
         | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped

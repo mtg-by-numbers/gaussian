@@ -12,6 +12,7 @@
 //! they run before any probe (CR 616.1a by construction). Nothing here writes
 //! the store or allocates.
 
+use gx_prog::side;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, unpack_dest};
@@ -34,6 +35,7 @@ mod entering;
 pub(crate) mod excess;
 mod filters;
 mod floor;
+mod has_dealt;
 mod less;
 pub(crate) mod lifelink;
 pub mod matching;
@@ -824,6 +826,9 @@ where
     // CR 120.10: only a program that reads excess damage records it.
     if pcx.prog.rare() & gx_prog::rare::EXCESS != 0 {
         excess::stage(g, d, rows, cursor)?;
+    }
+    if pcx.prog.side_flags() & side::flag(side::HAS_DEALT) != 0 {
+        has_dealt::stage(g, rows, cursor)?;
     }
     // Engine point (CR 120.4d): wrong, the results happen but the damage event
     // does not: the row goes and its results, now at `cursor`, are probed next.

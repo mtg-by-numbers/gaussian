@@ -32,7 +32,9 @@ use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::kind;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
-pub use gx_prog::op::{OPTION_BARRED, OPTION_BASE, OPTION_DRAWS, OPTION_LIVE, OPTION_MAX};
+pub use gx_prog::op::{
+    OPTION_BARRED, OPTION_BASE, OPTION_DRAWS, OPTION_LIVE, OPTION_MAX, OPTION_VOTES,
+};
 
 /// Bit 4 of `ExecError::Choose.kind`: marks a multi-pick `OPTION` suspension
 /// (`min` packs `lo | (n << 4)`, `max` holds `hi`); stripped before pushing the
@@ -66,7 +68,8 @@ impl Exec<'_> {
             (n, lo, hi, live_only, true)
         } else {
             let live_only = i & OPTION_LIVE != 0;
-            let n = (i & !(OPTION_LIVE | OPTION_DRAWS)).wrapping_sub(OPTION_BASE);
+            let n = (i & ((1 << OPTION_VOTES) - 1) & !(OPTION_LIVE | OPTION_DRAWS))
+                .wrapping_sub(OPTION_BASE);
             if !(2..=OPTION_MAX).contains(&n) {
                 return Err(ExecError::Operand { pc, op });
             }
@@ -222,7 +225,9 @@ pub(super) fn option_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if kind & MULTI_ERR != 0 {
         pose_multi(cx, f, (seat, min & 0x0f, max, min >> 4, reg))
     } else {
-        pose(cx, f, (kind, seat, max, reg), min)
+        let at = pose(cx, f, (kind, seat, max, reg), min)?;
+        super::tell_earlier(cx, (f, last), at, regs)?;
+        Ok(Flow::Continue)
     }
 }
 
@@ -249,17 +254,18 @@ pub(super) fn option_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Err(exec_error(e, last));
     }
     crate::control::activate::asks(cx, f, (pc, reg))?;
-    pose(cx, f, (kind, seat, max, reg), min)
+    pose(cx, f, (kind, seat, max, reg), min)?;
+    Ok(Flow::Continue)
 }
 
 /// Pushes a single-pick `OPTION` frame of `max` options, without those of `barred`, above frame
-/// `f`.
+/// `f`, and answers where it is.
 fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (kind, seat, max, reg): (u8, u8, u8, u8),
     barred: u8,
-) -> Result<Flow, StepError> {
+) -> Result<u16, StepError> {
     let spec = crate::control::choose::Spec {
         kind,
         seat,
@@ -274,7 +280,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if barred != 0 {
         crate::control::choose::option::bar(cx, at, barred)?;
     }
-    Ok(Flow::Continue)
+    Ok(at)
 }
 
 /// Pushes a multi-pick `OPTION` frame of `n` options (`min..=max`) above `f`.

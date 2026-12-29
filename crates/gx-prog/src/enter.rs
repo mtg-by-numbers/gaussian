@@ -239,6 +239,18 @@ pub const PAIR_LINK: u16 = 0x7FA8;
 /// (`gx-core::marks::link::LAST_ATTACKS`; CR 508.1): the seats of those players, one bit each.
 pub const LAST_ATTACKS_LINK: u16 = 0x7FC0;
 
+/// The link id of the mark on a permanent that has dealt damage since it became the object it is
+/// (`gx-core::marks::link::HAS_DEALT`; CR 120.2a, 400.7): the [`has_dealt`] bits.
+pub const HAS_DEALT_LINK: u16 = 0x7FC3;
+
+/// The bits of a [`HAS_DEALT_LINK`] row.
+pub mod has_dealt {
+    /// It has dealt damage.
+    pub const ANY: u16 = 1;
+    /// It has dealt combat damage (CR 510.2).
+    pub const COMBAT: u16 = 2;
+}
+
 /// The kinds an effect may add to a spell: +1/+1, loyalty, and the counters of a given sunburst
 /// (charge, or +1/+1 on a creature; CR 702.44a). A further kind is a row.
 pub const ENTERS_WITH: [EntersWith; 4] = [

@@ -88,10 +88,8 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         r @ ObjRef::EventSubject => Ok(Filter::SharesWith(prop, r)),
         // CR 608.2c, 608.2h: with the object an instruction before this one chose or moved.
         r @ (ObjRef::Picked(_) | ObjRef::TargetBecame(_)) => Ok(Filter::SharesWith(prop, r)),
-        // CR 205.3m, 613.4c: a creature type shared with the object a static changes.
-        r @ ObjRef::Bound(_) if prop == SharedProp::CreatureTypes => {
-            Ok(Filter::SharesWith(prop, r))
-        }
+        // CR 109.3, 613.4c: something shared with the object a static changes.
+        r @ ObjRef::Bound(_) => Ok(Filter::SharesWith(prop, r)),
         // CR 205.3m, 608.2h: a creature type shared with the source itself, now or last known.
         r @ ObjRef::Source if prop == SharedProp::CreatureTypes => Ok(Filter::SharesWith(prop, r)),
         _ => Err(shape("shares with a reference")),

@@ -1,0 +1,65 @@
+# A real creature (Oracle id f78db9ad) lets its controller play one milled card this turn, a land or a permanent spell.
+# They cast the milled creature card, and can't play the milled land after it (CR 601.1a). They have not played a land
+# this turn. On their next turn the permission is there again, for cards milled in that turn alone (CR 404.1).
+scenario a-real-permission-for-a-milled-card-spent-on-a-spell-plays-no-land
+cites 601.1a
+source cr-rule 601.1a
+seats 4
+format commander
+tag cast graveyard limit land oracle multiplayer
+def "Stand-in Druid" oracle f78db9ad-d4a3-4e49-a76e-bd31124b7837
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Copse" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 library "Green Copse" as @land
+card p1 library "Small Bear" as @bear
+card p1 library "Quick Aid" as @drawn
+card p1 library "Green Copse" as @later
+mana p1 {G}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MILL p1 2
+
+[expect]
+playable @land
+
+[actions]
+p1 cast @bear as grave-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+not-playable @land
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 op MILL p1 1
+
+[expect]
+not-playable @land
+zone @later graveyard
+playable @later

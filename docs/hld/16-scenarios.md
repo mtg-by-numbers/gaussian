@@ -172,7 +172,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "toughness" @h INT | "loyalty" @h INT | "defense" @h INT
            | "tape-empty"
            | "mode" @h N | "share" @h I N | "library" SEAT @h+
-           | "picked" (@h | "hidden")*
+           | "picked" (@h [N] | "hidden")* | "picked" N+
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
            | "banded" @h | "unbanded" @h
            | "castable" @h | "not-castable" @h
@@ -373,7 +373,8 @@ mode mask is exactly the bits N named; target I's share), and `library SEAT @h..
 the library's top cards are those cards, top first. `picked @h... hidden...` reads
 the open APNAP round at the pending decision as its seat sees it (`gx-view::seat_view::round_picks`):
 a handle for each pick the seat knows, `hidden` for a card 101.4a leaves face down, and no fewer
-or more picks than the round has made (CR 101.4b).
+or more picks than the round has made (CR 101.4b). Where the picks are votes `N` is how many the
+object has, and `picked N...` reads how many votes each word has, in the order of the options (CR 701.38).
 
 Object counter kinds `+1/+1`, `-1/-1`, `loyalty` and `defense` are the ids the
 state-based checks read; a keyword's word (`flying`, `first-strike`) is a

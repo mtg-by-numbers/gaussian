@@ -12,13 +12,14 @@ use crate::routine::linked::{face_link, picked};
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::cda::CdaChange;
 use gx_ir::change::Change;
-use gx_ir::filter::{
-    CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SharedProp, Zone,
-};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::players::{Seats, Who};
 use gx_ir::value::{Cmp, Value};
-use gx_prog::count::{COUNT_OPPONENTS, amount, amount_linked, amount_of, amount_word, of_it};
+use gx_prog::count::{
+    COUNT_OPPONENTS, amount, amount_linked, amount_of, amount_word, of_it, sharing_word,
+};
+use gx_prog::filter::host_ref::share;
 
 /// The count word of `v`, if it is one of the amounts. One of the cards exiled with the source is
 /// one only on a face whose exiles write that link (CR 607.2a): elsewhere it would be 0 for ever.
@@ -137,23 +138,35 @@ fn permanents(s: &ObjSet) -> Option<Vec<&Filter>> {
     }
 }
 
-/// The other creatures that share a creature type with the object the static changes (CR 205.3m).
+/// The other creatures, all of them or yours, that have a property in common with the object the
+/// static changes (CR 109.3, 201.2a, 205.3m).
 fn sharing(s: &ObjSet) -> Option<u64> {
-    let tests = permanents(s)?;
-    let itself = |f: &Filter| matches!(f, Filter::SameObject(ObjRef::Bound(_)));
-    let creature = |f: &&Filter| **f == Filter::Type(CardType::Creature);
-    let other = |f: &&Filter| matches!(f, Filter::Not(x) if itself(x));
-    let shares = |f: &&Filter| {
-        matches!(
-            f,
-            Filter::SharesWith(SharedProp::CreatureTypes, ObjRef::Bound(_))
-        )
-    };
-    (tests.len() == 3
-        && tests.iter().any(creature)
-        && tests.iter().any(other)
-        && tests.iter().any(shares))
-    .then(|| amount_word(amount::OF_IT, of_it::SHARING_TYPE))
+    let (mut creature, mut other, mut yours, mut property) = (false, false, false, None);
+    for f in permanents(s)? {
+        let seen = match f {
+            Filter::Type(CardType::Creature) => &mut creature,
+            Filter::Controller(Relation::You) => &mut yours,
+            Filter::Not(x) if matches!(**x, Filter::SameObject(ObjRef::Bound(_))) => &mut other,
+            f => {
+                let (p, ObjRef::Bound(_)) = crate::filter::property_of(f)? else {
+                    return None;
+                };
+                // No reader of two objects tells a kindred object's type apart (CR 110.4).
+                if p == share::PERMANENT_TYPE {
+                    return None;
+                }
+                if property.replace(p).is_some() {
+                    return None;
+                }
+                continue;
+            }
+        };
+        if core::mem::replace(seen, true) {
+            return None;
+        }
+    }
+    (creature && other).then_some(())?;
+    property.map(|p| sharing_word(p, yours))
 }
 
 /// What is attached to the source's host, of one subtype or of either of two (CR 301.5, 303.4).

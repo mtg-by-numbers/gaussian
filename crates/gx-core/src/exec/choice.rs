@@ -566,23 +566,26 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
 }
 
-/// Notes on the `Choose` frame at `frame` where the players before this one left their picks, for a `CHOOSE_HAND` or
-/// `CHOOSE_OBJ` at `last` of frame `f` that says so (CR 101.4b; `gx_view::seat_view::round_picks` reads it).
+/// Notes on the `Choose` frame at `frame` where the players before this one left their picks or votes, for a
+/// `CHOOSE_HAND`, `CHOOSE_OBJ` or `CHOOSE_VALUE` at `last` of frame `f` that says so (CR 101.4b;
+/// `gx_view::seat_view::round_picks` and `word_votes` read it).
 fn tell_earlier<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, last): (FrameRef, u16),
     frame: u16,
     regs: &Regs,
 ) -> Result<(), StepError> {
-    let Some(Instr {
-        op: Opcode::ChooseHand | Opcode::ChooseObj,
-        args: [_, _, Arg::Reg(k)],
-    }) = library::posed_instr(cx, f, last)
-    else {
-        return Ok(());
+    let set = match library::posed_instr(cx, f, last).map(|i| (i.op, i.args)) {
+        Some((Opcode::ChooseHand | Opcode::ChooseObj, [_, _, Arg::Reg(k)])) => {
+            choose_hand::earlier(regs.r.get(usize::from(k)).copied().unwrap_or(0))
+        }
+        Some((Opcode::ChooseValue, [_, Arg::Imm(i), _]))
+            if i & gx_prog::op::choose_option::MULTI == 0 =>
+        {
+            (i >> gx_prog::op::OPTION_VOTES) as u8
+        }
+        _ => 0,
     };
-    let word = regs.r.get(usize::from(k)).copied().unwrap_or(0);
-    let set = choose_hand::earlier(word);
     // Engine point (CR 101.4b): wrong, a player isn't told what was picked before in a loop over the players.
     if set == 0 || gx_state::mutant::on("loop-picks-untold") {
         return Ok(());

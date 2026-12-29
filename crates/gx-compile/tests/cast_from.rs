@@ -127,7 +127,7 @@ fn granted_convoke_compiles_to_grant_cost_mods() {
     use gx_prog::costmod::grant;
     let mk = |scale, pips, increase| {
         card(vec![CardType::Creature], vec![Ability::CostMod(Box::new(CostMod {
-            who: Who::You, spells: Filter::Type(CardType::Artifact), pips, increase, scale, coloured_only: false,
+            who: Who::You, spells: Filter::Type(CardType::Artifact), pips, increase, scale, coloured_only: false, cond: None,
         }))])
     };
     let rc = compile(&mk(Scale::GrantConvoke, vec![], false)).expect("convoke");

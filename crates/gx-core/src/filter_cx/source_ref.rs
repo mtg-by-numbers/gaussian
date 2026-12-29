@@ -10,7 +10,7 @@ use gx_view::chars;
 /// the resolving ability's held last-known row has it (CR 608.2h); [`HostRef::EMPTY`] when `f`
 /// does not read it or none is held. Test-only wrong engines: the types are not read; the
 /// held row is not (a source that left shares nothing).
-pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
+pub(crate) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn gx_view::ce::part::Program,

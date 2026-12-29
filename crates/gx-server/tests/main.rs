@@ -35,6 +35,7 @@ files! {
     hello_deadline = "hello_deadline.rs",
     hidden_numbers = "hidden_numbers.rs",
     hidden_questions = "hidden_questions.rs",
+    land_permits_told = "land_permits_told.rs",
     limits = "limits.rs",
     lobby = "lobby.rs",
     lobby_cmdr = "lobby_cmdr.rs",

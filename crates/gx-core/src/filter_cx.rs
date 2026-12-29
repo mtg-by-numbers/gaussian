@@ -25,7 +25,7 @@ mod host;
 pub(crate) mod read;
 pub(crate) mod regs;
 pub(crate) mod shared;
-mod source_ref;
+pub(crate) mod source_ref;
 pub(crate) mod targets;
 
 /// The name id of the meld partner of the card whose abilities `source` has, the
@@ -111,7 +111,8 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     cx.source_ref = source_ref::fill(g, v, prog, f, cx.source, q);
     cx.common_colours = common_colour::fill(g, v, f, cx.controller);
     // CR 607.5: an ability gained with the one it is linked to reads the cards that one exiled.
-    if f.reads_seat_history() && f.exiled_with().is_some() {
+    let of_set = f.reads_attached() && f.shares_with_linked();
+    if of_set || f.reads_seat_history() && f.exiled_with().is_some() {
         cx.origin = crate::exec::origin(crate::chosen::choices(&g.regions()), (q, cx.source));
     }
 }

@@ -319,6 +319,7 @@ pub(super) fn cost_part(x: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
     match field(x, "action").str() {
         Some("Forage") => Ok(forage_cost()),
         Some("Blight") => blight_cost(field(x, "amount")),
+        Some("CollectEvidence") => evidence_cost(field(x, "amount")),
         Some(other) => Err(format!("CostPart::Keyword[{other}]")),
         None => Err(shape("keyword cost")),
     }
@@ -374,27 +375,27 @@ pub(in crate::lower) fn forage_cost() -> gx_ir::cost::CostPart {
 /// "Collect evidence N" as an instruction (CR 701.59a): one payment of graveyard cards of
 /// total mana value N or more, by the ability's controller.
 fn collect_evidence(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::cost::{Cost, CostPart};
+    use gx_ir::cost::Cost;
     super::statics::check_keys(x, &["amount"]).map_err(|_| shape("collect evidence"))?;
     if !is_you(field(a, "actor")) {
         return Err(shape("collect evidence actor"));
     }
-    let gx_ir::value::Value::Fixed(n) = number(field(x, "amount"))? else {
+    let cost = Cost {
+        parts: vec![evidence_cost(field(x, "amount"))?],
+    };
+    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+}
+
+/// "Collect evidence `amount`" as one cost part (CR 701.59a): a number that is printed.
+fn evidence_cost(amount: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
+    let gx_ir::value::Value::Fixed(n) = number(amount)? else {
         return Err(shape("collect evidence amount"));
     };
     // Mutant: the evidence totals one less than printed.
-    let n = if crate::toggle::on("evidence-short-by-one") {
-        n - 1
-    } else {
-        n
-    };
+    let n = n - i32::from(crate::toggle::on("evidence-short-by-one"));
     let n = u8::try_from(n).ok().filter(|&n| n >= 1);
-    let cost = Cost {
-        parts: vec![CostPart::CollectEvidence(
-            n.ok_or_else(|| shape("collect evidence amount"))?,
-        )],
-    };
-    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+    n.map(gx_ir::cost::CostPart::CollectEvidence)
+        .ok_or_else(|| shape("collect evidence amount"))
 }
 
 /// "Get {E}..." (CR 107.14): the actors each put that many energy counters on

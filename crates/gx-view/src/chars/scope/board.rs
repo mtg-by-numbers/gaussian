@@ -84,8 +84,9 @@ pub(in crate::chars) trait Board: Sized {
             static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
             static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
-            static_cond::EXILE_AT_LEAST => self.exile_holds(n, ctl),
-            static_cond::LINKED_CREATURE_CARD if mask != 0 => self.linked_types_holds(q),
+            static_cond::EXILE_AT_LEAST => self.exile_holds(q, ctl),
+            static_cond::LIBRARY_AT_LEAST => self.library_holds(n, ctl),
+            static_cond::LINKED_CREATURE_CARD if mask != 0 => self.linked_holds(q),
             static_cond::LINKED_CREATURE_CARD => {
                 crate::ce::linked::entry_holds(f, self.prog(), q.e.src, n)
             }
@@ -139,6 +140,7 @@ pub(in crate::chars) trait Board: Sized {
                 static_cond::CONTROLS_AT_LEAST
                     | static_cond::HOST_MATCHES
                     | static_cond::SOURCE_MATCHES
+                    | static_cond::EXILE_AT_LEAST
             ) {
                 filter = crate::ce::cond::entry_filter(self.facts(), self.prog(), slot, e);
             }
@@ -478,12 +480,13 @@ pub(in crate::chars) trait Board: Sized {
         types.get().count_ones() as i32
     }
 
-    /// Whether the `EXILE_AT_LEAST` condition holds: at least `n` cards in exile (CR 611.3a, 406.1),
-    /// whoever owns them; no token or copy there is a card (CR 108.2). `ctl` controls the static.
+    /// Whether the `EXILE_AT_LEAST` condition holds: at least `n` cards in exile (CR 611.3a, 406.1)
+    /// that pass its filter, if it has one, whoever owns them; no token or copy there is a card (CR 108.2).
+    /// `ctl` controls the static.
     #[cold]
     #[inline(never)]
-    fn exile_holds(&self, n: u8, ctl: u8) -> bool {
-        let f = self.facts();
+    fn exile_holds(&self, q: &Ask<'_>, ctl: u8) -> bool {
+        let (f, n) = (self.facts(), q.arg.1);
         // Engine point: only the controller's own cards count.
         let own = gx_state::mutant::on("static-exile-count-own-only");
         let card = |si: usize| {
@@ -493,16 +496,54 @@ pub(in crate::chars) trait Board: Sized {
                 !zone::no_card(s, f.n) && !gone && (!own || s.owner() == ctl)
             })
         };
-        let have = stored_slots(f, zone::exile(f.n)).filter(|&si| card(si));
+        // Engine point (wrong): every card there counts, whatever it is and whoever owns it.
+        let all = gx_state::mutant::on("static-exile-filter-ignored");
+        let of = q.filter.filter(|_| !all);
+        let passes = |si: usize| {
+            let test = |g| {
+                self.at(si)
+                    .is_some_and(|w| self.cx().program_filter(g, q.e, &w, ctl, si))
+            };
+            of.is_none_or(test)
+        };
+        let have = stored_slots(f, zone::exile(f.n)).filter(|&si| card(si) && passes(si));
         have.count() >= usize::from(n)
     }
 
-    /// Whether a `LINKED_CREATURE_CARD` condition that asks for card types holds: so many are among the
-    /// cards exiled with its source (CR 607.2a, 611.3a, 205.2a), folded as [`Self::yard_card_types`] folds them.
+    /// Whether the `LIBRARY_AT_LEAST` condition holds for its controller `ctl`: at least `n` cards in
+    /// `ctl`'s library (CR 611.3a, 401.3).
     #[cold]
     #[inline(never)]
-    fn linked_types_holds(&self, q: &Ask<'_>) -> bool {
+    fn library_holds(&self, n: u8, ctl: u8) -> bool {
+        let f = self.facts();
+        // Engine point (wrong): any player's library is looked at.
+        let any = gx_state::mutant::on("static-library-of-any-player");
+        let has = |s: usize| {
+            let library = (zone::library(s), f.n);
+            zone::cards_from(f.order, f.zones, f.index, f.slots, library, n.into()) >= n.into()
+        };
+        if any {
+            (0..f.n_seats).all(has)
+        } else {
+            has(ctl.into())
+        }
+    }
+
+    /// Whether a `LINKED_CREATURE_CARD` condition that asks for a number holds: so many cards were
+    /// exiled with its source and are there still, or so many card types are among them (CR 607.2a, 611.3a,
+    /// 205.2a), folded as [`Self::yard_card_types`] folds them.
+    #[cold]
+    #[inline(never)]
+    fn linked_holds(&self, q: &Ask<'_>) -> bool {
         let (f, (least, link)) = (self.facts(), q.arg);
+        if least & static_cond::CARDS_THEMSELVES != 0 {
+            let least = usize::from(least & !static_cond::CARDS_THEMSELVES);
+            // Engine point (wrong): every card in exile was exiled with the source.
+            if gx_state::mutant::on("linked-count-of-all-exile") {
+                return stored_slots(f, zone::exile(f.n)).count() >= least;
+            }
+            return crate::ce::linked::members(f, q.e.src, link).count() >= least;
+        }
         let types = crate::ce::linked::members(f, q.e.src, link)
             .filter_map(|(si, _)| self.at(si))
             .map(|w| sig::type_bits(sig_of(&w)));

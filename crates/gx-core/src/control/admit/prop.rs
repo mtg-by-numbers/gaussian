@@ -2,7 +2,7 @@
 //! 601.2h): colourless (CR 105.2c), multicoloured (CR 105.2b) or with devoid (CR 702.114a).
 //!
 //! The entry in `Program::mana_subtypes` is flagged `MANA_SUB_PAIR | MANA_SUB_PROP`, its low two
-//! bits `gx_ir::mana::SpellProp::code`. The spell is read as it is while paid for (colours after
+//! bits `gx-compile::routine::mana::class`. The spell is read as it is while paid for (colours after
 //! layer 5, keywords after layer 6, from its `chars`); a cast listing reads the printed face. It
 //! pays no ability and no cost-only frame; a face-down spell is colourless (CR 708.2a).
 //!
@@ -45,7 +45,7 @@ impl Props {
         }
     }
 
-    /// Whether the property `code` (`SpellProp::code`) holds.
+    /// Whether the property `code` (`MANA_SUB_PROP`) holds.
     fn has(self, code: u8) -> bool {
         match code {
             1 => self.colours == 0 || gx_state::mutant::on("mana-prop-colourless-pays-coloured"),

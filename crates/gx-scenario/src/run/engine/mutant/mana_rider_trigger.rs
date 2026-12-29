@@ -38,6 +38,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "mana-spent-on-a-spell-that-shares-nothing-makes-no-trigger",
             "mana-spent-on-a-spell-sharing-no-type-with-your-commander-makes-no-trigger",
+            "a-real-land-does-not-hear-its-mana-spent-on-a-face-down-spell-with-no-type",
         ],
     ),
     (

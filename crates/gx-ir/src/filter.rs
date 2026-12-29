@@ -549,6 +549,12 @@ pub enum Filter {
         /// "Your last turn", not its controller's.
         yours: bool,
     },
+    /// The permanent has dealt damage since it became the object it is (CR 120.2a, 400.7), or with
+    /// `combat` combat damage; under `Not`, it "hasn't dealt damage yet".
+    HasDealtDamage {
+        /// Only combat damage counts (CR 510.2).
+        combat: bool,
+    },
     // #4988 shares a characteristic with an earlier target (D-LABEL append)
     /// The object shares the characteristic with the referenced object (CR
     /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".

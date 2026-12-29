@@ -12,7 +12,7 @@
 //! - The cards exiled with a permanent are the rows of its link in the pool
 //!   ([`crate::exec::exiler`]), whoever owns them; the cards a filter names are asked with the
 //!   player of the rule as "you" (CR 109.5).
-//! - A land is played, any other card is cast (CR 305.9): each has a bit.
+//! - A land is played, any other face of a card is cast (CR 305.9, 716.3): each has a bit.
 //! - Several rules that name one card add up.
 //!
 //! Cost: a program with no such rule ([`rare::PLAY_EXILE`]) pays one test where it has some play
@@ -37,9 +37,6 @@ use super::spend::Spend;
 use crate::control::land::land_faces;
 use crate::control::player_rules::each_from;
 use crate::control::{Ctx, GameStore};
-
-/// The land card type bit (02-signature order).
-const LAND: u16 = 1 << 8;
 
 /// The link of "exiled with this" on a face that tells no two of them apart; the compile makes no
 /// rule on another face (`gx-compile::routine::m1p_permit`).
@@ -175,7 +172,7 @@ fn add<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 if lands {
                     land_faces(prog, prog.features().faces, s.card) != 0
                 } else {
-                    prog.face(s.card, 0).types & LAND == 0
+                    super::faced::spells_of(prog, s.card).next().is_some()
                 }
             });
             if fits && names(cx, seat, (&r, src), i as u16) {

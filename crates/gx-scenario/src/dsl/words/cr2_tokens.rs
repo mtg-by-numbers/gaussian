@@ -67,7 +67,7 @@ const GREEN: u8 = 1 << 4;
 
 /// Spending restriction class for mana that can't be spent to cast a
 /// nonartifact spell: spell use Artifact (3) in bits 3-5, ability use Any (1)
-/// in bits 0-2 (`gx_ir::mana::ManaMore::class`, CR 111.10h, 106.6).
+/// in bits 0-2 (`gx-compile::routine::mana::class`, CR 111.10h, 106.6).
 const POWERSTONE_CLASS: u8 = (3 << 3) | 1;
 
 /// A predefined token's definition (CR 111.10a to 111.10x): what a def of

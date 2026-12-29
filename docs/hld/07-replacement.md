@@ -885,10 +885,12 @@ was before it in the batch is done first). `control::replace::ran` does the rest
   (`layout::granted::made_in_place_of_draws`); the body row names it, and the card is the source also when it is gone.
   A routine that needs a target of the ability that made it is refused (`compile:target register`): nothing keeps it.
 - "If you can't, you lose the game" counts what the instruction before it moved (`lower::pay::moved::must`; CR 609.3).
-- No row of this kind is committed. A draw in a cost (a `Cast` or `Activate` frame below), a frame
-  without room for the keys and more than 16 equal effects stop by name (`StepError::Unbuilt`). No
-  compiled card draws inside a payment: a mana ability moves no card from a library (CR 605.1a). The
-  test `census_draw_in_payment` (`gx-compile`) fails for the first one that does.
+- No row of this kind is committed. A frame without room for the keys and more than 16 equal effects stop by name
+  (`StepError::Unbuilt`).
+- A draw could be made while a cost is paid, by damage that a mana ability deals (CR 605.3b, 615.5). Its routine
+  would run there and then, above the `Activate` frame. The one card that leads there is off by name (`b187aeeb`,
+  `gx-front` `lower/held.rs`): automatic payment answers a question of another player, and a player who loses the
+  game as the cost of an attack is paid leaves it open.
 - A draw that no routine makes pays one look at the kind of the top frame (`ran::resolves`), and only
   when some effect could replace it.
 
@@ -900,8 +902,8 @@ it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::d
 - The routine reads that amount as a trigger on that damage would (`Ctx::EventN`). Its "you" is the controller of
   the effect as the damage would be dealt. Damage that can't be prevented is still followed (CR 615.12), but a text
   about what was "prevented this way" has nothing to follow.
-- A routine can't run in the middle of a payment, where a mana ability can deal damage to a player and an effect can
-  turn that damage to a creature: a text is read after combat damage only.
+- It runs in the middle of a payment too, as a routine in place of a draw does. What triggers in it waits until the
+  cast is over (CR 603.3).
 - A player's loss of the game and the destruction of an object become such a row too (`Repl::TextInstead`;
   `replace::body::in_place`; CR 104.3, 614.6, 701.8a). The row keeps the object, which the text names as the other
   object of its event (`ObjRef::EventOther`). An effect for the next time is used up by it.

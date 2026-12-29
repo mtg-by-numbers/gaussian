@@ -69,6 +69,7 @@ struct Row {
 }
 
 /// The cost modifiers that apply to one caster's spells.
+#[derive(Clone)]
 pub(super) struct Active {
     n: usize,
     rows: [Row; MAX_ACTIVE],
@@ -85,6 +86,14 @@ pub(super) struct Active {
     others: bool,
     /// Whether a target can make a spell cost more, and less ([`taxed::kind`]).
     by_target: u8,
+    /// One bit for each row whose modifier holds under a condition that does not hold (CR 611.3a).
+    off: u16,
+    /// Some condition counts objects, or some row counts permanents by power or toughness, which can follow
+    /// the cards in a hand or a graveyard (CR 604.3), so a card that is listed where it lies is judged with it on the
+    /// stack (CR 601.2a, 601.2f).
+    counts: bool,
+    /// The player whose spells these change, for a modifier with a condition.
+    caster: u8,
     /// Per row, how often a `flag::TARGETING` one applies for the spell's targets (CR 601.2f).
     pub(super) hits: targeting::Hits,
 }
@@ -199,6 +208,9 @@ impl Active {
         cast_from: false,
         others: false,
         by_target: 0,
+        off: 0,
+        counts: false,
+        caster: 0,
         hits: [0; MAX_ACTIVE],
     };
 
@@ -232,7 +244,7 @@ impl Active {
             .flatten();
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
-        let (first, mut typed) = (a.n, false);
+        let (first, mut typed, mut gated) = (a.n, false, false);
         let mut casts = r
             .seats
             .get(usize::from(caster))
@@ -306,14 +318,54 @@ impl Active {
                         chosen: chosen_of(&crate::chosen::choices(&r), m, (si, s.incarnation)),
                     };
                     a.keep(row, m)?;
+                    gated |= m.when != 0;
                 }
             }
         }
         a.given(prog, &r, caster)?;
+        if gated {
+            a.caster = caster;
+            Self::judge_conditions(cx, a);
+        }
         if typed {
             Self::count_typed(cx, first, a)?;
         }
         Ok(())
+    }
+
+    /// Notes the rows whose modifier holds under a condition that does not hold now (CR 611.3a, 601.2f).
+    /// The condition's "you" is the controller of the source (CR 109.5).
+    #[inline(never)]
+    fn judge_conditions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &mut Active,
+    ) {
+        let prog = cx.env.derive.prog;
+        let v = cx.d.view();
+        a.off = 0;
+        for (i, row) in a.rows.iter().take(a.n).enumerate() {
+            let Some(when) = row.of(prog).map(|m| m.when).filter(|&w| w != 0) else {
+                continue;
+            };
+            let (card, face) = (row.card, row.meta & 15);
+            // Engine point (CR 109.5): wrong, "your turn" is that of the player who casts.
+            let you = match gx_state::mutant::on("cost-condition-is-the-casters") {
+                true => a.caster,
+                false => row.ctl,
+            };
+            // Engine point (CR 611.3a): wrong, the cost is changed although the condition does not hold.
+            if !player_rules::stands(prog, cx.g, &v, (you, row.slot), (card, face), when)
+                && !gx_state::mutant::on("static-cost-unconditional")
+            {
+                a.off |= 1 << i;
+            }
+            let k = gx_prog::player_rule::gate::index(when);
+            let c = k.and_then(|k| prog.repl_cond(card, face, k));
+            a.counts |= c.is_some_and(|(c, _)| {
+                use gx_prog::spell::cond::{ACTIVE, MAX_SPEED, SOURCE};
+                !matches!(c.kind, ACTIVE | MAX_SPEED | SOURCE)
+            });
+        }
     }
 
     /// Keeps the modifiers of spells `caster` casts that effects give players for a time
@@ -361,14 +413,16 @@ impl Active {
         self.commanders |= m.filter.reads_commander();
         self.cast_from |= m.filter.reads_cast_from();
         self.others |= m.flags & flag::OTHER != 0;
+        self.counts |= m.flags & flag::PER_FILTER != 0
+            && m.counted.chars_reads & gx_state::event::chars_field::CHARS_PT != 0;
         self.by_target |= taxed::kind(m);
         Ok(())
     }
 
-    /// Whether a kept filter reads the commander marker or the zone a spell is cast from,
-    /// so two copies of a card are not priced alike (CR 903.3, 601.2a).
+    /// Whether a kept filter reads the commander marker or the zone a spell is cast from, or a condition or
+    /// a row counts what the card may be among, so two copies of a card are not priced alike (CR 903.3, 601.2a).
     fn per_zone(&self) -> bool {
-        self.commanders || self.cast_from
+        self.commanders || self.cast_from || self.counts
     }
 
     /// Whether no modifier applies.
@@ -399,7 +453,7 @@ impl Active {
             let Some(m) = r.of(prog) else {
                 continue;
             };
-            if r.spares(m.flags, c) {
+            if self.off & 1 << i != 0 || r.spares(m.flags, c) {
                 continue;
             }
             let mut fx = FilterCx {
@@ -744,8 +798,52 @@ impl PayOpt {
     };
 }
 
+/// The (increase, reduction, coloured-only reduction, granted) pips for the card in `slot` cast with
+/// face `face`, `own` its own reduction, judged as a spell on the stack (CR 601.2a, 601.2f).
 #[inline(always)]
 pub(super) fn apply_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: Option<&Active>,
+    seat: u8,
+    at: (u16, u16, u8),
+    face_down: Option<u8>,
+    own: Pips,
+) -> (Pips, Pips, Pips, u8) {
+    // Engine point (CR 601.2a): wrong, the card is counted where it lies.
+    if let Some(a) = active.filter(|a| a.counts)
+        && !gx_state::mutant::on("cost-condition-counts-the-card")
+        && let Some(there) = conditions_there(cx, a, (at.0, seat, at.2))
+    {
+        return apply_now(cx, Some(&there), seat, at, face_down, own);
+    }
+    apply_now(cx, active, seat, at, face_down, own)
+}
+
+/// `a` with its conditions asked, and what its rows count counted, while the card in `slot` is on the stack:
+/// a card that is cast from a graveyard is not among those counted there (CR 601.2a, 601.2f). `None` when it can't be put there.
+#[cold]
+#[inline(never)]
+fn conditions_there<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Active,
+    spell: (u16, u8, u8),
+) -> Option<Active> {
+    let any = gx_state::event::chars_field::FieldMask::MAX;
+    super::affinity::on_the_stack(cx, spell, any, |cx| {
+        let mut there = a.clone();
+        cx.pull(ViewId::Chars)?;
+        Active::judge_conditions(cx, &mut there);
+        // Engine point (CR 601.2a): wrong, the permanents are counted with the card where it lay.
+        if !gx_state::mutant::on("cost-count-leaves-the-card") {
+            Active::count_again(cx, &mut there)?;
+        }
+        Ok(there)
+    })
+    .ok()
+}
+
+#[inline(always)]
+fn apply_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: Option<&Active>,
     seat: u8,

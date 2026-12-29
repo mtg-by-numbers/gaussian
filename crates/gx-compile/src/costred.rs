@@ -17,7 +17,7 @@ use gx_ir::change::Change;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
-use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
@@ -46,6 +46,41 @@ const fn lane(m: Mana) -> usize {
         Mana::Chosen | Mana::Any => 8,
     }
 }
+
+/// Compiles the cost modifier `m` of a face into `row`: one that holds under a condition ("during
+/// your turn ...", CR 611.3a) names its place in `repl_conds` ([`gx_prog::player_rule::gate`]).
+/// Every other place an ability can stand has [`row`], which refuses the condition by name.
+pub(crate) fn of_face(
+    m: &CostMod,
+    st: &Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    let Some(c) = &m.cond else {
+        return row(m, st, &mut face.cost_mods);
+    };
+    let free = CostMod {
+        cond: None,
+        ..m.clone()
+    };
+    row(&free, st, &mut face.cost_mods)?;
+    // Whom its source attacks is no fact of a cost; what is granted, or known by the targets of
+    // the spell, is read elsewhere too.
+    let plain = |r: &costmod::CostMod| r.grant == 0 && r.flags & flag::TARGETING == 0;
+    let made = face.cost_mods.mods.last_mut().filter(|r| plain(r));
+    // The card that is cast leaves the hand first (CR 601.2a), which the listing does not see.
+    let apart = crate::combat::gated::of_defender(c) || matches!(c, StaticCond::OpponentHasMore(_));
+    let (Some(made), false) = (made, apart) else {
+        return Err(CONDITION.to_owned());
+    };
+    made.when = gx_prog::player_rule::gate::with(0, face.repl_conds.len())
+        .ok_or("engine:conditional replacement rows")?;
+    let cond = crate::combat::gated::condition(c, st)?;
+    face.repl_conds.push((cond, crate::replace::filter::YOU));
+    Ok(())
+}
+
+/// The refusal of a cost modifier under a condition where none is read.
+const CONDITION: &str = "engine:cost modifier condition";
 
 /// Compiles the cost modifier `m` into `rows`.
 pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
@@ -225,6 +260,9 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     if rows.mods.len() >= MAX_PER_FACE {
         return Err("engine:cost modifiers".into());
     }
+    if m.cond.is_some() {
+        return Err(CONDITION.into());
+    }
     let pips = pips_of(m)?;
     let who = match m.who {
         Who::You => flag::YOU,
@@ -291,6 +329,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         counted,
         nth,
         tally,
+        when: 0,
     });
     Ok(())
 }

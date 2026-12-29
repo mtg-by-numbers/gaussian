@@ -31,6 +31,10 @@
 //!   opponent" for every player): the same `Damage` tree with `recipients:
 //!   Players(..)`.
 //!
+//! - Whether a candidate permanent has dealt damage at all, or combat damage, since it is the object
+//!   it is (CR 400.7), lowers to [`Filter::HasDealtDamage`]: the `Damage` tree of "dealt damage this
+//!   turn", of `kind` `Any` or `Combat`, in the window `ThisGame`.
+//!
 //! - Whether counters were put on the object this turn (CR 122.6), by "you", by an opponent or by
 //!   anyone, of any kind or +1/+1 counters only, lowers to [`Filter::CountersPut`]: `Counters {
 //!   by, change: Put, kind, objects: SameObject(..) }`, `ThisTurn`, `>= 1`, alone by its
@@ -50,6 +54,16 @@ use crate::lower::players::dealt::at_least_one;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::cost::PowerTap;
 use gx_ir::filter::{Filter, ObjRef, PlayerSet, Relation};
+
+/// The keys of a `Damage` event.
+const DAMAGE: [&str; 6] = [
+    "grouping",
+    "kind",
+    "recipients",
+    "source_kind",
+    "sources",
+    "subject",
+];
 
 /// Exact object key check: refuses unexpected schema fields rather than
 /// ignoring them.
@@ -145,17 +159,7 @@ fn attacked_this_turn(o: &Value) -> Result<(Filter, bool), String> {
 ///   SameObject(Candidate)`, `recipients: Any` → [`Filter::DealtDamageThisTurn`]
 ///   (CR 120.2a, 120.3).
 fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
-    if !keys(
-        d,
-        &[
-            "grouping",
-            "kind",
-            "recipients",
-            "source_kind",
-            "sources",
-            "subject",
-        ],
-    ) {
+    if !keys(d, &DAMAGE) {
         return Err(shape("history event"));
     }
     if !by_hit(d, false) {
@@ -175,6 +179,26 @@ fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
         Some("Source") => dealt_by_candidate(src_kind, sources, rec),
         _ => Err(shape("history event")),
     }
+}
+
+/// "It has dealt damage" or "combat damage" (CR 120.2a, 510.2), to anything and in any turn: the
+/// tree of [`dealt_by_candidate`] with no turn named.
+fn damage_ever(d: &Value) -> Result<(Filter, bool), String> {
+    let combat = match at(d, "kind").str() {
+        Some("Any") => false,
+        Some("Combat") => true,
+        _ => return Err(shape("history event")),
+    };
+    let fits = keys(d, &DAMAGE)
+        && by_hit(d, false)
+        && at(d, "subject").str() == Some("Source")
+        && at(d, "source_kind").str() == Some("Permanent")
+        && same_candidate(at(d, "sources"))
+        && at(d, "recipients").str() == Some("Any");
+    if !fits {
+        return Err(shape("history event"));
+    }
+    Ok((Filter::HasDealtDamage { combat }, false))
 }
 
 /// `subject: Recipient`, `recipients: Objects(SameObject(Candidate))`: the
@@ -402,6 +426,7 @@ fn check(c: &Value) -> Result<Filter, Refusal> {
             (.., Some(o)) => attacked_this_turn(o)?,
             _ => crewed(one("Pair").ok_or_else(|| shape("history event"))?)?,
         },
+        Some("ThisGame") => damage_ever(one("Damage").ok_or_else(|| shape("history event"))?)?,
         _ => return Err(shape("history window")),
     };
     at_least_one(at(args(inner), "test"))?;

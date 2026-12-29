@@ -1,0 +1,65 @@
+# A real creature (Oracle id 1b62e88f): once during each of their turns its controller may cast a creature spell from
+# among the cards put into their graveyard this turn, but not from the battlefield. A milled creature card and a
+# discarded one can be cast, one that died can't, nor one that was there before, nor a milled card that is no creature
+# (CR 404.1). One is cast, and then the other can't be. The next turn the cards of this one can't be either.
+scenario a-real-permission-for-creature-cards-put-into-the-graveyard-this-turn-but-not-from-the-battlefield
+cites 611.3d
+source cr-rule 611.3d
+seats 4
+format commander
+tag cast graveyard limit oracle multiplayer
+def "Stand-in Cleric" oracle 1b62e88f-d544-4c01-a5a2-1c185a3c9c1e
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Other Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Old Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dead Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spare Bauble" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Dead Bear" as @dead
+card p1 graveyard "Old Bear" as @old
+card p1 library "Small Bear" as @milled
+card p1 library "Spare Bauble" as @bauble
+card p1 hand "Other Bear" as @thrown
+mana p1 {G}{G}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MILL p1 2
+p1 op DISCARD p1 1 0
+p1 op DESTROY @dead
+
+[expect]
+zone @milled graveyard
+zone @bauble graveyard
+zone @thrown graveyard
+zone @dead graveyard
+castable-as @milled grave-limited
+castable-as @thrown grave-limited
+not-castable-as @dead grave-limited
+not-castable-as @old grave-limited
+not-castable-as @bauble grave-limited
+
+[actions]
+p1 cast @milled as grave-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @milled battlefield
+not-castable-as @thrown grave-limited
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+zone @thrown graveyard
+not-castable-as @thrown grave-limited

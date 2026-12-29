@@ -1,0 +1,65 @@
+# CR 613.6, 205.3b: an Aura takes all abilities from the creature of p1 in layer 6. What it gives in layer 4 stands, for creature
+# cards of p1 in every zone: the Bear is an Assassin in the hand, as it is cast and on the battlefield, one milled is too,
+# and so is one that p1 draws. The Bear of p2 is none.
+scenario a-real-giver-of-a-type-that-lost-its-abilities-still-gives-it-to-a-card-as-it-is-cast
+cites 205.3b
+source cr-rule 205.3b
+seats 4
+format commander
+tag static layer subtype cast oracle multiplayer
+def "Hidden Teacher" oracle f60b21c1-d192-4a02-9b1f-a08e9e08a84a
+def "Frog Curse" oracle 32249228-e300-4865-b977-5e1f285d02f2
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Hidden Teacher" as @one
+card p1 hand "Frog Curse" as @curse
+card p1 hand "Plain Bear" as @held
+card p1 library "Plain Bear" as @milled
+card p1 library "Plain Bear" as @drawn
+card p2 library "Plain Bear" as @theirs
+mana p1 {U}{U}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @curse target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @one Frog
+subtype @held Assassin
+
+[actions]
+p1 cast @held
+
+[expect]
+zone @held stack
+subtype @held Assassin
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MILL p1 1
+p1 op DRAW p1 1
+p1 op MILL p2 1
+
+[expect]
+zone @held battlefield
+subtype @held Assassin
+zone @milled graveyard
+subtype @milled Assassin
+zone @drawn hand
+subtype @drawn Assassin
+zone @theirs graveyard
+not-subtype @theirs Assassin

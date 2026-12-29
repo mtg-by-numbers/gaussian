@@ -1,0 +1,45 @@
+# p1 exiles the top card of their library with an ability (Oracle id b39d98c3) and may play lands and cast spells from among such cards this
+# turn without paying: a land whose back face is a creature (Oracle id 04eeb9ad) is played as the land. Its back is no way to cast it
+# (CR 712.8a, 305.9), however much mana there is.
+scenario a-real-land-that-transforms-is-played-from-exile-and-never-cast
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast exile oracle multiplayer
+def "Stand-in Storm" oracle b39d98c3-0173-4d7c-83d0-f80db82fc9ba
+def "Dark Abbey" oracle 04eeb9ad-5c59-411b-8809-db8349838588
+
+[setup]
+card p1 battlefield "Stand-in Storm" as @r
+card p1 library "Dark Abbey" as @town
+mana p1 {U}{9}{W}{U}{B}{R}{G}
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @town exile
+playable @town
+not-offered cast @town
+not-castable-face @town 0
+not-castable-face @town 1
+not-castable-as @town plotted
+not-castable-as @town plotted-other
+
+[actions]
+p1 play @town
+
+[expect]
+zone @town battlefield

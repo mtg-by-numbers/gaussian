@@ -96,6 +96,15 @@ pub(super) fn faces_of(prog: &dyn Program, card: u16) -> core::ops::Range<u8> {
     }
 }
 
+/// The faces of `card` that are cast as a spell: a permission to cast it is asked of each, whatever the
+/// others are (CR 601.3e, 716.3). A land is played, never cast (CR 305.9), but its Adventure is cast.
+pub(super) fn spells_of(prog: &dyn Program, card: u16) -> impl Iterator<Item = u8> + '_ {
+    // Engine point (CR 716.3): wrong, a card whose own face is a land is never cast.
+    let hidden = prog.face(card, 0).types & UNCASTABLE != 0
+        && gx_state::mutant::on("land-hides-its-adventure");
+    faces_of(prog, card).filter(move |&f| !hidden && prog.face(card, f).types & UNCASTABLE == 0)
+}
+
 /// Pushes the casts of `(slot, card)` that a card of another layout has beside
 /// its face 0: `Some(false)` when the sink is full, `Some(true)` when the card is
 /// done, `None` when `others` goes on to list its face 0. `recorded` is whether

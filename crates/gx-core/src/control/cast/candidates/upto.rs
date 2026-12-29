@@ -102,6 +102,12 @@ pub(crate) fn mask_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     routine_of(cx, me).map_or(0, |r| cx.env.derive.prog.up_to_targets(r))
 }
 
+/// Engine point (CR 601.2c, 115.3): wrong, a pick of a word, places or a run, may be one that the word has.
+#[inline]
+pub(in crate::control::cast) fn may_repeat() -> bool {
+    gx_state::mutant::on("up-to-target-may-repeat")
+}
+
 /// The targets stack object `me` chose earlier in the word of target `i`,
 /// when target `i` continues a word: what it may not choose again (CR 601.2c).
 pub(crate) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -110,7 +116,7 @@ pub(crate) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     i: usize,
 ) -> Option<([u32; 8], usize)> {
     let mask = mask_of(cx, me);
-    if !continues(mask, i) || gx_state::mutant::on("up-to-target-may-repeat") {
+    if !continues(mask, i) || may_repeat() {
         return None;
     }
     let mut lo = i;

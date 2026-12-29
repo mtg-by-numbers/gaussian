@@ -113,9 +113,11 @@ impl SeatView<'_> {
             attacker: Named::None,
         };
         match operand::decode(code) {
-            Action::PlayLand { slot, face } => {
+            // The mode is the permission used, of several that differ (CR 601.3).
+            Action::PlayLand { slot, face, permit } => {
                 a.subject = self.named_slot(slot);
                 a.face = face;
+                a.mode = permit;
             }
             // The mode is the special action's kind, the operand's low byte
             // (`land::action::TURN_FACE_UP`, `SUSPEND`, `FORETELL`, `PLOT`).

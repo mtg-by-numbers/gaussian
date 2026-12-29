@@ -1,0 +1,41 @@
+# Oracle id fe5690d3-547b-4ce9-8e94-77fdc0e9c5c6: p1 casts the card of p2 (Oracle id
+# 0a364b66-95df-480b-a733-e90f6d5c4d2b) as the part that is no Adventure, of mana value 2 (CR 406.1, 202.3).
+scenario a-real-ruler-casts-the-other-part-of-an-adventurer-card-for-its-own-value
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile cast free life faces oracle multiplayer
+def "Laughing Ruler" oracle fe5690d3-547b-4ce9-8e94-77fdc0e9c5c6
+def "Late Meeting" oracle 0a364b66-95df-480b-a733-e90f6d5c4d2b
+
+[setup]
+card p1 battlefield "Laughing Ruler" as @ruler
+card p2 graveyard "Late Meeting" as @late
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @late
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @late stack
+life p2 38
+life p1 40
+life p3 40
+decision p1 priority

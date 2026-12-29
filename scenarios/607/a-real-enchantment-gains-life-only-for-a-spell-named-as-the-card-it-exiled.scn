@@ -1,0 +1,91 @@
+# The enchantment has exiled one vampire, another player's enchantment a second. Their owner casts one more of each: life is
+# gained for the first name alone.
+scenario a-real-enchantment-gains-life-only-for-a-spell-named-as-the-card-it-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle multiplayer name exile linked cast trigger
+def "Salt Ring" oracle d1cd7a93-4b83-4755-90bc-17cb64bfb131
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Iron Cage" oracle 909becbc-1d84-4e94-b589-e58438569403
+def "Night Hound" oracle 0184d74b-e9aa-4b5a-8db0-b15cecbc17fb
+def "Night Thief" oracle 03af4b10-900e-4013-bd5d-dd8d132d50fb
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Salt Ring" as @w
+card p3 battlefield "Plain Cat" as @q
+card p1 hand "Iron Cage" as @z
+card p2 battlefield "Night Hound" as @v
+card p2 battlefield "Night Thief" as @r
+card p2 hand "Night Hound" as @a
+card p2 hand "Night Thief" as @b
+card p2 battlefield "Card Swamp" as @s0
+card p2 battlefield "Card Swamp" as @s1
+card p2 battlefield "Card Swamp" as @s2
+card p2 battlefield "Card Swamp" as @s3
+card p2 battlefield "Card Swamp" as @s4
+card p2 battlefield "Card Swamp" as @s5
+mana p1 {2}{W}{W}
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v exile
+zone @r exile
+stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @b
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @a
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p1 42

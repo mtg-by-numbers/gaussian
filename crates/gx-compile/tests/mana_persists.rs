@@ -11,8 +11,8 @@ use gx_ir::card::Card;
 use gx_ir::continuous::Duration;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
-use gx_ir::filter::CardType;
-use gx_ir::mana::{ManaRider, RiderUntil, Use};
+use gx_ir::filter::{CardType, Filter};
+use gx_ir::mana::{ManaRider, RiderUntil};
 use gx_ir::keyword::Keyword;
 
 /// An artifact whose tap ability adds `e`.
@@ -40,8 +40,7 @@ fn a_restriction_inside_another_duration_and_a_mana_ability_refuse_by_name() {
     let more = Effect::AddManaRider(Box::new(ManaRider {
         mana: vec![(Mana::R, 1)],
         keyword: Keyword::Haste,
-        spell: Use::Creature,
-        spell_subtype: None,
+        spells: Filter::Type(CardType::Creature),
         until: RiderUntil::EndOfTurn,
     }));
     let fixed = || Effect::AddMana(vec![(Mana::R, 1)]);

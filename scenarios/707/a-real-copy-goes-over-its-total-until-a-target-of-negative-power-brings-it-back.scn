@@ -1,0 +1,83 @@
+# p2 copies (Oracle id a1f55890) p1's spell with a total of 10 (Oracle id ad5ff61f) and changes its three targets to cards of p2's own
+# graveyard: 6, then 5, over the total, so the last has to become the card of power -1 (CR 115.7d, 115.7e, 707.10c). p1's cards,
+# no targets for p2, may be kept only while the total is kept.
+scenario a-real-copy-goes-over-its-total-until-a-target-of-negative-power-brings-it-back
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+tag oracle target copy
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Six" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Below" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+def "Stand-in Five" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Stand-in Reunion" oracle ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44
+
+[setup]
+autopay
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 hand "Stand-in Reunion" as @s
+card p1 graveyard "Moss Bear" as @x1
+card p1 graveyard "Moss Bear" as @x2
+card p1 graveyard "Moss Bear" as @x3
+card p2 hand "Echo Charm" as @e
+card p2 graveyard "Stand-in Five" as @five
+card p2 graveyard "Stand-in Six" as @six
+card p2 graveyard "Stand-in Six" as @other
+card p2 graveyard "Stand-in Below" as @below
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose target @x1
+p1 choose target @x2
+p1 choose target @x3
+p1 pass
+p2 cast @e target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered target @six
+offered target @five
+offered choose done
+
+[actions]
+p2 choose target @six
+
+[expect]
+offered target @five
+offered target @below
+not-offered target @other
+offered choose done
+
+[actions]
+p2 choose target @five
+
+[expect]
+decision p2 choose
+offered target @below
+not-offered target @other
+not-offered choose done
+
+[actions]
+p2 choose target @below
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @six battlefield
+zone @five battlefield
+zone @x1 graveyard

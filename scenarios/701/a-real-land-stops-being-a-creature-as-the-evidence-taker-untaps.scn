@@ -1,0 +1,78 @@
+# A real creature (Oracle id 923b2a1b-d7b6-439d-9681-c7ba88165c31) makes a land a creature for as
+# long as it stays tapped, with evidence 4. Through three opponents' turns the land is a 5/5
+# creature. Its controller may choose not to untap it; here it untaps, and the land is only a land.
+scenario a-real-land-stops-being-a-creature-as-the-evidence-taker-untaps
+cites 701.59a
+source cr-rule 701.59a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 923b2a1b-d7b6-439d-9681-c7ba88165c31
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @hero
+card p1 battlefield "Plain Forest" as @land
+card p1 graveyard "Grey Howler" as @five
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hero 0
+
+[actions]
+p1 activate @hero ability 0
+p1 choose target @land
+p1 choose @five
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @land 5 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @land p2
+p1 pass-to p1 end
+
+[expect]
+life p2 35
+stats @land 5 5
+
+[actions]
+p1 pass-to p4 end
+
+[expect]
+stats @land 5 5
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @hero
+
+[actions]
+p1 choose done
+
+[expect]
+untapped @hero
+not-type @land creature

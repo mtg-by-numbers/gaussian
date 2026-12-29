@@ -50,6 +50,9 @@ pub mod kind {
     pub const CAST_X: u8 = 1;
     /// The `reg` of a [`SET`] that leaves the candidate itself out: "another" of the set.
     pub const OTHERS: u8 = 1;
+    /// The `reg` of a [`SET`] that is the cards exiled with the ability's source: `arg` is their link
+    /// ([`set_arg`](crate::count::set_arg); CR 607.2a).
+    pub const LINKED: u8 = 2;
     /// The `reg` of a [`COUNTERS_OF`] that reads the scan's controller, not its source.
     pub const YOU: u8 = 1;
 }

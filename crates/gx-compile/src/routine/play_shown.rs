@@ -35,7 +35,10 @@ pub(super) fn play(x: &PlayCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     let set = sacrifice::free_set_past_library(t, "play cards")?;
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
-    spells(set, c, t)?;
+    // Wrong compile (scenario mutant, CR 608.2c): a spell that was on the stack before counts too.
+    if !crate::toggle::on("spells-cast-this-way-are-the-stack") {
+        spells(set, c, t)?;
+    }
     may_cast(x, false, c, t)?;
     spells(set, c, t)?;
     // Wrong compile (scenario mutant, CR 608.2c): nothing is known of the spells cast.

@@ -72,6 +72,10 @@ impl Entries<'_> {
             Entries::Committed(_, spill) => Given::Pool(spill),
         };
         abilities::fill(c, f, prog, w, given);
+        // CR 716.1: of a card in exile, whose abilities no effect has given it.
+        if f.reads_printed() {
+            crate::chars::subtype::fill_families(c, f, &[], prog, w);
+        }
         crate::chars::fill_worn_walk(
             c,
             f,

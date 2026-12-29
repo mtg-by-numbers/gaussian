@@ -22,7 +22,7 @@ const SP_C7: u16 = 6;
 const SP_FD: u16 = 8;
 const FILLER: u16 = 7;
 
-/// `SpellProp::Colourless` restriction entry at index 0 -> class 64 (CR 106.6).
+/// colourless-spell restriction entry at index 0 -> class 64 (CR 106.6).
 const PROP_COLOURLESS: u16 = MANA_SUB_PAIR | MANA_SUB_PROP | 1;
 const CLASS_COLOURLESS: u8 = 64;
 

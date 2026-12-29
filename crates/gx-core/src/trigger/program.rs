@@ -838,7 +838,32 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             crate::chosen::fill_cx(g, &mut cx);
         }
         super::operand::fill(g, &v, &t.filter, &mut cx);
+        if t.filter.reads_attached() {
+            fill_shared(g, (&v, prog), &t.filter, (&mut c, &mut cx), (si, &ch));
+        }
         pf::test(&t.filter, &c, &cx)
+    }
+}
+
+/// What the event's object, in slot `si` or gone, has in common with the source of the row or with the
+/// objects of a set, when the row's filter `f` asks (CR 201.2a, 205.3m, 603.2).
+#[cold]
+#[inline(never)]
+fn fill_shared<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    view: (&gx_view::derive::View<'_>, &dyn Program),
+    f: &pf::Filter,
+    (c, cx): (&mut pf::Candidate, &mut FilterCx),
+    (si, ch): (Option<usize>, &gx_state::store::d06_layers::ChEntry),
+) {
+    use crate::filter_cx::{shared, source_ref};
+    cx.source_ref = source_ref::fill(g, view.0, view.1, f, cx.source, 0);
+    if f.shares_with_linked() {
+        cx.origin = crate::exec::origin(crate::chosen::choices(&g.regions()), (0, cx.source));
+    }
+    match si {
+        Some(si) => shared::fill(c, f, g, view, (si, cx)),
+        None => shared::fill_departed(c, f, g, view, (ch, cx)),
     }
 }
 

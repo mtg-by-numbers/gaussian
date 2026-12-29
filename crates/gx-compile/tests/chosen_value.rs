@@ -474,6 +474,7 @@ fn a_name_chosen_in_a_resolution_is_kept_or_refused() {
                 increase: false,
                 scale: Scale::Fixed,
                 coloured_only: false,
+                cond: None,
             })),
             until: Duration::EndOfTurn,
         }))

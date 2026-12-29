@@ -329,6 +329,7 @@ fn a_once_each_turn_cast_lowers_by_zone() {
                 free,
                 your_turn,
                 any_number: false,
+                lands: false,
             }],
             "{zone} {cost}"
         );

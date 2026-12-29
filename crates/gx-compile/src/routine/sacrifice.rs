@@ -594,9 +594,13 @@ pub(super) fn move_this_way(
     t.next = mark;
     capture(reg, !matches!(s, ObjSet::One(_)), t)?;
     let tested = super::look_back::before(s, c, t)?;
+    // CR 400.7j, 614.6: "it" of the one card put into a graveyard is found where it was exiled instead.
+    // Cards "put into a graveyard this way" are only those that arrived.
+    let public =
+        u16::from(d == Destination::Graveyard && is_one_pick(s, t)) * gx_prog::op::FOUND_IN_PUBLIC;
     t.lines.push(format!(
         "MOVE_SET s{reg}, #{zone}, #{}",
-        u16::from(cause) | t.this_way.lki_flag()
+        u16::from(cause) | t.this_way.lki_flag() | public
     ));
     record_this_way(t);
     super::look_back::arrived(tested, reg, t)?;
@@ -605,6 +609,13 @@ pub(super) fn move_this_way(
         super::results::leave_target(t, *i);
     }
     super::linked::moved(reg, zone, t)
+}
+
+/// Whether `s` is what a pick of one object took.
+fn is_one_pick(s: &ObjSet, t: &Text<'_>) -> bool {
+    t.effects.iter().any(|e| {
+        matches!(e, Effect::Pick(x) if *s == ObjSet::Moved(x.keep) && matches!(x.n, Some(gx_ir::value::Value::Fixed(1))))
+    })
 }
 
 /// Extracts [`Pick`] from a dynamically counted sacrifice sentinel.

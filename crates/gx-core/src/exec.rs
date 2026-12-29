@@ -251,9 +251,7 @@ impl<'w> Exec<'w> {
             } else if ins.op == Opcode::MoveSet {
                 // The suspended batch is done; its collect ends (02).
                 let zop = Self::imm(ins.args[1]);
-                let cause = Cause::from_u8(Self::imm(ins.args[2]) as u8)
-                    .ok_or(ExecError::Operand { pc, op: ins.op })?;
-                self.end_collect::<J, L, G>(g, d, log, zop, cause, pc)
+                self.end_collect::<J, L, G>(g, d, log, zop, Self::imm(ins.args[2]), pc)
                     .map(|()| None)
             } else {
                 self.restart(g, chance, routine, &ins, pc)

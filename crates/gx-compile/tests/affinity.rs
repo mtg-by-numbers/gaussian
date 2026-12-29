@@ -81,6 +81,7 @@ fn per_counter_cost_mod_compiles_with_counter_id() {
             increase: false,
             scale: Scale::PerSourceCounter(Counter::PlusOne),
             coloured_only: false,
+            cond: None,
         },
         &st,
         &mut rows,
@@ -110,6 +111,7 @@ fn coloured_only_cost_mod_compiles_with_its_flag_and_refuses_an_increase() {
         increase,
         scale: Scale::Fixed,
         coloured_only: true,
+        cond: None,
     };
     let mut rows = CostRows::default();
     costred::row(&mk(vec![(Some(Mana::W), 1), (Some(Mana::U), 1)], false), &st, &mut rows)
@@ -152,6 +154,7 @@ fn per_counted_cost_mod_compiles_with_its_filter() {
         increase,
         scale: Scale::PerCounted(set(zone)),
         coloured_only: false,
+        cond: None,
     };
     let mut rows = CostRows::default();
     costred::row(&mk(Zone::Battlefield, false), &st, &mut rows).expect("compiles");

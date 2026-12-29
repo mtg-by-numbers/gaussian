@@ -296,7 +296,7 @@ fn match_play_land(
         let hit = find_pref(
             actions,
             claimed,
-            |a| matches!(*a, Action::PlayLand { slot, face } if slot == s && face == wf),
+            |a| matches!(*a, Action::PlayLand { slot, face, .. } if slot == s && face == wf),
         );
         if hit.is_some_and(|i| !claimed.contains_key(&i)) {
             return hit;

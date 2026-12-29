@@ -90,8 +90,14 @@ pub const COMPOUND: u8 = 26;
 pub const HAS_DESIGNATION: u8 = 27;
 /// The static's controller has completed at least `n` dungeons (CR 309.7, 611.3a).
 pub const DUNGEONS_DONE: u8 = 28;
-/// At least `n` cards are in exile, whoever owns them (CR 611.3a, 406.1).
+/// At least `n` cards are in exile, whoever owns them (CR 611.3a, 406.1); of those that pass
+/// `Program::static_cond_filter`, if it has one.
 pub const EXILE_AT_LEAST: u8 = 31;
+/// Controller has at least `n` cards in their library (CR 611.3a, 401.3).
+pub const LIBRARY_AT_LEAST: u8 = 32;
+/// The flag of a [`LINKED_CREATURE_CARD`] row, beside the least number in `Program::static_cond_arg`.0, that
+/// counts the linked cards and not the card types among them (CR 607.2a).
+pub const CARDS_THEMSELVES: u16 = 1 << 15;
 /// The flag of a [`CONTROLS_AT_LEAST`] row, in the place of a card type, that counts the counters on the
 /// permanents that pass its filter and not the permanents (CR 122.1, 611.3a).
 pub const COUNTERS_ON_THEM: u16 = 1 << 15;
@@ -263,7 +269,7 @@ pub mod wake {
     pub const OTHER: u16 = 1 << 7;
     /// Host link and monarch seat mask (`ce::head::MONARCH_SEATS_SHIFT`).
     pub const HOST_MONARCH: u16 = 1 << 8;
-    /// Graveyard/hand/exile zone, incarnation, printed types, and controller.
+    /// Graveyard/hand/exile/library zone, incarnation, printed types, and controller.
     pub const YARD_AT_LEAST: u16 = 1 << 9;
     /// Exile zone, incarnation, printed types, and `LINK` rows.
     pub const LINKED_CREATURE_CARD: u16 = 1 << 10;
@@ -531,6 +537,7 @@ pub const fn gate(code: u8) -> Gate {
         }
         HAND_AT_LEAST => row(CARDS.at(z::HAND), w::YARD_AT_LEAST, Walk, None, WALK),
         EXILE_AT_LEAST => row(CARDS.at(z::EXILE), w::YARD_AT_LEAST, Walk, None, WALK),
+        LIBRARY_AT_LEAST => row(CARDS.at(z::LIBRARY), w::YARD_AT_LEAST, Walk, None, WALK),
         LINKED_CREATURE_CARD => row(LINKED, w::LINKED_CREATURE_CARD, Walk, None, ARG | DYN | ENT),
         CHOSEN_WORD => row(CHOICE, w::LINKED_CREATURE_CARD, Walk, None, ARG | DYN),
         TURN_HISTORY => row(TURN, w::TURN_HISTORY, Walk, None, WALK),

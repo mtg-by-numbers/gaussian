@@ -1,0 +1,57 @@
+# CR 109.2a, 205.3m: the Bear card in the graveyard of p1 is a Zombie, so the lord may return it; a land card is not, and
+# the creature card of p2 lies in another graveyard and is none. On the battlefield a nontoken creature of p1 is a
+# Zombie as well and grows; a token is not.
+scenario a-real-creature-card-made-a-zombie-is-returned-from-the-graveyard
+cites 205.3m 111.4
+source cr-rule 205.3m
+seats 4
+format commander
+tag subtype graveyard target token oracle multiplayer
+def "Beast Scholar" oracle 84391c32-5bb7-4c36-be50-bbb5f8732156
+def "Dead Lord" oracle 7714af0e-41d9-4609-967f-27233b46055f
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 hand "Beast Scholar" as @scholar
+mana p1 {W}{U}{B}{R}{G}
+card p1 battlefield "Dead Lord" as @lord
+card p1 battlefield "Plain Bear" as @live
+card p1 battlefield "Plain Bear" as @tin token
+card p1 battlefield "Black Mire" x 2
+card p1 graveyard "Plain Bear" as @dead
+card p1 graveyard "Black Mire" as @mire
+card p2 graveyard "Plain Bear" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scholar
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Zombie
+
+[expect]
+power @live 3
+power @tin 2
+subtype @dead Zombie
+not-subtype @theirs Zombie
+offered activate @lord 0
+
+[actions]
+p1 activate @lord ability 0 target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead hand
+subtype @dead Zombie

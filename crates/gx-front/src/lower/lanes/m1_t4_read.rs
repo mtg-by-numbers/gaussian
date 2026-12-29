@@ -9,6 +9,7 @@
 //! the expr does not name the announced X. A word beside another "up to"
 //! word or in a modal ability keeps its refusal. A lone word whose effects act
 //! on it as a set is one place and a run word instead (`xrun::read`, #4344).
+//! So is a last word "up to N target" for a constant N with a total or a comparison of its targets ([`totaled`]).
 //! The X of a trigger on its source becoming monstrous is the event's amount (CR 701.37c).
 //!
 //! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
@@ -90,19 +91,17 @@ fn word(a: &Value) -> Option<(Value, u8, u8, Value)> {
     Some((out, u8::try_from(before).ok()?, u8::try_from(room).ok()?, max))
 }
 
-/// A constant "up to N target" count with `N > MAX_TARGETS` (CR 601.2c, 603.3d):
-/// too large for the eight-place spread, lowered only as a run word (`xrun::read`).
-fn big_const(t: &Value) -> Option<i32> {
+/// The constant N of an "up to N target" count (CR 601.2c, 603.3d).
+fn constant_cap(t: &Value) -> Option<i32> {
     let c = raw(raw(t, "count")?, "UpTo")?;
     (raw(c, "kind")?.str()? == "Constant")
         .then(|| raw(c, "args")?.int())
         .flatten()
-        .filter(|&n| n > MAX_TARGETS as i64)
         .and_then(|n| i32::try_from(n).ok())
 }
 
-/// The lone `big_const` cap of `a`'s last target spec, if any.
-fn big_word_cap(a: &Value) -> Option<i32> {
+/// The last target spec of `a`, an ability with no modes.
+fn last_spec(a: &Value) -> Option<&Value> {
     let mut x = a;
     while raw(x, "kind").and_then(Value::str) == Some("WithPresentation") {
         x = raw(raw(x, "args")?, "ability")?;
@@ -117,7 +116,19 @@ fn big_word_cap(a: &Value) -> Option<i32> {
     if !raw(ann, "modes").is_none_or(Value::is_null) {
         return None;
     }
-    big_const(raw(ann, "targets")?.arr()?.last()?)
+    raw(ann, "targets")?.arr()?.last()
+}
+
+/// The ability `a` whose last word is "up to N target" for a constant N with a total or a comparison of its targets
+/// (CR 601.2c), as one place and a run word: the run asks new targets for a set that keeps to it (CR 115.7e).
+pub(in crate::lower) fn totaled(a: &Value) -> Option<Ability> {
+    let t = last_spec(a)?;
+    let n = constant_cap(t)?;
+    raw(t, "constraints").and_then(Value::arr).filter(|c| !c.is_empty())?;
+    let run = crate::lower::xrun::read(a, gx_ir::value::Value::Fixed(n))?;
+    // The run keeps to this count, so it is read here (`constant_cap` only looks).
+    t.get("count")?.get("UpTo").and_then(crate::lower::constant)?;
+    Some(run)
 }
 
 /// `f` as the body of the triggered ability `a` reads its event (CR 603.2, 603.3d), else as is.
@@ -183,7 +194,11 @@ fn ability(a: &Value) -> Answer<Ability> {
         }
         return Some(lowered);
     }
-    if let Some(n) = big_word_cap(a) {
+    // Too large for the eight-place spread: lowered only as a run word.
+    if let Some(n) = last_spec(a)
+        .and_then(constant_cap)
+        .filter(|&n| n > MAX_TARGETS as i32)
+    {
         return crate::lower::xrun::read(a, gx_ir::value::Value::Fixed(n)).map(Ok);
     }
     if let Some(n) = exact(a) {

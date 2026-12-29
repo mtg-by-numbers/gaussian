@@ -690,7 +690,8 @@ pub struct FilterCx {
     /// The ability's source as an object reference (CR 113.7), 0 for none, read by [`atom::SOURCE`].
     pub source: u32,
     /// The card the asking ability comes from ([`crate::spell::LINK_ORIGIN`]; CR 607.5), its tag with
-    /// bit 16 set; 0 for an ability of the source's own. Read by [`atom::EXILED_WITH`] alone.
+    /// bit 16 set; 0 for an ability of the source's own. Read by [`atom::EXILED_WITH`] and a
+    /// set of the cards exiled with the source ([`operand::kind::LINKED`]).
     pub origin: u32,
     /// The object the ability's source is attached to now (CR 301.5, 303.4),
     /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.

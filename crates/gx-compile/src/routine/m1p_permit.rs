@@ -13,7 +13,7 @@
 //! | `CastFromHandFree(filter)` | [`kind::CAST_FROM_HAND_FREE`], the filter in `filter` | 118.9, 601.3 | built |
 //! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
 //! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
-//! | `PlayLimited { from, filter, free, your_turn, any_number }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
+//! | `PlayLimited { from, filter, free, your_turn, any_number, lands }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
 //! | `PlayFromExile { cards, lands, casts, any_mana_type, flash }` | [`kind::PLAY_FROM_EXILE`], the terms in `n` ([`from_exile`]); the cards exiled with the source have no filter, others the filter that names them | 305.1, 601.3, 607.2a | built |
 //!
 //! Under a condition ("as long as this attacked this turn", CR 611.3a) the rule also names the row of
@@ -143,18 +143,11 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             free,
             your_turn,
             any_number,
+            lands,
         } => PlayerRule {
             kind: kind::PLAY_LIMITED,
-            n: limited::bits(
-                match from {
-                    gx_ir::filter::Zone::Hand => limited::HAND,
-                    gx_ir::filter::Zone::Library => limited::TOP,
-                    gx_ir::filter::Zone::Graveyard => limited::GRAVE,
-                    _ => return Err("engine:play permission zone".into()),
-                },
-                *free,
-                *your_turn,
-            ) | if *any_number { limited::ANY_NUMBER } else { 0 },
+            n: limited::bits(limited_zone(*from, *lands)?, *free, *your_turn)
+                | if *any_number { limited::ANY_NUMBER } else { 0 },
             filter: limited_filter(filter, st)?,
         },
         c => return from_exile_rule(c, st),
@@ -212,8 +205,21 @@ fn exiled(
     if f.is_any() { other() } else { Ok(f) }
 }
 
-/// Compiles a `PlayLimited` filter, admitting only source-counter operands
-/// (CR 122.1, 601.3; `top_permit::passes` fills those alone).
+/// The zone bits of a once-each-turn permission over the cards of `from`, whose use is for a land too
+/// when `lands`: from the graveyard alone.
+fn limited_zone(from: gx_ir::filter::Zone, lands: bool) -> Result<u8, Refusal> {
+    Ok(match from {
+        gx_ir::filter::Zone::Graveyard if lands => limited::GRAVE_LANDS,
+        _ if lands => return Err("engine:play permission zone".into()),
+        gx_ir::filter::Zone::Hand => limited::HAND,
+        gx_ir::filter::Zone::Library => limited::TOP,
+        gx_ir::filter::Zone::Graveyard => limited::GRAVE,
+        _ => return Err("engine:play permission zone".into()),
+    })
+}
+
+/// Compiles a `PlayLimited` filter, admitting only source-counter operands (CR 122.1, 601.3) and what
+/// happened to the card this turn (CR 404.1; `top_permit::passes_at` fills those).
 fn limited_filter(
     filter: &gx_ir::filter::Filter,
     st: &Subtypes,
@@ -222,7 +228,9 @@ fn limited_filter(
         filter,
         Site::Other,
         st,
-        crate::filter::fills::CHOICE | gx_prog::filter::needs::OPERANDS,
+        crate::filter::fills::CHOICE
+            | gx_prog::filter::needs::OPERANDS
+            | gx_prog::filter::needs::DEFENDER,
     )?;
     if f.ops
         .iter()

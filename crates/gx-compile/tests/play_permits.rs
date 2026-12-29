@@ -149,10 +149,11 @@ fn play_lands_from_graveyard_compiles_to_one_rule() {
 #[test]
 fn play_limited_compiles_to_one_rule() {
     use gx_front::ir::filter::Zone;
-    for (from, free, your_turn, zone) in [
-        (Zone::Graveyard, false, true, limited::GRAVE),
-        (Zone::Library, true, false, limited::TOP),
-        (Zone::Hand, true, true, limited::HAND),
+    for (from, free, your_turn, lands, zone) in [
+        (Zone::Graveyard, false, true, false, limited::GRAVE),
+        (Zone::Graveyard, false, true, true, limited::GRAVE_LANDS),
+        (Zone::Library, true, false, false, limited::TOP),
+        (Zone::Hand, true, true, false, limited::HAND),
     ] {
         let row = compile(
             you(),
@@ -162,6 +163,7 @@ fn play_limited_compiles_to_one_rule() {
                 free,
                 your_turn,
                 any_number: false,
+                lands,
             },
         )
         .expect("compiles");
@@ -173,6 +175,11 @@ fn play_limited_compiles_to_one_rule() {
                 filter: prog(&creature()),
             }]
         );
+        // The condition's bits stay free (CR 611.3a), and a land's use is no zone of its own.
+        let n = row.player_rules[0].n;
+        assert_eq!(gx_prog::player_rule::gate::index(n), None);
+        assert_eq!(limited::lands(n), lands);
+        assert_eq!(limited::zone(n), if lands { limited::GRAVE } else { zone });
     }
     assert!(kind::is_permit(kind::PLAY_LIMITED));
     let bad = compile(
@@ -183,6 +190,7 @@ fn play_limited_compiles_to_one_rule() {
             free: false,
             your_turn: false,
             any_number: false,
+            lands: false,
         },
     );
     assert_eq!(bad.err().as_deref(), Some("engine:play permission zone"));
@@ -202,6 +210,7 @@ fn a_permission_over_objects_or_other_seats_refuses() {
                 free: false,
                 your_turn: false,
                 any_number: false,
+                lands: false,
             },
             Change::CastFromHandFree(Box::new(Filter::Any)),
             Change::PlayFromTop {
@@ -277,6 +286,7 @@ fn a_permission_under_a_condition_compiles_with_its_row() {
         free: false,
         your_turn: false,
         any_number: false,
+        lands: false,
     };
     let compile = |cond, change| {
         let card = Card {

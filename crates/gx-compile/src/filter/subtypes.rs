@@ -17,7 +17,7 @@ pub const EXTRA_NAME_CAP: u16 = 0x3FFF;
 /// and filters"). The store never holds a name.
 ///
 /// The table also numbers the program's restricted-mana spell subtypes
-/// (`gx_ir::mana::ManaMore::spell_subtype`, CR 106.6): the `k`th distinct one
+/// (`gx_ir::mana::Only`, CR 106.6): the `k`th distinct one
 /// compiled with this table carries restriction class `64 + k` in its mana
 /// words, and the program lists its ids in that order
 /// ([`Self::mana_subtypes`], `Program::mana_subtypes`).
@@ -61,7 +61,7 @@ struct ManaEntry {
     pair: u8,
     /// A prohibition (`MANA_SUB_PROHIBIT`): the `Use` code of the spells it still pays, else 0.
     allow: u8,
-    /// A spell property (`MANA_SUB_PROP`): its `SpellProp::code`, else 0.
+    /// A spell property (`MANA_SUB_PROP`): its code, else 0.
     prop: u8,
 }
 
@@ -83,11 +83,6 @@ impl RiderKey {
     /// The key of the trigger rider `w`.
     pub fn trigger(w: &gx_ir::mana::ManaWhenSpent) -> Self {
         Self::Trigger(w.spells.clone(), Box::new(w.body.clone()))
-    }
-
-    /// The key of the haste rider `x`.
-    pub fn haste(x: &gx_ir::mana::ManaRider) -> Self {
-        Self::Haste(x.spell_subtype.clone(), x.until)
     }
 }
 
@@ -120,7 +115,7 @@ impl Subtypes {
 
     /// The restriction class of a card-type restriction whose abilities are of
     /// sources in any zone (CR 106.6, 109.2c, 602.2b): `pair` is its coded pair
-    /// (`ManaMore::class`), kept as a place of its own in the list, flagged
+    /// (`routine::mana::class`), kept as a place of its own in the list, flagged
     /// `gx_prog::spell::MANA_SUB_PAIR | MANA_SUB_ANY_ZONE`; the same pair is one
     /// place, and it differs from the battlefield-only pair, which has no place.
     pub fn mana_pair_class(&self, pair: u8) -> Result<u8, Refusal> {
@@ -136,7 +131,7 @@ impl Subtypes {
     }
 
     /// The restriction class of a prohibition (CR 106.6, 118.12): mana that
-    /// pays the spells of `Use` code `allow` (1 to 7), every ability and every
+    /// pays the spells of card-type code `allow` (`routine::mana::class`), every ability and every
     /// cost-only frame; its place in the list is flagged `MANA_SUB_PROHIBIT`.
     pub fn mana_prohibit_class(&self, allow: u8) -> Result<u8, Refusal> {
         self.place(ManaEntry {
@@ -150,7 +145,7 @@ impl Subtypes {
         })
     }
 
-    /// The class of mana that pays only a spell with property `prop` (`SpellProp::code`;
+    /// The class of mana that pays only a spell with property `prop` (`routine::mana::class`;
     /// CR 106.6): one place flagged `gx_prog::spell::MANA_SUB_PROP` for each property.
     pub fn mana_prop_class(&self, prop: u8) -> Result<u8, Refusal> {
         self.place(ManaEntry {

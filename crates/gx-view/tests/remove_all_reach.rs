@@ -43,6 +43,8 @@ const MUZZLE: u16 = 7;
 const HUSH_ARTIFACTS: u16 = 8;
 /// Creature cards in your graveyard have flying.
 const YARD_LORD: u16 = 9;
+/// Creature cards in your graveyard are artifacts too.
+const YARD_TYPE: u16 = 10;
 /// Resolved effects: the objects in scope lose all abilities, get +3/+3, or
 /// become artifacts too.
 const ROUTINE_HUSH_ONE: u16 = 100;
@@ -91,6 +93,7 @@ const S_HUSH: [Static; 1] = st1(6, 0);
 const S_MUZZLE: [Static; 1] = st1(7, 0);
 const S_HUSH_ARTIFACTS: [Static; 1] = st1(8, 0);
 const S_YARD_LORD: [Static; 1] = st1(9, 0);
+const S_YARD_TYPE: [Static; 1] = st1(10, 0);
 
 /// "In a graveyard": the scope filter that names its zone (CR 611.3a).
 fn in_a_graveyard() -> pf::Filter {
@@ -148,6 +151,7 @@ impl Program for Prog {
             MUZZLE => &S_MUZZLE,
             HUSH_ARTIFACTS => &S_HUSH_ARTIFACTS,
             YARD_LORD => &S_YARD_LORD,
+            YARD_TYPE => &S_YARD_TYPE,
             _ => &[],
         }
     }
@@ -161,7 +165,7 @@ impl Program for Prog {
     }
 
     fn part_filter(&self, routine: u16, _part: u8) -> Option<&pf::Filter> {
-        (routine == 9).then_some(&self.in_a_graveyard)
+        matches!(routine, 9 | 10).then_some(&self.in_a_graveyard)
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
@@ -204,6 +208,7 @@ impl Program for Prog {
                 },
             ),
             9 => part(layer::L6, Op::AddKeywords, chars::kw::FLYING, (0, 0), false, YOURS),
+            10 => part(layer::L4, Op::AddTypes, u64::from(ARTIFACT), (0, 0), false, YOURS),
             ROUTINE_HUSH_ONE => part(layer::L6, Op::RemoveAll, 0, (0, 0), false, CREATURES),
             ROUTINE_PUMP => part(layer::L7C, Op::ModPt, 0, (3, 3), false, CREATURES),
             ROUTINE_ARTIFACT => part(
@@ -352,6 +357,7 @@ fn a_live_removal_walks_what_entries_reach_and_matches_a_rebuild() {
                 3 => LORD,
                 4 => STAR,
                 5 => YARD,
+                8 => YARD_TYPE,
                 _ => [PLAIN, LORD, SELF_TYPE, STAR, YARD_LORD][rng.below(5) as usize],
             };
             let seat = rng.below(2) as u8;

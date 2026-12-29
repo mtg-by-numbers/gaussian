@@ -19,6 +19,27 @@ use gx_view::derive::Program;
 use gx_view::derive::{Buffer, ViewId};
 
 impl Active {
+    /// [`Self::count_typed`] for the rows that count permanents by a filter, from none on: the board is
+    /// not as it was when they were collected (CR 601.2a, 601.2f).
+    pub(super) fn count_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &mut Active,
+    ) -> Result<(), StepError> {
+        let prog = cx.env.derive.prog;
+        let mut some = false;
+        for row in a.rows.iter_mut().take(a.n) {
+            let counts =
+                |m: &gx_prog::costmod::CostMod| m.per_type != 0 || m.flags & flag::PER_FILTER != 0;
+            if row.of(prog).is_some_and(counts) {
+                (row.scale, some) = (0, true);
+            }
+        }
+        if some {
+            Self::count_typed(cx, 0, a)?;
+        }
+        Ok(())
+    }
+
     /// CR 601.2f, 702.41a: each kept row from `first` on whose modifier counts a card
     /// type ("spells you cast have affinity for artifacts") takes, as its scale, the
     /// phased-in permanents of those types its controller controls: one walk of the

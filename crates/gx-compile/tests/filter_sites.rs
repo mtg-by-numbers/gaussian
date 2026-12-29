@@ -377,6 +377,7 @@ fn listed(f: &Filter) {
         | F::CountersPut { .. }
         | F::Paired { .. }
         | F::AttackedLastTurn { .. }
+        | F::HasDealtDamage { .. }
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
         | F::SharesWithSet(..)
@@ -632,6 +633,7 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
                     pips: vec![(None, 1)],
                     increase: false,
                     coloured_only: false,
+                    cond: None,
                     scale: Scale::Fixed,
                 })),
             ),
@@ -695,6 +697,7 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
                         free: false,
                         your_turn: false,
                         any_number: false,
+                        lands: false,
                     }],
                     cond: None,
                 }),

@@ -1,0 +1,69 @@
+# CR 601.2f, 611.3b: the spell would be a Goblin, so it costs {1} less, and mana that may be spent only on a Goblin
+# spell pays for it. Once the enchantment is gone the Bear costs its printed cost, which one land does not pay.
+scenario a-real-bear-made-a-goblin-is-cast-for-the-cost-of-one
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cost subtype mana oracle multiplayer
+def "Secret Craft" oracle 2188c03f-11b6-4651-914a-b4fdd59127e3
+def "Goblin Chief" oracle 39882df0-c20f-469d-94ba-1617224e71a1
+def "Empty Claim" oracle 584b15f2-6ae9-413a-8b8d-9244dbea4878
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Secret Craft" as @craft
+mana p1 {2}{U}
+card p1 battlefield "Goblin Chief" as @chief
+autopay
+card p1 hand "Empty Claim" as @claim
+card p1 hand "Plain Bear" as @one
+card p1 hand "Plain Bear" as @two
+card p2 hand "Plain Bear" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @craft
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+
+[actions]
+p1 play @claim
+p1 choose Goblin
+
+[expect]
+offered cast @one
+offered cast @two
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+subtype @one Goblin
+tapped @claim
+not-offered cast @two
+
+[actions]
+p1 op UNTAP @claim
+
+[expect]
+offered cast @two
+
+[actions]
+p1 op DESTROY @craft
+
+[expect]
+not-offered cast @two

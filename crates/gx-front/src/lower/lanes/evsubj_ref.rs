@@ -301,9 +301,19 @@ fn retest(f: &Filter) -> Result<Cond, crate::lower::Refusal> {
         Filter::Compare(p, cmp, n) => compared(*p, *cmp, n),
         Filter::AllOf(xs) => Cond::All(all(xs)?),
         Filter::AnyOf(xs) => Cond::Any(all(xs)?),
-        f if own(f) => Cond::EventSubjectIs(f.clone()),
+        // CR 201.2a: what it has in common with a set is asked anew, one set at a time.
+        f if own(f) || shares(f) => Cond::EventSubjectIs(f.clone()),
         _ => return Err(shape("event subject condition")),
     })
+}
+
+/// Whether `f` asks if the object has something in common with an object of a set, or has nothing.
+fn shares(f: &Filter) -> bool {
+    match f {
+        Filter::Not(x) => shares(x),
+        Filter::SharesWithSet(..) | Filter::SharesWithOther(..) => true,
+        _ => false,
+    }
 }
 
 /// The resolution test of the subject filter `f` for an object that left: `None` when `f` asks

@@ -281,15 +281,42 @@ fn in_exile(filter: &str) -> String {
     )
 }
 
-/// CR 406.1, 611.3a: "unless there are seven or more cards in exile" counts every card there; a kind of card
-/// is not read.
+/// CR 406.1, 611.3a: "unless there are seven or more cards in exile" counts every card there, and a kind of
+/// card is counted by its filter.
 #[test]
 fn the_cards_in_exile_are_counted_for_every_player() {
     let count = |f: &str| format!(r#"{{"kind":"CountObjects","args":{}}}"#, in_exile(f));
     let any = not(&least(&count(r#"{"kind":"Any"}"#), 7));
-    let want = StaticCond::Not(Box::new(StaticCond::ExileAtLeast(7)));
+    let want = StaticCond::Not(Box::new(StaticCond::ExileAtLeast {
+        filter: Box::new(Filter::Any),
+        n: 7,
+    }));
     assert_eq!(cond(&any, CANT_ATTACK), Ok(want));
-    assert!(cond(&not(&least(&count(CREATURE), 7)), CANT_ATTACK).is_err());
+    let kind = cond(&not(&least(&count(CREATURE), 7)), CANT_ATTACK);
+    let of = StaticCond::ExileAtLeast {
+        filter: Box::new(Filter::Type(CardType::Creature)),
+        n: 7,
+    };
+    assert_eq!(kind, Ok(StaticCond::Not(Box::new(of))));
+}
+
+/// CR 607.2a, 401.3, 611.3a: three cards exiled with the source are counted by their link, and "no cards in your
+/// library" is the negation of one card there. A kind of card in a library is known to nobody and refused.
+#[test]
+fn the_linked_cards_and_a_library_are_counted() {
+    let count = |set: &str| format!(r#"{{"kind":"CountObjects","args":{set}}}"#);
+    let with = in_exile(r#"{"kind":"ExiledWith","args":{"kind":"Source"}}"#);
+    let three = cond(&least(&count(&with), 3), CANT_ATTACK);
+    assert!(matches!(three, Ok(StaticCond::LinkedAtLeast { n: 3, .. })), "{three:?}");
+    let library = |f: &str| {
+        count(&format!(
+            r#"{{"kind":"Zone","args":{{"scope":{{"Players":{{"zone":"Library","players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}},"kind":"Card","filter":{f}}}}}"#
+        ))
+    };
+    let none = not(&least(&library(r#"{"kind":"Any"}"#), 1));
+    let want = StaticCond::Not(Box::new(StaticCond::LibraryAtLeast(1)));
+    assert_eq!(cond(&none, CANT_ATTACK), Ok(want));
+    assert!(cond(&least(&library(CREATURE), 1), CANT_ATTACK).is_err());
 }
 
 /// CR 607.2a, 205.2a: "four or more card types among cards exiled with this creature"; of all the cards in

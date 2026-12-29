@@ -40,6 +40,13 @@ impl Filter {
                 .any(|a| a.kind == atom::FAMILY)
     }
 
+    /// Whether an atom tests the kinds of ability of the candidate ([`atom::PRINTED`]), beside its
+    /// keyword families: the two share a need bit, and a site may fill only the families.
+    pub fn reads_abilities_printed(&self) -> bool {
+        self.reads_printed()
+            && (self.atoms.iter().take(usize::from(self.atoms_n))).any(|a| a.kind == atom::PRINTED)
+    }
+
     /// Whether an atom tests the abilities the candidate has now ([`atom::printed::NOW`]), so
     /// [`Candidate::printed`](super::Candidate::printed) must hold them (CR 113.10, 613.1f).
     pub fn reads_abilities_now(&self) -> bool {
@@ -194,13 +201,15 @@ impl Filter {
     ///
     /// [`operand::kind::SET`]: super::operand::kind::SET
     #[inline]
-    pub fn shared_set(&self) -> Option<&super::Operand> {
-        if self.ops_n == 0 {
-            return None;
-        }
+    pub fn shared_sets(&self) -> impl Iterator<Item = &super::Operand> {
         let ops = self.ops.iter().take(usize::from(self.ops_n));
-        ops.into_iter()
-            .find(|o| o.kind == super::operand::kind::SET)
+        ops.filter(|o| o.kind == super::operand::kind::SET)
+    }
+
+    /// Whether one of [`shared_sets`](Self::shared_sets) is the cards exiled with the source.
+    pub fn shares_with_linked(&self) -> bool {
+        let mut sets = self.shared_sets();
+        sets.any(|o| o.reg == super::operand::kind::LINKED)
     }
 
     /// The routine register whose object an atom compares with ([`host_ref::of::REGISTER`]), so

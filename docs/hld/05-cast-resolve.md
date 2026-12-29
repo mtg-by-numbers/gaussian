@@ -817,7 +817,7 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   `ADD_MANA` words), counting any source past those limits in `env.mana_approx`.
 - **Restricted mana.** A unit added with a restriction on how it is spent
   carries a restriction class in its key (CR 106.6, 106.6a). Classes 1 to 63
-  are structural, six bits (`gx_ir::mana::ManaMore::class`): the spells the
+  are structural, six bits (`gx-compile` `routine::mana::class`): the spells the
   mana may cast in bits 3 to 5 and the abilities it may activate in bits 0 to
   2, each one of eight card-type groups (none, any, creature, artifact,
   planeswalker, instant or sorcery, non-creature, land). Class `64 + k` is the

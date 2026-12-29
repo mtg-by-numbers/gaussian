@@ -3,7 +3,7 @@
 //! A unit of restriction class c pays only when bit c of a payment's `admit`
 //! mask is set (`crate::mana`, class 0 always). This file computes the mask:
 //! the classes whose restriction the payment satisfies (CR 106.6, 106.6a).
-//! Classes 1 to 63 are the pair of uses `gx_ir::mana::ManaMore::class` codes
+//! Classes 1 to 63 are the pair of uses `gx-compile::routine::mana::class` codes
 //! in six bits: the spell use in bits 3 to 5, the ability use in bits 0 to 2,
 //! each one of the eight [`group`] codes. For a spell cast, the mask holds
 //! each class whose spell use admits the spell's card types; for an ability
@@ -65,7 +65,7 @@ mod ty {
     pub const SORCERY: u16 = 1 << 13;
 }
 
-/// Whether a use `code` (`gx_ir::mana::Use::code`) admits an object of card
+/// Whether a use `code` (`gx-compile::routine::mana::class`) admits an object of card
 /// types `types`: 0 nothing, 1 any, then creature, artifact, planeswalker,
 /// instant or sorcery, non-creature and land.
 pub const fn group(code: u8, types: u16) -> bool {
@@ -81,7 +81,7 @@ pub const fn group(code: u8, types: u16) -> bool {
     }
 }
 
-/// Whether an ability use `code` (`gx_ir::mana::Use::code`) admits an
+/// Whether an ability use `code` (`gx-compile::routine::mana::class`) admits an
 /// activated ability whose source has card types `types` and is on the
 /// battlefield iff `on_bf` (CR 106.6, 109.2, 602.2b): `Use::Any` (1) admits
 /// abilities in any zone (e.g., cycling in hand, CR 702.29a), while card-type
@@ -579,7 +579,7 @@ mod tests {
         assert_ne!(mask(Some(ty::CREATURE), None, &[9], &list) & 1u128 << 64, 0);
     }
 
-    /// The eight codes of `gx_ir::mana::Use`, in its order.
+    /// The eight codes of `gx-compile::routine::mana::class`, in its order.
     #[test]
     fn the_groups_read_their_types() {
         assert!(!group(0, !0));

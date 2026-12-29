@@ -51,6 +51,8 @@ group! {
     /// "The same name as another" of a set is said of the object itself, so of every one that has a name
     /// (wrong, CR 201.2a).
     SharedSetCountsItself,
+    /// "A card exiled with this" is any card in exile (wrong, CR 607.2a).
+    LinkedSetIsAllExile,
     /// The colours of the permanents are not read, so no colour is the most common
     /// (wrong, CR 105.1, 105.2).
     CommonColourUnread,
@@ -95,6 +97,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HeldObjectUnread, "held-object-unread"),
     (M::SharedSetUnread, "shared-set-unread"),
     (M::SharedSetCountsItself, "shared-set-counts-itself"),
+    (M::LinkedSetIsAllExile, "linked-set-is-all-exile"),
     (M::CommonColourUnread, "common-colour-unread"),
     (M::CommonColourTieFirst, "common-colour-tie-first"),
     (M::CommonColourAnyController, "common-colour-any-controller"),
@@ -173,7 +176,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SourceTypesUnread,
         &["205.3m"],
-        &["a-real-attack-trigger-counts-creatures-sharing-a-type-with-its-source"],
+        &[
+            "a-real-attack-trigger-counts-creatures-sharing-a-type-with-its-source",
+            "a-real-commander-draws-only-for-a-spell-of-a-creature-type-of-its-own",
+        ],
     ),
     (
         M::SourceHeldUnread,
@@ -190,6 +196,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-reveal-buries-a-card-named-as-one-in-the-graveyard-and-draws-another",
             "a-real-search-finds-only-a-land-with-no-land-type-of-the-lands-its-controller-has",
             "a-real-enchantment-destroys-each-permanent-named-as-another-and-no-lone-one",
+            "a-real-enchantment-draws-only-for-a-creature-named-as-no-other",
+            "a-real-enchantment-draws-nothing-once-the-creature-lies-in-the-graveyard-under-its-own-name",
+            "a-real-enchantment-gains-a-counter-only-for-a-spell-named-as-a-card-in-the-graveyard",
+            "a-real-enchantment-ignores-a-creature-that-came-as-another-of-its-player",
+        ],
+    ),
+    (
+        M::SharedSetUnread,
+        &["607.2a"],
+        &[
+            "a-real-creature-counters-only-a-spell-named-as-a-card-it-exiled",
+            "a-real-enchantment-gains-life-only-for-a-spell-named-as-the-card-it-exiled",
+        ],
+    ),
+    (
+        M::LinkedSetIsAllExile,
+        &["607.2a"],
+        &[
+            "a-real-creature-counters-only-a-spell-named-as-a-card-it-exiled",
+            "a-real-enchantment-gains-life-only-for-a-spell-named-as-the-card-it-exiled",
         ],
     ),
     (
@@ -197,6 +223,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["201.2a"],
         &[
             "a-real-enchantment-destroys-each-permanent-named-as-another-and-no-lone-one",
+            "a-real-enchantment-draws-only-for-a-creature-named-as-no-other",
         ],
     ),
     (
@@ -304,6 +331,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourceTypesUnread, "gx-core::filter_cx::source_ref::fill"),
     (M::SourceHeldUnread, "gx-core::filter_cx::source_ref::fill"),
     (M::SharedSetCountsItself, "gx-core::filter_cx::shared::ask"),
+    (M::LinkedSetIsAllExile, "gx-view::chars::shared::with_linked"),
     (M::HeldObjectUnread, "gx-core::filter_cx::event_ref::fill_held"),
     (M::CommonColourUnread, "gx-core::filter_cx::common_colour::fill"),
     (M::CommonColourTieFirst, "gx-core::filter_cx::common_colour::fill"),

@@ -54,7 +54,9 @@ counts its main phases; it stays 0 in these files, and only a trigger of a secon
 names a set that was a reserve, 0 in these files, and three bits of the collect byte say what a set collects, 0 as before. Since revision 15 a
 flag of a waiting row that adds a patch says that the row carries it; no such row waits in these files. Revision 16
 gives new values to the cost plan of an activation, to the targets run and to a card's facts word; a file from before holds none of them. Revision 17
-keeps the way that a choice of costs is paid as its number in a cast's frame, 0 as before while none is announced. When a record
+keeps the way that a choice of costs is paid as its number in a cast's frame, 0 as before while none is announced. Revision 18
+says in the choose frame's set byte that votes are held there, in the byte of a land play the number of its permission,
+and in the link 0x7FC3 that a permanent has dealt damage; these files hold no vote and no such link. When a record
 changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.

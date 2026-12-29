@@ -86,6 +86,8 @@ pub(crate) struct Run {
     pub keep: bool,
     /// Whether one of the picks before took another target than it had ([`flag::TARGET_CHANGED`], CR 115.7d).
     pub changed: bool,
+    /// Whether the one target has to become another ([`flag::MUST_CHANGE`], CR 115.7a): what it has is no answer.
+    pub must: bool,
     /// The most picks the announced X allows (CR 601.2c), `usize::MAX` when none bounds
     /// the word: an open run full below it with a candidate left grows ([`grows`]). Of a word of
     /// exactly as many targets as a number read from the game, that number until the run is written.
@@ -194,6 +196,7 @@ fn of_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         open: !exact && !gx_state::mutant::on("open-run-offers-no-done"),
         keep: false,
         changed: false,
+        must: false,
         x,
     }))
 }
@@ -373,6 +376,7 @@ pub(crate) fn of_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if fl & flag::NEW_TARGETS != 0 && !gx_state::mutant::on("copy-run-picks-unread") {
         let mut run = chosen(cx.g, o, run);
         run.changed = fl & flag::TARGET_CHANGED != 0;
+        run.must = fl & flag::MUST_CHANGE != 0;
         // Engine point (CR 707.10c, 601.2c): a copy asks only its first eight picks.
         if gx_state::mutant::on("copy-run-picks-stop-at-eight") {
             run.total = run.total.min(run.start + 8);
@@ -453,6 +457,9 @@ fn taken<G: EmitStore + ?Sized>(
     i: usize,
 ) -> ([u32; MAX_TARGETS], usize) {
     let mut out = [stack_word::UNCHOSEN; MAX_TARGETS];
+    if super::candidates::upto::may_repeat() {
+        return (out, 0);
+    }
     let r = g.regions();
     let Some((first, n)) = r
         .slots
@@ -518,14 +525,19 @@ fn list_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = kept.and_then(|k| super::code_of(cx.g, k));
     let codes = taken_codes(cx.g, o, run, i);
     // CR 601.2c, 115.7e: what a total or a comparison of the picks leaves out.
-    let bars = total::run_bars(cx, (o, run, i), spec, by_source)?;
-    if bars.is_none() && kept.is_some() && must_keep(cx, (o, run, i), (spec, by_source), live)? {
+    let (bars, idle) = total::run_bars(cx, (o, run, i), spec, by_source)?;
+    if !run.must
+        && bars.is_none()
+        && kept.is_some()
+        && must_keep(cx, (o, run, i), (spec, by_source), live)?
+    {
         sink.push(candidates::upto::DONE);
         return Ok(());
     }
     let mut listed = false;
     candidates::candidates(cx, spec, o.slot, by_source, |c| {
-        if !codes.contains(&c) && !holds(out, c) && !holds(&bars, c) {
+        let has = run.must && live == Some(c);
+        if !has && !codes.contains(&c) && !holds(out, c) && !holds(&bars, c) {
             listed |= live == Some(c);
             sink.push(code(class::CHOOSE, c));
         }
@@ -533,7 +545,8 @@ fn list_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })?;
     // CR 707.10c, 608.2b: a kept target no longer legal, or that the total leaves out, is kept by `DONE`, never listed.
     // CR 115.7d, 115.7e: once a target was changed the final set has to keep to the total, and another answer does.
-    let breaks = run.changed && live.is_some_and(|c| holds(&bars, c)) && !done_may_break();
+    let breaks = !idle || live.is_some_and(|c| holds(&bars, c));
+    let breaks = run.must || breaks && run.changed && !done_may_break();
     if kept.is_some() && !listed && !breaks {
         sink.push(candidates::upto::DONE);
     }
@@ -798,6 +811,9 @@ pub(crate) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if action == candidates::upto::DONE
         && let Some((o, spell, run, i)) = at_pick(cx, f)
     {
+        if run.must {
+            return Err(StepError::OutOfRange);
+        }
         if run.keep {
             return keep_by_done(cx, f, (o, &spell), (&run, i));
         }
@@ -820,6 +836,7 @@ pub(crate) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let legal = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?
             && !(run.keep && barred(cx, (o, &run, i), (&spec, by), v)?);
         let old = kept(cx.g, o, &run, i);
+        let legal = legal && !(run.must && old == Some(v));
         pick(cx, (f.at as usize, CURSOR), (o, &run, i), (v, legal))?;
         if run.keep && !run.changed && old != Some(v) {
             let at = f.at as usize + super::FLAGS;
@@ -838,8 +855,18 @@ fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (spec, by): (&Target, u8),
     v: u32,
 ) -> Result<bool, StepError> {
-    let bars = total::run_bars(cx, at, spec, (by, 0))?;
+    let (bars, _) = total::run_bars(cx, at, spec, (by, 0))?;
     Ok(super::code_of(cx.g, v).is_some_and(|c| holds(&bars, c)))
+}
+
+/// Whether pick `i` may add nothing to the word's total, its target no longer legal ([`total::run_bars`]).
+fn idles<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (ObjRef, &Run, usize),
+    spec: &Target,
+) -> Result<bool, StepError> {
+    let by = super::controller(cx.g, at.0);
+    Ok(!at.1.changed || done_may_break() || total::run_bars(cx, at, spec, (by, 0))?.1)
 }
 
 /// Engine point (CR 115.7d): wrong, a target is kept though another one changed and the set then breaks the total.
@@ -860,19 +887,47 @@ fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if repeats(cx, (o, run, i), k) {
         return Err(StepError::OutOfRange);
     }
+    let spec = *spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
+    let mut legal = false;
     if super::code_of(cx.g, k).is_some() {
-        let spec = *spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
         let (by, colours) = (
             super::controller(cx.g, o),
             target::source_colours(cx, o.to_u32())?,
         );
-        if target::legal(cx, &spec, k, (by, o.to_u32()), colours)?
-            && (run.changed && !done_may_break() || !barred(cx, (o, run, i), (&spec, by), k)?)
+        legal = target::legal(cx, &spec, k, (by, o.to_u32()), colours)?;
+        if legal && (run.changed && !done_may_break() || !barred(cx, (o, run, i), (&spec, by), k)?)
         {
             return Err(StepError::OutOfRange);
         }
     }
+    if !legal && !idles(cx, (o, run, i), &spec)? {
+        return Err(StepError::OutOfRange);
+    }
     cx.set(f.at as usize + CURSOR, 1, i as u64 + 1)
+}
+
+/// Whether pick `i` of the run word of `spell` on stack object `o` can become another legal target, judged for `by` (CR
+/// 115.7a); `None` when entry `i` is no pick of a run.
+pub(super) fn another<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, spell): (ObjRef, &Spell<'_>),
+    i: usize,
+    by: u8,
+) -> Result<Option<bool>, StepError> {
+    let Some(run) = of_at(cx, spell.routine, None)?.filter(|r| i >= r.start) else {
+        return Ok(None);
+    };
+    // Engine point (CR 115.7a): wrong, a pick of a run stays the target it is.
+    if gx_state::mutant::on("run-pick-never-changed") {
+        return Ok(Some(false));
+    }
+    let mut run = chosen(cx.g, o, run);
+    run.must = true;
+    let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
+    let mut codes = [0u32; 1];
+    let mut sink = Sink::all(&mut codes);
+    list(cx, (o, &run, i), (spec, (by, 0)), &mut sink)?;
+    Ok(Some(sink.count() > 0))
 }
 
 /// The spec of entry `i` of `spell`'s targets run when it is a pick of the run word (CR 601.2c).

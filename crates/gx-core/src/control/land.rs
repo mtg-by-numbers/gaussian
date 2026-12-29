@@ -284,6 +284,24 @@ fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         })
 }
 
+/// The bit of a land play's action byte that says which use of a permission it takes, when it can be
+/// played with several that differ: `USE | k << 1 | face`, `k` from 1. The first is the plain play.
+const USE: u8 = 0x40;
+
+/// The action byte of the land play with `face` up that takes use `k` of the permissions that cover it.
+pub const fn with_use(face: u8, k: u8) -> u8 {
+    USE | k << 1 | face
+}
+
+/// The face and the use that the action byte `b` of a land play names.
+pub const fn face_and_use(b: u8) -> (u8, usize) {
+    if b & USE != 0 {
+        (b & 1, ((b & !USE) >> 1) as usize)
+    } else {
+        (b, 0)
+    }
+}
+
 /// Engine point (CR 712.12): wrong, a card a permission names is a land by its main face alone.
 pub(super) fn back_kept() -> bool {
     gx_state::mutant::on("permitted-land-front-face-only")
@@ -301,6 +319,7 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         let hand = x.zone == zone::hand(usize::from(x.owner()));
         (land_faces(prog, faced, x.card), hand)
     });
+    let mut more = [0; 2];
     for a in [action::PLAY_LAND, action::PLAY_BACK] {
         // CR 712.12: outside the hand, a card with a land on its back is asked for each face.
         let open = faces & (1 << a) != 0
@@ -314,8 +333,40 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         {
             return Ok(false);
         }
+        if open
+            && !hand
+            && let Some(n) = more.get_mut(a as usize)
+        {
+            *n = more_uses(cx, seat, (slot, a as u8))?;
+        }
+    }
+    if more == [0; 2] {
+        return Ok(true);
+    }
+    // CR 601.3: the same play with each other use of a permission, for its player to choose from.
+    for act in USE..=USE | 0x3F {
+        let (face, k) = face_and_use(act);
+        if k != 0
+            && more.get(usize::from(face)).is_some_and(|&n| k <= n)
+            && !sink.push(code(class::SPECIAL, operand(slot, act)))
+        {
+            return Ok(false);
+        }
     }
     Ok(true)
+}
+
+/// How many uses past the first the land play of the graveyard card in `slot`, its face `face` up, can take.
+fn more_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u8),
+) -> Result<usize, StepError> {
+    let n = top_permit::uses(cx, seat, at)?.len();
+    if n < 2 || land_playable(cx, seat, at.0, at.1.into()) || kept_out(cx, seat, at)? {
+        return Ok(0);
+    }
+    Ok(n - 1)
 }
 
 /// Whether an effect says that the card in `slot`, played by `seat` with face `face` up, can't enter
@@ -426,20 +477,22 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     arg: u32,
 ) -> Result<(), StepError> {
-    let (slot, face) = split(arg);
+    let (slot, act) = split(arg);
+    let (face, with) = face_and_use(act);
+    let at = (slot, face);
     let face = u32::from(face);
-    let at = (slot, face as u8);
     let permitted =
         face < 2 && !land_playable(cx, seat, slot, face) && top_permit::land_ok(cx, seat, at)?;
     if !may_play(cx, seat)?
         || !(permitted || land_playable(cx, seat, slot, face))
         || kept_out(cx, seat, at)?
+        || with != 0 && !permitted
     {
         return Err(StepError::OutOfRange);
     }
     let mut ev = entering(cx, seat, at)?;
-    if permitted {
-        top_permit::spend_land(cx, seat, at)?;
+    if permitted && !top_permit::spend_land(cx, seat, at, with)? {
+        return Err(StepError::OutOfRange);
     }
     let exile = zone::exile(cx.g.regions().n);
     if cx

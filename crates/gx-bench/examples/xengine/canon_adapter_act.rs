@@ -130,13 +130,13 @@ impl<P: Program> CanonSession<'_, P> {
         match decode(c) {
             Action::Mana { .. } => Ok(None),
             Action::Pass => Ok(Some(pack(act::PASS, 0, 0, 0, 0))),
-            Action::PlayLand { slot, face } => {
+            Action::PlayLand { slot, face, permit } => {
                 let r = self.refs.ref_of(self.g, slot).ok_or("land has no ref")?;
                 Ok(Some(pack(
                     act::PLAY_LAND,
                     r,
                     0,
-                    u16::from(face),
+                    u16::from(face | permit << 1),
                     owner_flag(self.owner_of(slot)),
                 )))
             }

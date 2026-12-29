@@ -219,6 +219,7 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
+        Filter::SharesWithSet(_, s) | Filter::SharesWithOther(_, s) => obj_set(s, seen),
         Filter::Not(x)
         | Filter::AttachedToMatching(x)
         | Filter::HasAttached(x)
@@ -281,8 +282,6 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
-        | Filter::SharesWithSet(..)
-        | Filter::SharesWithOther(..)
         | Filter::Transformed
         | Filter::FaceDown
         | Filter::Unblocked
@@ -308,6 +307,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::CountersPut { .. }
         | Filter::Paired { .. }
         | Filter::AttackedLastTurn { .. }
+        | Filter::HasDealtDamage { .. }
         | Filter::CastFrom(_)
         | Filter::EnteredFrom(_)
         | Filter::ManaWasSpent

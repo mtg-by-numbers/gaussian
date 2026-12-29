@@ -99,3 +99,14 @@ fn a_limit_of_one_draw_a_turn_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// Texts after damage of a mana ability run in the middle of a payment (CR 605.3b, 615.5).
+#[test]
+fn texts_in_a_payment_are_undone_forked_and_saved() {
+    for board in [
+        "605/a-real-text-after-prevented-damage-exiles-cards-while-a-spell-is-paid-for",
+        "605/a-real-ability-of-damage-prevented-while-a-spell-is-paid-for-waits-for-the-cast",
+    ] {
+        each_action_undone_and_forked(board);
+    }
+}

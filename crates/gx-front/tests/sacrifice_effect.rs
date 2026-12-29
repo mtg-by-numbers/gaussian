@@ -349,6 +349,10 @@ fn repl_has_sacrifice_one(r: &Repl) -> bool {
             ..
         } => effects_have_sacrifice_one(&b.effects),
         Repl::OnYourTurn(repl) | Repl::When { repl, .. } => repl_has_sacrifice_one(repl),
+        // The instructions followed right after damage (CR 615.5).
+        Repl::DamageBody(d) => d.steps.iter().any(|s| {
+            matches!(&s.act, gx_ir::shield::BodyAct::Run(b) if effects_have_sacrifice_one(&b.effects))
+        }),
         _ => false,
     }
 }

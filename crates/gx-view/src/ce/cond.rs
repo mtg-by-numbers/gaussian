@@ -482,6 +482,17 @@ mod table_tests {
                 true,
                 true,
             ),
+            sc::LIBRARY_AT_LEAST => (
+                z::LIBRARY,
+                d::YARD_AT_LEAST,
+                true,
+                true,
+                2,
+                true,
+                true,
+                true,
+                true,
+            ),
             sc::HAND_AT_LEAST => (
                 z::HAND,
                 d::YARD_AT_LEAST,

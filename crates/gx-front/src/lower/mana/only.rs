@@ -1,0 +1,92 @@
+//! `gx-front::lower::mana::only`: how mana may be spent (CR 106.6, 118.12): `ManaMore::only`, one [`Only`] of the
+//! spells it casts, the sources whose abilities it activates, another cost it pays, and whether it is those or all
+//! but those. What the engine can't test of it the compile refuses (`engine:mana restriction`).
+//! Design: [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use super::super::filter::filter;
+use super::super::{Refusal, kind, shape};
+use super::field;
+use crate::json::Value;
+use gx_ir::mana::{Only, Purpose, Sources};
+
+/// The restriction `r` says, or `None` when it is of no kind this reader knows.
+pub(super) fn read(r: &Value) -> Option<Result<Only, Refusal>> {
+    let Some([(k, v)]) = r.obj() else {
+        return None;
+    };
+    let one = std::slice::from_ref(r);
+    let (clauses, not) = match k.as_str() {
+        "Not" => (std::slice::from_ref(v), true),
+        "Either" => (v.arr()?, false),
+        "CastSpell" | "ActivateAbility" | "Purpose" => (one, false),
+        "Persists" => return Some(Err(shape("mana persists"))),
+        "SpentGives" => return Some(Err(shape("mana when spent"))),
+        "SpendAs" => return Some(Err(shape("spend as"))),
+        _ => return None,
+    };
+    let mut only = Only {
+        not,
+        ..Only::default()
+    };
+    Some(
+        clauses
+            .iter()
+            .try_for_each(|c| clause(c, &mut only))
+            .map(|()| only),
+    )
+}
+
+/// Adds the clause `c` to `only`. Two clauses of one kind have no place.
+fn clause(c: &Value, only: &mut Only) -> Result<(), Refusal> {
+    let bad = || shape("mana restriction");
+    let Some([(k, v)]) = c.obj() else {
+        return Err(bad());
+    };
+    let twice = match k.as_str() {
+        "CastSpell" => only.spells.replace(filter(v)?).is_some(),
+        "ActivateAbility" => {
+            super::super::statics::check_keys(v, &["permanents_only", "sources"])?;
+            let Value::Bool(here) = field(v, "permanents_only") else {
+                return Err(bad());
+            };
+            let from = Sources {
+                of: filter(field(v, "sources"))?,
+                any_zone: !here,
+            };
+            only.abilities.replace(from).is_some()
+        }
+        "Purpose" => only.purpose.replace(purpose(v)?).is_some(),
+        "Persists" => return Err(shape("mana persists")),
+        "WhenSpent" | "SpentOn" | "SpentGives" => return Err(shape("mana when spent")),
+        "SpendAs" => return Err(shape("spend as")),
+        _ => return Err(bad()),
+    };
+    if twice { Err(bad()) } else { Ok(()) }
+}
+
+/// The other cost that `v` names.
+fn purpose(v: &Value) -> Result<Purpose, Refusal> {
+    Ok(match v.str() {
+        Some("XCost") => Purpose::XCost,
+        Some("CumulativeUpkeep") => Purpose::CumulativeUpkeep,
+        Some("Foretell") => Purpose::Foretell,
+        Some("DisturbCost") => Purpose::Disturb,
+        Some("ClassLevel") => Purpose::ClassLevel,
+        Some("UnlockDoor") => Purpose::UnlockDoor,
+        _ => match v.obj() {
+            Some([(k, f)]) if k == "TurnFaceUp" => Purpose::TurnFaceUp(filter(f)?),
+            Some([(k, w)]) if k == "AbilityKeyword" && w.str() == Some("Equip") => Purpose::Equip,
+            Some([(k, t)]) if k == "CostContaining" && colourless(t) => Purpose::CostWithColourless,
+            _ => return Err(shape("mana purpose")),
+        },
+    })
+}
+
+/// Whether the term `t` is the symbol {C}.
+fn colourless(t: &Value) -> bool {
+    let a = super::args(t);
+    kind(t) == Some("Term")
+        && field(a, "family").str() == Some("ManaSymbol")
+        && field(a, "form").str() == Some("ManaCostC")
+        && field(a, "operands").arr().is_some_and(<[_]>::is_empty)
+}

@@ -10,7 +10,7 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::CardType;
+use gx_ir::filter::{CardType, Filter};
 use gx_prog::op::{Arg, Instr, OPTION_BASE, Opcode, d02_ir_program_filters::Op};
 
 fn sorcery(n: u8) -> Card {
@@ -168,7 +168,7 @@ fn the_wrong_compile_repeats_a_colour() {
 fn walker_land() -> Card {
     use gx_ir::cost::ManaCost;
     use gx_ir::effect::Mana;
-    use gx_ir::mana::{ManaMore, Use};
+    use gx_ir::mana::{ManaMore, Only};
     Card {
         types: vec![CardType::Land],
         abilities: vec![Ability::Activated {
@@ -185,14 +185,10 @@ fn walker_land() -> Card {
             body: Body {
                 effects: vec![Effect::AddManaDifferentMore(Box::new(ManaMore {
                     mana: vec![(Mana::Any, 1); 2],
-                    spell: Use::Planeswalker,
-                    ability: Use::None,
-                    spell_subtype: None,
-                    ability_subtype: None,
-                    ability_any_zone: false,
-                    prohibition: false,
-                    of_chosen: None,
-                    spell_prop: None,
+                    only: Some(Only {
+                        spells: Some(Filter::Type(CardType::Planeswalker)),
+                        ..Only::default()
+                    }),
                 }))],
                 ..Default::default()
             },
@@ -205,12 +201,11 @@ fn walker_land() -> Card {
 /// words carries the planeswalker-spell class, and it never repeats a colour.
 #[test]
 fn restricted_different_colours_carry_their_class() {
-    use gx_ir::mana::Use;
     let c = walker_land();
     let row = layout::compile(&c, &Subtypes::default()).expect("compiles");
     let ab = &row.abilities[0];
     assert!(ab.mana, "a mana ability");
-    let class = u32::from(Use::Planeswalker.code() << 3 | Use::None.code());
+    let class = 4 << 3;
     assert_eq!(ab.words.len(), 5);
     assert!(ab.words.iter().all(|w| w & 0xff == class), "{:x?}", ab.words);
     walk(&c, 2);

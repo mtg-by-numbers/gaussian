@@ -181,7 +181,7 @@ impl Exec<'_> {
         // A slot at or past the high-water mark was never used: it is the free
         // slot (zone `NONE`), which `unseen` skips and `held` never names.
         let hi = usize::from(r.header.slot_high).min(r.slots.len());
-        let with_set = f.shared_set().is_some();
+        let with_set = f.shared_sets().next().is_some();
         for si in from..hi {
             let mut shared = 0;
             if with_set {

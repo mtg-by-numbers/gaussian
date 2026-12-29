@@ -237,6 +237,28 @@ pub(crate) fn unread(f: &Facts<'_>, chars: &[u8], zones: u8, si: usize) -> bool 
     (now | was) & zones == 0
 }
 
+/// Whether a slot of `set` is in a zone off the battlefield that a static's filter names (CR 611.3a), or was.
+/// No count reads it, but that static reaches it, and is judged by its source as the layers stand when it
+/// applies: one that loses its abilities in layer 6 still applies in layers 4 and 5 (CR 613.6). The
+/// source's committed entry holds only that they are lost, so the source is walked beside the card; and a
+/// dependency pair is ordered over all that it reaches (CR 613.8a). A program with no such static asks no entry.
+#[cold]
+#[inline(never)]
+pub(super) fn scoped(prog: &dyn Program, f: &Facts<'_>, parts: &Parts<'_>, set: &[u32]) -> bool {
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    // Engine point (CR 613.6): wrong, the card is walked alone.
+    if prog.side_flags() & flag(ZONE_SCOPE) == 0
+        || gx_state::mutant::on("zone-scope-forgets-the-lost-source")
+    {
+        return false;
+    }
+    let ents = &*parts.ce_entries;
+    let zones = (0..ce::count_raw(&*parts.ce_orders)).fold(0, |z, i| {
+        z | crate::chars::scope::widens_off_field(prog, ents, i)
+    });
+    zones != 0 && derive::members(set).any(|si| !unread(f, &*parts.chars, zones, si))
+}
+
 /// Whether something a counted size or a full-walk condition reads may have
 /// moved. A counted size (CR 604.3) reads the battlefield's zones, walked
 /// types, controllers, subtypes, keywords and phasing, hand and graveyard

@@ -428,8 +428,21 @@ pub mod limited {
     pub const ANY_NUMBER: u8 = 16;
     /// The graveyard: no zone bit.
     pub const GRAVE: u8 = 0;
+    /// The graveyard too, and a land that passes the filter may be played with the use (CR 305.1). The bits
+    /// above these hold the condition ([`gate`](super::gate)).
+    pub const GRAVE_LANDS: u8 = HAND | TOP;
     /// The zone bits.
     pub const ZONE: u8 = HAND | TOP;
+
+    /// The zone of `n`: [`HAND`], [`TOP`] or [`GRAVE`].
+    pub const fn zone(n: u8) -> u8 {
+        if lands(n) { GRAVE } else { n & ZONE }
+    }
+
+    /// Whether the use of `n` is for a land too.
+    pub const fn lands(n: u8) -> bool {
+        n & ZONE == GRAVE_LANDS
+    }
 
     /// `n` of a rule from `zone` ([`HAND`], [`TOP`] or [`GRAVE`]) with the terms.
     pub const fn bits(zone: u8, free: bool, your_turn: bool) -> u8 {

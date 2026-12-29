@@ -389,6 +389,12 @@ pub const CHOSEN_QUALITY: u8 = 78;
 /// gives a filter one such player at most.
 pub const ATTACKED_LAST_TURN: u8 = 79;
 
+/// The candidate has dealt damage since it became the object it is (CR 120.2a, 400.7): `EQ` it
+/// has, `NE` it hasn't. `value` is the [`crate::enter::has_dealt`] bit asked for. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::HAS_DEALT`]; the compiler gives a filter
+/// one such bit at most, and no [`ATTACKED_LAST_TURN`] beside it.
+pub const HAS_DEALT: u8 = 80;
+
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
     /// The last turn of the candidate's controller.
@@ -603,6 +609,8 @@ pub const ROWS: &[Row] = &[
     row!(CHOSEN_QUALITY, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_TYPES | cf::CHARS_COPY),
     // CR 508.1: the candidate's mark of the seats in whose last turn it attacked.
     row!(ATTACKED_LAST_TURN, needs: n::MARK, parts: p::DAMAGE, chars: cf::CHARS_CONTROLLER, own: f::LINK),
+    // CR 120.2a: the candidate's mark of the damage it has dealt.
+    row!(HAS_DEALT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -859,6 +867,8 @@ pub mod worn {
     /// It attacked in the last turn of the player the filter names (CR 508.1). The bit is
     /// [`EXILED_WITH`]'s, which no permanent has.
     pub const ATTACKED_LAST_TURN: u8 = 128;
+    /// It has dealt the damage the filter names (CR 120.2a), the same bit.
+    pub const HAS_DEALT: u8 = 128;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

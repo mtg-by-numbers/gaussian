@@ -152,7 +152,7 @@ impl Kinds {
             kind::PLAY_FROM_GRAVE_PER_TYPE => self.0 |= Self::GRAVE_TYPE,
             kind::PLAY_LIMITED => {
                 self.0 |= Self::LIMITED;
-                *lim_zones |= match s.n & limited::ZONE {
+                *lim_zones |= match limited::zone(s.n) {
                     limited::TOP => 1,
                     limited::HAND => 2,
                     _ => 4,
@@ -395,6 +395,25 @@ fn passes_face<G: EmitStore + ?Sized>(
 ) -> bool {
     let filter = &src.rule(prog).filter;
     let cand = super::super::costmods::filter_candidate(prog, seat, (card, face), entry, filter);
+    passes_as(prog, g, seat, cand, src)
+}
+
+/// [`passes_face`] of the card in `slot`, with what happened to it this turn (CR 404.1).
+fn passes_at<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    entry: Option<gx_state::store::d06_layers::ChEntry>,
+    src: &Src,
+) -> bool {
+    let filter = &src.rule(prog).filter;
+    let mut cand =
+        super::super::costmods::filter_candidate(prog, seat, (card, face), entry, filter);
+    // Engine point (CR 404.1): wrong, nothing is known of how the card came there.
+    if !gx_state::mutant::on("limited-permit-forgets-the-arrival") {
+        crate::facts::fill_turn_history(&mut cand, filter, &g.regions(), usize::from(slot));
+    }
     passes_as(prog, g, seat, cand, src)
 }
 
@@ -838,7 +857,7 @@ pub(in crate::control::cast) mod faces;
 pub(in crate::control::cast) mod grant;
 pub(crate) use grant::live_source;
 mod lands;
-pub(in crate::control) use lands::{land_ok, lands, spend_land};
+pub(in crate::control) use lands::{land_ok, lands, spend_land, uses};
 mod look;
 pub(in crate::control) use look::{look, look_between};
 mod any_type;

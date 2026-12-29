@@ -67,6 +67,8 @@ group! {
     LoopPicksUntold,
     /// A pick that stays face down is named to the players after it (CR 101.4b).
     FaceDownPickNamed,
+    /// More than one vote for the same object or word is told as one (CR 101.4b, 701.38).
+    VotesToldAsOne,
     /// A seat's first two object choices land in each other's register
     /// (CR 101.4c).
     ChoicesSwapped,
@@ -118,6 +120,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EarlierPicksHidden, "earlier-picks-hidden"),
     (M::LoopPicksUntold, "loop-picks-untold"),
     (M::FaceDownPickNamed, "face-down-pick-named"),
+    (M::VotesToldAsOne, "votes-told-as-one"),
     (M::ChoicesSwapped, "choices-swapped"),
     (M::RaisedChoiceAfterPicker, "raised-choice-after-picker"),
     (M::StartChoiceAskedLate, "start-choice-asked-late"),
@@ -233,12 +236,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-chapter-has-each-opponent-choose-their-own-greatest-value-and-return-them-together",
             "everything-each-player-chose-is-destroyed-at-one-time",
             "a-real-optional-discard-shows-the-cards-chosen-before-face-down",
+            "a-real-loss-avoided-in-two-ways-shows-the-picks-of-either-kind-to-the-players-after",
         ],
     ),
     (
         M::FaceDownPickNamed,
         &["101.4b"],
-        &["a-real-optional-discard-shows-the-cards-chosen-before-face-down"],
+        &[
+            "a-real-optional-discard-shows-the-cards-chosen-before-face-down",
+            "a-real-loss-avoided-in-two-ways-shows-the-picks-of-either-kind-to-the-players-after",
+        ],
+    ),
+    (
+        M::VotesToldAsOne,
+        &["101.4b"],
+        &[
+            "a-real-vote-for-a-permanent-tells-each-voter-how-many-votes-there-are",
+            "a-real-vote-for-a-word-tells-each-voter-how-many-votes-there-are",
+        ],
     ),
     (
         M::RaisedChoiceAfterPicker,
@@ -301,6 +316,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EarlierPicksHidden, "gx-view::seat_view"),
     (M::LoopPicksUntold, "gx-core::exec"),
     (M::FaceDownPickNamed, "gx-view::seat_view"),
+    (M::VotesToldAsOne, "gx-view::seat_view"),
     (M::ChoicesSwapped, "gx-core::exec"),
     (M::RaisedChoiceAfterPicker, "gx-core::exec"),
     (M::StartChoiceAskedLate, "gx-core::control::game"),

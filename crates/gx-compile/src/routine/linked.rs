@@ -19,7 +19,7 @@
 
 use std::cell::Cell;
 
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
@@ -236,7 +236,9 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         // exiled with this is a creature card") makes the face's exile the writer.
         if let Ability::Static(s) = a
             && let Some(
-                StaticCond::LinkedCreatureCard(n) | StaticCond::LinkedTypes { link: n, .. },
+                StaticCond::LinkedCreatureCard(n)
+                | StaticCond::LinkedTypes { link: n, .. }
+                | StaticCond::LinkedAtLeast { link: n, .. },
             ) = s.cond
         {
             return Some(n);
@@ -250,6 +252,15 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
                 // CR 607.2a, 613.4: and one whose size is worked out from those cards.
                 c => link_of(c),
             });
+        }
+        // CR 607.2a: and a trigger whose event asks about them.
+        if let Ability::Triggered {
+            event: TriggerEvent::Cast { spells, .. },
+            ..
+        } = a
+            && let Some(n) = super::targets::linked_in(spells)
+        {
+            return Some(n);
         }
         let body = body(a)?;
         let play = |e: &Effect| match e {
@@ -300,6 +311,12 @@ pub(super) fn reader(s: &ObjSet) -> Option<u8> {
         } => Some(*link),
         _ => None,
     }
+}
+
+/// The link of [`reader`] as the ability being compiled sees it, for a filter that compares an object
+/// with those cards (CR 607.2a, 201.2a).
+pub(crate) fn compared(s: &ObjSet) -> Option<u8> {
+    reader(s).map(mapped)
 }
 
 /// The link and the rest of the filter of a set that is the cards in exile

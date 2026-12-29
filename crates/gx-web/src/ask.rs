@@ -516,15 +516,29 @@ fn share_text(cx: &Cx<'_>, d: &Value) -> String {
     s + ")"
 }
 
-/// What the earlier seats of an APNAP round chose (CR 101.4b), as a prompt
-/// suffix: empty when the decision carries no `"picked"` or it is empty.
+/// What the earlier seats of an APNAP round chose or voted for (CR 101.4b), as a prompt suffix: empty when the
+/// decision carries neither `"votes"` nor a `"picked"` with something in it.
 fn picked_text(cx: &Cx<'_>, d: &Value) -> String {
+    // A vote for a word: a number for each option, in their order (CR 701.38b).
+    if let Some(votes) = d.get("votes").and_then(Value::arr) {
+        let all: Vec<String> = (votes.iter().filter_map(Value::int))
+            .map(|n| n.to_string())
+            .collect();
+        return format!(" (votes so far, option by option: {})", all.join(", "));
+    }
     let names: Vec<String> = d
         .get("picked")
         .and_then(Value::arr)
         .unwrap_or_default()
         .iter()
-        .map(|p| cx.obj_name(Obj::read(p).as_ref()))
+        .map(|p| {
+            let name = cx.obj_name(Obj::read(p).as_ref());
+            match p.get("votes").and_then(Value::int) {
+                Some(1) => name + ", 1 vote",
+                Some(n) => format!("{name}, {n} votes"),
+                None => name,
+            }
+        })
         .collect();
     if names.is_empty() {
         String::new()

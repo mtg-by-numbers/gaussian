@@ -72,7 +72,7 @@ const SUB2: u16 = 2;
 const CLASS_SUB1: u8 = 64;
 const CLASS_SUB2: u8 = 65;
 /// "Spend only to activate abilities": spell use none (0), ability use any
-/// (1), `gx_ir::mana::ManaMore::class` (CR 106.6).
+/// (1), `gx-compile::routine::mana::class` (CR 106.6).
 const CLASS_ABIL: u8 = 1;
 
 const fn word(class: u8, ty: u8, n: u8) -> u32 {

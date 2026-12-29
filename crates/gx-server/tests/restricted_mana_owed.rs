@@ -19,8 +19,8 @@ use gx_front::ir::ability::{Ability, Limits};
 use gx_front::ir::card::Card;
 use gx_front::ir::cost::{Cost, CostPart, ManaCost};
 use gx_front::ir::effect::{Body, Effect, Mana};
-use gx_front::ir::filter::CardType;
-use gx_front::ir::mana::{ManaMore, Use};
+use gx_front::ir::filter::{CardType, Filter};
+use gx_front::ir::mana::{ManaMore, Only, Sources};
 use gx_front::lower::Lowered;
 use gx_server::json::Out;
 use gx_server::posed;
@@ -84,14 +84,10 @@ fn book() -> RealBook {
                     targets: Vec::new(),
                     effects: vec![Effect::AddManaMore(Box::new(ManaMore {
                         mana: vec![(Mana::W, 1)],
-                        spell: Use::Any,
-                        ability: Use::None,
-                        spell_subtype: Some("Construct".into()),
-                        ability_subtype: None,
-                        ability_any_zone: false,
-                        prohibition: false,
-                        of_chosen: None,
-                        spell_prop: None,
+                        only: Some(Only {
+                            spells: Some(Filter::Subtype("Construct".into())),
+                            ..Only::default()
+                        }),
                     }))],
                     ..Default::default()
                 },
@@ -128,14 +124,13 @@ fn book() -> RealBook {
                     targets: Vec::new(),
                     effects: vec![Effect::AddManaMore(Box::new(ManaMore {
                         mana: vec![(Mana::W, 1)],
-                        spell: Use::None,
-                        ability: Use::Any,
-                        spell_subtype: None,
-                        ability_subtype: None,
-                        ability_any_zone: false,
-                        prohibition: false,
-                        of_chosen: None,
-                        spell_prop: None,
+                        only: Some(Only {
+                            abilities: Some(Sources {
+                                of: Filter::Any,
+                                any_zone: true,
+                            }),
+                            ..Only::default()
+                        }),
                     }))],
                     ..Default::default()
                 },

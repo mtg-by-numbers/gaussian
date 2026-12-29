@@ -256,12 +256,11 @@ fn the_ten_becomes_a_chosen_type_cards_lower() {
     assert_eq!(seen, 10, "every id is one face");
 }
 
-/// The three pool cards whose static reads "is the chosen color" from the
+/// The four pool cards whose static reads "is the chosen color" from the
 /// colour chosen as the permanent entered (CR 105.3, 607.2d, 613.1e) lower,
-/// by Oracle id; the fourth (every zone) drops `Change::ChosenColor` and keeps
-/// `ObjectSet::AnyZone`.
+/// by Oracle id; the last reaches the cards of every zone.
 #[test]
-fn the_three_static_chosen_colour_cards_lower() {
+fn the_four_static_chosen_colour_cards_lower() {
     use gx_front::ir::cda::Mode;
     for (m, want) in [("Set", Mode::Set), ("Add", Mode::Add)] {
         let c = parse(&format!(r#"{{"kind":"ChosenColor","args":{{"mode":"{m}"}}}}"#));
@@ -273,24 +272,14 @@ fn the_three_static_chosen_colour_cards_lower() {
     let Some((schema, faces)) = named_faces::faces(release, include_str!("chosen_value.rs")) else {
         return;
     };
-    const IDS: [&str; 3] = [
+    const IDS: [&str; 4] = [
         "410b7faf-365c-4b73-a64d-bddbe49cfded",
         "4634fd4e-5b38-4cfb-ab73-bf3b14b3bdee",
         "c63402b2-1f8c-4004-82d8-48ea26bfe3fc",
+        "baf93873-35e6-4bf2-bdcc-78a5206422fb",
     ];
-    const EVERY_ZONE: &str = "baf93873-35e6-4bf2-bdcc-78a5206422fb";
     let mut seen = 0;
-    let mut saw_every_zone = false;
     for f in faces {
-        if f.oracle_id == EVERY_ZONE {
-            saw_every_zone = true;
-            let errs = lower::judge(&schema, f).expect_err("every-zone still refuses");
-            assert!(
-                !errs.iter().any(|e| e.contains("ChosenColor")),
-                "no ChosenColor refusal left: {errs:?}"
-            );
-            continue;
-        }
         if !IDS.contains(&f.oracle_id.as_str()) {
             continue;
         }
@@ -299,8 +288,7 @@ fn the_three_static_chosen_colour_cards_lower() {
             panic!("{} refuses: {r:?}", f.oracle_id);
         }
     }
-    assert_eq!(seen, 3, "every id is one face");
-    assert!(saw_every_zone, "every-zone card seen");
+    assert_eq!(seen, 4, "every id is one face");
 }
 
 const PLAYERS: &str = r#"[{"kind":"Players","args":{"kind":"All"}}]"#;

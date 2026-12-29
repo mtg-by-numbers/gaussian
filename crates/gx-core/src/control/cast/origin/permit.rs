@@ -48,9 +48,6 @@ const ROW: u16 = 0xFFF;
 /// Each index a program may hold has room in the mark: a program with more rows is not built.
 const _: () = assert!(gx_prog::side::PERMIT_ROWS == ROW as usize + 1);
 
-/// The land card type bit (02-signature order).
-const LAND: u16 = 1 << 8;
-
 /// The mark of row `at` for `seat`, given now: at step `cursor` of the turn of seat `active`.
 pub(crate) fn mark(p: &Permit, at: u16, seat: u8, (active, cursor): (u8, u8)) -> u16 {
     let last = match p.until {
@@ -425,8 +422,7 @@ fn plays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         land_faces(prog, prog.features().faces, card) != 0
             && (!p.cast_only || gx_state::mutant::on("permit-row-cast-only-plays-lands"))
     } else {
-        prog.face(card, 0).types & LAND == 0
-            && super::faced::faces_of(prog, card).any(|f| covers(cx, p, seat, (slot, card, f)))
+        super::faced::spells_of(prog, card).any(|f| covers(cx, p, seat, (slot, card, f)))
     }
 }
 

@@ -12,6 +12,7 @@
 use gx_ir::effect::Target;
 use gx_ir::filter::{Filter, ObjRef, Relation, SetProp, SharedProp};
 use gx_ir::value::Value;
+use gx_prog::count::set_arg;
 use gx_prog::filter::host_ref::{SHARES_SET, of, share, shares as shares_value};
 use gx_prog::filter::operand::kind;
 use gx_prog::filter::{Atom, MAX_OPERANDS, MAX_TARGET_REFS, Operand, atom, cmp, host_ref, needs};
@@ -173,17 +174,8 @@ pub(super) fn shares(
     if matches!(f, Filter::SharesWithSet(..) | Filter::SharesWithOther(..)) {
         return with_set(f, (neg, site), st, sx);
     }
-    let property = match f {
-        Filter::SharesNameWith(o) => Some((share::NAME, *o)),
-        Filter::SharesWith(SharedProp::Colours, o) => Some((share::COLOUR, *o)),
-        Filter::SharesWith(SharedProp::CardTypes, o) => Some((share::CARD_TYPE, *o)),
-        Filter::SharesWith(SharedProp::PermanentTypes, o) => Some((share::PERMANENT_TYPE, *o)),
-        // The event object's creature types have a value of their own.
-        Filter::SharesWith(SharedProp::CreatureTypes, o) if *o != ObjRef::EventSubject => {
-            Some((share::CREATURE_TYPE, *o))
-        }
-        _ => None,
-    };
+    // The event object's creature types have a value of their own.
+    let property = property_of(f).filter(|&p| p != (share::CREATURE_TYPE, ObjRef::EventSubject));
     let own_name = matches!(f, Filter::SharesNameWith(ObjRef::EventSubject));
     let lit = property.and_then(|(p, o)| in_common(p, o, sx.held, site));
     if let Some(lit) = lit.filter(|_| !neg && !own_name) {
@@ -219,6 +211,19 @@ fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     }
 }
 
+/// The property ([`share`]) `f` says an object has in common with one other, and that object.
+pub(crate) fn property_of(f: &Filter) -> Option<(u8, ObjRef)> {
+    let (p, o) = match f {
+        Filter::SharesNameWith(o) => (share::NAME, o),
+        Filter::SharesWith(SharedProp::Colours, o) => (share::COLOUR, o),
+        Filter::SharesWith(SharedProp::CardTypes, o) => (share::CARD_TYPE, o),
+        Filter::SharesWith(SharedProp::PermanentTypes, o) => (share::PERMANENT_TYPE, o),
+        Filter::SharesWith(SharedProp::CreatureTypes, o) => (share::CREATURE_TYPE, o),
+        _ => return None,
+    };
+    Some((p, *o))
+}
+
 /// "Shares a colour / a card type with target `i`" (`SHARES_COLOUR`,
 /// `SHARES_TYPE`; CR 105.2, 205.2a, 115.3, 608.2c). Only the positive form
 /// compiles: "does not share" must hold for a target that is gone, which the
@@ -243,11 +248,13 @@ fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, R
                     host_ref::SHARES_EVENT_CREATURE_TYPE,
                 )),
                 // CR 205.3m, 608.2h: the source itself, now or as it last existed.
-                ObjRef::Source if site == Site::Routine => Ok(Lit::Atom(
-                    atom::HOST_REF,
-                    cmp::EQ,
-                    host_ref::SHARES_SOURCE_CREATURE_TYPE,
-                )),
+                ObjRef::Source if matches!(site, Site::Routine | Site::TriggerSubject) => {
+                    Ok(Lit::Atom(
+                        atom::HOST_REF,
+                        cmp::EQ,
+                        host_ref::SHARES_SOURCE_CREATURE_TYPE,
+                    ))
+                }
                 _ => Err("engine:filter shares with".into()),
             };
         }
@@ -265,8 +272,33 @@ fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, R
     }
 }
 
+/// Whether each test in `f` of something shared with a set is a "doesn't", and `f` asks for all of
+/// them: then to share with none of the sets is one question.
+pub(super) fn joined(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(v) => v.iter().all(joined),
+        Filter::Not(x)
+            if matches!(**x, Filter::SharesWithSet(..) | Filter::SharesWithOther(..)) =>
+        {
+            true
+        }
+        f => !compares_sets(f),
+    }
+}
+
+/// Whether some part of `f` compares the object with a set.
+fn compares_sets(f: &Filter) -> bool {
+    match f {
+        Filter::SharesWithSet(..) | Filter::SharesWithOther(..) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(compares_sets),
+        Filter::Not(x) => compares_sets(x),
+        _ => false,
+    }
+}
+
 /// `f`, "shares a property with an object of a set", or with another one than itself (CR 109.3): the
-/// `SHARES_SET` atom and the set as the filter's one [`kind::SET`] operand, a packed count. Read where the engine asks for each candidate: a
+/// `SHARES_SET` atom, and the set as a [`kind::SET`] operand, a packed count or the link of the cards
+/// exiled with the source. Read where the engine asks for each candidate: a
 /// routine's own instructions and a target.
 fn with_set(
     f: &Filter,
@@ -281,14 +313,26 @@ fn with_set(
     };
     let asked = matches!(
         site,
-        Site::Routine | Site::SpellTarget | Site::TriggerTarget
+        Site::Routine
+            | Site::SpellTarget
+            | Site::TriggerTarget
+            | Site::AbilityTarget
+            | Site::TriggerSubject
     );
     if !asked {
         return Err("engine:filter shares with a set".into());
     }
-    let (arg, ext) = crate::count::packed(&Value::Count(set.clone()), st)
-        .filter(|(a, _)| a & crate::count::COUNT_HAND == 0)
-        .ok_or("engine:filter shares with a set")?;
+    let linked = (reg == 0)
+        .then(|| crate::routine::linked::compared(set))
+        .flatten();
+    let word = match linked {
+        // CR 607.2a: the cards exiled with the source, by their link.
+        Some(link) => Some((set_arg(0, link), 0)),
+        None => crate::count::packed(&Value::Count(set.clone()), st)
+            .filter(|(a, _)| a & crate::count::COUNT_HAND == 0),
+    };
+    let (arg, ext) = word.ok_or("engine:filter shares with a set")?;
+    let reg = linked.map_or(reg, |_| kind::LINKED);
     let prop = match p {
         SetProp::Name => share::NAME,
         SetProp::Colours => share::COLOUR,
@@ -304,7 +348,8 @@ fn with_set(
         ext,
     };
     let mut ops = sx.ops.borrow_mut();
-    if ops.iter().any(|x| x.kind == kind::SET && *x != o) {
+    // The atom's answer is of all the sets at once: right where the object must share with none of them.
+    if !sx.joined.get() && ops.iter().any(|x| x.kind == kind::SET && *x != o) {
         return Err("engine:filter shares with two sets".into());
     }
     if !ops.contains(&o) {

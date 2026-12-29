@@ -44,7 +44,9 @@ mod operand_reg;
 mod operand_x;
 pub(crate) mod relation;
 pub mod sites;
-pub(crate) use relation::{forward_ref, held, move_forward_exclusions, unmarked_body, word_places};
+pub(crate) use relation::{
+    forward_ref, held, move_forward_exclusions, property_of, unmarked_body, word_places,
+};
 pub(crate) mod stack;
 mod subtypes;
 use clause::{clause, simplify};
@@ -87,7 +89,10 @@ pub enum Site {
     /// An object of the event group of a trigger, as the event occurs (CR 603.2c, 603.4): only how it
     /// came to enter, the zone it came from, whether it was cast, from where and for what mana.
     EventGroup,
-    /// Anywhere else: an ability's target, or a filter with no site of its own.
+    /// An activated ability's target (CR 602.2b): what [`Site::Other`] is, and what the object has in
+    /// common with a set is read.
+    AbilityTarget,
+    /// Anywhere else: a filter with no site of its own.
     Other,
 }
 
@@ -120,27 +125,25 @@ pub(crate) struct Scratch<'a> {
     pub(crate) regs: &'a [(Value, u8)],
     /// The object the filter compares with that a routine holds, and its register (CR 608.2c).
     pub(crate) held: Option<(ObjRef, u8)>,
+    /// Whether the filter asks for none of several sets ([`relation::joined`]).
+    joined: std::cell::Cell<bool>,
     /// Whether the site is a meld set, where `Filter::Named` is the partner's name.
     pub(crate) partner: bool,
     /// Whether the site's object is a spell on the stack.
     spell: bool,
 }
 
-/// The literal of a card or token name outside a meld set (CR 201.4, 111.4):
-/// the `NAME_IS` atom of the id the program's name table gives (allocating a
+/// The literal of a card or token name: in a meld set (`partner`, CR 701.42b) the engine's meld
+/// partner, else (CR 201.4, 111.4) the `NAME_IS` atom of the id the program's name table gives (allocating a
 /// fresh non-card id when the table is active so absent cards match nothing and
 /// tokens linked afterwards share the id), or a refusal when no name table was
 /// given.
-fn named_lit(table: &Subtypes, name: &str, (neg, partner): (bool, bool)) -> Result<Lit, Refusal> {
+fn named_lit(table: &Subtypes, name: &str, neg: bool, partner: bool) -> Result<Lit, Refusal> {
+    let op = if neg { cmp::NE } else { cmp::EQ };
     if partner {
-        return Ok(Lit::Atom(
-            atom::MELD_PARTNER,
-            if neg { cmp::NE } else { cmp::EQ },
-            1,
-        ));
+        return Ok(Lit::Atom(atom::MELD_PARTNER, op, 1));
     }
     let id = table.resolve_card_name(name).ok_or("engine:name filter")?;
-    let op = if neg { cmp::NE } else { cmp::EQ };
     // Wrong compiles, on purpose, for the scenario mutants: the name the source has now, and a
     // "not named" that takes a namesake too.
     if crate::toggle::on("card-name-is-the-sources-name") {
@@ -438,6 +441,15 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 if *yours { t::YOURS } else { t::ITS_CONTROLLERS },
             )));
         }
+        // CR 120.2a, 510.2.
+        Filter::HasDealtDamage { combat } => {
+            use gx_prog::enter::has_dealt as h;
+            return Some(Ok(Lit::Atom(
+                atom::HAS_DEALT,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                [h::ANY, h::COMBAT][usize::from(*combat)] as i16,
+            )));
+        }
         // CR 702.95b.
         Filter::Paired { with_source } => {
             let bit = if *with_source {
@@ -730,6 +742,7 @@ pub(super) fn literal(
         | Filter::Paired { .. }
         | Filter::EnteredFrom(_)
         | Filter::ManaWasSpent
+        | Filter::HasDealtDamage { .. }
         | Filter::AttackedLastTurn { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
@@ -739,15 +752,12 @@ pub(super) fn literal(
         // other site the name has no atom (#3940).
         // CR 201.4: a name in a granted ability is the card named; the program's
         // name table (`Subtypes::card_name`) gives its id, and a name it lacks refuses.
-        Filter::Named(n) => named_lit(table, n, (neg, sx.partner))?,
+        Filter::Named(n) => named_lit(table, n, neg, sx.partner)?,
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
         Filter::Parity(p, odd) => parity(*p, *odd != neg)?,
-        Filter::Compare(p, c, v) => {
-            let (flag, k) = compared_with(v, site, table, sx)?;
-            Lit::Atom(prop_atom(*p)?, turned(*c, neg) | flag, k)
-        }
+        Filter::Compare(p, c, v) => compare_lit((*p, turned(*c, neg)), v, site, table, sx)?,
         Filter::Subtype(s) => subtype_lit(table.id(s)?, neg)?,
         Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
         Filter::WordPlace(k) => same_object_lit(ObjRef::Target(*k), neg, site)?,
@@ -777,6 +787,18 @@ pub(super) fn literal(
         | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
     })
+}
+
+/// The property `p` compared by `op` with `v` ([`compared_with`]).
+fn compare_lit(
+    (p, op): (Prop, u8),
+    v: &Value,
+    site: Site,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    let (flag, k) = compared_with(v, site, table, sx)?;
+    Ok(Lit::Atom(prop_atom(p)?, op | flag, k))
 }
 
 /// What a filter compares with: a constant, or an operand the site reads through the filter context
@@ -959,6 +981,10 @@ pub(crate) fn compile_in(
     if pf.last_attack().is_some_and(|of| pf.last_attack_of(of ^ 1)) {
         return Err("engine:filter last turns of two players".into());
     }
+    // CR 120.2a, 510.2: the same bit says that it has dealt the damage the filter names.
+    if pf.has_dealt().count_ones() + u32::from(pf.last_attack().is_some()) > 1 {
+        return Err("engine:filter two marks of one bit".into());
+    }
     // CR 608.2c: one place holds the event's object or the one a register names, never both.
     if pf.held_register().is_some() && pf.reads_event_ref() {
         return Err("engine:filter shares with two objects".into());
@@ -1082,6 +1108,7 @@ pub fn compile_partner_with(
 
 fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
+    sx.joined.set(relation::joined(f));
     let mut all = dnf(f, false, site, st, sx)?;
     if let Some(x) = stack::aimed(f)? {
         // A target is read as it is now, with nothing else filled (CR 115.9b).

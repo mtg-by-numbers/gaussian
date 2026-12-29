@@ -192,8 +192,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EvidenceShortByOne,
-        &["701.59a"],
-        &["a-real-collect-evidence-exiles-graveyard-cards-of-enough-mana-value"],
+        &["701.59a", "701.59b"],
+        &[
+"a-real-ability-that-collects-evidence-is-offered-only-while-its-total-is-there",
+"a-real-artifact-collects-evidence-and-each-opponent-gives-something-or-loses-life",
+"a-real-collect-evidence-exiles-graveyard-cards-of-enough-mana-value",
+"a-real-evidence-ability-is-no-longer-offered-once-a-card-has-left-the-graveyard",
+"a-real-land-stays-a-land-when-the-evidence-taker-dies-first",
+"a-real-second-ability-collects-exactly-its-total-and-reads-the-type-as-it-resolves",
+"a-real-sorcery-speed-evidence-ability-is-not-offered-one-below-its-total",
+"a-real-tap-ability-beside-an-evidence-ability-untaps-another-permanent-and-takes-no-card",
+"a-real-tap-and-evidence-ability-keeps-its-target-when-the-graveyard-is-emptied",
+"a-real-trigger-offers-no-evidence-after-an-opponent-exiled-a-card",
+],
     ),
     (
         M::RecruitReadsTheDraw,

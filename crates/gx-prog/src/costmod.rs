@@ -93,6 +93,9 @@ pub struct CostMod {
     /// With [`Self::nth`], the tally of the casts (`gx_prog::spell::tally`): a fixed one or a
     /// watch of edge `CAST`.
     pub tally: u16,
+    /// The condition it holds under (CR 611.3a), as the rules about players name theirs
+    /// ([`crate::player_rule::gate`]): 0 for none.
+    pub when: u8,
 }
 
 impl CostMod {
@@ -107,5 +110,6 @@ impl CostMod {
         counted: Filter::ANY,
         nth: 0,
         tally: 0,
+        when: 0,
     };
 }

@@ -60,8 +60,8 @@ struct Unless<'a> {
     loss: Loss<'a>,
 }
 
-/// The sets of all that is discarded and all that is sacrificed, when the loop has such picks, and
-/// one for the pick of a seat.
+/// The sets of all that is discarded and all that is sacrificed, when the loop has such picks, and one for
+/// the pick of a seat. With both kinds the second one has every pick until the loop ends ([`parted`]).
 struct Sets {
     discards: Option<u8>,
     sacrifices: Option<u8>,
@@ -168,7 +168,8 @@ fn shape<'a>(x: &'a ForEach, t: &Text<'_>) -> Option<Unless<'a>> {
     })
 }
 
-/// The seat `s` picks from `p`, at least `min`; the pick is left in `sets.own` and joins its set.
+/// The seat `s` picks from `p`, at least `min`; the pick is left in `sets.own` and joins its set. The seats
+/// after it know what every seat picked so far, of either kind (CR 101.4b).
 fn pick(
     p: &Pick<'_>,
     min: u8,
@@ -182,13 +183,13 @@ fn pick(
     let (Pick::Discard(filter, _) | Pick::Sacrifice(filter)) = p;
     let f = filter_ref(c, filter, t)?;
     let k = t.reg()?;
-    let all = match p {
+    let known = sets.sacrifices.or(sets.discards);
+    match p {
         Pick::Discard(_, n) => {
             let hand = choose_hand::HAND;
-            let mode = (sets.discards).map_or(hand, |all| choose_hand::after(hand, all));
+            let mode = known.map_or(hand, |all| choose_hand::after(hand, all));
             emit_choose_hand_word(k, &format!("r{s}"), min, *n, mode, c, t);
             t.lines.push(format!("CHOOSE_HAND r{own}, {f}, r{k}"));
-            sets.discards
         }
         Pick::Sacrifice(_) => {
             let upto = if min == 0 {
@@ -197,19 +198,26 @@ fn pick(
                 0
             };
             let seat = format!("r{s}");
-            match sets.sacrifices {
+            match known {
                 Some(all) => sacrifice::after_word(k, (&seat, upto), all, c, t),
                 None => t.lines.push(format!("ADD r{k}, {seat}, #{upto}")),
             }
             t.lines.push(format!("CHOOSE_OBJ r{own}, {f}, r{k}"));
-            sets.sacrifices
         }
-    };
-    if let Some(all) = all {
+    }
+    let discards = sets.discards.filter(|_| matches!(p, Pick::Discard(..)));
+    for all in discards.into_iter().chain(sets.sacrifices) {
         t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
     }
     t.release(mark, c);
     Ok(())
+}
+
+/// Every seat has picked: what is discarded isn't in the set of what is sacrificed any more.
+fn parted(sets: &Sets, t: &mut Text<'_>) {
+    if let (Some(discards), Some(all)) = (sets.discards, sets.sacrifices) {
+        super::super::pick::left_over(all, discards, t);
+    }
 }
 
 /// Seat `s` may discard `n` cards that pass `filter`, all or none: a seat that has them is asked, and
@@ -415,6 +423,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     if matches!(&u.ways, Ways::Picks(_)) {
         t.chosen_pays.push((ordinal, paid));
     }
+    parted(&sets, t);
     ends(&u, &sets, x.binding, (code, lost), c, t)?;
     t.release(mark, c);
     Ok(true)

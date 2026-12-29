@@ -54,6 +54,9 @@ pub const WORN_KEPT: u8 = 14;
 /// No table: some trigger hears an act that the engine writes for such a program alone: one of one object on another
 /// (`act_kind::CREWS` and on), or a player's search of their library.
 pub const ACTS_ON: u8 = 15;
+/// No table: some filter asks whether a permanent has ever dealt damage
+/// ([`crate::filter::atom::HAS_DEALT`]), so the first damage of each is kept on it (CR 120.2a).
+pub const HAS_DEALT: u8 = 16;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;

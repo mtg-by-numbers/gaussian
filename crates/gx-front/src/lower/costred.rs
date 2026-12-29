@@ -189,6 +189,7 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
         increase,
         scale,
         coloured_only,
+        cond: None,
     })))
 }
 
@@ -273,6 +274,7 @@ fn granted_tap_pay(
             increase: false,
             scale,
             coloured_only: false,
+            cond: None,
         })))
     })())
 }
@@ -322,6 +324,7 @@ fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Re
         increase: false,
         scale: Scale::PerControlled(t),
         coloured_only: false,
+        cond: None,
     })))
 }
 

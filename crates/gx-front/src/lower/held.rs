@@ -15,9 +15,11 @@
 //! a sixth legal target would be refused (CR 601.2c). Off until such a mode's word is a run word
 //! (`modeword::run_mode`).
 //!
-//! `b187aeeb` has the controller of a source draw cards in place of its damage. A mana ability can deal that
-//! damage while a cost is paid (CR 605.3b, 615.5), and what stands in place of such a draw may need a routine
-//! or an answer, which nothing can give there: the game stops. Off until a draw in a payment can be replaced.
+//! `b187aeeb` has the controller of a source draw cards in place of its damage, also of damage that a mana ability
+//! deals while a cost is paid (CR 605.3b, 615.5), and `3246eff5` changes its controller there. Automatic payment
+//! answers the questions that come up in the middle of it whoever is asked (CR 608.2d, 616.1). With `b187aeeb` a
+//! player can also lose the game as the cost of an attack is paid (CR 104.3e, 508.1i), and the attack stays open.
+//! Off until both are cured.
 //!
 //! `e7c5a568` returns a creature as an artifact of one subtype. The card data sets the card type and adds the
 //! subtype, so an artifact creature keeps its own artifact types (CR 205.1a: the new one replaces them). Off
@@ -41,9 +43,6 @@
 //!
 //! `7d309b18` may put the card it exiled onto the battlefield. It asks also for an Aura that nothing can hold,
 //! which can't be chosen (CR 608.2d). Off until that is tested before the question.
-//!
-//! `5f143d87` may play a card for as long as its player controls it, and has two faces. No board has shown yet that
-//! the permission lasts as it transforms and ends as it leaves (CR 611.2b, 701.27a). Off until one does.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -51,9 +50,13 @@ const DATA: &str = "card data:the release says something else than the card (#77
 /// The refusal of a card with a mode whose target word stops at fewer targets than are legal.
 const MODE_WORD: &str = "shape:any number of targets in a triggered mode";
 
-/// The refusal of a card whose damage becomes draws, also while a cost is paid.
-const DRAWS_IN_A_PAYMENT: &str =
-    "engine:damage replaced by draws while a cost is paid (CR 605.3b, 615.5)";
+/// The refusal of a card whose text runs in the middle of a payment.
+const ASKED_IN_A_PAYMENT: &str =
+    "engine:automatic payment answers another player's question (CR 608.2d, 616.1)";
+
+/// The refusal of a card by which a player loses the game there, too.
+const LOST_IN_A_PAYMENT: &str = "engine:automatic payment answers another player's question, \
+     and a loss while an attack cost is paid (CR 608.2d, 508.1i)";
 
 /// The refusal of a card that sets a card type and, by the data, only adds the subtype beside it.
 const SUBTYPE_ADDED: &str =
@@ -76,10 +79,6 @@ const TOKEN_GONE: &str = "engine:a reveal of the library a token went into (CR 1
 /// The refusal of a card that offers to put an Aura that nothing can hold.
 const AURA_UNHELD: &str = "compile:an Aura offered that nothing can hold (CR 608.2d)";
 
-/// The refusal of a card with two faces whose permission lasts while it is controlled, until boards show it.
-const PERIOD_OF_TWO_FACES: &str =
-    "engine:a permission that lasts while a card with two faces is controlled (CR 611.2b)";
-
 /// The refusal of a creature that its own text moves in place of a loss: where it would die at the same time, a
 /// player chooses which move it makes (its ruling of 2017-02-09), and the text is followed after all of the check.
 const MOVED_TWICE: &str =
@@ -93,7 +92,8 @@ const HELD: &[(&str, &str)] = &[
     ),
     ("3c0fe71c-bee1-41d3-aeb5-1723028eedde", DATA),
     ("faffc9fb-32b3-4015-8c3f-e6b45002c050", MODE_WORD),
-    ("b187aeeb-5cf5-4b73-a3ef-f39188d2ba33", DRAWS_IN_A_PAYMENT),
+    ("b187aeeb-5cf5-4b73-a3ef-f39188d2ba33", LOST_IN_A_PAYMENT),
+    ("3246eff5-8739-469f-a401-e5de927dd6bb", ASKED_IN_A_PAYMENT),
     ("e7c5a568-3855-4a20-9edf-01a8a6a4ba97", SUBTYPE_ADDED),
     (
         "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37",
@@ -104,7 +104,6 @@ const HELD: &[(&str, &str)] = &[
     ("ec5dc165-c760-4060-99fb-ec50f87374cb", COUNTERS_BANNED),
     ("fd26127d-6807-41e3-9dcf-20ef257d71d3", TOKEN_GONE),
     ("7d309b18-8dc5-41ee-888c-e275761029e7", AURA_UNHELD),
-    ("5f143d87-35fb-40e3-94ae-f85cfff9adb5", PERIOD_OF_TWO_FACES),
     ("472efb69-47c8-4c93-b60a-f6dba4364b8c", MOVED_TWICE),
 ];
 

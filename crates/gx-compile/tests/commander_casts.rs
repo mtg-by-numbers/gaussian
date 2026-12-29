@@ -94,6 +94,7 @@ fn a_cost_reduction_by_the_casts_is_a_flagged_row() {
         increase,
         scale: Scale::PerCommanderCast,
         coloured_only: false,
+        cond: None,
     };
     let mut rows = Rows::default();
     costred::row(&m(false), &Subtypes::default(), &mut rows).expect("compiles");

@@ -444,7 +444,7 @@ fn counted_segment(facts: &Facts<'_>, set: &mut [u32], out: &mut Seeded) {
 #[cold]
 fn counted_members(
     rd: ReachRead<'_, '_>,
-    (e, p, off_field): (&CeEntry, &Part, bool),
+    (e, p, off_field): (&CeEntry, &Part, u8),
     set: &mut [u32],
     stride: usize,
 ) {
@@ -478,8 +478,8 @@ fn counted_members(
     for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
         test(usize::from(si));
     }
-    if off_field {
-        super::scope::off_field(facts).for_each(test);
+    if off_field != 0 {
+        super::scope::off_field(facts, off_field).for_each(test);
     }
 }
 
@@ -510,8 +510,9 @@ fn grant_static_reach(
         return false;
     }
     counted_segment(rd.facts, set, out);
-    if super::scope::widens_off_field(rd.prog, ents, i) {
-        super::scope::off_field(rd.facts).for_each(|o| derive::put(set, o, true));
+    let off = super::scope::widens_off_field(rd.prog, ents, i);
+    if off != 0 {
+        super::scope::off_field(rd.facts, off).for_each(|o| derive::put(set, o, true));
     }
     true
 }
@@ -619,7 +620,8 @@ fn widened(
 ) {
     let orders = &*parts.ce_orders;
     let moved = reach == Reach::Moved
-        || unread::counts_moved(prog, facts, parts, set, (out.nonempty, added));
+        || unread::counts_moved(prog, facts, parts, set, (out.nonempty, added))
+        || reach == Reach::Reached && out.nonempty && unread::scoped(prog, facts, parts, set);
     if !moved {
         return;
     }
@@ -651,7 +653,7 @@ fn widened(
 /// [`widen`] for a refresh from zero or a wide change of the entries. Entries
 /// that came or went widely change objects that are neither dirty nor in the
 /// delta set, but only ones an entry reaches: a filter passes no object off the
-/// battlefield but in a zone it names (CR 611.3a). No library card is among them. What went is in the
+/// battlefield but in a zone it names (CR 611.3a). What went is in the
 /// delta set, so with no entry left there is nothing more.
 #[inline]
 pub(super) fn widen_wide(r: &Refresh<'_, '_, '_>) -> Reach {

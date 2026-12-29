@@ -64,6 +64,7 @@ fn a_generic_reduction_for_you_lowers() {
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         }
     );
 }
@@ -152,6 +153,7 @@ fn a_reduction_per_plus_one_counter_on_source_lowers() {
             increase: false,
             scale: Scale::PerSourceCounter(Counter::PlusOne),
             coloured_only: false,
+            cond: None,
         }
     );
     // Named object counters (e.g. oil counters) also lower to `PerSourceCounter`.

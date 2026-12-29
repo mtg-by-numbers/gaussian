@@ -228,8 +228,9 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             Some((i16::from(c.worn & a.value as u8 != 0), 1))
         }
         // CR 607.2a: the source exiled it.
-        // CR 607.2a, 508.1: one bit, since no permanent is a card in exile.
-        atom::EXILED_WITH | atom::ATTACKED_LAST_TURN => {
+        // CR 607.2a, 508.1, 120.2a: one bit, since no permanent is a card in exile and no filter asks
+        // for two of them.
+        atom::EXILED_WITH | atom::ATTACKED_LAST_TURN | atom::HAS_DEALT => {
             Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1))
         }
         atom::CHOSEN_QUALITY => Some((i16::from(has_chosen(a, c, cx)), 1)),

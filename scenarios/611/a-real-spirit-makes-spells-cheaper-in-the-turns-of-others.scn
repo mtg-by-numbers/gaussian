@@ -1,0 +1,56 @@
+# CR 611.1, 102.1: an instant of {1}{U} costs p1 all of that in their own turn. In the turn of p2 it costs p1 {U}; p3, whose turn it is not either,
+# controls no such creature and pays all.
+scenario a-real-spirit-makes-spells-cheaper-in-the-turns-of-others
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag static continuous cast cost condition turn oracle multiplayer
+def "Cove Spirit" oracle 38b4798d-47cc-4ffd-8b0b-e90b5da2ee2d
+def "Second Thought" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Cove Spirit"
+card p1 battlefield "Blue Isle"
+card p3 battlefield "Blue Isle"
+card p1 hand "Second Thought" as @mine
+card p3 hand "Second Thought" as @other
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @mine
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+decision p3 priority main1
+not-castable @other
+
+[actions]
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+castable @mine
+
+[actions]
+p1 cast @mine
+
+[expect]
+zone @mine stack

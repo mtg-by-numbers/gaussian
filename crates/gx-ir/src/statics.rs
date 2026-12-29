@@ -29,6 +29,9 @@ pub enum Scope {
     /// Every player of the set (CR 102.1, 102.3): a rule that names a player
     /// rather than the battlefield (CR 402.2, 305.2, 601.3e, 702.11c).
     Players(crate::filter::PlayerSet),
+    /// The cards that are not on the battlefield, in whatever other zone, and pass the filter ("creature
+    /// cards you own that aren't on the battlefield"; CR 109.2a, 611.3a).
+    Elsewhere(Filter),
 }
 
 /// A game-state condition on a static ability: when it does not hold, the
@@ -244,8 +247,23 @@ pub enum StaticCond {
     /// than the controller (CR 102.2, 109.4, 611.3a): it serves only a rule for players.
     OpponentHasMore(crate::flow::Measure),
     // conditions, appended (D-LABEL append)
-    /// At least `n` cards in exile, whoever owns them (CR 611.3a, 406.1).
-    ExileAtLeast(u8),
+    /// At least `n` cards in exile that the filter accepts, whoever owns them unless it says so (CR
+    /// 611.3a, 406.1).
+    ExileAtLeast {
+        /// The cards counted ([`Filter::Any`]: every card, face down too).
+        filter: Box<Filter>,
+        /// The least count.
+        n: u8,
+    },
+    /// At least `n` cards exiled with the source under `link` (CR 611.3a, 607.2a).
+    LinkedAtLeast {
+        /// The link.
+        link: u8,
+        /// The least count.
+        n: u8,
+    },
+    /// At least `n` cards in the static's controller's library (CR 611.3a, 401.3).
+    LibraryAtLeast(u8),
     /// At least `n` card types among the cards exiled with the source under `link` (CR 611.3a, 607.2a,
     /// 205.2a).
     LinkedTypes {
@@ -340,10 +358,11 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             free,
             your_turn,
             any_number,
+            lands,
             ..
         } => (
             24,
-            i32::from(*free) | i32::from(*your_turn) << 1 | i32::from(*any_number) << 2,
+            two(free, your_turn) | two(any_number, lands) << 2,
             match from {
                 crate::filter::Zone::Graveyard => 0,
                 crate::filter::Zone::Hand => 1,

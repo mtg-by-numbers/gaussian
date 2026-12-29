@@ -738,11 +738,11 @@ impl Exec<'_> {
         // Bit 8 of the cause operand: keep the members' last-known images
         // (CR 608.2h, 400.7j), which `act::lki` captures before the batch.
         // Bit 9: a destroy that can't be regenerated (CR 701.8, 701.19c). Bit 10: every player sees
-        // which cards move ([`super::zone_move::shown`]).
+        // which cards move ([`super::zone_move::shown`]). Bit 12: see [`kept`].
         let no_regen =
             Self::imm(c) & 0x200 != 0 && !gx_state::mutant::on("move-set-ignores-no-regen");
         if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld)
-            || Self::imm(c) > 0x7ff
+            || Self::imm(c) & !gx_prog::op::FOUND_IN_PUBLIC > 0x7ff
             || (no_regen && cause != Cause::Destroy)
         {
             return Err(bad);
@@ -821,7 +821,7 @@ impl Exec<'_> {
         // replacement that shuffles its object in draws from `chance`
         // (CR 614.6, 701.24a), as the one-object moves do.
         self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
-        self.end_collect::<J, L, G>(g, d, log, zop, cause, pc)
+        self.end_collect::<J, L, G>(g, d, log, zop, Self::imm(c), pc)
     }
 
     /// Ends a `MOVE_SET`'s collect: `collect` back to none. For `Cause::Destroy`,
@@ -838,9 +838,14 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         zop: u16,
-        cause: Cause,
+        cause: u16,
         pc: u16,
     ) -> Result<(), ExecError> {
+        let public = cause & gx_prog::op::FOUND_IN_PUBLIC != 0;
+        let cause = Cause::from_u8(cause as u8).ok_or(ExecError::Operand {
+            pc,
+            op: Opcode::MoveSet,
+        })?;
         let Ok(t) = self.tail(g, pc, Opcode::MoveSet) else {
             return Ok(());
         };
@@ -858,7 +863,7 @@ impl Exec<'_> {
                     let si = w * 8 + bits.trailing_zeros() as usize;
                     bits &= bits - 1;
                     let slot = g.regions().slots.get(si);
-                    let keep = slot.is_some_and(|s| kept(cause, s, zop as u8, n));
+                    let keep = slot.is_some_and(|s| kept((cause, public), s, zop as u8, n));
                     if !keep {
                         v &= !(1 << (si % 64));
                     }
@@ -947,8 +952,9 @@ fn past_eight(k: &mut u8) -> bool {
 }
 
 /// Whether `s`, a member a `MOVE_SET` of `cause` to the zone of code `zop` moved, stays in
-/// the set as the move ends ([`Exec::end_collect`]), in a game of `n` seats.
-fn kept(cause: Cause, s: &Slot, zop: u8, n: usize) -> bool {
+/// the set as the move ends ([`Exec::end_collect`]), in a game of `n` seats. With `public`
+/// ([`gx_prog::op::FOUND_IN_PUBLIC`]) one that went to another public zone stays too.
+fn kept((cause, public): (Cause, bool), s: &Slot, zop: u8, n: usize) -> bool {
     let own = s.owner() as usize;
     let moved_from = |z: u8| s.zone != zone::NONE && s.zone != z;
     match cause {
@@ -971,6 +977,13 @@ fn kept(cause: Cause, s: &Slot, zop: u8, n: usize) -> bool {
         // CR 701.17c: a milled card is found in the zone it moved to instead,
         // unless that zone is hidden.
         Cause::Mill => moved_from(zone::library(own)) && s.zone != zone::hand(own),
+        // CR 400.7j, 400.2: found wherever it went, but in a library or a hand. One still on the
+        // battlefield is phased out and never moved (CR 702.26b).
+        _ if public && !gx_state::mutant::on("found-in-public-is-dropped") => {
+            moved_from(zone::battlefield(n))
+                && s.zone != zone::library(own)
+                && s.zone != zone::hand(own)
+        }
         _ => zone_of(zop, own, n) == Some(s.zone),
     }
 }

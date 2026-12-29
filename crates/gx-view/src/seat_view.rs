@@ -212,6 +212,10 @@ pub fn redact_left(rows: &mut [Combatant], slots: &[Slot], seat: u8, n: usize) -
     k
 }
 
+/// The `ckind` of a choice between options (`gx-core::control::choose::kind::OPTION`, pinned equal by a `gx-core`
+/// test).
+pub const OPTION_KIND: u8 = 13;
+
 /// The `ckind` bit of an APNAP round (`gx-core::control::choose::APNAP`,
 /// pinned equal by a `gx-core` test): every live seat chooses, in turn order.
 pub const APNAP: u8 = 0x80;
@@ -221,14 +225,15 @@ pub const APNAP: u8 = 0x80;
 /// sees: the pick's own card when it knows the object ([`sees`]), else [`UNKNOWN_CARD`] (a pick 101.4a leaves face
 /// down, which is still shown as a card). `None` when the frame is no such pick; otherwise the number of picks. A
 /// caller reads the frame of the decision it is showing (`gx-core::control::frame_at`); nothing here writes, so a seat
-/// that asks costs two byte tests per slot.
+/// that asks costs a few byte tests per slot. The last operand of `f` is how many votes the object has where the picks
+/// are votes (CR 701.38a), 0 where they aren't.
 pub fn round_picks(
     frames: &[u8],
     at: usize,
     slots: &[Slot],
     seat: u8,
     n: usize,
-    mut f: impl FnMut(usize, u16),
+    mut f: impl FnMut(usize, u16, u32),
 ) -> Option<usize> {
     let sets = round_pick_sets(frames, at, slots.len())?;
     let mut picked = 0;
@@ -247,21 +252,62 @@ pub fn round_picks(
         } else {
             UNKNOWN_CARD
         };
-        f(i, card);
+        f(i, card, told(sets.votes(frames, i)));
         picked += 1;
     }
     Some(picked)
 }
 
-/// Where the picks of players in turn order lie among the bytes of the control stack: two slot bitsets, one bit per
+/// The number `n` of votes as it is told. Engine point (CR 101.4b): wrong, more than one vote is told as one.
+fn told(n: u32) -> u32 {
+    if gx_state::mutant::LIVE && gx_state::mutant::on("votes-told-as-one") {
+        return n.min(1);
+    }
+    n
+}
+
+/// How many votes each word has so far, in the order of the options, for the `Choose` frame at `at` of `options`
+/// options: what the players before know of a vote for a word (CR 701.38b, 101.4b). `None` for any other choice.
+/// They are registers of the `Resolve` frame below, from the one that `FrameChoose::earlier` names on.
+pub fn word_votes(frames: &[u8], at: usize, options: usize) -> Option<impl Iterator<Item = u32>> {
+    let byte = |o: usize| frames.get(at + o).copied();
+    let option = byte(core::mem::offset_of!(FrameChoose, ckind))? & 0x0f == OPTION_KIND;
+    if byte(0) != Some(CHOOSE_KIND) || !option {
+        return None;
+    }
+    let first = usize::from(byte(core::mem::offset_of!(FrameChoose, earlier))?).checked_sub(1)?;
+    let host = below(frames, at)?;
+    let regs = host + core::mem::offset_of!(FrameResolve, regs);
+    let end = host + core::mem::offset_of!(FrameResolve, iter);
+    let (numbers, _) = frames.get(regs + 4 * first..end)?.as_chunks::<4>();
+    let votes = numbers.get(..options)?.iter();
+    Some(votes.map(|b| told(u32::from_le_bytes(*b))))
+}
+
+/// The `Resolve` frame that the answer of the `Choose` frame at `at` goes to.
+fn below(frames: &[u8], at: usize) -> Option<usize> {
+    let d = at + core::mem::offset_of!(FrameChoose, dest);
+    let &[lo, hi] = frames.get(d..d + 2)? else {
+        return None;
+    };
+    let host = usize::from(u16::from_le_bytes([lo, hi]));
+    (frames.get(host) == Some(&RESOLVE_KIND)).then_some(host)
+}
+
+/// Where the picks of players in turn order lie among the bytes of the control stack: slot bitsets, one bit per
 /// slot. The bytes are the store's, unredacted: a caller shows only the slots its seat lists ([`round_picks`] names a
 /// hidden one without its card).
 #[derive(Clone, Copy, Debug)]
 pub struct PickSets {
     /// Bytes of one set.
     len: usize,
-    /// Its start in the `Choose` frame, and of the register with the earlier picks.
-    at: [usize; 2],
+    /// Its start in the `Choose` frame.
+    own: usize,
+    /// The start of the register with the earlier picks, and how many there are from it on: more than one hold the
+    /// votes of each object in binary, the lowest digit first; none for an APNAP round.
+    earlier: (usize, usize),
+    /// Whether they are votes.
+    votes: bool,
 }
 
 impl PickSets {
@@ -269,18 +315,37 @@ impl PickSets {
     #[inline]
     pub fn has(&self, frames: &[u8], slot: usize) -> bool {
         slot / 8 < self.len
-            && self.at.iter().any(|a| {
-                frames
-                    .get(a + slot / 8)
-                    .is_some_and(|b| b & (1 << (slot % 8)) != 0)
-            })
+            && (self.bit(frames, self.own, slot)
+                || (0..self.earlier.1).any(|k| self.bit(frames, self.digit(k), slot)))
+    }
+
+    /// How many votes the players before gave the object in `slot`; 0 where the picks are no votes.
+    pub fn votes(&self, frames: &[u8], slot: usize) -> u32 {
+        if !self.votes || slot / 8 >= self.len {
+            return 0;
+        }
+        (0..self.earlier.1)
+            .map(|k| u32::from(self.bit(frames, self.digit(k), slot)) << k)
+            .sum()
+    }
+
+    fn digit(&self, k: usize) -> usize {
+        self.earlier.0 + k * self.len
+    }
+
+    #[inline]
+    fn bit(&self, frames: &[u8], set: usize, slot: usize) -> bool {
+        frames
+            .get(set + slot / 8)
+            .is_some_and(|b| b & (1 << (slot % 8)) != 0)
     }
 }
 
 /// The picks that the players before know of (CR 101.4b) for the `Choose` frame at `at`, in a game of `slots` slots.
 /// Of an APNAP round over objects that is the frame's own pick set. Of a pick in a loop over the players it is that
 /// one, with what this player has picked so far, and the set register of the frame below that `FrameChoose::earlier`
-/// names. `None` when the frame is neither.
+/// names, or with [`DIGITS`](gx_prog::op::choose_hand::DIGITS) that one and all after it, the votes.
+/// `None` when the frame is neither.
 pub fn round_pick_sets(frames: &[u8], at: usize, slots: usize) -> Option<PickSets> {
     let &[kind, _, s0, s1, _, _, _, _] = frames.get(at..at + frame::HEADER)? else {
         return None;
@@ -297,15 +362,26 @@ pub fn round_pick_sets(frames: &[u8], at: usize, slots: usize) -> Option<PickSet
     let (own, len) = (at + FrameChoose::SIZE, slots.div_ceil(8));
     let earlier = usize::from(byte(core::mem::offset_of!(FrameChoose, earlier))?);
     if earlier == 0 {
-        return (ck & APNAP != 0).then_some(PickSets { len, at: [own; 2] });
+        return (ck & APNAP != 0).then_some(PickSets {
+            len,
+            own,
+            earlier: (0, 0),
+            votes: false,
+        });
     }
-    let d = core::mem::offset_of!(FrameChoose, dest);
-    let host = usize::from(u16::from_le_bytes([byte(d)?, byte(d + 1)?]));
-    let sets = host + FrameResolve::SIZE + set_tail::SETS;
-    let resolves = frames.get(host) == Some(&RESOLVE_KIND) && earlier <= MAX_SETS;
-    resolves.then_some(PickSets {
+    let digits = usize::from(gx_prog::op::choose_hand::DIGITS);
+    let (votes, set) = (earlier & digits != 0, earlier & !digits);
+    let tail = below(frames, at)? + FrameResolve::SIZE;
+    let held = usize::from(*frames.get(tail + set_tail::K)?).min(MAX_SETS);
+    let first = set.checked_sub(1).filter(|&k| k < held)?;
+    Some(PickSets {
         len,
-        at: [own, sets + (earlier - 1) * (slots / 8)],
+        own,
+        earlier: (
+            tail + set_tail::SETS + first * (slots / 8),
+            if votes { held - first } else { 1 },
+        ),
+        votes,
     })
 }
 

@@ -831,6 +831,23 @@ fn a_pump_by_an_amount_of_each_object_names_that_amount() {
     let word = amount_word(amount::OF_IT, of_it::SHARING_TYPE);
     assert_eq!(sharing(CardType::Creature), Ok((Op::ModPtCount(word), 0)));
     assert!(sharing(CardType::Artifact).is_err());
+    // CR 109.3, 201.2a: another property, and whose, are in the word.
+    use gx_prog::count::{sharing_of, sharing_word};
+    use gx_prog::filter::host_ref::share;
+    let named = |more: Filter| {
+        on(counted_pump(battlefield(Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(IT))),
+            Filter::SharesNameWith(IT),
+            more,
+        ]))))
+    };
+    let word = sharing_word(share::NAME, true);
+    assert_eq!(sharing_of(word), (share::NAME, true));
+    assert_eq!(named(Filter::Any), Ok((Op::ModPtCount(word), 0)));
+    assert!(named(Filter::Token).is_err(), "the word has no such test");
+    assert!(named(Filter::SharesWith(SharedProp::Colours, IT)).is_err());
 }
 
 #[test]

@@ -27,4 +27,13 @@ fn earlier_picks_of_a_loop_are_undone_forked_and_saved() {
         "101/a-real-optional-discard-shows-the-cards-chosen-before-face-down",
     );
     each_action_undone_and_forked("101/a-real-counted-sacrifice-shows-the-creatures-chosen-before");
+    each_action_undone_and_forked(
+        "101/a-real-loss-avoided-in-two-ways-shows-the-picks-of-either-kind-to-the-players-after",
+    );
+    each_action_undone_and_forked(
+        "101/a-real-vote-for-a-permanent-tells-each-voter-how-many-votes-there-are",
+    );
+    each_action_undone_and_forked(
+        "101/a-real-vote-for-a-word-tells-each-voter-how-many-votes-there-are",
+    );
 }

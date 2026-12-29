@@ -92,6 +92,7 @@ impl Side {
                     side::LAST_ATTACKS,
                     !rows.iter().any(Row::reads_last_attacks),
                 ),
+                (side::HAS_DEALT, !rows.iter().any(Row::reads_has_dealt)),
                 (
                     side::ZONE_SCOPE,
                     !s.filters[usize::from(side::PART)]
