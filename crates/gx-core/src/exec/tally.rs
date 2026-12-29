@@ -118,7 +118,7 @@ pub(crate) fn forgets_fixed<G: EmitStore + ?Sized>(g: &mut G, s: u8, id: u16) ->
 
 /// Whether seat `s` left and what is asked of it is not `found` any more. Engine point: it never is.
 fn passes_over<G: EmitStore + ?Sized>(g: &mut G, s: u8, found: bool) -> bool {
-    super::each::left(g, s) && (!found || gx_state::mutant::on("watch-forgets-a-player-who-left"))
+    super::each::left(g, s) && (!found || super::each::forgets_who_left())
 }
 
 /// The lands seat `s` played this turn (CR 305.1, 500.4), or every seat's sum.

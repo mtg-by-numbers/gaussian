@@ -87,9 +87,8 @@ pub(crate) fn seat_from<G: EmitStore + ?Sized>(
     let seat0 = gx_state::mutant::on("each-seat-from-seat-zero"); // CR 701.38a
     let from = from * usize::from(!seat0);
     // CR 702.125b: those who left aren't counted, but what they did is found (CR 800.4i).
-    let forgets = gx_state::mutant::on("watch-forgets-a-player-who-left");
     let counts_left = gx_state::mutant::on("undaunted-counts-departed")
-        || set == seat_set::EVERY_OPPONENT && !forgets;
+        || set == seat_set::EVERY_OPPONENT && !forgets_who_left();
     (k..n)
         .map(|i| (from + i) % n.max(1))
         .find(|&s| {
@@ -97,6 +96,11 @@ pub(crate) fn seat_from<G: EmitStore + ?Sized>(
                 && (matches!(set, seat_set::ALL | seat_set::FROM_YOU) || s != me)
         })
         .map(|s| s as u32)
+}
+
+/// Engine point (CR 800.4i): what a player who left did is not found any more.
+pub(super) fn forgets_who_left() -> bool {
+    gx_state::mutant::on("watch-forgets-a-player-who-left")
 }
 
 /// The turn-order position after seat `cur`'s, from seat `from`: past the last for no seat.
