@@ -934,7 +934,7 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     // CR 303.4f, 702.16c: a player with protection from the Aura is no legal host.
     let barred = crate::control::player_rules::protected_seats(prog, cx.g, &v, &(e, own));
     let live = live & !barred;
-    let r = cx.g.regions();
+    let (r, (piles, _)) = cx.g.regions_piles();
     let bf = gx_state::zone::battlefield(r.n);
     let mut n = 0;
     for s in 0..r.n as u8 {
@@ -946,7 +946,7 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         }
     }
     for &h in gx_state::zone::segment(r.order, r.zones, r.index, bf) {
-        if crate::act::entering::aura::fits(&r, &v, prog, (si, &e), usize::from(h)) {
+        if crate::act::entering::aura::fits(&r, (&v, piles), prog, (si, &e), usize::from(h)) {
             n += 1;
             if !each(OBJECT_BASE + u32::from(h)) {
                 break;

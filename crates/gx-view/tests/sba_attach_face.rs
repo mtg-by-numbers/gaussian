@@ -213,7 +213,7 @@ fn host_fits_public_wrapper_reads_face_once() {
         assert_eq!(
             sba_cand::attach::host_fits(
                 &prog,
-                (&g.slots, &v),
+                (&g.slots, &v, &[]),
                 (x, h),
                 att,
                 host,

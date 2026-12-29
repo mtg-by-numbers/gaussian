@@ -19,7 +19,6 @@ use gx_prog::static_cond::zone_bit;
 use gx_prog::touch::Touch;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::zone;
 use gx_view::ce::{self, part::Op, part::static_cond as cond};
 use gx_view::chars;
 use gx_view::chars::ch_flag::{RULE_SPARE_SHIFT, spare};
@@ -144,30 +143,23 @@ fn starts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     does: Touch,
 ) -> bool {
-    let (v, prog, r) = (cx.d.view(), cx.env.derive.prog, cx.g.regions());
-    let copies = chars::copies(v.ce_orders);
-    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
     // CR 611.2b: an effect of a spell or an ability can last for as long as something stays.
     let lasts = ce::entries(&v).any(|e| e.record != ce::NO_RECORD);
     lasts
         || ce::status_scoped(&v) && grows(&v, prog)
-        || field.iter().any(|&si| {
-            let at = usize::from(si);
-            let s = r.slots.get(at);
-            let of = s.and_then(|s| Some((s, chars::ability_face(prog, copies, s, v.chars, at)?)));
-            of.is_some_and(|(s, id)| {
-                let theirs = s.controller() != seat;
-                let leaves = !theirs && does.zones & zone_bit::BATTLEFIELD != 0;
-                let mut statics = 0..prog.statics(id.0, id.1).len() as u8;
-                let mut defs = prog.repl_defs(id.0, id.1).iter();
-                statics.any(|i| {
-                    let could = ce::cond_touch(prog, (id.0, id.1, i), theirs).both(does);
-                    let any = could != Touch::NONE;
-                    any && !ends(prog, id, i, could) || (any || leaves) && !gives(prog, id, i)
-                }) || defs.any(|d| {
-                    let cond = repl_index::program::cond_row(d.affected).is_some();
-                    d.class == repl_index::class::CANT && (leaves || cond)
-                })
+        || chars::field_faces(&cx.g.facts(), &v, prog).any(|(_, s, id)| {
+            let theirs = s.controller() != seat;
+            let leaves = !theirs && does.zones & zone_bit::BATTLEFIELD != 0;
+            let mut statics = 0..prog.statics(id.0, id.1).len() as u8;
+            let mut defs = prog.repl_defs(id.0, id.1).iter();
+            statics.any(|i| {
+                let could = ce::cond_touch(prog, (id.0, id.1, i), theirs).both(does);
+                let any = could != Touch::NONE;
+                any && !ends(prog, id, i, could) || (any || leaves) && !gives(prog, id, i)
+            }) || defs.any(|d| {
+                let cond = repl_index::program::cond_row(d.affected).is_some();
+                d.class == repl_index::class::CANT && (leaves || cond)
             })
         })
 }

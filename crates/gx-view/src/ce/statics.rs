@@ -255,6 +255,38 @@ pub(super) fn face_for(
     }
 }
 
+/// The faces whose statics the object in slot `si` has, its own first ([`face_for`]): of a merged
+/// permanent every component's (CR 702.140e), unless a copy effect gives it another card's values
+/// (CR 707.2, 731.2a).
+#[inline]
+pub(super) fn faces_for<'a>(
+    f: &'a Facts<'_>,
+    prog: &'a dyn Program,
+    (si, slot): (usize, &Slot),
+    copying: bool,
+) -> impl Iterator<Item = (u16, u8)> + 'a {
+    let top = face_for(f, prog, (si, slot), copying);
+    let copied = copying && slot.pile != 0 && top != face_for(f, prog, (si, slot), false);
+    let piles = if copied { &[] } else { f.piles };
+    core::iter::once(top).chain(crate::chars::lower_faces(prog, piles, slot))
+}
+
+/// Whether `test` holds for some face of [`faces_for`]: for one face, that is no merged permanent, it
+/// costs the test alone.
+#[inline(always)]
+pub(super) fn any_face(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot): (usize, &Slot),
+    copying: bool,
+    test: impl Fn((u16, u8)) -> bool,
+) -> bool {
+    if slot.pile == 0 {
+        return test(face_for(f, prog, (si, slot), copying));
+    }
+    faces_for(f, prog, (si, slot), copying).any(test)
+}
+
 /// [`push_static_parts`], recording the static's conditions (`codes` is the
 /// set before them) only when it made an entry: the walk reads no condition
 /// for a static with no layer part.
@@ -406,10 +438,8 @@ pub(super) fn add(
         if here == 0 {
             return Ok(());
         }
-        let top = face_for(f, prog, (si, slot), has_copy);
         // A merged permanent has the statics of every component (CR 702.140e).
-        let lower = crate::chars::lower_faces(prog, f.piles, slot);
-        for (nth, (card, face)) in core::iter::once(top).chain(lower).enumerate() {
+        for (nth, (card, face)) in faces_for(f, prog, (si, slot), has_copy).enumerate() {
             add_face_statics(
                 (f, prog),
                 b,
@@ -461,19 +491,14 @@ fn add_face_statics(
             continue;
         };
         let codes = b.dyn_codes;
+        // CR 702.140e, 611.3a: the entry names the component whose static it is.
         let Some(reserve) = (!conds)
             .then_some(0)
             .or_else(|| kept_reserve(f, prog, b, (si, slot), (card, face, idx as u8), monarch))
         else {
             continue;
         };
-        // A lower component's conditioned static is not listed: its entry
-        // names no component, so the walk would read the top's static at
-        // `idx` (needs a component index in the entry's reserve word).
-        if nth > 0 && reserve != 0 {
-            b.dyn_codes = codes;
-            continue;
-        }
+        let reserve = super::cond::of_component(reserve, nth);
         if *effect >= effects {
             return Err(DeriveError::Capacity(ID));
         }

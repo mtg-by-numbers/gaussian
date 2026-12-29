@@ -391,7 +391,34 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize, copying: bool) -> boo
     if here == 0 {
         return false;
     }
-    let (card, face) = super::statics::face_for(f, prog, (si, slot), copying);
+    let top = super::statics::face_for(f, prog, (si, slot), copying);
+    face_functions(f, prog, (si, slot, here), top)
+        || slot.pile != 0 && lower_functions(f, prog, (si, slot, here), copying)
+}
+
+/// [`functions`] for the components under the top of a merged permanent (CR 702.140e).
+#[cold]
+#[inline(never)]
+fn lower_functions(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot, here): (usize, &Slot, u8),
+    copying: bool,
+) -> bool {
+    super::statics::faces_for(f, prog, (si, slot), copying)
+        .skip(1)
+        .any(|at| face_functions(f, prog, (si, slot, here), at))
+}
+
+/// [`functions`] for the statics of one face of the slot, whose zone bit is `here`. Every slot's own face is asked: out
+/// of line it costs 0.2% of `trigger_wipe`.
+#[inline(always)]
+fn face_functions(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot, here): (usize, &Slot, u8),
+    (card, face): (u16, u8),
+) -> bool {
     let statics = super::statics::statics_of(prog, card, face);
     if statics.is_empty() {
         return false;

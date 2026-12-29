@@ -513,9 +513,10 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     if p.base != 0 {
         let v = cx.d.view();
+        let (r, (piles, _)) = cx.g.regions_piles();
         let g = checks::goads(
-            &cx.g.regions(),
-            (&v, cx.env.derive.prog),
+            &r,
+            (&v, cx.env.derive.prog, piles),
             (u.obj, u.controller),
             active.goaded(),
         );

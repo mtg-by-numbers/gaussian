@@ -81,6 +81,8 @@ pub struct RegionsRef<'a> {
     pub patches: &'a [crate::store::d11_copy_faces::Patch],
     /// The patch pool free mask (set = free).
     pub patches_free: &'a [u32],
+    /// The piles of merged and melded permanents (11, CR 731).
+    pub piles: &'a [crate::store::d11_copy_faces::Pile],
     /// This-turn tallies per seat.
     pub history: &'a [[u16; 64]],
     /// The control header and decision record.
@@ -253,6 +255,7 @@ macro_rules! layout {
                     links_free: &self.links_free,
                     patches: &self.patches,
                     patches_free: &self.patches_free,
+                    piles: &self.piles,
                     history: &self.history,
                     control: &self.control,
                     turn_plan: &self.turn_plan,

@@ -112,8 +112,9 @@ pub fn here(facts: &Facts<'_>, si: usize) -> bool {
 /// 702.109a, 702.152a).
 fn still_has(facts: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> bool {
     let of = |(card, face)| prog.alt_rider(card, face);
-    of(super::statics::source_face(facts, prog, slot, si))
-        == of((slot.card, chars::printed_face(prog, slot.card, slot.face)))
+    // Of a merged permanent any component's (CR 702.140e, 731.2c).
+    let paid = of((slot.card, chars::printed_face(prog, slot.card, slot.face)));
+    super::statics::any_face(facts, prog, (si, slot), true, |at| of(at) == paid)
         || gx_state::mutant::on("dash-haste-outlives-the-copy")
 }
 

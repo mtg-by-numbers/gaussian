@@ -17,12 +17,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 731 | Group title | none | `definition` | none |
 | 731.1 | One keyword merges objects (mutate, 702.140) | `gx-compile::keyword` mutate expansion | `compile` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
-| 731.2 | Merging places the object over or under the permanent | `gx-state::event` `SetFace` (merge) writes the pile | `event` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
-| 731.2a | Only the top component's characteristics, unless stated | `gx-view::chars` `CHARS_BASE` input from the pile top | `view` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
-| 731.2b | The merging object leaves its zone; the permanent is the same object | `gx-state::event` `SetFace` (merge): the spell's slot ends, the permanent keeps its ObjRef | `event` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
-| 731.2c | Not a new permanent: no new control, effects keep applying | `gx-state::event` `SetFace` (merge) writes no `TIMESTAMP` | `event` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
-| 731.2d | A token only if the top is a token | `gx-view::chars` token bit from the pile top | `view` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
-| 731.2e | Face-up or face-down status from the top component | `gx-view::chars` layer 1b from the pile top | `view` | unknown; gx not-impl: merge is not built; no pile record exists |
+| 731.2 | Merging places the object over or under the permanent | `gx-state::event` `SetFace` (merge) writes the pile | `event` | follows; gx partial (#2377): `SetFace` (merge) folds the pile; no op emits it yet |
+| 731.2a | Only the top component's characteristics, unless stated | `gx-view::chars` `CHARS_BASE` input from the pile top | `view` | follows; gx partial (#2377): the top's face, and the abilities of every component (`chars::pile_faces`, test `merge_abilities`); nothing merges yet |
+| 731.2b | The merging object leaves its zone; the permanent is the same object | `gx-state::event` `SetFace` (merge): the spell's slot ends, the permanent keeps its ObjRef | `event` | follows; gx partial (#2377): the fold keeps the ObjRef; no op emits it yet |
+| 731.2c | Not a new permanent: no new control, effects keep applying | `gx-state::event` `SetFace` (merge) keeps the object and its control | `event` | follows; gx partial (#2377): the fold leaves control and sickness alone; `TIMESTAMP` is the merge's (731.2a, 613.7a) |
+| 731.2d | A token only if the top is a token | `gx-view::chars` token bit from the pile top | `view` | follows; gx partial (#2377): the fold sets the token bit from the top |
+| 731.2e | Face-up or face-down status from the top component | `gx-view::chars` layer 1b from the pile top | `view` | unknown; gx partial (#2377): a face-up card on top turns the permanent face up; nothing merges yet |
 | 731.2f | Turning a merged permanent face down or up turns every component | `gx-state::event` `TurnFaceDown`, `TurnFaceUp` over the pile | `event` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 731.2g | A face-down merged permanent with an instant or sorcery cannot turn up; it is revealed | `gx-core::exec` `TurnFaceUp` check | `op` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 731.2h | Flip-card components use their flipped values | `gx-view::chars` `CHARS_BASE` input per component | `view` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |

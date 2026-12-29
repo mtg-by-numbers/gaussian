@@ -13,6 +13,8 @@ use gx_view::repl_index::qual;
 /// own row ([`qual::COMBAT`]: the row's combat-damage flag). A
 /// regeneration shield never hears a destruction that can't be regenerated
 /// (CR 701.19c, [`super::regen::shield_may_apply`]).
+// It has one caller, on the path of every replacement that is asked: called out of line it costs 0.6% of `replace_choice`.
+#[inline(always)]
 pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
     if !super::regen::shield_may_apply(g, e, ev) {
         return false;

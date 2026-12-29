@@ -19,7 +19,9 @@ use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
+use gx_state::store::d11_copy_faces::Pile;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{GrantedStatic, layer};
 use gx_view::chars::{self, ch_flag};
@@ -351,6 +353,39 @@ fn walk_of<G: EmitStore + ?Sized>(
             });
         }
     }
+    if prog.has_mutate() {
+        walk_merged((prog, r.piles, v), r.slots, field, (seat, wide), each);
+    }
+}
+
+/// [`walk_of`] for the components under the top of each merged permanent of `field` (CR 702.140e).
+#[cold]
+#[inline(never)]
+fn walk_merged(
+    (prog, piles, v): (&dyn Program, &[Pile], &View<'_>),
+    slots: &[Slot],
+    field: &[u16],
+    (seat, wide): (u8, bool),
+    mut each: impl FnMut(Found, &[PlayerRule]),
+) {
+    let copies = chars::copies(v.ce_orders);
+    for &si in field {
+        let idx = usize::from(si);
+        let own = chars::controller_at(v, idx) == Some(seat);
+        let on = |s: &&Slot| s.pile != 0 && s.status & status::PHASED_OUT == 0;
+        let Some(s) = slots.get(idx).filter(on).filter(|_| own || wide) else {
+            continue;
+        };
+        for (at, list) in lower_lists(prog, (copies, piles), s, v, idx) {
+            let found = Found {
+                slot: si,
+                own,
+                at,
+                since: s.timestamp,
+            };
+            each(found, list);
+        }
+    }
 }
 
 /// The rules the permanent or emblem `s` in slot `idx` has of its own now, with the card and face they
@@ -363,16 +398,44 @@ fn own_list<'p>(
     v: &View<'_>,
     idx: usize,
 ) -> Option<((u16, u8), &'p [PlayerRule])> {
-    if chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
-        && !gx_state::mutant::on("player-rule-ignores-layer-six")
-    {
+    if !keeps_rules(s, v, idx) {
         return None;
     }
     let at = chars::ability_face(prog, copies, s, v.chars, idx)?;
     let list = chars::rules_active(prog, s.ctl_base, at, prog.player_rules(at.0, at.1));
-    let lapsed = gx_state::event::emit::class_level(s.ctl_base) > 1
-        && gx_state::mutant::on("class-unbarred-lapses");
-    (!list.is_empty() && !lapsed).then_some((at, list))
+    (!list.is_empty()).then_some((at, list))
+}
+
+/// Whether the object `s` in slot `idx` has not lost its abilities (CR 613.1f).
+#[inline(always)]
+fn keeps_rules(
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    v: &View<'_>,
+    idx: usize,
+) -> bool {
+    (chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL == 0
+        || gx_state::mutant::on("player-rule-ignores-layer-six"))
+        && !(gx_state::event::emit::class_level(s.ctl_base) > 1
+            && gx_state::mutant::on("class-unbarred-lapses"))
+}
+
+/// [`own_list`] of each component under the top of a merged permanent (CR 702.140e).
+#[cold]
+fn lower_lists<'p>(
+    prog: &'p dyn Program,
+    (copies, piles): (bool, &'p [Pile]),
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    v: &View<'_>,
+    idx: usize,
+) -> impl Iterator<Item = ((u16, u8), &'p [PlayerRule])> + use<'p> {
+    let (level, keeps) = (s.ctl_base, keeps_rules(s, v, idx));
+    chars::lower_ability_faces(prog, (copies, piles), s, v.chars, idx)
+        .filter(move |_| keeps)
+        .map(move |at| {
+            let list = chars::rules_active(prog, level, at, prog.player_rules(at.0, at.1));
+            (at, list)
+        })
+        .filter(|(_, list)| !list.is_empty())
 }
 
 /// The static abilities about players that effects give `seat` now (CR 611.2a, 611.2c): the record of

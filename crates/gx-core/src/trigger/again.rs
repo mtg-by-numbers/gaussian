@@ -11,6 +11,7 @@ use super::observe::Seen;
 use super::{Match, Matches, TrigError, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
@@ -93,6 +94,57 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     count
 }
 
+/// The `nth` face whose abilities the permanent in slot `si` has now ([`chars::ability_faces`]), with its
+/// controller and the object: `None` past the last, and for one that is phased out, face down or
+/// without its abilities.
+fn face_at<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    v: &gx_view::derive::View<'_>,
+    si: usize,
+    nth: usize,
+) -> Option<(u16, u8, (u8, u32))> {
+    let (r, (piles, _)) = g.regions_piles();
+    let slot = r.slots.get(si)?;
+    let ch = chars::get(v, si)?;
+    if slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0
+        || ch.flags & ch_flag::LOST_ALL != 0
+    {
+        return None;
+    }
+    let copies = chars::copies(v.ce_orders);
+    let (card, face) = chars::ability_faces(prog, (copies, piles), slot, v.chars, si).nth(nth)?;
+    let obj = gx_state::store::ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    };
+    Some((card, face, (ch.controller(), obj.to_u32())))
+}
+
+/// How many rows of the face `at`, one of the permanent `who` in slot `si`, apply as [`rows`] counts them.
+fn said<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (ev, src): ((&TrigEntry, &Seen<'_>), Option<(ChEntry, usize)>),
+    ((card, face), si, who): ((u16, u8), usize, (u8, u32)),
+    never: bool,
+) -> usize {
+    let mut count = 0;
+    for k in 0..MAX_ROWS {
+        let Some(a) = prog.trigger_again(card, face, k) else {
+            break;
+        };
+        if a.never == never
+            && when_ok(g, d, prog, &a, (si, who))
+            && row_ok(g, d, prog, ev, src, (&a, who))
+        {
+            count += 1;
+        }
+    }
+    count
+}
+
 /// Whether entry `e` does not trigger for the event at `at` because a permanent says that an
 /// object that enters or dies causes no ability to trigger (CR 101.2, 603.2). It is no limit on the ability:
 /// a delayed trigger goes on waiting. Expects a program with [`gx_prog::again`] rows.
@@ -126,7 +178,6 @@ fn rows<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if src.is_none() && !never {
         return 0;
     }
-    let copies = chars::copies(v.ce_orders);
     let segment = |g: &mut G, j: usize| {
         let f = g.facts();
         zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n))
@@ -139,39 +190,12 @@ fn rows<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             break;
         };
         let si = usize::from(si);
-        let Some((card, face, you, obj)) = ({
-            let r = g.regions();
-            r.slots.get(si).and_then(|slot| {
-                let live = slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0;
-                let ch = chars::get(&v, si)?;
-                (live && ch.flags & ch_flag::LOST_ALL == 0)
-                    .then(|| chars::ability_face(prog, copies, slot, v.chars, si))
-                    .flatten()
-                    .map(|(c, f)| {
-                        let obj = gx_state::store::ObjRef {
-                            slot: si as u16,
-                            incarnation: slot.incarnation,
-                        };
-                        (c, f, ch.controller(), obj.to_u32())
-                    })
-            })
-        }) else {
-            continue;
-        };
-        for k in 0..MAX_ROWS {
-            let Some(a) = prog.trigger_again(card, face, k) else {
+        // CR 702.140e: a merged permanent says what each component says.
+        for nth in 0.. {
+            let Some((card, face, who)) = face_at(g, prog, &v, si, nth) else {
                 break;
             };
-            let who = (you, obj);
-            if a.never != never {
-                continue;
-            }
-            if !when_ok(g, d, prog, &a, (si, who)) {
-                continue;
-            }
-            if row_ok(g, d, prog, (e, at), src, (&a, who)) {
-                count += 1;
-            }
+            count += said(g, d, prog, ((e, at), src), ((card, face), si, who), never);
         }
     }
     count

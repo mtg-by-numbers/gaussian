@@ -35,10 +35,11 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
     let Some(slot) = f.slots.get(si) else {
         return true;
     };
-    let (card, face) = super::statics::source_face(f, prog, slot, si);
-    (0..prog.statics(card, face).len()).any(|idx| {
-        any_code(prog, (card, face, idx as u8), |c| {
-            own_status_reads(static_cond::gate(c).wake) != 0
+    super::statics::any_face(f, prog, (si, slot), true, |(card, face)| {
+        (0..prog.statics(card, face).len()).any(|idx| {
+            any_code(prog, (card, face, idx as u8), |c| {
+                own_status_reads(static_cond::gate(c).wake) != 0
+            })
         })
     })
 }
@@ -54,25 +55,24 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     let Some(slot) = f.slots.get(si) else {
         return true;
     };
-    let (card, face) = super::statics::source_face(f, prog, slot, si);
-    slot.zone == gx_state::zone::exile(f.n)
-        || prog
-            .statics(card, face)
-            .iter()
-            .enumerate()
-            .any(|(idx, st)| {
-                any_code(prog, (card, face, idx as u8), |c| {
-                    matches!(
-                        c,
-                        static_cond::LINKED_CREATURE_CARD | static_cond::CHOSEN_WORD
-                    )
-                }) || (0..st.parts).any(|i| {
-                    super::part_of(prog, st.routine, i).is_some_and(|p| {
-                        p.op.reads_linked(p.arg)
-                            || p.seat_codes() & head::dyn_code::LINKED_CREATURE_CARD != 0
-                    })
+    let linked = |(card, face): (u16, u8)| {
+        let mut statics = prog.statics(card, face).iter().enumerate();
+        statics.any(|(idx, st)| {
+            any_code(prog, (card, face, idx as u8), |c| {
+                matches!(
+                    c,
+                    static_cond::LINKED_CREATURE_CARD | static_cond::CHOSEN_WORD
+                )
+            }) || (0..st.parts).any(|i| {
+                super::part_of(prog, st.routine, i).is_some_and(|p| {
+                    p.op.reads_linked(p.arg)
+                        || p.seat_codes() & head::dyn_code::LINKED_CREATURE_CARD != 0
                 })
             })
+        })
+    };
+    slot.zone == gx_state::zone::exile(f.n)
+        || super::statics::any_face(f, prog, (si, slot), true, linked)
 }
 
 /// Whether `ask` answers yes for the condition code of static `(card, face, idx)`, or for one
@@ -207,6 +207,41 @@ pub(crate) fn walk_reserve(code: u8, idx: u8) -> u16 {
     u16::from(code) | if g.arg { u16::from(idx) << 8 } else { 0 }
 }
 
+/// Where the component of a merged permanent stands above the static's index in the high byte of
+/// `CeEntry.reserve`: a face has at most eight statics, a pile ten components (CR 702.140e). The top
+/// component, and so any ordinary permanent, is 0.
+const COMPONENT_SHIFT: u32 = 11;
+
+/// `reserve` ([`walk_reserve`]) of a static of component `nth` of its source, 0 for the top. A code
+/// whose gate keeps no index reads no static, so it names no component either.
+#[inline]
+pub(crate) fn of_component(reserve: u16, nth: usize) -> u16 {
+    if nth == 0 || !static_cond::gate(reserve as u8).arg {
+        return reserve;
+    }
+    reserve | (nth as u16) << COMPONENT_SHIFT
+}
+
+/// The static that carries the condition of entry `e`: the card and face it is on and its index there.
+/// `slot` is the entry's source.
+#[inline]
+pub fn entry_static(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    slot: &Slot,
+    e: &super::CeEntry,
+) -> (u16, u8, u8) {
+    let nth = usize::from(e.reserve >> COMPONENT_SHIFT);
+    if slot.pile != 0
+        && nth != 0
+        && let Some((card, face)) = crate::chars::lower_faces(prog, f.piles, slot).nth(nth - 1)
+    {
+        return (card, face, (e.reserve >> 8) as u8 & 7);
+    }
+    let (card, face) = super::statics::entry_face(f, prog, slot, e);
+    (card, face, (e.reserve >> 8) as u8)
+}
+
 /// Whether build-time dynamic condition `code` (`>= DYNAMIC`) holds for `slot`
 /// now (CR 611.3a); `When::Elsewhere` codes never produce layer entries, and
 /// unknown codes hold.
@@ -286,8 +321,8 @@ pub(crate) fn entry_arg(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &supe
         let (m, n) = prog.granted_static(e.routine).map_or((0, 0), |g| g.cond_arg);
         return (m, n & !static_cond::NOT);
     }
-    let (card, face) = super::statics::entry_face(f, prog, slot, e);
-    arg(prog, card, face, (e.reserve >> 8) as u8)
+    let (card, face, idx) = entry_static(f, prog, slot, e);
+    arg(prog, card, face, idx)
 }
 
 #[rustfmt::skip]
@@ -295,15 +330,15 @@ pub(crate) fn entry_negated(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &
     if e.flags & super::flag::GRANTED != 0 {
         return prog.granted_static(e.routine).is_some_and(|g| g.cond_arg.1 & static_cond::NOT != 0);
     }
-    let (card, face) = super::statics::entry_face(f, prog, slot, e);
-    negated(prog, card, face, (e.reserve >> 8) as u8)
+    let (card, face, idx) = entry_static(f, prog, slot, e);
+    negated(prog, card, face, idx)
 }
 
 #[rustfmt::skip]
 pub(crate) fn entry_filter<'p>(f: &Facts<'_>, prog: &'p dyn Program, slot: &Slot, e: &super::CeEntry) -> Option<&'p gx_prog::filter::Filter> {
     if e.flags & super::flag::GRANTED != 0 { return prog.granted_static(e.routine).and_then(|g| g.cond_filter); }
-    let (card, face) = super::statics::entry_face(f, prog, slot, e);
-    prog.static_cond_filter(card, face, (e.reserve >> 8) as u8)
+    let (card, face, idx) = entry_static(f, prog, slot, e);
+    prog.static_cond_filter(card, face, idx)
 }
 
 /// The zones whose cards the condition that entry `i` of `ents` carries reads (CR 611.3a): of a tree
@@ -312,9 +347,8 @@ pub(crate) fn entry_zones(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], i: usi
     let code = super::cond_at(ents, i);
     let tree = || {
         let e = super::entry_from_bytes(ents.get(super::CeEntry::SIZE * i..)?);
-        let (card, face) =
-            super::statics::entry_face(f, prog, f.slots.get(usize::from(e.src as u16))?, &e);
-        prog.static_cond_tree(card, face, (e.reserve >> 8) as u8)
+        let (card, face, idx) = entry_static(f, prog, f.slots.get(usize::from(e.src as u16))?, &e);
+        prog.static_cond_tree(card, face, idx)
     };
     match code {
         static_cond::NONE => 0,
@@ -335,11 +369,15 @@ pub(crate) fn size_filter<'p>(
         return prog.granted_static(e.routine)?.cond_filter;
     }
     let slot = f.slots.get(f.resolve(e.src)?)?;
-    let (card, face) = super::statics::entry_face(f, prog, slot, e);
-    let i = super::statics::statics_of(prog, card, face)
-        .iter()
-        .position(|s| s.routine == e.routine)?;
-    prog.static_cond_filter(card, face, u8::try_from(i).ok()?)
+    // CR 702.140e: of a merged permanent it may be any component's.
+    super::statics::faces_for(f, prog, (usize::from(e.src as u16), slot), true).find_map(
+        |(card, face)| {
+            let i = super::statics::statics_of(prog, card, face)
+                .iter()
+                .position(|s| s.routine == e.routine)?;
+            Some(prog.static_cond_filter(card, face, u8::try_from(i).ok()?))
+        },
+    )?
 }
 
 #[cfg(test)]

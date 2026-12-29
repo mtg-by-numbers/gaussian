@@ -807,12 +807,9 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(ch) = keyword::subject_chars(g, &v, t.on, si, (filter_subject(t, at), ev)) else {
         return false;
     };
-    if !permanent_ok(t, &ch) {
-        return false;
-    }
     // CR 122.6: counters seat is the placer; every other row's seat is the subject's controller.
     let who = subject_seat(g, t, at, si, (ch.controller(), ctl));
-    if !seat_ok(object_seat(t), who, ctl) {
+    if !permanent_ok(t, &ch) || !seat_ok(object_seat(t), who, ctl) {
         return false;
     }
     t.filter.is_any() || created::ignores_filter(t.on) || {
@@ -821,11 +818,14 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
-        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch, ctl), e.source);
+        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, ctl), e.source);
         (c.worn, c.sig) = (c.worn | aims, c.sig | given);
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
         let attached = attached_to(t, e, &r);
+        if t.filter.reads_printed() || t.filter.reads_combat_defender() {
+            fill_from_abilities(g, (&v, prog), (&mut c, &t.filter), (si, &ch, ctl));
+        }
         let mut cx = FilterCx {
             controller: ctl,
             source: e.source,
@@ -1084,26 +1084,37 @@ fn class_level_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     e: &TrigEntry,
     at: &Seen<'_>,
 ) -> bool {
-    if t.on != gx_prog::spell::On::ClassLevel || at.subject != e.source {
-        return false;
-    }
+    t.on == gx_prog::spell::On::ClassLevel
+        && at.subject == e.source
+        && class_level_of(g, d, prog, t, e, at)
+}
+
+/// [`class_level_ok`] of a row that hears the Class's own level. Out of line, as every event asks the test above.
+#[cold]
+#[inline(never)]
+fn class_level_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    t: &gx_prog::spell::Trigger<'_>,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> bool {
     let Some(si) = slot_of(g, e.source) else {
         return false;
     };
-    let Some(slot) = g.regions().slots.get(si) else {
+    let (r, (piles, _)) = g.regions_piles();
+    let Some(slot) = r.slots.get(si) else {
         return false;
     };
     let v = d.view();
-    let Some((card, face)) =
-        chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si)
-    else {
-        return false;
-    };
-
-    (0..gx_prog::spell::MAX_TRIGGERS).any(|k| {
-        prog.trigger(card, face, k)
-            .is_some_and(|r| r.effect.routine == t.effect.routine)
-            && u32::from(prog.trigger_min_level(card, face, k)) == at.ev.c()
+    let copies = chars::copies(v.ce_orders);
+    chars::ability_faces(prog, (copies, piles), slot, v.chars, si).any(|(card, face)| {
+        (0..gx_prog::spell::MAX_TRIGGERS).any(|k| {
+            prog.trigger(card, face, k)
+                .is_some_and(|r| r.effect.routine == t.effect.routine)
+                && u32::from(prog.trigger_min_level(card, face, k)) == at.ev.c()
+        })
     })
 }
 
@@ -1149,15 +1160,20 @@ pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntr
     zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).len() >= 2
 }
 
+/// What the abilities of a permanent are read from: the view, the program and the piles.
+type Read<'a> = (
+    &'a gx_view::derive::View<'a>,
+    &'a dyn Program,
+    &'a [gx_state::store::d11_copy_faces::Pile],
+);
+
 /// Fills the keyword families and the abilities of a trigger subject for a filter that tests one
 /// (CR 702.51a, 113.10): those the subject has, live or held (a cast event's is a spell on the
-/// stack), and convoke that a static ability gives it ([`given_convoke`]). Out of line: few ask.
-#[cold]
-#[inline(never)]
+/// stack), and convoke that a static ability gives it ([`given_convoke`]).
 fn fill_subject_family<B: ?Sized>(
     c: &mut pf::Candidate,
     f: &pf::Filter,
-    view: (&gx_view::derive::View<'_>, &dyn Program),
+    view: Read<'_>,
     r: &gx_state::event::emit::Regions<'_, B>,
     (si, ch): (Option<usize>, &gx_state::store::d06_layers::ChEntry),
 ) {
@@ -1178,7 +1194,7 @@ fn fill_subject_family<B: ?Sized>(
 /// it (CR 702.51a, 611.3a): the face says nothing of it.
 fn given_convoke<B: ?Sized>(
     (c, f): (&mut pf::Candidate, &pf::Filter),
-    (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
+    (v, prog, piles): Read<'_>,
     r: &gx_state::event::emit::Regions<'_, B>,
     si: Option<usize>,
 ) {
@@ -1201,7 +1217,7 @@ fn given_convoke<B: ?Sized>(
     let w = si.and_then(|si| r.facts.get(si)).copied().unwrap_or(0);
     // CR 601.2a: the zone it was cast from + 1.
     let from = (gx_state::facts::get(w, gx_state::facts::ZONE) as u8).checked_sub(1);
-    if crate::control::cast::convoke::has_granted_convoke(r, v, prog, (o, from)) {
+    if crate::control::cast::convoke::has_granted_convoke(r, (v, piles), prog, (o, from)) {
         c.family |= f.family_byte(u16::from(family::CONVOKE));
     }
 }
@@ -1214,7 +1230,7 @@ fn fill_subject<B: ?Sized>(
     f: &pf::Filter,
     view: (&gx_view::derive::View<'_>, &dyn Program),
     r: &gx_state::event::emit::Regions<'_, B>,
-    (si, ch, you): (Option<usize>, &gx_state::store::d06_layers::ChEntry, u8),
+    (si, you): (Option<usize>, u8),
     source: u32,
 ) {
     crate::facts::fill_turn_history_opt(c, f, r, si);
@@ -1226,21 +1242,47 @@ fn fill_subject<B: ?Sized>(
         ..pf::FilterCx::default()
     };
     crate::facts::fill_damage_pair(c, f, r, &cx, obj);
-    if f.reads_printed() {
-        fill_subject_family(c, f, view, r, (si, ch));
-    }
     if let Some(si) = si {
-        // CR 506.7, 508.1b: the combat read, from the combatant table.
-        if f.reads_combat_defender() {
-            c.defender = crate::control::combat::defender_code(r, view.0, si, you, f);
-            crate::control::combat::fill_goaded(c, f, r, view, si);
-        }
         // A wrong read: the subject's counters are never counted.
         if !gx_state::mutant::on("trigger-subject-counters-unread") {
             chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));
         }
         chars::fill_worn(c, f, view, (r.slots, r.counter_spill), (si, you));
     }
+}
+
+/// Fills of a trigger subject what the abilities of permanents say, a merged one's components' too: its keyword
+/// families and whom it attacks (CR 506.7, 508.1b, 702.51a). Apart from [`fill_subject`], which every row runs: handing
+/// it the piles costs 0.3% of `trigger_wipe`.
+#[cold]
+#[inline(never)]
+fn fill_from_abilities<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
+    (c, f): (&mut pf::Candidate, &pf::Filter),
+    (si, ch, you): (Option<usize>, &gx_state::store::d06_layers::ChEntry, u8),
+) {
+    if f.reads_printed() {
+        let (r, (piles, _)) = g.regions_piles();
+        fill_subject_family(c, f, (v, prog, piles), &r, (si, ch));
+    }
+    if let Some(si) = si.filter(|_| f.reads_combat_defender()) {
+        fill_defender(g, (v, prog), (c, f), (si, you));
+    }
+}
+
+/// Fills whom the creature in slot `si` attacks, from the combatant table (CR 506.7, 508.1b). Out of line: few ask.
+#[cold]
+#[inline(never)]
+pub(super) fn fill_defender<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
+    (c, f): (&mut pf::Candidate, &pf::Filter),
+    (si, you): (usize, u8),
+) {
+    let (r, (piles, _)) = g.regions_piles();
+    c.defender = crate::control::combat::defender_code(&r, v, si, you, f);
+    crate::control::combat::fill_goaded(c, f, &r, (v, prog, piles), si);
 }
 
 /// CR 109.2, 603.2: the subject of a "becomes the target" row and of a "counters are put on" row

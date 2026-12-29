@@ -16,12 +16,13 @@ impl Active {
             .any(|r| r.check.kind == Kind::MayExert)
     }
 
-    /// Linked trigger index + 1 (`0` for none) if `u` carries `Kind::MayExert`.
-    pub(in crate::control::combat) fn may_exert(&self, u: &Unit) -> Option<u8> {
+    /// Linked trigger index + 1 (`0` for none) if `u` carries `Kind::MayExert`, and the card and face
+    /// that say it.
+    pub(in crate::control::combat) fn may_exert(&self, u: &Unit) -> Option<(u8, (u16, u8))> {
         self.rows.iter().take(self.n).find_map(|r| {
             (r.check.kind == Kind::MayExert
                 && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, u))
-            .then_some(r.check.pips[0])
+            .then_some((r.check.pips[0], (r.card, r.face)))
         })
     }
 }

@@ -329,7 +329,7 @@ fn host_takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         incarnation: s.incarnation,
     };
     let host = cast::targets_of(cx.g, o, 1)[0];
-    let r = cx.g.regions();
+    let (r, (piles, _)) = cx.g.regions_piles();
     let v = cx.d.view();
     let (Some(h), Some(mut e)) = (
         gx_state::store::resolve(r.slots, ObjRef::from_u32(host)),
@@ -338,8 +338,13 @@ fn host_takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return true;
     };
     e.set_controller(s.controller());
-    aura::fits(&r, &v, cx.env.derive.prog, (si, &e), usize::from(h))
-        || gx_state::mutant::on("aura-spell-host-unasked")
+    aura::fits(
+        &r,
+        (&v, piles),
+        cx.env.derive.prog,
+        (si, &e),
+        usize::from(h),
+    ) || gx_state::mutant::on("aura-spell-host-unasked")
 }
 
 /// Where a spell removed without resolving goes: its owner's graveyard

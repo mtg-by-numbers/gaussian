@@ -154,7 +154,8 @@ impl Exec<'_> {
             return Ok(false);
         };
         e.set_controller(seat);
-        Ok(aura::fits(&g.regions(), &v, prog, (si, &e), h))
+        let (r, (piles, _)) = g.regions_piles();
+        Ok(aura::fits(&r, (&v, piles), prog, (si, &e), h))
     }
 
     /// Whether the Aura in slot `si`, entering under `seat`, could enchant player `host`, still in the game

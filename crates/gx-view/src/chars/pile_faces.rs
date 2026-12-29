@@ -6,11 +6,13 @@
 //! Cost: an ordinary slot costs one test of `slot.pile`; a merged one reads its
 //! pile row once and each lower component once.
 
-use super::copy::{ability_face, printed_face};
+use super::copy::{ability_face, copies, printed_face};
 use crate::ce::part::Program;
+use crate::derive::{Facts, View};
 use gx_state::event::emit::pile::{self, PILE_MERGE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d11_copy_faces::Pile;
+use gx_state::zone;
 
 /// The faces of [`ability_faces`], top first.
 #[derive(Clone)]
@@ -36,7 +38,9 @@ pub fn ability_faces<'a>(
     si: usize,
 ) -> AbilityFaces<'a> {
     let top = ability_face(prog, copies, slot, chars, si);
-    let pile = if slot.pile == 0 || top.is_none() {
+    // CR 707.2, 731.2a: a copy effect that came later replaced what every component gives.
+    let own = || (slot.card, printed_face(prog, slot.card, slot.face));
+    let pile = if slot.pile == 0 || top.is_none_or(|t| copies && t != own()) {
         None
     } else {
         merged(piles, slot)
@@ -47,6 +51,35 @@ pub fn ability_faces<'a>(
         pile,
         next: 1,
     }
+}
+
+/// [`ability_faces`] past the first: what a merged permanent has of the components under its top. The
+/// loops over every permanent read [`ability_face`] as if none were merged, and these faces apart.
+#[cold]
+pub fn lower_ability_faces<'a>(
+    prog: &'a dyn Program,
+    copies_piles: (bool, &'a [Pile]),
+    slot: &Slot,
+    chars: &[u8],
+    si: usize,
+) -> impl Iterator<Item = (u16, u8)> + use<'a> {
+    ability_faces(prog, copies_piles, slot, chars, si).skip(1)
+}
+
+/// Each face whose abilities a permanent on the battlefield has ([`ability_faces`]), with the
+/// permanent and its slot: who asks what the permanents do walks this.
+#[inline]
+pub fn field_faces<'a>(
+    f: &Facts<'a>,
+    v: &View<'a>,
+    prog: &'a dyn Program,
+) -> impl Iterator<Item = (u16, &'a Slot, (u16, u8))> + 'a {
+    let (slots, with, chars) = (f.slots, (copies(v.ce_orders), f.piles), v.chars);
+    let field = zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n));
+    let of = move |&si: &u16| Some((si, slots.get(usize::from(si))?));
+    field.iter().filter_map(of).flat_map(move |(si, s)| {
+        ability_faces(prog, with, s, chars, si.into()).map(move |face| (si, s, face))
+    })
 }
 
 /// The live merge pile of `slot`, if it has one.
@@ -92,12 +125,15 @@ impl Iterator for AbilityFaces<'_> {
             return Some(t);
         }
         let p = self.pile?;
-        if self.next >= usize::from(p.len).min(pile::MAX_COMPONENTS) {
-            return None;
+        while self.next < usize::from(p.len).min(pile::MAX_COMPONENTS) {
+            let c = pile::pile_comp(p, self.next);
+            self.next += 1;
+            // CR 708.2, 731.2e: a component that lies face down has no abilities.
+            if pile::comp_flags(c) & pile::COMP_FACE_DOWN == 0 {
+                let card = pile::comp_card(c);
+                return Some((card, printed_face(self.prog, card, pile::comp_face(c))));
+            }
         }
-        let c = pile::pile_comp(p, self.next);
-        self.next += 1;
-        let card = pile::comp_card(c);
-        Some((card, printed_face(self.prog, card, pile::comp_face(c))))
+        None
     }
 }

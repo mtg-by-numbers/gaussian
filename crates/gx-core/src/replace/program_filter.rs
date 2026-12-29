@@ -198,9 +198,7 @@ fn cond_ok<G: EmitStore + Source + ?Sized>(
             return None;
         }
         let si = slot_of(g, e.source)?;
-        let slot = *g.regions().slots.get(si)?;
-        let (card, face) =
-            chars::ability_face(prog, chars::copies(ch.ce_orders), &slot, ch.chars, si)?;
+        let (card, face) = entry_face(g, prog, ch, (e, si))?;
         let (cond, inner) = prog.repl_cond(card, face, k)?;
         Some((cond, inner, you_of(g, ch, e)?))
     })() else {
@@ -308,6 +306,20 @@ fn ignored() -> bool {
     gx_state::mutant::on("repl-program-filter-ignored")
 }
 
+/// The card and face entry `e` of the source in slot `si` is of ([`repl_index::face_of`]).
+#[inline]
+fn entry_face<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (e, si): (&ReplEntry, usize),
+) -> Option<(u16, u8)> {
+    let (r, (piles, _)) = g.regions_piles();
+    let slot = r.slots.get(si)?;
+    let copies = chars::copies(ch.ce_orders);
+    gx_view::repl_index::face_of(prog, (copies, piles), (slot, ch.chars, si), e)
+}
+
 /// The filter row `k` of entry `e`'s card and its context: "you" the entry's
 /// controller, the source itself and its entry choices (CR 109.5, 607.2).
 fn row<'p, G: EmitStore + ?Sized>(
@@ -321,8 +333,7 @@ fn row<'p, G: EmitStore + ?Sized>(
         return made_row(g, prog, e, k);
     }
     let si = slot_of(g, e.source)?;
-    let slot = *g.regions().slots.get(si)?;
-    let (card, face) = chars::ability_face(prog, chars::copies(ch.ce_orders), &slot, ch.chars, si)?;
+    let (card, face) = entry_face(g, prog, ch, (e, si))?;
     let f = prog.repl_filter(card, face, k)?;
     let mut fx = FilterCx {
         controller: you_of(g, ch, e)?,

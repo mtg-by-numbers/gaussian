@@ -393,6 +393,10 @@ The token a replacement creates is named by the card whose ability the source ha
 the copied card of a permanent that is a copy (CR 707.2), and of a merged one the component that says it
 (702.140e), never the source's own card.
 
+An entry of a merged permanent says which component it is of (`reserve` of the entry, 0 for the top;
+`gx-view::repl_index::face_of` alone reads it back), so its filter, its condition and its row are read on the card that
+has the ability (702.140e). The index is derived: nothing of it is saved.
+
 A token made in place of a death, a sacrifice or another move goes with that move
 (`gx-core::replace::rider`; CR 614.6, 800.4a). While the batch is staged, the
 creation row holds the slot of the object that moves in the high half of `a`, in

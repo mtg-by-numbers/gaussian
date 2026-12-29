@@ -53,6 +53,8 @@ pub(super) fn source<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, src: u32) 
 
 /// Whether `ev`'s affected object passes [`filter::OTHER_CREATURE_YOU`] of
 /// `e`; `None` for any other filter.
+// As [`super::qual::qual_ok`]: one caller, on the same path.
+#[inline(always)]
 pub(super) fn affected_obj<G: EmitStore + ?Sized>(
     g: &mut G,
     ch: &View<'_>,

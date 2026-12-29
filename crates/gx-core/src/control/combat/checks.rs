@@ -209,10 +209,17 @@ impl Active {
         {
             let v = cx.d.view();
             let copies = chars::copies(v.ce_orders);
-            let r = cx.g.regions();
+            let (r, (piles, _)) = cx.g.regions_piles();
             let bf = zone::battlefield(r.n);
             for &si in zone::segment(r.order, r.zones, r.index, bf) {
                 out.push_slot(prog, &v, copies, r.slots, si);
+            }
+            if prog.has_mutate() {
+                for &si in zone::segment(r.order, r.zones, r.index, bf) {
+                    for lower in lower_rows(prog, &v, (copies, piles), r.slots, si) {
+                        out.push_list(lower);
+                    }
+                }
             }
         }
         out.collect_effects(cx);
@@ -231,9 +238,14 @@ impl Active {
         slots: &[gx_state::store::d01_store_identity_zones::Slot],
         si: u16,
     ) {
-        let Some((row, list)) = source_row(prog, v, copies, slots, si) else {
-            return;
-        };
+        if let Some(own) = source_row(prog, v, copies, slots, si) {
+            self.push_list(own);
+        }
+    }
+
+    /// Adds the checks `list` of the source `row`.
+    #[inline(always)]
+    fn push_list(&mut self, (row, list): (Row, &[Check])) {
         for (chk, check) in list.iter().enumerate() {
             self.push_row(Row {
                 check: Summary::of(check),
@@ -677,8 +689,39 @@ impl Row {
     }
 }
 
-/// The row, with no check in it yet, and the checks of the permanent in slot `si`: `None`
-/// for one that is phased out (CR 702.26b), has none or lost its abilities (CR 613.1f).
+/// [`source_row`] of each face whose abilities the permanent in slot `si` has: one, or every
+/// component's of a merged one (CR 702.140e).
+fn source_rows<'p>(
+    prog: &'p dyn Program,
+    v: &'p gx_view::derive::View<'_>,
+    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    slots: &'p [gx_state::store::d01_store_identity_zones::Slot],
+    si: u16,
+) -> impl Iterator<Item = (Row, &'p [Check])> {
+    let own = source_row(prog, v, copies, slots, si);
+    own.into_iter()
+        .chain(lower_rows(prog, v, (copies, piles), slots, si))
+}
+
+/// [`source_row`] of each component under the top of a merged permanent (CR 702.140e).
+#[cold]
+fn lower_rows<'p>(
+    prog: &'p dyn Program,
+    v: &'p gx_view::derive::View<'_>,
+    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    slots: &'p [gx_state::store::d01_store_identity_zones::Slot],
+    si: u16,
+) -> impl Iterator<Item = (Row, &'p [Check])> {
+    let s = slots.get(usize::from(si));
+    s.into_iter()
+        .flat_map(move |s| {
+            chars::lower_ability_faces(prog, (copies, piles), s, v.chars, usize::from(si))
+        })
+        .filter_map(move |at| row_at(prog, v, at, slots, si))
+}
+
+/// [`row_at`] of the face whose abilities the permanent in slot `si` has, the top one's of a merged
+/// permanent; `None` for one that is phased out (CR 702.26b).
 fn source_row<'p>(
     prog: &'p dyn Program,
     v: &gx_view::derive::View<'_>,
@@ -690,7 +733,24 @@ fn source_row<'p>(
     if s.status & status::PHASED_OUT != 0 {
         return None;
     }
-    let (card, face) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))?;
+    let at = chars::ability_face(prog, copies, s, v.chars, usize::from(si))?;
+    row_at(prog, v, at, slots, si)
+}
+
+/// The row, with no check in it yet, and the checks of face `at` of the permanent in slot `si`: `None`
+/// for one that is phased out (CR 702.26b), has none or lost its abilities (CR 613.1f).
+#[inline(always)]
+fn row_at<'p>(
+    prog: &'p dyn Program,
+    v: &gx_view::derive::View<'_>,
+    (card, face): (u16, u8),
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    si: u16,
+) -> Option<(Row, &'p [Check])> {
+    let s = slots.get(usize::from(si))?;
+    if s.status & status::PHASED_OUT != 0 {
+        return None;
+    }
     let list = prog.combat_checks(card, face);
     if list.is_empty() {
         return None;

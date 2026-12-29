@@ -8,7 +8,6 @@ use gx_prog::touch::{SIZE, Touch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
-use gx_state::zone;
 use gx_view::derive::Buffer;
 use gx_view::{ce, chars, repl_index};
 
@@ -37,15 +36,7 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if found == want {
         return want;
     }
-    let copies = chars::copies(v.ce_orders);
-    let r = cx.g.regions();
-    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    for &si in field {
-        let at = usize::from(si);
-        let Some(s) = r.slots.get(at) else { continue };
-        let Some(id) = chars::ability_face(prog, copies, s, v.chars, at) else {
-            continue;
-        };
+    for (_, s, id) in chars::field_faces(&cx.g.facts(), &v, prog) {
         for (i, st) in (0u8..).zip(prog.statics(id.0, id.1)) {
             let could = ce::cond_touch(prog, (id.0, id.1, i), s.controller() != seat).both(want);
             let forgot = could.facets & SIZE != 0 && trial::forgets(Forgets::Sizes);

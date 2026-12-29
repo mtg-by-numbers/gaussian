@@ -253,6 +253,11 @@ fn one_way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut more = false;
     let add = adds(cx, (seat, slot), ab, board, (&mut row, &mut more))?;
+    let prog = cx.env.derive.prog;
+    let add = add.and_then(|y| {
+        let (words, key) = mana::spent::of_added(prog, &*cx.d, slot, (y.words, y.key, y.n))?;
+        Some(Yield { words, key, ..y })
+    });
     let add = add.and_then(|y| board.triggers.with(cx, (seat, slot), ab, y));
     if open || add.is_none() {
         row.flags |= flag::OPEN;

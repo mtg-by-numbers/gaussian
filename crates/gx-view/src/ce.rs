@@ -25,7 +25,9 @@ mod build;
 pub(crate) mod builtin;
 pub(crate) mod cond;
 pub(crate) use cond::{cond_at, link_owner, status_source};
-pub use cond::{cond_of_itself, cond_touch, designated, designations_given, seat_has};
+pub use cond::{
+    cond_of_itself, cond_touch, designated, designations_given, entry_static, seat_has,
+};
 mod delta;
 pub(crate) use delta::for_granted_parts;
 pub use delta::tap_scoped;

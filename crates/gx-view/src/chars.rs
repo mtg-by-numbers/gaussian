@@ -130,7 +130,7 @@ pub(crate) use dep::{
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::{refmode, trial_count};
-pub use pile_faces::{AbilityFaces, ability_faces, lower_faces};
+pub use pile_faces::{AbilityFaces, ability_faces, field_faces, lower_ability_faces, lower_faces};
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active, repl_active, rules_active};
@@ -753,6 +753,15 @@ pub(super) fn walk_layers<'a>(
                 visit.as_mut(),
             )?;
         }
+        if r.prog.has_mutate() {
+            let set = r.work.sets.get(..r_words).unwrap_or(&[]);
+            granted::components(
+                (r.facts, r.prog),
+                (&*r.work.walk, set),
+                r.work.grants,
+                visit.as_mut(),
+            )?;
+        }
         if let Some(trace::Visit::Base(target, out)) = visit {
             trace::note_base(r.work.walk, target, out);
         }
@@ -844,6 +853,10 @@ fn copy_pass(
     if w.prog.has_copy_abilities() {
         let set = w.sets.get(..w.words).unwrap_or(&[]);
         copy::give_abilities(w.f, w.prog, (w.walk, set), w.grants, w.visit.as_mut())?;
+    }
+    if w.prog.has_mutate() {
+        let set = w.sets.get(..w.words).unwrap_or(&[]);
+        granted::components((w.f, w.prog), (w.walk, set), w.grants, w.visit.as_mut())?;
     }
     Ok(n)
 }

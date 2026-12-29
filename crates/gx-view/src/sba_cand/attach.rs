@@ -15,6 +15,7 @@ use gx_prog::player_rule::{attached, kind};
 use gx_state::event::emit::host_seat;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d11_copy_faces::Pile;
 
 const _: () = assert!(ty::PERMANENT & attach::ENCHANT_PLAYER == 0);
 
@@ -122,7 +123,7 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    if host.is_some_and(|h| !kept_off(prog, (f.slots, v), (si, h), kind))
+    if host.is_some_and(|h| !kept_off(prog, (f.slots, v, f.piles), (si, h), kind))
         && host_fits_face(
             (prog, v.chars_spill),
             &face,
@@ -393,7 +394,7 @@ fn effective_attach(
 /// [`Marks::EMPTY`](chars::chosen::Marks::EMPTY).
 pub fn host_fits(
     prog: &dyn Program,
-    (slots, v): (&[Slot], &View<'_>),
+    (slots, v, piles): (&[Slot], &View<'_>, &[Pile]),
     (si, h): (usize, usize),
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
@@ -402,7 +403,7 @@ pub fn host_fits(
     let mut face = chars::face_of(prog, e.copy);
     (face.attach, face.enchant) = effective_attach(prog, e, &face);
     host_fits_face((prog, v.chars_spill), &face, e, he, chosen, None)
-        && !kept_off(prog, (slots, v), (si, h), face.attach)
+        && !kept_off(prog, (slots, v, piles), (si, h), face.attach)
 }
 
 /// Whether a [`kind::CANT_BE_ATTACHED`] rule of the permanent in slot `h`, or of something attached to
@@ -412,11 +413,11 @@ pub fn host_fits(
 #[inline]
 fn kept_off(
     prog: &dyn Program,
-    (slots, v): (&[Slot], &View<'_>),
+    at: (&[Slot], &View<'_>, &[Pile]),
     (si, h): (usize, usize),
     what: u8,
 ) -> bool {
-    prog.rare() & gx_prog::rare::PRINTED_BAN != 0 && kept_off_by(prog, (slots, v), (si, h), what)
+    prog.rare() & gx_prog::rare::PRINTED_BAN != 0 && kept_off_by(prog, at, (si, h), what)
 }
 
 /// [`kept_off`] for a program with a ban.
@@ -424,7 +425,7 @@ fn kept_off(
 #[inline(never)]
 fn kept_off_by(
     prog: &dyn Program,
-    (slots, v): (&[Slot], &View<'_>),
+    (slots, v, piles): (&[Slot], &View<'_>, &[Pile]),
     (si, h): (usize, usize),
     what: u8,
 ) -> bool {
@@ -437,7 +438,7 @@ fn kept_off_by(
     let says = |x: usize, of: u8| {
         slots.get(x).is_some_and(|s| {
             chars::flags_at(v.chars, x) & ch_flag::LOST_ALL == 0
-                && chars::ability_face(prog, copies, s, v.chars, x).is_some_and(|(card, face)| {
+                && chars::ability_faces(prog, (copies, piles), s, v.chars, x).any(|(card, face)| {
                     prog.player_rules(card, face).iter().any(|r| {
                         r.what() == kind::CANT_BE_ATTACHED
                             && r.n & bit != 0
