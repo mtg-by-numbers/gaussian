@@ -104,7 +104,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::ArrivedThisTurn(_) => return Err(atom("turn history")),
         // CR 701.37b: a designation is tested by the program scope (`program_scope`).
         Filter::Designated(_) => return Err(atom("designation")),
-        Filter::PowerVsToughness(_) | Filter::BaseSize(..) => {
+        Filter::PowerVsToughness(_) | Filter::TotalSize(..) | Filter::BaseSize(..) => {
             return Err(atom("compare"));
         }
         // CR 301.5, 303.4: the program scope tests it (`program_scope`).

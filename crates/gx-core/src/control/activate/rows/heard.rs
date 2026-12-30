@@ -61,6 +61,11 @@ impl Triggers {
         })
     }
 
+    /// Whether there is none.
+    pub(super) const fn none(&self) -> bool {
+        self.n == 0
+    }
+
     /// Whether the object in `slot` has one of them.
     pub(super) fn hears(&self, slot: u16) -> bool {
         self.any(|s| s == slot)

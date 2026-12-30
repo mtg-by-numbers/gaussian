@@ -555,6 +555,16 @@ const fn owned(f: &Filter) -> bool {
     matches!(f, Filter::Owner(_))
 }
 
+/// The signature bit past those of the five colours: no colour, or more than one (CR 105.2).
+const fn colours_bit(f: &Filter) -> u32 {
+    sig::COLOURS
+        + if matches!(f, Filter::Colourless) {
+            5
+        } else {
+            6
+        }
+}
+
 /// Compiles what a creature did in combat (CR 508.1, 509.1g, 509.1h, 702.154c) or a card's
 /// arrival in a graveyard during this combat (CR 404.1, 506.1).
 fn combat_history_lit(f: CombatHistory, neg: bool) -> Result<Lit, Refusal> {
@@ -665,6 +675,10 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         Filter::Goaded => eq(atom::GOADED, 1),
         // CR 208.1: "power less than its toughness" is a difference below 0.
         Filter::PowerVsToughness(c) => Lit::Atom(atom::POWER_OVER_TOUGHNESS, turned(*c, neg), 0),
+        Filter::TotalSize(c, n) => {
+            let n = i16::try_from(*n).ok()?;
+            Lit::Atom(atom::POWER_PLUS_TOUGHNESS, turned(*c, neg), n)
+        }
         // CR 208.4b.
         Filter::BaseSize(p, c, n) => {
             let kind = match (p, n) {
@@ -828,8 +842,7 @@ pub(super) fn literal(
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
         Filter::Supertype(s) => sig_lit(sig::SUPER + supertype_bit(*s), neg),
         Filter::Colour(c) => sig_lit(sig::COLOURS + colour_bit(*c), neg),
-        Filter::Colourless => sig_lit(sig::COLOURS + 5, neg),
-        Filter::Multicoloured => sig_lit(sig::COLOURS + 6, neg),
+        Filter::Colourless | Filter::Multicoloured => sig_lit(colours_bit(f), neg),
         Filter::Zone(z) => sig_lit(sig::ZONE + zone_code(*z), neg),
         // CR 508.1b, 506.4c: the seat the attacker's combat-table row names, or
         // a planeswalker of that player's (`Candidate::defender`).

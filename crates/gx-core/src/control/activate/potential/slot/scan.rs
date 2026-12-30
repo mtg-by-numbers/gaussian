@@ -22,6 +22,7 @@ use super::super::legs::{self, Budget};
 use super::super::{Ctx, GameStore, StepError, chosen_ty};
 use super::lost_ab;
 use crate::control::activate::bar::Lost;
+use crate::control::activate::question::after;
 use crate::control::activate::{costs, try_ready};
 use crate::mana;
 
@@ -88,7 +89,7 @@ impl<'e> Scan<'e> {
         (budget, track): (&mut Budget<'_>, &mut MultiTrack),
     ) -> Result<(), StepError> {
         if !ab.mana
-            || lost_ab(lost, slot, &ab)
+            || lost_ab(cx, lost, slot, &ab)
             || !super::super::coupled::free_or_mark(&ab, &mut self.saw)
         {
             track.drop_out();
@@ -100,7 +101,7 @@ impl<'e> Scan<'e> {
             return Ok(());
         }
         let pooled = legs::has_pool_leg(&ab);
-        let (self_sac, sp) = (costs::removes_self(&ab), spend(&ab));
+        let (self_sac, sp) = (after::uses_up(cx, slot, &ab), spend(&ab));
         if self_sac && !ab.tap && !later {
             track.drop_out();
             self.defer |= 1u64 << i;
@@ -121,6 +122,14 @@ impl<'e> Scan<'e> {
         if !r || !budget.tap_fits(cx, (seat, slot), (&ab, sp, pooled, self_sac), lost)? {
             track.drop_out();
             return Ok(());
+        }
+        // CR 605.3b, 701.21a: what it adds is there, its source may not be. The walk counts the mana alone.
+        // Engine point (wrong): nobody is told, and the source is sacrificed for the play once more.
+        if self_sac
+            && !costs::removes_self(&ab)
+            && !gx_state::mutant::on("source-gone-with-its-mana-unsaid")
+        {
+            budget.note_buried(slot);
         }
         track.step(cx.env.derive.prog, &ab, own && plain);
         self.tap_pool |= u64::from(pooled) << i;

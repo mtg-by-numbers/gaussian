@@ -171,8 +171,13 @@ fn face_of<G: GameStore, D: Buffer + ?Sized>(
 /// Whether ability `ab` of `slot` is one the set `lost` bars: a sacrifice of
 /// a source a chosen cost leg needs, or a `{T}` of one a tap leg needs (its
 /// other abilities still count).
-pub(super) fn lost_ab(lost: Option<&Lost>, slot: u16, ab: &Ability<'_>) -> bool {
-    lost.is_some_and(|l| bar::lost_bars(l, slot, ab))
+pub(super) fn lost_ab<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    lost: Option<&Lost>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    lost.is_some_and(|l| bar::lost_bars(cx, l, slot, ab))
 }
 
 /// One source's share of `potential` when the program has flexible

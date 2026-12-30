@@ -1,0 +1,30 @@
+# Four seats. Five real lands with one counter each make the five mana that a spell costs, and none of them is left for
+# the land that it costs as well (CR 601.2g, 601.2h, 605.3b).
+scenario five-real-lands-at-their-last-counter-are-no-mana-and-a-sacrifice-besides
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag cast mana costs counters oracle multiplayer
+def "Dull Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Gem Pit" oracle 0c828f10-4775-492f-9224-1e2814ad2cad
+def "Deep Till" oracle 705509e9-a034-4a5a-9c65-66f58748b8a2
+
+[setup]
+card p1 battlefield "Dull Orb" as @t
+card p1 battlefield "Dull Orb" as @u
+card p1 battlefield "Gem Pit" as @m0 counter mining 1
+card p1 battlefield "Gem Pit" as @m1 counter mining 1
+card p1 battlefield "Gem Pit" as @m2 counter mining 1
+card p1 battlefield "Gem Pit" as @m3 counter mining 1
+card p1 battlefield "Gem Pit" as @m4 counter mining 1
+card p1 hand "Deep Till" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @h

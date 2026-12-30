@@ -747,6 +747,8 @@ pub enum Filter {
         /// What permanents the controller must control.
         filter: Box<Filter>,
     },
+    /// The creature's power and toughness added up compare with the number as stated (CR 208.1).
+    TotalSize(Cmp, i32),
 }
 
 /// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is

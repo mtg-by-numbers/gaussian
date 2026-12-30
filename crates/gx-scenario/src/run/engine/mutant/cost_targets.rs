@@ -88,6 +88,8 @@ group! {
     /// The judge's question takes a count of the board to stay what it is, also when paying raises
     /// it, and hides a spell that can be paid for (wrong, CR 601.2g, 605.3b; #7049).
     JudgeCountTakenToStay,
+    /// A spell on the stack raises no cost, though its text does so for those that target it (wrong, CR 113.6, 601.2f).
+    SpellsOnTheStackTaxNothing,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -119,6 +121,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxXAboveUnread, "target-tax-x-above-unread"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
+    (M::SpellsOnTheStackTaxNothing, "spells-on-the-stack-tax-nothing"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -130,7 +133,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CostTargetsFilterIgnored,
         &["601.2f"],
-        &["a-real-spell-an-opponent-casts-at-a-flying-creature-costs-two-more"],
+        &[
+            "a-real-spell-an-opponent-casts-at-a-flying-creature-costs-two-more",
+            "a-real-sorcerys-tax-is-on-its-own-targeting-alone",
+        ],
     ),
     (
         M::CostTargetsCountedOnce,
@@ -159,6 +165,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-makes-only-a-spell-that-targets-itself-cheaper",
             "a-real-creature-makes-an-opponents-spell-that-targets-itself-cost-two-more",
             "a-real-tax-stays-what-it-was-as-the-spell-was-cast-when-its-target-changes",
+            "a-real-sorcery-on-the-stack-taxes-spells-that-target-it",
         ],
     ),
     (
@@ -343,6 +350,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-spell-is-castable-when-a-sacrifice-for-mana-raises-the-count-of-another-source"],
     ),
+    (
+        M::SpellsOnTheStackTaxNothing,
+        &["601.2f"],
+        &["a-real-sorcery-on-the-stack-taxes-spells-that-target-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -374,4 +386,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxXAboveUnread, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
+    (M::SpellsOnTheStackTaxNothing, "gx-core::control::cast::costmods"),
 ];

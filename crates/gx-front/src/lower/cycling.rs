@@ -37,6 +37,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::scoped::{ScopeZone, Scoped};
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -175,6 +176,29 @@ fn asked_again(mut a: Ability) -> Ability {
     a
 }
 
+/// A spell that taxes the spells that target it (CR 113.6b, 601.2f): a `Scoped` static of the stack whose one
+/// change is a higher cost of spells that target its source. `None` for any other static, whose refusal is
+/// [`cant_be_countered`]'s.
+fn taxes_its_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let inner = field(x, "ability");
+    if !null(x.get("condition")) || kind(inner) != Some("Static") {
+        return None;
+    }
+    let this = Filter::SameObject(ObjRef::Source);
+    let a = super::ability::ability(inner).ok()?;
+    let own = matches!(&a, Ability::CostMod(m) if m.increase
+        && m.cond.is_none()
+        && matches!(&m.spells, Filter::HasTargetMatching(t) if **t == this));
+    own.then(|| {
+        Ok(Ability::Scoped(Box::new(Scoped {
+            zone: ScopeZone::Stack,
+            cycling: false,
+            reinforce: false,
+            ability: a,
+        })))
+    })
+}
+
 /// "This spell can't be countered" (CR 101.2): a `Scoped` static of the stack
 /// that prohibits a counter of its own source spell, always or while a condition holds (CR 611.3a). Any
 /// other static or scope shape refuses `shape:cant be countered`.
@@ -289,7 +313,9 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // "This spell can't be countered" is a static of the card on the stack
     // (CR 101.2, 113.6e): a face fact, not a scoped activated ability.
     if stack_scope(x) {
-        return own_cast(x).unwrap_or_else(|| cant_be_countered(x));
+        return own_cast(x)
+            .or_else(|| taxes_its_targeting(x))
+            .unwrap_or_else(|| cant_be_countered(x));
     }
     // CR 702.29c: "when you cycle this card" works wherever the cycled card
     // is put, which the release writes as a scope of every zone.

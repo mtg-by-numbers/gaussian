@@ -356,6 +356,12 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Option<[u32; unit::CELLS]> {
     let ops = ab.effect.ops;
     let consts = ab.effect.consts;
+    // CR 605.3b, 608.2c: all of it is added before the first jump, so no way through what follows changes it: a land
+    // that is sacrificed once its counters are gone.
+    let (first, rest) = (ops.get(..jump_pc)?, ops.get(jump_pc..)?);
+    if rest.iter().all(|op| !op.is(Opcode::AddMana)) {
+        return sum_linear(first, consts, src, false);
+    }
     let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
     let then_pc = match (ins.op, ins.args.get(1)) {
         (Opcode::JumpIf, Some(Arg::Imm(pc))) => usize::from(*pc),

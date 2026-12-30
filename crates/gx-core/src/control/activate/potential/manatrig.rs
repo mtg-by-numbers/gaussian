@@ -14,6 +14,7 @@ use super::slot::lost_ab;
 use super::word::fixed;
 use super::{Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready};
 use crate::control::activate::SLOT_WORDS;
+use crate::control::activate::question::after;
 use crate::mana::{self, Supply};
 use gx_prog::spell::On;
 use gx_state::event::EventKind as K;
@@ -373,12 +374,12 @@ pub(super) fn bonus<
             // CR 106.12a: a `{T}` in the cost is the tap the row hears.
             let life = super::spend(&ab);
             let pooled = super::legs::has_pool_leg(&ab);
-            let self_sac = crate::control::activate::costs::sacrifices_self(&ab);
+            let self_sac = after::sacrifices(cx, slot, &ab);
             // CR 605.1b: the tap, or the source sacrificing itself, is what a
             // row hears; any other sacrifice is a choice the walk does not make.
             if !free(&ab)
                 || !(ab.tap || self_sac)
-                || lost_ab(lost, slot, &ab)
+                || lost_ab(cx, lost, slot, &ab)
                 || !try_ready(cx, seat, slot, &ab, true)?
                 || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?
             {
@@ -403,7 +404,7 @@ pub(super) fn bonus<
                 break;
             };
             let prog = cx.env.derive.prog;
-            let leaves = crate::control::activate::costs::removes_self(&ab);
+            let leaves = after::uses_up(cx, slot, &ab);
             let cause = (ab.tap, (self_sac, leaves), made);
             let (g, d) = (&mut *cx.g, &*cx.d);
             heard(

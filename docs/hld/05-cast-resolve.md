@@ -182,6 +182,19 @@ what it adds as the potential does: units each of a colour picked as the
 ability resolves are that many flexible units, also behind a mana cost of the
 ability's own (#6240).
 
+Some lands remove a counter from themselves for mana and are sacrificed as the
+ability resolves if none is left (605.3b, 701.21a). Such a land leaves only when
+the cost takes its last counter (`activate::question::ends`). Then the mana is
+there and the land is not, before the other parts of the cost are paid (601.2g,
+601.2h): the potential notes it, the payment search is asked, and its row says
+that the source is gone, as after `Sacrifice this`. With a counter to spare the
+land stays and can still be the land that the spell costs. If something else in
+the same payment can add or remove counters, the row is open and that step is
+played in the game.
+Every count of what mana abilities sacrifice asks the same (`question::after::sacrifices`,
+`uses_up`): such a land is not sacrificed for more mana, and it is a card that comes into
+the graveyard before a cost exiles cards from there.
+
 #### Activation sets
 
 Built first. The listing walks no permanent it does

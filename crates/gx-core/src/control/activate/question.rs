@@ -39,9 +39,9 @@ use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
-mod after;
-pub(super) use after::puts;
+pub(in crate::control) mod after;
 pub(in crate::control) use after::puts_any;
+pub(super) use after::{Ends, buries, ends, puts};
 pub(super) mod comes;
 pub(super) mod exact;
 pub(in crate::control) mod fall;
@@ -923,6 +923,9 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         gains(cx, (seat, slot), ab)
     };
     a.vague |= gives.is_none();
+    // CR 701.21a: whether the source is there for another cost is not always told.
+    let ends = ends(cx, slot, ab, false);
+    a.left |= if ends == Ends::Unsure { left::LEG } else { 0 };
     let u = Use {
         obj: a.obj(slot)?,
         tag: i,
@@ -932,6 +935,7 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         add,
         hurts,
         gives: gives.unwrap_or(0),
+        leaves: ends != Ends::Stays,
         ..Use::default()
     };
     // One that counts them itself is read with them ([`counted`]).

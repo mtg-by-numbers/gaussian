@@ -1,0 +1,27 @@
+# Four seats. Two real effects each exile what would go to a graveyard. A land that loses its last counter for mana is gone
+# all the same, and is no land to sacrifice for the spell (CR 601.2h, 616.1).
+scenario a-real-land-at-its-last-counter-is-gone-wherever-it-goes
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag cast mana costs counters replacement oracle multiplayer
+def "Pale Field" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Dark Field" oracle f4e32fc1-1b8d-441e-8e76-71f19f98e925
+def "Spent Vale" oracle 26259c65-8f4e-42a6-b8a7-f65c36d35c4d
+def "Quick Till" oracle 28b46183-c62f-47b1-9fee-3ba148202cab
+
+[setup]
+card p1 battlefield "Pale Field" as @p
+card p2 battlefield "Dark Field" as @o
+card p1 battlefield "Spent Vale" as @v counter depletion 1
+card p1 hand "Quick Till" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @r

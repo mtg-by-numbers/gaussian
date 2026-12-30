@@ -40,6 +40,7 @@ pub(super) mod taxed;
 pub(super) mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
+use crate::exec::faces::SPELL_TYPES;
 pub(in crate::control) use typed::as_spell;
 use typed::{chars_pt, is_commander, slot_obj, source_ctl, source_face};
 
@@ -257,28 +258,37 @@ fn each_source(
     let bf = zone::battlefield(r.n);
     // CR 113.6b, 903.6: a card in the command zone works the modifiers
     // that say so too, and a source there has no controller, so its owner
-    // is who they count for (CR 113.8).
+    // is who they count for (CR 113.8). The abilities of an instant or sorcery work while it is
+    // on the stack and nowhere else (CR 113.6).
     let segs = [
-        (false, zone::segment(r.order, r.zones, r.index, bf)),
-        (
-            true,
-            zone::segment(r.order, r.zones, r.index, zone::command(r.n)),
-        ),
+        (SourceIn::Field, bf),
+        (SourceIn::Command, zone::command(r.n)),
+        (SourceIn::Stack, zone::stack(r.n)),
     ];
-    for (in_command, seg) in segs {
-        for &si in seg {
+    for (place, at) in segs {
+        for &si in zone::segment(r.order, r.zones, r.index, at) {
             let Some(s) = r.slots.get(usize::from(si)) else {
                 continue;
             };
+            // An ability on the stack has the card of its source, and is no spell (CR 113.3b, 113.3c).
             if s.status & status::PHASED_OUT != 0
+                || place == SourceIn::Stack && s.stack_source != 0
                 || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
             {
                 continue;
             }
+            let in_command = place == SourceIn::Command;
             let Some(cf) = source_face(prog, (copies, v), (s, si), in_command) else {
                 continue;
             };
-            each_of_face((prog, v), (s, si, in_command), cf, &wants, &mut f)?;
+            // Engine point (CR 113.6, wrong): a spell on the stack works none.
+            if place == SourceIn::Stack
+                && (prog.face(cf.0, cf.1).types & SPELL_TYPES == 0
+                    || gx_state::mutant::on("spells-on-the-stack-tax-nothing"))
+            {
+                continue;
+            }
+            each_of_face((prog, v), (s, si, place), cf, &wants, &mut f)?;
         }
     }
     if gx_state::event::emit::patch::any_part(r.patches_free) {
@@ -291,18 +301,30 @@ fn each_source(
         for (s, si) in field.iter().filter_map(merged) {
             let faces = (copies, r.patches);
             for cf in chars::lower_ability_faces(prog, faces, s, v.chars, usize::from(si)) {
-                each_of_face((prog, v), (s, si, false), cf, &wants, &mut f)?;
+                each_of_face((prog, v), (s, si, SourceIn::Field), cf, &wants, &mut f)?;
             }
         }
     }
     Ok(())
 }
 
+/// Where the source of a modifier is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SourceIn {
+    Field,
+    Command,
+    Stack,
+}
+
 /// [`each_source`] for face `card`, `face` of the source `s` in slot `si`.
 #[inline(always)]
 fn each_of_face(
     (prog, v): (&dyn Program, &gx_view::derive::View<'_>),
-    (s, si, in_command): (&gx_state::store::d01_store_identity_zones::Slot, u16, bool),
+    (s, si, place): (
+        &gx_state::store::d01_store_identity_zones::Slot,
+        u16,
+        SourceIn,
+    ),
     (card, face): (u16, u8),
     wants: &impl Fn(&gx_prog::costmod::CostMod, u8) -> bool,
     f: &mut impl FnMut(
@@ -316,13 +338,13 @@ fn each_of_face(
         return Ok(());
     }
     // Only a source with modifiers reads its controller and LOST_ALL.
-    let Some(ctl) = source_ctl(v, (s, si), in_command) else {
+    let Some(ctl) = source_ctl(v, (s, si), place == SourceIn::Command) else {
         return Ok(());
     };
     let level = chars::level_of(prog, s.ctl_base);
     for (at, m) in mods.iter().enumerate() {
         // Only a modifier that names the command zone works from it.
-        if in_command && m.flags & flag::COMMAND == 0
+        if place == SourceIn::Command && m.flags & flag::COMMAND == 0
             || !wants(m, ctl)
             || !chars::record_active(prog, level, (card, face), level_src::COST_MOD, at as u8)
         {

@@ -156,7 +156,7 @@ fn ability(
         // CR 113.6b, 903.6: the command zone alone, for a commander its owner has there.
         ScopeZone::Command => COMMAND,
         // Only a triggered ability is scoped to both zones or to exile ([`yard_triggers`]).
-        ScopeZone::CommandOrBattlefield | ScopeZone::Exile => {
+        ScopeZone::CommandOrBattlefield | ScopeZone::Exile | ScopeZone::Stack => {
             return Err("engine:scoped ability".into());
         }
     };
@@ -183,7 +183,14 @@ pub fn scoped_static(
     let Ability::CostMod(m) = &x.ability else {
         return yard_static(x, st, row, granted);
     };
-    if x.zone != ScopeZone::CommandOrBattlefield || x.cycling || x.reinforce {
+    if x.cycling || x.reinforce {
+        return Err("engine:scoped cost".into());
+    }
+    // CR 113.6b, 601.2f: a spell that works it from the stack alone.
+    if x.zone == ScopeZone::Stack {
+        return crate::costred::row_on_stack(m, st, row.types, &mut row.cost_mods);
+    }
+    if x.zone != ScopeZone::CommandOrBattlefield {
         return Err("engine:scoped cost".into());
     }
     crate::costred::row_in_command(m, st, &mut row.cost_mods)
@@ -233,7 +240,7 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
             ScopeZone::CommandOrBattlefield => COMMAND_OR_BATTLEFIELD,
             ScopeZone::Command => COMMAND_ALONE,
             ScopeZone::Exile => EXILE,
-            ScopeZone::Hand | ScopeZone::HandOrCommand => 0,
+            ScopeZone::Hand | ScopeZone::HandOrCommand | ScopeZone::Stack => 0,
         },
         // CR 702.29c, 113.6b: a trigger on its own card's discard works where
         // the discard put the card.

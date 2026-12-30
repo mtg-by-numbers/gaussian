@@ -35,6 +35,7 @@ use super::super::slot::{self, MultiShape, SlotMana, lost_ab};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
 use super::{Budget, Pools, STARVED, Skip, bit, clear_bit, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
+use crate::control::activate::question::after;
 use crate::control::activate::walk::decode_overflow_slot;
 use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
 use crate::mana::coupled::flex_word;
@@ -586,10 +587,10 @@ pub(super) fn is_counted_tap_source<
         };
         if !ab.mana
             || !ab.tap
-            || lost_ab(lost, cand, &ab)
+            || lost_ab(cx, lost, cand, &ab)
             || has_tap_leg(&ab)
-            || (costs::removes_self(&ab)
-                && bit(&pools.sac, cand)
+            || (bit(&pools.sac, cand)
+                && after::uses_up(cx, cand, &ab)
                 && (!bit(&pools.own_sac, cand)
                     || gx_state::mutant::on("tap-sac-source-also-helps")))
         {

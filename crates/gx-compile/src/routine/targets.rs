@@ -710,6 +710,7 @@ fn is_leaf(f: &Filter) -> bool {
             | Filter::Alone
             | Filter::Designated(_)
             | Filter::PowerVsToughness(_)
+            | Filter::TotalSize(..)
             | Filter::BaseSize(..)
             | Filter::EnteredThisTurn
             | Filter::WasDealtDamageThisTurn

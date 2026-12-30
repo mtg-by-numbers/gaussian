@@ -452,6 +452,7 @@ const PINNED: &[Pinned] = &[
         0,
         p::EVENT_PLAYER,
     ),
+    ("POWER_PLUS_TOUGHNESS", 0, cf::CHARS_PT, 0, 0, 0),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

@@ -191,6 +191,12 @@ impl<'a> Budget<'a> {
     pub(super) fn seen(&self) -> Option<[u32; SLOT_WORDS]> {
         self.pools.as_ref().map(|p| p.seen)
     }
+    /// Notes that a mana ability gives up its own source in `slot` as it resolves: another cost may want it.
+    #[cold]
+    pub(super) fn note_buried(&mut self, slot: u16) {
+        set_bit(&mut self.pools.get_or_insert(Pools::EMPTY).seen, slot);
+        self.legs_touched = true;
+    }
     /// [`Met::helpers`] of the walk.
     #[inline]
     pub(super) fn helpers(&self) -> u8 {

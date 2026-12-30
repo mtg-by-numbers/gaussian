@@ -25,6 +25,7 @@ use gx_ir::value::Value;
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::subtype_kinds::ty;
 
 pub use costmod::MAX_PER_FACE;
 
@@ -140,6 +141,24 @@ pub fn granted_row(
 /// (the source is never a spell it changes).
 pub fn row_in_command(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     row_with(m, st, rows, true)
+}
+
+/// [`row`] for a modifier that a spell works while it is on the stack, and nowhere else (CR 113.6b, 601.2f). Nothing in
+/// the row says so: an instant or sorcery is a source nowhere else (CR 113.6), and another card with such a static is
+/// refused. Only an increase for spells that target it: the walk looks no further.
+pub fn row_on_stack(
+    m: &CostMod,
+    st: &Subtypes,
+    types: u16,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let this = Filter::SameObject(ObjRef::Source);
+    let own = matches!(&m.spells, Filter::HasTargetMatching(t) if **t == this);
+    let spell = types & (ty::INSTANT | ty::SORCERY) != 0;
+    if !spell || !own || !m.increase || m.scale != Scale::Fixed || m.cond.is_some() {
+        return Err("engine:scoped cost".into());
+    }
+    row_with(m, st, rows, false)
 }
 
 /// `f` without its conjuncts that exclude the source ("other"), and whether it had one.

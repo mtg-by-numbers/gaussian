@@ -292,6 +292,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Alone
         | Filter::Designated(_)
         | Filter::PowerVsToughness(_)
+        | Filter::TotalSize(..)
         | Filter::BaseSize(..)
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn

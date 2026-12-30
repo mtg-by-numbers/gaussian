@@ -187,7 +187,10 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if count > 127 {
         return Err("engine:sacrifice players".into());
     }
-    if !c.adds.is_empty() {
+    // CR 605.3b, 701.21a: a mana ability may sacrifice its own source as it resolves, once its
+    // counters are gone: one move with nothing to choose.
+    let own = !*one && *set == ObjSet::One(ObjRef::Source);
+    if !c.adds.is_empty() && !own {
         return Err("engine:sacrifice in a mana ability".into());
     }
     if !*one {

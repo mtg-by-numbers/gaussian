@@ -422,6 +422,8 @@ pub const CONTROLLER_HAS: u8 = 85;
 /// The candidate is attached to the player the triggering event names (CR 303.4, 603.2):
 /// `c.attached_to == 0x8000 | cx.event_player`.
 pub const ATTACHED_TO_PLAYER: u8 = 86;
+/// The candidate's power and toughness added up, compared with `value` (CR 208.1).
+pub const POWER_PLUS_TOUGHNESS: u8 = 87;
 
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
@@ -651,6 +653,7 @@ pub const ROWS: &[Row] = &[
     row!(CONTROLLER_HAS, chars: cf::CHARS_CONTROLLER | cf::CHARS_TYPES | cf::CHARS_SUBTYPES, own: f::ZONE | f::CONTROLLER | f::PHASING),
     // CR 303.4, 603.2: attached to the player the event names.
     row!(ATTACHED_TO_PLAYER, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_PLAYER, own: f::ATTACH),
+    row!(POWER_PLUS_TOUGHNESS, chars: cf::CHARS_PT),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a

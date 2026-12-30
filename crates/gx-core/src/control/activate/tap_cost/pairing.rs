@@ -12,6 +12,7 @@
 //! the other way in turn ([`pays_for_taps`]): every supply that asks is one the rules allow.
 
 use super::super::potential::{life_cost, pays_for_taps, takes_untapped};
+use super::super::question::after as after_use;
 use super::super::{Met, plain, try_potential_into_without_life, walk};
 use super::another::{PEERS, Tapped, after, made_by, strike};
 use super::more::More;
@@ -71,7 +72,7 @@ pub(in crate::control::activate) fn again<
             let i = left.trailing_zeros() as u8;
             left &= left - 1;
             let cost = plain::ability_in(cx, at, slot, i)
-                .map(|(ab, _)| (life_cost(&ab), costs::removes_self(&ab)));
+                .map(|(ab, _)| (life_cost(&ab), after_use::uses_up(cx, slot, &ab)));
             if let Some(cost) = cost
                 && *same.get_or_insert(cost) == cost
             {

@@ -148,9 +148,15 @@ fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Set {
     let prog = cx.env.derive.prog;
     let mut stays = |slot: u16| {
-        (0..=u8::MAX)
-            .map_while(|i| activate::ability_of(cx.g, &*cx.d, prog, slot, i))
-            .any(|ab| ab.mana && !ab.costs.iter().any(|l| l.part().gives_source()))
+        for i in 0..=u8::MAX {
+            let Some(ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                break;
+            };
+            if ab.mana && !activate::question::after::uses_up(cx, slot, &ab) {
+                return true;
+            }
+        }
+        false
     };
     let slots = b.seat.slots.iter().zip(0u8..);
     slots

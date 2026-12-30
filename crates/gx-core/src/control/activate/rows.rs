@@ -20,7 +20,7 @@ use super::super::question::steady::{self, CASTS, PAYS};
 use super::potential::each::{different, one_of_each};
 use super::question::comes::gained;
 use super::question::exact::Gives;
-use super::question::{amount, gains};
+use super::question::{Ends, amount, ends, gains};
 use super::{Ctx, GameStore, StepError, costs, flex, try_ready};
 use crate::mana;
 use crate::payment::step::bit;
@@ -260,6 +260,13 @@ fn one_way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(Yield { words, key, ..y })
     });
     let add = add.and_then(|y| board.triggers.with(cx, (seat, slot), ab, y));
+    // CR 605.3b, 701.21a: one that is sacrificed as the ability resolves is gone with the step, as one that the cost
+    // takes is. What hears the mana comes after that.
+    match ends(cx, slot, ab, board.far) {
+        Ends::Stays => {}
+        Ends::Goes if board.triggers.none() => parts::buried(cx, (seat, slot), b, &mut row)?,
+        Ends::Goes | Ends::Unsure => open = true,
+    }
     if open || add.is_none() {
         row.flags |= flag::OPEN;
     }

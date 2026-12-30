@@ -1,0 +1,73 @@
+# Four seats. A real sorcery (Oracle id d3455e93-3a05-42db-945d-c4c85f4ac827) makes a token whose size is the instant and
+# sorcery cards in its controller's graveyard plus the cards with flashback that player owns in exile (CR 107.1a, 208.2a,
+# 604.3, 702.34a). The sorcery is counted once it is in the graveyard. A card without flashback in exile, and every
+# opponent's card, adds nothing. Cast again by flashback the sorcery is exiled, and still counts there.
+scenario a-real-sorcerys-token-counts-the-graveyard-and-flashback-cards-in-exile
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag cda oracle multiplayer token flashback exile graveyard
+def "Storm Song" oracle d3455e93-3a05-42db-945d-c4c85f4ac827
+def "Quick Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Twice Read" oracle 3d6fa57a-aa53-4b5c-b8af-a7612c823117
+
+[setup]
+card p1 hand "Storm Song" as @storm
+card p1 hand "Quick Spark" as @spark
+card p1 graveyard "Quick Spark"
+card p1 graveyard "Twice Read"
+card p1 exile "Twice Read"
+card p1 exile "Quick Spark"
+card p2 graveyard "Quick Spark"
+card p2 exile "Twice Read"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{R}{6}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @storm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+token @one "Elemental"
+stats @one 4 4
+has-keyword @one trample
+colour @one R
+
+[actions]
+p1 cast @storm as flashback
+
+[expect]
+zone @storm stack
+stats @one 3 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @storm exile
+tokens p1 2 creature
+stats @one 4 4
+
+[actions]
+p1 cast @spark target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spark graveyard
+stats @one 5 5

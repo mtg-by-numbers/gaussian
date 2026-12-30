@@ -673,6 +673,11 @@ fn tested(p: &Value, t: &Value) -> Result<Filter, Refusal> {
         Some("ColorCount") => colour_count(c, n),
         Some("BasePower") => base(Prop::Power),
         Some("BaseToughness") => base(Prop::Toughness),
+        // CR 208.1: the sum of the two sizes, compared with a fixed number.
+        Some("TotalPowerAndToughness") => match n {
+            Num::Fixed(n) => Ok(Filter::TotalSize(c, n)),
+            _ => refuse("Property", p),
+        },
         _ => Ok(Filter::Compare(prop(p)?, c, n)),
     }
 }

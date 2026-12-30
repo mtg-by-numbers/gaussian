@@ -132,6 +132,7 @@ fn rare_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         atom::GOADED => (i16::from(c.defender & defender::GOADED != 0), 1),
         // CR 208.1, 107.1b: both numbers may be negative.
         atom::POWER_OVER_TOUGHNESS => (c.power.saturating_sub(c.toughness), a.value),
+        atom::POWER_PLUS_TOUGHNESS => (c.power.saturating_add(c.toughness), a.value),
         // CR 208.4b.
         atom::BASE_POWER => (c.base_size().0, a.value),
         atom::BASE_TOUGHNESS => (c.base_size().1, a.value),
@@ -473,6 +474,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         atom::BLOCKED
         | atom::GOADED
         | atom::POWER_OVER_TOUGHNESS
+        | atom::POWER_PLUS_TOUGHNESS
         | atom::BASE_POWER
         | atom::BASE_TOUGHNESS
         | atom::POWER_OVER_BASE
