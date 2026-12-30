@@ -57,6 +57,11 @@ group! {
     /// What counts the permanents that moved counts each card of a melded or merged one (wrong, CR 713.8e,
     /// 731.3).
     MergedPermanentMovesAsMany,
+    /// A set that is to gather one card of a melded or merged permanent gathers each (wrong, CR 713.8e, 731.3).
+    SetGathersEachMergedCard,
+    /// The one card that a set gathers of a merged permanent is its commander, which is put into the command zone and
+    /// not where the others go (wrong, CR 903.9c).
+    GatheredCardIsTheCommander,
     /// What a spell keeps of a target that left has the card on top of it alone (wrong, CR 608.2h,
     /// 702.140e).
     TargetImageForgetsItsPatch,
@@ -97,6 +102,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CardWithMutateUnread, "family-filter-mutate-unread"),
     (M::MergedSizeAddsToTheTop, "merged-size-adds-to-the-top"),
     (M::MergedPermanentMovesAsMany, "merged-permanent-moves-as-many"),
+    (M::SetGathersEachMergedCard, "set-gathers-each-merged-card"),
+    (M::GatheredCardIsTheCommander, "gathered-card-is-the-commander"),
     (M::TargetImageForgetsItsPatch, "target-image-forgets-its-patch"),
     (M::CardUnderATokenNotReplaced, "card-under-a-token-not-replaced"),
     (M::MergeUnderACopyThatEnds, "merge-under-a-copy-that-ends"),
@@ -232,6 +239,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-sweeper-counts-a-merged-permanent-as-one-creature-destroyed", "a-real-sweeper-counts-a-melded-permanent-as-one-creature-destroyed"],
     ),
     (
+        M::SetGathersEachMergedCard,
+        &["713.8e", "731.3"],
+        &["a-real-return-to-the-hand-counts-a-merged-permanent-as-one-permanent-returned", "a-real-return-to-the-hand-counts-a-melded-permanent-as-one-permanent-returned"],
+    ),
+    (
+        M::GatheredCardIsTheCommander,
+        &["903.9c"],
+        &["a-real-return-to-the-hand-counts-a-melded-commander-put-into-the-command-zone", "a-real-return-to-the-hand-counts-a-permanent-of-three-cards-with-a-commander-once"],
+    ),
+    (
         M::TargetImageForgetsItsPatch,
         &["608.2h"],
         &["a-real-spell-copies-the-merged-creature-it-exiled"],
@@ -287,6 +304,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExileUntilManyFindsOne, "gx-compile::routine"),
     (M::MergedSizeAddsToTheTop, "gx-view::chars"),
     (M::MergedPermanentMovesAsMany, "gx-core::exec"),
+    (M::SetGathersEachMergedCard, "gx-state::event::emit::pile"),
+    (M::GatheredCardIsTheCommander, "gx-state::event::emit::pile"),
     (M::TargetImageForgetsItsPatch, "gx-state::event::emit::target_lki"),
     (M::CardUnderATokenNotReplaced, "gx-core::replace"),
     (M::MergeUnderACopyThatEnds, "gx-state::event::emit::pile"),

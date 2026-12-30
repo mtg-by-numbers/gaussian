@@ -238,7 +238,9 @@ impl SeatView<'_> {
             | dur::WHILE_PHASED_IN
             | dur::UNTIL_CAST
             | dur::WHILE_IN_EXILE => out.until_object = self.named_obj_ref(r.until),
-            dur::UNTIL_STEP | dur::WHILE_COUNTER => out.until_num = r.until,
+            dur::UNTIL_STEP | dur::WHILE_COUNTER | dur::DURING_ADDED_COMBAT => {
+                out.until_num = r.until;
+            }
             // Whether it was made this turn, so that this is not its last one.
             dur::END_OF_YOUR_NEXT_TURN => {
                 out.until_num = u32::from(r.until == self.b.turn.turn_no);

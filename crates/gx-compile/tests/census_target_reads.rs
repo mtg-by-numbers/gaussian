@@ -243,6 +243,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
                 filter(x, seen);
             }
         }
+        Filter::CombatHistory(h) => h.with.iter().for_each(|o| obj_ref(*o, seen)),
         Filter::WordPlace(k) | Filter::Alike { first: k, .. } => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
@@ -793,6 +794,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(&x.total, seen);
             x.always.iter().for_each(|o| obj_ref(*o, seen));
         }
+        Effect::PutCountersPerColour { on, .. } => obj_set(on, seen),
         Effect::PickedCounters(x) => {
             obj_set(&x.from, seen);
             x.to.iter().for_each(|to| obj_set(to, seen));

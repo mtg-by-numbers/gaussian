@@ -55,7 +55,7 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, OwnNumber, PickedCounters};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::{Cmp, Value as Num};
 
 mod cost;
@@ -81,7 +81,74 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
         "MoveCounters" => Some(moved(a)),
         "DistributeCounters" => Some(picked::shared(a)),
         "DuplicateCounters" => Some(copied(a)),
+        "PutChosenCounters" => Some(chosen(a)),
         _ => None,
+    }
+}
+
+/// `PutChosenCounters`: counters whose kind or recipient per colour is chosen as the effect
+/// resolves (CR 122.1, 608.2d).
+fn chosen(a: &Value) -> Result<Effect, Refusal> {
+    let Some(pairs) = a.obj() else {
+        return Err(shape("chosen counters"));
+    };
+    if pairs
+        .iter()
+        .any(|(k, v)| !matches!(k.as_str(), "choice" | "objects") && !super::statics::is_inert(v))
+    {
+        return Err(shape("chosen counters"));
+    }
+    let choice = field(a, "choice");
+    let Some([(variant, val)]) = choice.obj() else {
+        return Err("Operation::PutChosenCounters".into());
+    };
+    let objects = field(a, "objects");
+    match variant.as_str() {
+        "OneOf" => {
+            let list = val.arr().unwrap_or(&[]);
+            if !(2..=gx_ir::effect::MAX_LISTS).contains(&list.len()) {
+                return Err(shape("chosen counter kinds"));
+            }
+            let kinds: Vec<Counter> = list.iter().map(object_kind).collect::<Result<_, _>>()?;
+            let k = super::each_object::fresh_binding()?;
+            super::each_object::for_each_set(k, objects, false, |o| {
+                // Scoped wrong lowering (CR 608.2d): puts the first listed kind without asking.
+                if toggle::on("chosen-counter-first-only") {
+                    return Ok(vec![Effect::AddCounters {
+                        on: ObjSet::One(o),
+                        counter: kinds[0],
+                        count: Num::Fixed(1),
+                    }]);
+                }
+                let arms = kinds
+                    .iter()
+                    .map(|&counter| {
+                        vec![Effect::AddCounters {
+                            on: ObjSet::One(o),
+                            counter,
+                            count: Num::Fixed(1),
+                        }]
+                    })
+                    .collect();
+                Ok(vec![Effect::ChooseAmong(arms)])
+            })
+        }
+        "OnePerColor" => {
+            let counter = object_kind(val)?;
+            let on = set(objects)?;
+            if !matches!(
+                on,
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    ..
+                }
+            ) {
+                return Err(shape("chosen counter objects"));
+            }
+            Ok(Effect::PutCountersPerColour { on, counter })
+        }
+        other => Err(format!("CounterChoice::{other}")),
     }
 }
 

@@ -10,6 +10,10 @@ group! {
     EverybodyTargetsPast,
     /// Shroud is passed over with hexproof (wrong, CR 609.4, 702.18a).
     ShroudGoesToo,
+    /// A rule for everybody's spells and abilities is of its controller's alone (wrong, CR 609.4).
+    RuleOfAllIsYours,
+    /// Ward triggers though a permanent says it doesn't (wrong, CR 101.2, 603.2).
+    SilencedWardTriggers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -17,12 +21,16 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HexproofStands, "despite-hexproof-unread"),
     (M::EverybodyTargetsPast, "despite-hexproof-for-everyone"),
     (M::ShroudGoesToo, "despite-hexproof-and-shroud"),
+    (M::RuleOfAllIsYours, "despite-hexproof-of-all-is-yours"),
+    (M::SilencedWardTriggers, "silenced-ward-triggers"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
 const ONE_TURN: &str = "a-real-land-lets-its-player-target-past-hexproof-until-end-of-turn";
+const EVERYBODY: &str = "creatures-of-opponents-are-targeted-past-hexproof-by-every-player";
+const SILENT: &str = "ward-abilities-of-opponents-creatures-dont-trigger";
 const WALKER: &str = "a-real-planeswalker-lets-its-player-target-past-hexproof";
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
@@ -40,6 +48,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::EverybodyTargetsPast, &["609.4"], &[WALKER]),
     (M::ShroudGoesToo, &["609.4"], &[WALKER]),
+    (M::RuleOfAllIsYours, &["609.4"], &[EVERYBODY]),
+    (M::SilencedWardTriggers, &["702.21a"], &[SILENT]),
 ];
 
 /// The module each mutation breaks.
@@ -47,4 +57,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HexproofStands, "gx-core::control::player_rules"),
     (M::EverybodyTargetsPast, "gx-core::control::player_rules"),
     (M::ShroudGoesToo, "gx-core::target"),
+    (M::RuleOfAllIsYours, "gx-core::control::player_rules"),
+    (M::SilencedWardTriggers, "gx-core::trigger::keyword"),
 ];

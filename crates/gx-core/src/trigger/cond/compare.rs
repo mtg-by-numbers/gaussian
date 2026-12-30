@@ -305,6 +305,24 @@ fn defender_counters<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, cx: &FilterCx) 
     })
 }
 
+/// Whether the damage of `ev` was dealt to the defending player of `source`, or of the object it is attached to
+/// when `c` says so (CR 506.2, 508.5).
+#[cold]
+#[inline(never)]
+fn damaged_defender<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, source: u32, ev: &Event) -> bool {
+    let attacker = match c.value {
+        0 => source,
+        _ => crate::trigger::attached_of(g.regions().slots, source),
+    };
+    let seat = crate::control::combat::defended::defending_of_source(g, attacker);
+    // Engine point (wrong): the player whose turn it is defends.
+    let seat = match gx_state::mutant::on("damaged-defender-is-the-active-player") {
+        true => g.regions().turn_plan.active,
+        false => seat,
+    };
+    ev.event_kind() == Some(gx_state::event::EventKind::DamageDealt) && ev.b == u32::from(seat)
+}
+
 /// The property `p` (a `filter::prop` code) of the entry in slot `si`.
 fn property(v: &View<'_>, si: usize, p: i16) -> Option<i32> {
     let p = u8::try_from(p).ok()?;
@@ -379,6 +397,7 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
             defender_unbeaten(g, (v, prog), c, cx)
         }
         cond::DEFENDER_COUNTERS => defender_counters(g, c, cx),
+        cond::DAMAGED_DEFENDER => ev.is_some_and(|e| damaged_defender(g, c, cx.source, e)),
         cond::OPP_MORE_LIFE => against_opponents(g, (v, prog), Measure::Life, (c, cx, ctl)),
         cond::OPP_MORE_COUNT => {
             against_opponents(g, (v, prog), Measure::Count(&c.filter), (c, cx, ctl))

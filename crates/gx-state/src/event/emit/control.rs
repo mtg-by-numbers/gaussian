@@ -831,7 +831,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `SkipNext` (CR 500.11, 614.10a, 725.1, 725.2): increments the 3-bit skip
     /// counter for kind `c` (0 to 4: untap, upkeep, draw, combat, turn;
-    /// saturating at 7); `flags` bit 0 decrements it by 1 instead (one skip
+    /// an eighth pending skip is a capacity error, never a lost one); `flags` bit 0 decrements it by 1 instead (one skip
     /// occurrence used up). Kinds 5 (`END_TURN`) and 6 (`END_COMBAT`) set (or,
     /// with `flags` bit 0, clear) the spare bit 15 of `skips[0]` or `skips[1]`
     /// as the pending-end mark for CR 725.1 and 725.2. `seat` must be in the game.
@@ -869,7 +869,11 @@ impl<B: MarkOps> Regions<'_, B> {
         let next = if ev.flags() & 1 != 0 {
             cur.saturating_sub(1)
         } else {
-            (cur + 1).min(7)
+            // CR 614.10a: none of them may be lost.
+            match cur {
+                7 => return Err(plan_full(7)),
+                n => n + 1,
+            }
         };
         *m = (*m & !(7 << shift)) | (next << shift);
         Ok((ObjRef::NONE, Touched::default()))

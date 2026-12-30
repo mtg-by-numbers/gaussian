@@ -433,6 +433,7 @@ fn row<'p, G: EmitStore + ?Sized>(
     let mut fx = FilterCx {
         controller: you_of(g, ch, e)?,
         source: e.source,
+        origin: crate::filter_cx::asked_by(g, f, (0, e.source)),
         ..FilterCx::default()
     };
     if f.reads_chosen() {

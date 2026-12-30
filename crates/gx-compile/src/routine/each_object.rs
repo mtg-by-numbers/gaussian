@@ -19,7 +19,7 @@
 use super::{Compiled, Text, filter_ref, flow, mill_this_way, results, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::each::ForEachObj;
-use gx_ir::effect::{Effect, KeywordAct};
+use gx_ir::effect::{Effect, KeywordAct, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::library::Library;
 use gx_prog::filter::prop;
@@ -87,6 +87,12 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
         | Effect::AddCounters {
             on: ObjSet::One(_), ..
         } => true,
+        // CR 611.2c: the effect on each of them is of one instruction, so of one time (CR 613.7a).
+        Effect::Continuous(x)
+            if matches!(x.on, Recipient::Objects(ObjSet::One(ObjRef::Bound(_)))) =>
+        {
+            true
+        }
         Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
         // CR 608.2c: "for each of them that ...": the test is read before the step changes anything.
         Effect::If {
@@ -101,6 +107,20 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
         }
         // CR 608.2d, 608.2f: a host is picked for one attachment after the other.
         Effect::May(v) if matches!(v[..], [Effect::AttachToChosen { .. }]) => false,
+        // CR 608.2d: one choice made separately for each object of the set.
+        Effect::ChooseAmong(lists) if !lists.is_empty() => {
+            for l in lists {
+                if l.is_empty() {
+                    return Err("engine:each object body".into());
+                }
+                for inner in l {
+                    if !at_once(inner)? {
+                        return Err("engine:each object body".into());
+                    }
+                }
+            }
+            false
+        }
         _ => return Err("engine:each object body".into()),
     })
 }

@@ -76,6 +76,52 @@ impl Active {
         self.attack_where
     }
 
+    /// What some check lets creatures attack despite: [`gx_prog::combat::attack_despite`] bits.
+    #[inline]
+    pub(in crate::control::combat) const fn passed_over(&self) -> u8 {
+        self.passed_over
+    }
+
+    /// Whether the [`Kind::AttackDespite`] checks let `u` attack `d` despite all that keeps it from attacking (CR
+    /// 302.6, 609.4, 702.3b).
+    #[cold]
+    #[inline(never)]
+    fn despite_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        u: &Unit,
+        d: Defending,
+    ) -> bool {
+        let mut left = crate::control::combat::attack::barred(cx, u);
+        for row in self.rows.iter().take(self.n) {
+            let what = row.check.pips[gx_prog::combat::attack_despite::WHAT];
+            if row.check.kind != Kind::AttackDespite
+                || left & what == 0
+                || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, u)
+            {
+                continue;
+            }
+            let Some(c) = super::effect_block::check_of(cx.env.derive.prog, row) else {
+                continue;
+            };
+            // Engine point (CR 508.1b): wrong, it names every defender.
+            let named = c.by.is_any()
+                || gx_state::mutant::on("attack-despite-at-anyone")
+                || match d {
+                    Defending::Player(s) => controls(cx, &c, row, s),
+                    Defending::Permanent { walker, ctl, .. } => {
+                        walker
+                            && row.check.flags & flags::OR_PLANESWALKERS != 0
+                            && controls(cx, &c, row, ctl)
+                    }
+                };
+            if named && passes(cx, &c.who, u, (row.ctl, row.slot)) {
+                left &= !what;
+            }
+        }
+        left == 0
+    }
+
     /// The defender a planeswalker or battle unit `w` stands for, `None` for
     /// a battle with no protector (CR 310.9d).
     pub(in crate::control::combat) fn of_walker(w: &Unit) -> Option<Defending> {
@@ -105,6 +151,9 @@ impl Active {
         // Engine point (CR 508.1c): the wrong engine reads no such check.
         if !self.attack_where || gx_state::mutant::on("attack-where-ignored") {
             return true;
+        }
+        if self.passed_over != 0 && !self.despite_all(cx, u, d) {
+            return false;
         }
         for i in 0..self.n {
             let Some(&row) = self.rows.get(i) else {
@@ -281,6 +330,17 @@ pub(super) fn bars_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     };
     let attacker = cx.g.regions().turn_plan.active;
     passes(cx, &c.who, b, (row.ctl, row.slot)) && !controls(cx, &c, row, attacker)
+}
+
+/// Whether the check of `row` has creatures attack a player who is what it asks (CR 508.1d).
+pub(super) fn one_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    row: &Row,
+) -> bool {
+    // Engine point (CR 508.1d): wrong, nobody has to attack one of several players.
+    row.check.kind == Kind::AttackHostController
+        && super::check_of(cx.env.derive.prog, row).is_some_and(|c| c.asks_player())
+        && !gx_state::mutant::on("attack-one-of-unread")
 }
 
 /// The players that the check of `row`, which asks what a player is, names (CR 508.1d), a bit for each.

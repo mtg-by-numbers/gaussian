@@ -258,6 +258,7 @@ macro_rules! suite {
                     dur::UNTIL_STEP,
                     dur::END_OF_COMBAT_OF,
                     dur::DURING_NEXT_TURN_OF,
+                    dur::DURING_ADDED_COMBAT,
                 ] {
                     assert!(run(kind, [5, 9]) && run(kind, [9, 5]), "{kind}: the number tells them apart");
                     assert!(!run(kind, [5, 5]), "{kind}: and nothing else does");

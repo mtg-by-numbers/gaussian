@@ -96,3 +96,27 @@ fn triggers_spent_for_good_and_crafts_are_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// So are a spell's later paragraph, an instruction done a number of times, and what an ability of a card in a graveyard
+/// or a hand has happen later (CR 603.7a, 608.2c, 614.10, 701.53a).
+#[test]
+fn later_paragraphs_repeats_and_later_triggers_are_undone_saved_and_loaded() {
+    for name in [
+        "113/a-real-knight-that-deals-damage-gains-its-player-that-much-life",
+        "113/a-real-officer-leaves-a-card-to-play-and-comes-back-as-a-token-for-a-turn",
+        "118/a-real-praetor-taxes-each-source-that-hurts-its-player-or-their-permanents",
+        "606/a-real-planeswalker-looks-has-players-discard-and-raises-a-cheap-creature",
+        "608/a-real-counterspell-counts-the-soldier-that-its-kicker-made-first",
+        "608/a-real-planeswalker-has-an-opponent-skip-a-turn-for-each-heads",
+        "700/a-real-elf-incubates-twice-turns-every-token-or-arms-its-phyrexians",
+        "700/a-real-snow-charm-changes-one-permanent-and-draws-in-the-next-upkeep",
+        "701/a-real-cat-incubates-as-often-as-its-x-and-turns-a-token",
+        "701/a-real-praetor-turns-into-a-saga-that-breeds-arms-and-clears-the-board",
+        "701/a-real-sorcery-incubates-twice-for-the-number-of-lands",
+        "702/a-real-knight-foretells-the-life-of-a-creatures-damage",
+        "702/a-real-lesson-finds-a-land-or-with-its-kicker-a-shrine-too-and-gains-life",
+        "702/a-real-wolf-hunt-returns-a-wolf-or-cleaved-any-creature-and-draws",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

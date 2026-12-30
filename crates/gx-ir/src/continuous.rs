@@ -89,6 +89,8 @@ pub enum Duration {
     /// when an extra turn of that player comes first (CR 611.2a, 500.7). Until then the effect applies to
     /// nothing; for a player who left the game, it ends as that turn would have begun (CR 800.4m).
     DuringNextTurnOf(crate::filter::PlayerRef),
+    /// During the combat phase that the instruction just before it added (CR 500.8, 611.2a), and no other of the turn.
+    DuringAddedCombat,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

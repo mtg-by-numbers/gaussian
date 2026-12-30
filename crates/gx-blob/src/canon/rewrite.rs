@@ -88,6 +88,10 @@ const ENLISTED_BY_LINK: u16 = 0x7E0D;
 /// holding the tag of what it was tapped for (CR 702.122c, 702.171c).
 const CREWED_LINKS: (u16, u16) = (0x7E98, 0x7E99);
 
+/// `gx_core::marks::link::BLOCKED_PAIR`: the creature that blocked, its row holding the tag of the attacker
+/// (CR 509.1g), an id for each combat phase of the turn.
+const BLOCKED_PAIR_LINKS: (u16, u16) = (0x7E80, 0x7E8F);
+
 /// `gx_core::marks::link::RESOLVED` and the id of its eighth ability index:
 /// the resolution marks hold their source's tag (CR 603.7h).
 const RESOLVED_LINKS: (u16, u16) = (0x7E30, 0x7E37);
@@ -106,6 +110,7 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == DAMAGE_PAIR_LINK
         || link == ENLISTED_BY_LINK
         || (link >= CREWED_LINKS.0 && link <= CREWED_LINKS.1)
+        || (link >= BLOCKED_PAIR_LINKS.0 && link <= BLOCKED_PAIR_LINKS.1)
         || link == CONVOKED_LINK
         || link == TAP_PAID_LINK
         || link == PAID_OBJECT_LINK

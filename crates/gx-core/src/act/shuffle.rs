@@ -7,9 +7,9 @@
 //! in `b`, with no order. The marker is not a row to emit. Phase 3
 //! ([`super::quiet::emit_rows`]) settles it after the last row of the batch that
 //! names a card of that library ([`last_naming`]): the shuffle moves cards
-//! between slots, so a later row would name a card no longer there. When the batch's final row for that card still moves it into that
-//! library (a later replacement, CR 616.1, may have sent it elsewhere, CR
-//! 903.9b) the library is shuffled, once per library per batch, with an
+//! between slots, so a later row would name a card no longer there. The library
+//! is shuffled even when a later replacement sent the card elsewhere (CR 701.24c,
+//! 616.1, 903.9b), once per library per batch, with an
 //! order drawn here against the library as it then is. A source that
 //! draws from the store's own generator ([`SourceFlag::Rng`]) emits the bare
 //! `Rng` row the fold draws itself. Any other source draws the order through
@@ -91,10 +91,11 @@ pub(super) fn read(ev: &Event) -> Option<(u8, u32)> {
     (ev.kind == K::Shuffle as u8 && ev.cause == MARK).then(|| (ev.seat(), ev.b))
 }
 
-/// Whether an earlier row of the batch still moves `card` to the top of
-/// `seat`'s library; so for no card.
-fn joined(before: &[Event], seat: u8, card: u32) -> bool {
-    if card == 0 {
+/// Whether the shuffle of a marker for `card` happens: always, wherever the card went (CR 701.24c). Engine point
+/// `shuffle-only-with-its-card`: wrong, only when an earlier row of the batch still moves it to the top of `seat`'s
+/// library.
+fn owed(before: &[Event], seat: u8, card: u32) -> bool {
+    if card == 0 || !gx_state::mutant::on("shuffle-only-with-its-card") {
         return true;
     }
     let to = pack_dest(zone::library(usize::from(seat)), Pos::Top);
@@ -108,8 +109,8 @@ pub(crate) fn replaced(ev: &Event) -> Option<u32> {
     read(ev).map(|(_, card)| card)
 }
 
-/// Whether `ev`, a `Shuffle` behind the rows `before` of its batch, is one that a trigger hears: each marker whose
-/// card still joins the library, since each is an effect of its own, though [`settle`] shuffles that library once for
+/// Whether `ev`, a `Shuffle` behind the rows `before` of its batch, is one that a trigger hears: each marker,
+/// since each is an effect of its own, though [`settle`] shuffles that library once for
 /// all of them (CR 701.24c, 701.24f).
 pub(crate) fn is_one(before: &[Event], ev: &Event) -> bool {
     let Some((seat, card)) = read(ev) else {
@@ -120,7 +121,7 @@ pub(crate) fn is_one(before: &[Event], ev: &Event) -> bool {
         && before
             .iter()
             .any(|r| read(r).is_some_and(|(s, _)| s == seat));
-    joined(before, seat, card) && !heard
+    owed(before, seat, card) && !heard
 }
 
 /// The index of the last row from `from` on that names a card of `seat`'s
@@ -152,7 +153,7 @@ pub(super) fn last_naming<G: EmitStore + ?Sized>(
 }
 
 /// Emits the shuffle marker row `i` of `rows` owes, if any: nothing when its
-/// card went elsewhere, its owner left (CR 800.4a), or its library was
+/// owner left (CR 800.4a), or its library was
 /// already shuffled in this batch (`done` is the seats shuffled so far).
 pub(super) fn settle<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
@@ -166,7 +167,7 @@ pub(super) fn settle<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if gx_state::mutant::on("zonerepl-no-shuffle-row") {
         return Ok(());
     }
-    if *done & (1 << seat) != 0 || !joined(before, seat, card) || crate::exec::each::left(g, seat) {
+    if *done & (1 << seat) != 0 || !owed(before, seat, card) || crate::exec::each::left(g, seat) {
         return Ok(());
     }
     *done |= 1 << seat;

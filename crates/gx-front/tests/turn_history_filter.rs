@@ -145,17 +145,17 @@ fn out_of_scope_candidate_history_shapes_refuse() {
             false,
         ),
         // Out-of-scope Object and source-Damage shapes stay refused:
-        // ThisCombat Attacks, Blocks, non-Candidate Object, TotalAmount,
+        // two attacks this combat, a block of any turn, non-Candidate Object, TotalAmount,
         // Combat-only damage, non-Any recipients, non-Permanent source_kind.
         cond_wrap(
-            &history_cmp(ATK_EV, "Occurrences", "ThisCombat", "GreaterOrEqual", 1),
+            &history_cmp(ATK_EV, "Occurrences", "ThisCombat", "GreaterOrEqual", 2),
             false,
         ),
         cond_wrap(
             &history_cmp(
                 r#"{"Object":{"event":"Blocks","objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}}}"#,
                 "Occurrences",
-                "ThisTurn",
+                "ThisGame",
                 "GreaterOrEqual",
                 1,
             ),
@@ -448,6 +448,14 @@ fn candidate_conditions_refuse_by_form_name() {
     let obj = |ev: &str, w: &str| {
         history_cmp(&format!(r#"{{"Object":{{"event":"{ev}","objects":{CAND}}}}}"#), "Occurrences", w, "GreaterOrEqual", 1)
     };
+    // The other of the two is any creature of a kind, not one object.
+    let kinds = |ev: &str, w: &str| {
+        let ev = format!(r#"{{"Pair":{{"event":"{ev}","objects":{CAND},"others":{{"args":"Blue","kind":"Color"}}}}}}"#);
+        history_cmp(&ev, "Occurrences", w, "GreaterOrEqual", 1)
+    };
+    let twice = |ev: &str, w: &str| {
+        history_cmp(&format!(r#"{{"Object":{{"event":"{ev}","objects":{CAND}}}}}"#), "Occurrences", w, "GreaterOrEqual", 2)
+    };
     let dmg = |kind: &str, src: &str, measure: &str, w: &str| {
         let ev = format!(
             r#"{{"Damage":{{"grouping":"SourceRecipient","kind":"{kind}","recipients":{{"Objects":{CAND}}},"source_kind":"Permanent","sources":{src},"subject":"Recipient"}}}}"#
@@ -467,11 +475,11 @@ fn candidate_conditions_refuse_by_form_name() {
     );
     let cast = history_cmp(&format!(r#"{{"Spell":{{"event":"Cast","objects":{CAND}}}}}"#), "Occurrences", "ThisTurn", "GreaterOrEqual", 1);
     let cases = [
-        (pair("BecomesBlockedBy", "ThisTurn"), "block pair this turn"),
-        (obj("BecomesBlocked", "ThisTurn"), "block pair this turn"),
+        (kinds("BecomesBlockedBy", "ThisTurn"), "block pair this turn"),
+        (kinds("Blocks", "ThisTurn"), "block pair this turn"),
         (pair("Crews", "ThisGame"), "crewed or saddled"),
         (pair("Saddles", "ThisCombat"), "crewed or saddled"),
-        (obj("Blocks", "ThisCombat"), "attacked or blocked this combat"),
+        (twice("Blocks", "ThisCombat"), "attacked or blocked this combat"),
         (dmg("Any", SUBJ, "Occurrences", "ThisTurn"), "damage pair"),
         (dmg("Any", CAND, "Occurrences", "ThisGame"), "damage this game"),
         (mana, "mana spent"),
@@ -479,7 +487,7 @@ fn candidate_conditions_refuse_by_form_name() {
         (dmg("Noncombat", CAND, "Occurrences", "ThisTurn"), "damage kind"),
         (cast, "cast this turn"),
         (counters, "counters this turn"),
-        (pair("BecomesBlockedBy", "ThisCombat"), "blocked by this combat"),
+        (kinds("BecomesBlockedBy", "ThisCombat"), "blocked by this combat"),
         (obj("Fights", "ThisTurn"), "other"),
         // A lowered event with a wrong count is `other`.
         (history_cmp(ETB_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 2), "other"),
@@ -490,6 +498,31 @@ fn candidate_conditions_refuse_by_form_name() {
         assert!(e.contains(&want), "{name}: {e:?}");
         assert!(!e.iter().any(|x| x == "ObjectFilter::Condition"), "{name}: {e:?}");
     }
+}
+
+/// CR 508.1, 509.1g, 509.1h: what the candidate did in combat, this turn or in this combat, alone or with one
+/// object; the pair is read from either side.
+#[test]
+fn what_a_candidate_did_in_combat_lowers() {
+    use gx_ir::filter::{CombatHistory as H, ObjRef};
+    const SRC: &str = r#"{"args":{"kind":"Source"},"kind":"SameObject"}"#;
+    let read = |ev: String, w: &str| {
+        filter(&cond_wrap(&history_cmp(&ev, "Occurrences", w, "GreaterOrEqual", 1), false))
+    };
+    let one = |ev: &str| format!(r#"{{"Object":{{"event":"{ev}","objects":{CAND}}}}}"#);
+    let pair = |ev: &str, a: &str, b: &str| {
+        format!(r#"{{"Pair":{{"event":"{ev}","objects":{a},"others":{b}}}}}"#)
+    };
+    let is = |did, this_combat, with| Ok(Filter::CombatHistory(H { did, this_combat, with }));
+    let it = Some(ObjRef::Source);
+    assert_eq!(read(one("Blocks"), "ThisTurn"), is(H::BLOCKED, false, None));
+    assert_eq!(read(one("Blocks"), "ThisCombat"), is(H::BLOCKED, true, None));
+    assert_eq!(read(one("Attacks"), "ThisCombat"), is(H::ATTACKED, true, None));
+    assert_eq!(read(one("BecomesBlocked"), "ThisTurn"), is(H::WAS_BLOCKED, false, None));
+    assert_eq!(read(pair("Blocks", CAND, SRC), "ThisTurn"), is(H::BLOCKED, false, it));
+    assert_eq!(read(pair("BecomesBlockedBy", CAND, SRC), "ThisCombat"), is(H::WAS_BLOCKED, true, it));
+    assert_eq!(read(pair("Blocks", SRC, CAND), "ThisTurn"), is(H::WAS_BLOCKED, false, it));
+    assert_eq!(read(pair("BecomesBlockedBy", SRC, CAND), "ThisTurn"), is(H::BLOCKED, false, it));
 }
 
 /// A condition that is not about the candidate keeps the kind.
@@ -512,7 +545,7 @@ fn release_candidate_condition_names() {
     let rel = Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let cases = [
-        ("680766e2-637b-40bc-a15f-0b4dc55bd619", "shape:candidate block pair this turn"),
+        ("7ce28a3c-5f93-4434-918e-1e74f9fc71d8", "shape:candidate block pair this turn"),
         ("0e676904-17c3-40f2-9b5b-eb29cacc336f", "shape:candidate other"),
         ("7237d607-2613-4786-96d6-55792c2e02b9", "shape:additional cost parts"),
     ];

@@ -943,6 +943,14 @@ pub enum Effect {
     PutSticker(PutSticker),
     /// The mana the inner effect adds may be spent on anything, and does something to a spell it is spent on (CR 106.6).
     AddManaMarked(Box<Effect>, Box<crate::mana::Mark>),
+    /// For each of the five colours (W U B R G), one counter of `counter` on a permanent of `on` of
+    /// that colour chosen by the controller (CR 122.1, 608.2d).
+    PutCountersPerColour {
+        /// The battlefield set each colour's permanent is chosen from.
+        on: ObjSet,
+        /// The counter kind put on each chosen permanent.
+        counter: Counter,
+    },
 }
 
 /// Dice that one player rolls in one instruction ([`Effect::RollDice`]).

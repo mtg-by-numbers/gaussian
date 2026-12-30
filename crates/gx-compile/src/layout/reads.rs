@@ -84,6 +84,12 @@ impl Row {
         self.any_filter_at_all(Filter::reads_attacked_players)
     }
 
+    /// Whether any filter of this face asks which creature blocked which, or what one did this combat
+    /// (`gx_prog::side::COMBAT_HISTORY`, CR 508.1, 509.1g).
+    pub fn reads_combat_history(&self) -> bool {
+        self.any_filter_at_all(|f| f.combat_history().is_some())
+    }
+
     /// Refuses a filter for the cards exiled with the source (CR 607.2a) where the face holds no
     /// `LINK` or `HIDEAWAY` of its own, or where one of its costs exiles cards beside it (CR 607.2q): the engine writes
     /// no link for that, and the filter would find too few. A `crafted` face has the cards exiled to craft it

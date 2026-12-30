@@ -51,10 +51,10 @@ use crate::rule::Kind as RuleKind;
 use gx_ir::arith::Expr;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::filter::{CardType, Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
-use gx_ir::rule::{AsThough, Attacked, Declared, Rule};
+use gx_ir::rule::{AsThough, AttackBar, Attacked, Declared, Rule};
 use gx_ir::statics::Scope as IrScope;
 use gx_ir::value::Value;
-use gx_prog::combat::{Check, Kind, Scope as CheckScope, be_blocked, flags};
+use gx_prog::combat::{Check, Kind, Scope as CheckScope, attack_despite, be_blocked, flags};
 use gx_prog::filter::{Filter, Operand, needs};
 use gx_prog::spell::Pips;
 
@@ -696,6 +696,14 @@ pub fn no_combat_damage() -> Check {
     }
 }
 
+/// The check of an effect whose locked objects alone can attack (CR 508.1c, 611.2c).
+pub fn only_these_attack() -> Check {
+    Check {
+        kind: Kind::OnlyTheseAttack,
+        ..Check::NONE
+    }
+}
+
 /// The check of a `Rule::MustBlock` effect on a locked object or live creature
 /// scope (CR 509.1c, 611.2c).
 pub fn block_require(scope: CheckScope) -> Check {
@@ -1025,10 +1033,28 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
             crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
         ),
         Rule::AttackNearest => (Kind::AttackNearest, flags, Filter::ANY),
+        Rule::AttackDespite { whom, walkers, .. } => (
+            Kind::AttackDespite,
+            if *walkers {
+                flags | gx_prog::combat::flags::OR_PLANESWALKERS
+            } else {
+                flags
+            },
+            match whom {
+                IrFilter::Any => Filter::ANY,
+                f => crate::layout::quality::combat(f, st)?,
+            },
+        ),
         _ => return Err("engine:attack where scope".to_owned()),
     };
     let mut pips = [0; 8];
     pips[gx_prog::combat::company::ROLE] = u8::from(matches!(x, Rule::CantBlockUnless(_)));
+    if let Rule::AttackDespite { despite, .. } = x {
+        pips[attack_despite::WHAT] = match despite {
+            AttackBar::Sickness => attack_despite::SICK,
+            AttackBar::Defender => attack_despite::DEFENDER,
+        };
+    }
     Ok(Check {
         kind,
         scope,

@@ -349,9 +349,8 @@ fn the_four_chosen_cards_compile() {
 
 /// CR 105.3, 607.2d, 613.1e: "is the chosen color" (set or add) compiles to a
 /// layer-5 `Op::ChosenColor` part whether or not the release marks it
-/// characteristic-defining; two of the three lowered pool cards compile in full
-/// and the third (an aura whose trigger adds mana of the chosen colour) stops
-/// at `engine:tapped for mana shape`.
+/// characteristic-defining; all three lowered pool cards (including the aura
+/// whose trigger adds mana of the chosen colour) compile in full.
 #[test]
 fn static_chosen_colour_compiles_and_pool_cards_compile() {
     use gx_compile::cda::CHOSEN_COLOUR;
@@ -383,26 +382,15 @@ fn static_chosen_colour_compiles_and_pool_cards_compile() {
         println!("chosen_value: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const COMPILE_IDS: [&str; 2] = [
+    const COMPILE_IDS: [&str; 3] = [
         "410b7faf-365c-4b73-a64d-bddbe49cfded",
         "4634fd4e-5b38-4cfb-ab73-bf3b14b3bdee",
+        "c63402b2-1f8c-4004-82d8-48ea26bfe3fc",
     ];
-    const MANA_TRIG_ID: &str = "c63402b2-1f8c-4004-82d8-48ea26bfe3fc";
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let mut seen = 0;
-    let mut saw_aura = false;
     rel.faces(|f, _| {
-        if f.oracle_id == MANA_TRIG_ID {
-            saw_aura = true;
-            let card = lower::judge(&schema, f).expect("aura lowers").card;
-            assert_eq!(
-                compile(&card, &st).err().as_deref(),
-                Some("engine:tapped for mana shape"),
-                "{MANA_TRIG_ID}"
-            );
-            return;
-        }
         let Some(id) = COMPILE_IDS.iter().find(|i| **i == f.oracle_id) else {
             return;
         };
@@ -411,8 +399,7 @@ fn static_chosen_colour_compiles_and_pool_cards_compile() {
         assert_eq!(compile(&card, &st).map(|_| ()), Ok(()), "{id}");
     })
     .expect("faces decode");
-    assert_eq!(seen, 2);
-    assert!(saw_aura);
+    assert_eq!(seen, 3);
 }
 
 /// CR 607.2d, 603.2: a step's row names the chosen player with a seat byte of its own, and the

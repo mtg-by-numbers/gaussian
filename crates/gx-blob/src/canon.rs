@@ -499,8 +499,8 @@ fn held_marks(p: &Parts<'_>, w: &mut W<'_>, (r, d): (&Lki, u64)) {
 
 /// A `ce` record with what names objects or time zeroed: its `until` stays
 /// when it is a counter id (`dur::WHILE_COUNTER`), a turn's number
-/// (`dur::END_OF_YOUR_NEXT_TURN`), a combat phase (`dur::END_OF_COMBAT_OF`), a seat (`dur::DURING_NEXT_TURN_OF`) or a step's code
-/// (`dur::UNTIL_STEP`), which name no object, and
+/// (`dur::END_OF_YOUR_NEXT_TURN`), a combat phase (`dur::END_OF_COMBAT_OF`), a seat (`dur::DURING_NEXT_TURN_OF`), a number of
+/// phases (`dur::DURING_ADDED_COMBAT`) or a step's code (`dur::UNTIL_STEP`), which name no object, and
 /// a live rules record zeroes its excluded `ObjRef` in `regs[0..2]` while
 /// keeping any target seat in `regs[2]`.
 fn blank_ce(x: &mut CeRecord) {
@@ -511,6 +511,7 @@ fn blank_ce(x: &mut CeRecord) {
             | dur::UNTIL_STEP
             | dur::END_OF_COMBAT_OF
             | dur::DURING_NEXT_TURN_OF
+            | dur::DURING_ADDED_COMBAT
     ) {
         x.until
     } else {

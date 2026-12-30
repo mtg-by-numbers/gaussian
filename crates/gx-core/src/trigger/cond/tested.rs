@@ -13,7 +13,7 @@
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
 use gx_prog::filter::{
-    Filter, FilterCx, NO_CHOSEN_COLOUR, NO_CHOSEN_PLAYER, NO_CHOSEN_QUALITY, prop,
+    Filter, FilterCx, NO_CHOSEN_COLOUR, NO_CHOSEN_PLAYER, NO_CHOSEN_QUALITY, NO_DEFENDING, prop,
 };
 use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
 use gx_prog::spell::{Cond, Spell, tested};
@@ -158,6 +158,15 @@ impl Run<'_, '_> {
                 return self.enter(a, first, next, imm(c)?);
             }
             Opcode::Next => return self.again(g, imm(a)?, next),
+            // CR 508.5: `tested::runs` lets no other property of the source be read.
+            Opcode::Get if b == Arg::Ctx(Ctx::Source) => {
+                // Engine point (CR 508.5): wrong, the ability's controller is asked.
+                let s = match gx_state::mutant::on("tested-defender-is-the-controller") {
+                    true => self.ctl,
+                    false => crate::control::combat::defended::defending_of_source(g, self.source),
+                };
+                self.set(a, (s != NO_DEFENDING).then_some(u32::from(s)));
+            }
             Opcode::Get => {
                 let v = self.val(g, b);
                 let x = v.and_then(|v| self.get(g, v, imm(c)?));

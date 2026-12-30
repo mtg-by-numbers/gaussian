@@ -117,6 +117,8 @@ pub const GOT_CHARGE: u16 = 1 << 4;
 /// The bit of [`DONE_THIS_TURN`] that says that the creature was declared as a blocker (CR 509.1g). Written
 /// only in a program with a filter that asks ([`crate::side::DONE_THIS_TURN`]).
 pub const BLOCKED: u16 = 1 << 6;
+/// As [`BLOCKED`]: the creature became blocked (CR 509.1h).
+pub const WAS_BLOCKED: u16 = 1 << 7;
 /// It, an Attraction, was visited this turn (CR 701.52a): noted only for [`super::tally::edge::VISITED`].
 pub const WAS_VISITED: u16 = 1 << 5;
 /// "For the first time each turn" of the event's permanent (CR 603.2): `bit` of [`DONE_THIS_TURN`], which

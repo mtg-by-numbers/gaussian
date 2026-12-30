@@ -206,3 +206,40 @@ fn one_counter_of_no_named_kind_is_picked() {
         }])
     );
 }
+
+/// CR 122.1, 608.2d: `PutChosenCounters` lowers `OneOf` to a per-object choice among counter kinds
+/// and `OnePerColor` to `Effect::PutCountersPerColour`; other choice variants stay refused by name.
+#[test]
+fn put_chosen_counters_lowers_one_of_and_one_per_color() {
+    let one_of = format!(
+        r#"{{"kind":"PutChosenCounters","args":{{"choice":{{"OneOf":[{{"Named":"ReachCounter"}},{{"Named":"TrampleCounter"}}]}},"objects":{CREATURES}}}}}"#
+    );
+    let got = lowered(&one_of).expect("OneOf lowers");
+    let [Effect::ForEachObject(loop_eff)] = got.as_slice() else {
+        panic!("expected ForEachObject: {got:?}");
+    };
+    assert!(matches!(loop_eff.set, ObjSet::Zone { .. }));
+    assert!(matches!(loop_eff.body.as_slice(), [Effect::ChooseAmong(arms)] if arms.len() == 2));
+
+    let per_colour = format!(
+        r#"{{"kind":"PutChosenCounters","args":{{"choice":{{"OnePerColor":{PLUS}}},"objects":{CREATURES}}}}}"#
+    );
+    let got = lowered(&per_colour).expect("OnePerColor lowers");
+    let [
+        Effect::PutCountersPerColour {
+            on: ObjSet::Zone { .. },
+            counter: Counter::PlusOne,
+        },
+    ] = got.as_slice()
+    else {
+        panic!("expected PutCountersPerColour: {got:?}");
+    };
+
+    let random = format!(
+        r#"{{"kind":"PutChosenCounters","args":{{"choice":{{"RandomMissing":[{PLUS}]}},"objects":{SOURCE}}}}}"#
+    );
+    assert_eq!(
+        lowered(&random),
+        Err("CounterChoice::RandomMissing".to_owned())
+    );
+}

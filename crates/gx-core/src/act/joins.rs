@@ -207,9 +207,9 @@ where
         let o = ObjRef { slot, incarnation }.to_u32();
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         let joined = if m.flags() & BLOCKS != 0 {
-            crate::exec::entered_blocker(g, d, o, m.b)
+            crate::exec::entered_blocker(g, d, (o, m.b), pcx.prog.side_flags())
         } else {
-            [crate::exec::entered_attacker(g, d, o, m.b), None]
+            [crate::exec::entered_attacker(g, d, o, m.b), None, None]
         };
         for row in joined.into_iter().flatten() {
             let row = Event { batch, ..row };

@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `ForEachObject { binding, objects, body }` over the targets of one word | the body once per target, `ObjectRef::Bound(binding)` read as that target, all passes one simultaneous batch (`ability::acts`) |
 //! | the same over any other set (a zone's, what an earlier step moved, the picks of an "X target" word) | [`Effect::ForEachObject`] with [`ObjRef::Bound`] |
+//! | a continuous effect on a set, by a number of what each one's defending player has (`DefendingPlayerOf(Affected)`, CR 508.5a) | the same expansion with the effect on one object ([`by_its_defender`]) |
 //! | `Operation::DealDamageFromEach { sources, recipients, amount }` | the same per-object expansion (`for_each_set`) with each object dealing `amount` to `recipients` (`Effect::DamageFrom`), reading `ObjectRef::Affected` as that object |
 //!
 //! A target keeps its own reads (CR 608.2h: its controller as it last existed once an earlier
@@ -214,6 +215,54 @@ pub(super) fn with_affected_as<R>(
     let res = f(&copy)?;
     crate::fields::read_rewritten(since, v, &copy);
     Ok(res)
+}
+
+/// Whether `v` names the defending player of each object that an effect affects (CR 508.5a).
+fn names_its_defender(v: &Value) -> bool {
+    kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v))
+        || match v {
+            Value::Arr(xs) => xs.iter().any(names_its_defender),
+            Value::Obj(pairs) => pairs.iter().any(|(_, x)| names_its_defender(x)),
+            _ => false,
+        }
+}
+
+/// `v` with the object `to` in place of the affected object whose defending player is named.
+fn with_defender_of(v: &Value, to: &Value) -> Value {
+    match v {
+        _ if kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v)) => {
+            super::anyof::with(v, "args", to)
+        }
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| with_defender_of(x, to)).collect()),
+        Value::Obj(pairs) => Value::Obj(
+            (pairs.iter())
+                .map(|(k, x)| (k.clone(), with_defender_of(x, to)))
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}
+
+/// The continuous effect `a` on a set, whose number is of what the defending player of each of them has (CR
+/// 508.5a, 608.2h): the effect on one object, done for each. `None` for any other effect.
+pub(super) fn by_its_defender(a: &Value) -> Option<Result<Effect, Refusal>> {
+    names_its_defender(a).then(|| {
+        let set = a.get("affected").and_then(|x| x.get("Objects"));
+        let set = set.ok_or_else(|| shape("defending player of what an effect affects"))?;
+        let k = fresh_binding()?;
+        let one = Value::Obj(vec![
+            ("kind".into(), Value::Str("One".into())),
+            ("args".into(), bound_ref(k)),
+        ]);
+        let on = Value::Obj(vec![("Objects".into(), one)]);
+        let copy = super::anyof::with(&with_defender_of(a, &bound_ref(k)), "affected", &on);
+        for_each_set(k, set, false, |_| {
+            let since = crate::fields::mark();
+            let e = super::effects::effect(&copy)?;
+            crate::fields::read_rewritten(since, a, &copy);
+            Ok(vec![e])
+        })
+    })
 }
 
 /// Lowers `Operation::DealDamageFromEach { sources, recipients, amount }` (CR 120.2, 120.3, 608.2f).

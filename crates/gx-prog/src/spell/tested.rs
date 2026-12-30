@@ -69,7 +69,12 @@ pub fn runs(i: &Instr) -> bool {
         // CR 603.4: what the ability's own source is now.
         Opcode::Test => matches!(c, Arg::Ctx(Ctx::Source)),
         Opcode::JumpIf | Opcode::JumpIfNot => value(a),
-        Opcode::Get => value(b) && matches!(c, Arg::Imm(p) if property(p)),
+        // CR 508.5: beside what `property` says, the defending player of the ability's own source.
+        Opcode::Get => match (b, c) {
+            (Arg::Ctx(Ctx::Source), Arg::Imm(p)) => p == u16::from(prop::DEFENDING),
+            (_, Arg::Imm(p)) => value(b) && property(p),
+            _ => false,
+        },
         Opcode::GetTally => value(b),
         Opcode::Jump
         | Opcode::Ret

@@ -69,7 +69,8 @@ impl Exec<'_> {
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
-        for ev in entered_blocker(g, d, o, atk).into_iter().flatten() {
+        let flags = self.work.derive.prog.side_flags();
+        for ev in entered_blocker(g, d, (o, atk), flags).into_iter().flatten() {
             self.stage(ev, pc)?;
         }
         Ok(())
@@ -100,13 +101,15 @@ impl Exec<'_> {
 pub(crate) fn entered_blocker<G: EmitStore + Source>(
     g: &mut G,
     d: &G::Derived,
-    o: u32,
-    atk: u32,
-) -> [Option<Event>; 2]
+    (o, atk): (u32, u32),
+    flags: u32,
+) -> [Option<Event>; 3]
 where
     G::Derived: Buffer,
 {
-    pair(g, d, o, atk).unwrap_or([None; 2])
+    let [block, count] = pair(g, d, o, atk).unwrap_or([None; 2]);
+    let noted = block.and_then(|b| combat::history::made_blocked(g, flags, b.b));
+    [block, count, noted]
 }
 
 /// [`entered_blocker`], with `None` for no block.
@@ -229,6 +232,10 @@ impl Exec<'_> {
             // Engine point (CR 509.3c): the effect announces nothing.
             if !gx_state::mutant::on("become-blocked-unannounced") {
                 self.stage(blockers_changed(m.obj, 0, 1, seat), pc)?;
+            }
+            let flags = self.work.derive.prog.side_flags();
+            if let Some(ev) = combat::history::made_blocked(g, flags, m.obj) {
+                self.stage(ev, pc)?;
             }
         }
         Ok(())

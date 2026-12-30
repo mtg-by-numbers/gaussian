@@ -819,10 +819,11 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     t.filter.is_any() || created::ignores_filter(t.on) || {
         let aims = cast_aims(g, (&v, prog), t, (e.source, ctl), si);
         let given = given_cascade::bits(g, d, prog, t, at);
+        let by = crate::filter_cx::asked_by(g, &t.filter, (0, e.source));
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
-        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, ctl), e.source);
+        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, ctl), (e.source, by));
         (c.worn, c.sig) = (c.worn | aims, c.sig | given);
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
@@ -833,23 +834,33 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let mut cx = FilterCx {
             controller: ctl,
             source: e.source,
+            origin: by,
             attached,
             mark: crate::target::mark_of(g, &t.filter, e.source),
             protector: crate::chosen::protector_cx(g, &t.filter, e.source),
             source_name: crate::filter_cx::source_name(g, &v, prog, &t.filter, e.source, 0),
             ..FilterCx::default()
         };
-        // CR 607.2: the ability's source's own choice, read only for an atom
-        // that asks for it.
-        if t.filter.reads_chosen() {
-            crate::chosen::fill_cx(g, &mut cx);
-        }
-        super::operand::fill(g, &v, &t.filter, &mut cx);
+        fill_own(g, &v, &t.filter, &mut cx);
         if t.filter.reads_attached() {
             fill_shared(g, (&v, prog), &t.filter, (&mut c, &mut cx), (si, &ch));
         }
         pf::test(&t.filter, &c, &cx)
     }
+}
+
+/// What the filter `f` of a row reads of its ability's source: the choice of its own (CR 607.2), only for an atom that
+/// asks for it, and its computed operands.
+fn fill_own<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    f: &pf::Filter,
+    cx: &mut FilterCx,
+) {
+    if f.reads_chosen() {
+        crate::chosen::fill_cx(g, cx);
+    }
+    super::operand::fill(g, v, f, cx);
 }
 
 /// What the event's object, in slot `si` or gone, has in common with the source of the row or with the
@@ -865,9 +876,6 @@ fn fill_shared<G: EmitStore + Source + ?Sized>(
 ) {
     use crate::filter_cx::{shared, source_ref};
     cx.source_ref = source_ref::fill(g, view.0, view.1, f, cx.source, 0);
-    if f.shares_with_linked() {
-        cx.origin = crate::exec::origin(crate::chosen::choices(&g.regions()), (0, cx.source));
-    }
     match si {
         Some(si) => shared::fill(c, f, g, view, (si, cx)),
         None => shared::fill_departed(c, f, g, view, (ch, cx)),
@@ -1246,7 +1254,7 @@ fn fill_subject<B: ?Sized>(
     view: (&gx_view::derive::View<'_>, &dyn Program),
     r: &gx_state::event::emit::Regions<'_, B>,
     (si, you): (Option<usize>, u8),
-    source: u32,
+    (source, origin): (u32, u32),
 ) {
     crate::facts::fill_turn_history_opt(c, f, r, si);
     let obj = c.obj;
@@ -1254,6 +1262,7 @@ fn fill_subject<B: ?Sized>(
     let cx = pf::FilterCx {
         controller: you,
         source,
+        origin,
         ..pf::FilterCx::default()
     };
     crate::facts::fill_damage_pair(c, f, r, &cx, obj);

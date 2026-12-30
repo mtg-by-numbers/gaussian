@@ -654,6 +654,8 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         // a face compiles it itself, so one that comes here is inside another ability.
         Repl::CantCast { .. } => return Err("engine:cast ban site".into()),
         Repl::SkipStep { .. } => return Err("engine:skip step site".into()),
+        // Only an effect gives it (`crate::effects::seat`).
+        Repl::SkipCombat { .. } => return Err("engine:skip combat site".into()),
         Repl::RedirectDamage {
             sources,
             objects,

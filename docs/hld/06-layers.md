@@ -380,6 +380,10 @@ sleeps: `dur::asleep` says so, and every reader of the records that apply asks i
 `gx-core::control::step::ends` writes the record again in its place with the same locked set and timestamp, until
 end of turn; for "its controller's next turn" `until` is `OF_ITS_CONTROLLER` and the turn is that of whoever
 controls its one object as a turn begins, once what ended then has (CR 109.4); a skipped turn does not begin, and for a player who left it ends (CR 800.4m).
+"During that combat phase", of one that the same resolution added (`DURING_ADDED_COMBAT`, 21; CR 500.8, 611.2a), sleeps too:
+`until` is how many added combat phases of the turn waited as it was made. The newest always comes first, so that number
+names one of them until it begins; then the record is written again in its place, until end of combat. It ends with a phase
+that is skipped (500.11), and in the cleanup step of a turn whose phase never came (725.1).
 "Its controller's next combat phase" (`END_OF_COMBAT_OF`, 15) is that of whoever controls its one object as the phase goes
 on, too; `until` only names the combat phase it was made in, which is not the next. Only rules take a sleeping one: a
 value found as it is made is refused (`engine:next turn effect changes`). The priority loop runs the `Check` watch

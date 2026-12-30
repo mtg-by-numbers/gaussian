@@ -66,6 +66,9 @@ pub const DONE_THIS_TURN: u8 = 18;
 /// No table: some filter asks which players its source has attacked this turn
 /// ([`crate::filter::atom::seat_quality::ATTACKED_BY_SOURCE`]), so each declared attacker keeps them (CR 508.6).
 pub const ATTACKED_PLAYERS: u8 = 19;
+/// No table: some filter asks which creature blocked which, or what one did this combat
+/// ([`crate::filter::atom::COMBAT_HISTORY`]), so each declared attacker, blocker and pair is marked (CR 508.1, 509.1g).
+pub const COMBAT_HISTORY: u8 = 20;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;

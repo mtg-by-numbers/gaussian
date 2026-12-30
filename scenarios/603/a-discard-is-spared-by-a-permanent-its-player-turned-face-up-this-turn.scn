@@ -1,0 +1,41 @@
+# Card A (Oracle id 300fd0a2) asks at the end step of p1 who turned a permanent face up this turn, not whose it is. The spell of p1
+# turns a creature of p2 up: p1 follows its instruction (CR 608.2c), so p1 did, and draws without a discard.
+scenario a-discard-is-spared-by-a-permanent-its-player-turned-face-up-this-turn
+cites 603.1
+source cr-rule 603.1
+seats 2
+format duel
+tag trigger face-down discard oracle
+def "Card A" oracle 300fd0a2-23e6-4da9-bfaa-ad626097d5b5
+def "Card B" oracle 1fcec3b2-47ba-4c56-9ce1-a4807e8ad262
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a tapped
+card p1 hand "Card B" as @s
+card p1 hand "Filler Card" as @k
+card p2 battlefield "Stand-in Bear" as @m face-down
+mana p1 {1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @m
+p1 pass
+p2 pass
+
+[expect]
+face-up @m
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+count p1 hand 2
+zone @k hand
+decision p1 priority

@@ -84,6 +84,8 @@ fn code(d: Duration) -> u16 {
         Duration::UntilPaid(_) => 19,
         // `ce::dur::DURING_NEXT_TURN_OF` (CR 611.2a), the register of its player above it.
         Duration::DuringNextTurnOf(_) => 20 | 1 << 8,
+        // `ce::dur::DURING_ADDED_COMBAT` (CR 500.8, 611.2a).
+        Duration::DuringAddedCombat => 21,
         // `ce::dur::UNTIL_STEP` (CR 611.2a), the end step's code 10 above it.
         Duration::UntilNextEndStep => 2 | 10 << 8,
     }

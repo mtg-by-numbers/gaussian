@@ -72,7 +72,7 @@ fn any_number_move_then_count_reads_the_moved_set() {
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let text = format!("{:?}", got.ops);
     let want = assemble_text(
-        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #0\n\
+        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #8192\n\
          COUNT_SET r0, s0, #1\nDRAW ctx.controller, r0\nRET",
     )
     .expect("assembles");

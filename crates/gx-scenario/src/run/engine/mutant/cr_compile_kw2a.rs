@@ -19,6 +19,8 @@ group! {
     /// A token made with prowess, cascade or cumulative upkeep has the trigger alone and not the
     /// keyword (wrong, CR 111.3, 702.108a).
     TokenKeywordWordDropped,
+    /// A permanent given cumulative upkeep has the trigger alone and not the keyword (wrong, CR 613.1f).
+    GrantedKeywordMarkerDropped,
     /// Reinforce N puts N + 1 +1/+1 counters on the target (wrong, CR 702.77a).
     ReinforceOneExtraCounter,
     /// For Mirrodin! creates the Rebel but never attaches the Equipment to it
@@ -95,6 +97,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TokenKeywordWordDropped,
         &["111.3", "702.108a"],
         &["a-real-token-made-with-prowess-has-the-keyword-and-its-trigger"],
+    ),
+    (
+        M::GrantedKeywordMarkerDropped,
+        &["702.24a"],
+        &["a-real-creature-given-cumulative-upkeep-has-the-keyword"],
     ),
     (
         M::ReinforceOneExtraCounter,
@@ -209,6 +216,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ProwessHearsCreatureSpells, "gx-front::lower::mech"),
     (M::ProwessInstancesMerged, "gx-front::lower::dedup"),
     (M::TokenKeywordWordDropped, "gx-front::lower::tokens"),
+    (M::GrantedKeywordMarkerDropped, "gx-front::lower::grant"),
     (M::ReinforceOneExtraCounter, "gx-front::lower::mech"),
     (M::ForMirrodinAttachDropped, "gx-front::lower::mech::kw3"),
     (M::JobSelectAttachDropped, "gx-front::lower::mech::kw3"),
@@ -236,6 +244,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ProwessHearsCreatureSpells => "prowess-hears-creature-spells",
         M::ProwessInstancesMerged => "prowess-instances-merged",
         M::TokenKeywordWordDropped => "token-keyword-word-dropped",
+        M::GrantedKeywordMarkerDropped => "granted-keyword-marker-dropped",
         M::ReinforceOneExtraCounter => "reinforce-one-extra-counter",
         M::ForMirrodinAttachDropped => "for-mirrodin-attach-dropped",
         M::JobSelectAttachDropped => "job-select-attach-dropped",

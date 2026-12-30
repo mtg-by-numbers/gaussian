@@ -250,6 +250,12 @@ group! {
     YourTopOrBottomOwnerDecides,
     /// "A player discards one or more cards" triggers once for all players that do so at once (wrong, CR 603.2c).
     DiscardsOfEachPlayerAsOne,
+    /// A spell's later paragraph is left out (wrong, CR 608.2c).
+    LaterParagraphLost,
+    /// A spell's later paragraph is followed before the first (wrong, CR 608.2c).
+    LaterParagraphFirst,
+    /// What a graveyard's or hand's ability has happen later is the card's own first trigger (wrong, CR 603.7a).
+    ScopedLaterTriggerIsTheFirst,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -259,6 +265,9 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::LaterParagraphLost, &["608.2h", "700.2", "702.33d", "702.148a"], &["a-real-counterspell-counts-the-soldier-that-its-kicker-made-first", "a-real-lesson-finds-a-land-or-with-its-kicker-a-shrine-too-and-gains-life", "a-real-wolf-hunt-returns-a-wolf-or-cleaved-any-creature-and-draws", "a-real-snow-charm-changes-one-permanent-and-draws-in-the-next-upkeep"]),
+    (M::LaterParagraphFirst, &["608.2h"], &["a-real-counterspell-counts-the-soldier-that-its-kicker-made-first"]),
+    (M::ScopedLaterTriggerIsTheFirst, &["113.6b", "702.57b"], &["a-real-officer-leaves-a-card-to-play-and-comes-back-as-a-token-for-a-turn", "a-real-knight-foretells-the-life-of-a-creatures-damage"]),
     (M::DiscardsOfEachPlayerAsOne, &["700.1"], &["a-real-creature-deals-damage-once-for-each-player-that-discards-at-the-same-time"]),(M::DiscardsOfEachPlayerAsOne, &["701.17a"], &["a-real-creature-makes-one-token-for-each-player-who-mills-creatures"]),(
     M::InsteadBranchDropped,
     &["616.1a", "614.15"],
@@ -701,6 +710,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::LaterParagraphLost, "gx-front::lower::dedup"),
+    (M::LaterParagraphFirst, "gx-front::lower::dedup"),
+    (M::ScopedLaterTriggerIsTheFirst, "gx-compile::cycling"),
     (M::DiscardsOfEachPlayerAsOne, "gx-compile::discard"),(M::InsteadBranchDropped, "gx-front::lower::flow"),
     (M::CdaSizeAsModifier, "gx-compile::cda"),
     (M::AnchorTestsOtherWord, "gx-compile::anchor"),
@@ -848,6 +860,9 @@ pub const HOMES: &[(M, &str)] = &[
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
+        M::LaterParagraphLost => "later-paragraph-lost",
+        M::LaterParagraphFirst => "later-paragraph-first",
+        M::ScopedLaterTriggerIsTheFirst => "scoped-later-trigger-is-the-first",
         M::DiscardsOfEachPlayerAsOne => "discards-of-each-player-as-one",
         M::InsteadBranchDropped => "instead-branch-dropped",
         M::CdaSizeAsModifier => "cda-size-as-modifier",

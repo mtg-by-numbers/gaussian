@@ -34,7 +34,7 @@ pub(super) mod shared;
 pub(super) mod whole;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::value::Value;
 
 /// The refusal of a read last-known information would have to answer.
@@ -52,6 +52,7 @@ pub(super) fn takes(e: &Effect) -> bool {
             | Effect::PickedCounter(..)
             | Effect::PickedCounters(..)
             | Effect::SharedCounters(..)
+            | Effect::PutCountersPerColour { .. }
             | Effect::PutPlayerCounters { .. }
             | Effect::LosePlayerCounters(..)
     )
@@ -110,6 +111,7 @@ pub(super) fn line(
         Effect::PickedCounter(x) => picked::line(x, c, t),
         Effect::PickedCounters(x) => numbers::line(x, c, t),
         Effect::SharedCounters(x) => shared::line(x, c, t),
+        Effect::PutCountersPerColour { on, counter } => per_colour(on, *counter, c, t),
         Effect::PutPlayerCounters {
             players,
             counter,
@@ -428,5 +430,147 @@ fn spell_enters_with(
     }
     let o = super::resolve_obj(o, t)?;
     t.lines.push(format!("DESIGNATE {o}, #{}, {n}", k.code));
+    Ok(())
+}
+
+/// `Effect::PutCountersPerColour`: for each of the five colours (W U B R G), pick a permanent of
+/// `on` of that colour and put one `counter` on each picked permanent in one batch (CR 122.1,
+/// 608.2d, 608.2f). When a later instruction reads the affected objects, `COLLECT_COUNTERED` keeps
+/// the distinct permanents that actually received a counter.
+fn per_colour(
+    on: &ObjSet,
+    counter: Counter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:choose one in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:choose one in a batch".into());
+    }
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = on
+    else {
+        return Err("engine:counters per colour set".into());
+    };
+    let id = counter::of(counter, t.st)?;
+    let mark = t.next;
+    let picks = per_colour_picks(filter, c, t)?;
+    let read = t.this_way.read() && !super::results::has_set(t.this_way.at, t);
+    let counts_chosen = crate::toggle::on("per-colour-counts-chosen");
+    let all = if read && !counts_chosen {
+        let s = super::sacrifice::free_set_past_library(t, "acted on")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        t.lines
+            .push(format!("COLLECT_NEXT #{}", COLLECTED | u16::from(s)));
+        Some(s)
+    } else {
+        None
+    };
+    per_colour_put(&picks, id, c, t)?;
+    if read {
+        let to = super::sacrifice::free_set_past_library(t, "acted on")?;
+        if let Some(s) = all {
+            t.lines.push(format!("SET_OP s{to}, s{s}, #1"));
+        } else {
+            t.lines.push(format!("SET_OP s{to}, s{to}, #0"));
+            for &reg in &picks {
+                let after = t.pc() + 2;
+                t.lines.push(format!("JUMP_IF_NOT r{reg}, #{after}"));
+                t.lines.push(format!("SET_ADD s{to}, r{reg}, #0"));
+            }
+        }
+        super::results::leave(t, t.this_way.at, super::results::Place::Set(to));
+    }
+    t.release(mark, c);
+    Ok(())
+}
+
+/// Picks one permanent passing `filter` of each colour (W U B R G), leaving each pick (or 0) in a
+/// register of its own. All five picks reuse `s0` inside a single `with_s0`, skipping the question
+/// when zero or one candidate exists (CR 608.2d).
+fn per_colour_picks(
+    filter: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Vec<u8>, Refusal> {
+    const COLOURS: [Colour; 5] = [Colour::W, Colour::U, Colour::B, Colour::R, Colour::G];
+    // Scoped wrong compile (CR 105.1): skips the fifth colour.
+    let n = if crate::toggle::on("per-colour-skips-last") {
+        4
+    } else {
+        COLOURS.len()
+    };
+    let mut picks = Vec::with_capacity(n);
+    super::sacrifice::with_s0("counters per colour", c, t, |c, t| {
+        for &col in &COLOURS[..n] {
+            let reg = t.reg()?;
+            t.lines.push(format!("LOAD r{reg}, #0"));
+            let of = ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![filter.clone(), Filter::Colour(col)]),
+            };
+            t.lines.push("SET_OP s0, s0, #0".into());
+            let mark = t.next;
+            super::mill_this_way::collect_into(&of, 0, c, t)?;
+            t.release(mark, c);
+            let d = t.reg()?;
+            t.lines.push(format!("COUNT_SET r{d}, s0, #0"));
+            t.lines.push(format!("LE r{d}, r{d}, #1"));
+            let one = super::flow::hole(t);
+            super::operand::emit_choose_hand_word(
+                d,
+                "ctx.controller",
+                1,
+                1,
+                gx_prog::op::choose_hand::AMONG,
+                c,
+                t,
+            );
+            t.lines.push(format!("CHOOSE_HAND r0, #0, r{d}"));
+            let take = t.pc();
+            super::flow::fill(t, one, format!("JUMP_IF r{d}, #{take}"));
+            t.release(mark, c);
+            let next = t.pc() + 1;
+            t.lines.push(format!("FOR_EACH_IN r{reg}, s0, #{next}"));
+            picks.push(reg);
+        }
+        Ok(())
+    })?;
+    Ok(picks)
+}
+
+/// Emits the simultaneous batch of `ADD_COUNTERS` on each non-empty register in `picks`.
+fn per_colour_put(picks: &[u8], id: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let once = crate::toggle::on("per-colour-once-per-object");
+    t.lines.push("BATCH_OPEN".into());
+    for (i, &reg) in picks.iter().enumerate() {
+        let mut skips = vec![super::flow::hole(t)];
+        let eq = if once && i > 0 {
+            let eq = t.reg()?;
+            for &prev in &picks[..i] {
+                t.lines.push(format!("EQ r{eq}, r{reg}, r{prev}"));
+                skips.push(super::flow::hole(t));
+            }
+            t.release(eq, c);
+            Some(eq)
+        } else {
+            None
+        };
+        t.lines.push(format!("ADD_COUNTERS r{reg}, #{id}, #1"));
+        let after = t.pc();
+        super::flow::fill(t, skips[0], format!("JUMP_IF_NOT r{reg}, #{after}"));
+        if let Some(eq) = eq {
+            for &at in &skips[1..] {
+                super::flow::fill(t, at, format!("JUMP_IF r{eq}, #{after}"));
+            }
+        }
+    }
+    t.lines.push("BATCH_CLOSE".into());
     Ok(())
 }

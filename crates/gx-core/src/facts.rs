@@ -184,6 +184,9 @@ fn fill_from_rows<B: ?Sized>(
     if f.reads_damage_pair() {
         fill_damage_pair_slow(c, f, r, cx, cand);
     }
+    if let Some(value) = f.combat_history() {
+        crate::control::combat::history::fill(c, value, r, cx, cand);
+    }
     if f.reads_crewed() {
         fill_crewed(c, f, r, cx, cand);
     }

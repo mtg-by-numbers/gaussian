@@ -756,6 +756,7 @@ fn context<G: EmitStore + ?Sized>(
         protector: crate::chosen::protector_cx(g, f, source),
         // CR 510.2: the seats the source dealt combat damage to, for an atom that asks.
         mark: crate::target::mark_of(g, f, source),
+        origin: crate::filter_cx::asked_by(g, f, (0, source)),
         ..FilterCx::default()
     };
     // CR 607.2: the source's own choice, for an atom that asks for it.

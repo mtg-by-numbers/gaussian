@@ -50,6 +50,9 @@ pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::beneath(op) {
         return r;
     }
+    if let Some(r) = super::super::keyword_act::operation(op) {
+        return r;
+    }
     match kind(op) {
         Some("CreateTokens") if kind(field(args(op), "players")) == Some("Union") => {
             unions::tokens_for_each(args(op))
@@ -63,7 +66,6 @@ pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
             super::super::filter::player_ref(args(op)).map(|p| vec![Effect::KeepPlayer(p)])
         }
         Some("DealDamage") if !empty(args(op).get("additional")) => deal_damage_parts(args(op)),
-        Some("Keyword") => super::super::tokens::keyword_actions(args(op)),
         // "Whenever A or B this turn": one delayed trigger for each (CR 603.2c, 603.7c).
         Some("CreateTrigger") => match super::super::lanes::sb_delayed::any_of(args(op)) {
             Some(r) => r,

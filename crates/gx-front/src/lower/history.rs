@@ -360,6 +360,7 @@ fn event(ev: &Value) -> Answer<(Expr, bool)> {
             "VisitsAttraction" if kind(at(p, "objects")) == Some("Any") => {
                 (true, by(WatchEdge::Visited, p, "objects"))
             }
+            "TurnsFaceUp" => (false, turned_up(p)),
             _ => return None,
         }
     } else if let Some(d) = ev.get("Damage") {
@@ -583,6 +584,28 @@ fn by(edge: WatchEdge, p: &Value, of: &str) -> Result<Expr, Refusal> {
         return Err(shape("history of others names you"));
     }
     count(edge, who, f)
+}
+
+/// The permanents a player turned face up, of the event `p` (CR 116.2b, 708.7): any permanent. Of a quality no board
+/// shows what it is asked of, so it refuses.
+fn turned_up(p: &Value) -> Result<Expr, Refusal> {
+    if !permanent(at(p, "objects")) {
+        return Err(shape("history event"));
+    }
+    count(WatchEdge::TurnedUp, players(at(p, "players"))?, Filter::Any)
+}
+
+/// `v` says "a permanent": anything, or every permanent type in one "any of" (CR 110.4).
+fn permanent(v: &Value) -> bool {
+    let types = args(v).arr().unwrap_or(&[]);
+    let named = |t: &str| {
+        types
+            .iter()
+            .any(|o| kind(o) == Some("CardType") && args(o).str() == Some(t))
+    };
+    let all = super::chosen::PERMANENTS;
+    kind(v) == Some("Any")
+        || kind(v) == Some("AnyOf") && types.len() == all.len() && all.into_iter().all(named)
 }
 
 /// The tokens you created, whoever they entered under (CR 111.2).

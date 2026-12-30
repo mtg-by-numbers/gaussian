@@ -1,0 +1,55 @@
+# Four seats. As a real creature (Oracle id de384867) attacks, each creature its controller has that attacks a
+# player gets +1/+0 for each creature of that player: one of p2, two of p3 (CR 508.5a). A creature that attacks
+# a planeswalker of p4 attacks no player and gets nothing (CR 508.1b), as does one that stays home.
+scenario a-real-leader-counts-the-creatures-of-each-attacked-player
+cites 508.5a 508.1b
+source cr-rule 508.5a
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Leader" oracle de384867-8bb4-4edf-b542-970538718fdd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Leader" as @leader
+card p1 battlefield "Stand-in Bear" as @one
+card p1 battlefield "Stand-in Bear" as @two
+card p1 battlefield "Stand-in Bear" as @home
+card p2 battlefield "Stand-in Goblin" as @c1
+card p3 battlefield "Stand-in Goblin" as @c2
+card p3 battlefield "Stand-in Goblin" as @c3
+card p4 battlefield "Stand-in Goblin" as @c4
+card p4 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leader p2
+p1 attack @one p3
+p1 attack @two @walker
+p1 attack done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @leader 5 6
+stats @one 4 2
+stats @two 2 2
+stats @home 2 2

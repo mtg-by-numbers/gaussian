@@ -39,6 +39,7 @@ pub(super) use costs::{Due, declared_attack_cost, declared_block_cost};
 pub(crate) use effect_block::SLOT as EFFECT_SLOT;
 pub use effect_block::assigns_none;
 use effect_block::check_of;
+pub(crate) use effect_block::only_these;
 use effect_reqs::effect_req;
 pub(crate) use goaded::fill_goaded;
 pub(super) use goaded::goads;
@@ -108,6 +109,10 @@ pub(super) struct Active {
     max_blockers: bool,
     min_blockers: bool,
     attack_where: bool,
+    /// What some check lets creatures attack despite: [`gx_prog::combat::attack_despite`] bits.
+    passed_over: u8,
+    /// Some effect says that its objects alone can attack.
+    only_these: bool,
     goaded: bool,
     /// Some check lets a creature block as though the attacker had no landwalk.
     despite: bool,
@@ -143,6 +148,8 @@ impl Active {
         max_blockers: false,
         min_blockers: false,
         attack_where: false,
+        passed_over: 0,
+        only_these: false,
         goaded: false,
         despite: false,
         company: 0,
@@ -250,12 +257,7 @@ impl Active {
                 continue;
             }
             let mut row = costs::totalled(cx, row);
-            if row.check.kind == Kind::AttackHostController {
-                // Engine point (CR 508.1d): wrong, nobody has to attack one of several players.
-                row.check.asks = check_of(cx.env.derive.prog, &row)
-                    .is_some_and(|c| c.asks_player())
-                    && !gx_state::mutant::on("attack-one-of-unread");
-            }
+            row.check.asks |= attack_where::one_of(cx, &row);
             if let Some(dst) = self.rows.get_mut(k) {
                 *dst = row;
             }
@@ -279,6 +281,15 @@ impl Active {
                 Kind::CantAttackYou | Kind::CantAttackUnless | Kind::AttackNearest => {
                     self.attack_where = true;
                 }
+                // Engine point (CR 609.4): the wrong engine reads no such check.
+                Kind::AttackDespite if !gx_state::mutant::on("attack-despite-unread") => {
+                    self.attack_where = true;
+                    self.passed_over |= row.check.pips[gx_prog::combat::attack_despite::WHAT];
+                }
+                // Engine point (CR 508.1c): the wrong engine reads no such effect.
+                Kind::OnlyTheseAttack => {
+                    self.only_these = !gx_state::mutant::on("only-these-attack-unread");
+                }
                 Kind::GoadedBySource => self.goaded = true,
                 // Engine point (CR 609.4): the wrong engine reads no such check.
                 Kind::Despite => self.despite = !gx_state::mutant::on("despite-unread"),
@@ -296,6 +307,12 @@ impl Active {
     #[inline]
     pub(super) const fn has_attack_costs(&self) -> bool {
         self.attack_costs
+    }
+
+    /// Whether an effect may say that others than a creature alone can attack ([`Self::left_out`]).
+    #[inline]
+    pub(super) const fn has_only_these(&self) -> bool {
+        self.only_these
     }
 
     pub(super) const fn has_attack_reqs(&self) -> bool {

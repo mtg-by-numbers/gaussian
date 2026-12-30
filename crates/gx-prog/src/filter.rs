@@ -258,8 +258,11 @@ impl Atom {
     /// The earlier target this atom reads (CR 115.3), `None` for a kind that reads none:
     /// the low byte of `value` is its index.
     pub const fn earlier(&self) -> Option<u8> {
+        use atom::combat_history as word;
         if atom::row(self.kind).needs & needs::TARGETS != 0 {
             Some(self.value as u8)
+        } else if self.kind == atom::COMBAT_HISTORY && self.value & word::WITH == word::TARGET {
+            Some((self.value >> word::TARGET_SHIFT) as u8)
         } else {
             None
         }
@@ -511,6 +514,9 @@ impl Filter {
             }
             if a.kind == atom::CREWED && atom::crewed::names_event(a.value) {
                 n |= atom::crewed::EVENT_NEEDS;
+            }
+            if a.kind == atom::COMBAT_HISTORY {
+                n |= atom::combat_history::needs(a.value);
             }
             (rest, left) = (tail, left - 1);
         }

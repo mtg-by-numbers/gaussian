@@ -98,16 +98,22 @@ fn fill_event<G: GameStore>(g: &mut G, fx: &mut FilterCx, q: u32) {
     fx.event_player = crate::trigger::player::event_seat(g, q);
     // Scoped wrong engine (CR 603.2, 608.2h): no object, so every candidate is "other".
     if !gx_state::mutant::on("event-object-unread-pick") {
-        fx.event_object = event_object(g, q);
+        fx.event_object = event_object(g, q, false);
     }
 }
 
-/// The first member of the event group of the trigger on the stack at `q`, 0 for none.
-pub(super) fn event_object<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, q: u32) -> u32 {
+/// The object of the event group of the trigger on the stack at `q` ([`held::group_object`]), 0 for none.
+///
+/// [`held::group_object`]: crate::trigger::held::group_object
+pub(super) fn event_object<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    q: u32,
+    departed: bool,
+) -> u32 {
     let r = g.regions();
     gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(q))
         .and_then(|si| gx_state::event::emit::ability_group(r.slots, r.choices, usize::from(si)))
-        .and_then(|(at, _)| crate::trigger::held::group_run(r.targets, at))
-        .and_then(|(first, _)| crate::exec::Exec::group_member_at(g, first))
+        .and_then(|(at, _)| crate::trigger::held::group_object(r.targets, at, departed))
+        .and_then(|first| crate::exec::Exec::group_member_at(g, first))
         .map_or(0, |o| o.to_u32())
 }

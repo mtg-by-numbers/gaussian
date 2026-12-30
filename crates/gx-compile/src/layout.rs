@@ -702,6 +702,8 @@ impl Row {
             || (self.enter.counted.iter())
                 .chain(self.enter.grants.iter().filter_map(|g| g.counted()))
                 .any(|c| counted::parts(c.cmp).0 == counted::MANA_SPENT)
+            // CR 601.2h, 707.5: a permanent may enter as a copy of what costs no more.
+            || (self.enter.copy.as_ref()).is_some_and(|c| c.filter.reads_mana_spent())
             || self.enter.pair1_if.as_ref().is_some_and(cond_ms)
             || self
                 .enter

@@ -243,6 +243,9 @@ pub(super) fn early(
     {
         return Ok(Some(cond));
     }
+    if let Some(cond) = super::row::defended(k, on)? {
+        return Ok(Some(cond));
+    }
     if let C::OnEvent(x) = k
         && let C::Caused(by, f) = &**x
     {

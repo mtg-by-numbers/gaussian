@@ -101,6 +101,28 @@ pub(in crate::lower) fn times(
     }
 }
 
+/// The operation `op` that is a keyword action, or one repeated: "incubate 2 twice", "skips their next X turns" (CR
+/// 608.2c). `None` for any other. The number of a repeated one is read once, before the first time (CR 608.2h).
+pub(super) fn operation(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let x = args(op);
+    if kind(op) == Some("Keyword") {
+        return Some(super::tokens::keyword_actions(x));
+    }
+    let body = field(x, "body");
+    if kind(op) != Some("Repeat") || kind(body) != Some("Keyword") {
+        return None;
+    }
+    let list = |once| {
+        // Wrong lowering (scenario mutant): it is done once, whatever the number.
+        let n = match crate::toggle::on("keyword-act-done-once") {
+            true => gx_ir::value::Value::Fixed(1),
+            false => number(field(x, "times"))?,
+        };
+        Ok(vec![Effect::Repeat(n, once)])
+    };
+    Some(super::tokens::keyword_actions(args(body)).and_then(list))
+}
+
 /// `KeywordAction::TakeExtraTurn`, `Monstrosity` and a single object's
 /// `PhaseOut` (CR 500.7, 701.37a, 702.26a): `None` for any other action.
 pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {

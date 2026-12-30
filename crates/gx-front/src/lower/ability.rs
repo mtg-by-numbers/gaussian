@@ -46,7 +46,32 @@ fn null_v() -> &'static Value {
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(null_v())
 }
-/// Lowers an `Object` target kind (single zone, or stack-or-battlefield; CR 113.1, 115.1).
+/// Lowers an `Object` target kind of two distinct zones (CR 113.1, 115.1).
+fn either_zone_target(a: &Value, b: &Value, filter: Filter) -> Result<Target, Refusal> {
+    use gx_ir::filter::Zone;
+    let (a, b) = (zone(a.str())?, zone(b.str())?);
+    if a == b {
+        return Err(shape("target zones"));
+    }
+    // Wrong lowering (scenario mutant, CR 115.1): only permanents, or the first zone.
+    let kind = if crate::toggle::on("spell-or-permanent-as-permanent") {
+        let kept = if a == Zone::Battlefield || b == Zone::Battlefield {
+            Zone::Battlefield
+        } else {
+            a
+        };
+        TargetKind::Object(kept)
+    } else {
+        TargetKind::Either(a, b)
+    };
+    Ok(Target {
+        kind,
+        filter,
+        players: Players::All,
+    })
+}
+
+/// Lowers an `Object` target kind (single zone, or two zones; CR 113.1, 115.1).
 pub(super) fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     use gx_ir::filter::Zone;
     if let Some(specs) = tk.get("Union").and_then(Value::arr) {
@@ -59,18 +84,8 @@ pub(super) fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     let zones = field(obj, "zones").arr().unwrap_or(&[]);
     if let [a, b] = zones
         && field(obj, "kind").str() == Some("Any")
-        && (a.str(), b.str()) == (Some("Stack"), Some("Battlefield"))
     {
-        let kind = if crate::toggle::on("spell-or-permanent-as-permanent") {
-            TargetKind::Object(Zone::Battlefield)
-        } else {
-            TargetKind::Either(Zone::Stack, Zone::Battlefield)
-        };
-        return Ok(Target {
-            kind,
-            filter: f,
-            players: Players::All,
-        });
+        return either_zone_target(a, b, f);
     }
     let [z] = zones else {
         return Err(shape("target zones"));
@@ -379,10 +394,7 @@ fn beneath(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
 /// One `Operation`, possibly expanded into multiple sequential effects
 /// (`Keyword`) or a simultaneous union batch (`Recipients::Union`, `ObjectSet::Union`; CR 608.2f).
 pub fn effects(op: &Value) -> Result<Vec<Effect>, Refusal> {
-    if kind(op) == Some("Keyword") {
-        return super::tokens::keyword_actions(args(op));
-    }
-    unions::expand(op)
+    super::keyword_act::operation(op).unwrap_or_else(|| unions::expand(op))
 }
 
 /// The arguments of one `DealDamage` (CR 120.1).
@@ -769,7 +781,6 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     if !null(x.get("resolution_exception")) {
         return Err(shape("resolves with illegal targets"));
     }
-    super::evsubj::paid_defender(x, ev)?;
     if let Some(ev) = event::tested_object(ev) {
         return triggered(x, &ev);
     }

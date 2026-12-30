@@ -16,6 +16,7 @@
 //! tally of a cost modifier of the nth
 //! spell of a turn (`CostMod::tally`, CR 601.2f), and with it the condition of a rule about the first
 //! one (`Row::repl_conds`, CR 601.3e).
+//! A combat check that asks what a player did in their own last turn names a kept count too ([`patch_combat`]).
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
@@ -220,6 +221,28 @@ fn patch_casting(recs: &mut [gx_prog::casting::Casting], map: &[u8]) -> Result<(
     Ok(())
 }
 
+/// The players that a combat check asks for by what they did in their own last turn (CR 508.6, 500.1): the count
+/// its quality names is kept of that turn, and is named as it is kept.
+fn patch_combat(r: &mut Row, t: &mut Watches) -> Result<(), String> {
+    use gx_prog::filter::atom::{SEAT_QUALITY, seat_quality as q};
+    let filters = r.combat.iter_mut().flat_map(|c| [&mut c.who, &mut c.by]);
+    for a in filters.flat_map(|f| f.atoms.iter_mut().take(usize::from(f.atoms_n))) {
+        if a.kind != SEAT_QUALITY || a.value & q::WHAT != q::KEPT {
+            continue;
+        }
+        let of = q::lead(a.value) as u16;
+        let k = t.id(Watch {
+            edge: edge::tally(of),
+            filter: gx_prog::filter::Filter::ANY,
+            batches: false,
+            span: span::OWN_LAST_TURN,
+        })?;
+        r.tally.unbounded(of);
+        a.value = q::KEPT | q::with_lead((WATCH_FROM + u16::from(k)) as i8);
+    }
+    Ok(())
+}
+
 /// The watches a static's condition counts, or a leaf of its tree (CR 611.3a): the same rewrite.
 fn patch_static(s: &mut StaticRow, t: &mut Watches) -> Result<(), String> {
     if s.watches.is_empty() {
@@ -258,6 +281,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
         for s in &mut r.statics {
             patch_static(s, &mut t)?;
         }
+        patch_combat(r, &mut t)?;
         // CR 614.1c: an entry's counted amounts name theirs as a value.
         let list = &mut r.enter.watches;
         let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;

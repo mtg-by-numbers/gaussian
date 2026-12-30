@@ -269,9 +269,11 @@ impl Exec<'_> {
         if gx_state::mutant::on("event-object-unread") {
             return;
         }
+        let departed = f.combat_history().is_some();
         cx.event_object = self
-            .group_run(g)
-            .and_then(|(first, _)| Self::group_member_at(g, first))
+            .group
+            .and_then(|at| crate::trigger::held::group_object(g.regions().targets, at, departed))
+            .and_then(|first| Self::group_member_at(g, first))
             .map_or(0, ObjRef::to_u32);
     }
 

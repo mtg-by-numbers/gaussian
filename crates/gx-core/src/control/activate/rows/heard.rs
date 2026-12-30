@@ -22,7 +22,7 @@ use gx_view::derive::{Buffer, Program};
 use super::super::costs::removes_self;
 use super::super::mana_trigger::{MAX_FOR_MANA, hears};
 use super::super::potential::manatrig::{ForMana, in_play_rows, unit_word};
-use super::super::potential::{each, yield_of};
+use super::super::potential::{each, settled, yield_of};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::Can;
 use super::one_type;
@@ -184,7 +184,10 @@ fn more<D: Buffer + ?Sized>((prog, d): (&dyn Program, &D), r: &ForMana, y: Yield
         match (ins.op, ins.args) {
             (Opcode::Load | Opcode::Ret, _) => Some(y),
             (Opcode::AddMana, [Arg::Ctx(Slot::Controller), ..]) => {
-                own(y, units(mana::with_snow(yield_of(op, consts)?, r.snow)))
+                let Some(w) = settled(yield_of(op, consts)?, (r.chosen, r.snow)) else {
+                    return Some(y);
+                };
+                own(y, units(w))
             }
             _ => None,
         }

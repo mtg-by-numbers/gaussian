@@ -77,6 +77,8 @@ fn ends_at(
     }
     match (rec.dur_kind, at) {
         (dur::END_OF_TURN, Point::Cleanup(_)) | (dur::END_OF_COMBAT, Point::EndOfCombat(_)) => true,
+        // CR 514.2: the turn is over, and with it the added phase.
+        (dur::DURING_ADDED_COMBAT, Point::Cleanup(_)) => true,
         (dur::END_OF_COMBAT_OF, _) => combat_of_ends(f, rec, at),
         (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code && !never_ends(),
         // Engine points (`gx_scenario` wrong engines; constant false in a release build).
@@ -354,6 +356,25 @@ pub fn wakes<G: Source + ?Sized>(g: &G, seat: u8, from: usize) -> Option<(usize,
     };
     let now = CeRecord {
         dur_kind,
+        until: 0,
+        ..*rec
+    };
+    Some((k, now))
+}
+
+/// The first record at or past `from` that waits for the added combat phase that begins as `waiting` of them wait
+/// (CR 500.8, 611.2a), and what it is from here on: the same effect of the same time, until that phase ends.
+pub fn wakes_in_combat<G: Source + ?Sized>(
+    g: &G,
+    waiting: u32,
+    from: usize,
+) -> Option<(usize, CeRecord)> {
+    let f = g.facts();
+    let (k, rec) = used(f.ce, f.ce_free).find(|&(k, rec)| {
+        k >= from && rec.dur_kind == dur::DURING_ADDED_COMBAT && rec.until == waiting
+    })?;
+    let now = CeRecord {
+        dur_kind: dur::END_OF_COMBAT,
         until: 0,
         ..*rec
     };

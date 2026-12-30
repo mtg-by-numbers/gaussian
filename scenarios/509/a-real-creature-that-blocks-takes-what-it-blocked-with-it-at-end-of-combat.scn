@@ -1,0 +1,53 @@
+# CR 509.1g, 603.7: it and the creature it blocked are destroyed at the end of combat; the other attacker, blocked by another, stays.
+scenario a-real-creature-that-blocks-takes-what-it-blocked-with-it-at-end-of-combat
+cites 509.1g
+source cr-rule 509.1g
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Vanguard" oracle 680766e2-637b-40bc-a15f-0b4dc55bd619
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+
+[setup]
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p2 battlefield "Vanguard" as @v
+card p2 battlefield "Wall" as @w
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @v @a
+p2 block @w @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op REMOVE_FROM_COMBAT @a
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @v graveyard
+zone @b battlefield
+zone @w battlefield

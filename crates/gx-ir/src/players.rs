@@ -61,6 +61,8 @@ pub enum Quality {
     Attacked,
     /// The ability's source was declared as an attacker attacking them this turn (CR 508.1b, 508.6).
     AttackedBySource,
+    /// They attacked this player during their own last turn (CR 508.6, 500.1).
+    AttackedInTheirTurn(crate::filter::PlayerRef),
     /// They lost life this turn (CR 119.3).
     LostLife,
     /// The ability's source dealt them damage this turn (CR 120.3a), combat damage only when true

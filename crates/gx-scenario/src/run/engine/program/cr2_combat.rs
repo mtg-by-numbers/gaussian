@@ -285,6 +285,8 @@ pub(super) fn row(
             | CheckKind::CantAttackYou
             | CheckKind::CantAttackUnless
             | CheckKind::AttackNearest
+            | CheckKind::AttackDespite
+            | CheckKind::OnlyTheseAttack
             | CheckKind::GoadedBySource
             | CheckKind::BlockExtra
             | CheckKind::MinBlockers

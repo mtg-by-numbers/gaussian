@@ -151,6 +151,7 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::END_OF_COMBAT_OF
                 | dur::UNTIL_PAID
                 | dur::DURING_NEXT_TURN_OF
+                | dur::DURING_ADDED_COMBAT
         )
     })
 }

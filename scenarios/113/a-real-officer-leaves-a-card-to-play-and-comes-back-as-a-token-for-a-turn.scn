@@ -1,0 +1,105 @@
+# Four seats. A real creature (Oracle id 1a9607a2-58cb-4bb8-b454-4813528221f8) dies: the top card of p1's library
+# is exiled and p1 may play it until the end of their next turn. Another one's ability works from the graveyard
+# (CR 113.6b), only when p1 could cast a sorcery, and exiles that card: a token that is a copy of it is made,
+# which p1 sacrifices as the next end step begins (CR 603.7a), so that one more card is exiled.
+scenario a-real-officer-leaves-a-card-to-play-and-comes-back-as-a-token-for-a-turn
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag graveyard copy token delayed exile play oracle multiplayer
+def "Red Officer" oracle 1a9607a2-58cb-4bb8-b454-4813528221f8
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Red Officer" as @o
+card p1 graveyard "Red Officer" as @g
+card p1 library "Green Wood" as @f
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @g
+
+[actions]
+p1 op DESTROY @o
+
+[expect]
+zone @o graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f exile
+offered activate @g
+
+[actions]
+p1 activate @g
+
+[expect]
+zone @g exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t "2/1"
+tokens p1 1 creature
+has-keyword @t haste
+count p1 exile 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+tokens p1 1 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 3
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+tokens p1 0 creature
+
+[actions]
+p1 play @f
+
+[expect]
+zone @f battlefield

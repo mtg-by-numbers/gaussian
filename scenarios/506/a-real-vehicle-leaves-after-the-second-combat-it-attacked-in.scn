@@ -1,0 +1,82 @@
+# CR 506.1, 603.4: one counter for each combat it attacked in; with the second it is sacrificed and two cards are drawn.
+scenario a-real-vehicle-leaves-after-the-second-combat-it-attacked-in
+cites 506.1
+source cr-rule 506.1
+seats 4
+format commander
+tag combat trigger oracle multiplayer vehicle
+def "Dragster" oracle 6aa96a6e-9a88-4662-aa26-b4c16c0ef650
+def "Again" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dragster" as @car
+card p1 battlefield "Bear" as @a
+card p2 battlefield "Dragster" as @theirs
+card p1 hand "Again" as @again
+card p1 battlefield "Peak" as @m1
+card p1 battlefield "Peak" as @m2
+card p1 battlefield "Peak" as @m3
+card p1 battlefield "Peak" as @m4
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @car
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @car p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @car velocity 1
+zone @car battlefield
+
+[actions]
+p1 pass-to p1 main2
+p1 cast @again pay @m1 pay @m2 pay @m3 pay @m4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @car p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @car graveyard
+count p1 hand 2
+zone @theirs battlefield

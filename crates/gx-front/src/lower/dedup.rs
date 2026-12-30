@@ -8,6 +8,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::casting::{AltCost, Casting};
+use gx_ir::effect::{Body, Effect};
 use gx_ir::keyword::Keyword;
 
 /// Whether a second equal instance of keyword `k` is redundant and dropped
@@ -152,10 +153,10 @@ fn mechanic_name(a: &Value) -> Option<&str> {
     (kind(a) == Some("Mechanic")).then(|| args(a).get("mechanic").and_then(Value::str))?
 }
 
-/// The marker keyword of a printed ability `a` that the IR carries as an
+/// The marker keyword of a printed or given ability `a` that the IR carries as an
 /// expansion with no keyword of its own, or `None`: only the printed word
 /// has the keyword, never an equal ability printed without it (CR 702.108b).
-fn printed_marker(a: &Value) -> Option<Keyword> {
+pub(super) fn printed_marker(a: &Value) -> Option<Keyword> {
     use super::{args, kind};
     let mut a = a;
     while kind(a) == Some("WithPresentation") {
@@ -183,6 +184,36 @@ fn printed_marker(a: &Value) -> Option<Keyword> {
         }
         _ => return None,
     })
+}
+
+/// Adds a spell's later paragraph `more`, printed as `said`, to its text so far (CR 608.2c: the instructions are
+/// followed in the order written). One that has targets beside another's, a choice of its own beyond them, or words
+/// about what was done before refuses `shape:two spell abilities`.
+fn one_text(text: &mut Body, more: &Body, said: &Value) -> Result<(), Refusal> {
+    let has = |k: &str| super::players::took::has_kind(said, k);
+    let earlier = ["Selected", "Transition", "Result", "Affected", "Created"];
+    let plain = Body {
+        targets: more.targets.clone(),
+        effects: more.effects.clone(),
+        ..Body::default()
+    };
+    // The places of a modal text are its modes'.
+    let modes = !matches!(&text.effects[..], [Effect::If { .. }]);
+    let places = !more.targets.is_empty() && (modes || !text.targets.is_empty());
+    if plain != *more || places || earlier.into_iter().any(has) {
+        return Err(shape("two spell abilities"));
+    }
+    text.targets.extend(more.targets.iter().cloned());
+    // Wrong lowerings (scenario mutants): the later paragraph is left out, or comes first.
+    if crate::toggle::on("later-paragraph-lost") {
+        return Ok(());
+    }
+    let at = match crate::toggle::on("later-paragraph-first") {
+        true => 0,
+        false => text.effects.len(),
+    };
+    text.effects.splice(at..at, more.effects.iter().cloned());
+    Ok(())
 }
 
 fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
@@ -257,13 +288,14 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
     let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
     match &ab {
         Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
-        Ability::Spell(_)
-            if card
-                .abilities
-                .iter()
-                .any(|a| matches!(a, Ability::Spell(_))) =>
-        {
-            return Err(shape("two spell abilities"));
+        Ability::Spell(more) => {
+            let texts = card.abilities.iter_mut().find_map(|x| match x {
+                Ability::Spell(text) => Some(text),
+                _ => None,
+            });
+            if let Some(text) = texts {
+                return one_text(text, more, a);
+            }
         }
         // CR 702.85c, 702.108b: each cascade or prowess instance triggers
         // separately.

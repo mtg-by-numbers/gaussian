@@ -55,6 +55,7 @@ fn the_clock_kinds_are_the_named_points() {
         assert_eq!(dur::is_clock(k), clock, "kind {k}");
     }
     assert!(dur::is_clock(dur::DURING_NEXT_TURN_OF));
+    assert!(dur::is_clock(dur::DURING_ADDED_COMBAT) && dur::asleep(dur::DURING_ADDED_COMBAT));
     assert!(!dur::is_clock(u8::MAX));
 }
 

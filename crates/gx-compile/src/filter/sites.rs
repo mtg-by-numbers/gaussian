@@ -162,7 +162,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::PAIRED => "paired creatures",
             atom::ATTACKED_LAST_TURN => "attackers of a last turn",
             atom::HAS_DEALT => "what has dealt damage",
-            atom::DONE_THIS_TURN => "blockers of this turn",
+            atom::DONE_THIS_TURN | atom::COMBAT_HISTORY => "what a creature did in combat",
             atom::STICKERED => "what has a sticker",
             atom::EXILED_WITH => "cards exiled with the source",
             atom::EVENT_OBJECT => "the event's object",
@@ -194,6 +194,7 @@ pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
         (atom::DEALT_DAMAGE_TO_EVENT_OBJECT, "damage history"),
         (atom::DEALT_DAMAGE_TO_PLAYER, "damage history"),
         (atom::CREWED, "crewed or saddled"),
+        (atom::COMBAT_HISTORY, "combat history"),
         (atom::CONVOKED_SOURCE, "convoked"),
         (atom::EXILED_WITH, "exiled with"),
     ]
@@ -373,6 +374,13 @@ pub const SITES: &[Row] = &[
         site: Site::Other,
         fills: fills::ENTRY_COND,
         facts: &[Counters],
+    },
+    // What a permanent may enter as a copy of (`control::replace::entry::copy`).
+    Row {
+        name: "entry copy",
+        site: Site::Other,
+        fills: fills::ENTRY_COPY,
+        facts: &[Operands],
     },
     // What an "as long as you control" gate counts (`chars::scope::count_gate`).
     Row {

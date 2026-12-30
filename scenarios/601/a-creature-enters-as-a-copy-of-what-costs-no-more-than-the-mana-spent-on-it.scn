@@ -1,0 +1,48 @@
+# Card A (Oracle id b9df2cdf) is cast for X 2: 3 mana was spent, not 2 (CR 601.2h). It may enter as a copy of any creature with mana value
+# 3 or less, of either player, not of one with 4 (CR 707.5). It is the 3/3 it copies, and flies.
+scenario a-creature-enters-as-a-copy-of-what-costs-no-more-than-the-mana-spent-on-it
+cites 601.2h
+source cr-rule 601.2h
+seats 2
+format duel
+tag copy entry mana oracle
+def "Card A" oracle b9df2cdf-397c-458d-89cf-911568737ffa
+def "Mere Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Card H" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 battlefield "Mere Bear" as @two
+card p2 battlefield "Card E" as @three
+card p2 battlefield "Card H" as @four
+card p2 battlefield "Isle" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {U}{2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a x 2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @two
+offered choose @three
+not-offered choose @four
+not-offered choose @land
+
+[actions]
+p1 choose @three
+
+[expect]
+zone @a battlefield
+pool p1 0
+stats @a 3 3
+has-keyword @a flying
+subtype @a Bird
+subtype @a Elephant

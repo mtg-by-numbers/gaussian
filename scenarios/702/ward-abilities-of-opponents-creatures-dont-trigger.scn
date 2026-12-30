@@ -1,0 +1,108 @@
+# Card A (Oracle id da82ca96) keeps the ward abilities of its controller's opponents' creatures from triggering (CR 101.2, 603.2, 702.21a), their own
+# as well as one that another card gives them, whoever chooses the target; one of p1's creatures triggers. It is asked as the target is
+# chosen: a ward that triggered before Card A came still counters the spell, and none triggers for a target chosen before Card A went.
+scenario ward-abilities-of-opponents-creatures-dont-trigger
+cites 702.21a 101.2
+source cr-rule 702.21a
+seats 4
+format commander
+tag oracle multiplayer static target ward trigger
+def "Card A" oracle da82ca96-a613-4d00-9e6b-1fece4fc23d0
+def "Rest" oracle d4bbdd0c-e578-49ed-b2f7-b1decb04ee87
+def "Ward Soldier" oracle b68cf4e6-205e-40b6-b28b-f4b7d8af7017
+def "Toll Goblin" oracle 96c2d71e-0fc9-42aa-bc6b-6d0ae3f66f8b
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Rest" as @r1
+card p1 hand "Rest" as @r2
+card p1 hand "Rest" as @r3
+card p1 battlefield "Ward Soldier" as @mine
+card p2 battlefield "Ward Soldier" as @w
+card p3 battlefield "Toll Goblin" as @giver
+card p3 battlefield "Bear" as @b
+card p2 hand "Rest" as @r4
+card p3 hand "Rest" as @r5
+mana p1 {1}{B}{1}{W}{1}{W}{1}{W}
+mana p2 {1}{W}
+mana p3 {1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r1 target @w
+
+[expect]
+stack 2
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+zone @r1 graveyard
+untapped @w
+stack 0
+
+[actions]
+p1 cast @r2 target @giver
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @r4 target @mine
+
+[expect]
+stack 3
+
+[actions]
+p2 pass
+p3 cast @r5 target @w
+
+[expect]
+stack 4
+
+[actions]
+p1 op DESTROY @a
+
+[expect]
+stack 4
+
+[actions]
+p3 pass
+p4 pass
+p1 cast @r3 target @w
+
+[expect]
+stack 6
