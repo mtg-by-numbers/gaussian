@@ -299,6 +299,10 @@ fn copied_colours(e: &gx_ir::tokens::CopyExcept) -> u8 {
 fn granted_colours(changes: &[gx_ir::change::Change]) -> u8 {
     changes.iter().fold(0, |id, c| match c {
         gx_ir::change::Change::GrantAbility(a) => id | ability_colours(a),
+        gx_ir::change::Change::CostInstead {
+            cost: gx_ir::change::GivenCost::Parts(c),
+            ..
+        } => id | parts_colours(&c.parts),
         _ => id,
     })
 }

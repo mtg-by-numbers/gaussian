@@ -1,0 +1,35 @@
+# 4a17fb46 on a creature whose mana ability costs {3} more: two mana do not pay for it until the Aura has gone.
+scenario the-mana-ability-of-a-real-bonded-creature-is-not-offered-for-two-mana
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle costs activate mana multiplayer
+def "Stand-in Bond" oracle 4a17fb46-70db-4c9a-ac0e-dfc774345673
+def "Stand-in Myr" oracle 7b0767b8-b504-456e-93bd-218502f73b3d
+
+[setup]
+card p1 battlefield "Stand-in Myr" as @a
+card p2 battlefield "Stand-in Bond" as @x attached @a
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a
+
+[actions]
+p1 op MOVE @x graveyard
+
+[expect]
+offered activate @a
+
+[actions]
+p1 activate @a
+
+[expect]
+pool p1 4

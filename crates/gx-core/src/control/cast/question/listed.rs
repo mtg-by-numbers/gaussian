@@ -77,7 +77,7 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         seat,
         (slot, card, face),
         (&spell, tax, price),
-        (own, moved),
+        (&[own], moved),
         a,
     )
     .map(|_| ())
@@ -96,7 +96,7 @@ pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 ) -> Result<u8, Skip> {
     let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (slot, face), way);
     let id = (slot, card, face);
-    priced(cx, seat, id, (spell, 0, Some(price)), (own, false), a)
+    priced(cx, seat, id, (spell, 0, Some(price)), (&[own], false), a)
 }
 
 /// The prices that targets could make of a cast of face `face` of the card in `slot`, and whether one could
@@ -125,31 +125,32 @@ pub(in crate::control) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         let o = at(cx.g, id.0);
         super::own(cx, seat, o, l, a)?;
     }
-    helped(cx, seat, id, own.as_ref(), a)
+    helped(cx, seat, id, &[own], a)
 }
 
 /// Adds the permanents that help to pay for the spell in `slot` (CR 702.51a,
-/// 702.126a, 701.67a): `grants` as [`spell`] says, `own` the part of its cost that is no mana.
+/// 702.126a, 701.67a): `grants` as [`spell`] says, `own` the parts of its cost that are no mana.
 fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face, grants): (u16, u16, u8, u8),
-    own: Option<&Leg>,
+    own: &[Option<Leg>],
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    let tp = convoke::TapPay::of(cx.env.derive.prog, (card, face), true, grants).with(own);
+    let tp = convoke::TapPay::of(cx.env.derive.prog, (card, face), true, grants);
+    let tp = own.iter().fold(tp, |t, l| t.with(l.as_ref()));
     super::help(cx, seat, (slot, tp), a)
 }
 
 /// The total of `spell`, `tax` more, as `costmods::pays_with` locks it (CR 601.2f, 903.8, 118.7),
-/// the part `own` of its cost, read with the card on the stack if `moved`, and what helps to pay it; says
+/// the parts `own` of its cost, read with the card on the stack if `moved`, and what helps to pay it; says
 /// what the board grants it for that.
 pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     (spell, tax, price): (&Spell<'_>, u8, Option<Price>),
-    (own, moved): (Option<Leg>, bool),
+    (own, moved): (&[Option<Leg>], bool),
     a: &mut Asked,
 ) -> Result<u8, Skip> {
     let mut mods = costmods::Active::NONE;
@@ -180,10 +181,12 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         t,
         admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit(),
     );
-    if let Some(l) = own {
+    if own.iter().any(Option::is_some) {
         let mut read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
             let o = at(cx.g, slot);
-            super::own(cx, seat, o, &l, a)
+            own.iter()
+                .flatten()
+                .try_for_each(|l| super::own(cx, seat, o, l, a))
         };
         // Engine point (wrong): what the cost takes is read with the card still in the hand.
         if moved && !gx_state::mutant::on("listing-judge-own-cost-in-hand") {
@@ -193,7 +196,7 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             read(cx)?;
         }
     }
-    helped(cx, seat, (slot, card, face, grants), own.as_ref(), a).map(|()| grants)
+    helped(cx, seat, (slot, card, face, grants), own, a).map(|()| grants)
 }
 
 /// The object in `slot`.

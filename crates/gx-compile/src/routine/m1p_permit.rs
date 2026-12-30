@@ -16,6 +16,7 @@
 //! | `PlayLimited { from, filter, free, your_turn, any_number, lands }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
 //! | `PlayFromYards { filter, lands }` | [`kind::PLAY_FROM_YARDS`], for a land with [`yards::LAND`], the filter in `filter` | 305.1, 601.3, 514.2 | built |
 //! | `PlayFromExile { cards, lands, casts, any_mana_type, flash }` | [`kind::PLAY_FROM_EXILE`], the terms in `n` ([`from_exile`]); the cards exiled with the source have no filter, others the filter that names them | 305.1, 601.3, 607.2a | built |
+//! | `CostInstead { cost, spells, once, your_turn }` | [`kind::COST_INSTEAD`], the terms in `n` ([`instead`]), the spells in `filter`; the cost is a record of the face ([`crate::casting::given`]) | 118.9, 601.2b | built |
 //!
 //! Under a condition ("as long as this attacked this turn", CR 611.3a) the rule also names the row of
 //! `repl_conds` it holds under (`gx_prog::player_rule::gate`; `crate::player_rule`).
@@ -28,7 +29,7 @@ use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::keyword::Keyword;
 use gx_prog::filter::needs;
-use gx_prog::player_rule::{PlayerRule, from_exile, kind, limited, permit, yards};
+use gx_prog::player_rule::{PlayerRule, from_exile, instead, kind, limited, permit, yards};
 
 /// The M1P-4 lane's resolving-effect compile path: not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
@@ -53,6 +54,7 @@ pub(crate) const fn is_permit(c: &Change) -> bool {
             | Change::PlayLimited { .. }
             | Change::PlayFromYards { .. }
             | Change::PlayFromExile { .. }
+            | Change::CostInstead { .. }
     )
 }
 
@@ -162,7 +164,41 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     })
 }
 
-/// The rule of a [`Change::PlayFromExile`] (CR 305.1, 601.3); any other change is no permission here.
+/// The rule of a [`Change::CostInstead`] (CR 118.9, 601.2b); any other change is no such rule.
+fn instead_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
+    let Change::CostInstead {
+        spells,
+        once,
+        your_turn,
+        ..
+    } = c
+    else {
+        return not_built();
+    };
+    let bit = |on: &bool, bit: u8| if *on { bit } else { 0 };
+    Ok(PlayerRule {
+        kind: kind::COST_INSTEAD,
+        n: bit(once, instead::ONCE) | bit(your_turn, instead::YOUR_TURN),
+        filter: crate::filter::compile(spells, Site::SpellCost, st)?,
+    })
+}
+
+/// Compiles the cost of each [`Change::CostInstead`] of `changes` into a record of the face (CR 118.9), in the
+/// order of the rules that name them.
+pub(crate) fn given_costs(
+    changes: &[Change],
+    st: &Subtypes,
+    rows: &mut crate::casting::Rows,
+) -> Result<(), Refusal> {
+    for c in changes {
+        if let Change::CostInstead { cost, .. } = c {
+            crate::casting::given(cost, st, rows)?;
+        }
+    }
+    Ok(())
+}
+
+/// The rule of a [`Change::PlayFromExile`] (CR 305.1, 601.3); any other change is [`instead_rule`]'s.
 fn from_exile_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     let Change::PlayFromExile {
         cards,
@@ -172,7 +208,7 @@ fn from_exile_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         flash,
     } = c
     else {
-        return not_built();
+        return instead_rule(c, st);
     };
     let bit = |on: &bool, bit: u8| if *on { bit } else { 0 };
     Ok(PlayerRule {
@@ -252,4 +288,48 @@ fn counting(
         return Err(crate::filter::NUMBER.into());
     }
     Ok(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_ir::change::GivenCost;
+    use gx_ir::filter::{CardType, Filter};
+
+    /// CR 118.9, 601.2b: the rule holds how often and when, and the face the cost, in the rules' order.
+    #[test]
+    fn a_cost_instead_is_a_rule_and_a_record_that_is_no_cost_of_the_card() {
+        let of = |cost, once, your_turn| Change::CostInstead {
+            cost,
+            spells: Box::new(Filter::Type(CardType::Enchantment)),
+            once,
+            your_turn,
+        };
+        let life = of(GivenCost::LifeOfManaValue, true, true);
+        let free = of(GivenCost::Parts(Box::default()), false, false);
+        let st = Subtypes::default();
+        let r = rule(&life, &st).expect("a rule");
+        assert_eq!(
+            (r.kind, r.n),
+            (kind::COST_INSTEAD, instead::ONCE | instead::YOUR_TURN)
+        );
+        assert_ne!(r.filter, gx_prog::filter::Filter::ANY);
+        assert_eq!(rule(&free, &st).expect("a rule").n, 0);
+
+        let mut rows = crate::casting::Rows::default();
+        for c in [&life, &free] {
+            let Change::CostInstead { cost, .. } = c else {
+                panic!("a cost")
+            };
+            crate::casting::given(cost, &st, &mut rows).expect("a record");
+        }
+        let got: Vec<_> = (rows.records.iter())
+            .map(|c| (c.given(), c.alternative(), c.alt.kind, c.of_mana_value()))
+            .collect();
+        let leg = gx_prog::spell::leg::LIFE;
+        assert_eq!(got, [(true, false, leg, true), (true, false, 0, false)]);
+        let mut rows = crate::casting::Rows::default();
+        given_costs(&[life, free], &st, &mut rows).expect("the records");
+        assert_eq!(rows.records.len(), 2);
+    }
 }

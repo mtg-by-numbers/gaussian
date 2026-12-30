@@ -13,16 +13,14 @@ group! {
     GivenWayPrintedFace,
     /// A cast with two parts that are no mana pays its own and not the way's (wrong, CR 118.8).
     WayAsksForOnePart,
-    /// Of two parts, the discard that any card pays comes first (wrong, CR 601.2h).
-    WideDiscardFirst,
+    /// What is chosen for one part of a cost can be the only thing that pays the next (wrong, CR 601.2h, 118.3).
+    PickTakesWhatTheNextPartNeeds,
     /// One card in hand is enough for two parts that discard (wrong, CR 118.3).
     OneCardPaysTwoDiscards,
     /// A card with morph that has retrace is cast face up alone (wrong, CR 702.37c).
     RetraceFaceDownUnoffered,
     /// What gives a card a way to be cast is asked about its own face, for a cast face down (wrong, CR 601.3e).
     GivenWayReadsTheFace,
-    /// The discard that any card pays comes before the exile of a card of the hand (wrong, CR 601.2h).
-    WideDiscardBeforeExile,
     /// The `{X}` of a flashback cost is not announced: it is 0 (wrong, CR 107.3a).
     YardCostXUnread,
     /// The hybrid symbols of a cost paid in place of the mana cost cost nothing (wrong, CR 107.4e, 118.9).
@@ -52,11 +50,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::YardCostAnnouncesX, "yard-cost-announces-x"),
     (M::GivenWayPrintedFace, "given-way-lists-the-printed-face"),
     (M::WayAsksForOnePart, "way-to-cast-asks-for-one-part"),
-    (M::WideDiscardFirst, "wide-discard-paid-first"),
+    (M::PickTakesWhatTheNextPartNeeds, "pick-takes-what-the-next-part-needs"),
     (M::OneCardPaysTwoDiscards, "one-card-pays-two-discards"),
     (M::RetraceFaceDownUnoffered, "retrace-face-down-unoffered"),
     (M::GivenWayReadsTheFace, "given-way-reads-the-face-under-it"),
-    (M::WideDiscardBeforeExile, "wide-discard-before-exile"),
     (M::YardCostXUnread, "yard-cost-x-unread"),
     (M::OtherCostSymbolsUnread, "other-cost-symbols-unread"),
     (M::SymbolsToComeUnread, "symbols-to-come-unread"),
@@ -104,9 +101,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::WideDiscardFirst,
-        &["702.81a"],
-        &["a-spell-with-given-retrace-discards-for-its-own-cost-too"],
+        M::PickTakesWhatTheNextPartNeeds,
+        &["118.3"],
+        &["the-one-green-land-is-left-for-the-land-that-a-real-spell-cast-again-discards"],
     ),
     (
         M::RetraceFaceDownUnoffered,
@@ -138,11 +135,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-morph-card-given-retrace-for-its-creature-type-has-none-face-down",
             "a-land-card-with-morph-has-retrace-face-down-where-nonland-cards-are-given-it",
         ],
-    ),
-    (
-        M::WideDiscardBeforeExile,
-        &["702.133a"],
-        &["a-card-exiled-for-an-alternative-cost-is-chosen-before-the-one-jump-start-discards"],
     ),
     (
         M::YardCostXUnread,
@@ -187,11 +179,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::YardCostAnnouncesX, "gx-core::control::cast::origin"),
     (M::GivenWayPrintedFace, "gx-core::control::cast::origin"),
     (M::WayAsksForOnePart, "gx-core::control::cast::costs"),
-    (M::WideDiscardFirst, "gx-core::control::cast::costs"),
+    (
+        M::PickTakesWhatTheNextPartNeeds,
+        "gx-core::control::cast::costs",
+    ),
     (M::OneCardPaysTwoDiscards, "gx-core::control::cast::origin"),
     (M::RetraceFaceDownUnoffered, "gx-core::control::cast::origin"),
     (M::GivenWayReadsTheFace, "gx-core::control::cast::origin"),
-    (M::WideDiscardBeforeExile, "gx-core::control::cast::costs"),
     (M::YardCostXUnread, "gx-core::control::cast::origin"),
     (M::OtherCostSymbolsUnread, "gx-core::control::cast::flex"),
     (M::SymbolsToComeUnread, "gx-core::control::cast::kick"),

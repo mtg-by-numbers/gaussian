@@ -60,7 +60,7 @@ fn could_make<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, si, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, si, i) else {
             break;
         };
         if !ab.mana

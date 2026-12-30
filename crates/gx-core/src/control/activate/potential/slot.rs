@@ -284,7 +284,7 @@ fn scan_source_memo<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         // CR 605.1a: a granted mana ability is one too, past the printed.
-        let Some((ab, own)) = past.ability_in_own(&*cx.d, prog, at, (slot, i, want != 0)) else {
+        let Some((ab, own)) = past.ability_in_own(cx, at, (slot, i, want != 0)) else {
             track.drop_out();
             break;
         };
@@ -308,7 +308,7 @@ fn scan_source_memo<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         while extra != 0 {
             let i = extra.trailing_zeros() as u8;
             extra &= extra - 1;
-            if let Some((ab, own)) = past.ability_in_own(&*cx.d, prog, at, (slot, i, extra != 0)) {
+            if let Some((ab, own)) = past.ability_in_own(cx, at, (slot, i, extra != 0)) {
                 sc.take(
                     cx,
                     (seat, slot, i),
@@ -778,7 +778,7 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
+        let Some(ab) = past.get(cx, at, (slot, i, want != 0)) else {
             break;
         };
         // Any legged free mana ability, or a layer-4 intrinsic basic-land mana

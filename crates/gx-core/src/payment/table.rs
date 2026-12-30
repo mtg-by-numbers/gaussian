@@ -325,19 +325,60 @@ pub struct Own {
     pub goes: Goes,
 }
 
-/// A part of the play's own cost that taps any number of objects with enough power together (CR 702.194a).
+/// A part of the play's own cost that takes any number of objects with enough of a number together: it taps
+/// creatures by their power (CR 702.194a), or exiles cards of the graveyard by their mana value (CR 701.59a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Power {
+pub struct Sum {
     /// What fits.
     pub set: Set,
+    /// The zone it is taken from.
+    pub from: Zone,
+    /// What becomes of it.
+    pub goes: Goes,
     /// The total that it asks for.
     pub need: u16,
-    /// What each object adds to it: its power, and nothing for one below 0, which is left out (CR 107.1b).
+    /// What each object adds to it; nothing for one below 0, which is left out (CR 107.1b).
     pub of: [u8; OBJS],
 }
 
-impl Power {
-    /// Whether tapping the objects `set` pays it.
+impl Own {
+    /// Whether it takes cards out of the graveyard.
+    pub const fn digs(&self) -> bool {
+        !matches!(self.goes, Goes::Stays) && matches!(self.from, Zone::Yard)
+    }
+
+    /// The cards that it can put into the graveyard.
+    pub const fn puts(&self, seat: &Seat) -> Set {
+        if matches!(self.goes, Goes::Yard) && !matches!(self.from, Zone::Yard) {
+            self.set & seat.card
+        } else {
+            0
+        }
+    }
+}
+
+impl Sum {
+    /// Whether it takes cards out of the graveyard.
+    pub const fn digs(&self) -> bool {
+        matches!(self.from, Zone::Yard)
+    }
+
+    /// Whether it taps what it takes.
+    pub const fn taps(&self) -> bool {
+        matches!(self.goes, Goes::Stays)
+    }
+
+    /// What can pay it in `s`.
+    pub const fn there(&self, s: &State) -> Set {
+        let there = self.set & s.there(self.from);
+        if self.taps() {
+            there & !s.tapped
+        } else {
+            there
+        }
+    }
+
+    /// Whether the objects `set` pay it.
     pub fn pays(&self, set: Set) -> bool {
         let all = self.of.iter().enumerate();
         let sum: u32 = all.map(|(x, &n)| (set >> x & 1) * u32::from(n)).sum();
@@ -375,8 +416,8 @@ pub struct Play<'a> {
     /// What its own cost takes. No object pays for two parts, but one can be tapped for a part and
     /// given up for another.
     pub own: &'a [Own],
-    /// Its part that asks for a total power, if there is one.
-    pub power: Option<&'a Power>,
+    /// Its part that asks for a total, if there is one.
+    pub sum: Option<&'a Sum>,
     /// Objects of which so many still have to be on the battlefield or in the hand: a part of its own cost
     /// shows them or puts counters on them (CR 701.4a, 701.68a).
     pub near: Option<(Set, u8)>,
@@ -393,6 +434,53 @@ pub struct Play<'a> {
     /// Objects of the battlefield that still have to be there: its own cost does something to them
     /// that takes them nowhere (CR 118.3).
     pub keep: Set,
+}
+
+/// Whether a card that one part of the play's own cost puts into the graveyard can pay for something else of it
+/// after that (CR 601.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feeds {
+    /// None can.
+    None,
+    /// One for another part: the places of the two.
+    One(usize, usize),
+    /// In more ways than the search holds: without them, that nothing pays is not known.
+    More,
+}
+
+impl Play<'_> {
+    /// What its own parts leave for one another in `seat`.
+    pub fn feeds(&self, seat: &Seat) -> Feeds {
+        if self.own.is_empty() {
+            return Feeds::None;
+        }
+        let mut out = Feeds::None;
+        let sum = self.sum.filter(|p| p.digs());
+        let untold = if sum.is_some() || self.own.iter().any(Own::digs) {
+            // What such a card is there is for the rules code to say.
+            seat.go_open
+        } else {
+            0
+        };
+        let more = self.delve | sum.map_or(0, |p| p.set) | untold;
+        for (i, set) in self.own.iter().map(|p| p.puts(seat)).enumerate() {
+            if set & more != 0 {
+                return Feeds::More;
+            }
+            for (j, _) in self
+                .own
+                .iter()
+                .enumerate()
+                .filter(|q| q.1.digs() && q.1.set & set != 0)
+            {
+                out = match out {
+                    Feeds::None if self.own.len() < OWN => Feeds::One(i, j),
+                    _ => return Feeds::More,
+                };
+            }
+        }
+        out
+    }
 }
 
 /// What became of a step that the rules code was to make ([`Real::make`]).

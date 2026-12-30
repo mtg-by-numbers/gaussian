@@ -125,9 +125,8 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let Some(mut spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
         return Ok(false);
     };
-    let printed = prog.face(slot.card, face);
-    // CR 305.9: an uncastable type cannot be cast.
-    if printed.types & super::UNCASTABLE != 0 {
+    // CR 305.9: a card of an uncastable type cannot be cast.
+    if prog.face(slot.card, face).types & super::UNCASTABLE != 0 {
         return Ok(false);
     }
     // CR 608.2g: timing restrictions are ignored during resolution.

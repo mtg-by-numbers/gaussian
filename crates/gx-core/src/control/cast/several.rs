@@ -16,13 +16,16 @@ use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::ViewId;
 
+use super::super::activate::SLOT_WORDS;
 use super::super::activate::costs::event::{self, By};
 use super::super::activate::costs::evidence;
 use super::super::activate::costs::random;
 use super::super::activate::costs::several::{by_total, stop_at_total, takes_several};
 use super::super::choose::several as list;
 use super::super::combat::{SlotSet, members};
+use super::super::question::hand;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{CURSOR, SEAT, costs, obj};
 
@@ -39,7 +42,9 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(false);
         }
         // CR 701.59a: any number of cards, until their total pays the part.
-        let cands = costs::fitting(cx, (o, seat), l)?;
+        let mut cands = costs::fitting(cx, (o, seat), l)?;
+        let keep = needed_by_total(cx, (f, o), l, &cands, &[0; SLOT_WORDS])?;
+        cands.iter_mut().zip(keep.0).for_each(|(c, k)| *c &= !k);
         return list::open(cx, (f.at, seat), &cands, None).map(|()| true);
     }
     // CR 701.61a: a graveyard short of the cards leaves the Food, one pick.
@@ -47,8 +52,43 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(n) = u8::try_from(l.n).ok().filter(|_| takes_several(&l)) else {
         return Ok(false);
     };
-    let cands = costs::fitting(cx, (o, seat), &l)?;
+    let mut cands = costs::fitting(cx, (o, seat), &l)?;
+    let keep = costs::needed_after(cx, f, (o, seat), (&l, l.n), &[0; SLOT_WORDS])?;
+    cands.iter_mut().zip(keep).for_each(|(c, k)| *c &= !k);
     list::open(cx, (f.at, seat), &cands, Some(n)).map(|()| true)
+}
+
+/// Which cards of `fits`, all that fit part `l` of the cast `f` of `o`, are to be left for a later part that asks for a
+/// total of them too, with `picked` taken already, and whether the picks may stop here for its sake (CR 118.3,
+/// 601.2h, 701.59a).
+fn needed_by_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, o): (FrameRef, ObjRef),
+    l: &Leg,
+    fits: &SlotSet,
+    picked: &SlotSet,
+) -> Result<(SlotSet, bool), StepError> {
+    let mut keep = [0; SLOT_WORDS];
+    let legs = costs::own_legs(cx, f, o);
+    let next = super::splice_legs::later(cx, f, o, &legs).find(by_total);
+    let Some(later) = next.map(|l| i64::from(l.n)) else {
+        return Ok((keep, true));
+    };
+    cx.pull(ViewId::Chars)?;
+    let owes = i64::from(l.n) - evidence::total(cx, picked);
+    let mut open = *fits;
+    open.iter_mut().zip(picked).for_each(|(w, p)| *w &= !p);
+    for x in members(&open, 0) {
+        let mut one = [0; SLOT_WORDS];
+        hand::mark(&mut one, x as u16);
+        let owes = owes - evidence::total(cx, &one);
+        let mut rest = open;
+        rest.iter_mut().zip(one).for_each(|(w, x)| *w &= !x);
+        if !evidence::both(cx, &rest, (owes, later)) {
+            hand::mark(&mut keep, x as u16);
+        }
+    }
+    Ok((keep, evidence::total(cx, &open) >= later))
 }
 
 /// After pick `si` of the list at `at`, for the cast `f`.
@@ -62,8 +102,24 @@ pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         Some(l) if l.kind == spell_legs::FORAGE => {
             list::forage(cx, at, si, super::forage_leg::mixes())
         }
-        Some(l) if by_total(&l) => stop_at_total(cx, at, &l),
-        _ => Ok(()),
+        Some(l) if by_total(&l) => {
+            stop_at_total(cx, at, &l)?;
+            let seat = cx.read(usize::from(f.at) + SEAT, 1) as u8;
+            let (fits, picked) = (costs::fitting(cx, (o, seat), &l)?, list::picked(cx, at));
+            let (keep, stops) = needed_by_total(cx, (f, o), &l, &fits, &picked)?;
+            if !stops {
+                list::owe(cx, at, false)?;
+            }
+            list::without(cx, at, &keep).map(|_| ())
+        }
+        // CR 601.2h: a pick can leave the next part just enough.
+        Some(l) => {
+            let seat = cx.read(usize::from(f.at) + SEAT, 1) as u8;
+            let (picked, owes) = (list::picked(cx, at), list::owed(cx, at));
+            let keep = costs::needed_after(cx, f, (o, seat), (&l, owes), &picked)?;
+            list::without(cx, at, &keep).map(|_| ())
+        }
+        None => Ok(()),
     }
 }
 

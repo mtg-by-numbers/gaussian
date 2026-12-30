@@ -1,0 +1,55 @@
+# An ability costs {2}{W}, {Q}, and its creature came this turn, tapped since. A creature that lets such creatures use
+# their abilities is sacrificed for {C}{C} to pay for it; whether the new creature may untap for it was asked as the ability
+# was activated.
+scenario a-real-new-creature-untaps-by-itself-though-what-gave-it-haste-pays
+cites 302.6 602.2b
+source cr-rule 302.6
+seats 4
+format commander
+tag haste activate mana oracle multiplayer
+def "Hero Friend" oracle 700ef9c8-698b-45f7-a1fd-dec74e553224
+def "Bone Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Green Sentry" oracle 22534fab-2c62-4113-bcea-f305ae9f664f
+def "Plain Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Hero Friend" as @e tapped
+card p1 battlefield "Bone Altar" as @k
+card p1 battlefield "Plain Plains" as @l
+card p1 hand "Green Sentry" as @v
+card p1 hand "Green Sentry" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @v battlefield
+p1 op TAP @v
+
+[expect]
+offered activate @v
+
+[actions]
+p1 activate @v
+p1 activate @l
+p1 activate @k
+p1 choose @e
+p1 choose done
+
+[expect]
+untapped @v
+stack 1
+zone @e graveyard
+tapped @l
+
+[actions]
+p1 op MOVE @w battlefield
+p1 op TAP @w
+p1 op ADD_MANA p1 204800
+
+[expect]
+pool p1 3
+not-offered activate @w

@@ -46,7 +46,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 pub(crate) mod could;
 pub(in crate::control) mod counters;
 mod discard_hand;
-mod energy;
+pub(in crate::control) mod energy;
 pub(in crate::control) mod event;
 pub(in crate::control) mod evidence;
 mod exert;
@@ -54,7 +54,8 @@ mod taphost;
 pub(super) use energy::{held as energy, most as energy_most};
 pub(super) use taphost::host;
 mod grant;
-pub(super) use counters::{amount_kind, have, remove_reps};
+pub(in crate::control) use counters::have;
+pub(super) use counters::{amount_kind, remove_reps};
 pub(super) use grant::{KEY as GRANT_KEY, named_giver, with_giver};
 mod identity_life;
 mod kw;
@@ -89,9 +90,9 @@ pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{any_time, cant as cant_loyalty, counters as loyalty_counters};
 pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
-pub(in crate::control) use pick::each_unordered;
-pub(super) use pick::{Who, x_window};
-use pick::{each, fit_set, fits, pool_ok};
+pub(in crate::control) use pick::{Apart, each_unordered};
+pub(super) use pick::{Who, fit_set, x_window};
+use pick::{each, fits, pool_ok};
 pub(super) use requires::{outlasts, stays_off};
 pub(in crate::control) use tap::forbidden;
 pub(super) use tap::{Crew, crew_payable};
@@ -173,6 +174,20 @@ pub(super) fn needs_priority(ab: &Ability<'_>) -> bool {
     // Engine point (wrong): the sorcery timing test alone, which an empty stack passes.
     let sorcery = ab.effect.timing == gx_prog::spell::Timing::Sorcery;
     instant_only(ab) || sorcery && !gx_state::mutant::on("sorcery-mana-pays-a-cost")
+}
+
+/// What the object in `si` adds to the total that a part of `kind` of the cost of what is in `host` asks for: its power
+/// where it is tapped (CR 702.122a, 702.194a), its mana value where it goes (CR 202.3, 701.59a). `chars` must be pulled.
+pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (si, host): (usize, u16),
+    kind: u8,
+) -> i64 {
+    if part::of(kind).gives() {
+        evidence::value(cx, si)
+    } else {
+        tap::power(cx, (si, host), kind)
+    }
 }
 
 /// Whether `seat` can pay every leg of `ab` from source `slot` now (CR

@@ -74,7 +74,7 @@ fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 halves[1] = true;
                 continue;
             }
-            let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
+            let Some(ab) = past.get(cx, at, (slot, i, want != 0)) else {
                 break;
             };
             let [sacs, taps] = bar::lost_halves(&ab);

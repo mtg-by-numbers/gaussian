@@ -1,0 +1,50 @@
+# The abilities of its player's Foods cost {1} less, and one Food comes at the beginning of combat. One mana pays for its
+# ability, {2}, {T} and the token itself, and its player gains 3 life.
+scenario a-real-friend-of-foods-takes-one-off-their-cost
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate oracle multiplayer
+def "Food Friend" oracle 2837be10-23ad-49d2-943e-b1e00edbbbd9
+
+[setup]
+card p1 battlefield "Food Friend" as @h
+await @f "Food"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @f
+
+[actions]
+p1 op ADD_MANA p1 75008
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+pool p1 0
+count p1 battlefield 1

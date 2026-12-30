@@ -1,0 +1,51 @@
+# A creature exiles a creature of an opponent as it enters, and its player may cast that card with mana of any type. A ship
+# lets them pay {0} rather than the mana cost of a spell from exile, once in each of their turns, so no mana is needed.
+scenario a-real-card-held-in-exile-is-cast-for-the-cost-that-a-real-ship-gives
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag costs casting oracle multiplayer
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ship" oracle e7611ef9-e5fc-45eb-bc3f-4358a27107fd
+def "Exiling Taker" oracle c5c2d209-e3ef-4b0d-85f5-e7402dcf09eb
+
+[setup]
+card p1 battlefield "Red Ship" as @s
+card p1 hand "Exiling Taker" as @t
+mana p1 {U}{U}{U}{B}
+card p2 battlefield "Small Bear" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+pool p1 0
+castable-as @b held-any
+
+[actions]
+p1 cast @b as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+controller @b p1

@@ -51,7 +51,7 @@ pub(crate) fn keeps_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
             break;
         };
         if !ab.mana || !free(&ab) {

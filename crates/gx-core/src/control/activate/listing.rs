@@ -281,9 +281,11 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let printed = at
         .filter(|_| pre_ok)
         .and_then(|(c, f)| prog.ability(c, f, i));
-    let own = printed.is_some();
-    let granted = || past.beyond(&*cx.d, prog, at, (slot, i, more));
-    let Some(ab) = printed.or_else(granted) else {
+    let found = match printed {
+        Some(ab) => Some(plain::counted(cx, slot, (ab, true))),
+        None => past.beyond(cx, at, (slot, i, more)).map(|ab| (ab, false)),
+    };
+    let Some((ab, own)) = found else {
         track.drop_out();
         return Ok(None);
     };

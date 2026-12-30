@@ -35,6 +35,7 @@ use super::{
     JUMP_START, RETRACE, YARD, jumpstart, own_ways, own_ways_of, printed_testable, retrace,
     turn_permit,
 };
+use crate::control::activate::costs::Apart;
 use crate::control::{Ctx, FrameRef, GameStore, StepError, player_rules};
 use crate::legal::{Sink, class, code};
 
@@ -157,6 +158,12 @@ pub(in crate::control::cast) fn beside(mode: u8) -> Option<Leg> {
         JUMP_START => Some(jumpstart::DISCARD_CARD),
         _ => None,
     }
+}
+
+/// Whether the way `way` asks for a card of the hand ([`beside`]).
+pub(super) fn discards_too(way: Option<Way>) -> bool {
+    let named = |f, m| crate::control::cast::question::named(f, m).1;
+    matches!(way, Some(Way::Yard(f, m)) if beside(named(f, m)).is_some())
 }
 
 /// Whether the card `(slot, card)` in a graveyard has the ability that `is` one asked about, printed or
@@ -352,8 +359,7 @@ fn castable<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    let printed = prog.face(card, face);
-    if printed.types & UNCASTABLE != 0 {
+    if prog.face(card, face).types & UNCASTABLE != 0 {
         return Ok(false);
     }
     let Some(spell) = prog.spell(card, face) else {
@@ -415,10 +421,10 @@ fn both_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         own.kind = leg::DISCARD;
     }
     let its = costs::fitting(cx, (o, seat), &own)?;
-    let all = fits.iter().zip(&its).map(|(a, b)| (a | b).count_ones());
+    let mut all = Apart::NONE;
+    let both = all.add(fits, l.picks()) && all.add(its, own.picks()) && all.met();
     // Engine point (CR 118.3): wrong, one card pays for both parts.
-    Ok(all.sum::<u32>() > u32::from(own.picks())
-        || gx_state::mutant::on("one-card-pays-two-discards"))
+    Ok(both || gx_state::mutant::on("one-card-pays-two-discards"))
 }
 
 /// Whether the cast in frame `f` can pay `own`, a part it may choose, beside the card that retrace or

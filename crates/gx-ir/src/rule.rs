@@ -327,6 +327,9 @@ pub enum Loyalty {
     PowerUpAgain,
     /// The one use there is of each exhaust ability, as though it had not been activated (CR 702.177a, 602.5b).
     ExhaustUnused,
+    /// Not of loyalty abilities: every ability with `{T}` or `{Q}` in its cost, as though the permanent had haste
+    /// (CR 302.6, 609.4).
+    AsThoughHaste,
 }
 
 /// What some spells and abilities can't make the player do ([`Rule::CantBeCaused`]).

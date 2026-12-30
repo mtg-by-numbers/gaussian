@@ -193,7 +193,7 @@ impl<'a> Lister<'a> {
             // `{T}`, `bars` is `bars_plain`, and it has no leg.
             // Only a printed one is memoised (a granted one, CR 605.1a, is not).
             if self.memo.get(key).is_none() {
-                let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+                let Some((ab, own)) = plain::ability_in(cx, at, slot, i) else {
                     break;
                 };
                 if !(own && plain::is_plain(prog, &ab)) {
@@ -301,12 +301,11 @@ impl<'a> Lister<'a> {
         shared: u64,
         sacs: u64,
     ) -> Result<u64, StepError> {
-        let prog = cx.env.derive.prog;
         let (mut keep, mut left) = (0u64, shared);
         while left != 0 {
             let i = left.trailing_zeros() as u8;
             left &= left - 1;
-            let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+            let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
                 break;
             };
             if self.keeps(cx, seat, slot, (i, &ab))? {

@@ -1,0 +1,51 @@
+# The ability costs {X}, {T} and X untapped artifacts tapped. Two of the three other artifacts are the only
+# sources of mana, so one mana and two artifacts are left for each other: X is 1 at most.
+scenario a-real-ability-taps-for-its-x-no-artifact-that-its-mana-taps
+cites 601.2g 118.3 602.2b
+source cr-rule 601.2g
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Noble" oracle 2c0de95f-4269-439c-a1bc-faa11348b185
+def "Test Myr" oracle 2f328e05-5edf-4b21-9c2a-50dcf1e7b3ec
+def "Test Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Test Noble" as @noble
+card p1 battlefield "Test Myr" as @first
+card p1 battlefield "Test Myr" as @second
+card p1 battlefield "Test Flyer" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @noble ability 0
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+p1 choose target p2
+
+[actions]
+p1 activate @first ability 0
+p1 choose done
+p1 choose @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @noble
+tapped @first
+tapped @second
+untapped @third
+life p2 39

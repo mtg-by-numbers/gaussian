@@ -23,6 +23,7 @@
 //! | `PlayerRule::Prohibit` `SearchLibraries`, `BecomeMonarch` | `Rule::CantSearch`, `Rule::CantBecomeMonarch` | 101.2, 701.23a, 726.4 |
 //! | `PlayerRule::Prohibit` `LoseGame` for `NonpositiveLife` | `Rule::KeepsAtZeroLife` | 704.5a, 101.2 |
 //! | `PlayerRule::ActivationGrant` of exhaust abilities as though not activated ([`loyalty`]) | `Rule::LoyaltyMay` | 702.177a |
+//! | `PlayerRule::ActivationGrant` of any ability as though its permanent had haste ([`loyalty`]) | `Rule::LoyaltyMay` | 302.6, 609.4 |
 //! | `PlayerRule::ActivationGrant` of equip abilities at instant speed ([`loyalty`]) | `Rule::LoyaltyMay` | 702.6a |
 //! | `PlayerRule::CantBeCaused` of a sacrifice, a discard or an exile ([`caused`]) | `Rule::CantBeCaused` | 101.2, 614.17 |
 //! | `PlayerRule::Prohibit` `Sacrifice`, of permanents their controller has | `Rule::CantHappen` over them | 701.21a, 614.17 |
@@ -188,11 +189,17 @@ fn untap_limit(v: &Value) -> Result<Rule, Refusal> {
 
 /// More freedom with the loyalty abilities of some permanents (CR 606.3): in time, or a second one each turn
 /// with each permanent; with every equip ability, in time (CR 702.6a); the use of every exhaust ability, as though
-/// it were still there (CR 702.177a); or one more use of power-up abilities (CR 702.193a). Any other ability or freedom refuses.
+/// it were still there (CR 702.177a); one more use of power-up abilities (CR 702.193a); or every ability of theirs
+/// as though they had haste (CR 302.6). Any other ability or freedom refuses.
 fn loyalty(v: &Value) -> Result<Rule, Refusal> {
     let bad = || shape("activation grant");
     super::statics::check_keys(v, &["abilities", "grant"]).map_err(|_| bad())?;
     let grant = v.get("grant").ok_or_else(bad)?;
+    // CR 302.6: "as though [those permanents] had haste", whatever ability of theirs.
+    let hasty = v.get("abilities").filter(|a| kind(a) == Some("AbilityOf"));
+    if let Some(of) = hasty.filter(|_| grant.str() == Some("AsThoughHaste")) {
+        return filter(args(of)).map(|f| Rule::LoyaltyMay(Loyalty::AsThoughHaste, f));
+    }
     if let Some(may) = of_every(v) {
         return Ok(Rule::LoyaltyMay(may, gx_ir::filter::Filter::Any));
     }

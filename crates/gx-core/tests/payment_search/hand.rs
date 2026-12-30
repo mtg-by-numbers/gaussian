@@ -72,7 +72,7 @@ fn empty_play<'a>(total: [u8; 8]) -> Play<'a> {
         life: 0,
         energy: 0,
         own: &[],
-        power: None,
+        sum: None,
         near: None,
         split: None,
         delve: 0,

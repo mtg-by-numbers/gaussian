@@ -1,0 +1,35 @@
+# One permanent lets its controller cast spells from the top of the library, the other lets them pay {0} for
+# Zombie creature spells. The Zombie on top is cast with no mana.
+scenario a-zombie-on-top-of-the-library-is-cast-for-the-cost-a-real-permanent-gives
+cites 118.9 401.5
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Stormroof" oracle 6835bf6d-7197-481b-ac26-276ce363b4ad
+def "Test Seer" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+def "Test Ghoul Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Test Stormroof" as @roof
+card p1 battlefield "Test Seer" as @seer
+card p1 library "Test Ghoul Croc" as @zombie
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @zombie top
+
+[actions]
+p1 cast @zombie as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @zombie battlefield

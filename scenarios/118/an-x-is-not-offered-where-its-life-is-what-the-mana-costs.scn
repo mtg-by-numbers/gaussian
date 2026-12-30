@@ -1,0 +1,36 @@
+# The one life that the caster has pays for {B} or for an X of 1, of a spell that costs {X}{B} and X life: the other mana
+# is {C} for {T} and the tap of a creature. X = 0 alone is offered (CR 107.3a, 118.3, 119.4).
+scenario an-x-is-not-offered-where-its-life-is-what-the-mana-costs
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost additional mana x life oracle
+def "Card A" oracle 026f4a4b-eedd-44e1-9d37-ca4fb8d6db98
+def "Card B" oracle 8ed932ff-986c-4592-ad70-53b3fac80d69
+def "Card C" oracle 7346c266-19d8-4432-acf5-f00aff074ad5
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle 8e7bd5ae-005a-47d8-90bc-69f48cd8793d
+
+[setup]
+card p1 battlefield "Card A" as @other
+card p1 battlefield "Card B" as @black
+card p1 battlefield "Card C" as @artifact
+card p1 battlefield "Card D" as @helper
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 1
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1

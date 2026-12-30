@@ -26,7 +26,7 @@ use gx_state::store::ObjRef;
 use super::super::super::choose::several as list;
 use super::super::super::combat::members;
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::pick::Owed;
+use super::pick::Apart;
 use super::{NIBBLE, Paid, Who, gone, of_gone, of_source, several, who};
 
 /// Whether part `l` is one that others can be one action with.
@@ -77,7 +77,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return of_gone(cx, usize::from(f.at), nx);
     }
     let w = who(cx, f, ab);
-    let Some(owed) = owed(cx, w, legs).filter(Owed::enough) else {
+    let Some(owed) = owed(cx, w, legs).filter(Apart::met) else {
         return Ok(Paid::Fail);
     };
     match u8::try_from(owed.count()) {
@@ -96,8 +96,8 @@ fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: Who,
     legs: &[Leg],
-) -> Option<Owed> {
-    Owed::of(cx, who, legs.iter().filter(|l| l.part().chosen()))
+) -> Option<Apart> {
+    Apart::of(cx, who, legs.iter().filter(|l| l.part().chosen()))
 }
 
 /// After a pick of the list at `at`: an object that would leave a part of `legs` unpaid is off it.

@@ -58,8 +58,8 @@ pub struct Plan {
     pub help: u64,
     /// What each part of the play's own cost takes.
     pub own: [Set; OWN],
-    /// What is tapped for its part by power ([`super::super::table::Play::power`]).
-    pub power: Set,
+    /// What pays its part that asks for a total ([`super::super::table::Play::sum`]).
+    pub sum: Set,
     /// The cards of the graveyard that pay generic pips.
     pub delve: Set,
 }
@@ -87,7 +87,7 @@ impl Plan {
         m: 0,
         help: 0,
         own: [0; OWN],
-        power: 0,
+        sum: 0,
         delve: 0,
     };
 
@@ -317,10 +317,10 @@ impl Search<'_, '_> {
             let wants = serves((self.kinds.reach(k as u8) & TOTAL) as u16);
             there.push(wants, at(&path.units, k));
         }
-        out.power = end.strong(s, there).unwrap_or(0);
-        let power = out.power;
-        let tappers = || end.tappers(s).filter(|t| power >> t.0 & 1 == 0);
-        there.push(serves(1 << GENERIC), end.delve(s));
+        out.sum = end.sum(s, there).unwrap_or(0);
+        let sum = out.sum;
+        let tappers = || end.tappers(s).filter(|t| sum >> t.0 & 1 == 0);
+        there.push(serves(1 << GENERIC), end.delve(s, sum));
         for (_, wants) in tappers() {
             there.push(wants, 1);
         }
@@ -344,11 +344,11 @@ impl Search<'_, '_> {
                 cards += n;
             }
         });
-        let gone = end.leave(s).pick(ask.play.delve);
+        let gone = end.leave(s, sum).pick(ask.play.delve);
         for (o, p) in out.own.iter_mut().zip(gone) {
             *o |= p;
         }
-        let taken = gone.iter().fold(0, |a, p| a | p);
+        let taken = gone.iter().fold(sum, |a, p| a | p);
         let free = ask.play.delve & s.yard & !taken;
         out.delve = bits(free.into())
             .take(cards.into())

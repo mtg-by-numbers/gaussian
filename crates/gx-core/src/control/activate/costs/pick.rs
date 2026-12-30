@@ -524,7 +524,7 @@ pub(super) fn any_fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// The slots that may pay leg `l`, as a set.
-pub(super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in super::super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
     who: Who,
@@ -558,55 +558,89 @@ pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     k >= super::kw::picks(l)
 }
 
-/// What several chosen legs may take, and how many objects each of them takes (CR 118.3): an object pays
-/// one of them alone.
-pub(super) struct Owed {
+/// Parts of one cost that take different objects (CR 118.3): what fits each, and how many it takes.
+#[derive(Clone, Copy)]
+pub(in crate::control) struct Apart {
     sets: [SlotSet; POOL_LEGS],
     need: [u32; POOL_LEGS],
-    legs: usize,
+    n: usize,
 }
 
-impl Owed {
+impl Apart {
+    pub(in crate::control) const NONE: Self = Self {
+        sets: [[0; SLOT_WORDS]; POOL_LEGS],
+        need: [0; POOL_LEGS],
+        n: 0,
+    };
+
+    /// Adds a part that takes `need` of `set`; `false` where there is no room for one more.
+    pub(in crate::control) fn add(&mut self, set: SlotSet, need: u16) -> bool {
+        let (Some(s), Some(n)) = (self.sets.get_mut(self.n), self.need.get_mut(self.n)) else {
+            return false;
+        };
+        (*s, *n) = (set, need.into());
+        self.n += 1;
+        true
+    }
+
+    /// These once the first of them has taken the object in `slot`.
+    pub(in crate::control) fn taken(mut self, slot: usize) -> Self {
+        for w in self.sets.iter_mut().filter_map(|s| s.get_mut(slot / 32)) {
+            *w &= !(1 << (slot % 32));
+        }
+        self.need[0] = self.need[0].saturating_sub(1);
+        self
+    }
+
+    /// Whether there is room for one more.
+    pub(in crate::control) fn room(&self) -> bool {
+        self.n < POOL_LEGS
+    }
+
+    /// Part `to` has `n` of its objects.
+    pub(in crate::control) fn has(&mut self, to: usize, n: u32) {
+        if let Some(w) = self.need.get_mut(to) {
+            *w = w.saturating_sub(n);
+        }
+    }
+
+    /// [`Self::met`] where what the first part takes of `set` is there for part `to` after that (CR 601.2h): so
+    /// many of the two are then one part, as few as pay. Needs [`Self::room`].
+    pub(in crate::control) fn met_by(&self, (to, set): (usize, SlotSet)) -> bool {
+        let need = |i: usize| self.need.get(i).copied().unwrap_or(0);
+        (0..=need(0).min(need(to))).any(|n| {
+            let mut all = *self;
+            all.has(0, n);
+            all.has(to, n);
+            (n == 0 || all.add(set, n as u16)) && all.met()
+        })
+    }
+
     /// Of `legs`, for `who`; `None` for more of them than [`POOL_LEGS`] (no compiled card has more).
     pub(super) fn of<'l, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         who: Who,
-        legs: impl Iterator<Item = &'l Leg>,
+        mut legs: impl Iterator<Item = &'l Leg>,
     ) -> Option<Self> {
-        let mut o = Self {
-            sets: [[0; SLOT_WORDS]; POOL_LEGS],
-            need: [0; POOL_LEGS],
-            legs: 0,
-        };
-        for l in legs {
-            *o.sets.get_mut(o.legs)? = fit_set(cx, l, who);
-            *o.need.get_mut(o.legs)? = u32::from(super::kw::picks(l));
-            o.legs += 1;
-        }
-        Some(o)
+        let mut all = Self::NONE;
+        legs.all(|l| {
+            let set = fit_set(cx, l, who);
+            all.add(set, super::kw::picks(l))
+        })
+        .then_some(all)
     }
 
-    /// The objects at least one of the legs may take.
-    pub(super) fn all(&self) -> SlotSet {
-        self.union((1 << self.legs) - 1)
+    /// Whether every part finds its objects, by Hall's condition: for every subset of the parts, the objects that
+    /// fit at least one of them are as many as they take together. Exact.
+    pub(in crate::control) fn met(&self) -> bool {
+        (1usize..1 << self.n).all(|sub| size(&self.union(sub)) >= self.want(sub))
     }
 
-    /// How many objects the legs take together.
-    pub(super) fn count(&self) -> u32 {
-        self.want((1 << self.legs) - 1)
-    }
-
-    /// Whether every leg can be paid, by Hall's condition: for every subset of them, the objects that fit at
-    /// least one of its legs number at least the sum of their counts.
-    pub(super) fn enough(&self) -> bool {
-        (1usize..1 << self.legs).all(|sub| size(&self.union(sub)) >= self.want(sub))
-    }
-
-    /// Whether the objects of `picked` can each pay a leg of its own: for every subset of the legs, those that
-    /// fit no other leg are no more than it takes. Where [`Self::enough`] held, more can then be picked until
-    /// every leg is paid.
+    /// Whether the objects of `picked` can each pay a part of its own: for every subset of the parts, those that
+    /// fit no other part are no more than it takes. Where [`Self::met`] held, more can then be picked until every
+    /// part is paid.
     pub(super) fn holds(&self, picked: &SlotSet) -> bool {
-        let every = (1usize << self.legs) - 1;
+        let every = (1usize << self.n) - 1;
         (1..=every).all(|sub| {
             let (mut only, others) = (*picked, self.union(every & !sub));
             only.iter_mut().zip(others).for_each(|(o, w)| *o &= !w);
@@ -614,25 +648,31 @@ impl Owed {
         })
     }
 
-    /// The objects that some leg of `sub` may take.
+    /// The objects that some part may take.
+    pub(super) fn all(&self) -> SlotSet {
+        self.union((1 << self.n) - 1)
+    }
+
+    /// How many objects the parts take together.
+    pub(super) fn count(&self) -> u32 {
+        self.want((1 << self.n) - 1)
+    }
+
+    /// The objects that some part of `sub` may take.
     fn union(&self, sub: usize) -> SlotSet {
         let mut u = [0u32; SLOT_WORDS];
-        let of = |i: &usize| sub >> i & 1 != 0;
-        for s in (0..self.legs).filter(of).filter_map(|i| self.sets.get(i)) {
-            u.iter_mut().zip(s).for_each(|(u, w)| *u |= w);
+        for (i, s) in self.sets.iter().enumerate() {
+            if sub >> i & 1 != 0 {
+                u.iter_mut().zip(s).for_each(|(u, &w)| *u |= w);
+            }
         }
         u
     }
 
-    /// How many objects the legs of `sub` take.
+    /// How many objects the parts of `sub` take.
     fn want(&self, sub: usize) -> u32 {
         let of = |(i, _): &(usize, &u32)| sub >> i & 1 != 0;
-        self.need
-            .iter()
-            .enumerate()
-            .filter(of)
-            .map(|(_, n)| n)
-            .sum()
+        self.need.iter().enumerate().filter(of).map(|x| x.1).sum()
     }
 }
 
@@ -641,7 +681,8 @@ fn size(set: &SlotSet) -> u32 {
     set.iter().map(|w| w.count_ones()).sum()
 }
 
-/// Whether the chosen legs of one pool can all be paid (CR 602.2b, 118.3; [`Owed::enough`]).
+/// Whether the chosen legs of one pool find different objects (CR 602.2b, 118.3); false with more of them than
+/// [`POOL_LEGS`] (no compiled card has more).
 #[inline(never)]
 pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -650,5 +691,5 @@ pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     from: u8,
 ) -> bool {
     let of = |l: &&Leg| l.part().chosen() && l.part().from == from && l.part().to != To::Forage;
-    Owed::of(cx, who, legs.iter().filter(of)).is_some_and(|o| o.enough())
+    Apart::of(cx, who, legs.iter().filter(of)).is_some_and(|a| a.met())
 }

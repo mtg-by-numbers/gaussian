@@ -304,7 +304,7 @@ fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
+        let Some(ab) = past.get(cx, at, (slot, i, want != 0)) else {
             break;
         };
         if !ab.mana || lost_ab(lost, slot, &ab) {

@@ -88,12 +88,7 @@ fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The counters of kind `id` on the object in `slot`, of every kind for
 /// `gx_prog::filter::atom::ANY_COUNTER` (CR 122.1).
-pub(in crate::control::activate) fn have<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
+pub(in crate::control) fn have<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     id: u8,

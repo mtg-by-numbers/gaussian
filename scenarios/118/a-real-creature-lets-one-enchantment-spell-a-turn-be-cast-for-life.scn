@@ -1,0 +1,45 @@
+# Once during each of their turns the controller of the Demon may cast an enchantment spell by paying life equal
+# to its mana value. The first enchantment costs 4 life. The second one then can not be cast.
+scenario a-real-creature-lets-one-enchantment-spell-a-turn-be-cast-for-life
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Bloodpriest" oracle 53716e0b-4d4e-40b0-8370-38e11f73d195
+def "Test Ward" oracle 028bc726-0e86-4c53-9648-625153ae4b01
+def "Test Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Test Burn" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+
+[setup]
+card p1 battlefield "Test Bloodpriest" as @demon
+card p1 hand "Test Ward" as @first
+card p1 hand "Test Season" as @second
+card p1 hand "Test Burn" as @blaze
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+not-castable @blaze
+
+[actions]
+p1 cast @first
+
+[expect]
+life p1 36
+not-castable @second
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first battlefield
+not-castable @second

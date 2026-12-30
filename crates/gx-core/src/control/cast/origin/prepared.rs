@@ -110,8 +110,8 @@ pub(super) fn offered<G: GameStore>(g: &mut G, seat: u8, slot: u16) -> bool {
 }
 
 /// Pushes the cast of the prepare-spell copy `(slot, card)` for `seat` when it is
-/// castable now, at face 1's own cost and timing (CR 723.3c, 601.3); `false`
-/// when the sink is full.
+/// castable now, at face 1's own timing and for its mana cost or another that a rule gives (CR 118.9, 723.3c,
+/// 601.3); `false` when the sink is full.
 pub(super) fn push<
     J: Journal,
     L: FullLog + ?Sized,
@@ -137,9 +137,7 @@ pub(super) fn push<
     if gx_state::mutant::on("prepare-spell-timing-ignored") {
         spell.timing = gx_prog::spell::Timing::Instant;
     }
-    if !super::printed_testable(cx, seat, (slot, card), &spell, memo, true, SPELL_FACE)
-        .unwrap_or(false)
-    {
+    if !super::own_ways(cx, seat, (slot, card, SPELL_FACE), &spell, memo) {
         return true;
     }
     sink.push(code(class::CAST, operand(slot, FACE, super::EXILE_PERMIT)))

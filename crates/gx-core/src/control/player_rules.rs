@@ -906,8 +906,8 @@ pub(super) fn may_ban_lands(prog: &dyn Program) -> bool {
 
 /// Whether some rule of `kind` names the object in slot `si` now: its [`PlayerRule::filter`] passes the
 /// object, read with the controller of the permanent that has the rule as "you" (CR 109.5). For
-/// [`player_rule::kind::CANT_BE_COUNTERED`] and [`player_rule::kind::NO_LEGEND_RULE`]; one flag test in a
-/// program with neither. The caller has pulled `chars`.
+/// [`player_rule::kind::CANT_BE_COUNTERED`], [`player_rule::kind::NO_LEGEND_RULE`] and
+/// [`player_rule::kind::ACTIVATES_HASTY`]; one flag test in a program with none. The caller has pulled `chars`.
 #[inline]
 pub(crate) fn names_object<G: EmitStore + ?Sized>(
     prog: &dyn Program,
@@ -917,6 +917,46 @@ pub(crate) fn names_object<G: EmitStore + ?Sized>(
     si: usize,
 ) -> bool {
     prog.rare() & gx_prog::rare::WIDE_RULE != 0 && names_walk(prog, g, v, kind, si, |_, _, _| true)
+}
+
+/// Whether the summoning-sick creature in slot `si` pays `{T}` and `{Q}` all the same: a rule has its abilities
+/// activated as though it had haste (CR 302.6, 609.4). The caller has pulled `chars`.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn activates_hasty<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    si: usize,
+) -> bool {
+    // Engine point (CR 609.4): wrong, a summoning-sick creature waits all the same.
+    names_object(prog, g, v, player_rule::kind::ACTIVATES_HASTY, si)
+        && !gx_state::mutant::on("abilities-as-though-hasty-unread")
+}
+
+/// The permanent whose rule is the only one for which [`activates_hasty`] holds of the object in slot `si`: once it
+/// leaves, the creature waits as any other (CR 302.6, 611.3b). `None` with no such rule, with more, or with one that
+/// an effect gave a player, which does not leave (CR 611.2a). The caller has pulled `chars`.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn hasty_by<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    si: usize,
+) -> Option<u16> {
+    if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {
+        return None;
+    }
+    let found = core::cell::Cell::new((None, 0u8));
+    let kind = player_rule::kind::ACTIVATES_HASTY;
+    names_walk(prog, g, v, kind, si, |_, (_, face), cx| {
+        let by = (face != GRANTED_FACE).then_some(cx.source as u16);
+        found.set((by, found.get().1.saturating_add(1)));
+        true
+    });
+    let (by, n) = found.get();
+    by.filter(|_| n == 1)
 }
 
 /// Whether some [`player_rule::kind::CANT_BE_COUNTERED`] rule is about abilities too (CR 101.2, 701.6a):

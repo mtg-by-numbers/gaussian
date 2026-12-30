@@ -37,13 +37,15 @@ pub(in crate::control) fn purse<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     Purse::new(cx, seat).ok().map(Purse::half)
 }
 
-/// The engine points that make the count pay with one thing twice. While one is on the judge is not
-/// asked, so that its scenario still tests the count.
+/// The engine points that make the count pay with one thing twice, or miscount what a cost part can take.
+/// While one is on neither the judge nor the search is asked, so that its scenario still tests the count.
 #[cfg(debug_assertions)]
 const COUNT: &[&str] = &[
     "act-cost-leg-unreserved",
     "act-read-sacrifice-unreserved",
     "act-tap-leg-unreserved",
+    "behold-counts-itself",
+    "cast-behold-no-hand",
     "cast-cost-leg-again-unkept",
     "cast-sacrifice-leg-unreserved",
     "convoke-pays-mana-ability-cost",
@@ -51,6 +53,7 @@ const COUNT: &[&str] = &[
     "hand-leg-takes-the-cost-card",
     "improvise-and-ability-both",
     "many-plain-taps-unpaired",
+    "one-card-pays-two-discards",
     "outer-tap-leg-unread",
     "tap-alt-fodder-keeps-mana",
     "tap-cost-helper-counted-twice",
@@ -60,6 +63,10 @@ const COUNT: &[&str] = &[
     "tap-pay-beside-own-sacrifice",
     "tap-pay-beside-sacrificed-victim",
     "tap-sac-source-also-helps",
+    "x-discard-unbounded",
+    "x-exile-unbounded",
+    "x-life-unbounded",
+    "x-sacrifice-unbounded",
 ];
 #[cfg(not(debug_assertions))]
 const COUNT: &[&str] = &[];

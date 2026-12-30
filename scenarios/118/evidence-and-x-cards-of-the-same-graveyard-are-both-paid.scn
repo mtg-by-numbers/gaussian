@@ -1,0 +1,40 @@
+# The instant costs {1}{R} and X cards exiled from the graveyard. The Demon lets its player collect evidence 10 rather
+# than pay the mana. Of five cards with mana value 3, four are the evidence: X is at most 1 (CR 118.3).
+scenario evidence-and-x-cards-of-the-same-graveyard-are-both-paid
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost x graveyard oracle multiplayer
+def "Test Demon" oracle e4541d02-2860-46ef-b630-1d6307b60766
+def "Test Pyre" oracle 00e36265-0cd8-4084-adf5-d1ed44f0d689
+def "Test Deluge" oracle afaef788-34d1-460b-b884-9d7ae6ddeb18
+def "Test Bear" oracle bb52b3c3-09f0-4506-b7c0-250ab0b91866
+
+[setup]
+card p1 battlefield "Test Demon"
+card p2 battlefield "Test Bear" as @bear
+card p1 graveyard "Test Deluge" as @a
+card p1 graveyard "Test Deluge" as @b
+card p1 graveyard "Test Deluge" as @c
+card p1 graveyard "Test Deluge" as @d
+card p1 graveyard "Test Deluge" as @e
+card p1 hand "Test Pyre" as @spell
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered amount 0..1
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose

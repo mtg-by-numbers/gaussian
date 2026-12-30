@@ -18,45 +18,19 @@ macro_rules! items {
         /// methods cannot tell (state triggers, excess damage) is set, so a program that does
         /// not say asks the cold path.
         fn rare_scan(&self) -> u32 {
-            use gx_prog::rare as r;
+            use gx_prog::{player_rule as rule, rare as r};
             let ds = self.dungeons();
             let flag = |on: bool, bit: u32| if on { bit } else { 0 };
-            // CR 101.2, 601.3: the cards the bitset names are read once. A program
-            // with player rules and no bitset cannot tell, so it says yes.
-            let ban = || {
-                self.card_masks().is_none_or(|m| {
-                    m.cards_with_rules()
-                        .any(|(c, f)| gx_prog::player_rule::bans(self.player_rules(c, f)))
-                })
-            };
-            let guard = || {
-                self.card_masks().is_none_or(|m| {
-                    m.cards_with_rules()
-                        .any(|(c, f)| gx_prog::player_rule::guards(self.player_rules(c, f)))
-                })
-            };
-            let skip = || {
-                self.card_masks().is_none_or(|m| {
-                    m.cards_with_rules()
-                        .any(|(c, f)| gx_prog::player_rule::skips(self.player_rules(c, f)))
-                })
-            };
-            let from_exile = || {
-                self.card_masks().is_none_or(|m| {
-                    m.cards_with_rules()
-                        .any(|(c, f)| gx_prog::player_rule::plays_exile(self.player_rules(c, f)))
-                })
-            };
-            // A program with player rules and no bitset cannot tell whom they bind.
-            let wide = || {
-                self.card_masks().is_none_or(|m| {
-                    m.cards_with_rules().any(|(c, f)| {
-                        self.player_rules(c, f)
-                            .iter()
-                            .any(gx_prog::player_rule::PlayerRule::is_wide)
+            // CR 101.2, 601.3: the cards the bitset names are read. A program with player rules
+            // and no bitset cannot tell, so it says yes.
+            let ruled = |asks: fn(&[rule::PlayerRule]) -> bool| {
+                self.has_player_rules()
+                    && self.card_masks().is_none_or(|m| {
+                        let mut cards = m.cards_with_rules();
+                        cards.any(|(c, f)| asks(self.player_rules(c, f)))
                     })
-                })
             };
+            let wide = |rs: &[rule::PlayerRule]| rs.iter().any(|r| r.is_wide());
             r::STATE
                 | r::EXCESS
                 | flag(!ds.is_empty(), r::DUNGEON)
@@ -71,23 +45,24 @@ macro_rules! items {
                 | flag(self.has_activated_trigger(), r::ACTIVATED)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
-                | match self.has_player_rules() && ban() {
+                | match ruled(rule::bans) {
                     true => r::CAST_BAN | r::PRINTED_BAN,
                     false => flag(self.gives_cast_ban(), r::CAST_BAN),
                 }
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
                 | flag(self.has_source_while(), r::SOURCE_WHILE)
                 | flag(self.has_delayed_source(), r::DELAYED_SOURCE)
-                | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
+                | flag(ruled(rule::skips), r::SKIP_STEP)
                 | flag(
-                    self.has_player_rules() && (wide() || self.gives_wide_rule()),
+                    ruled(wide) || self.has_player_rules() && self.gives_wide_rule(),
                     r::WIDE_RULE,
                 )
                 | flag(
-                    self.has_player_rules() && guard() || self.effects_bar_targets(),
+                    ruled(rule::guards) || self.effects_bar_targets(),
                     r::TARGET_BAN,
                 )
-                | flag(self.has_player_rules() && from_exile(), r::PLAY_EXILE)
+                | flag(ruled(rule::plays_exile), r::PLAY_EXILE)
+                | flag(ruled(rule::gives_cost), r::COST_INSTEAD)
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
                 | flag(self.reads_counters_put(), r::COUNTERS_PUT)
                 | flag(self.reads_fought(), r::FOUGHT)

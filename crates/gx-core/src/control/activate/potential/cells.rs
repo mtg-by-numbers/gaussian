@@ -87,6 +87,7 @@ pub(crate) fn potential_cells_only<
 /// single constant word, else `Some(w)`.
 pub fn plain_ability_word(ab: &Ability<'_>, gated: bool) -> Option<u32> {
     if gated
+        || ab.priced() & gx_prog::spell::priced::OPEN != 0
         || !ab.mana
         || !ab.tap
         || ab.cost != [0; 8]
@@ -245,7 +246,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                 PlainLookup::Word(w) => w,
                 PlainLookup::Skip => continue,
                 lookup => {
-                    let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+                    let Some((ab, own)) = plain::ability_in(cx, at, slot, i) else {
                         break;
                     };
                     let w = matches!(lookup, PlainLookup::Miss)

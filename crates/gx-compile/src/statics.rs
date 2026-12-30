@@ -1106,6 +1106,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::RetainMana(_)
         | Change::PlayRevealed { .. }
         | Change::PlayFromExile { .. }
+        | Change::CostInstead { .. }
         | Change::LookFaceDown
         | Change::LookExiled(_)
         | Change::CastEnters { .. }

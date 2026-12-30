@@ -62,7 +62,7 @@ pub(in super::super) fn sort_of(prog: &dyn Program, ab: &Ability<'_>) -> u8 {
 
 /// `ab` of the object in `slot`, activated by `seat`, with what other objects change in its cost counted
 /// (CR 601.2f, 602.2b); [`priced::BY_TARGET`] is left where one of them asks about its target. The caller has pulled
-/// `chars`. A mana ability meets no such change: the compiler refuses those that would.
+/// `chars`.
 #[cold]
 #[inline(never)]
 pub(in super::super) fn price<'p, G: GameStore>(
@@ -74,7 +74,7 @@ pub(in super::super) fn price<'p, G: GameStore>(
 ) -> Ability<'p> {
     let mut ab = ab.with_priced(0);
     let at = g.regions_ref().slots.get(usize::from(slot));
-    let Some(incarnation) = at.map(|s| s.incarnation).filter(|_| !ab.mana) else {
+    let Some(incarnation) = at.map(|s| s.incarnation) else {
         return ab;
     };
     let asked = Asked {
@@ -220,6 +220,8 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if is_boast(ab) {
         less = less.saturating_add(boast_cut(cx, seat, slot));
     }
+    // What other objects take off beyond the printed cost comes off what is added here (CR 601.2f).
+    more = usize::from(ab.after_cut(u8::try_from(more).unwrap_or(u8::MAX)));
     if let Some(g) = out.get_mut(GENERIC) {
         let all = usize::from(*g).saturating_add(more);
         *g = after(*g, (more, less));

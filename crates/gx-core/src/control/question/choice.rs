@@ -36,7 +36,8 @@ pub(in crate::control) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     at: Price,
 ) -> Option<bool> {
     // A wrong engine of the walk is tested by the walk, one of the judge by the judge.
-    if ask::stands_down() || JUDGE.iter().any(|g| gx_state::mutant::in_group(g)) || unfiltered() {
+    let walk = ask::stands_down() || twice::count_alone() || unfiltered();
+    if walk || JUDGE.iter().any(|g| gx_state::mutant::in_group(g)) {
         return None;
     }
     let terms = Terms {
@@ -67,7 +68,8 @@ pub(in crate::control) fn counted<
         return Ok(false);
     }
     let o = cast::obj(cx, f);
-    Ok(cast::costs::cost_leg(cx, f, o).is_none())
+    let legs = cast::costs::own_legs(cx, f, o);
+    Ok(legs.iter().all(Option::is_none))
 }
 
 /// Whether `pays` holds for one of the ways to pay `symbols`: it gets the mana and the life they add

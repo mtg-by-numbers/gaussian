@@ -183,7 +183,7 @@ fn loose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     walk(cx, seat, true, true, |cx, slot, want| {
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         found |= (0..64u8).filter(|i| want >> i & 1 != 0).any(|i| {
-            plain::ability_in(&*cx.d, prog, at, slot, i).is_some_and(|(ab, _)| {
+            plain::ability_in(cx, at, slot, i).is_some_and(|(ab, _)| {
                 let gives = |k: u8| k != leg::TAP_UNTAPPED && costs::takes_objects(k);
                 ab.mana && (life_cost(&ab) != 0 || ab.costs.iter().any(|l| gives(l.kind)))
             })

@@ -1,0 +1,37 @@
+# CR 601.2f, 602.2b: the ability for {4} of a land costs {3} as its total is locked. {1} is in the pool, and the turtle given up
+# for {C}{C} while it is paid pays the rest: that the turtle has gone changes the total no more.
+scenario a-real-cost-locked-before-the-turtle-goes-stays
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag costs activate mana oracle multiplayer
+def "Slow Turtle" oracle 5e1bf23b-7fb0-45ff-8544-fce9fa3eba00
+def "Bone Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Quiet Pass" oracle f29dc596-2121-4421-8463-15f6c2e8b9b3
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Slow Turtle" as @t
+card p1 battlefield "Bone Altar" as @a
+card p1 battlefield "Quiet Pass" as @r
+card p2 battlefield "Small Bear" as @b
+mana p1 {1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+autopay
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @r 1
+
+[actions]
+p1 activate @r ability 1 target @b
+
+[expect]
+pool p1 0
+zone @t graveyard
+tapped @r

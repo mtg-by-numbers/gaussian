@@ -1,8 +1,8 @@
 //! `gx-core::control::cast::origin::alt_ask`: the alternative-cost question of the announce stage (CR 601.2b, 118.9).
 //!
 //! The announce stage offers, lists and answers the choice between the
-//! printed cost and the face's alternative cost, and `COMMIT` designates the
-//! alternative used. Moved out of `origin` unchanged.
+//! printed cost, the face's alternative cost and those that a rule gives
+//! ([`super::ruled`]), and `COMMIT` designates the face's own if it was used.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
@@ -50,8 +50,9 @@ pub(in crate::control::cast) fn face_of<G: GameStore>(g: &mut G, o: ObjRef) -> O
 /// (CR 601.2b, 118.9a): the program has casting records, the frame is neither
 /// free nor already asked, the cast is not itself an alternative cost (a
 /// flashback or face-down cast, CR 702.34a, 702.37c: only one alternative cost
-/// applies to a spell) and its face has an alternative-cost record. One
-/// `prog.casting` scan, and none for a program with no casting record.
+/// applies to a spell) and its face has an alternative-cost record, or a rule
+/// gives one. One `prog.casting` scan, and none for a program with no casting
+/// record.
 fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -87,7 +88,8 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     }
     // CR 118.9a: {2} instead of the mana cost is an alternative cost.
-    !super::exile_permit::for_two(cx.g, o.slot) && alt_cast::offered(cx, f, o)
+    !super::exile_permit::for_two(cx.g, o.slot)
+        && (alt_cast::offered(cx, f, o) || alt_cast::given(cx, f, o, 0).is_some())
 }
 
 /// Whether the cast of `o` has an alternative cost, or a way to pay a
@@ -141,7 +143,9 @@ pub(in crate::control::cast) fn announce<
     // price) cannot be completed and is reversed.
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     let alt = fl & flag::ALT != 0;
-    let free = fl & flag::FREE != 0 || super::exile_permit::paid_two(cx.g, o.slot);
+    let free = fl & flag::FREE != 0
+        || super::exile_permit::paid_two(cx.g, o.slot)
+        || super::ruled::of_frame(cx, f).is_some();
     if x::needs(cx, spell, o.slot, alt)
         && !x::completable(cx, spell, (o.slot, seat, 0), (free, alt))?
     {
@@ -151,9 +155,10 @@ pub(in crate::control::cast) fn announce<
     crate::control::cast::required_cost::announce(cx, f, (o, seat), spell)
 }
 
-/// Lists the two ways to pay when the announce stage asks the
+/// Lists the ways to pay when the announce stage asks the
 /// alternative-cost question (CR 601.2b, 118.9): 0 the printed cost, 1 the
-/// alternative. `false` when it is not asking it.
+/// alternative, and those a rule gives after them ([`alt_cast::ways`]).
+/// `false` when it is not asking it.
 pub(in crate::control::cast) fn alt_list<
     J: Journal,
     L: FullLog + ?Sized,
@@ -168,13 +173,16 @@ pub(in crate::control::cast) fn alt_list<
     if !alt_pending(cx, f, o) {
         return false;
     }
-    sink.push(code(class::CHOOSE, 0)) && sink.push(code(class::CHOOSE, 1))
+    let ways = alt_cast::ways(cx, f);
+    let mut listed = (0..u16::BITS).filter(|v| ways >> v & 1 != 0);
+    listed.all(|v| sink.push(code(class::CHOOSE, v)));
+    true
 }
 
 /// Answers the alternative-cost question (CR 601.2b, 118.9): 0 keeps the
 /// printed cost, 1 takes the alternative, both recorded in the frame's
-/// flags. `false` when the question is not pending or the answer is not one
-/// of the two.
+/// flags, and a higher answer the cost a rule gives. `false` when the question
+/// is not pending or the answer is none of its class.
 pub(in crate::control::cast) fn alt_answer<
     J: Journal,
     L: FullLog + ?Sized,
@@ -193,16 +201,11 @@ pub(in crate::control::cast) fn alt_answer<
         return Ok(false);
     }
     let v = arg_of(action);
-    if v > 1 {
+    let ways = alt_cast::ways(cx, f);
+    if ways.checked_shr(v).is_none_or(|w| w & 1 == 0) {
         return Err(StepError::OutOfRange);
     }
-    let at = f.at as usize;
-    let fl = cx.read(at + FLAGS, 1) as u8;
-    let fl = fl | flag::ALT_ASKED | if v == 1 { flag::ALT } else { 0 };
-    cx.set(at + FLAGS, 1, u64::from(fl))?;
-    if v == 1 {
-        designate_alt(cx, o, None)?;
-    }
+    alt_cast::take(cx, f, o, v)?;
     Ok(true)
 }
 

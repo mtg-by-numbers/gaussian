@@ -36,7 +36,7 @@ pub(in crate::control::activate) fn takes_tapped<
     walk(cx, seat, true, true, |cx, slot, want| {
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         found |= (0..64u8).filter(|i| want >> i & 1 != 0).any(|i| {
-            plain::ability_in(&*cx.d, prog, at, slot, i).is_some_and(|(ab, _)| {
+            plain::ability_in(cx, at, slot, i).is_some_and(|(ab, _)| {
                 ab.mana && (takes_untapped(&ab) || (!ab.tap && costs::removes_self(&ab)))
             })
         });
@@ -62,7 +62,7 @@ pub(in crate::control::activate) fn again<
     bar: &Bar,
     (total, admit): (&WidePips, u128),
 ) -> Result<u64, StepError> {
-    let (prog, mut live) = (cx.env.derive.prog, 0u64);
+    let mut live = 0u64;
     while open != 0 {
         // The abilities that pay the same life share their walks (CR 119.4), if all of them
         // leave the source tapped or all of them take it away (CR 701.21a).
@@ -70,7 +70,7 @@ pub(in crate::control::activate) fn again<
         while left != 0 && (group.count_ones() as usize) < PEERS {
             let i = left.trailing_zeros() as u8;
             left &= left - 1;
-            let cost = plain::ability_in(&*cx.d, prog, at, slot, i)
+            let cost = plain::ability_in(cx, at, slot, i)
                 .map(|(ab, _)| (life_cost(&ab), costs::removes_self(&ab)));
             if let Some(cost) = cost
                 && *same.get_or_insert(cost) == cost

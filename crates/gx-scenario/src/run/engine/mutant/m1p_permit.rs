@@ -7,6 +7,18 @@ use super::hooks::Hooks;
 
 group! {
     M1pPermit;
+    /// A cost that a rule gives rather than a spell's mana cost is never listed or offered (CR 118.9). Engine point
+    /// `given-cost-not-listed` in `gx-core::control::cast::origin::alt_cast`.
+    GivenCostNotListed,
+    /// A cost that a rule gives once each turn is there for a second spell (CR 118.9). Engine point
+    /// `given-cost-use-unspent` in `gx-core::control::cast::origin::ruled`.
+    GivenCostUseUnspent,
+    /// A cost that a rule gives for spells cast from one zone is given for those of every zone (CR 601.2a). Engine
+    /// point `given-cost-zone-unread` in `gx-core::control::cast::origin::top_permit`.
+    GivenCostZoneUnread,
+    /// The X of a mana cost that is not paid is announced where an additional cost or the card's own alternative
+    /// cost reads it (CR 107.3b). Engine point `given-cost-announces-x` in `gx-core::control::cast::announce`.
+    GivenCostAnnouncesX,
     /// The seat that may look at the top card of its library shows it to every
     /// seat, not that seat alone (CR 401.5). Engine point
     /// `permit-top-looked-by-all` in `gx-core::control::cast::origin::top_permit`.
@@ -151,6 +163,10 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::GivenCostNotListed, "given-cost-not-listed"),
+    (M::GivenCostUseUnspent, "given-cost-use-unspent"),
+    (M::GivenCostZoneUnread, "given-cost-zone-unread"),
+    (M::GivenCostAnnouncesX, "given-cost-announces-x"),
     (M::TopLookedByAll, "permit-top-looked-by-all"),
     (M::TopIgnoresFilter, "permit-top-ignores-filter"),
     (M::FreeKeepsCost, "permit-free-keeps-cost"),
@@ -202,6 +218,35 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::GivenCostNotListed,
+        &["118.9"],
+        &[
+            "a-real-permanent-lets-its-player-pay-one-mana-of-each-color-for-any-spell",
+            "a-real-permanent-makes-zombie-creature-spells-cost-nothing",
+        ],
+    ),
+    (
+        M::GivenCostUseUnspent,
+        &["118.9"],
+        &[
+            "a-real-creature-lets-one-enchantment-spell-a-turn-be-cast-for-life",
+            "a-real-artifact-lets-one-colorless-spell-a-turn-be-cast-from-the-hand-for-nothing",
+        ],
+    ),
+    (
+        M::GivenCostZoneUnread,
+        &["601.2a"],
+        &["a-cost-that-a-real-artifact-gives-for-spells-from-the-hand-is-not-for-the-library"],
+    ),
+    (
+        M::GivenCostAnnouncesX,
+        &["107.3b"],
+        &[
+            "the-x-of-a-mana-cost-that-is-not-paid-is-0-in-an-additional-cost-in-life",
+            "the-x-of-a-mana-cost-that-is-not-paid-is-0-where-the-cards-own-other-cost-reads-it",
+        ],
+    ),
     (
         M::PermitCountReadsZero,
         &["611.3a"],
@@ -434,6 +479,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PermitLeavesManaCostAlone,
+        &["118.9"],
+        &[
+            "the-copy-of-a-real-prepare-spell-is-cast-for-nothing-as-a-real-ship-lets-it",
+            "the-copy-of-a-prepare-spell-is-cast-for-five-colours-as-a-real-artifact-lets-it",
+        ],
+    ),
+    (
+        M::PermitLeavesManaCostAlone,
         &["702.190a"],
         &["a-real-sneak-card-is-cast-from-the-graveyard-in-the-declare-blockers-step"],
     ),
@@ -489,6 +542,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::GivenCostNotListed, "gx-core::control::cast::origin::alt_cast"),
+    (M::GivenCostUseUnspent, "gx-core::control::cast::origin::ruled"),
+    (M::GivenCostZoneUnread, "gx-core::control::cast::origin::top_permit"),
+    (M::GivenCostAnnouncesX, "gx-core::control::cast::announce"),
     (M::TopLookedByAll, "gx-core::control::cast::origin"),
     (M::TopIgnoresFilter, "gx-core::control::cast::origin"),
     (M::FreeKeepsCost, "gx-core::control::cast::origin"),

@@ -1,0 +1,32 @@
+# It is the second player's turn. The first player pays {0} for Zombie creature spells. One Zombie has flash and
+# can be cast, the other has not.
+scenario a-real-permanents-cost-of-nothing-gives-a-creature-spell-no-other-timing
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Stormroof" oracle 6835bf6d-7197-481b-ac26-276ce363b4ad
+def "Test Night Ghoul" oracle 7b600c0e-5ad2-48a2-a147-346ca78c8629
+def "Test Ghoul Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Test Stormroof" as @roof
+card p1 hand "Test Night Ghoul" as @flash
+card p1 hand "Test Ghoul Croc" as @zombie
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p1
+
+[expect]
+castable @flash
+not-castable @zombie
+
+[actions]
+p1 cast @flash
+
+[expect]
+zone @flash stack

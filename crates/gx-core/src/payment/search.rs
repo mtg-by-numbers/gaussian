@@ -26,11 +26,12 @@
 use gx_state::event::mana;
 
 use super::step::{May, bit};
-use super::table::{OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, how};
+use super::table::{Feeds, OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, how};
 
 mod ahead;
 mod deep;
 mod divide;
+mod eased;
 mod end;
 mod fit;
 mod like;
@@ -44,6 +45,7 @@ pub use plan::{Move, Plan, STEPS, USES, Use};
 
 use ahead::Ahead;
 use deep::Run;
+use eased::or_eased;
 use end::End;
 use fit::{There, serves};
 use like::Like;
@@ -111,7 +113,7 @@ pub struct Told {
 
 /// Whether `ask` can be paid. On a yes, `plan` is how.
 pub fn search(ask: &Ask, mut plan: Option<&mut Plan>) -> Told {
-    divide::each(ask, |ask| one_way(ask, plan.as_deref_mut()))
+    divide::each(ask, |ask| or_eased(ask, plan.as_deref_mut(), one_way))
 }
 
 /// [`search`] with every part of its own cost settled.
@@ -168,7 +170,7 @@ fn split(ask: &Ask) -> (u64, u64, Answer) {
     }
     let none = if ask.seat.full != 0 {
         Answer::Limit(Why::Table)
-    } else if odd {
+    } else if odd || matches!(ask.play.feeds(ask.seat), Feeds::More) {
         Answer::Limit(Why::Size)
     } else if open {
         Answer::Limit(Why::Open)

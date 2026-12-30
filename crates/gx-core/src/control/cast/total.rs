@@ -286,7 +286,7 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut base);
     // CR 107.3a, 118.9: each `{X}` in the cost counts once per symbol; an
     // alternative cost without one is paid with no mana for X.
-    let no_x = super::origin::pays_no_x(cx.g, cx.env.derive.prog, o.slot, fl);
+    let no_x = super::origin::pays_no_x(cx, f, o.slot, fl);
     let x = if no_x && !gx_state::mutant::on("alt-x-charges-mana") {
         0
     } else {

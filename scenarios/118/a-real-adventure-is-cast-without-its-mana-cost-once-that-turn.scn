@@ -1,0 +1,37 @@
+# An enchantment lets its player cast a spell from the hand without paying its mana cost, once in each of their turns. The
+# Adventure of a card is cast so and deals 2 damage to a player. The second one then has only its mana cost.
+scenario a-real-adventure-is-cast-without-its-mana-cost-once-that-turn
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag costs casting oracle multiplayer
+def "Free Hand" oracle 06bb4272-25d1-46db-8585-15f919267e1e
+def "Big Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+
+[setup]
+card p1 battlefield "Free Hand" as @f
+card p1 hand "Big Giant" as @g
+card p1 hand "Big Giant" as @h
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @g 1 inset
+
+[actions]
+p1 cast @g face 1 as inset target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g exile
+life p3 38
+not-castable-face @h 0
+not-castable-face @h 1 inset

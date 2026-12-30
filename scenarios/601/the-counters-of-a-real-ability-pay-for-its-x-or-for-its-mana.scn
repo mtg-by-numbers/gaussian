@@ -1,0 +1,56 @@
+# The creature has five +1/+1 counters and the abilities of two cards in graveyards. One costs {X}, {T} and X of
+# its counters, the other gives {C} for a counter. Each X takes two counters, one for the mana and one for the
+# cost, so X is 2 at most. Two are spent for the mana and two for the cost, and one is left.
+scenario the-counters-of-a-real-ability-pay-for-its-x-or-for-its-mana
+cites 601.2h 118.3 602.2b
+source cr-rule 601.2h
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Test Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Test Cannon" oracle 65f8e726-be50-49ee-96fc-d3a2080d7b8c
+def "Test Horse" oracle bb4ab425-3da7-455d-b217-3d585d476113
+
+[setup]
+card p1 battlefield "Test Ooze" as @ooze counter +1/+1 5
+card p2 graveyard "Test Cannon" as @one
+card p3 graveyard "Test Horse" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @ooze 0
+
+[actions]
+p1 activate @ooze ability 0
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose target p3
+p1 activate @ooze ability 1
+p1 activate @ooze ability 1
+
+[expect]
+decision p1 priority
+count p1 stack 1
+counter @ooze +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38

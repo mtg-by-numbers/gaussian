@@ -1,0 +1,36 @@
+# CR 602.2b: the land for {2} costs {1}: one of three swamps pays it, and {B}{B}{B} with the two others is five.
+scenario a-real-vault-for-one-less-pays-for-five
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate mana oracle multiplayer
+def "Slow Turtle" oracle 5e1bf23b-7fb0-45ff-8544-fce9fa3eba00
+def "Dark Vault" oracle 7358e164-5704-4e78-9b21-6a9bf2a968ce
+def "Black Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Big Statue" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 battlefield "Slow Turtle" as @t
+card p1 battlefield "Dark Vault" as @v
+card p1 battlefield "Black Marsh" as @m1
+card p1 battlefield "Black Marsh" as @m2
+card p1 battlefield "Black Marsh" as @m3
+card p1 hand "Big Statue" as @s
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+autopay
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+[expect]
+pool p1 0
+tapped @v

@@ -7,8 +7,10 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::change::Change;
-use gx_front::ir::filter::{CardType, Filter as IrFilter, PlayerRef, PlayerSet};
-use gx_front::ir::rule::{Activated, Rule};
+use gx_front::ir::filter::{
+    CardType, Filter as IrFilter, PlayerRef, PlayerSet, Relation, Zone as IrZone,
+};
+use gx_front::ir::rule::{Activated, Loyalty, Rule};
 use gx_front::ir::statics::Scope;
 use gx_front::json::{Value, parse};
 use gx_front::lower::{player_rule};
@@ -454,6 +456,178 @@ fn players_cannot_gain_life_or_draw() {
     assert!(gx_front::lower::statics::ability(&statics(all, &[&limited])).is_err());
     let control = r#"{"kind":"SetController"}"#;
     assert!(gx_front::lower::statics::ability(&statics(all, &[&draw, control])).is_err());
+}
+
+/// CR 118.9, 601.2b: a cost paid rather than the mana cost of the spells named: nothing, the parts of an
+/// alternative cost, or life for the spell's mana value; how often and in whose turns stay beside it, and a term
+/// that is no such thing refuses.
+#[test]
+fn a_cost_instead_keeps_its_cost_its_spells_and_its_terms() {
+    use gx_front::ir::change::GivenCost;
+    use gx_front::ir::cost::CostPart;
+    let of = |modifier: &str| {
+        let rule = player_rule_change(&format!(
+            r#"{{"SpellCost":{{"modifier":{modifier},"spells":{{"kind":"CardType","args":"Enchantment"}}}}}}"#
+        ));
+        statics(YOU, &[&rule])
+    };
+    let got = |modifier: &str| match changes(&of(modifier)).as_slice() {
+        [
+            Change::CostInstead {
+                cost,
+                spells,
+                once,
+                your_turn,
+            },
+        ] => {
+            assert_eq!(**spells, IrFilter::Type(CardType::Enchantment));
+            (cost.clone(), *once, *your_turn)
+        }
+        other => panic!("not one cost: {other:?}"),
+    };
+    let life = |of: &str, what: &str| {
+        format!(
+            r#"{{"Alternate":{{"kind":"Cost","args":{{"parts":[{{"Life":{{"kind":"ObjectProperty","args":{{"information":"CurrentOrLastKnown","object":{{"kind":"{of}"}},"property":"{what}"}}}}}}]}}}}}}"#
+        )
+    };
+    let turn = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let during = |cost: &str, during: &str, limit: &str| {
+        format!(r#"{{"AlternateDuring":{{"cost":{cost},"during":{during},"limit":{limit}}}}}"#)
+    };
+    let value = life("Scoped", "ManaValue");
+    assert_eq!(
+        got(&during(&value, turn, r#"{"EachTurn":1}"#)),
+        (GivenCost::LifeOfManaValue, true, true)
+    );
+    let (cost, once, your_turn) = got(r#"{"Alternate":{"cost":"Free"}}"#);
+    assert!(matches!(cost, GivenCost::Parts(c) if c.parts.is_empty()));
+    assert!(!once && !your_turn);
+    let mana = r#"{"Alternate":{"kind":"Cost","args":{"parts":[{"Mana":[{"Generic":1}]}]}}}"#;
+    let (cost, ..) = got(&format!(r#"{{"Alternate":{{"cost":{mana}}}}}"#));
+    assert!(matches!(cost, GivenCost::Parts(c) if matches!(c.parts[..], [CostPart::Mana(_)])));
+
+    for bad in [
+        during(&value, turn, r#"{"EachTurn":2}"#),
+        during(&value, r#"{"kind":"All"}"#, "null"),
+        during(&life("Scoped", "Power"), turn, "null"),
+        during(&life("Source", "ManaValue"), turn, "null"),
+        format!(r#"{{"Alternate":{{"cost":{mana},"other":1}}}}"#),
+    ] {
+        assert!(!refused(&of(&bad)).is_empty(), "{bad}");
+    }
+}
+
+/// CR 118.9, 601.2a, 202.3: a cost paid rather than the mana cost of what is cast from the hand, or from there and
+/// the top of the library; `{0}` is no cost at all and `{X}` for the mana value is generic mana. One spell cast from
+/// the hand each turn "by paying" a cost is the same rule.
+#[test]
+fn a_cost_instead_reads_the_zone_its_spell_is_cast_from() {
+    use gx_front::ir::change::GivenCost;
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let cards = |zone: &str| {
+        format!(
+            r#"{{"kind":"Zone","args":{{"kind":"Card","filter":{{"kind":"Any"}},"scope":{{"Players":{{"players":{you},"zone":"{zone}"}}}}}}}}"#
+        )
+    };
+    let got = |rule: &str| match changes(&statics(YOU, &[&player_rule_change(rule)])).as_slice() {
+        [
+            Change::CostInstead {
+                cost,
+                spells,
+                once,
+                your_turn,
+            },
+        ] => (cost.clone(), (**spells).clone(), *once, *your_turn),
+        other => panic!("not one cost: {other:?}"),
+    };
+    let own = |more: Vec<IrFilter>| {
+        let mut all = vec![
+            IrFilter::CastFrom(IrZone::Hand),
+            IrFilter::Owner(Relation::You),
+        ];
+        all.extend(more);
+        IrFilter::AllOf(all)
+    };
+    let top = format!(
+        r#"{{"kind":"Take","args":{{"count":{{"kind":"Constant","args":1}},"from":"Top","objects":{}}}}}"#,
+        cards("Library")
+    );
+    let both = |a: &str, b: &str| {
+        format!(
+            r#"{{"SpellCost":{{"modifier":{{"Alternate":{{"cost":"Free"}}}},"spells":{{"kind":"InSet","args":{{"kind":"Union","args":[{a},{b}]}}}}}}}}"#
+        )
+    };
+    let (_, spells, ..) = got(&both(&cards("Hand"), &top));
+    assert_eq!(
+        spells,
+        IrFilter::AnyOf(vec![own(vec![]), IrFilter::CastFrom(IrZone::Library)])
+    );
+    let of = |cost: &str| {
+        format!(
+            r#"{{"SpellCost":{{"modifier":{{"Alternate":{{"cost":{{"Alternate":{cost}}}}}}},"spells":{{"kind":"CardType","args":"Enchantment"}}}}}}"#
+        )
+    };
+    let zero = |n: u8| {
+        format!(
+            r#"{{"kind":"List","args":[{{"kind":"Term","args":{{"family":"ManaSymbol","form":"ManaCostGeneric","operands":[{{"kind":"Integer","args":{n}}}]}}}}]}}"#
+        )
+    };
+    let x = |mana: &str, what: &str| {
+        format!(
+            r#"{{"kind":"Cost","args":{{"parts":[{{"ManaWithX":{{"mana":[{mana}],"x":{{"kind":"Earlier","args":{{"measure":{{"Of":"{what}"}},"what":"It"}}}}}}}}]}}}}"#
+        )
+    };
+    let (cost, ..) = got(&of(&zero(0)));
+    assert!(matches!(cost, GivenCost::Parts(c) if c.parts.is_empty()));
+    let (cost, ..) = got(&of(&x(r#""X""#, "ManaValue")));
+    assert_eq!(cost, GivenCost::ManaOfManaValue);
+    let cast = |zone: &str, count: &str, cost: &str| {
+        format!(
+            r#"{{"SpecialAction":{{"body":{{"kind":"Program","args":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"PlayCards","args":{{"action":"CastSpell","actor":{you},"cards":{},"count":{{"{count}":{{"kind":"Constant","args":1}}}},"terms":{{"cost":{cost}}}}}}}}}}}]}}}},"during":{you},"instant_speed":false,"limit":{{"EachTurn":1}}}}}}"#,
+            cards(zone)
+        )
+    };
+    let life =
+        r#"{"Alternate":{"kind":"Cost","args":{"parts":["LifeEqualToOwnManaValue"]}}}"#;
+    assert_eq!(
+        got(&cast("Hand", "Exactly", life)),
+        (GivenCost::LifeOfManaValue, own(vec![]), true, true)
+    );
+    for bad in [
+        both(&cards("Graveyard"), &top),
+        both(&cards("Hand"), &cards("Library")),
+        of(&zero(1)),
+        of(&x(r#""X","Blue""#, "ManaValue")),
+        of(&x(r#""X""#, "Power")),
+        cast("Hand", "Exactly", r#""Normal""#),
+        cast("Hand", "UpTo", life),
+        cast("Graveyard", "Exactly", life),
+    ] {
+        assert!(
+            !refused(&statics(YOU, &[&player_rule_change(&bad)])).is_empty(),
+            "{bad}"
+        );
+    }
+}
+
+/// CR 302.6, 609.4: the abilities of some permanents as though those had haste are read whole; the same freedom of
+/// loyalty abilities alone, or another freedom of every ability, refuses.
+#[test]
+fn abilities_as_though_their_creature_had_haste() {
+    let of = r#"{"kind":"AbilityOf","args":{"kind":"CardType","args":"Creature"}}"#;
+    let grant = |abilities: &str, grant: &str| {
+        statics(
+            YOU,
+            &[&player_rule_change(&format!(
+                r#"{{"ActivationGrant":{{"abilities":{abilities},"grant":"{grant}"}}}}"#
+            ))],
+        )
+    };
+    let rule = Rule::LoyaltyMay(Loyalty::AsThoughHaste, IrFilter::Type(CardType::Creature));
+    assert_eq!(changes(&grant(of, "AsThoughHaste")), vec![seat_rule(rule)]);
+    let loyal = format!(r#"{{"kind":"AllOf","args":[{{"kind":"OnStack","args":"Loyalty"}},{of}]}}"#);
+    assert_eq!(refused(&grant(&loyal, "AsThoughHaste")), "shape:activation grant");
+    assert_eq!(refused(&grant(of, "InstantSpeed")), "shape:activation grant");
 }
 
 /// CR 609.4: "[creatures] with hexproof can be the targets ... as though they didn't have hexproof" says the same

@@ -329,7 +329,7 @@ parts! {
     REQUIRES_POWER_SUM = 44: Test Nobody FIELD, Stays, 0;
     REQUIRES_POWERS = 45: Test Nobody FIELD, Stays, 0;
     REQUIRES_YARD = 46: Test Nobody YARD, Stays, 0;
-    PAY_ENERGY = 47: Energy Nobody 0, Stays, 0;
+    PAY_ENERGY = 47: Energy Nobody 0, Stays, CAST;
     SACRIFICE_X = 48: Give PickX FIELD, Sacrificed, KEEPS_X, as SACRIFICE;
     COLLECT_EVIDENCE = 49: Give Sum YARD, Exile, CAST;
     BLIGHT = 50: Put Pick FIELD, Stays, ONE | CAST;
