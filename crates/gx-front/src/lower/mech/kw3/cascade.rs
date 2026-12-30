@@ -69,6 +69,8 @@ pub(super) fn ripple_body(n: i32, of: ObjRef) -> Body {
             count: u8::MAX,
             into_exile: None,
             plays: false,
+            any_mana_type: false,
+            spell_filter: None,
         })),
     ];
     if !toggle::on("ripple-leaves-the-rest-on-top") {

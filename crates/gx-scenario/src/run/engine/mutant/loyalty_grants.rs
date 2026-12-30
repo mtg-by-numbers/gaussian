@@ -38,6 +38,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-ban-on-loyalty-abilities-beats-the-freedom-to-use-them-at-any-time",
             "a-real-emblem-lets-its-owner-use-walkers-at-any-time",
             "a-real-walker-is-used-at-any-time-only-in-the-turn-it-entered",
+            "a-real-instant-lets-jace-planeswalkers-activate-at-instant-speed",
         ],
     ),
     (

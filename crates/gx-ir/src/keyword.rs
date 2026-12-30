@@ -100,10 +100,10 @@ pub enum Keyword {
     Devoid,
     /// 702.19c: trample over planeswalkers.
     TrampleOverPlaneswalkers,
-    /// 702.37a: morph (turn-face-up mana cost).
-    Morph(ManaCost),
-    /// 702.168a: disguise (turn-face-up mana cost; face-down spell has ward {2}).
-    Disguise(ManaCost),
+    /// 702.37a: morph (turn-face-up cost).
+    Morph(Box<crate::cost::Cost>),
+    /// 702.168a: disguise (turn-face-up cost; face-down spell has ward {2}).
+    Disguise(Box<crate::cost::Cost>),
     /// 702.21a: ward with a mana cost.
     Ward(ManaCost),
     /// 702.21a: ward - pay N life.
@@ -205,9 +205,9 @@ pub enum Keyword {
     Phasing,
     /// 702.61: split second.
     SplitSecond,
-    /// 702.37b: megamorph (turn-face-up mana cost; puts a +1/+1 counter on
+    /// 702.37b: megamorph (turn-face-up cost; puts a +1/+1 counter on
     /// the permanent as it is turned face up by its megamorph cost).
-    Megamorph(ManaCost),
+    Megamorph(Box<crate::cost::Cost>),
     /// 702.86a: annihilator N (whenever this creature attacks, defending player
     /// sacrifices N permanents; each instance triggers separately, 702.86b).
     Annihilator(u8),

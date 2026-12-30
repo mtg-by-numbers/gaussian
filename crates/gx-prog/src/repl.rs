@@ -249,6 +249,8 @@ pub mod routine {
     pub const REVEALED_TOP: u16 = 9;
     /// `arg` of [`ZONE_REPL`]: the spell that was cast as an Adventure goes into exile, on an adventure (CR 716.3d).
     pub const ON_ADVENTURE: u16 = 10;
+    /// `arg` of [`ZONE_REPL`]: the entering permanent enters under the replacement's controller's control instead (CR 614.1c, 616.1b).
+    pub const UNDER_YOU: u16 = 11;
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
     pub const DREDGE: u16 = 0x100;
 
@@ -295,6 +297,9 @@ pub mod routine {
     /// count reaches them (a `u8`). The rest of the argument is the source
     /// card's rider index, as for [`EXILE_RIDER`].
     pub const TOKEN_MASK: u16 = 0xC00;
+    /// A [`REPEAT`] argument that changes the creator/controller of an opponent's created token
+    /// to the replacement's controller instead (CR 614.1a, 111.2, 616.1b).
+    pub const TOKEN_UNDER_YOU: u16 = 0x400;
     /// A [`REPEAT`] argument that adds the rider token to a creation row
     /// ("plus an additional token", CR 614.1a).
     pub const TOKEN_PLUS: u16 = 0x800;

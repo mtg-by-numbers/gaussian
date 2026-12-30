@@ -317,6 +317,27 @@ pub fn added_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// CR 500.7, 611.2a: the effects made for the extra turn with `tag` apply from here to its end as
+/// it `begins`, and end with it when it is skipped or dropped (CR 500.11, 800.4j).
+#[cold]
+#[inline(never)]
+pub fn added_extra_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    tag: u32,
+    begins: bool,
+) -> Result<(), StepError> {
+    if begins {
+        return write_again(cx, |g, from| ce::wakes_in_extra_turn(g, tag, from));
+    }
+    let mut from = 0;
+    while let Some((k, _)) = ce::wakes_in_extra_turn(&*cx.g, tag, from) {
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
+        from = k + 1;
+    }
+    Ok(())
+}
+
 /// Stages from row `n` a `LinkClear` for each player-rule row that lasts until
 /// its seat's next turn (`marks::turn_rule::UNTIL_TURN`) and belongs to `seat`
 /// (every seat for `None`); returns the new row count. One free-mask test with

@@ -71,7 +71,8 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::AttackNearest
         | Rule::AttackDespite { .. }
         | Rule::CantBlockUnless(_)
-        | Rule::CantAttackIf(_) => Kind::AttackWhere,
+        | Rule::CantAttackIf(_)
+        | Rule::MaxAttackersOnSelf(_) => Kind::AttackWhere,
         Rule::BlockedBy(_)
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)

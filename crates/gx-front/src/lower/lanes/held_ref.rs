@@ -164,6 +164,110 @@ pub(super) fn returned(body: Value) -> Value {
     if back.is_empty() { body } else { made(&body, &back) }
 }
 
+/// Builds `Compare(CountObjects(Transition(After, r)) > 0)` for a rewritten delayed sacrifice.
+fn did_sacrifice(r: i64) -> Value {
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".to_owned(), Value::Str(k.into())),
+            ("args".to_owned(), a),
+        ])
+    };
+    let obj = |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    let moved = node(
+        "Transition",
+        obj(vec![
+            ("phase", Value::Str("After".into())),
+            ("result", Value::Int(r)),
+        ]),
+    );
+    node(
+        "Compare",
+        obj(vec![
+            ("left", node("CountObjects", moved)),
+            (
+                "test",
+                node(
+                    "Compare",
+                    obj(vec![
+                        ("comparison", Value::Str("Greater".into())),
+                        ("value", node("Constant", Value::Int(0))),
+                    ]),
+                ),
+            ),
+        ]),
+    )
+}
+
+/// Rewrites a delayed body of `[PayCost(optional: false, Sacrifice(choose: null, outer_set)), If(PaymentChosen(r), then, empty)]`
+/// into a plain `Sacrifice` followed by `If(CountObjects(Transition(After, r)) > 0, then)` (CR 701.21a, 608.2c).
+pub(super) fn sacrifice_if(body: &Value) -> Option<Value> {
+    let [first, second] = body.get("instructions")?.arr()? else {
+        return None;
+    };
+    let op = (kind(first) == Some("Effect") && kind(second) == Some("If"))
+        .then(|| args(first).get("operation"))??;
+    let pa = (kind(op) == Some("PayCost")).then(|| args(op))?;
+    if pa.get("optional") != Some(&Value::Bool(false)) {
+        return None;
+    }
+    let [part] = pa.get("cost")?.get("parts")?.arr()? else {
+        return None;
+    };
+    let sac = part.get("Sacrifice")?;
+    if !matches!(sac.get("choose"), None | Some(Value::Null)) {
+        return None;
+    }
+    let objs = sac.get("objects")?;
+    outer_set(objs)?;
+    let r = args(first).get("result")?.int()?;
+    let sa = args(second);
+    let cond = sa.get("condition")?;
+    if kind(cond) != Some("PaymentChosen") || args(cond).int() != Some(r) {
+        return None;
+    }
+    let otherwise = sa
+        .get("otherwise")
+        .and_then(|o| o.get("instructions"))
+        .and_then(Value::arr);
+    if !otherwise.is_none_or(<[Value]>::is_empty) {
+        return None;
+    }
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".to_owned(), Value::Str(k.into())),
+            ("args".to_owned(), a),
+        ])
+    };
+    let obj = |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    let sac_op = node(
+        "Sacrifice",
+        obj(vec![
+            ("choose", Value::Null),
+            ("objects", objs.clone()),
+            ("players", node("One", pa.get("player")?.clone())),
+        ]),
+    );
+    let mut out = vec![node(
+        "Effect",
+        obj(vec![("operation", sac_op), ("result", Value::Int(r))]),
+    )];
+    // Wrong lowering (scenario mutant): drops the "if you/they do" guard so the follow-up runs
+    // even when the held creature was not sacrificed (CR 701.21a, 608.2c).
+    if crate::toggle::on("held-sacrifice-if-dropped") {
+        out.extend(sa.get("then")?.get("instructions")?.arr()?.iter().cloned());
+    } else {
+        out.push(node(
+            "If",
+            obj(vec![
+                ("condition", did_sacrifice(r)),
+                ("otherwise", obj(vec![("instructions", Value::Arr(vec![]))])),
+                ("then", sa.get("then")?.clone()),
+            ]),
+        ));
+    }
+    Some(obj(vec![("instructions", Value::Arr(out))]))
+}
+
 /// Whether `v` holds a payment or adds mana: a delayed trigger that keeps an object
 /// for one is not lowered.
 pub(super) fn pays(v: &Value) -> bool {

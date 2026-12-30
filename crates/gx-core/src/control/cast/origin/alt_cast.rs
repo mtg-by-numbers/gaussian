@@ -92,7 +92,7 @@ pub(in crate::control::cast) fn alt_castable<
 }
 
 /// [`alt_castable`] for the alternative cost of the face's own.
-fn own_castable<
+pub(super) fn own_castable<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -125,15 +125,18 @@ fn own_castable<
     if sneak && !sneak_step(cx.g, seat) {
         return Ok(false);
     }
-    // CR 702.185a: a warp cost may be paid only from the caster's hand.
+    // CR 702.185a: a warp cost may be paid only from the caster's hand, or from the caster's
+    // graveyard when the card's own ability allows casting it from there using its warp ability.
     if rider == gx_prog::casting::rider::WARP {
         let hand = gx_state::zone::hand(usize::from(seat));
+        let yard = gx_state::zone::graveyard(usize::from(seat));
+        let yard_ok = gx_view::chars::casting_active(prog, card, face).any(Casting::yard_alt);
         if !cx
             .g
             .regions()
             .slots
             .get(usize::from(slot))
-            .is_some_and(|s| s.zone == hand)
+            .is_some_and(|s| s.zone == hand || (yard_ok && s.zone == yard))
         {
             return Ok(false);
         }
@@ -407,6 +410,37 @@ fn from_own_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     super::super::origin_sig::own_hand(from, slot.map(|s| s.owner()), seat)
 }
 
+/// Whether the spell in `f` is being cast from its owner's graveyard.
+fn from_own_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> bool {
+    let from = cx.read(f.at as usize + super::super::FROM, 1) as u8;
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let owner =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map(|s| s.owner());
+    from == crate::exec::zone_code::GRAVEYARD && owner == Some(seat)
+}
+
+/// Whether the cast in `f` is using the card's own graveyard-alternative-cost permission alone.
+fn yard_alt_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    cx.g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .is_some_and(|s| {
+            s.cast_as == super::YARD
+                && gx_view::chars::casting_active(prog, s.card, s.face).any(Casting::yard_alt)
+        })
+}
+
 /// Whether the face of stack object `o` has an alternative-cost record whose
 /// condition holds for the cast in frame `f` (CR 118.9, 601.2b).
 pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -421,11 +455,14 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let Some(rec) = alt_record(prog, card, face) else {
         return false;
     };
-    // CR 702.185a: a warp cost is offered only when cast from the hand
+    // CR 702.185a: a warp cost is offered only when cast from the hand, or from the graveyard
+    // when the card's own ability allows casting it from there using its warp ability
     // (the wrong engine `WarpCostFromExile` offers it from any zone).
+    let yard_ok = gx_view::chars::casting_active(prog, card, face).any(Casting::yard_alt);
     if prog.has_alt_riders()
         && prog.alt_rider(card, face) == gx_prog::casting::rider::WARP
         && !from_own_hand(cx, f, o)
+        && !(yard_ok && from_own_yard(cx, f, o))
         && !gx_state::mutant::on("warp-cost-from-exile")
     {
         return false;
@@ -478,8 +515,16 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             None => false,
         };
     // CR 601.2b, 601.2c: the printed cost is a way to cast it only if an X the caster
-    // can pay leaves every target a legal object.
-    let printed = paid && printed_now(cx, o, seat, spell)? && printed_x(cx, f, o, seat, spell)?;
+    // can pay leaves every target a legal object. A graveyard cast by a `yard_alt`
+    // permission allows only its blitz/warp alternative cost (CR 702.152a, 702.185a).
+    let yard_only = yard_alt_cast(cx, o);
+    if yard_only && gx_state::mutant::on("yard-alt-casts-printed") {
+        let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+        cx.set(f.at as usize + FLAGS, 1, u64::from(fl | flag::ALT_ASKED))?;
+        return Ok(None);
+    }
+    let printed =
+        !yard_only && paid && printed_now(cx, o, seat, spell)? && printed_x(cx, f, o, seat, spell)?;
     // The wrong engine (scoped point `AltPrintedOfferedUnpayable`) asks
     // whatever the printed cost's payability.
     if gx_state::mutant::on("alt-printed-offered-unpayable") {

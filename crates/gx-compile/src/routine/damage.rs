@@ -243,6 +243,56 @@ fn deal_to(
         Recipient::Live(_) => return Err("engine:live damage".to_owned()),
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
         Recipient::AttackedBy(o) => super::m1z_10::damage_to(*o, c, t, op)?,
+        Recipient::PlayerOrPlaneswalker(p) => player_or_planeswalker(p, c, t, op)?,
     }
+    Ok(())
+}
+
+/// One mixed pick list (`CHOOSE_OBJS` with `choose_objs::RECIPIENT`, CR 608.2d)
+/// offering `p` and each planeswalker controlled by `p`, then applying `op` to
+/// whichever was picked (nothing if `p` left the game).
+fn player_or_planeswalker(
+    p: &gx_ir::filter::PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:recipient choice in a batch".into());
+    }
+    if super::sacrifice::free_set(t, "recipient choice")? != 0 {
+        return Err("engine:recipient choice beside a set register".into());
+    }
+    let seat = super::player(p, t)?;
+    let filter = gx_ir::filter::Filter::AllOf(vec![
+        gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Planeswalker),
+        gx_ir::filter::Filter::Controller(gx_ir::filter::Relation::You),
+    ]);
+    let f = super::filter_ref(c, &filter, t)?;
+    let (shift, base) = (c.words.len(), c.words.len() + 1);
+    c.words.push(1u32 << 28);
+    c.words.push(gx_prog::op::choose_objs::pack(
+        1,
+        1,
+        gx_prog::op::choose_objs::RECIPIENT,
+    ));
+    let mark = t.next;
+    let (w, mask) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("MUL r{w}, {seat}, k@F{shift}"));
+    t.lines.push(format!("ADD r{w}, r{w}, ctx.controller"));
+    t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{w}"));
+    let to_pw = super::flow::hole(t);
+    t.lines.push(op(&seat));
+    let to_end = super::flow::hole(t);
+    let pw = t.pc();
+    super::flow::fill(t, to_pw, format!("JUMP_IF_NOT r{mask}, #{pw}"));
+    let head = super::flow::hole(t);
+    t.lines.push(op(&format!("r{w}")));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    super::flow::fill(t, head, format!("FOR_EACH_IN r{w}, s0, #{end}"));
+    super::flow::fill(t, to_end, format!("JUMP #{end}"));
+    t.release(mark, c);
     Ok(())
 }

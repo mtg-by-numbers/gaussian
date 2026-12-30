@@ -97,7 +97,7 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let op_j = args(&ins[j]).get("operation").unwrap_or(&Value::Null);
     if kind(n) != Some("Transition")
         || n.get(EFFECT).is_some()
-        || kind(op_j) != Some("CreateContinuousEffect")
+        || !matches!(kind(op_j), Some("CreateContinuousEffect" | "NoteObjects"))
         || args(n).get("phase").and_then(Value::str) != Some("After")
     {
         return Ok(None);
@@ -126,7 +126,7 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     {
         return Ok(None);
     }
-    let enters = says_is(args(op_j), named)?;
+    let enters = kind(op_j) == Some("CreateContinuousEffect") && says_is(args(op_j), named)?;
     if named && !enters {
         return Ok(None);
     }

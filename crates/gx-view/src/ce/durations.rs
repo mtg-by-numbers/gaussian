@@ -116,6 +116,8 @@ fn ends_at(
         }
         (dur::WHILE_CONTROLLED, _) => !controlled(rec.until),
         (dur::WHILE_TAPPED, _) => !tapped(rec.until),
+        // CR 611.2b, 400.7: for as long as the one scoped object remains tapped on the battlefield.
+        (dur::WHILE_AFFECTED_TAPPED, _) => affected_tapped_ends(tapped(rec.scope)),
         // Engine point (CR 611.2b): wrong, it stays while the source is tapped, whoever controls that.
         (dur::WHILE_CONTROLLED_AND_TAPPED, _) => {
             !tapped(rec.until)
@@ -123,13 +125,7 @@ fn ends_at(
         }
         // CR 611.2b, 122.1: for as long as the one scoped object, still on the
         // battlefield, has a counter of kind `until`.
-        (dur::WHILE_COUNTER, _) if !gx_state::mutant::on("while-counter-never-ends") => {
-            !seen(rec.scope).is_some_and(|s| {
-                f.slots
-                    .get(s)
-                    .is_some_and(|x| crate::sba_cand::counters_of(f, x, rec.until as u8) > 0)
-            })
-        }
+        (dur::WHILE_COUNTER, _) => while_counter_ends(f, seen(rec.scope), rec.until as u8),
         // CR 400.7, 611.2a: an indefinite record scoped to a single object ends
         // once that object leaves its zone (new incarnation; phasing keeps it,
         // CR 702.26d). Unscoped (`NONE`) and locked-set (`SET..`) records stay
@@ -141,6 +137,19 @@ fn ends_at(
         }
         _ => false,
     }
+}
+
+fn affected_tapped_ends(is_tapped: bool) -> bool {
+    !is_tapped && !gx_state::mutant::on("while-affected-tapped-never-ends")
+}
+
+fn while_counter_ends(f: &Facts<'_>, slot: Option<usize>, kind: u8) -> bool {
+    !gx_state::mutant::on("while-counter-never-ends")
+        && !slot.is_some_and(|s| {
+            f.slots
+                .get(s)
+                .is_some_and(|x| crate::sba_cand::counters_of(f, x, kind) > 0)
+        })
 }
 
 /// Engine point (CR 611.2a): wrong, an effect goes on for good. Constant false in a release build.
@@ -379,6 +388,37 @@ pub fn wakes_in_combat<G: Source + ?Sized>(
         ..*rec
     };
     Some((k, now))
+}
+
+/// The wrong reading that an effect waiting for one extra turn applies in any of them (CR 500.7).
+pub fn wakes_on_any_extra() -> bool {
+    gx_state::mutant::on("extra-turn-effect-wakes-on-any-extra")
+}
+
+/// The first record at or past `from` that waits for the extra turn with `tag` (CR 500.7, 611.2a),
+/// and what it is from here on: the same effect of the same time, until end of that turn.
+pub fn wakes_in_extra_turn<G: Source + ?Sized>(
+    g: &G,
+    tag: u32,
+    from: usize,
+) -> Option<(usize, CeRecord)> {
+    let f = g.facts();
+    let (k, rec) = used(f.ce, f.ce_free).find(|&(k, rec)| {
+        k >= from
+            && rec.dur_kind == dur::DURING_EXTRA_TURN
+            && (rec.until == tag || wakes_on_any_extra())
+    })?;
+    let now = CeRecord {
+        dur_kind: dur::END_OF_TURN,
+        until: 0,
+        ..*rec
+    };
+    Some((k, now))
+}
+
+/// Whether a live sleeping record waits for the extra turn with `tag` (CR 500.7).
+pub fn has_extra_turn_tag(ce: &[CeRecord], free: &[u32], tag: u32) -> bool {
+    used(ce, free).any(|(_, rec)| rec.dur_kind == dur::DURING_EXTRA_TURN && rec.until == tag)
 }
 
 /// The records that last until step `code`, which begins now (CR 500.4), in record order.

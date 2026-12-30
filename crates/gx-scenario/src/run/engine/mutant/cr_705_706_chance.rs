@@ -12,6 +12,8 @@ group! {
     DieAddBeforeReroll,
     /// Leaves an ignored die roll in the batch so triggers still fire (wrong, CR 706.6).
     IgnoredDieStillTriggers,
+    /// Keeps the lower of two die rolls instead of ignoring the lowest (wrong, CR 706.2b).
+    DieExtraKeepsLowest,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -19,6 +21,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DieModNoManaWindow, "die-mod-no-mana-window"),
     (M::DieAddBeforeReroll, "die-add-before-reroll"),
     (M::IgnoredDieStillTriggers, "ignored-die-still-triggers"),
+    (M::DieExtraKeepsLowest, "die-extra-keeps-lowest"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -28,6 +31,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DieModNoManaWindow, &["706.2a"], &["die-modifiers-rerolls-costs-and-order"]),
     (M::DieAddBeforeReroll, &["706.2b"], &["die-modifiers-rerolls-costs-and-order"]),
     (M::IgnoredDieStillTriggers, &["706.6"], &["an-ignored-die-roll-triggers-nothing"]),
+    (
+        M::DieExtraKeepsLowest,
+        &["706.2b"],
+        &[
+            "a-real-faerie-rolls-an-extra-die-and-ignores-the-lowest-roll",
+            "a-real-class-rolls-an-extra-die-and-ignores-the-lowest-roll",
+            "a-real-warlock-rolls-an-extra-die-and-ignores-the-lowest-roll",
+            "a-real-faerie-rolls-one-extra-die-for-x-dice-and-ignores-the-lowest",
+            "two-real-classes-roll-two-extra-dice-on-a-roll-of-two-and-ignore-the-two-lowest",
+        ],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -35,4 +49,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DieModNoManaWindow, "gx-core::replace::chance"),
     (M::DieAddBeforeReroll, "gx-core::replace::chance"),
     (M::IgnoredDieStillTriggers, "gx-core::replace::chance"),
+    (M::DieExtraKeepsLowest, "gx-core::replace::chance"),
 ];

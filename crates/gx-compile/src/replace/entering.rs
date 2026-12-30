@@ -43,7 +43,11 @@ pub(super) fn def(x: &Changed, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refu
             (Came::FromExile, _) if crate::toggle::on("from-exile-is-from-anywhere") => qual::ANY,
             (Came::FromExile, _) => qual::FROM_EXILE,
         },
-        class: class::OTHER,
+        class: if matches!(x.to, Entering::UnderYou) {
+            class::CONTROL
+        } else {
+            class::OTHER
+        },
         flags: 0,
         routine: match x.to {
             Entering::Tapped => routine::code(routine::ZONE_REPL, routine::TAPPED),
@@ -51,6 +55,7 @@ pub(super) fn def(x: &Changed, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refu
             Entering::Shuffled => routine::code(routine::ZONE_REPL, routine::SHUFFLED),
             Entering::Attacking => routine::code(routine::ZONE_REPL, routine::ATTACKING),
             Entering::Exiled => routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+            Entering::UnderYou => routine::code(routine::ZONE_REPL, routine::UNDER_YOU),
             Entering::With(k, n) => routine::enters_with(crate::routine::counter::of(k, pf.st)?, n)
                 .ok_or("engine:entering counter number")?,
         },

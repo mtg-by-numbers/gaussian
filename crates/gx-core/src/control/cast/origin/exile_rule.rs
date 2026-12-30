@@ -111,8 +111,7 @@ pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let Some(s) = there.filter(|s| s.zone == zone::exile(w.n)) else {
         return false;
     };
-    if r.filter.is_any() {
-        // CR 607.2a: the cards this permanent exiled, and no others.
+    let is_exiled_by = |link: u16| {
         let source = (w.slots.get(usize::from(src))).map_or(0, |s| {
             let incarnation = s.incarnation;
             ObjRef {
@@ -123,11 +122,15 @@ pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         });
         let by = gx_view::ce::linked::Asker {
             source,
-            link: LINK,
+            link,
             origin: crate::exec::origin(crate::chosen::choices_ref(&w), (0, source)),
         };
-        return crate::exec::exiled_by((w.slots, w.links, w.links_free, w.n), by, slot)
-            || gx_state::mutant::on("exile-rule-ignores-link");
+        crate::exec::exiled_by((w.slots, w.links, w.links_free, w.n), by, slot)
+            || gx_state::mutant::on("exile-rule-ignores-link")
+    };
+    if r.filter.is_any() {
+        // CR 607.2a: the cards this permanent exiled, and no others.
+        return is_exiled_by(LINK);
     }
     let Some(e) = chars::get(&v, usize::from(slot)) else {
         return false;
@@ -138,6 +141,11 @@ pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     let mut c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(s));
     chars::fill_counters(&mut c, &r.filter, w.counter_spill, Some(s));
+    if let Some(link) = r.filter.exiled_with()
+        && is_exiled_by(link)
+    {
+        c.worn |= gx_prog::filter::atom::worn::EXILED_WITH;
+    }
     let fx = FilterCx {
         controller: seat,
         ..FilterCx::default()
@@ -254,4 +262,46 @@ pub(in crate::control::cast) fn flash<
     slot: u16,
 ) -> bool {
     joined(cx, seat, slot) & bit::FLASH != 0 && !gx_state::mutant::on("exile-rule-no-flash")
+}
+
+/// Whether a standing exile permission puts a finality counter on the permanent a spell cast from
+/// `slot` becomes (CR 122.1h, 614.1c).
+#[inline]
+pub(in crate::control::cast) fn finality<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    if !possible(prog) || gx_state::mutant::on("exile-rule-finality-dropped") {
+        return false;
+    }
+    let mut nth = 0;
+    while let Some((r, src)) = rule(cx, seat, nth) {
+        nth += 1;
+        if r.n & bit::CASTS != 0 && names(cx, seat, (&r, src), slot) {
+            let mut has = false;
+            each_from(
+                prog,
+                cx.g,
+                &cx.d.view(),
+                seat,
+                |k| k == kind::PLAY_LIMITED_ENTERS,
+                |p, at| {
+                    if at.slot == src && p.n & gx_prog::player_rule::enters::FINALITY != 0 {
+                        has = true;
+                    }
+                },
+            );
+            if has {
+                return true;
+            }
+        }
+    }
+    false
 }

@@ -359,24 +359,39 @@ pub(in crate::lower) fn activated(v: &Value) -> Result<(Activated, Filter), Refu
     };
     let (mut which, mut of) = (None, None);
     for t in terms {
-        match only(t) {
-            // CR 605.1a, 606.1: "that aren't mana abilities or loyalty abilities".
-            Some(("Not", x))
-                if which == Some(Activated::NotMana)
-                    && only(x).is_some_and(|(k, l)| k == "Is" && l.str() == Some("Loyalty")) =>
-            {
-                which = Some(Activated::NotManaOrLoyalty);
-            }
-            Some(("Not", x)) if x.str() == Some("Mana") && which.is_none() => {
-                which = Some(Activated::NotMana);
-            }
-            Some(("Is", x)) if x.str() == Some("Loyalty") && which.is_none() => {
-                which = Some(Activated::Loyalty);
-            }
-            Some(("Of", f)) if of.is_none() => of = Some(filter::filter(f)?),
-            _ => return Err(shape("activation ban")),
-        }
+        activated_term(t, &mut which, &mut of)?;
     }
     let which = which.ok_or_else(|| shape("activation ban of mana abilities"))?;
     Ok((which, of.unwrap_or(Filter::Any)))
+}
+
+fn activated_term(
+    t: &Value,
+    which: &mut Option<Activated>,
+    of: &mut Option<Filter>,
+) -> Result<(), Refusal> {
+    match only(t) {
+        // CR 605.1a, 606.1: "that aren't mana abilities or loyalty abilities".
+        Some(("Not", x))
+            if *which == Some(Activated::NotMana)
+                && only(x).is_some_and(|(k, l)| k == "Is" && l.str() == Some("Loyalty")) =>
+        {
+            *which = Some(Activated::NotManaOrLoyalty);
+        }
+        Some(("Not", x)) if x.str() == Some("Mana") && which.is_none() => {
+            *which = Some(Activated::NotMana);
+        }
+        Some(("Is", x)) if x.str() == Some("Loyalty") && which.is_none() => {
+            *which = Some(Activated::Loyalty);
+        }
+        Some(("Is", x))
+            if only(x).is_some_and(|(k, v)| k == "Keyword" && v.str() == Some("PowerUp"))
+                && which.is_none() =>
+        {
+            *which = Some(Activated::PowerUp);
+        }
+        Some(("Of", f)) if of.is_none() => *of = Some(filter::filter(f)?),
+        _ => return Err(shape("activation ban")),
+    }
+    Ok(())
 }

@@ -10,6 +10,7 @@ use gx_state::facts::{self, DOOR_0, DOOR_1};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
+use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
 
@@ -61,30 +62,35 @@ pub(crate) fn card_of(v: &gx_view::derive::View<'_>, si: usize, own: u16) -> u16
 
 impl Exec<'_> {
     /// `SET_FACE a, b, c` on the live object in slot `si`: `b` the change code,
-    /// `c` the face, or for a door change the door (module docs).
-    pub(super) fn set_face<G: EmitStore + ?Sized>(
+    /// `c` the face, a door operand (module docs), or a `face_can` probe.
+    pub(super) fn set_face<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
-        v: &gx_view::derive::View<'_>,
+        d: &mut G::Derived,
         si: usize,
         (b, c): (Arg, Arg),
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let probe = gx_prog::op::face_can::unpack(Self::imm(c));
         let (mut code, mut want) = (Self::imm(b) as u8, Self::imm(c) as u8);
-        let door = matches!(code, UNLOCK | LOCK | FLIP_DOOR);
+        let door = probe.is_none() && matches!(code, UNLOCK | LOCK | FLIP_DOOR);
         if door {
-            let Some(x) = self.door_pick(g, v, si, (code, want), pc)? else {
+            let Some(x) = self.door_pick(g, &d.view(), si, (code, want), pc)? else {
                 return Ok(());
             };
             (code, want) = x;
         }
         let to = if door {
+            let v = d.view();
             let r = g.regions();
             r.slots
                 .get(si)
                 .and_then(|s| {
                     target(
-                        self.work.derive.prog.layout(card_of(v, si, s.card)),
+                        self.work.derive.prog.layout(card_of(&v, si, s.card)),
                         si,
                         s,
                         r.facts,
@@ -93,8 +99,31 @@ impl Exec<'_> {
                 })
                 .map(|(o, face)| (o, face, 0, 0))
         } else {
-            self.face_target(g, v, si, code)
+            self.face_target(g, &d.view(), si, code)
         };
+        if let Some(dst) = probe {
+            let can = to.is_some_and(|(o, face, flags, parts)| {
+                let ev = Event::new(K::SetFace, 0)
+                    .with_a(o.to_u32())
+                    .with_b(parts)
+                    .with_c(u32::from(face))
+                    .with_cause(code)
+                    .with_flags(flags);
+                !self.barred(g, d, &ev)
+            });
+            // Engine point (CR 608.2c, 701.27g, 701.28f): wrong, a permanent on
+            // the battlefield counts as able to turn even when face_target or a
+            // "can't" rule refuses it.
+            let can = can
+                || (gx_state::mutant::on("face-can-ignores-rules") && {
+                    let r = g.regions();
+                    r.slots
+                        .get(si)
+                        .is_some_and(|s| s.zone == zone::battlefield(r.n))
+                });
+            self.set(Arg::Reg(dst), u32::from(can));
+            return Ok(());
+        }
         match to {
             Some((o, face, flags, parts)) => self.stage(
                 Event::new(K::SetFace, 0)

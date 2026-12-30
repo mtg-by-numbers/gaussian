@@ -19,8 +19,6 @@ group! {
     FaceDownExileShownToItsOwner,
     /// A card taken from a look and exiled face down is known to nobody (CR 406.3).
     LookTakeFaceDownUnseen,
-    /// The player who may play a card face down in exile may not look at it (CR 406.3).
-    PlayGrantHidesTheCards,
     /// What another player may play is the controller's to play (CR 601.3).
     PlayGrantToTheController,
     /// Nobody may look at a card exiled face down that its exiler may look at without playing it (CR 406.3).
@@ -33,6 +31,18 @@ group! {
     ListedOwnerUnread,
     /// A property of a card exiled with the source reads as 0 (wrong lowering, CR 607.2a, 607.3).
     LinkedExilePropertyZero,
+    /// `TAKE_TOP` with `TAKE_GRAVEYARD` reads the library instead of the graveyard (CR 404.2).
+    TakeGraveyardReadsLibrary,
+    /// `TAKE_TOP` with bottom flag reads from the top instead of the bottom (CR 401.1, 404.2).
+    TakeBottomReadsTop,
+    /// Filtered `ObjSet::Top` only tests the very top card instead of scanning (CR 404.2).
+    TakeFilteredOnlyChecksTopCard,
+    /// `PERMIT` on a face-down exiled card does not let the permitted player look at it (CR 406.3).
+    PermitFaceDownNotShownToPlayer,
+    /// Search-put to face-down exile exiles face up instead (CR 406.3).
+    SearchExileFaceDownIsFaceUp,
+    /// A permission over an event's exiled group ends this turn instead of end of your next turn (CR 611.2a).
+    EventGroupPermitThisTurnOnly,
 }
 
 /// The `gx_state::mutant::on` name the engine point turns on.
@@ -40,6 +50,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FaceDownExileShownToItsOwner, "face-down-exile-shown-to-its-owner"),
     (M::ExiledLookedAtByAll, "exiled-looked-at-by-all"),
     (M::ListedOwnerUnread, "listed-owner-unread"),
+    (M::TakeGraveyardReadsLibrary, "take-graveyard-reads-library"),
+    (M::TakeBottomReadsTop, "take-bottom-reads-top"),
+    (M::PermitFaceDownNotShownToPlayer, "permit-face-down-not-shown-to-player"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -90,17 +103,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LookTakeFaceDownUnseen,
         &["406.3"],
-        &["a-real-look-at-an-opponents-cards-hides-one-that-one-player-may-cast"],
-    ),
-    (
-        M::PlayGrantHidesTheCards,
-        &["406.3"],
-        &[
-            "a-real-spell-lets-two-players-play-what-each-of-them-exiled",
-            "a-real-equipment-hides-a-card-of-the-damaged-player-for-its-controller",
-            "a-real-warlock-hides-a-card-for-one-turn-and-its-player-goes-on-seeing-it",
-            "a-real-instant-hides-three-cards-until-its-players-next-upkeep",
-        ],
+        &["a-real-look-hides-two-cards-and-casts-a-noncreature-spell-of-them"],
     ),
     (M::PlayGrantToTheController, &["406.3"], &["a-real-spell-lets-two-players-play-what-each-of-them-exiled"]),
     (
@@ -136,6 +139,48 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-saga-exiles-a-graveyard-permanent-and-reads-its-mana-value",
         ],
     ),
+    (
+        M::TakeGraveyardReadsLibrary,
+        &["404.2"],
+        &[
+            "a-real-digger-puts-the-top-graveyard-card-on-the-bottom-of-library",
+            "a-real-shallow-reanimate-returns-the-top-creature-below-noncreatures",
+            "a-real-upkeep-ghoul-exiles-top-graveyard-creature-or-sacrifices",
+        ],
+    ),
+    (
+        M::TakeBottomReadsTop,
+        &["404.2"],
+        &[
+            "a-real-furnace-exiles-the-bottom-card-of-target-players-graveyard",
+        ],
+    ),
+    (
+        M::TakeFilteredOnlyChecksTopCard,
+        &["404.2"],
+        &[
+            "a-real-shallow-reanimate-returns-the-top-creature-below-noncreatures",
+            "a-real-upkeep-ghoul-exiles-top-graveyard-creature-or-sacrifices",
+            "a-real-buyback-reanimate-returns-top-creature-with-haste",
+            "a-real-death-griffin-exiles-itself-and-returns-top-graveyard-creature",
+            "a-real-unblocked-dancer-reanimates-defending-players-top-creature",
+        ],
+    ),
+    (
+        M::PermitFaceDownNotShownToPlayer,
+        &["406.3"],
+        &["a-real-grasp-exiles-opponent-card-face-down-and-lets-you-play-it"],
+    ),
+    (
+        M::SearchExileFaceDownIsFaceUp,
+        &["406.3"],
+        &["a-real-grasp-exiles-opponent-card-face-down-and-lets-you-play-it"],
+    ),
+    (
+        M::EventGroupPermitThisTurnOnly,
+        &["406.1"],
+        &["a-real-creature-lets-you-play-cards-exiled-from-opponents-libraries-with-any-mana"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -148,13 +193,18 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::FaceDownExileShownToItsOwner, "gx-core::exec::m1p_impulse"),
     (M::LookTakeFaceDownUnseen, "gx-compile::routine::m1p_look"),
-    (M::PlayGrantHidesTheCards, "gx-compile::routine::cast_permit"),
     (M::PlayGrantToTheController, "gx-compile::routine::cast_permit"),
     (M::ExiledCardsUnseen, "gx-compile::routine::cast_permit"),
     (M::TheirTurnNamesYou, "gx-front::lower::atkdef"),
     (M::ExiledLookedAtByAll, "gx-core::control::cast::origin::top_permit::look"),
     (M::ListedOwnerUnread, "gx-core::control::cast::costmods"),
     (M::LinkedExilePropertyZero, "gx-front::lower::arith"),
+    (M::TakeGraveyardReadsLibrary, "gx-core::exec::sets"),
+    (M::TakeBottomReadsTop, "gx-core::exec::sets"),
+    (M::TakeFilteredOnlyChecksTopCard, "gx-compile::routine::each_obj"),
+    (M::PermitFaceDownNotShownToPlayer, "gx-core::exec::may_cast"),
+    (M::SearchExileFaceDownIsFaceUp, "gx-compile::routine::library"),
+    (M::EventGroupPermitThisTurnOnly, "gx-front::lower::player_rule::named"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -165,11 +215,18 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::ActingPlayerIsYou => Some("acting-player-is-you"),
         M::TokensForTheFirstPlayerOnly => Some("tokens-for-the-first-player-only"),
         M::LookTakeFaceDownUnseen => Some("look-take-face-down-unseen"),
-        M::PlayGrantHidesTheCards => Some("play-grant-hides-the-cards"),
         M::PlayGrantToTheController => Some("play-grant-to-the-controller"),
         M::ExiledCardsUnseen => Some("exiled-cards-unseen"),
         M::TheirTurnNamesYou => Some("their-turn-names-you"),
         M::LinkedExilePropertyZero => Some("linked-exile-property-zero"),
-        M::FaceDownExileShownToItsOwner | M::ExiledLookedAtByAll | M::ListedOwnerUnread => None,
+        M::TakeFilteredOnlyChecksTopCard => Some("take-filtered-only-checks-top-card"),
+        M::SearchExileFaceDownIsFaceUp => Some("search-exile-face-down-is-face-up"),
+        M::FaceDownExileShownToItsOwner
+        | M::ExiledLookedAtByAll
+        | M::ListedOwnerUnread
+        | M::TakeGraveyardReadsLibrary
+        | M::TakeBottomReadsTop
+        | M::PermitFaceDownNotShownToPlayer => None,
+        M::EventGroupPermitThisTurnOnly => Some("event-group-permit-this-turn-only"),
     }
 }

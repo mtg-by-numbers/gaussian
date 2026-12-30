@@ -44,6 +44,7 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v),
         COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
+        COp::ClearLandTypes => (layer::L4, Op::ClearLandSubtypes, 0, 0, 0),
         COp::SetSubtypes(a) => (layer::L4, Op::SetSubtypes, a, 0, 0),
         // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),

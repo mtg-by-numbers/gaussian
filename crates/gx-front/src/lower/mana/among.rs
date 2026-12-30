@@ -10,6 +10,17 @@ use gx_ir::ability::ActCond;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 
+/// One mana of any colour among `set`, gated on a matching card or permanent of
+/// that colour (CR 105.2, 106.1, 605.1a).
+pub(in crate::lower) fn one_of(set: ObjSet) -> Result<Effect, Refusal> {
+    could::gate(objects(set)?)?;
+    Ok(Effect::AddManaChoice {
+        colours: FIVE.to_vec(),
+        amount: 1,
+        identity: false,
+    })
+}
+
 /// The effect of the production `m` when it names the colours among some objects; `None` for any other. A choice
 /// of one of them is a choice of the five, each offered while it is there ([`ActCond::ColourAmong`]).
 pub(super) fn colours(m: &Value) -> Option<Result<Effect, Refusal>> {
@@ -18,14 +29,7 @@ pub(super) fn colours(m: &Value) -> Option<Result<Effect, Refusal>> {
     let set = crate::lower::filter::set(objects_of);
     Some(set.and_then(|set| match c.get("each") {
         Some(Value::Bool(true)) => Ok(Effect::AddManaEachColour(set)),
-        Some(Value::Bool(false)) => {
-            could::gate(objects(set)?)?;
-            Ok(Effect::AddManaChoice {
-                colours: FIVE.to_vec(),
-                amount: 1,
-                identity: false,
-            })
-        }
+        Some(Value::Bool(false)) => one_of(set),
         _ => Err(shape("mana colours among")),
     }))
 }
@@ -54,6 +58,7 @@ fn objects(set: ObjSet) -> Result<ActCond, Refusal> {
             filter: f @ Filter::ExiledWith { .. },
         } => (Zone::Exile, f),
         set => match act_cond::own_cards(set)? {
+            (Zone::Graveyard, Filter::Any) => (Zone::Graveyard, Filter::Any),
             (Zone::Graveyard, f) => (Zone::Graveyard, act_cond::counted(f)?),
             _ => return Err(shape("mana colours among")),
         },

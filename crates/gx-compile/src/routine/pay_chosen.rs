@@ -447,7 +447,19 @@ fn move_any(
     emit_choose_objs_word(k, &seat, 0, 1, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     t.next = mark;
-    t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
+    // CR 608.2h: what a later step reads of the pick is read before it moves.
+    let late = crate::toggle::on("paid-object-read-after-move");
+    if !late {
+        results::capture(0, false, t)?;
+    }
+    t.lines.push(format!(
+        "MOVE_SET s0, #{zone}, #{}",
+        u16::from(cause) | t.this_way.lki_flag()
+    ));
+    results::record_this_way(t);
+    if late {
+        results::capture(0, false, t)?;
+    }
     t.lines.push(format!("COUNT_SET r{paid}, s0, #0"));
     super::linked::moved_paid(0, zone, t)?;
     t.chosen_pays.push((n, paid));

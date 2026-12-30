@@ -33,8 +33,8 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {
             Ok(StaticCond::DuringYourTurn)
         }
-        // CR 506.1: from the beginning of combat step to the end of combat step.
-        Some("Window") if a.str() == Some("Combat") => Ok(StaticCond::DuringCombat),
+        // CR 500.1, 500.7, 506.1, 506.8: combat or another named turn window.
+        Some("Window") => window(c, a).ok_or_else(refuse),
         // CR 726, 303.4: the controller of the source's host is the monarch.
         Some("PlayerState") if host_monarch(a) => Ok(StaticCond::HostControllerIsMonarch),
         Some("ExistsPlayer") => {
@@ -56,8 +56,9 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
             }
             attempt(|| negation(a, s)).ok_or_else(refuse)
         }
-        // CR 611.3a, 608.2c: more than one condition.
-        Some("AllOf" | "AnyOf") => tree::list(c, s),
+        // CR 611.3a, 608.2c: more than one condition (or a window with whose turn it is).
+        Some("AllOf") => all_of(c, s),
+        Some("AnyOf") => tree::list(c, s),
         Some("Compare") => {
             cond_keys(a, &["left", "test"])?;
             if let Some(doors) = gate::doors(c) {
@@ -73,6 +74,22 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         }
         _ => defender_or_read(c),
     }
+}
+
+/// A `Window` static condition: combat (CR 506.1) or another named turn window (CR 500.1, 500.7).
+fn window(c: &Value, a: &Value) -> Option<StaticCond> {
+    if a.str() == Some("Combat") {
+        return Some(StaticCond::DuringCombat);
+    }
+    crate::lower::period::static_window(c).map(|(p, t)| StaticCond::DuringWindow(p, t))
+}
+
+/// An `AllOf` static condition: a turn window with whose turn it is, or a compound gate.
+fn all_of(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
+    if let Some((p, t)) = crate::lower::period::static_window(c) {
+        return Ok(StaticCond::DuringWindow(p, t));
+    }
+    tree::list(c, s)
 }
 
 /// [`read`] of `c`, or of what `c` asks of the defending player of the ability's source.

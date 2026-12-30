@@ -23,7 +23,12 @@ use super::{
 };
 use gx_ir::effect::{AttachHost, Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::library::{Chosen, Dest, Library, Turned};
 use gx_prog::op::{choose_hand, choose_objs};
+
+/// Bit added to `PUT_ATTACHED`'s seat operand when the card enters transformed (CR 712.11a, 303.4h);
+/// matches `gx_core::exec::library::ATTACH_TRANSFORMED`.
+const ATTACH_TRANSFORMED: u16 = 0x100;
 
 /// Attaches `what` to one of the legal hosts in returned set `s` (CR 713.8c, 608.2d, 701.3a).
 fn attach_returned_set(
@@ -285,6 +290,32 @@ pub(super) fn pick(
     else {
         return Err("engine:choose host set".into());
     };
+    // CR 608.2d, 109.5: a bound player choosing among permanents they control
+    // uses `CHOOSE_OBJ`, which offers only that seat's own battlefield permanents.
+    if let PlayerRef::Bound(k) = *who
+        && max == 1
+        && let Some(r) = t.picks.iter().rev().find(|b| b.0 == k).map(|b| b.1)
+    {
+        let stripped = super::bound_count::own_pick(filter, k, r)?;
+        if stripped != *filter {
+            let s = super::sacrifice::free_set(t, "choose host")?;
+            let mark = t.next;
+            let f = filter_ref(c, &stripped, t)?;
+            let seat = player(who, t)?;
+            if min == 0 {
+                let reg = t.reg()?;
+                t.lines.push(format!(
+                    "ADD r{reg}, {seat}, #{}",
+                    super::sacrifice::CHOOSE_OBJ_UPTO
+                ));
+                t.lines.push(format!("CHOOSE_OBJ r{s}, {f}, r{reg}"));
+            } else {
+                t.lines.push(format!("CHOOSE_OBJ r{s}, {f}, {seat}"));
+            }
+            t.next = mark;
+            return Ok(s);
+        }
+    }
     super::sacrifice::with_s0("choose host", c, t, |c, t| {
         let mark = t.next;
         let f = filter_ref(c, filter, t)?;
@@ -473,6 +504,58 @@ pub(super) fn one_made(
     Ok(s)
 }
 
+/// Compiles a transformed battlefield put immediately followed by `PutAttached` over
+/// `ObjSet::Entering(0)` into one `PUT_ATTACHED` op with [`ATTACH_TRANSFORMED`] on its seat operand
+/// (CR 712.11a, 303.4h).
+pub(super) fn put_attached_transformed(
+    list: &[Effect],
+    i: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if let (
+        Some(Effect::Library(lib)),
+        Some(Effect::PutAttached {
+            set: ObjSet::Entering(0),
+            host,
+            ..
+        }),
+    ) = (list.get(i), list.get(i + 1))
+        && let Library::Put {
+            from: Chosen::Set(set),
+            to: Dest::BattlefieldTurned(Turned::Transformed),
+            tapped: false,
+            controller,
+        } = lib.as_ref()
+    {
+        return Some(put_attached(set, controller, host, true, c, t));
+    }
+    if i > 0
+        && matches!(
+            list.get(i),
+            Some(Effect::PutAttached {
+                set: ObjSet::Entering(0),
+                ..
+            })
+        )
+        && matches!(
+            list.get(i - 1),
+            Some(Effect::Library(lib))
+                if matches!(
+                    lib.as_ref(),
+                    Library::Put {
+                        to: Dest::BattlefieldTurned(Turned::Transformed),
+                        tapped: false,
+                        ..
+                    }
+                )
+        )
+    {
+        return Some(Ok(()));
+    }
+    None
+}
+
 /// Compiles `Effect::PutAttached { set, controller, host }` (CR 303.4h, 303.4i,
 /// 400.6): puts each object of `set` onto the battlefield under `controller`'s
 /// control attached to `host` via `PUT_ATTACHED`.
@@ -480,10 +563,17 @@ pub(super) fn put_attached(
     set: &ObjSet,
     controller: &PlayerRef,
     host: &AttachHost,
+    transformed: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let who = player(controller, t)?;
+    let mut who = player(controller, t)?;
+    if transformed {
+        let r = t.reg()?;
+        t.lines
+            .push(format!("ADD r{r}, {who}, #{ATTACH_TRANSFORMED}"));
+        who = format!("r{r}");
+    }
     let alone = t.batched;
     c.library = true;
     if *host != AttachHost::Object(ObjRef::EventSubject) {
@@ -643,7 +733,7 @@ pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             set,
             controller,
             host,
-        } => put_attached(set, controller, host, c, t),
+        } => put_attached(set, controller, host, false, c, t),
         Effect::LookAtRandomInHand { player, n } => super::m1p::look::random_hand(player, *n, c, t),
         _ => Err("compile:effect routed to attach::later".into()),
     }

@@ -51,6 +51,7 @@ use gx_state::zone::{self, END, HIDDEN_INCARNATION};
 
 pub mod frames;
 mod hidden;
+pub mod hidden_refs;
 mod incarnation;
 mod key;
 mod parts;
@@ -58,11 +59,12 @@ mod rewrite;
 use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
 pub use parts::{n2, n4, n8};
+use rewrite::{
+    LinkValue, TS_MASK, To, link_owner_hidden, link_value, rank_rest, rewrite_pools, rewrite_rest,
+    rewrite_slots,
+};
 pub use rewrite::{
     SNEAK_ALT_COST, is_seat_rule_link, is_tag_valued_link, is_ts_valued_link, link_tag,
-};
-use rewrite::{
-    TS_MASK, To, decode_link_tag, rank_rest, rewrite_pools, rewrite_rest, rewrite_slots,
 };
 
 /// Why a store has no canonical form here.
@@ -474,7 +476,9 @@ fn held_marks(p: &Parts<'_>, w: &mut W<'_>, (r, d): (&Lki, u64)) {
     let spell = lki_row_spell(r, p.lki_spill);
     let targets = spell.as_ref().map_or(&[][..], |s| s.targets());
     // An ability that left names its source, and its choices may name objects (CR 608.2h, 702.49c).
-    let ability = lki_row_ability(r, p.lki_spill).map(|a| a.source);
+    let ability = lki_row_ability(r, p.lki_spill)
+        .map(|a| a.source)
+        .filter(|&s| s != 0);
     let choices = match ability {
         Some(_) => spell.as_ref().map_or(&[][..], |s| s.choices()),
         None => &[],
@@ -512,6 +516,8 @@ fn blank_ce(x: &mut CeRecord) {
             | dur::END_OF_COMBAT_OF
             | dur::DURING_NEXT_TURN_OF
             | dur::DURING_ADDED_COMBAT
+            | dur::WHILE_AFFECTED_TAPPED
+            | dur::DURING_EXTRA_TURN
     ) {
         x.until
     } else {
@@ -553,7 +559,7 @@ fn pairs(combat: &[u8]) -> usize {
 }
 
 /// Marks and edges from effects, locked sets, combat, links, piles, stickers.
-fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
+fn effect_edges(p: &Parts<'_>, w: &mut W<'_>, view: Option<(u8, usize)>) -> Result<(), CanonError> {
     let sl = p.slots;
     let words = p.locked.len() / ce_scope::SETS as usize;
     for (i, r) in rows(p.ce) {
@@ -594,7 +600,7 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
             w.edge(sl, of(b.blocker), of(b.attacker), kind::BLOCKS)?;
         }
     }
-    link_edges(p, w)?;
+    link_edges(p, w, view)?;
     for (i, r) in rows(p.piles) {
         let d = w.row(i, digest(r, |x| x.obj = 0));
         w.mark(sl, r.obj, d);
@@ -609,16 +615,15 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
 /// Marks and edges from the linked-ability pool: tag-valued rows (`LINK`,
 /// `HIDEAWAY`; CR 607.2a) strip the pre-canon slot from their digest and add
 /// a reference edge to the tagged slot so canonical order ignores raw slots.
-fn link_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
+fn link_edges(p: &Parts<'_>, w: &mut W<'_>, view: Option<(u8, usize)>) -> Result<(), CanonError> {
     let sl = p.slots;
     for (_, r) in rows(p.links) {
         if is_seat_rule_link(r.link) {
             // The object that wrote it, and whatever has its slot now, are no part of it.
             continue;
         }
-        if is_tag_valued_link(r.link)
-            && let Some((slot, inc)) = decode_link_tag(r.value)
-        {
+        let owner_hidden = link_owner_hidden(r.owner, sl, view);
+        if let LinkValue::Tag(slot, inc) = link_value(r.link, r.owner, r.value, owner_hidden) {
             let d = digest(r, |x| (x.owner, x.value) = (0, x.value & 0xF000));
             w.mark(sl, r.owner, mix(d, 9));
             let y = usize::from(slot);
@@ -774,7 +779,7 @@ fn sort_slots(p: &Parts<'_>, w: &mut W<'_>, hi: usize) {
 }
 
 /// Steps 1 to 6 over `p`, into `w`.
-fn order(p: &Parts<'_>, w: &mut W<'_>) -> Result<usize, CanonError> {
+fn order(p: &Parts<'_>, w: &mut W<'_>, view: Option<(u8, usize)>) -> Result<usize, CanonError> {
     let hi = usize::from(p.header.slot_high).min(p.slots.len());
     if w.key.len() != p.slots.len() {
         return Err(CanonError::Size);
@@ -795,7 +800,7 @@ fn order(p: &Parts<'_>, w: &mut W<'_>) -> Result<usize, CanonError> {
     w.n_edges = 0;
     slot_edges(p, w, hi)?;
     pool_edges(p, w)?;
-    effect_edges(p, w)?;
+    effect_edges(p, w, view)?;
     let rounds = refine(w, hi);
     rank_items(p, w, hi)?;
     ranks(w);
@@ -805,9 +810,9 @@ fn order(p: &Parts<'_>, w: &mut W<'_>) -> Result<usize, CanonError> {
 
 /// The whole of `canon` over borrowed regions: order, then the rewrite.
 fn run(p: &Parts<'_>, w: &mut W<'_>, o: &mut PartsMut<'_>) -> Result<usize, CanonError> {
-    let rounds = order(p, w)?;
+    let rounds = order(p, w, None)?;
     rewrite_slots(p, w, o);
-    rewrite_pools(p, w, o);
+    rewrite_pools(p, w, o, None);
     rewrite_rest(p, w, o);
     rank_rest(p, w, o);
     Ok(rounds)

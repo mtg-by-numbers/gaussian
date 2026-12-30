@@ -432,6 +432,8 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         | Repl::CantCast { .. }
         | Repl::SkipStep { .. }
         | Repl::SkipCombat { .. }
-        | Repl::UmbraArmor => Ok(()),
+        | Repl::TokensUnderYou
+        | Repl::UmbraArmor
+        | Repl::RollExtraDieLowest => Ok(()),
     }
 }

@@ -85,20 +85,25 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return Err(crate::control::exec_error(e, pc));
     }
     let free = flags & cast_flag::FREE != 0;
-    if flags & cast_flag::NEW_TARGETS == 0 && face == cast_flag::CHECK_MAY {
+    let stack = zone::stack(cx.layout_seats());
+    let new_targets = flags == cast_flag::NEW_TARGETS
+        && cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(card.slot))
+            .is_some_and(|s| s.zone == stack);
+    if !new_targets && face == cast_flag::CHECK_MAY {
         return check_may(cx, (f, (regs, pc, kept)), (ctl, card, flags), mode);
     }
-    if flags & cast_flag::NEW_TARGETS == 0
-        && flags & cast_flag::TRANSFORMED == 0
-        && face == cast_flag::ASK_FACE
-    {
+    if !new_targets && flags & cast_flag::TRANSFORMED == 0 && face == cast_flag::ASK_FACE {
         return ask_face(cx, (f, (regs, pc, kept)), (ctl, card, flags), mode);
     }
     let exiles = u64::from(cast_flag::EXILES) * u64::from(flags & cast_flag::INTO_EXILE != 0);
     suspend(cx, f, &regs, pc, [kept[0], kept[1] | exiles])?;
     if flags & cast_flag::SUSPEND != 0 {
         cast::suspend::begin_resolving(cx, ctl, (card, free), (face, mode))?;
-    } else if flags & cast_flag::NEW_TARGETS != 0 {
+    } else if new_targets {
         // CR 707.10c, 112.2: for a copy (`mode` 1, `exec::faces`) its
         // controller chooses, who need not be the player whose ability
         // resolves; a changed target (CR 115.7a) is the resolving player's.
@@ -122,7 +127,10 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     } else if flags & cast_flag::MADNESS != 0 {
         cast::begin_resolving_madness(cx, ctl, card, face, mode)?;
     } else {
-        cast::begin_resolving_as(cx, ctl, card, free, face, mode)?;
+        let any_type = !free
+            && flags & cast_flag::ANY_TYPE != 0
+            && !gx_state::mutant::on("cast-any-type-dropped");
+        cast::begin_resolving_as(cx, ctl, card, (free, any_type), face, mode)?;
     }
     Ok(Flow::Continue)
 }

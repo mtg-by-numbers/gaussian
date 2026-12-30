@@ -909,8 +909,9 @@ fn finish_orders(
 
 mod durations;
 pub use durations::{
-    Point, Watch, combat_settled, is_that_combat, lapse_reads, never_ends, next_turn_seats,
-    reads_chars, records_unseen, until_step, wakes, wakes_in_combat, watch,
+    Point, Watch, combat_settled, has_extra_turn_tag, is_that_combat, lapse_reads, never_ends,
+    next_turn_seats, reads_chars, records_unseen, until_step, wakes, wakes_in_combat,
+    wakes_in_extra_turn, wakes_on_any_extra, watch,
 };
 
 /// Whether any entry needs a layer the walk does not build (1b,

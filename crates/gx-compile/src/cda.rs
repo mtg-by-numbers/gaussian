@@ -70,7 +70,7 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         }
         CdaChange::LandTypes { mode, types } => {
             if *mode == Mode::Set && types.is_empty() {
-                return Err("engine:empty land types".into());
+                return Ok(Op::ClearLandTypes);
             }
             let arg = pack(types, st, "engine:effect land types")?;
             match mode {
@@ -377,6 +377,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::RemoveSubtypes(_)
         | Op::SetSubtypes(_)
         | Op::SetCreatureTypes(_)
+        | Op::ClearLandTypes
         | Op::AddChosenType
         | Op::SetChosenLand
         | Op::AddTypesLinked(_) => Layer4Kind::Subtype,

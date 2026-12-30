@@ -281,7 +281,9 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
         return None;
     };
     match (&**r, zone) {
-        (Rule::CantBeCountered, Zone::Stack) => Some((kind::CANT_BE_COUNTERED, filter)),
+        (Rule::CantBeCountered | Rule::CantBeCounteredBySpells(_), Zone::Stack) => {
+            Some((kind::CANT_BE_COUNTERED, filter))
+        }
         (Rule::NoLegendRule, Zone::Battlefield) => Some((kind::NO_LEGEND_RULE, filter)),
         (Rule::KeepsAtZeroLoyalty, Zone::Battlefield) => {
             Some((kind::KEEPS_AT_ZERO_LOYALTY, filter))
@@ -290,6 +292,17 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
             Some((kind::TARGETABLE_DESPITE, filter))
         }
         (Rule::NoWardTriggers, Zone::Battlefield) => Some((kind::NO_WARD_TRIGGERS, filter)),
+        _ => None,
+    }
+}
+
+/// Colour mask of `Rule::CantBeCounteredBySpells(m)` on `s`, if present.
+fn by_spell_colours(s: &StaticAbility) -> Option<u8> {
+    match s.changes.as_slice() {
+        [Change::Rule(r)] => match **r {
+            Rule::CantBeCounteredBySpells(m) => Some(m),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -354,6 +367,7 @@ fn unusable_rule(
         Activated::Loyalty => unusable::LOYALTY,
         Activated::Cycling => unusable::CYCLING,
         Activated::NotManaOrLoyalty => unusable::NOT_MANA_OR_LOYALTY,
+        Activated::PowerUp => unusable::POWER_UP,
     };
     Ok(PlayerRule {
         kind: kind::CANT_ACTIVATE,
@@ -833,6 +847,11 @@ pub(crate) fn seat_cond(
         StaticCond::DuringYourTurn => {
             crate::replace::turn::repl_cond(&IrCond::ActivePlayerIs(PlayerRef::You), st, false)
         }
+        StaticCond::DuringWindow(p, t) => Ok(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::STEP,
+            value: crate::casting::during_row(*p, *t),
+            ..gx_prog::spell::Cond::NONE
+        }),
         StaticCond::ControlsWhere { filter, n } => at_least(on_battlefield(filter), *n, st),
         // "Unless you control one": fewer than so many (CR 611.3a).
         StaticCond::Not(x) if let StaticCond::ControlsWhere { filter, n } = &**x => {
@@ -906,6 +925,9 @@ fn untap_rule(
             kind: k | whom::EACH,
             // Everything on the stack is spells and abilities; "spells" is a filter of its own.
             n: match k {
+                kind::CANT_BE_COUNTERED if by_spell_colours(s).is_some() => {
+                    gx_prog::player_rule::BY_SPELL_COLOURS | by_spell_colours(s).unwrap_or(0)
+                }
                 kind::CANT_BE_COUNTERED if *f == gx_ir::filter::Filter::Any => NOR_ABILITIES,
                 kind::TARGETABLE_DESPITE if by_all(s) => DESPITE_BY_ALL,
                 _ => 0,

@@ -46,7 +46,7 @@ use gx_ir::mana::{Gives, ManaMore, Mark, RiderUntil, SpentOn};
 use gx_ir::players::Seats;
 use gx_ir::value::Value as Num;
 
-mod among;
+pub(super) mod among;
 mod commander;
 mod could;
 mod different;

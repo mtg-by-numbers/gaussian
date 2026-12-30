@@ -163,6 +163,17 @@ pub mod dur {
     /// it ends with a phase that is skipped (CR 500.11), and in the cleanup step of a turn that has none any more.
     pub const DURING_ADDED_COMBAT: u8 = 21;
 
+    /// For as long as the one object in `scope` remains tapped on the battlefield: `until` is 0
+    /// (CR 611.2b, 400.7). Ends permanently as soon as that object untaps or leaves; tapping it
+    /// again does not resume the effect.
+    pub const WHILE_AFFECTED_TAPPED: u8 = 22;
+
+    /// During the extra turn that was added alongside it (CR 500.7, 611.2a). Made, it waits
+    /// ([`asleep`]); `until` is the extra turn's tag (`1..=15`, `turn_plan.extra_turns`). When
+    /// that turn begins the record is written again as [`END_OF_TURN`] with its own timestamp;
+    /// when that turn is skipped or dropped (CR 500.11, 800.4j) the record ends.
+    pub const DURING_EXTRA_TURN: u8 = 23;
+
     /// The `until` of [`DURING_NEXT_TURN_OF`] for "its controller's next turn" (CR 611.2a, 109.4), and of an
     /// [`END_OF_COMBAT_OF`] that no combat phase saw made: the turn of
     /// whoever controls the one object in `scope` as that turn begins, not as the effect is made.
@@ -175,6 +186,7 @@ pub mod dur {
         // Engine point (CR 611.2a): wrong, it applies from the moment it is made.
         kind == DURING_NEXT_TURN_OF && !crate::mutant::on("next-turn-effect-applies-at-once")
             || kind == DURING_ADDED_COMBAT
+            || kind == DURING_EXTRA_TURN
     }
 
     /// The name of the combat phase numbered `phase` (from 1) of turn `turn`, in which `seat` is active.
@@ -202,6 +214,7 @@ pub mod dur {
                 | WHILE_COUNTER
                 | WHILE_TAPPED
                 | WHILE_CONTROLLED_AND_TAPPED
+                | WHILE_AFFECTED_TAPPED
                 | WHILE_PHASED_IN
                 | WHILE_IN_EXILE
         )
@@ -224,6 +237,7 @@ pub mod dur {
                 | END_OF_COMBAT_OF
                 | DURING_NEXT_TURN_OF
                 | DURING_ADDED_COMBAT
+                | DURING_EXTRA_TURN
         )
     }
 }

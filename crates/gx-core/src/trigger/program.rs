@@ -963,8 +963,15 @@ fn came_from(
     if named && at.ev.event_kind() == Some(K::ZoneMove) {
         // Engine point (CR 603.6a): an arrival from any zone counts.
         let any = t.on == On::Enter && gx_state::mutant::on("enter-from-any-zone");
+        // CR 702.55a: a haunt spell triggers only when put into a graveyard during its resolution
+        // (Cause::Resolve with removed == 0), never when countered or fizzled.
         let zb = if any {
             0xFF
+        } else if t.on == On::ToGraveyard
+            && t.this & this::HAUNT_RESOLVE != 0
+            && !(at.ev.cause == gx_state::zone::Cause::Resolve as u8 && at.ev.b == 0)
+        {
+            0
         } else {
             gx_view::ce::zone_bit_of(at.from, n)
         };

@@ -166,6 +166,16 @@ pub enum Effect {
     Discard(Box<crate::discard::Discard>),
     /// Counter a spell or ability; a spell goes to the destination (CR 701.6a, 614.6).
     Counter(ObjSet, Destination),
+    /// Counter a spell, putting it into `to` instead of its owner's graveyard only when it matches
+    /// `when` (CR 701.6a, 614.6).
+    CounterWhen {
+        /// The spell(s) to counter.
+        on: ObjSet,
+        /// The replacement destination when `when` matches.
+        to: Destination,
+        /// Filter tested on the spell to decide between `to` and its owner's graveyard.
+        when: Box<Filter>,
+    },
     /// Bind a computed number once when the instruction runs for later `Value::Bound` reads (CR 608.2h).
     BindValue(u8, Value),
     /// Create one token and attach the source to it (CR 702.92a, living weapon).
@@ -786,10 +796,16 @@ pub enum Effect {
     /// [`ObjRef::Picked`] (CR 608.2c, 608.2d). One pick list; no candidate, nothing chosen.
     ChoosePermanent(crate::filter::PlayerRef, ObjSet),
     // SIGN: gx-d99c #5159 list 098, appended
-    /// The controller looks at the top `n` cards of a library: known to them only (CR 701.20e, 401.2).
-    LookAtTop { whose: PlayerRef, n: Value },
+    /// `by` looks at the top `n` cards of `whose`'s library: known to `by` only (CR 701.20e, 401.2).
+    LookAtTop {
+        by: PlayerRef,
+        whose: PlayerRef,
+        n: Value,
+    },
     /// The controller looks at a whole hand: known to them only (CR 701.20e, 402.3).
     LookAtHand(PlayerRef),
+    /// The controller looks at each object of a set (e.g. face-down permanents): known to them only (CR 701.20e, 708.5).
+    LookAtObjects(ObjSet),
     /// The mana the inner effect adds does not empty as steps end for the duration (CR 106.4, 500.5, 611.2a).
     AddManaPersists(Box<Effect>, crate::continuous::Duration), // SIGN gx-d99c
     /// #4390: each object of `on` has its `counter` counters doubled (CR 701.10e) or, with `.2`, all taken off (CR 122.1).
@@ -880,6 +896,10 @@ pub enum Effect {
     /// The permanents of the set don't untap during that player's next untap step (CR 502.3, 611.2a).
     /// The set is read in that step, so it holds what came into it later (CR 611.2c).
     SkipSeatsNextUntap(PlayerRef, ObjSet),
+    /// Snapshot twin of [`Effect::SkipSeatsNextUntap`]: marks the permanents in the set as the
+    /// effect resolves so they don't untap during that player's next untap step, while permanents
+    /// that arrive later or are blinked untap normally (CR 400.7, 502.3, 611.2c).
+    SkipSeatsNextUntapSnapshot(PlayerRef, ObjSet),
     // fam-tokens (appended)
     /// Tokens that are attacking, blocking or attached to something as they enter (CR 303.4f,
     /// 508.4, 509.4), whatever makes them.
@@ -1035,6 +1055,8 @@ pub enum AddedPart {
     Upkeep,
     /// A combat phase (CR 506.1).
     Combat,
+    /// An end step (CR 513.1).
+    End,
 }
 
 /// What a life total is exchanged with ([`Effect::ExchangeLife`]).

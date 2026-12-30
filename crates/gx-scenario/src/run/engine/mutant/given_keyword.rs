@@ -68,6 +68,10 @@ group! {
     TargetBanOfAnEffectUnread,
     /// "Your" in such an effect is the permanent's controller, not the spell's (wrong, CR 109.5).
     TargetBanIsItsObjects,
+    /// `SET_SOURCE` loyalty-ability grants are unread (wrong, CR 606.2, 613.1f).
+    GrantSourceLoyaltyUnread,
+    /// `SET_TOP_LIBRARY` reads the bottom card of the library instead of the top (wrong, CR 401.5).
+    GrantTopLibraryReadsBottom,
 }
 
 const OF_ITS_OWN: &str =
@@ -155,6 +159,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NoCommanderHasNoColour, "no-commander-has-no-colour"),
     (M::TargetBanOfAnEffectUnread, "target-ban-of-an-effect-unread"),
     (M::TargetBanIsItsObjects, "target-ban-of-an-effect-is-its-objects"),
+    (M::GrantSourceLoyaltyUnread, "grant-source-loyalty-unread"),
+    (M::GrantTopLibraryReadsBottom, "grant-top-library-reads-bottom"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -258,6 +264,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::KeywordsOfOneCard, &["611.3a"], &[YARDS]),
     (M::KeywordsOfOneGraveyard, &["611.3a"], &[YARDS]),
+    (
+        M::GrantSourceLoyaltyUnread,
+        &["606.2", "613.1f"],
+        &["a-real-loyalty-sharing-walker-grants-loyalty-abilities-to-other-walkers"],
+    ),
+    (
+        M::GrantTopLibraryReadsBottom,
+        &["401.5", "613.1f"],
+        &[
+            "a-real-top-library-goblin-grants-activated-abilities-from-top",
+            "a-real-top-library-artifact-creature-grants-activated-and-mana-abilities",
+        ],
+    ),
     (M::KeywordsOfOnePermanent, &["608.2h"], &[ATTACKER]),
     (M::KeywordsFoundAsPrinted, &["613.1f"], &[GIVEN]),
     (M::KeywordsOfAnyExiledCard, &["607.2a"], &["a-real-creature-has-the-keywords-of-each-card-exiled-with-it-while-it-is-that-object"]),
@@ -304,6 +323,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourceColourIsWhite, "gx-front::lower::effects"),
     (M::TargetBanOfAnEffectUnread, "gx-core::target::ban"),
     (M::TargetBanIsItsObjects, "gx-core::target::ban"),
+    (M::GrantSourceLoyaltyUnread, "gx-view::chars::granted::of_set"),
+    (M::GrantTopLibraryReadsBottom, "gx-view::chars::granted::of_set"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -329,7 +350,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::GivenReplacementDropped
         | M::NoCommanderHasNoColour
         | M::TargetBanOfAnEffectUnread
-        | M::TargetBanIsItsObjects => None,
+        | M::TargetBanIsItsObjects
+        | M::GrantSourceLoyaltyUnread
+        | M::GrantTopLibraryReadsBottom => None,
         M::SourceColourIsWhite => Some("source-colour-is-white"),
         M::LeavesExiledAsItDies => Some("leaves-exiled-as-it-dies"),
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),

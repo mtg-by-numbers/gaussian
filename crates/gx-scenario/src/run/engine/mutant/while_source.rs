@@ -35,6 +35,10 @@ group! {
     NextEndStepIsThisTurn,
     /// The triggers of a step are matched before what lasts until that step ends (wrong, CR 500.4, 500.6).
     StepTriggersFirst,
+    /// `WHILE_AFFECTED_TAPPED` never ends when the affected permanent untaps (wrong, CR 611.2b).
+    AffectedTappedNeverEnds,
+    /// `ClearLandSubtypes` clears all subtypes instead of only land subtypes (wrong, CR 205.3i).
+    ClearLandSubtypesClearsAll,
 }
 
 const CONTROL: &str = "a-real-control-effect-for-as-long-as-its-source-stays-ends-when-it-dies";
@@ -81,6 +85,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EndsAtTheNextCheck, "while-ends-at-the-next-check"),
     (M::BothForAnyPlayer, "while-tapped-for-any-player"),
     (M::StepTriggersFirst, "until-step-ends-after-its-triggers"),
+    (M::AffectedTappedNeverEnds, "while-affected-tapped-never-ends"),
+    (M::ClearLandSubtypesClearsAll, "clear-land-subtypes-clears-all"),
 ];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
@@ -97,6 +103,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::BothForAnyPlayer, &["611.2b"], &[BOTH_TAKEN]),
     (M::NextEndStepIsThisTurn, &["611.2a"], &[END_STEP, NEXT_END_STEP]),
     (M::StepTriggersFirst, &["611.2a"], &[COPIED_TRIGGER]),
+    (
+        M::AffectedTappedNeverEnds,
+        &["611.1"],
+        &["a-real-artifact-locks-activated-abilities-while-target-remains-tapped"],
+    ),
+    (
+        M::ClearLandSubtypesClearsAll,
+        &["205.3i"],
+        &["a-real-god-clears-only-land-types-leaving-creature-subtypes"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -112,6 +128,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BothForAnyPlayer, "gx-view::ce::durations"),
     (M::NextEndStepIsThisTurn, "gx-front::lower::effects"),
     (M::StepTriggersFirst, "gx-core::act::commit"),
+    (M::AffectedTappedNeverEnds, "gx-view::ce::durations"),
+    (M::ClearLandSubtypesClearsAll, "gx-view::chars::subtype"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -128,6 +146,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CounterNeverEnds
         | M::EndsAtTheNextCheck
         | M::BothForAnyPlayer
-        | M::StepTriggersFirst => None,
+        | M::StepTriggersFirst
+        | M::AffectedTappedNeverEnds
+        | M::ClearLandSubtypesClearsAll => None,
     }
 }

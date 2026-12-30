@@ -27,6 +27,10 @@ pub mod choose_objs {
     /// declining (`pay_object`, CR 608.2d): native `PLAIN` choice, marked for
     /// canonical `YES` / `NO`.
     pub const PAY_MAY: u8 = 6;
+    /// A damage-recipient choice over one seat (`owner` in bits 28..30) and the
+    /// battlefield permanents controlled by that seat matching the filter
+    /// (CR 608.2d): one pick list of player and planeswalkers.
+    pub const RECIPIENT: u8 = 7;
     /// Flag bit in the mode nibble (bit 27 of the word): choosing and putting
     /// onto the battlefield are one instruction (CR 608.2d, 101.2, 614.17).
     pub const ENTER: u8 = 0x08;

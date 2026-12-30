@@ -260,6 +260,7 @@ where
     out.fresh = gx_view::derive::fresh_or_answered(&*d, ViewId::TrigIndex);
     out.source_pick = pcx.prog.rare() & gx_prog::rare::SOURCE_PICK != 0;
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
+    group::mark_others(&*d, pcx.prog, rows, out)?;
     Ok(any_attached)
 }
 
@@ -336,8 +337,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         Some(K::Act) if act_kind::counts(ev.cause) => ev.b,
         // CR 706.2: the result of the die.
         Some(K::Chance) => gx_view::repl_index::chance::result(ev),
-        // CR 603.10a: what the look-back match kept (`carry`).
-        Some(K::ZoneMove) => u32::from(x.amount),
+        // CR 603.10a, 702.37e, 107.3: what the match kept (`carry`: LKI counters, cast/cycle/morph X).
+        Some(K::ZoneMove | K::TurnFaceUp) => u32::from(x.amount),
         // CR 701.37c: the X of the ability that made the permanent monstrous.
         Some(K::Designate) if ev.c() & 0xff == u32::from(designation::MONSTROUS) => ev.c() >> 8,
         _ => 0,

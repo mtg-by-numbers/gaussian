@@ -988,10 +988,16 @@ pub enum ObjSet {
 /// The payload of [`ObjSet::Top`].
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Top {
-    /// Whose library.
+    /// Whose library or graveyard.
     pub player: PlayerRef,
-    /// How many cards from the top.
+    /// How many cards from that end.
     pub n: Value,
+    /// Which ordered zone (`Zone::Library` or `Zone::Graveyard`).
+    pub zone: Zone,
+    /// `true` for the bottom end, `false` for the top end.
+    pub bottom: bool,
+    /// Filter each taken card must pass (`Filter::Any` for plain take).
+    pub filter: Filter,
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

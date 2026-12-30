@@ -556,6 +556,9 @@ pub enum Repl {
     TokensTimes(u8),
     /// The same of tokens created under any player's control.
     AnyTokensTimes(u8),
+    /// Tokens an opponent would create are created under the replacement's controller instead
+    /// (CR 614.1a, 111.2, 616.1b).
+    TokensUnderYou,
     // #4800 (D-LABEL append; SIGN)
     /// "If one or more tokens would be created under your control, those
     /// tokens plus an additional `token` are created instead" (`instead`
@@ -760,6 +763,9 @@ pub enum Repl {
     /// A spell that passes goes there instead of to a graveyard as it resolves (CR 608.2n, 614.1a). One that
     /// is countered or has no legal target does not resolve.
     AsResolves(Filter, ResolvesTo),
+    /// "If you would roll one or more dice, instead roll that many dice plus one and ignore the
+    /// lowest roll" (CR 706.2b, 706.6).
+    RollExtraDieLowest,
 }
 
 /// Where a spell goes instead of to a graveyard as it resolves ([`Repl::AsResolves`]).
@@ -997,6 +1003,9 @@ pub enum Waits {
     TheirStep,
     /// The next turn of the player it keeps: "at the beginning of the end step of that player's next turn".
     TheirNextTurn,
+    /// Haunt (CR 702.55c): `Delayed.source` becomes the single live exiled card held in `hold`
+    /// (empty `hold` creates no delayed trigger).
+    Haunt,
 }
 
 impl TriggerEvent {

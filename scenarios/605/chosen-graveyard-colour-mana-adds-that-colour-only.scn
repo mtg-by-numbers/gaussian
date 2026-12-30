@@ -1,0 +1,38 @@
+# Four seats. p1 controls a graveyard-colour mana artifact with a blue card and
+# a colourless card in their graveyard (CR 105.2, 106.1, 605.1a): only blue
+# mana can be added, and colourless cards offer no colour.
+scenario chosen-graveyard-colour-mana-adds-that-colour-only
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle multiplayer mana
+def "Grave Stone" oracle 4c702b96-3288-435d-9154-5b7454419896
+def "Blue Page" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Iron Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Grave Stone" as @stone
+card p1 graveyard "Blue Page" as @u
+card p1 graveyard "Iron Relic" as @cl
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @stone 1
+not-offered activate @stone 0
+not-offered activate @stone 2
+not-offered activate @stone 3
+not-offered activate @stone 4
+
+[actions]
+p1 activate @stone ability 1
+
+[expect]
+tapped @stone
+pool p1 1
+stack 0

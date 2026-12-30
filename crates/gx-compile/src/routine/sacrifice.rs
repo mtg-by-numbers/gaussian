@@ -190,7 +190,9 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     // CR 605.3b, 701.21a: a mana ability may sacrifice its own source as it resolves, once its
     // counters are gone: one move with nothing to choose.
     let own = !*one && *set == ObjSet::One(ObjRef::Source);
-    if !c.adds.is_empty() && !own {
+    // CR 702.24a: a triggered ability that also adds mana gives up a whole set, no choice either.
+    let whole = t.trigger && !*one;
+    if !c.adds.is_empty() && !own && !whole {
         return Err("engine:sacrifice in a mana ability".into());
     }
     if !*one {
@@ -601,6 +603,9 @@ pub(super) fn move_this_way(
     // Cards "put into a graveyard this way" are only those that arrived.
     let found = (d == Destination::Graveyard && is_one_pick(s, t))
         || (matches!(s, ObjSet::One(_)) && moved_on_if_not(t));
+    if !found && d != Destination::Hand && is_one_end_card(s) && t.this_way.read() {
+        return Err(MOVED_ELSEWHERE.into());
+    }
     let public = u16::from(found) * gx_prog::op::FOUND_IN_PUBLIC;
     t.lines.push(format!(
         "MOVE_SET s{reg}, #{zone}, #{}",
@@ -622,6 +627,15 @@ fn moved_on_if_not(t: &Text<'_>) -> bool {
     t.effects
         .iter()
         .any(|e| matches!(e, Effect::If { otherwise, .. } if otherwise.iter().any(on)))
+}
+
+/// The refusal of a move of the one card at an end of a library or graveyard that a later word speaks of: a
+/// replacement may have sent that card to exile, where the word still finds it (CR 400.7j, 614.6).
+const MOVED_ELSEWHERE: &str = "engine:a moved card that a replacement sent to exile (CR 400.7j)";
+
+/// Whether `s` is the one card at the top or the bottom of a library or graveyard.
+fn is_one_end_card(s: &ObjSet) -> bool {
+    matches!(s, ObjSet::Top(x) if x.n == gx_ir::value::Value::Fixed(1))
 }
 
 /// Whether `s` is what a pick of one object took.

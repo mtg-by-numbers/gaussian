@@ -1,0 +1,148 @@
+# Four seats. A real creature (Oracle id da6e24a4-8adc-41a1-b5eb-3e31dc1250c9)
+# has a power-up ability that gives it a +1/+1 counter, queues an extra turn,
+# and prohibits activating power-up abilities during that extra turn alone
+# (CR 500.7, 611.2a, 702.193a). When a second extra turn is stacked on top of
+# it (Oracle id dbd6a94b-62ff-4a10-9d52-bdd90b26e425), the ban sleeps through
+# the current turn and through the newer extra turn (allowing another
+# creature's power-up), wakes only during its own extra turn (forbidding
+# power-up), and ends at that turn's cleanup.
+scenario a-real-power-up-bans-power-up-only-during-its-own-extra-turn-when-stacked
+cites 500.7
+source cr-rule 500.7
+seats 4
+format commander
+tag continuous-effects extra-turn power-up oracle multiplayer
+def "Stand-in Conqueror" oracle da6e24a4-8adc-41a1-b5eb-3e31dc1250c9
+def "Stand-in Master" oracle 14d3e014-9c4f-4864-8f1e-a45ac27e4dbf
+def "Stand-in Flyer" oracle 0edaf433-4ded-4841-bc86-136780c0767f
+def "Stand-in Warp" oracle dbd6a94b-62ff-4a10-9d52-bdd90b26e425
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Conqueror" as @hero
+card p1 battlefield "Stand-in Master" as @ally1
+card p1 battlefield "Stand-in Flyer" as @ally2
+card p1 hand "Stand-in Warp" as @warp
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 battlefield "Stand-in Shore" as @u4
+card p1 battlefield "Stand-in Shore" as @u5
+card p1 battlefield "Stand-in Shore" as @u6
+card p1 battlefield "Stand-in Shore" as @u7
+card p1 battlefield "Stand-in Shore" as @u8
+card p1 battlefield "Stand-in Shore" as @u9
+card p1 battlefield "Stand-in Shore" as @u10
+card p1 battlefield "Stand-in Shore" as @u11
+card p1 battlefield "Stand-in Shore" as @u12
+card p1 battlefield "Stand-in Shore" as @u13
+card p1 battlefield "Stand-in Glade" as @g1
+card p1 battlefield "Stand-in Glade" as @g2
+card p1 battlefield "Stand-in Glade" as @g3
+card p1 battlefield "Stand-in Glade" as @g4
+card p1 battlefield "Stand-in Glade" as @g5
+card p1 battlefield "Stand-in Glade" as @g6
+card p1 battlefield "Stand-in Glade" as @g7
+card p1 battlefield "Stand-in Fen" as @b1
+card p1 battlefield "Stand-in Fen" as @b2
+card p1 battlefield "Stand-in Fen" as @b3
+card p1 battlefield "Stand-in Fen" as @b4
+card p1 battlefield "Stand-in Fen" as @b5
+card p1 battlefield "Stand-in Fen" as @b6
+card p1 battlefield "Stand-in Fen" as @b7
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+# Activate @hero's power-up ({5}{U}{U}{U}): queues extra turn #1 and sleeping ban.
+p1 activate @u1 ability 0
+p1 activate @u2 ability 0
+p1 activate @u3 ability 0
+p1 activate @u4 ability 0
+p1 activate @u5 ability 0
+p1 activate @u6 ability 0
+p1 activate @u7 ability 0
+p1 activate @u8 ability 0
+p1 activate @hero ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Ban sleeps during the current turn; @ally1's power-up is still offered.
+offered activate @ally1 0
+
+[actions]
+# Stack a second extra turn on top ({3}{U}{U}, LIFO).
+p1 activate @u9 ability 0
+p1 activate @u10 ability 0
+p1 activate @u11 ability 0
+p1 activate @u12 ability 0
+p1 activate @u13 ability 0
+p1 cast @warp target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Advance to the newer extra turn (@warp's extra turn).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+
+[expect]
+# @warp's extra turn is NOT @hero's extra turn: power-up is legal here.
+offered activate @ally1 0
+
+[actions]
+# Activate @ally1's power-up during @warp's extra turn.
+p1 activate @g1 ability 0
+p1 activate @g2 ability 0
+p1 activate @g3 ability 0
+p1 activate @g4 ability 0
+p1 activate @g5 ability 0
+p1 activate @g6 ability 0
+p1 activate @g7 ability 0
+p1 activate @ally1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Advance to @hero's own extra turn.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+
+[expect]
+# During @hero's own extra turn, power-up abilities cannot be activated.
+not-offered activate @ally2 0
+
+[actions]
+# Advance past @hero's extra turn into p2's turn: the ban ended at cleanup.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @ally2 0

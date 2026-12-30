@@ -405,7 +405,9 @@ pub(super) fn check(row: &super::Row, b: &Body, targets: &[Target]) -> Result<()
     if has_modes(&b.effects) {
         return Err("compile:kicked target in modes".into());
     }
-    if b.divided.is_some() || routine::targets::share_mask(&b.effects) != 0 {
+    if (b.divided.is_some() || routine::targets::share_mask(&b.effects) != 0)
+        && routine::run_index(b) == 0
+    {
         return Err("compile:kicked target divided".into());
     }
     let mut seen = Seen::default();

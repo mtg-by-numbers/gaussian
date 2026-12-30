@@ -39,7 +39,7 @@ pub const COUNT_HAND: u64 = 1 << 18;
 pub const COUNT_YARD: u64 = 1 << 19;
 
 /// The word of the cards of `types` (0: any) exiled with a source under link `link` (CR 607.2a),
-/// which `Op::GrantActivatedOf` reads where [`COUNT_YARD`] is clear.
+/// which `Op::GrantActivatedOf` reads where [`SET_NON_LINKED`] is clear.
 #[must_use]
 pub const fn set_arg(types: u16, link: u8) -> u64 {
     types as u64 | ((link as u64) << 32)
@@ -50,6 +50,19 @@ pub const fn set_arg(types: u16, link: u8) -> u64 {
 pub const fn set_link(arg: u64) -> u8 {
     (arg >> 32) as u8
 }
+
+/// Bit 24 of a `GrantActivatedOf` word: grant only loyalty abilities (CR 606.2, 613.1f).
+pub const SET_LOYALTY: u64 = 1 << 24;
+/// Bit 25 of a `GrantActivatedOf` word: read abilities of the effect's own source permanent.
+pub const SET_SOURCE: u64 = 1 << 25;
+/// Bit 26 of a `GrantActivatedOf` word: read abilities of battlefield permanents matching the count word.
+pub const SET_BATTLEFIELD: u64 = 1 << 26;
+/// Bit 27 of a `GrantActivatedOf` word: with [`SET_BATTLEFIELD`], exclude the effect's own source.
+pub const SET_OTHER: u64 = 1 << 27;
+/// Bit 28 of a `GrantActivatedOf` word: read abilities of the top card of the controller's library (CR 401.5).
+pub const SET_TOP_LIBRARY: u64 = 1 << 28;
+/// Any `GrantActivatedOf` mode bit that does not read cards exiled with the source.
+pub const SET_NON_LINKED: u64 = COUNT_YARD | SET_SOURCE | SET_BATTLEFIELD | SET_TOP_LIBRARY;
 
 /// Bit 20 of a count `arg`: count battlefield permanents and also graveyard
 /// cards passing the same card types and subtype (CR 604.3, 613.4a, 107.1a).

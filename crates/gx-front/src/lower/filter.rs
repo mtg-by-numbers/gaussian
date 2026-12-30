@@ -13,7 +13,7 @@ use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
     CardType, ChosenQuality, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation,
-    StackAbility, Supertype, Top, Zone,
+    StackAbility, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -186,6 +186,13 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         // CR 608.2c: the object the enclosing "for each object" is at.
         Some("Bound") => super::each_object::bound(v).map_or_else(|| refuse("ObjectRef", v), Ok),
         Some("AttachedTo" | "AttachedToCurrentOrLastKnown") => host_ref(v),
+        Some("Earlier")
+            if args(v).get("what").and_then(Value::str) == Some("Sacrificed")
+                && super::null(args(v).get("by"))
+                && super::lanes::paid_cast::has_additional() =>
+        {
+            Ok(ObjRef::Paid(0))
+        }
         // CR 400.7j, 608.2c: the one object an earlier instruction moved.
         Some(super::result_set::kept::KEPT_ONE) => super::result_set::kept::object(v),
         // CR 603.10, 701.9a: "that card", where the discard put it.
@@ -756,9 +763,16 @@ fn in_zone(a: &Value) -> Result<Filter, Refusal> {
         }
         // CR 603.2, 506.2: "that player's graveyard", "defending player's". A card
         // there has no controller, so its owner is read as one (CR 108.4a).
-        Some(r @ (Relation::EventSubject | Relation::DefendingPlayerOfSource)) => {
-            Filter::AllOf(vec![Filter::Zone(z), Filter::Controller(r)])
+        Some(Relation::DefendingPlayerOf(ObjRef::EventSubject))
+            if crate::toggle::on("defending-yard-allows-any-owner") =>
+        {
+            Filter::Zone(z)
         }
+        Some(
+            r @ (Relation::EventSubject
+            | Relation::DefendingPlayerOfSource
+            | Relation::DefendingPlayerOf(ObjRef::EventSubject)),
+        ) => Filter::AllOf(vec![Filter::Zone(z), Filter::Controller(r)]),
         _ => return Err(shape("zone owner")),
     })
 }
@@ -844,13 +858,33 @@ fn chosen(v: &Value) -> Result<Filter, Refusal> {
     })
 }
 
+/// Lowers `AllOf(a)`, propagating `ControlledBy(One(AbilityController | EventSubject))` into
+/// `evsubj::active_players` so state filters like `ControlledSinceTurnBegan` know the owner.
+fn all_of(a: &Value) -> Result<Filter, Refusal> {
+    let own = a.arr().and_then(|xs| {
+        xs.iter().find_map(|x| {
+            (kind(x) == Some("ControlledBy") && kind(args(x)) == Some("One")).then(
+                || match kind(args(args(x))) {
+                    Some("AbilityController") => Some(true),
+                    Some("EventSubject") => Some(false),
+                    _ => None,
+                },
+            )?
+        })
+    });
+    Ok(Filter::AllOf(match own {
+        Some(own) => super::evsubj::active_players(own, || all(a))?,
+        None => all(a)?,
+    }))
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     let a = args(v);
     let s = || a.str().unwrap_or("?");
     Ok(match kind(v) {
         Some("Any") => Filter::Any,
-        Some("AllOf") => Filter::AllOf(all(a)?),
+        Some("AllOf") => all_of(a)?,
         Some("AnyOf") => super::history::object::any_of(all(a)?),
         Some("Not") => Filter::Not(Box::new(filter(a)?)),
         Some("CardType") => Filter::Type(card_type(s())?),
@@ -1199,11 +1233,8 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                 None => Ok(all(another(zone, filter(raw)?))),
             }
         }
-        // CR 401.1: the top cards of a library.
-        Some("Take") => {
-            let (player, n) = super::library::top(v)?;
-            Ok(ObjSet::Top(Box::new(Top { player, n })))
-        }
+        // CR 401.1, 404.2: cards taken from an end of a library or graveyard.
+        Some("Take") => Ok(ObjSet::Top(Box::new(super::library::top(v)?))),
         Some("Difference") => without_one(v, a),
         Some("Matching") => matching_zone(v, a),
         Some("EventGroup") => Ok(ObjSet::EventGroup),

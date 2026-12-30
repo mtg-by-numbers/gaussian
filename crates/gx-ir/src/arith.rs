@@ -554,6 +554,9 @@ pub enum WatchEdge {
     /// A permanent a player turned face up (CR 116.2b): by the special action, or by a spell or an ability, of which
     /// its controller follows the instructions (CR 608.2c). Whose permanent it is isn't asked, and the filter is any.
     TurnedUp,
+    /// The points of combat damage dealt to any player (CR 510.2, 702.76a): counted for the player who
+    /// controlled the source as it dealt that damage (or last did, CR 608.2h). The filter is asked of the source then.
+    CombatDealtByPlayer,
 }
 
 /// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.

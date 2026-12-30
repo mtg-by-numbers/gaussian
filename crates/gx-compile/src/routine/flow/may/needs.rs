@@ -25,6 +25,8 @@ enum Need {
     AuraHost(ObjRef, ObjSet),
     /// Some object of the set is still where the ability finds it.
     Found(ObjSet),
+    /// The object can make the `SET_FACE` change `code` (CR 701.27, 701.28, 710.4).
+    Face(ObjRef, u8),
 }
 
 /// The one object `s` is, by a name [`Need::There`] can ask about.
@@ -84,10 +86,19 @@ fn needs(e: &Effect, t: &Text<'_>) -> Vec<Need> {
             act: CounterAct::Remove,
             ..
         }) => vec![Need::Holds(holds(*o, None, Value::Fixed(1)))],
-        Effect::AddCounters { on: s, .. }
-        | Effect::Transform(s)
-        | Effect::Convert(s)
-        | Effect::Flip(s) => there(one(s).as_slice()),
+        Effect::AddCounters { on: s, .. } => there(one(s).as_slice()),
+        Effect::Transform(s) => one(s)
+            .map(|o| Need::Face(o, crate::routine::transform::TRANSFORM))
+            .into_iter()
+            .collect(),
+        Effect::Convert(s) => one(s)
+            .map(|o| Need::Face(o, crate::routine::transform::CONVERT))
+            .into_iter()
+            .collect(),
+        Effect::Flip(s) => one(s)
+            .map(|o| Need::Face(o, crate::routine::transform::FLIP))
+            .into_iter()
+            .collect(),
         Effect::RemoveFromCombat(o) => there(&[*o]),
         Effect::Attach { what: a, to: b } | Effect::ExchangeControl(a, b) => there(&[*a, *b]),
         Effect::PutAttached {
@@ -199,6 +210,25 @@ fn met(need: Need, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal
             Ok(format!("r{n}"))
         }
         Need::Found(set) => found(&set, c, t),
+        Need::Face(ObjRef::EventSubject, code) => {
+            let some = t.reg()?;
+            t.lines.push(format!("LOAD r{some}, #0"));
+            evmember::each(c, t, |_, t, m| {
+                let one = t.reg()?;
+                let probe = gx_prog::op::face_can::pack(one);
+                t.lines.push(format!("SET_FACE {m}, #{code}, #{probe}"));
+                t.lines.push(format!("MAX r{some}, r{some}, r{one}"));
+                Ok(())
+            })?;
+            Ok(format!("r{some}"))
+        }
+        Need::Face(o, code) => {
+            let obj = crate::routine::resolve_obj(o, t)?;
+            let d = t.reg()?;
+            let probe = gx_prog::op::face_can::pack(d);
+            t.lines.push(format!("SET_FACE {obj}, #{code}, #{probe}"));
+            Ok(format!("r{d}"))
+        }
     }
 }
 
@@ -246,7 +276,7 @@ pub(super) fn no_target(e: &Effect, t: &Text<'_>) -> bool {
     let needs = needs(e, t);
     let known = |n: &Need| {
         let on = [ObjRef::Source, ObjRef::EventSubject];
-        matches!(n, Need::There(o, _) if on.contains(o))
+        matches!(n, Need::There(o, _) | Need::Face(o, _) if on.contains(o))
     };
     !needs.is_empty() && needs.iter().all(known)
 }

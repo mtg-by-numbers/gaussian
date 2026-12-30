@@ -117,6 +117,7 @@ fn others_creatures(v: &Value) -> bool {
             && kind(args(args(f))) == Some("AbilityController")
     };
     let creature = |f: &Value| kind(f) == Some("CardType") && args(f).str() == Some("Creature");
+    let face_down = |f: &Value| kind(f) == Some("State") && args(f).str() == Some("FaceDown");
     let z = args(v);
     let shared = |s| matches!(only(s), Some(("Shared", x)) if x.str() == Some("Battlefield"));
     let f = z.get("filter").unwrap_or(&Value::Null);
@@ -124,7 +125,11 @@ fn others_creatures(v: &Value) -> bool {
         && kind(z) == Some("Permanent")
         && z.get("scope").is_some_and(shared)
         && kind(f) == Some("AllOf")
-        && matches!(args(f).arr(), Some([c, w]) if creature(c) && whose(w))
+        && match args(f).arr() {
+            Some([c, w]) => creature(c) && whose(w),
+            Some([c, fd, w]) => creature(c) && face_down(fd) && whose(w),
+            _ => false,
+        }
 }
 
 /// Whether `c` is a permission over cards in exile ([`exiled`]).
@@ -168,15 +173,36 @@ fn exiled(p: &Value, (lands, casts): (bool, bool)) -> Result<Change, Refusal> {
             filter: filter(args(set).get("filter").unwrap_or(&Value::Null))?,
         },
     };
-    if spells(p)? != Filter::Any {
-        return Err(shape("play permission"));
-    }
+    let sp = spells(p)?;
+    let cards = match (cards, sp) {
+        (c, Filter::Any) => c,
+        (
+            ObjSet::Zone {
+                zone,
+                players,
+                filter: f,
+            },
+            sp,
+        ) => ObjSet::Zone {
+            zone,
+            players,
+            filter: match f {
+                Filter::Any => sp,
+                Filter::AllOf(mut xs) => {
+                    xs.push(sp);
+                    Filter::AllOf(xs)
+                }
+                f => Filter::AllOf(vec![f, sp]),
+            },
+        },
+        _ => return Err(shape("play permission")),
+    };
     let (mut any_mana_type, mut flash) = (false, false);
     if let Some(t) = terms(p) {
         if !null(t.get("limit")) {
             return Err(shape("play permission limit"));
         }
-        plain_terms(t, &["cost", "spend_as", "flash"])?;
+        plain_terms(t, &["cost", "spend_as", "flash", "effects"])?;
         any_mana_type = match t.get("spend_as").and_then(Value::str) {
             None if null(t.get("spend_as")) => false,
             Some("AnyType") => true,
@@ -915,7 +941,9 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
     no_extras(p)?;
     let (lands, casts) = plays_and_casts(p)?;
     if origin(p) == Some("Exile") {
-        return Ok(vec![exiled(p, (lands, casts))?]);
+        let mut out = vec![exiled(p, (lands, casts))?];
+        out.extend(cast_enters(p)?);
+        return Ok(out);
     }
     let limit = terms(p).and_then(|t| Some((t, t.get("limit")?)));
     let each_turn = |l: &Value| l.get("EachTurn").is_some();

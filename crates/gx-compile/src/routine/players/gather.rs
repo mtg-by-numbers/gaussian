@@ -192,8 +192,16 @@ struct Picks<'a> {
     n: u8,
     /// The seat may discard none.
     may: bool,
+    /// Each seat's card is chosen at random (CR 701.9b).
+    random: bool,
     /// The seats that discard.
     only: Option<&'a Cond>,
+}
+
+impl Picks<'_> {
+    fn handles(&self, read: bool) -> bool {
+        read || self.only.is_some() || self.random
+    }
 }
 
 /// Compiles `x` when it has one of the shapes above; `Ok(false)` leaves it to the
@@ -230,7 +238,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         return Ok(true);
     }
     let read = t.this_way.read();
-    if let Some(e) = at_once(x).filter(|_| !read) {
+    if let Some(e) = at_once(x) {
         super::effect(&e, c, t)?;
         return Ok(true);
     }
@@ -241,7 +249,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         None => return Ok(false),
     };
     if let Some(p) = picks(one, &bound, only)
-        && (read || only.is_some())
+        && p.handles(read)
         && !t.batched
     {
         choose(x, &p, c, t)?;
@@ -395,26 +403,86 @@ fn picks<'a>(e: &Effect, bound: &PlayerSet, only: Option<&'a Cond>) -> Option<Pi
         return Some(Picks {
             n: *n,
             may: true,
+            random: false,
             only,
         });
     }
     let Discard::Cards {
         players,
         count: Value::Fixed(n),
-        random: false,
+        random,
     } = &**d
     else {
         return None;
     };
+    if *random {
+        return (*players == *bound && !may && *n == 1).then_some(Picks {
+            n: 1,
+            may: false,
+            random: true,
+            only,
+        });
+    }
     // "May discard two cards" is both or none, which one pick list does not say.
     let n = u8::try_from(*n).ok().filter(|n| (1..=31).contains(n))?;
-    (*players == *bound && (!may || n == 1)).then_some(Picks { n, may, only })
+    (*players == *bound && (!may || n == 1)).then_some(Picks {
+        n,
+        may,
+        random: false,
+        only,
+    })
 }
 
 /// Every looped seat chooses its cards in turn order, then all are discarded.
 fn choose(x: &ForEach, p: &Picks<'_>, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let only = p.only.map(|k| (x.binding, k));
+    if p.random {
+        return discard_random_by_seats(x.seats, only, DISCARD, c, t);
+    }
     discard_by_seats(x.seats, p.n, p.may, only, DISCARD, c, t)
+}
+
+/// Compiles a multi-player random discard of 1 card per seat in `seats` (filtered
+/// by `only`): each seat draws 1 card at random into one set register, then all
+/// are discarded simultaneously in one `MOVE_SET` event (CR 101.4, 701.9b).
+fn discard_random_by_seats(
+    seats: Seats,
+    only: Option<(u8, &Cond)>,
+    cause: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let code = super::super::seats::code(seats);
+    let all = last_set(t)?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = super::open(t);
+    let skip = only.map(|k| passed_over(k, s, c, t)).transpose()?;
+    let any = filter_ref(c, &Filter::Any, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("CHOOSE_RANDOM r{r}, {any}, r{s}"));
+    t.lines.push(format!("SET_ADD s{all}, r{r}, #0"));
+    // Wrong compile (scenario mutant, CR 101.4): each seat discards before the next.
+    if crate::toggle::on("per-player-discards-in-turn") {
+        t.lines
+            .push(format!("MOVE_SET s{all}, #{GRAVEYARD}, #{cause}"));
+        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    }
+    let next = t.pc();
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    if let Some(skip) = skip {
+        flow::fill(t, skip, format!("JUMP #{next}"));
+    }
+    t.release(mark, c);
+    if !crate::toggle::on("per-player-discards-in-turn") {
+        discarded_with(all, cause, t);
+    }
+    Ok(())
 }
 
 /// Compiles a multi-player hand discard where every seat in `seats` chooses
@@ -946,8 +1014,14 @@ fn offered_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<b
     let kind = super::super::counter::of(*counter, t.st)?;
     let amt = super::super::amount(count, c, t)?;
     let o = t.reg()?;
+    let p = t.reg()?;
+    let kind = super::super::counter::with_putter(kind, Some(p));
     t.lines.push("BATCH_OPEN".into());
     let h2 = super::open(t);
+    t.lines.push(format!(
+        "GET r{p}, r{o}, #{}",
+        gx_prog::filter::prop::CONTROLLER
+    ));
     t.lines.push(format!("ADD_COUNTERS r{o}, #{kind}, {amt}"));
     super::close(h2, |end| format!("FOR_EACH_IN r{o}, s{all}, #{end}"), t);
     t.lines.push("BATCH_CLOSE".into());

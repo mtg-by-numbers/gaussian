@@ -40,14 +40,14 @@ mod dynamic;
 mod grant;
 mod merge;
 pub(crate) mod of_set;
-mod play;
+pub(crate) mod play;
 pub(crate) mod seat;
 pub(crate) mod spell_control;
 mod suspect;
 pub(crate) use grant::self_aura;
 use grant::{grant_part, granted_keyword, with_more};
 pub(crate) use play::{
-    NO_CAP, asked_flags, cast_among, cast_by, cast_kept_card, copy_cards, play_cards,
+    NO_CAP, asked_flags, cast_among, cast_by, cast_kept_card, copy_cards, exiles_some, play_cards,
 };
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
@@ -115,6 +115,10 @@ pub const OF_ITS_CONTROLLER: u16 = 0xFF;
 /// `ADD_EFFECT`'s duration for "during that combat phase", the one added just before
 /// (`ce::dur::DURING_ADDED_COMBAT`, CR 500.8, 611.2a).
 pub const DURING_ADDED_COMBAT: u16 = 21;
+/// `ADD_EFFECT`'s duration for "while it remains tapped" (`ce::dur::WHILE_AFFECTED_TAPPED`, CR 611.2b).
+pub const WHILE_AFFECTED_TAPPED: u16 = 22;
+/// `ADD_EFFECT`'s duration for "during that extra turn" (`ce::dur::DURING_EXTRA_TURN`, CR 500.7, 611.2a).
+pub const DURING_EXTRA_TURN: u16 = 23;
 /// `ADD_EFFECT`'s duration for "until the next" step (`ce::dur::UNTIL_STEP`, CR 611.2a); the step's code
 /// rides in the high byte.
 pub const UNTIL_STEP: u16 = 2;
@@ -137,6 +141,9 @@ pub const CAST_MAY: u16 = 2;
 /// `CAST`'s `b` bit: `c` is the seat that casts and is asked, with a cap or none above its low byte
 /// (`gx_core::exec::cast_flag::BY`, CR 608.2d, 608.2g).
 pub const CAST_BY: u16 = 4;
+/// `CAST`'s `b` bit: mana of any type may be spent to cast the spell
+/// (`gx_core::exec::cast_flag::ANY_TYPE`, CR 609.4b).
+pub const CAST_ANY_TYPE: u16 = 16;
 /// `CAST`'s `b` bit: "you may play", so a land counts (`gx_core::exec::cast_flag::PLAY`; CR 305.2, 305.3).
 pub const CAST_PLAY: u16 = 512;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
@@ -375,12 +382,11 @@ fn parts(
                 Change::GrantAbility(a) => grant_part((&a, x.duration), st, granted, &mut more)?,
                 // Layers 4, 6 and 7b from other cards: an effect reads them once, as it is
                 // made (CR 611.2c), which the walk does not do.
-                Change::SetPtFromLinked(_) => return Err(not_built("set pt from linked")),
-                Change::AddTypesFromLinked(_) => return Err(not_built("add types from linked")),
-                // The keywords of one are `of_set::tables`'s, of an effect with no other change.
-                Change::GainActivatedOf(_) | Change::GainKeywordsOf(_) => {
-                    return Err(not_built("abilities of a set"));
-                }
+                Change::SetPtFromLinked(_)
+                | Change::AddTypesFromLinked(_)
+                | Change::GainActivatedOf(_)
+                | Change::GainLoyaltyOf(_)
+                | Change::GainKeywordsOf(_) => return Err(not_built("abilities of a set")),
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(..) => EffectPart::new(crate::layout::copy::copy_of()?, true),
                 // CR 611.2a: what an effect permits is a permission of its own (`cast_permit`).
@@ -1140,6 +1146,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Recipient::Live(s) => live::line(x, s, part, dur, c, t)?,
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
+        Recipient::PlayerOrPlaneswalker(_) => {
+            return Err("engine:continuous effect on chosen recipient".into());
+        }
     }
     Ok(())
 }

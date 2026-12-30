@@ -1,0 +1,40 @@
+# Four seats. p1 activates an X-exile colour-choice ability with X=2 targeting
+# p2 whose top two cards are a multicolour red-blue card and a colourless card;
+# choosing blue on resolution creates one token (CR 608.2d, 105.2).
+scenario chosen-colour-exile-counts-multicolour-not-colourless
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer choice token
+def "Fae Monarch" oracle 6052822d-47a2-4d69-a32d-40cdd600d7a9
+def "Dual Spark" oracle a07698f6-5ad5-49a3-9da2-f82d407f5cd7
+def "Iron Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Fae Monarch" as @monarch
+mana p1 {B}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Dual Spark" as @rb
+card p2 library "Iron Relic" as @cl
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @monarch x 2
+p1 choose 1
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @rb exile
+zone @cl exile
+count p1 battlefield 2
+stack 0

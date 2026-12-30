@@ -942,6 +942,25 @@ fn own_card_is_no_other(event: &TriggerEvent, b: &mut Body) {
 }
 
 /// The body of the trigger `x` on `event`, which the `EventSpec` `ev` lowered to.
+/// Lowers a plain triggered ability's announcement and body (no modes, no intervening if,
+/// no trigger limits, no resolution exception) for an attached reflexive trigger (CR 603.12).
+pub(crate) fn plain_trigger_body(x: &Value) -> Result<Body, Refusal> {
+    if !null(x.get("resolution_exception")) || !null(x.get("intervening_if")) {
+        return Err(shape("attached trigger"));
+    }
+    let l = field(x, "limits");
+    if !null(l.get("per_turn")) || !null(l.get("total")) {
+        return Err(shape("trigger limits"));
+    }
+    let ann = x.get("announcement");
+    if !null(field(x, "announcement").get("modes")) {
+        return Err("ModeSelection".into());
+    }
+    let (targets, chooser) = chosen(ann)?;
+    let b = body(x.get("body"), targets)?;
+    Ok(Body { chooser, ..b })
+}
+
 fn triggered_body(x: &Value, ev: &Value, event: &TriggerEvent) -> Result<Body, Refusal> {
     // A target filter may read the event's amount ("that much") and name its player
     // (`ControllerOf(EventStackObject)`), as the body does (CR 603.2, 603.3d); a mode's
@@ -1114,8 +1133,8 @@ fn mana_beside_control(body: &Body) -> Result<(), Refusal> {
 }
 
 fn activated(x: &Value) -> Result<Ability, Refusal> {
-    let (mut limits, red) = super::activators::limits(x.get("limits"))?;
     let mut cost = cost(field(x, "cost"))?;
+    let (mut limits, red) = super::activators::limits_for(x.get("limits"), Some(&mut cost))?;
     cost.parts.extend(red);
     let scope = super::mana::could_scope();
     let body = super::lanes::paid_cast::with_cost(field(x, "cost"), || {

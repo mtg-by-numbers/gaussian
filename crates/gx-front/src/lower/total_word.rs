@@ -999,7 +999,7 @@ pub(in crate::lower) fn per_player(t: &Value) -> Option<(&'static [Relation], bo
     }
     let p = pp.get("players")?;
     match p.get("kind").and_then(Value::str) {
-        Some("OpponentsOf")
+        Some("OpponentsOf" | "OthersThan")
             if p.get("args")
                 .and_then(|a| a.get("kind"))
                 .and_then(Value::str)
@@ -1097,6 +1097,15 @@ pub(in crate::lower) fn total_of(t: &Value, triggered: bool) -> Option<(TotalPro
 /// compares. Two targets of different players are the filter of the second ([`shared`]).
 fn compared(t: &Value, c: &Value) -> Option<(TotalProp, TotalCap)> {
     let same = |p: &Value| p.str() == Some("Toughness");
+    let single_yard = || {
+        let z = t.get("kind")?.get("Object")?.get("zones")?.arr()?;
+        let fixed = t
+            .get("count")
+            .and_then(|c| c.get("Exactly").or_else(|| c.get("UpTo")))
+            .and_then(constant)
+            .is_some();
+        (!fixed && matches!(z, [z] if z.str() == Some("Graveyard"))).then_some(())
+    };
     match c.str() {
         Some("DifferentNames") => Some((TotalProp::Name, TotalCap::Apart)),
         Some("DifferentControllers") if apart(t) && shared(t).is_none() => {
@@ -1104,6 +1113,11 @@ fn compared(t: &Value, c: &Value) -> Option<(TotalProp, TotalCap)> {
         }
         None if c.get("CommonProperty").is_some_and(same) => {
             Some((TotalProp::Toughness, TotalCap::Alike))
+        }
+        None if c.get("CommonProperty").and_then(Value::str) == Some("Owners")
+            && single_yard().is_some() =>
+        {
+            Some((TotalProp::Controller, TotalCap::Alike))
         }
         None if c.get("DifferentProperty")?.str() == Some("ManaValue") => {
             Some((TotalProp::ManaValue, TotalCap::Apart))
@@ -1315,7 +1329,7 @@ pub(in crate::lower) fn variable_with(t: &Value, totals: Option<bool>) -> Option
     let kind_ok = object
         || t.get("kind")?.str() == Some("DamageRecipient")
         || (var == Var::Any && t.get("kind")?.str() == Some("Player"));
-    let totaled = var == Var::Any && object && totals.is_some_and(|tr| total_of(t, tr).is_some());
+    let totaled = object && totals.is_some_and(|tr| total_of(t, tr).is_some());
     (kind_ok && plain("chooser") && (plain("constraints") || totaled) && plain("distribute"))
         .then_some(var)
 }

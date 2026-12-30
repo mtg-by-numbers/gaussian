@@ -41,6 +41,9 @@ fn amount<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>, back: 
     if cycled {
         return cycled_x(g);
     }
+    if !back && at.ev.kind == K::TurnFaceUp as u8 {
+        return turned_up_x(g);
+    }
     if !own_move(e, at) {
         return 0;
     }
@@ -189,6 +192,19 @@ fn counters<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> u16 {
         .and_then(|si| r.slots.get(usize::from(si)))
         .map_or(0, |s| counters_in(r.counter_spill, s, PLUS_ONE));
     u16::try_from(n).unwrap_or(u16::MAX)
+}
+
+/// The X paid in the morph/disguise cost that turned this permanent face up
+/// (CR 107.3, 702.37e), kept in the pending row's amount; 0 when turned face
+/// up by an effect without paying a morph cost. Engine point: reads as 0.
+#[cold]
+#[inline(never)]
+fn turned_up_x<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
+    if gx_state::mutant::on("morph-x-reads-zero") {
+        0
+    } else {
+        crate::control::activate::x_of_turn_up(g)
+    }
 }
 
 /// The X announced for the cycling ability whose cost the card is discarded for (CR 107.3a, 702.29c),

@@ -1,6 +1,6 @@
 //! `gx-ir::effect::target::recipient`: [`Recipient`], moved out of [`super`] (the file-length cap).
 
-use super::super::{ObjRef, ObjSet, PlayerSet};
+use super::super::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 
 /// What damage is dealt to (CR 120.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -20,4 +20,7 @@ pub enum Recipient {
     /// The player or planeswalker (or battle) the object is attacking
     /// (CR 120.3, 506.3).
     AttackedBy(ObjRef),
+    /// The player or a planeswalker that player controls, chosen on resolution
+    /// (CR 608.2d).
+    PlayerOrPlaneswalker(PlayerRef),
 }

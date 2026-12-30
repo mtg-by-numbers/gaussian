@@ -54,6 +54,8 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
         count: 1,
         into_exile: None,
         plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     }))]));
     let row = layout::compile(&card, &Subtypes::default()).expect("PlayCards compiles");
     let ops: Vec<Instr> = row
@@ -95,6 +97,8 @@ fn paid_play_cards_clears_free_flag() {
         count: 1,
         into_exile: None,
         plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     })));
     let row = layout::compile(&card, &Subtypes::default()).expect("paid PlayCards compiles");
     let cast = row
@@ -116,6 +120,8 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
         count: 5,
         into_exile: None,
         plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     })));
     assert_eq!(
         layout::compile(&bad_count, &Subtypes::default())
@@ -133,6 +139,8 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
         count: 1,
         into_exile: None,
         plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     })));
     assert_eq!(
         layout::compile(&bad_set, &Subtypes::default())
@@ -157,8 +165,10 @@ fn a_type_is_asked_of_the_face_being_cast() {
             count: 1,
             into_exile: None,
             plays: false,
+        any_mana_type: false,
             copies: None,
             by: PlayerRef::You,
+            spell_filter: None,
         }));
         let row = layout::compile(&sorcery_with(e), &Subtypes::default()).expect("compiles");
         let mut ops = row.ops.iter().filter_map(|o| Instr::decode(*o).ok());
@@ -201,6 +211,8 @@ fn another_player_casts_where_nothing_caps_the_spell() {
             count: 1,
             into_exile: None,
             plays: false,
+        any_mana_type: false,
+            spell_filter: None,
         };
         let play = Effect::PlayCards(Box::new(play));
         let e = if may { Effect::May(vec![play]) } else { play };
@@ -242,7 +254,9 @@ fn a_cast_that_exiles_some_of_its_spells_has_two_filters() {
             free: true,
             count: 1,
             plays: false,
+        any_mana_type: false,
             into_exile: Some(exiled),
+            spell_filter: None,
         })));
         let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
         let cast = (row.ops.iter())

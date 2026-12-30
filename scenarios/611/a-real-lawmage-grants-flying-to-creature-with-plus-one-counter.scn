@@ -1,0 +1,31 @@
+# CR 508.1c: 7a501f7e's activated ability grants flying to a creature with a +1/+1 counter
+# until end of turn, and once 7a501f7e is no longer on the battlefield, multiple creatures
+# can attack p1's planeswalker.
+scenario a-real-lawmage-grants-flying-to-creature-with-plus-one-counter
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+def "LawMage" oracle 7a501f7e-eec8-45f7-9ac3-483fd8f5ca5e
+def "SmallBear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+[setup]
+card p1 battlefield "LawMage" as @mage
+card p1 battlefield "SmallBear" counter +1/+1 1 as @buffed
+card p1 battlefield "SmallBear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 activate @mage ability 0
+p1 choose @buffed
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tapped @mage
+has-keyword @buffed flying
+not-keyword @plain flying

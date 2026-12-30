@@ -50,6 +50,9 @@ pub struct Ready {
     /// The row of a permission to play one card of several that this cast uses up
     /// (`origin::permit::used`); only a player's own action has one ([`chosen`]).
     one: Option<u16>,
+    /// What a standing exile permission has the permanent enter with (`enters::FINALITY`, CR
+    /// 122.1h, 614.1c); only a player's own action has one ([`chosen`]).
+    enters: u8,
 }
 
 impl Ready {
@@ -81,6 +84,22 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         let how = (r.cast_as, r.price, r.flags & super::flag::FREE != 0);
         r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how));
+    }
+    // CR 122.1h, 614.1c: finality counter rider of a standing exile permission (covering printed,
+    // multi-face, prototype, adventure, and face-down casts from exile, excluding unrelated exile
+    // permissions and casts during resolution).
+    if let Ok(r) = &mut made
+        && r.from == crate::exec::zone_code::EXILE
+        && !matches!(
+            r.cast_as,
+            super::origin::foretell::CAST_AS
+                | super::origin::plot::CAST_AS
+                | super::origin::exile_permit::HELD_CAST_AS_TWO
+                | super::origin::MADNESS
+        )
+        && super::origin::exile_rule::finality(cx, seat, r.obj.slot)
+    {
+        r.enters |= gx_prog::player_rule::enters::FINALITY;
     }
     made
 }
@@ -165,6 +184,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         burn,
         price,
         one: None,
+        enters: 0,
     })
 }
 
@@ -195,6 +215,9 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 601.3: the allowance a graveyard permission spends, under the cast's mark.
     super::origin::top_permit::burn(cx, r.seat, r.obj, r.burn)?;
+    if r.enters != 0 {
+        super::price::give_enters(cx, r.enters)?;
+    }
     // CR 601.3: the play of one card uses its permission up, also under the mark.
     super::origin::permit::use_up(cx, r.one)
 }

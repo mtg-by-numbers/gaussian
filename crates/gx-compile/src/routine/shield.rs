@@ -170,7 +170,7 @@ pub(super) fn to_each(
         }
         Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
-        Recipient::Live(_) | Recipient::AttackedBy(_) => {
+        Recipient::Live(_) | Recipient::AttackedBy(_) | Recipient::PlayerOrPlaneswalker(_) => {
             return Err("engine:prevent next recipient".into());
         }
     }

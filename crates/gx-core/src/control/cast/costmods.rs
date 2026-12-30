@@ -440,7 +440,7 @@ impl Active {
             gated |= m.when != 0;
             Ok(())
         })?;
-        a.given(prog, &r, caster)?;
+        a.given(prog, &r, caster, &mut typed)?;
         if gated {
             a.caster = caster;
             Self::judge_conditions(cx, a);
@@ -493,6 +493,7 @@ impl Active {
         prog: &dyn Program,
         r: &RegionsRef<'_>,
         caster: u8,
+        typed: &mut bool,
     ) -> Result<(), StepError> {
         if !player_rules::can_give(prog) || gx_state::mutant::on("seat-cost-unread") {
             return Ok(());
@@ -502,16 +503,14 @@ impl Active {
                 let slot = ObjRef::from_u32(c.src).slot;
                 let mods = (0u8..).zip(g.cost_mods);
                 for (at, m) in mods.filter(|(_, m)| m.flags & side(ctl == caster) != 0) {
+                    let scale = Self::given_scale(m, c.regs[0], typed);
                     let row = Row {
                         slot,
                         card,
                         meta: SEAT_FACE | at << 4,
                         ctl,
                         // CR 608.2h: the number that was found as the effect was made.
-                        scale: match m.flags & flag::PER_NUMBER {
-                            0 => 1,
-                            _ => typed::times(c.regs[0].into()),
-                        },
+                        scale,
                         chosen: Marks::EMPTY,
                     };
                     self.keep(row, m)?;
@@ -519,6 +518,21 @@ impl Active {
             }
         }
         Ok(())
+    }
+
+    /// Initial scale of a seat-given cost modifier (`typed` marks modifiers counted in one walk).
+    fn given_scale(m: &gx_prog::costmod::CostMod, reg0: i16, typed: &mut bool) -> u8 {
+        if m.flags & flag::PER_NUMBER != 0 {
+            typed::times(reg0.into())
+        } else if typed::counted_later(m) {
+            // Engine point (CR 702.41a, 611.2a): wrong, seat-granted affinity is not counted.
+            if !gx_state::mutant::on("seat-affinity-uncounted") {
+                *typed = true;
+            }
+            0
+        } else {
+            1
+        }
     }
 
     /// Keeps `row`, a place of the modifier `m`, and notes what its filter reads.

@@ -1,0 +1,38 @@
+# CR 401.5, 613.1f: two of 2109c49e add up, each making both larger. With an empty library there is no top
+# card, and both are 3/3 without flying.
+scenario two-real-top-card-watchers-add-up-and-an-empty-library-ends-both
+cites 401.5 613.1f
+source cr-rule 401.5
+seats 4
+format commander
+tag oracle library layers static multiplayer
+engine-only "the draw is an op: a card that draws would only add its own cast to the library running empty"
+def "Card A" oracle 2109c49e-dc81-4a10-8265-3cf8c90db523
+def "Card B" oracle 8b50de69-121a-48c4-bd7c-c8858f35f6ed
+
+[setup]
+card p1 battlefield "Card A" as @n1
+card p1 battlefield "Card A" as @n2
+card p1 library "Card B" as @btop
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+stats @n1 7 5
+stats @n2 7 5
+has-keyword @n1 flying
+has-keyword @n2 flying
+
+[actions]
+# Draw the only card -> empty library -> both drop to 3/3 without flying.
+p1 op DRAW p1 1
+
+[expect]
+count p1 library 0
+stats @n1 3 3
+stats @n2 3 3
+not-keyword @n1 flying
+not-keyword @n2 flying

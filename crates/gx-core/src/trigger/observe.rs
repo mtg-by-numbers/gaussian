@@ -253,6 +253,21 @@ impl<'a> Seen<'a> {
 /// when it follows one (CR 603.7c; `link::NAMED`).
 pub(super) fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) -> bool {
     g.facts().delayed.get(e.row as usize).is_none_or(|r| {
+        // CR 702.55c, 400.7, 800.4a: a Haunt delayed trigger (`PROGRAM` + `reserve != 0`) fires only
+        // while the haunting card (`r.source`) is still in exile.
+        if r.subject_filter == gx_prog::delayed::PROGRAM
+            && r.reserve != 0
+            && !gx_state::mutant::on("haunt-triggers-after-leaving-exile")
+        {
+            let facts = g.facts();
+            let in_exile =
+                gx_state::store::resolve(facts.slots, gx_state::store::ObjRef::from_u32(r.source))
+                    .and_then(|si| facts.slots.get(usize::from(si)))
+                    .is_some_and(|s| s.zone == zone::exile(facts.n));
+            if !in_exile {
+                return false;
+            }
+        }
         let dealt_to = r.flags & link::DEALT_TO != 0;
         // CR 603.7c, 510.2: a damage event's followed object is its source, not a moved object.
         let who = if at.ev.kind == K::DamageDealt as u8

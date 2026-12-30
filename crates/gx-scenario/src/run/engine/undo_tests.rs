@@ -763,3 +763,20 @@ fn attacked_permanent_leaving_and_reselect_undoes() {
         "509/a-real-exactly-one-attacker-still-allows-voluntarily-double-blocking-a-taxed-menace-attacker",
     );
 }
+
+/// CR 608.2h, 302.6, 303.4h, 603.7c, 701.21a: every action of reveal-power spells, controlled-since
+/// turn-start checks, transformed-attached returns, and delayed sacrifice-if triggers undoes, saves,
+/// loads, and forks identically.
+#[test]
+fn arrival_and_delayed_sacrifice_undo_and_fork() {
+    for name in [
+        "602/a-real-launcher-artifact-activates-only-after-a-turn-and-destroys-at-end-step",
+        "302/a-real-attack-enchantment-destroys-untapped-non-wall-non-sick-non-attackers",
+        "303/a-real-transforming-aura-returns-as-a-curse-attached-to-target-opponent",
+        "303/a-real-transforming-rogue-returns-as-an-aura-attached-to-target-creature",
+        "603/a-real-combat-steal-instant-sacrifices-at-end-step-and-gains-toughness-life",
+        "603/a-real-golem-blocker-sacrifices-at-end-of-combat-and-creates-a-wall-token",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

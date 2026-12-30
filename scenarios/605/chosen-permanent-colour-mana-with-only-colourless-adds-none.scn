@@ -1,0 +1,36 @@
+# Four seats. p1 controls only a permanent-colour mana land and a colourless
+# artifact (CR 105.2, 605.1a): colourless cannot be chosen, no coloured mana is
+# offered, and activating the fallback taps it for no mana.
+scenario chosen-permanent-colour-mana-with-only-colourless-adds-none
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle multiplayer mana
+def "Crater Land" oracle ebddf68c-1b22-4313-83e1-13a5c1aec19e
+def "Iron Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Crater Land" as @crater
+card p1 battlefield "Iron Relic" as @cl
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @crater 0
+not-offered activate @crater 1
+not-offered activate @crater 2
+not-offered activate @crater 3
+not-offered activate @crater 4
+
+[actions]
+p1 activate @crater ability 5
+
+[expect]
+tapped @crater
+pool p1 0
+stack 0

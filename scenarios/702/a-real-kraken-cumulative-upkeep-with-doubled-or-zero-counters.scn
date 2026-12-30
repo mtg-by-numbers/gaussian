@@ -1,0 +1,43 @@
+# Four seats. A real creature (Oracle id d0ff30c8-ddb7-439d-b14d-c83fe3c8da87) with
+# cumulative upkeep—sacrifice a land is under a counter-prevention enchantment (CR 122.6):
+# no age counter is put on upkeep, so 0 lands are owed and it stays with 0 lands controlled.
+scenario a-real-kraken-cumulative-upkeep-with-doubled-or-zero-counters
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost sacrifice counters oracle multiplayer
+def "Stand-in Kraken" oracle d0ff30c8-ddb7-439d-b14d-c83fe3c8da87
+def "No Counter Seal" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @k1
+card p1 battlefield "No Counter Seal" as @seal
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @k1 age 0
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @k1 battlefield
+counter @k1 age 0
+decision p1 priority upkeep

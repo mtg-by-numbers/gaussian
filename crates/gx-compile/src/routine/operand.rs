@@ -124,6 +124,12 @@ fn filter_ref_regs_in(
         regs.push((v, r));
     }
     let held = match filter::held(f)? {
+        Some(o @ gx_ir::filter::ObjRef::Paid(_)) if !t.trigger => {
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, ctx.event_a, #0"));
+            c.regs = c.regs.max(t.next);
+            Some((o, r))
+        }
         Some(o) => Some((o, register(&super::resolve_obj(o, t)?)?)),
         None => None,
     };

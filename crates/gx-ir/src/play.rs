@@ -26,4 +26,8 @@ pub struct PlayCards {
     /// "You may play it", not "cast it": a land among them counts while its player has a land play left (CR
     /// 305.2, 305.3, 601.1).
     pub plays: bool,
+    /// Mana of any type can be spent to cast the spell (CR 609.4b).
+    pub any_mana_type: bool,
+    /// Optional spell-face filter when `set` itself cannot carry one (`ObjSet::One`, `ObjSet::Top`; CR 601.3e).
+    pub spell_filter: Option<Filter>,
 }

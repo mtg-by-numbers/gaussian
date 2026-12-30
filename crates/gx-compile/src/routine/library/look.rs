@@ -77,9 +77,10 @@ pub(in crate::routine) fn note_lines(start: usize, t: &mut Text<'_>) {
     }
 }
 
-/// Whether the routine so far holds a look or reveal-until (it names `s1`).
+/// Whether the routine so far holds a look or reveal-until (it emitted `TAKE_TOP` and used `s1`).
 pub(in crate::routine) fn looked(t: &Text<'_>) -> bool {
-    open_lines(t).iter().any(|l| l.contains(" s1,"))
+    let open = open_lines(t);
+    open.iter().any(|l| l.starts_with("TAKE_TOP ")) && open.iter().any(|l| l.contains(" s1,"))
 }
 
 /// The lines that may still hold a library set (`Text::library_done`).

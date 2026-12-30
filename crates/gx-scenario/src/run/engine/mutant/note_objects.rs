@@ -12,6 +12,9 @@ group! {
     NotedGroupEndsWithTheTurn,
     /// The one card a reveal stopped at passes any test asked of it (wrong, CR 608.2c).
     FoundCardPassesAnyTest,
+    /// A noted set whose permanents don't untap during a player's next untap step is kept live
+    /// instead of a snapshot, so creatures that arrive later stay tapped too (wrong, CR 611.2c).
+    NotedGroupUntapIsLive,
 }
 
 const NOTED_SET: &str =
@@ -36,12 +39,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-found-creature-too-dear-for-the-lands-goes-to-hand"],
     ),
+    (
+        M::NotedGroupUntapIsLive,
+        &["608.2h"],
+        &["a-real-sorcery-taps-and-freezes-target-players-creatures"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
     (M::NotedSetSecondUseDropped, "gx-front::lower::lanes::note_objects"),
     (M::NotedGroupEndsWithTheTurn, "gx-front::lower::lanes::note_objects"),
     (M::FoundCardPassesAnyTest, "gx-front::lower::lanes::shown_set"),
+    (M::NotedGroupUntapIsLive, "gx-front::lower::lanes::note_objects"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -50,5 +59,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::NotedSetSecondUseDropped => "noted-set-second-use-dropped",
         M::NotedGroupEndsWithTheTurn => "noted-group-ends-with-the-turn",
         M::FoundCardPassesAnyTest => "found-card-passes-any-test",
+        M::NotedGroupUntapIsLive => "noted-group-untap-is-live",
     }
 }

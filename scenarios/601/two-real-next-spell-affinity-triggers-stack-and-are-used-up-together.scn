@@ -1,0 +1,83 @@
+# Four seats. A real attacker (Oracle id 01758a4a) attacks in two combat phases in the same turn (using Oracle id
+# 09619943 for an extra combat phase) without casting a noncreature spell between them. Both instances of affinity
+# for artifacts stack cumulatively on the next noncreature spell (CR 702.41a, 601.2f) and both are used up by it
+# (CR 611.2a).
+scenario two-real-next-spell-affinity-triggers-stack-and-are-used-up-together
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost combat oracle multiplayer
+def "Stand-in Attacker" oracle 01758a4a-ac29-47ad-8e88-158374f1ae4c
+def "Stand-in Captain" oracle 09619943-6aec-4080-ace5-a0c6ebb23f1c
+def "Stand-in Relic" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Attacker" as @atk
+card p1 battlefield "Stand-in Captain" as @cap
+card p1 battlefield "Stand-in Relic" as @art
+card p1 battlefield "White Field"
+card p1 battlefield "Blue Shore"
+card p1 battlefield "Black Mire"
+card p1 battlefield "Red Peak"
+card p1 battlefield "Green Wood"
+card p1 battlefield "Red Peak" as @extra
+card p1 hand "Stand-in Relic" as @r1
+card p1 hand "Stand-in Relic" as @r2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @cap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p3
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+# 1 artifact on battlefield + 2 stacked affinity triggers = {2} less; @r1 costs {1}, payable with @extra.
+castable @r1
+
+[actions]
+p1 cast @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r1 battlefield
+# Both affinity triggers were used up by @r1; with 0 mana @r2 (costs {3}) is not castable.
+not-castable @r2

@@ -231,6 +231,9 @@ struct Source {
     player: Option<Value>,
     /// The players whose top card, and no other, was revealed.
     top_of: Option<Value>,
+    /// An unchosen opponent (`OneOf(OpponentsOf(You))`) who looks and then separates the cards:
+    /// lifted into a single `ChooseValue(Player)` before the look (CR 608.2c, 701.20e).
+    choose_looker: Option<Value>,
 }
 
 /// The one player of `v`, a player set.
@@ -262,7 +265,13 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
             ("filter", field(a, "filter").clone()),
             ("count", field(a, "count").clone()),
         ]);
-        return Some(Source { result, operation: node(MATCHING, members), player: Some(library), top_of: None });
+        return Some(Source {
+            result,
+            operation: node(MATCHING, members),
+            player: Some(library),
+            top_of: None,
+            choose_looker: None,
+        });
     }
     if let Some((result, a)) = operation(v, "RevealFromHand") {
         let count = field(a, "count");
@@ -282,6 +291,7 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
             operation: node(AT_RANDOM, members),
             player: Some(player),
             top_of: None,
+            choose_looker: None,
         });
     }
     // A look that a chain reader reads whole keeps its fold.
@@ -297,6 +307,7 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
         top_of: (kind(&n) == Some("Constant") && args(&n).int() == Some(1)).then(|| players.clone()),
         operation: node(TOPS, obj(&[("players", players.clone()), ("count", n)])),
         player: one(players),
+        choose_looker: None,
     };
     match kind(set)? {
         "LibraryTops" => Some(tops(args(set), node("Constant", Value::Int(1)))),
@@ -312,43 +323,57 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
     }
 }
 
-/// The source `ins[j]`, your look `a` at the top cards of a library, result `result`, when they are
-/// read later and nobody else is asked to choose among them (CR 701.20e).
+/// The source `ins[j]`, a look `a` at the top cards of a library, result `result`, when they are
+/// read later and nobody other than the looker is asked to choose among them (CR 701.20e).
 fn look_source(ins: &[Value], j: usize, result: i64, a: &Value) -> Option<Source> {
     let t = field(a, "objects");
     let (players, zone) = zone_of(field(args(t), "objects"))?;
     let whose = one(players)?;
     let top = kind(t) == Some("Take") && field(args(t), "from").str() == Some("Top");
+    let looker = field(a, "player");
+    let one_opp = kind(looker) == Some("OneOf")
+        && kind(args(looker)) == Some("OpponentsOf")
+        && kind(args(args(looker))) == Some("AbilityController");
+    let ok_looker = matches!(kind(looker), Some("AbilityController" | "Target")) || one_opp;
     let later = &ins[j + 1..];
     let taken = top
         && zone == "Library"
-        && kind(field(a, "player")) == Some("AbilityController")
+        && ok_looker
         && later.iter().any(|x| reads(x, result))
-        && !later.iter().any(|x| others_choose(x, result));
+        && !later.iter().any(|x| others_choose(x, result, looker));
     let count = field(args(t), "count").clone();
+    let by = if one_opp {
+        node("Chosen", obj(&[]))
+    } else {
+        looker.clone()
+    };
     taken.then(|| Source {
         result,
-        operation: node(LOOK, obj(&[("whose", whose.clone()), ("count", count)])),
+        operation: node(
+            LOOK,
+            obj(&[("by", by), ("whose", whose.clone()), ("count", count)]),
+        ),
         player: Some(whose),
         top_of: None,
+        choose_looker: one_opp.then(|| looker.clone()),
     })
 }
 
-/// Whether `v` holds a choice by another player than you among the cards of result `r`, or their cut of
-/// the cards into piles.
-fn others_choose(v: &Value, r: i64) -> bool {
-    let by = |k: &str| kind(field(args(v), k)) == Some("AbilityController");
-    let yours = match kind(v) {
-        Some("ChooseObjects") => by("player"),
-        Some("SeparatePiles") => by("separator"),
-        Some("Piles") => one(field(args(v), "actor")).is_some_and(|p| kind(&p) == Some("AbilityController")),
+/// Whether `v` holds a choice by a player other than `looker` among the cards of result `r`, or
+/// their cut of the cards into piles.
+fn others_choose(v: &Value, r: i64, looker: &Value) -> bool {
+    let same = |k: &str| field(args(v), k) == looker;
+    let by_looker = match kind(v) {
+        Some("ChooseObjects") => same("player"),
+        Some("SeparatePiles") => same("separator"),
+        Some("Piles") => one(field(args(v), "actor")).as_ref() == Some(looker),
         _ => true,
     };
-    let theirs = !yours && reads(v, r);
+    let theirs = !by_looker && reads(v, r);
     theirs
         || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| others_choose(x, r)),
-            Value::Arr(xs) => xs.iter().any(|x| others_choose(x, r)),
+            Value::Obj(m) => m.iter().any(|(_, x)| others_choose(x, r, looker)),
+            Value::Arr(xs) => xs.iter().any(|x| others_choose(x, r, looker)),
             _ => false,
         }
 }
@@ -385,7 +410,7 @@ pub(super) fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let lead = lead + crate::lower::players::word::lead(ins);
     let mut out = unpack_in_order(ins).unwrap_or_else(|| ins.to_vec());
     let mut changed = false;
-    // Two moves that are one leave the list shorter.
+    // Two moves that are one leave the list shorter; a lifted opponent choice adds one.
     let mut j = 0;
     while j < out.len() {
         let inner = source(&out, j).is_none();
@@ -402,21 +427,21 @@ pub(super) fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
             return Ok(None);
         };
         let at = i64::try_from(before + lead).map_err(|_| shape("shown source"))?;
-        let done = if inner {
+        let extra = if inner {
             // CR 608.2c: what a branch does has the index of the branch.
             let Some(new) = branch(&out[j], at) else {
                 return Ok(None);
             };
             out[j] = new;
-            true
+            0
         } else {
-            take(&mut out, j, at).is_some()
+            let Some(n) = take(&mut out, j, at) else {
+                return Ok(None);
+            };
+            n
         };
-        if !done {
-            return Ok(None);
-        }
         changed = true;
-        j += 1;
+        j += 1 + extra;
     }
     Ok(changed.then_some(out))
 }
@@ -452,9 +477,11 @@ pub(super) fn tested(v: &Value) -> bool {
 }
 
 /// Renames the source `list[j]`, effect `at`, and marks its readers after it; `None` when one
-/// is named in a way this lane does not read.
-fn take(list: &mut Vec<Value>, j: usize, at: i64) -> Option<()> {
+/// is named in a way this lane does not read. Returns the number of instructions inserted before `j`.
+fn take(list: &mut Vec<Value>, j: usize, at: i64) -> Option<usize> {
     let src = source(list, j)?;
+    let extra = usize::from(src.choose_looker.is_some());
+    let at = at + i64::try_from(extra).ok()?;
     in_one_move(list, j + 1);
     chosen(list, j, src.result)?;
     let ctx = Ctx { at, src: &src };
@@ -465,7 +492,48 @@ fn take(list: &mut Vec<Value>, j: usize, at: i64) -> Option<()> {
     }
     let a = args(&list[j]).clone();
     list[j] = with(&list[j], "args", with(&a, "operation", src.operation));
-    Some(())
+    if let Some(who) = src.choose_looker {
+        let chosen_node = node("Chosen", obj(&[]));
+        for x in &mut list[j + 1..] {
+            *x = swap_val(x, &who, &chosen_node);
+        }
+        let pick = choose_opponent(args(&who).clone());
+        list.insert(j, pick);
+    }
+    Some(extra)
+}
+
+/// `v` with every subtree equal to `from` replaced by `to`.
+fn swap_val(v: &Value, from: &Value, to: &Value) -> Value {
+    if v == from {
+        return to.clone();
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap_val(x, from, to))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap_val(x, from, to)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// A `ChooseValue(Player)` instruction for the controller to pick one player from `players`.
+fn choose_opponent(players: Value) -> Value {
+    let one = obj(&[("Exactly", node("Constant", Value::Int(1)))]);
+    let terms = obj(&[
+        ("count", one),
+        ("options", Value::Arr(vec![node("Players", players)])),
+    ]);
+    let op = node(
+        "ChooseValue",
+        obj(&[
+            ("kind", Value::Str("Player".into())),
+            ("choosers", node("One", node("AbilityController", obj(&[])))),
+            ("terms", terms),
+        ]),
+    );
+    node(
+        "Effect",
+        obj(&[("operation", op), ("result", Value::Int(i64::from(u32::MAX)))]),
+    )
 }
 
 /// The operations of `list`, at any depth of its branches, with their results.
@@ -1198,8 +1266,10 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         }),
         TOP_CHOSEN => in_library(a).map(|s| Effect::Move(s, Destination::LibraryTop)),
         BOTTOM_CHOSEN => in_library(a).map(|s| Effect::Move(s, Destination::LibraryBottom)),
-        LOOK => player_ref(field(a, "whose")).and_then(|whose| {
-            number(field(a, "count")).map(|n| Effect::LookAtTop { whose, n })
+        LOOK => player_ref(field(a, "by")).and_then(|by| {
+            player_ref(field(a, "whose")).and_then(|whose| {
+                number(field(a, "count")).map(|n| Effect::LookAtTop { by, whose, n })
+            })
         }),
         _ => return None,
     })

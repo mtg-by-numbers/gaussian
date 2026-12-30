@@ -42,6 +42,9 @@ fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.env.run_words {
         return Ok(None);
     }
+    if t.effect.modes != 0 && super::super::cast::modes::word_unchosen(cx, o, &t.effect) {
+        return Ok(None);
+    }
     let mut r = run::of_ability(cx, (o, &t.effect), None)?;
     // Engine point (CR 603.3d, 601.2c): the old cap, a trigger's word held to the eight
     // places the spread had.

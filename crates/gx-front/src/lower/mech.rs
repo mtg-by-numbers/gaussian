@@ -104,6 +104,7 @@ pub(super) fn alt_cost(name: &str) -> Option<AltCost> {
         "Freerunning" => AltCost::Freerunning,
         "WebSlinging" => AltCost::WebSlinging,
         "Sneak" => AltCost::Sneak,
+        "Prowl" => AltCost::Prowl,
         _ => return None,
     })
 }
@@ -835,10 +836,14 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             if !null(x.get("amount")) || !null(x.get("filter")) {
                 return Err(refused());
             }
+            let k = Box::new(cost(x.get("cost").unwrap_or(&Value::Null))?);
+            if k.parts.is_empty() {
+                return Err(refused());
+            }
             let kw = match name {
-                "Morph" => Keyword::Morph(c()?),
-                "Megamorph" => Keyword::Megamorph(c()?),
-                _ => Keyword::Disguise(c()?),
+                "Morph" => Keyword::Morph(k),
+                "Megamorph" => Keyword::Megamorph(k),
+                _ => Keyword::Disguise(k),
             };
             Ok(Ability::Keyword(kw))
         }

@@ -41,6 +41,6 @@ pub(crate) fn fill<G: gx_state::event::EmitStore + ?Sized>(
         obj: source,
         creature_types: chars::creature_types_of(prog, chars::subtypes(prog, &e), all),
         name: e.name,
-        sig: 0,
+        sig: u128::from_le_bytes(e.signature) as u32,
     }
 }

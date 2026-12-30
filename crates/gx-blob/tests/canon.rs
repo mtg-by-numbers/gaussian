@@ -1182,3 +1182,110 @@ fn per_turn_grant_links_rewrite_timestamps_to_ranks() {
         assert!(base == other, "shift {shift:#x} must export identical canonical bytes");
     }
 }
+
+/// CR 707.10, 608.2h: save and load (`encode` + `decode`) while a copy trigger waits on a
+/// countered spell's held image preserves the paid-cost LKI row and its reference count, and
+/// copying from the loaded state transfers the paid row and frees everything cleanly.
+#[test]
+fn held_spell_paid_row_survives_save_and_load() {
+    use gx_state::event::emit::{
+        TRIG_LKI_WORDS, copies::copy_cause, group_lki_cause, lki_row_ability, lki_to_bytes,
+    };
+    use gx_state::event::EventKind as K;
+    use gx_state::store::n4::{Derived, Store};
+
+    let mut g = Box::new(Store::EMPTY);
+    let mut d = Box::new(Derived::ZERO);
+    let ev = Event::zone_move(
+        0,
+        ObjRef {
+            slot: 2,
+            incarnation: 0,
+        }
+        .to_u32(),
+        pack_dest(zone::stack(4), Pos::Top),
+        Cause::Create,
+    )
+    .with_b(7);
+    let spell = emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    g.slots[2].pile = 6; // paid LKI row 5 (1-based)
+    g.slots[2].cast_flags = 0x0005;
+    g.lki_free[0] &= !(1u32 << 5);
+    g.lki[5] = Lki {
+        old: 0x0001_0007,
+        from: zone::battlefield(4),
+        to: zone::graveyard(0),
+        refs: 1,
+        ..Lki::ZERO
+    };
+    // Pending copy trigger watching `spell` via a 1-entry targets run.
+    g.targets_free[0] &= !1;
+    g.targets[0] = spell;
+    g.pending_free[0] &= !1;
+    g.pending[0] = Pending {
+        source: 0x0001_0001,
+        ability: 1,
+        subject: spell.to_u32(),
+        group_at: stack_word::at(0, 1),
+        controller: 0,
+        ..Pending::ZERO
+    };
+    // Original spell leaves the stack (countered) while copy trigger is waiting.
+    let rec = Lki {
+        old: spell.to_u32(),
+        from: zone::stack(4),
+        ..Lki::ZERO
+    };
+    let mut w = [0u16; TRIG_LKI_WORDS];
+    assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+    let leave = Event::new(K::GroupLki, 1)
+        .with_cause(group_lki_cause::PENDING | group_lki_cause::SPELL)
+        .with_c(0);
+    emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &leave, &w).unwrap();
+    let pop = Event::zone_move(
+        2,
+        spell.to_u32(),
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Counter,
+    );
+    emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &pop, &[]).unwrap();
+    assert_eq!(g.lki[5].refs, 1, "held spell image holds paid row before save");
+
+    // Save and load in the middle, with the copy trigger still waiting.
+    let mut buf = vec![0u8; 1 << 20];
+    let n = Store::encode(&g, &mut buf).unwrap();
+    let mut loaded = Box::new(Store::EMPTY);
+    Store::decode(&mut loaded, &buf[..n]).unwrap();
+    assert_eq!(loaded.lki[5].refs, 1, "paid row held after load");
+    let extra = lki_row_ability(&loaded.lki[0], &loaded.lki_spill).expect("held spell extra");
+    assert_eq!((extra.source, extra.paid), (0, 6));
+
+    // Copy from the loaded state's held image, then drop trigger and resolve copy.
+    let dst = ObjRef {
+        slot: 3,
+        incarnation: loaded.slots[3].incarnation,
+    };
+    let copy_ev = Event::new(K::CopyStack, 3)
+        .with_a(dst.to_u32())
+        .with_b(spell.to_u32())
+        .with_seat(0)
+        .with_cause(copy_cause::HELD);
+    let copy_obj =
+        emit::<NoJournal, (), Store>(&mut loaded, &mut d, &mut (), &copy_ev, &[]).unwrap();
+    assert_eq!(loaded.slots[3].pile, 6);
+    assert_eq!(loaded.lki[5].refs, 2);
+    let drop = Event::new(K::TriggerPut, 4)
+        .with_cause(trig_put::DROP)
+        .with_c(0);
+    emit::<NoJournal, (), Store>(&mut loaded, &mut d, &mut (), &drop, &[]).unwrap();
+    assert_eq!(loaded.lki[5].refs, 1);
+    let pop_copy = Event::zone_move(
+        5,
+        copy_obj.to_u32(),
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Resolve,
+    );
+    emit::<NoJournal, (), Store>(&mut loaded, &mut d, &mut (), &pop_copy, &[]).unwrap();
+    assert_ne!(loaded.lki_free[0] & (1u32 << 5), 0, "paid row freed");
+    assert_eq!(loaded.lki_spill_pool.used, 0, "no spill entry leaked");
+}

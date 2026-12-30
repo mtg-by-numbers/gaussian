@@ -219,7 +219,7 @@ macro_rules! layout {
             const SLOTS: usize = crate::store::$m::S;
             #[inline(always)]
             fn is_pile_leave(&mut self, ev: &Event) -> bool {
-                pile::is_pile_leave(&self.slots, ev)
+                pile::is_pile_leave(&self.slots, crate::store::$m::N, ev)
             }
             #[inline]
             fn regions(&mut self) -> Regions<'_, Self::Marks> {

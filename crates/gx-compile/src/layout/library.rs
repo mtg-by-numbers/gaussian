@@ -9,9 +9,9 @@ pub(super) fn left(ev: &gx_ir::ability::TriggerEvent) -> Option<Zone> {
     use gx_ir::ability::TriggerEvent as T;
     match *ev {
         T::ZoneChange {
-            from: Some(Zone::Library),
+            from: Some(z @ (Zone::Library | Zone::Stack)),
             ..
-        } => Some(Zone::Library),
+        } => Some(z),
         T::ZoneChange {
             from,
             to: Zone::Battlefield,

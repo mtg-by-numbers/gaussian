@@ -99,6 +99,8 @@ fn ok_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let (mut hit, mut first) = (false, true);
+    // Overflow path: a gated FLASH_FOR rule can depend on the current step.
+    cx.env.step_read = true;
     player_rules::each(cx, seat, gx_prog::player_rule::kind::FLASH_FOR, |r| {
         let read = first || !first_only();
         hit = hit || read && covers(prog, r, seat, asked);
@@ -206,14 +208,22 @@ pub(super) fn ok_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(prog.has_flash_for() && ok_as(cx, seat, asked)?);
     };
     let (g, v) = (&mut *cx.g, cx.d.view());
+    let mut gated = false;
     let flash = rules
         .filter(|(_, _, r)| r.what() == gx_prog::player_rule::kind::FLASH_FOR)
         // CR 611.3a: a permission under a condition counts only while that holds.
         .filter(|(s, _, r)| {
+            if gx_prog::player_rule::gate::of(r).is_some() {
+                gated = true;
+            }
             player_rules::stands(prog, g, &v, (seat, s.slot), (s.card, s.face), r.n)
         })
         .map(|(_, _, r)| *r);
-    Ok(any_covers(prog, flash, seat, asked))
+    let ok = any_covers(prog, flash, seat, asked);
+    if gated {
+        cx.env.step_read = true;
+    }
+    Ok(ok)
 }
 
 /// Whether the `FLASH_FOR` rule `r` covers the spell.

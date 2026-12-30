@@ -29,6 +29,16 @@ pub const EXILED: u64 = 1 << 56;
 /// byte at [`COUNTER_SHIFT`] is then the number of the link.
 pub const LINKED: u64 = 1 << 57;
 
+/// Set in a static's word when protection in the list means protection from a colour only (W/U/B/R/G,
+/// bits 0..5), not protection from everything or filtered protection (CR 702.16a).
+pub const PROT_COLOUR_ONLY: u64 = 1 << 58;
+
+/// Set in a static's word when the set is creatures on the battlefield controlled by opponents (CR 613.1f).
+pub const BATTLEFIELD_OPP: u64 = 1 << 59;
+
+/// Set with [`BATTLEFIELD_OPP`] when permanents sharing the source's printed name are excluded.
+pub const EXCLUDE_OWN_NAME: u64 = 1 << 60;
+
 /// The `ext` of a part whose record keeps one quality alone: the two bytes of an argument from
 /// [`BYTE`] on, and [`MORE_PROTECTION`] or [`MORE_HEXPROOF`].
 pub const MORE: u16 = 0xFF;

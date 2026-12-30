@@ -1,0 +1,52 @@
+# Four seats. A real enchantment (Oracle id afc9e1d3-b012-49e9-8d22-89abbee03c22)
+# lets you exile a face-down permanent you control face up to play that card
+# this turn (CR 601.3, 611.2a, 400.7j). Normal timing and costs apply, the
+# permission holds even after the enchantment leaves the battlefield, and ends
+# at cleanup if unused.
+scenario a-real-enchantment-manifests-and-lets-you-play-exiled-face-down-permanent-this-turn
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag manifest face-down exile play-permission oracle multiplayer
+def "Stand-in Mist" oracle afc9e1d3-b012-49e9-8d22-89abbee03c22
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Mist" as @mist
+card p1 battlefield "Stand-in Bear" as @fd face-down
+card p1 battlefield "Stand-in Glade" as @g1
+card p1 battlefield "Stand-in Glade" as @g2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Activate @mist's second ability, exiling @fd face up as the cost.
+p1 activate @mist ability 0
+p1 choose @fd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fd exile
+castable-impulse @fd
+
+[actions]
+# Cast @fd from exile paying its mana cost.
+p1 activate @g1
+p1 activate @g2
+p1 cast @fd as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fd battlefield

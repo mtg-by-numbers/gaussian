@@ -56,30 +56,50 @@ fn refs(v: &Value, r: i64) -> usize {
     }
 }
 
-/// The one-player sets a controller test may name: the ability's controller
-/// or their opponents.
+/// The one-player sets a controller test may name: the ability's controller,
+/// their opponents, or a targeted player.
 fn who_ok(v: &Value) -> bool {
-    matches!(kind(v), Some("One" | "Opponents" | "OpponentsOf")) && is_kind(args(v), "AbilityController")
+    (matches!(kind(v), Some("One" | "Opponents" | "OpponentsOf"))
+        && is_kind(args(v), "AbilityController"))
+        || (is_kind(v, "One") && is_kind(args(v), "Target"))
 }
 
-/// "Has not happened this turn" over the candidate: `Not(Compare(EventHistory
-/// of an attack or an arrival of the candidate this turn, at least once))`.
+/// "Has not happened this turn" (attack/entry) or "blocked this creature this turn" over the
+/// candidate (CR 509.1g): neither is changed by any use in this lane.
 fn history_ok(v: &Value) -> bool {
-    let c = args(v);
-    if !is_kind(v, "Condition") || !is_kind(c, "Not") || !is_kind(args(c), "Compare") {
+    if !is_kind(v, "Condition") {
         return false;
     }
-    let cmp = args(args(c));
+    let c = args(v);
+    let (neg, cmp_node) = if is_kind(c, "Not") {
+        (true, args(c))
+    } else {
+        (false, c)
+    };
+    if !is_kind(cmp_node, "Compare") {
+        return false;
+    }
+    let cmp = args(cmp_node);
     let left = at(cmp, "left");
     let h = args(left);
     let test = at(cmp, "test");
     let ev = at(h, "event");
-    let same = |o: &Value| is_kind(o, "SameObject") && is_kind(args(o), "Candidate");
-    let event_ok = ev.get("Object").is_some_and(|o| {
-        at(o, "event").str() == Some("Attacks") && same(at(o, "objects"))
-    }) || ev.get("ZoneChange").is_some_and(|z| {
-        at(z, "from").is_null() && at(z, "to").str() == Some("Battlefield") && same(at(z, "objects"))
-    });
+    let same = |o: &Value, k: &str| is_kind(o, "SameObject") && is_kind(args(o), k);
+    let event_ok = if neg {
+        ev.get("Object").is_some_and(|o| {
+            at(o, "event").str() == Some("Attacks") && same(at(o, "objects"), "Candidate")
+        }) || ev.get("ZoneChange").is_some_and(|z| {
+            at(z, "from").is_null()
+                && at(z, "to").str() == Some("Battlefield")
+                && same(at(z, "objects"), "Candidate")
+        })
+    } else {
+        ev.get("Pair").is_some_and(|p| {
+            at(p, "event").str() == Some("Blocks")
+                && same(at(p, "objects"), "Candidate")
+                && same(at(p, "others"), "Source")
+        })
+    };
     is_kind(left, "EventHistory")
         && event_ok
         && at(h, "measure").str() == Some("Occurrences")
@@ -102,22 +122,34 @@ fn filter_ok(v: &Value) -> bool {
         Some("Not") => {
             let a = args(v);
             (is_kind(a, "SameObject") && is_kind(args(a), "Source"))
-                || (is_kind(a, "Color") && filter_ok(a))
+                || (matches!(kind(a), Some("Color" | "CardType")) && filter_ok(a))
         }
         Some("Condition") => history_ok(v),
         _ => false,
     }
 }
 
-/// The noted set: permanents on the battlefield under an allowed filter.
+/// Whether `v` is a `Transition { phase: After }` already marked by `m1_thisway`.
+fn marked_after(v: &Value) -> bool {
+    is_kind(v, "Transition")
+        && at(args(v), "phase").str() == Some("After")
+        && v.get(super::m1_thisway::EFFECT).is_some()
+}
+
+/// The noted set: permanents on the battlefield under an allowed filter, or the
+/// matching subset of an already-marked post-move transition (e.g. a blinked permanent).
 fn set_ok(v: &Value) -> bool {
     let z = args(v);
-    is_kind(v, "Zone")
+    let bf = is_kind(v, "Zone")
         && at(z, "kind").str() == Some("Permanent")
         && at(z, "scope").obj().is_some_and(|m| {
             matches!(m, [(k, s)] if k == "Shared" && s.str() == Some("Battlefield"))
         })
-        && filter_ok(at(z, "filter"))
+        && filter_ok(at(z, "filter"));
+    let moved = is_kind(v, "Matching")
+        && marked_after(at(z, "objects"))
+        && filter_ok(at(z, "filter"));
+    bf || moved
 }
 
 /// An effect instruction's operation and its arguments.
@@ -129,23 +161,35 @@ fn operation(inst: &Value) -> Option<(&str, &Value)> {
     Some((kind(op)?, args(op)))
 }
 
-/// Whether `change` is a keyword grant or a fixed pump.
+/// Whether `change` is a keyword grant, a fixed pump, or doubling power.
 fn change_ok(c: &Value) -> bool {
     match kind(c) {
         Some("GrantKeyword") => args(c).obj().is_some(),
         Some("Pump") => {
             let a = args(c);
-            is_kind(at(a, "power"), "Constant") && is_kind(at(a, "toughness"), "Constant")
+            let p = at(a, "power");
+            let t = at(a, "toughness");
+            let fixed = is_kind(p, "Constant") && is_kind(t, "Constant");
+            let double_power = is_kind(p, "ObjectProperty")
+                && at(args(p), "information").str() == Some("CurrentOrLastKnown")
+                && at(args(p), "property").str() == Some("Power")
+                && is_kind(at(args(p), "object"), "Affected")
+                && is_kind(t, "Constant")
+                && args(t).int() == Some(0);
+            fixed || double_power
         }
         _ => false,
     }
 }
 
 /// Whether the continuous effect `o` keeps its objects from untapping during their controllers'
-/// next untap step, or for as long as the source remains tapped (CR 611.2b, 502.3).
+/// next untap step, a named player's next untap step, or for as long as the source remains tapped
+/// (CR 611.2b, 502.3).
 fn held_tapped(o: &Value) -> bool {
     let d = at(o, "duration");
-    (effects::while_source_tapped(d) || d.str() == Some("DuringControllersNextUntapStep"))
+    (effects::while_source_tapped(d)
+        || d.str() == Some("DuringControllersNextUntapStep")
+        || d.get("DuringNextUntapStep").is_some())
         && at(o, "evaluation").str() == Some("LiveObjects")
         && at(o, "changes").arr().is_some_and(|cs| {
             matches!(cs, [c] if is_kind(c, "Rule") && args(c).get("UntapStep").is_some())
@@ -214,17 +258,45 @@ fn use_ok(inst: &Value, r: i64, first: bool) -> bool {
     refs(inst, r) == expect
 }
 
-/// A matched chain: the note's result and set, and how many instructions the
-/// note and its uses are.
-struct Chain<'a> {
+/// A matched chain: the note's result and set (plus an optional complement note of the same
+/// post-move transition), and how many instructions the note(s) and uses are.
+struct Chain {
     r: i64,
-    set: &'a Value,
+    set: Value,
+    other: Option<(i64, Value)>,
+    start: usize,
     used: usize,
 }
 
-/// The chain at `ins[i]`: a note of a permanent set into `r`, at least one
-/// use right after it, and no other instruction after them that names `r`.
-fn chain(ins: &[Value], i: usize) -> Option<Chain<'_>> {
+/// A complement `NoteObjects(Difference { objects: T, excluding: Selected(r) })` right after a
+/// `NoteObjects(Matching { filter: F, objects: T })` note, rewritten to `Matching { Not(F), T }`.
+fn complement(inst: &Value, r: i64, set: &Value) -> Option<(i64, Value)> {
+    if !is_kind(set, "Matching") {
+        return None;
+    }
+    let (k, o) = operation(inst)?;
+    if k != "NoteObjects" {
+        return None;
+    }
+    let r2 = at(args(inst), "result").int()?;
+    let diff = at(o, "objects");
+    if !is_kind(diff, "Difference")
+        || !selected(at(args(diff), "excluding"), r)
+        || at(args(diff), "objects") != at(args(set), "objects")
+    {
+        return None;
+    }
+    let neg = Value::Obj(vec![
+        ("kind".into(), Value::Str("Not".into())),
+        ("args".into(), at(args(set), "filter").clone()),
+    ]);
+    let comp = with(set, "args", with(args(set), "filter", neg));
+    Some((r2, comp))
+}
+
+/// The chain at `ins[i]`: a note of a permanent set into `r` (and optional complement into `r2`),
+/// at least one use right after it, and no other instruction after them that names `r` or `r2`.
+fn chain(ins: &[Value], i: usize) -> Option<Chain> {
     let (k, o) = operation(ins.get(i)?)?;
     if k != "NoteObjects" {
         return None;
@@ -234,14 +306,30 @@ fn chain(ins: &[Value], i: usize) -> Option<Chain<'_>> {
     if !set_ok(set) {
         return None;
     }
-    let mut j = i + 1;
-    while ins.get(j).is_some_and(|u| use_ok(u, r, j == i + 1)) {
+    let other = ins.get(i + 1).and_then(|u| complement(u, r, set));
+    let start = i + 1 + usize::from(other.is_some());
+    let mut j = start;
+    while let Some(u) = ins.get(j) {
+        let first = j == start;
+        let ok = if let Some((r2, _)) = other {
+            (use_ok(u, r, first) && refs(u, r2) == 0)
+                || (use_ok(u, r2, first) && refs(u, r) == 0)
+        } else {
+            use_ok(u, r, first)
+        };
+        if !ok {
+            break;
+        }
         j += 1;
     }
-    let none_after = ins[j..].iter().all(|x| refs(x, r) == 0);
-    (j > i + 1 && none_after).then_some(Chain {
+    let none_after = ins[j..].iter().all(|x| {
+        refs(x, r) == 0 && other.as_ref().is_none_or(|(r2, _)| refs(x, *r2) == 0)
+    });
+    (j > start && none_after).then(|| Chain {
         r,
-        set,
+        set: set.clone(),
+        other,
+        start,
         used: j - i,
     })
 }
@@ -250,7 +338,10 @@ fn chain(ins: &[Value], i: usize) -> Option<Chain<'_>> {
 /// an effect on it is a snapshot whatever its evaluation says (CR 611.2c).
 fn used(u: &Value, r: i64, set: &Value) -> Value {
     let new = subst(u, r, set);
-    if !operation(u).is_some_and(|(_, o)| held_tapped(o)) {
+    let leave_live = crate::toggle::on("noted-group-untap-is-live")
+        && operation(u)
+            .is_some_and(|(_, o)| at(o, "duration").get("DuringNextUntapStep").is_some());
+    if leave_live || !operation(u).is_some_and(|(_, o)| held_tapped(o)) {
         return new;
     }
     let (a, op) = (args(&new), at(args(&new), "operation"));
@@ -276,9 +367,12 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
         let next = effects::clock(d) == Some(Duration::UntilYourNextTurn);
         next && crate::toggle::on("noted-group-ends-with-the-turn")
     };
-    let mut uses: Vec<Value> = ins[i + 1..i + c.used]
+    let mut uses: Vec<Value> = ins[c.start..i + c.used]
         .iter()
-        .map(|u| used(u, c.r, c.set))
+        .map(|u| match &c.other {
+            Some((r2, s2)) if refs(u, *r2) > 0 => used(u, *r2, s2),
+            _ => used(u, c.r, &c.set),
+        })
         // Wrong compile (scenario mutant): what lasts until your next turn ends with this one.
         .map(|u| match operation(&u) {
             Some((_, o)) if lost(at(o, "duration")) => {

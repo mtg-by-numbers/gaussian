@@ -1,0 +1,40 @@
+# First-spell trigger (Oracle id 01a79429): casting an X spell (Oracle id 0596920f) with X=4
+# gives it mana value 5 on the stack (CR 202.3e), so a revealed top card of mana value 4 has
+# lesser mana value and is cast without paying its mana cost (CR 608.2g, 118.9).
+scenario first-spell-reveal-casts-lesser-mana-value-with-x
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast library oracle multiplayer
+def "First Crafter" oracle 01a79429-7d57-4a51-9815-a20905ed4707
+def "Blaze Stand-in" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Four Drop" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 battlefield "First Crafter" as @crafter
+card p1 hand "Blaze Stand-in" as @xspell
+card p1 library "Four Drop" as @top
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}{4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @xspell x 4 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+controller @top p1

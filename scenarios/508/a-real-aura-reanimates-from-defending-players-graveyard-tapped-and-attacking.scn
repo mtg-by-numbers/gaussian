@@ -1,0 +1,31 @@
+# CR 508.5, 506.2: an aura that triggers when the enchanted creature attacks to put target
+# creature card from defending player's graveyard onto the battlefield tapped and attacking
+# offers only cards in the attacked player's graveyard, not another opponent's.
+scenario a-real-aura-reanimates-from-defending-players-graveyard-tapped-and-attacking
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+def "VoidAura" oracle cd50bff0-c461-4023-b62a-6746eaaeab0e
+def "SmallBear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "BigBeast" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+[setup]
+card p1 battlefield "SmallBear" as @atk
+card p1 battlefield "VoidAura" attached @atk as @aura
+card p2 graveyard "SmallBear" as @c2
+card p3 graveyard "BigBeast" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+[expect]
+decision p1 choose
+offered target @c2
+not-offered target @c3

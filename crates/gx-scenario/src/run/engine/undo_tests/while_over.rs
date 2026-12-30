@@ -21,6 +21,8 @@ fn a_duration_that_is_over_is_undone_saved_and_loaded() {
         "611/a-real-copy-effect-until-the-next-end-step-ends-as-any-players-end-step-begins",
         "611/a-real-copied-end-step-trigger-does-not-trigger-as-the-copy-effect-ends",
         "611/a-real-copy-effect-made-in-an-end-step-lasts-until-the-next-one",
+        "611/a-real-artifact-locks-activated-abilities-while-target-remains-tapped",
+        "611/a-real-while-tapped-lock-does-not-return-when-target-taps-again",
     ] {
         each_action_undone_and_forked(name);
     }

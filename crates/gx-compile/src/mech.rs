@@ -454,6 +454,64 @@ const fn leg_of_power() -> gx_prog::spell::Leg {
     }
 }
 
+/// CR 702.37a, 702.37b, 702.168a: records a face's printed morph, megamorph or
+/// disguise turn-face-up cost: mana in `Mech::morph`, flex/X/non-mana parts in
+/// `Row::morph_legs` (`Program::morph_flex`, at most eight legs).
+fn morph_cost(
+    cost: &gx_ir::cost::Cost,
+    disguise: bool,
+    megamorph: bool,
+    row: &mut Row,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    use gx_ir::cost::{CostPart, ManaCost};
+    use gx_prog::{part, spell::leg};
+    if row.mech.morph.is_some() || cost.parts.is_empty() {
+        return Err("engine:morph variant".into());
+    }
+    let mut mana = None;
+    let mut legs = Vec::new();
+    for p in &cost.parts {
+        match p {
+            CostPart::Mana(m) if mana.is_none() => {
+                mana = Some(*m);
+                legs.extend(flex_legs(m)?);
+                if m.x > 0 {
+                    legs.push(gx_prog::spell::Leg {
+                        kind: leg::X_MANA,
+                        n: u16::from(m.x),
+                        filter: gx_prog::filter::Filter::ANY,
+                    });
+                }
+            }
+            _ => {
+                let l = crate::routine::pay_leg(p, st)?;
+                if !matches!(
+                    l.kind,
+                    leg::LIFE
+                        | leg::DISCARD
+                        | leg::SACRIFICE
+                        | leg::SACRIFICE_OTHER
+                        | leg::MOVE
+                        | part::REVEAL
+                ) || l.n == 0
+                    || l.filter.reads_x()
+                {
+                    return Err("engine:morph variant".into());
+                }
+                legs.push(l);
+            }
+        }
+    }
+    if legs.len() > 8 {
+        return Err("engine:morph variant".into());
+    }
+    row.morph_legs = legs;
+    row.mech.morph = Some((pips(&mana.unwrap_or(ManaCost::default())), disguise));
+    row.mech.megamorph = megamorph;
+    Ok(())
+}
+
 /// CR 702.21a: records a face's printed ward cost of other parts than mana or life
 /// alone: the mana in `Mech::ward`, each other part a leg the payment asks its
 /// payer for (`crate::routine::pay_leg`, as "unless they discard a card" does).
@@ -808,16 +866,14 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             once_each_turn,
         } => return equip_where((cost, target, *once_each_turn), (c, row), st),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
-        Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) => {
-            if m.x > 0 || row.mech.morph.is_some() {
-                return Err("engine:morph variant".into());
-            }
-            // CR 107.4e, 107.4f, 602.2b: each symbol is announced as an
-            // ability's, so it rides as a FLEX_PIP leg of the turn-up.
-            row.morph_legs = flex_legs(m)?;
-            row.mech.morph = Some((pips(m), matches!(k, Keyword::Disguise(_))));
-            row.mech.megamorph = matches!(k, Keyword::Megamorph(_));
-            return Ok(());
+        Keyword::Morph(cost) | Keyword::Megamorph(cost) | Keyword::Disguise(cost) => {
+            return morph_cost(
+                cost,
+                matches!(k, Keyword::Disguise(_)),
+                matches!(k, Keyword::Megamorph(_)),
+                row,
+                st,
+            );
         }
         Keyword::Ward(m) => return ward(*m, row),
         Keyword::WardLife(n) => return ward_life(*n, row),

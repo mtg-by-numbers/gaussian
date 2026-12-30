@@ -117,7 +117,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     ncd.4 = pr.into();
     let mut ota = bs(OnlyTheseAttack, "OnlyTheseAttack/0", "only these attack");
     ota.4 = pr.into();
-    let table: [Row; 90] = [
+    let table: [Row; 91] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -183,6 +183,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(UntapEachOtherStep, "player rule", pr),
         rr(MayStayTapped, "player rule", pr),
         rr(CantBeCountered, "player rule", pr),
+        rr(CantBeCounteredBySpells(0x06), "player rule", pr),
         rr(SpellsCantBeCountered(Filter::Any, true), "player rule", pr),
         rr(NextSpellFlash(Filter::Any), "player rule", pr),
         rr(NoLegendRule, "player rule", pr),
@@ -323,6 +324,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             LoyaltyMay(..) | CantBlockUnless(_) | CantBeCaused(..) => {}
             MayStayTapped
             | CantBeCountered
+            | CantBeCounteredBySpells(_)
             | NoLegendRule
             | DamageStays
             | KeepsAtZeroLoyalty
@@ -367,7 +369,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | AttackNearest
             | CantAttackIf(_)
             | BlockedBy(_)
-            | MaxBlockers(_) => {}
+            | MaxBlockers(_)
+            | MaxAttackersOnSelf(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockedOnlyByAll | BlockExtra(_) | BlockExtraEach(_) | NoCombatDamage | OnlyTheseAttack => {}
             AssignAsUnblocked { .. } | Company { .. } | BlocksDespite(_) => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}

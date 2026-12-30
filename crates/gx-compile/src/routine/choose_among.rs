@@ -228,6 +228,59 @@ fn subset(lists: &[Vec<Effect>], c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     pick(lists, (imm, 1), ("ctx.controller", mark), c, t)
 }
 
+/// Compiles one mutually-exclusive arm `list`, giving it its own `ThisWay` state when no outer
+/// move is live.
+fn arm_lines(
+    list: &[Effect],
+    saved_other: &core::ops::Range<usize>,
+    first_arm: usize,
+    is_first: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !is_first && saved_other.end == 0 {
+        t.other_arm = first_arm..t.pc();
+    }
+    let own = !t.this_way.has_moves();
+    let outer = own.then(|| {
+        let arm_body = gx_ir::effect::Body {
+            effects: list.to_vec(),
+            ..gx_ir::effect::Body::default()
+        };
+        let fresh = super::results::ThisWay::new(&arm_body, t.targets, t.this_way.is_apart());
+        core::mem::replace(&mut t.this_way, fresh)
+    });
+    let res = if own {
+        super::created::mode_lines(list, c, t)
+    } else {
+        super::created::lines(list, c, t)
+    };
+    if let Some(outer) = outer {
+        t.this_way = outer;
+    }
+    t.other_arm = saved_other.clone();
+    res
+}
+
+/// Whether any arm of `lists` contains a payment whose result register must stay live past `end`.
+fn any_pay(lists: &[Vec<Effect>]) -> bool {
+    lists.iter().any(|l| {
+        crate::walk::all(l)
+            .iter()
+            .any(|x| matches!(x, Effect::Pay { .. } | Effect::PayBy { .. }))
+    })
+}
+
+/// Emits the branch guard before arm `i` (when not the last arm) and returns its jump hole.
+fn arm_skip(k: usize, d: u8, e: u8, less: bool, t: &mut Text<'_>) -> usize {
+    match k {
+        0 => {}
+        _ if less => t.lines.push(format!("SUB r{d}, r{d}, #1")),
+        k => t.lines.push(format!("EQ r{e}, r{d}, #{k}")),
+    }
+    hole(t)
+}
+
 /// One `CHOOSE_VALUE` of immediate `imm` asked of `seat`, then the list answered `i + first`.
 /// The registers from `mark` on hold the seat, free once the question is answered.
 ///
@@ -252,32 +305,32 @@ fn pick(
     let less = first == 0 && imm >> gx_prog::op::OPTION_VOTES != 0;
     let e = if less { d } else { t.reg()? };
     let mark = t.next;
+    let arm_mark = if any_pay(lists) { mark } else { d };
     t.lines.push(format!("CHOOSE_VALUE r{d}, #{imm}, {seat}"));
     let (saved_look, saved_found) = (t.look_used, t.found_live);
     let (mut any_look, mut any_found) = (false, false);
     let bound = t.bound_values.len();
+    let first_arm = t.pc();
+    let saved_other = t.other_arm.clone();
     let mut ends = Vec::new();
     let mut paid: Vec<Vec<u8>> = Vec::new();
     for (i, list) in lists.iter().enumerate() {
         (t.look_used, t.found_live) = (saved_look, saved_found);
         let last = i + 1 == lists.len();
-        let skip = (!last).then(|| {
-            match i + first {
-                0 => {}
-                _ if less => t.lines.push(format!("SUB r{d}, r{d}, #1")),
-                k => t.lines.push(format!("EQ r{e}, r{d}, #{k}")),
-            }
-            hole(t)
-        });
+        let skip = (!last).then(|| arm_skip(i + first, d, e, less, t));
         paid.iter().for_each(|r| super::pay::zero(r, t));
         let before = super::pay::results_mark(t);
-        super::created::lines(list, c, t)?;
+        t.next = arm_mark;
+        arm_lines(list, &saved_other, first_arm, i == 0, c, t)?;
         paid.push(super::pay::results_since(t, before));
         any_look |= t.look_used;
         any_found |= t.found_live;
         // The found card of one list is read by no step after the choice: another list may have run.
         t.bound_values.truncate(bound);
-        t.release(mark, c);
+        t.release(arm_mark, c);
+        if !last {
+            t.next = t.next.max(mark);
+        }
         if let Some(at) = skip {
             ends.push(hole(t));
             let next = t.pc();

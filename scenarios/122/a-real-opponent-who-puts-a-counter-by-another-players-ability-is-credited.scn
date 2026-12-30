@@ -1,0 +1,51 @@
+# CR 122.6: when p1's triggered ability instructs target opponent p2 to put a deathtouch counter on
+# a creature p2 controls, p2 is the player putting the counter — not p1. So p2's doubler doubles it,
+# p2's trigger on counters p2 puts on their own creatures fires, and p1's trigger on counters p1 puts
+# on other players' creatures does not.
+scenario a-real-opponent-who-puts-a-counter-by-another-players-ability-is-credited
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counter replacement trigger oracle multiplayer
+def "Card A" oracle b5aae2f9-ced6-41d3-9121-418831ef5b8f
+def "Doubler" oracle 046c4052-4c3c-4207-b44e-e9a98a8c017f
+def "Watcher" oracle a86117c1-b83d-4350-9a10-a23b7e67e1bd
+def "Wrong Watcher" oracle fb084141-cb80-479e-b5d4-114c1f31eb6c
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 battlefield "Wrong Watcher"
+card p2 battlefield "Doubler"
+card p2 battlefield "Watcher"
+card p2 battlefield "Bear" as @bear
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear deathtouch 2
+count p2 hand 1
+count p1 hand 0

@@ -125,17 +125,21 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         crate::lower::play::read_terms(a);
         return Ok(Effect::PlayHidden { link: 0 });
     }
-    let (free, into_exile) = crate::lower::play::terms(a)?;
+    let (free, into_exile, any_mana_type) = crate::lower::play::terms(a)?;
     let count = field(a, "count");
     if crate::lower::ability::count_one(count).ok() != Some(1) {
         return Err(shape("play cards count"));
     }
-    let cards = field(a, "cards");
+    let (cards, asked) = crate::lower::play::peel_matching(field(a, "cards"), None);
     let set = if kind(cards) == Some("One") && kind(args(cards)) == Some("Result") {
         let k = moved_before(ins, at, cards)?;
         gx_ir::filter::ObjSet::Moved(u8::try_from(k).map_err(|_| shape("cast result"))?)
     } else {
         crate::lower::filter::set(cards)?
+    };
+    let (set, spell_filter) = match asked {
+        Some(f) => crate::lower::play::whose_spell(set, crate::lower::filter::filter(f)?)?,
+        None => (set, None),
     };
     crate::lower::play::read_terms(a);
     Ok(Effect::PlayCards(Box::new(PlayCards {
@@ -146,6 +150,8 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         count: 1,
         into_exile,
         plays: false,
+        any_mana_type,
+        spell_filter,
     })))
 }
 

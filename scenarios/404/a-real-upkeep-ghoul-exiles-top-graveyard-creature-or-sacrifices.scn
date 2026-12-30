@@ -1,0 +1,66 @@
+# 1610875f (CR 404.2, 118.3, 608.2d): at upkeep, sacrifice unless you exile
+# the top creature card of your graveyard. First upkeep: @cr lies below @noncr
+# so p1 may pay and exile @cr (keeps @ghoul). Next upkeep: no creature card
+# left in graveyard -> not payable, p1 is not asked, @ghoul is sacrificed.
+scenario a-real-upkeep-ghoul-exiles-top-graveyard-creature-or-sacrifices
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag oracle graveyard cost multiplayer
+def "Stand-in Ghoul" oracle 1610875f-48da-490c-a371-c439dc36f533
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Ghoul" as @ghoul
+card p1 graveyard "Stand-in Shock" as @noncr
+card p1 graveyard "Stand-in Bear" as @cr
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Choose yes to exile @cr.
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+known-to @noncr p2
+zone @cr exile
+zone @noncr graveyard
+zone @ghoul battlefield
+decision p1 priority
+
+[actions]
+# Advance to p1's next upkeep: no creature card in graveyard -> sacrificed without asking!
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ghoul p2
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ghoul graveyard
+decision p1 priority

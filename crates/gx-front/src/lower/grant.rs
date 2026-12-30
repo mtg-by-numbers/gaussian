@@ -336,6 +336,25 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
         Some("ProtectionExcept") => {
             super::mech::protection_except(args(inner)).map(Change::GrantKeyword)
         }
+        Some("AttackCap") => attack_cap(args(inner)),
+        _ => Err("Change::GrantAbility".to_owned()),
+    }
+}
+
+/// "No more than N creatures can attack this permanent each combat" (CR 508.1c), granted to a permanent.
+fn attack_cap(a: &Value) -> Result<Change, Refusal> {
+    let n = crate::lower::constant(a.get("amount").unwrap_or(&Value::Null))
+        .and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| v > 0);
+    let self_def = a
+        .get("defender")
+        .filter(|d| kind(d) == Some("Objects"))
+        .map(args)
+        .is_some_and(|o| kind(o) == Some("One") && kind(args(o)) == Some("Source"));
+    match (n, self_def) {
+        (Some(n), true) => Ok(Change::Rule(Box::new(
+            gx_ir::rule::Rule::MaxAttackersOnSelf(n),
+        ))),
         _ => Err("Change::GrantAbility".to_owned()),
     }
 }

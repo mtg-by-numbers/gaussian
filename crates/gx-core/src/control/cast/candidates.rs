@@ -496,7 +496,7 @@ fn feasible_loop<
     // One test for the rare shapes (a divided or a modal spell, CR 601.2d,
     // 700.2a): the common spell runs the plain loop below.
     if spell.divide | u16::from(spell.modes) != 0 {
-        return super::modes::feasible(cx, spell, slot, seat);
+        return super::modes::feasible(cx, spell, slot, seat, (K, if S { skip } else { 0 }));
     }
     for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m, 702.33g: a target of a promised gift or of a kick only after it (not yet

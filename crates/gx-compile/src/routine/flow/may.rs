@@ -125,6 +125,20 @@ pub(super) fn run_steps(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match steps {
+        [first, rest @ ..]
+            if !rest.is_empty()
+                && matches!(
+                    first,
+                    Effect::ExchangeLife(_, gx_ir::effect::LifeFor::Life(_))
+                )
+                && t.performed.wants(t.this_way.at) =>
+        {
+            let at = t.this_way.at;
+            let regs = crate::routine::arith::performed_open(first, c, t)?;
+            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
+            crate::routine::arith::performed_after(first, at, regs, c, t)?;
+            crate::routine::created::lines(rest, c, t)
+        }
         [first, rest @ ..] if !rest.is_empty() && t.this_way.read() && is_this_way_head(first) => {
             crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
             crate::routine::reflexive::first_of_may(rest, c, t)?;
@@ -771,6 +785,7 @@ fn hangs_on(e: &Effect, rest: &[Effect]) -> bool {
             let any = crate::toggle::on("one-impossible-part-is-enough");
             let first = match e {
                 Effect::AddCounters { on, .. } => any || *on == ObjSet::One(ObjRef::Source),
+                Effect::Transform(_) | Effect::Convert(_) | Effect::Flip(_) => true,
                 _ => matches!(e, Effect::Attach { .. }),
             };
             first || source_copies(e).is_some()

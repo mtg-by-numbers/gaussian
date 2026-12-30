@@ -11,11 +11,11 @@ use super::{Compiled, Text, each_obj};
 use crate::filter::Refusal;
 
 /// `SET_FACE` face-change code for transform (CR 701.27a).
-pub(super) const TRANSFORM: u8 = 0;
+pub(in crate::routine) const TRANSFORM: u8 = 0;
 /// `SET_FACE` face-change code for convert (CR 701.28a).
-pub(super) const CONVERT: u8 = 1;
+pub(in crate::routine) const CONVERT: u8 = 1;
 /// `SET_FACE` face-change code for a flip (CR 710.4).
-pub(super) const FLIP: u8 = 2;
+pub(in crate::routine) const FLIP: u8 = 2;
 
 /// One `SET_FACE` of face-change `code` per object of `s`.
 pub(super) fn line(

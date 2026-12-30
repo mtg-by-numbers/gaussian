@@ -46,7 +46,7 @@ pub struct PendingChoice {
     /// One of two colours is asked for each mana that is added (CR 106.1b).
     pub either_each: bool,
     /// The words the numbers of a list of options stand for, where the card's text says them (CR 608.2d).
-    pub words: &'static [&'static str],
+    pub words: Vec<&'static str>,
     /// The card's text offers a number of cards ("may draw up to three cards", CR 608.2d).
     pub offers: bool,
     /// The code that declines the open replacement, when it is a commander's
@@ -195,13 +195,13 @@ impl CoreEngine {
         }
     }
 
-    /// How many cards were put into `seat`'s library since row `since` of the event log and shuffled there.
-    pub fn shuffled_in(&self, seat: usize, since: u64) -> usize {
+    /// The slots of cards put into `seat`'s library since row `since` of the event log and shuffled there.
+    pub fn shuffled_in(&self, seat: usize, since: u64) -> Vec<usize> {
         match &self.game {
             Some(Either::N2(g)) => g.log.shuffled_in(seat, since),
             Some(Either::N4(g)) => g.log.shuffled_in(seat, since),
             Some(Either::N8(g)) => g.log.shuffled_in(seat, since),
-            None => 0,
+            None => Vec::new(),
         }
     }
 

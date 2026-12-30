@@ -1,0 +1,42 @@
+# Four seats. Two copies of a real Class enchantment (Oracle id
+# 59faa1b9-17aa-4f2c-a8f8-17ab50392b36) stack: rolling 2, 1, and 5 ignores both
+# lower rolls and keeps 5 (ruling 2021-07-23, CR 706.2b, 706.6).
+scenario two-real-classes-roll-two-extra-dice-and-ignore-both-lowest-rolls
+cites 706.2b 706.6
+source cr-rule 706.2b
+seats 4
+format commander
+tag dice tape oracle multiplayer replace class
+def "Stand-in Class" oracle 59faa1b9-17aa-4f2c-a8f8-17ab50392b36
+def "Sour Guest" oracle 15cea1c7-2c11-4e33-9b71-9ed94091bcac
+
+[setup]
+card p1 battlefield "Stand-in Class" as @c1
+card p1 battlefield "Stand-in Class" as @c2
+card p1 hand "Sour Guest" as @guest
+mana p1 {2}{B}
+tape die 6 2
+tape die 6 1
+tape die 6 5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @guest
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p1 40
+tape-empty

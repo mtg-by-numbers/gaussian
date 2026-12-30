@@ -653,6 +653,7 @@ impl Exec<'_> {
         }
         let named_key = program && key & u32::from(delayed::NAMED) != 0;
         let (held_set, one) = self.held_or_one(g, (program, key), routine, (pc, op))?;
+        let haunt = program && filter & delayed::SOURCE_HELD != 0;
         let link_key = if named_key {
             delayed::link_of(key as u16)
         } else {
@@ -665,6 +666,13 @@ impl Exec<'_> {
         // so no link names it and no trigger is made for it.
         if named_key && named == 0 {
             return Ok(());
+        }
+        let (mut source, mut held_set, mut controller) = (source, held_set, controller);
+        if haunt {
+            let Some((e, c)) = haunt_exiled(g, held_set.as_ref(), controller) else {
+                return Ok(());
+            };
+            (source, held_set, controller) = (e, None, c);
         }
         // CR 603.7c: the seat kept; none in the register (CR 608.2b) makes no record. CR 702.192a: nor
         // does a time that is not the first; CR 603.7a: nor one that waits for a turn that was not added.
@@ -693,7 +701,7 @@ impl Exec<'_> {
             controller,
             flags,
             player,
-            reserve: 0,
+            reserve: u8::from(haunt),
             number: self.kept_number(program, key, pc)?.max(kept_no),
         };
         Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)?;
@@ -709,6 +717,31 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// The exiled card and trigger controller for a Haunt delayed trigger (CR 702.55c, 113.8):
+/// the single live card moved into exile and its owner, or `None` if it did not reach exile.
+fn haunt_exiled<G: EmitStore + ?Sized>(
+    g: &mut G,
+    held: Option<&([u32; 320], usize)>,
+    ability_ctrl: u8,
+) -> Option<(u32, u8)> {
+    let raw = held.filter(|&&(_, n)| n >= 1)?.0[0];
+    let exiled = ObjRef::from_u32(raw);
+    let owner = g
+        .regions()
+        .slots
+        .get(usize::from(exiled.slot))
+        .filter(|s| s.incarnation == exiled.incarnation)
+        .map(|s| s.owner())?;
+    // Engine point (CR 702.55c, 113.8): wrong, the haunt ability's controller
+    // controls the exiled card's trigger instead of the card's owner.
+    let ctrl = if gx_state::mutant::on("haunt-trigger-uses-ability-controller") {
+        ability_ctrl
+    } else {
+        owner
+    };
+    Some((raw, ctrl))
 }
 
 /// Whether `routine` is an engine return that a record runs as its source leaves (CR 610.3, 610.4).

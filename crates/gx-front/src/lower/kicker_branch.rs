@@ -37,10 +37,14 @@ use super::gift::{base, program};
 use super::{Refusal, args, kind, mech, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::casting::{AltCost, Casting, Pips};
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
+use gx_ir::effect::{
+    Body, Effect, Target, TargetBase, TargetCount, TargetForm, TargetKind, TargetRead,
+};
 use gx_ir::flow::Cond;
+use gx_ir::value::Value as Num;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -119,6 +123,13 @@ fn lower(
         return Ok(vec![
             Ability::Casting(Box::new(casting)),
             Ability::Spell(text?),
+        ]);
+    }
+    // CR 601.2d, 702.33d: a kicked branch that divides an amount over a run word.
+    if let Some(body) = divided_kicked(field(x, "paid"), field(x, "unpaid"))? {
+        return Ok(vec![
+            Ability::Casting(Box::new(casting)),
+            Ability::Spell(body),
         ]);
     }
     let max = super::total_word::MAX_TARGETS;
@@ -664,6 +675,17 @@ fn lower_madness(
         [CostPart::Mana(m)] if m.flex.is_empty() && m.snow == 0 => *m,
         _ => return Err(shape("madness cost")),
     };
+    // CR 601.2d, 702.35a: both branches divide an amount over the same run word, differing by Madness.
+    if let Some(body) = divided_both(
+        field(x, "paid"),
+        field(x, "unpaid"),
+        Cond::AltCostPaid(AltCost::Madness),
+    ) {
+        return Ok(vec![
+            Ability::Keyword(Keyword::Madness(m)),
+            Ability::Spell(body),
+        ]);
+    }
     let (paid_targets, paid_body) = branch_parts(field(x, "paid"), "madness branch fields")?;
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "madness branch fields")?;
     if paid_targets != unpaid_targets {
@@ -681,4 +703,120 @@ fn lower_madness(
             ..Default::default()
         }),
     ])
+}
+
+/// Two branches (`paid`, `unpaid`) that both divide an amount over the same single-place run word
+/// (`xrun::divided_run`), differing only in the total (`paid` when `cond` holds, `unpaid` otherwise;
+/// CR 601.2c, 601.2d, 702.35a). `None` for any other shape.
+fn divided_both(paid: &Value, unpaid: &Value, cond: Cond) -> Option<Body> {
+    let (pb, p_tot) = super::xrun::divided_run(paid)?;
+    let (ub, u_tot) = super::xrun::divided_run(unpaid)?;
+    if pb.targets.len() != 1
+        || pb.targets != ub.targets
+        || pb.effects != ub.effects
+        || !pb.totals.is_empty()
+        || !ub.totals.is_empty()
+    {
+        return None;
+    }
+    let spec = ub.targets[0].clone();
+    let max = Num::Expr(Box::new(Expr::Add(
+        Num::When(Box::new(cond.clone()), Box::new(p_tot)),
+        Num::When(Box::new(Cond::Not(Box::new(cond))), Box::new(u_tot)),
+    )));
+    Some(Body {
+        targets: ub.targets,
+        effects: ub.effects,
+        counts: vec![TargetCount {
+            start: 0,
+            places: 1,
+            min_x: false,
+            max_x: false,
+        }],
+        read: Some(TargetRead {
+            start: 0,
+            places: 1,
+            max: max.clone(),
+        }),
+        divided: Some(TargetForm::Divided {
+            spec,
+            up_to: max.clone(),
+            total: max,
+        }),
+        ..Default::default()
+    })
+}
+
+/// A kicker `CostBranch` whose `paid` branch divides an amount over a single-place run word
+/// (`xrun::divided_run`) while its `unpaid` branch has plain fixed targets (CR 601.2d, 702.33d,
+/// 702.33g): the unpaid targets become `UnkickedOnly` at `0..k`, and the run word sits at place `k`
+/// with `TargetRead { max: When(Kicked, p_tot) }`. `Ok(None)` for any other shape.
+fn divided_kicked(paid: &Value, unpaid: &Value) -> Result<Option<Body>, Refusal> {
+    let Some((mut pb, p_tot)) = super::xrun::divided_run(paid) else {
+        return Ok(None);
+    };
+    if pb.targets.len() != 1 || !pb.totals.is_empty() {
+        return Ok(None);
+    }
+    let max_room = super::total_word::MAX_TARGETS;
+    let (unpaid_targets, unpaid_effects) = branch(unpaid, false, max_room, (0, 0))?;
+    if unpaid_targets.len() + 1 > max_room
+        || unpaid_targets
+            .iter()
+            .any(|t| matches!(t.kind, TargetKind::UpTo(..)))
+    {
+        return Ok(None);
+    }
+    let k = u8::try_from(unpaid_targets.len()).map_err(|_| shape("kicker branch targets"))?;
+    let mut out_targets = Vec::with_capacity(unpaid_targets.len() + 1);
+    for t in unpaid_targets {
+        let b = base(t.kind).ok_or_else(|| shape("kicker branch targets"))?;
+        out_targets.push(Target {
+            kind: TargetKind::UnkickedOnly(b),
+            ..t
+        });
+    }
+    let spec = pb.targets.remove(0);
+    out_targets.push(spec.clone());
+    for e in &mut pb.effects {
+        if let Effect::Damage {
+            amount: Num::Share(i),
+            ..
+        } = e
+            && *i == 0
+        {
+            *i = k;
+        }
+    }
+    let max = Num::When(Box::new(Cond::Kicked), Box::new(p_tot));
+    let then = if crate::toggle::on("optional-cost-buys-nothing") {
+        unpaid_effects.clone()
+    } else {
+        pb.effects
+    };
+    Ok(Some(Body {
+        targets: out_targets,
+        effects: vec![Effect::If {
+            cond: Cond::Kicked,
+            then,
+            otherwise: unpaid_effects,
+        }],
+        counts: vec![TargetCount {
+            start: k,
+            places: 1,
+            min_x: false,
+            max_x: false,
+        }],
+        read: Some(TargetRead {
+            start: k,
+            places: 1,
+            max: max.clone(),
+        }),
+        divided: Some(TargetForm::Divided {
+            spec,
+            up_to: max.clone(),
+            total: max,
+        }),
+        ..Default::default()
+    }))
 }

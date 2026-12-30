@@ -1,0 +1,106 @@
+# CR 702.37e, 701.20a, 400.2: morph costs that reveal a blue card (Oracle id
+# ca588f4e-4d2f-4aae-84de-be9862e13f1c), a black card
+# (cfbcd70b-d3a9-47e9-a8b3-b8134d00dff8), or a red card
+# (fb7f45eb-c134-4493-af05-e3b14d80e48c) in your hand. Revealed cards stay in
+# hand and become visible to all seats; looking at p2's hand reveals it only to
+# p1. Four seats.
+scenario a-real-morph-reveal-blue-black-and-red-cards
+cites 702.37e
+source cr-rule 702.37e
+seats 4
+format commander
+tag oracle multiplayer morph face-down special
+def "Stand-in BlueMorph" oracle ca588f4e-4d2f-4aae-84de-be9862e13f1c
+def "Stand-in BlackMorph" oracle cfbcd70b-d3a9-47e9-a8b3-b8134d00dff8
+def "Stand-in RedMorph" oracle fb7f45eb-c134-4493-af05-e3b14d80e48c
+def "Stand-in BlueCard" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stand-in BlackCard" oracle c180ed02-07f4-4538-9bea-8c249234a8e2
+def "Stand-in RedCard" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p2 20
+card p1 battlefield "Stand-in BlueMorph" as @mu face-down
+card p1 battlefield "Stand-in BlackMorph" as @mb face-down
+card p1 battlefield "Stand-in RedMorph" as @mr face-down
+card p1 hand "Stand-in BlueCard" as @uc
+card p1 hand "Stand-in BlackCard" as @bc
+card p1 hand "Stand-in RedCard" as @rc
+card p2 hand "Stand-in Bear" as @p2h
+card p2 battlefield "Stand-in Bear" as @p2b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Blue morph reveals blue card (visible to all) and looks at p2's hand (visible to p1 only).
+p1 play @mu up
+p1 choose @uc
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @mu
+zone @uc hand
+known @uc p2
+known @p2h p1
+not-known @p2h p3
+not-known @p2h p4
+
+[actions]
+# Black morph reveals black card and makes p2 lose 2 life.
+p1 play @mb up
+p1 choose @bc
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @mb
+zone @bc hand
+known @bc p2
+life p2 18
+has-keyword @mb deathtouch
+
+[actions]
+# Red morph reveals red card and stops @p2b from blocking this turn.
+p1 play @mr up
+p1 choose @rc
+p1 choose target @p2b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @mr
+zone @rc hand
+known @rc p2
+
+[actions]
+# Advance from main1 -> begin-combat -> declare-attackers.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mb p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @p2b @mb

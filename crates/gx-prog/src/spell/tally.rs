@@ -406,6 +406,9 @@ pub mod edge {
     /// A permanent turned face up (CR 708.8), for the player whose special action, spell or ability did it (CR
     /// 116.2b, 608.2c); the filter is any.
     pub const TURNED_UP: u8 = 36;
+    /// Combat damage dealt to a player (CR 510.2, 702.76a): its points count for the player who
+    /// controlled the source as it dealt that damage, or last did (CR 608.2h), the filter asked of the source then.
+    pub const COMBAT_DEALT_BY_PLAYER: u8 = 37;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {

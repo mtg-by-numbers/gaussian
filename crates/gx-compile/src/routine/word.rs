@@ -78,16 +78,9 @@ pub fn run_index(b: &Body) -> u8 {
     run_of(b).filter(|_| has).map_or(0, |(_, at)| at + 1)
 }
 
-/// [`run_index`] for the body of an activated or triggered ability. A modal one with a run
-/// word is refused (CR 700.2c): only a spell's pick stage leaves out the word of a mode that
-/// was not chosen (`gx-core::control::cast::modes::word_unchosen`), so an ability's would ask
-/// X picks for a mode its controller did not choose (#6639). The front lowers none today.
+/// [`run_index`] for the body of an activated or triggered ability (CR 602.2b, 603.3d, 700.2c).
 pub fn ability_run_index(b: &Body) -> Result<u8, Refusal> {
-    let at = run_index(b);
-    if at != 0 && crate::layout::has_modes(&b.effects) {
-        return Err("engine:modal ability run word".into());
-    }
-    Ok(at)
+    Ok(run_index(b))
 }
 
 /// The word `s` names: a union of targets, or the run word whose place is `run`.
@@ -110,6 +103,7 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::Move(s, _)
         // CR 701.6a, 608.2f: "counter up to four target spells".
         | Effect::Counter(s, _)
+        | Effect::CounterWhen { on: s, .. }
         // CR 303.4i, 608.2f: "return up to two target Auras attached to that creature".
         | Effect::PutAttached { set: s, .. } => Some(s),
         // CR 615.1, 615.3: "prevent all [combat] damage that would be dealt to those creatures".

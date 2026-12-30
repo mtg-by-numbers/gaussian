@@ -92,7 +92,6 @@ fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_keywords
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_layers.rs	part
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_status.rs	row
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/names.rs	ScenarioProgram::push_card_face_names
-fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/verbs.rs	Game::cast_probe
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/verbs.rs	Game::pairs
 fn-complexity	gx-scenario	crates/gx-scenario/src/vizier.rs	scenario
 fn-complexity	gx-scenario	crates/gx-scenario/src/vizier/assign.rs	Driver::plan_assign
@@ -114,10 +113,8 @@ fn-complexity	gx-view	crates/gx-view/src/chars.rs	Walk::apply_entry
 fn-complexity	gx-view	crates/gx-view/src/chars.rs	refresh
 fn-complexity	gx-view	crates/gx-view/src/chars/count.rs	each
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/control.rs	provides
-fn-complexity	gx-view	crates/gx-view/src/chars/dep/types.rs	apply_wide_subtype
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/types.rs	provides
 fn-complexity	gx-view	crates/gx-view/src/chars/seed.rs	counted_reach
-fn-complexity	gx-view	crates/gx-view/src/chars/subtype.rs	apply
 fn-complexity	gx-view	crates/gx-view/src/sba_cand/seat.rs	seat_masks
 fn-length	gx-bench	crates/gx-bench/src/bin/gx-bench.rs	main
 fn-length	gx-bench	crates/gx-bench/src/real.rs	RealBook::of

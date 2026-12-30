@@ -130,14 +130,13 @@ fn a_mode_word_is_marked_among_the_modes_targets() {
     assert_eq!((row.up_to, row.counts), (0x0001, 0x0101));
     // The picks follow the body's two places.
     assert_eq!(row.run_word, 3);
-    modal_word_in_an_ability_refuses(&face);
+    a_modal_word_in_an_ability(&face);
 }
 
-/// The same modal body in an activated or triggered ability's row refuses by name
-/// (`routine::ability_run_index`, CR 700.2c): only a spell's pick stage leaves out the word
-/// of a mode that was not chosen, so an ability's run word would ask X picks for a mode its
-/// controller did not choose. A modeless ability's run word is not refused by this.
-fn modal_word_in_an_ability_refuses(face: &str) {
+/// The same modal body has its run word in an ability too (`routine::ability_run_index`, CR 602.2b, 700.2c): the
+/// engine leaves out the word of a mode that was not chosen. A card whose activated ability announces an X for
+/// one of its modes still refuses.
+fn a_modal_word_in_an_ability(face: &str) {
     use gx_compile::routine::{ability_run_index, run_index};
     use gx_ir::ability::{Ability, Limits};
     use gx_ir::cost::{Cost, CostPart};
@@ -147,10 +146,7 @@ fn modal_word_in_an_ability_refuses(face: &str) {
     };
     let body = body.clone();
     assert_eq!(run_index(&body), 3);
-    assert_eq!(
-        ability_run_index(&body),
-        Err("engine:modal ability run word".to_owned())
-    );
+    assert_eq!(ability_run_index(&body), Ok(3));
     card.types = vec![gx_ir::filter::CardType::Artifact];
     card.abilities = vec![Ability::Activated {
         cost: Cost {
@@ -159,8 +155,6 @@ fn modal_word_in_an_ability_refuses(face: &str) {
         limits: Limits::default(),
         body,
     }];
-    // The whole card refuses too. Today an earlier refusal names it first (an ability's
-    // modes with an announced X); the run-word refusal stands behind it.
     let refused = layout::compile(&card, &Subtypes::default()).map(|_| ());
     assert!(refused.is_err(), "a modal ability with a run word compiled");
     let plain = card_of("Spell", &[spec(0, EXACT_X)], &[destroy(0)]);

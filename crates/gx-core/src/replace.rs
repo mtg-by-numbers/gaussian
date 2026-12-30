@@ -509,6 +509,16 @@ fn apply_rewrite<G: EmitStore + Source + ?Sized>(
     if routine::form(e.routine) == routine::DROP && shield::shield_once(g, e) {
         return shield::drop_once(g, rows, at, e);
     }
+    if routine::form(e.routine) == routine::ZONE_REPL
+        && routine::arg(e.routine) == routine::UNDER_YOU
+    {
+        return zone_redirect::under_you(g, ch, rows, at, e);
+    }
+    if routine::form(e.routine) == routine::REPEAT
+        && routine::arg(e.routine) == routine::TOKEN_UNDER_YOU
+    {
+        return tokens::under_you(g, ch, rows, at, e);
+    }
     if counters::is_rider(e.routine) {
         let by = filters::doer_of(g, ch, e);
         return counters::prevent_and_change(rows, at, routine::arg(e.routine), by);

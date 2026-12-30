@@ -61,7 +61,9 @@ fn refuse(
             match &x.on {
                 Recipient::Target(i) => spell(ObjRef::Target(*i)),
                 Recipient::Objects(s) | Recipient::Live(s) => spells(s),
-                Recipient::Players(_) | Recipient::AttackedBy(_) => false,
+                Recipient::Players(_)
+                | Recipient::AttackedBy(_)
+                | Recipient::PlayerOrPlaneswalker(_) => false,
             }
         }
         Effect::GainControlThen(_, o, _) => spell(*o),

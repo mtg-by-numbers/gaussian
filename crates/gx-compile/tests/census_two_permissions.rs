@@ -25,6 +25,12 @@ enum Place {
     /// In exile, put there by the source itself: a permission of another card for them has to come
     /// later, and name cards in exile.
     Own,
+    /// As [`Place::Own`], out of a graveyard: another card's permission for what came from a library is not
+    /// for them, a card that moves being a new object (CR 400.7).
+    OwnYard,
+    /// In exile, put there from a library by any source: the cards of the event that the permission's
+    /// trigger answers.
+    Library,
     /// In exile with a counter of this kind, which only the source's own replacement gives ([`marked`]).
     Marked(u8),
     /// Not known.
@@ -229,6 +235,16 @@ fn permissions(card: &str) -> Vec<Permission> {
             let (place, which) = cards(set, body, &card[start..at]);
             let mark = marked(card, which).filter(|_| place == Place::Exile);
             let place = mark.map_or(place, Place::Marked);
+            let place = match place {
+                Place::Own if from_yard(&card[start..at]) => Place::OwnYard,
+                Place::Any if set.starts_with("EventGroup,") && of_library(&card[..start]) => {
+                    Place::Library
+                }
+                Place::Any if set.starts_with("One(Paid(") && exiled_to_pay(&card[..start]) => {
+                    Place::Own
+                }
+                place => place,
+            };
             let after = |mark: &str| terms.split(mark).nth(1).unwrap_or("");
             let spells = [
                 "AnyOf([Type(Instant), Type(Sorcery)])",
@@ -249,14 +265,39 @@ fn permissions(card: &str) -> Vec<Permission> {
         .collect()
 }
 
+/// Whether the part `before` of a body that comes before a permission names cards of a graveyard and of no
+/// other zone, so that what it exiled came from there.
+fn from_yard(before: &str) -> bool {
+    let others = ["Library", "Hand", "Battlefield", "Stack"];
+    before.contains("Graveyard") && !others.iter().any(|z| before.contains(z))
+}
+
+/// Whether the cost of the activated ability whose body follows `text` exiles something: the card paid is then
+/// in exile, put there by the source's own ability (CR 400.7j).
+fn exiled_to_pay(text: &str) -> bool {
+    let ability = text.rsplit("Activated {").next().unwrap_or("");
+    let cost = ability.split("limits: ").next().unwrap_or("");
+    let moves = opens(cost, "Move {");
+    moves.into_iter().any(|i| inside(cost, i).contains("to: Exile"))
+}
+
+/// Whether the event of the trigger whose body follows `text` is cards going from a library to exile.
+fn of_library(text: &str) -> bool {
+    let event = text.rsplit("event: ").next().unwrap_or("");
+    event.starts_with("Batch(ZoneChange { from: Some(Library), to: Exile,")
+}
+
 /// Whether both permissions can be for one card at one time.
 fn meet(a: Place, b: Place) -> bool {
-    use Place::{Any, Exile, Marked, Own, Yard};
+    use Place::{Any, Exile, Library, Marked, Own, OwnYard, Yard};
     match (a, b) {
         (Any, _) | (_, Any) | (Yard, Yard) => true,
-        (Yard, _) | (_, Yard) | (Own, Own) => false,
-        (Marked(_), Own) | (Own, Marked(_)) => false,
-        (Exile | Own | Marked(_), Exile | Own | Marked(_)) => true,
+        (Yard, _) | (_, Yard) | (Own | OwnYard, Own | OwnYard) => false,
+        (Marked(_), Own | OwnYard) | (Own | OwnYard, Marked(_)) => false,
+        (Library, OwnYard) | (OwnYard, Library) => false,
+        (Exile | Own | OwnYard | Library | Marked(_), Exile | Own | OwnYard | Library | Marked(_)) => {
+            true
+        }
     }
 }
 
@@ -390,6 +431,26 @@ fn a_permission_that_would_be_used_unasked_is_seen() {
     let there = one(target("Exile", "Any", "Own", false));
     assert_eq!(there.place, Place::Exile);
     assert!(unasked(&own("AnyType", true), &there));
+    // What any source exiles from a library is not what a card exiled from a graveyard, and may be what it
+    // exiled from elsewhere; cards of another event are not placed.
+    let group = |from: &str| {
+        let text = grant("EventGroup", "AnyType", false);
+        one(format!(
+            "Triggered {{ event: Batch(ZoneChange {{ from: Some({from}), to: Exile, objects: Card }}), \
+             body: Body {{ targets: [], effects: [{text}], read: None }} }}"
+        ))
+    };
+    let from_yard = {
+        let text = grant("MovedWhere(0, Zone(Exile))", "Own", true);
+        let to = "Target { kind: Object(Graveyard), filter: Card, players: All }";
+        one(format!(
+            "Spell(Body {{ targets: [{to}], effects: [Move(One(Target(0)), Exile), {text}], read: None }})"
+        ))
+    };
+    assert_eq!((from_yard.place, group("Library").place), (Place::OwnYard, Place::Library));
+    assert!(!unasked(&from_yard, &group("Library")) && unasked(&from_yard, &there));
+    assert!(unasked(&own("Own", true), &group("Library")));
+    assert!(unasked(&from_yard, &group("Hand")));
     // A pick from a graveyard leaves the card there; one it can't place meets all.
     let pick = format!(
         "Triggered {{ body: Body {{ targets: [], effects: [Pick(Pick {{ by: You, from: Zone {{ zone: Graveyard, players: \

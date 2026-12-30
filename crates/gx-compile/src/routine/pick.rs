@@ -200,9 +200,14 @@ fn asks(f: &Filter, one: &Filter) -> bool {
     f == one || matches!(f, Filter::AllOf(v) if v.iter().any(|f| asks(f, one)))
 }
 
-/// Whether a total over `Moved(k)` is a loop over its register: cards milled this way, or picks.
+/// Whether a total over `Moved(k)` is a loop over its register: cards milled or revealed this way,
+/// or picks.
 pub(super) fn folds(k: u8, t: &Text<'_>) -> bool {
-    kept(k) || results::facts(k, t) & fact::MILLED != 0
+    kept(k)
+        || results::facts(k, t) & fact::MILLED != 0
+        || t.effects
+            .get(usize::from(k))
+            .is_some_and(super::look_back::reveals)
 }
 
 /// Whether [`line`] compiles `e`.

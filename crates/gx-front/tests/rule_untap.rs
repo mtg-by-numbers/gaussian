@@ -171,11 +171,18 @@ fn permanents_during_one_players_next_untap_step_lower_live() {
             "{got:?}"
         );
     }
+    let snap = make(Some(you), you, you, "Snapshot").expect("snapshot lowers");
+    assert!(
+        matches!(
+            &snap[..],
+            [Effect::SkipSeatsNextUntapSnapshot(PlayerRef::You, _)]
+        ),
+        "{snap:?}"
+    );
     for refused in [
         make(None, target, theirs, live),
         make(Some(you), target, theirs, live),
         make(Some(you), you, target, live),
-        make(Some(you), you, you, "Snapshot"),
     ] {
         let why = refused.expect_err("refused");
         assert!(why.starts_with("shape:untap "), "{why}");

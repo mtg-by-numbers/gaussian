@@ -19,6 +19,8 @@ group! {
     StillOnTopNever,
     /// Copying a revealed card copies the source instead of the revealed card (wrong, CR 707.2, 701.20a).
     RevealedCopyKeepsSelf,
+    /// A spell-type or mana-value filter on a `Matching` cast set is dropped (wrong, CR 601.3e, 608.2g).
+    PlayMatchingDropsFilter,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -65,6 +67,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-enchantment-mills-an-opponents-top-creature-and-becomes-a-copy-of-it",
         ],
     ),
+    (
+        M::PlayMatchingDropsFilter,
+        &["608.2g"],
+        &["first-spell-reveal-decline-higher-mv-and-empty-library"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -76,6 +83,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LandNamesCountedAsLands, "gx-front::lower::lanes::reveal_top"),
     (M::StillOnTopNever, "gx-front::lower::lanes::reveal_top"),
     (M::RevealedCopyKeepsSelf, "gx-front::lower::lanes::reveal_top"),
+    (M::PlayMatchingDropsFilter, "gx-front::lower::play"),
 ];
 
 /// The toggle name a wrong lowering or compile turns on.
@@ -88,5 +96,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::LandNamesCountedAsLands => "reveal-top-land-names-counted-as-lands",
         M::StillOnTopNever => "reveal-top-still-on-top-never",
         M::RevealedCopyKeepsSelf => "revealed-copy-keeps-self",
+        M::PlayMatchingDropsFilter => "play-matching-drops-filter",
     }
 }

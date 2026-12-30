@@ -10,8 +10,14 @@ use gx_front::lower::index::Index;
 use gx_front::lower::mech;
 use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
-use gx_ir::cost::ManaCost;
+use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::keyword::Keyword;
+
+fn mana_cost(pips: [u8; 6], generic: u8) -> Box<Cost> {
+    Box::new(Cost {
+        parts: vec![CostPart::Mana(mana(pips, generic))],
+    })
+}
 
 /// Real pure-megamorph creature (6/5, cost `{5}{G}`, megamorph `{6}{G}`).
 const MEGAMORPH_CREATURE: &str = "05221ba6-53fd-4f45-b8b4-493724f75963";
@@ -36,7 +42,7 @@ fn megamorph_mechanic_lowers_to_keyword() {
     );
     assert_eq!(
         mech::ability(&v),
-        Some(Ok(Ability::Keyword(Keyword::Megamorph(mana(
+        Some(Ok(Ability::Keyword(Keyword::Megamorph(mana_cost(
             [0, 0, 0, 0, 1, 0],
             2
         )))))
@@ -44,10 +50,8 @@ fn megamorph_mechanic_lowers_to_keyword() {
 }
 
 #[test]
-fn megamorph_with_non_mana_x_or_extra_fields_refuses() {
+fn megamorph_with_extra_fields_refuses() {
     for sample in [
-        r#"{"kind":"Mechanic","args":{"mechanic":"Megamorph","cost":{"parts":[{"Life":{"kind":"Constant","args":2}}]},"amount":null,"filter":null}}"#,
-        r#"{"kind":"Mechanic","args":{"mechanic":"Megamorph","cost":{"parts":[{"Mana":["X",{"Color":"Green"}]}]},"amount":null,"filter":null}}"#,
         r#"{"kind":"Mechanic","args":{"mechanic":"Megamorph","cost":{"parts":[{"Mana":[{"Generic":2}]}]},"amount":{"kind":"Constant","args":1},"filter":null}}"#,
         r#"{"kind":"Mechanic","args":{"mechanic":"Megamorph","cost":{"parts":[{"Mana":[{"Generic":2}]}]},"amount":null,"filter":{"kind":"Any"}}}"#,
     ] {
@@ -74,7 +78,7 @@ fn real_megamorph_face_lowers() {
         .expect("megamorph face lowers");
     assert_eq!(
         lowered.card.abilities,
-        vec![Ability::Keyword(Keyword::Megamorph(mana(
+        vec![Ability::Keyword(Keyword::Megamorph(mana_cost(
             [0, 0, 0, 0, 1, 0],
             6
         )))]

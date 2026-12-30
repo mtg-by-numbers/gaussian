@@ -103,6 +103,18 @@ impl<G: Layout> Game<G> {
         Ok(self.redacted[..n].to_vec())
     }
 
+    /// Replaces `self`'s store with `seat`'s redacted copy decoded via `StoreCodec::decode`
+    /// and clears derived views so play continues from the redacted copy.
+    fn reload_seat_blob(&mut self, seat: u8) -> Result<(), String> {
+        let copy = self.seat_blob(seat)?;
+        let mut store = G::fresh();
+        store.decode(&copy).map_err(|e| format!("decode: {e:?}"))?;
+        self.g = store;
+        self.d = G::fresh_derived();
+        self.walk = G::fresh_walk();
+        Ok(())
+    }
+
     /// The store's blob as `seat` gets it after secretly reordering the cards
     /// hidden from `seat` in each owner's library and hand. Returns `Ok(None)`
     /// when no hidden card can be reordered for `seat`.
@@ -519,4 +531,40 @@ fn look(
         return true;
     }
     false
+}
+
+/// Plays `sc` through `after_actions` action steps, reloads the engine from `seat`'s redacted copy
+/// via `StoreCodec::decode`, and plays the remaining steps, checking every `[expect]` fact.
+pub fn play_on_from_seat_copy(sc: &Scenario, after_actions: usize, seat: u8) -> Result<(), String> {
+    let mut x = CoreEngine::new();
+    x.setup(sc).map_err(|e| format!("setup: {e:?}"))?;
+    let mut seen_actions = 0usize;
+    let mut reloaded = false;
+    for step in &sc.steps {
+        match &step.item {
+            Step::Act(a) => {
+                x.apply(a)
+                    .map_err(|e| format!("line {}: {e:?}", step.line))?;
+                seen_actions += 1;
+                if seen_actions == after_actions {
+                    game!(&mut x, g => g.reload_seat_blob(seat), Err("no game".into()))?;
+                    reloaded = true;
+                }
+            }
+            Step::Expect(e) if seen_actions > after_actions => {
+                let obs = x.observe(e);
+                if !matches!(obs, crate::run::Observed::Holds) {
+                    return Err(format!("line {}: {e:?} -> {obs:?}", step.line));
+                }
+            }
+            Step::Expect(_) => {}
+            Step::Tape(t) => x
+                .tape(t)
+                .map_err(|e| format!("line {}: {e:?}", step.line))?,
+        }
+    }
+    if !reloaded {
+        return Err(format!("scenario had fewer than {after_actions} actions"));
+    }
+    Ok(())
 }

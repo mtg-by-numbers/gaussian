@@ -91,6 +91,10 @@ pub enum Duration {
     DuringNextTurnOf(crate::filter::PlayerRef),
     /// During the combat phase that the instruction just before it added (CR 500.8, 611.2a), and no other of the turn.
     DuringAddedCombat,
+    /// For as long as the one object it affects remains tapped on the battlefield (CR 611.2b, 400.7).
+    WhileAffectedTapped,
+    /// During the extra turn that the instruction before it added (CR 500.7, 611.2a).
+    DuringExtraTurn,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

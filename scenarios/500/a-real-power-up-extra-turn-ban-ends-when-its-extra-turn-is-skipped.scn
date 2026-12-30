@@ -1,0 +1,87 @@
+# Four seats. A real creature (Oracle id da6e24a4-8adc-41a1-b5eb-3e31dc1250c9)
+# queues an extra turn with a "during that extra turn" power-up ban (CR 500.7,
+# 611.2a). When that extra turn is skipped (Oracle id
+# 4bdffa67-e6b3-4588-b76e-c11db6f043ca, CR 500.11), the sleeping ban ends with
+# the skipped turn and does not apply on p1's next normal turn.
+scenario a-real-power-up-extra-turn-ban-ends-when-its-extra-turn-is-skipped
+cites 500.11
+source cr-rule 500.11
+seats 4
+format commander
+tag continuous-effects extra-turn skip-turn power-up oracle multiplayer
+def "Stand-in Conqueror" oracle da6e24a4-8adc-41a1-b5eb-3e31dc1250c9
+def "Stand-in Flyer" oracle 0edaf433-4ded-4841-bc86-136780c0767f
+def "Stand-in Sands" oracle 4bdffa67-e6b3-4588-b76e-c11db6f043ca
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Conqueror" as @hero
+card p1 battlefield "Stand-in Flyer" as @ally
+card p1 battlefield "Stand-in Sands" as @skip
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 battlefield "Stand-in Shore" as @u4
+card p1 battlefield "Stand-in Shore" as @u5
+card p1 battlefield "Stand-in Shore" as @u6
+card p1 battlefield "Stand-in Shore" as @u7
+card p1 battlefield "Stand-in Shore" as @u8
+card p1 battlefield "Stand-in Shore" as @u9
+card p1 battlefield "Stand-in Fen" as @b1
+card p1 battlefield "Stand-in Fen" as @b2
+card p1 battlefield "Stand-in Fen" as @b3
+card p1 battlefield "Stand-in Fen" as @b4
+card p1 battlefield "Stand-in Fen" as @b5
+card p1 battlefield "Stand-in Fen" as @b6
+card p1 battlefield "Stand-in Fen" as @b7
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+# Activate @hero's power-up ({5}{U}{U}{U}): queues extra turn and sleeping ban.
+p1 activate @u1 ability 0
+p1 activate @u2 ability 0
+p1 activate @u3 ability 0
+p1 activate @u4 ability 0
+p1 activate @u5 ability 0
+p1 activate @u6 ability 0
+p1 activate @u7 ability 0
+p1 activate @u8 ability 0
+p1 activate @hero ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Skip p1's next turn (which is @hero's extra turn).
+p1 activate @u9 ability 0
+p1 activate @skip ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Next turn is p2's (p1's extra turn was skipped).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority
+
+[actions]
+# Come all the way back to p1's next normal turn.
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+decision p1 priority
+offered activate @ally 0

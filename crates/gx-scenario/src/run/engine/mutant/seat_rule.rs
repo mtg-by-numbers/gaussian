@@ -9,6 +9,8 @@ group! {
     SeatRuleIsItsMakers,
     /// What the ability says of the cost of spells is not read (CR 601.2f).
     SeatCostUnread,
+    /// Affinity granted to a seat's next spell does not count controlled permanents (CR 702.41a, 611.2a).
+    SeatAffinityUncounted,
     /// A rule for every player is read for the controller of its source alone (CR 109.5).
     WideRuleIsItsControllers,
     /// No rule about spells that can't be countered or legends that are spared is read (CR 101.2, 704.5j).
@@ -113,6 +115,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::SeatRuleIsItsMakers, "seat-rule-is-its-makers"),
     (M::SeatCostUnread, "seat-cost-unread"),
+    (M::SeatAffinityUncounted, "seat-affinity-uncounted"),
     (M::NextSpellCostNotUsedUp, "next-spell-cost-not-used-up"),
     (M::NextSpellCostUsesUpOne, "next-spell-cost-uses-up-one"),
     (M::KeptNumberLosesItsSign, "kept-number-loses-its-sign"),
@@ -234,6 +237,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-effect-bars-a-target-player-from-creature-spells-for-the-turn",
             "a-real-attack-bars-the-defending-player-alone",
+        ],
+    ),
+    (
+        M::SeatAffinityUncounted,
+        &["601.2f"],
+        &[
+            "a-real-attack-gives-the-next-noncreature-spell-affinity-for-artifacts",
+            "two-real-next-spell-affinity-triggers-stack-and-are-used-up-together",
+            "a-real-planeswalker-gives-the-next-spell-affinity-for-artifacts",
         ],
     ),
     (
@@ -503,6 +515,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KeptNumberLosesItsSign, "gx-core::exec::effect::guard"),
     (M::SeatRuleIsItsMakers, "gx-core::control::player_rules"),
     (M::SeatCostUnread, "gx-core::control::cast::costmods"),
+    (M::SeatAffinityUncounted, "gx-core::control::cast::costmods"),
     (
         M::NextSpellCostNotUsedUp,
         "gx-core::control::cast::until_cast",

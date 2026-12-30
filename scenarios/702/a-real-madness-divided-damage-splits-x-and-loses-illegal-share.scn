@@ -1,0 +1,88 @@
+# CR 702.35a, 702.35b, 601.2d, 608.2b. f3ae58ed cast normally divides 2 damage among any number
+# of targets; cast for its madness cost {X}{R} it divides X damage among any number of targets.
+# When one target becomes illegal before resolution, its share of damage is lost and the remaining
+# targets still take their original shares (ruling of 2016-04-08).
+scenario a-real-madness-divided-damage-splits-x-and-loses-illegal-share
+cites 702.35a 702.35b 601.2d
+source cr-rule 702.35b
+seats 4
+format commander
+tag oracle keyword madness divided
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Red Verdict" oracle f3ae58ed-8ef7-4e0a-945f-1f622157236b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Pit Hound" as @hound
+card p1 hand "Red Verdict" as @s1
+card p1 hand "Red Verdict" as @s2
+mana p1 {11}{R}{R}
+card p2 battlefield "Plain Cub" as @c
+card p2 hand "Dark Word" as @m
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+# 1) Cast normally ({1}{R}): divides 2 damage between p2 (1) and p3 (1).
+p1 cast @s1
+p1 choose target p2
+p1 choose target p3
+p1 choose 1
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+
+[actions]
+# 2) Discard @s2 to @hound, cast via madness with X = 10 ({10}{R}): divides 10 among @c (4), p2 (4), p3 (2).
+p1 activate @hound discard @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose 10
+p1 choose target @c
+p1 choose target p2
+
+[expect]
+offered choose p3
+
+[actions]
+p1 choose target p3
+p1 choose done
+p1 choose 4
+
+[expect]
+offered amount 4
+
+[actions]
+p1 choose 4
+p1 choose 2
+p1 pass
+p2 cast @m target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+life p2 35
+life p3 37
+life p4 40

@@ -1,0 +1,61 @@
+# Four seats. p1 casts a real instant (Oracle id 81a5893a-764c-41ea-ba81-346b3c7558a4)
+# targeting p2: p1 looks at p2's hand, the top card of p2's library, and any face-down
+# creatures p2 controls, then looks at the top four cards of p1's library and puts
+# them back in any order. Only p1 learns p2's hidden cards; p3 and p4 do not
+# (CR 701.20e, 401.2, 402.3, 708.5).
+scenario a-real-look-at-hand-top-and-face-down-then-reorder-own-top
+cites 701.20e 401.2 402.3
+source cr-rule 701.20e
+seats 4
+format commander
+tag effect hidden multiplayer oracle
+def "Fourfold Peek" oracle 81a5893a-764c-41ea-ba81-346b3c7558a4
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Fourfold Peek" as @peek
+mana p1 {U}
+card p2 hand "Plain Cub" as @p2hand
+card p2 library "Hill Brute" as @p2top
+card p2 library "Filler Card" x 3
+card p2 battlefield "Plain Cub" as @p2down face-down
+hide @p2down
+card p1 library "Plain Cub" as @a
+card p1 library "Hill Brute" as @b
+card p1 library "Plain Cub" as @c
+card p1 library "Hill Brute" as @d
+card p1 library "Filler Card" x 2
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @peek target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+p1 choose @c
+
+[expect]
+known @p2hand p1
+known @p2hand p2
+not-known @p2hand p3
+not-known @p2hand p4
+known @p2top p1
+not-known @p2top p2
+not-known @p2top p3
+not-known @p2top p4
+known @p2down p1
+known @p2down p2
+not-known @p2down p3
+not-known @p2down p4
+library p1 @d @c @b @a
+known @d p1
+not-known @d p2
+not-known @d p3
+not-known @d p4

@@ -146,3 +146,18 @@ pub(super) fn times(n: u8, whose: u16) -> ReplDef {
         source: filter::ANY,
     }
 }
+
+/// CR 614.1a, 111.2, 616.1b: each creation row under an opponent's control is created under your
+/// control instead.
+pub(super) fn under_you() -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: ENTER,
+        qualifier: qual::CREATED,
+        class: class::CONTROL,
+        flags: 0,
+        routine: routine::code(routine::REPEAT, routine::TOKEN_UNDER_YOU),
+        affected: filter::OPPONENT,
+        source: filter::ANY,
+    }
+}

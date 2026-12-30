@@ -43,6 +43,7 @@ fn part_id(what: AddedPart) -> u16 {
         AddedPart::Upkeep if crate::toggle::on("added-upkeep-is-a-beginning-phase") => 0x80,
         AddedPart::Upkeep => 1,
         AddedPart::Combat => COMBAT_PHASE,
+        AddedPart::End => 10,
     }
 }
 

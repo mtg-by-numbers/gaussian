@@ -649,9 +649,29 @@ pub(in crate::control::cast) fn testable<
     printed_cost: bool,
     face: u8,
 ) -> Result<bool, StepError> {
+    testable_any(cx, seat, at, spell, (printed_cost, false), face)
+}
+
+/// [`testable`] with `any_type`: mana of any type may be spent to pay the cost (CR 609.4b).
+pub(in crate::control::cast) fn testable_any<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16),
+    spell: &Spell<'_>,
+    (printed_cost, any_type): (bool, bool),
+    face: u8,
+) -> Result<bool, StepError> {
     macro_rules! run {
         ($m:expr, $f:expr) => {{
             let mut l = Listing::<$m, $f>::new();
+            if any_type {
+                l.held = spend::Spend::Type;
+            }
             if printed_cost {
                 let at = (at.0, at.1, face);
                 return Ok(own_ways(cx, seat, at, spell, &mut l));
@@ -1106,7 +1126,9 @@ pub(super) fn instead(
     let c = match mode {
         FLASHBACK => chars::casting_active(prog, card, face).find(|c| c.flashback()),
         escape::CAST_AS => escape::record(prog, card, face),
-        TRANSFORMED => disturb::record(prog, card),
+        TRANSFORMED => {
+            disturb::record(prog, card).or_else(|| disturb::converted_record(prog, card))
+        }
         _ => None,
     };
     c.filter(|c| c.flags & gx_prog::casting::flag::PRINTED == 0)

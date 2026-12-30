@@ -1,0 +1,51 @@
+# Four seats. When counters cannot be put on creatures (Oracle id
+# f0b4331b-ddd3-4f11-ba16-67c651c8954c), a modal spell mode (Oracle id
+# 9270eb03-4600-40cc-83a5-ea987d5d4978, mode 0) that puts +1/+1 counters on up
+# to one creature and also grants it lifelink until end of turn via a set-scoped
+# continuous effect still offers that creature: putting counters is ignored, and
+# the creature still gains lifelink (CR 608.2d, 609.3, 614.17b).
+scenario a-real-counter-and-effect-pick-still-offers-creature-when-counters-forbidden
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag counters choice continuous-effects oracle multiplayer
+def "Stand-in Modal" oracle 9270eb03-4600-40cc-83a5-ea987d5d4978
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Enchantment" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+
+[setup]
+card p1 hand "Stand-in Modal" as @s
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Bear" as @g1
+card p2 battlefield "Stand-in Enchantment" as @ban
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose @bear
+p1 choose @g1
+
+[expect]
+counter @bear +1/+1 0
+stats @bear 2 2
+has-keyword @bear lifelink
+zone @g1 hand

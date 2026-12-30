@@ -66,6 +66,11 @@ pub const PAY_UNLESS: u8 = SOURCE | PLAIN;
 /// optional sacrifice payment with no consequence on declining (`pay_object`, CR 608.2d).
 pub const PAY_MAY: u8 = HAND | SOURCE;
 
+/// All three mode bits (`HAND | SOURCE | PLAIN`), a kind only like them: a
+/// damage-recipient choice over one seat (`owner` carried in `reg`) and their
+/// matching battlefield permanents (CR 608.2d).
+pub const RECIPIENT: u8 = HAND | SOURCE | PLAIN;
+
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
 pub(super) const SOURCE_FLAG: u8 = gx_state::event::emit::choose_pick::SOURCE_FLAG;
@@ -88,6 +93,10 @@ pub(crate) const PAY_UNLESS_FLAG: u8 = 5;
 /// Third tail byte: fixed-object optional sacrifice payment with no consequence
 /// on declining (CR 608.2d).
 pub(crate) const PAY_MAY_FLAG: u8 = 6;
+
+/// Third tail byte: damage-recipient choice over one seat and their matching
+/// battlefield permanents (CR 608.2d).
+pub(super) const RECIPIENT_FLAG: u8 = 7;
 
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
@@ -557,6 +566,28 @@ pub(crate) fn begin_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let t = tail(cx.g, usize::from(at));
     cx.set(t, 1, u64::from(mask))?;
     cx.set(t + 2, 1, u64::from(SEATS_ONLY))
+}
+
+/// Marks the candidates of a damage-recipient mixed frame `at` (`CHOOSE_OBJS`
+/// with `choose_objs::RECIPIENT`, CR 608.2d): `owner` (if still in the game) in
+/// tail byte 0 and the battlefield permanents controlled by `owner` passing `f`
+/// in the object bitset, posing one pick list.
+pub(crate) fn begin_recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    owner: u8,
+    f: &pf::Filter,
+    src: (u32, i16),
+) -> Result<(), StepError> {
+    // Engine point (CR 608.2d): wrong, only the player is offered and never their planeswalkers.
+    if !gx_state::mutant::on("recipient-choice-player-only") {
+        super::object::begin(cx, at, owner, f, src, owner, 0)?;
+    }
+    let live = cx.live_mask();
+    let mask = if has(live, owner) { 1u8 << owner } else { 0 };
+    let t = tail(cx.g, usize::from(at));
+    cx.set(t, 1, u64::from(mask))?;
+    cx.set(t + 2, 1, u64::from(RECIPIENT_FLAG))
 }
 
 /// Marks the candidates of the hand-choice mixed frame `at`: the cards in

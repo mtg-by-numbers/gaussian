@@ -164,8 +164,21 @@ pub mod combat_window {
     pub const MAIN: u8 = 11;
     /// The first combat phase of the turn (CR 506.1, 500.8).
     pub const FIRST_COMBAT: u8 = 12;
-    /// With a step id in the low four bits: only in that step (CR 500.1).
+    /// "Only before attackers are declared", of the first combat phase (CR 506.8a, 506.8d, 506.8e).
+    pub const BEFORE_ATTACKERS: u8 = 13;
+    /// "Only before combat", of the first combat phase (CR 506.8d, 506.8e).
+    pub const BEFORE_COMBAT: u8 = 14;
+    /// "Only after combat", of the first combat phase (CR 506.8d).
+    pub const AFTER_COMBAT: u8 = 15;
+    /// With a step id in the low four bits (`0..=11`): only in that step (CR 500.1).
     pub const STEP: u8 = 0x10;
+    /// "Only before combat or during combat before blockers are declared" (CR 506.8b, 506.8c, 506.8e).
+    /// Uses an unused value past `STEP | 11`.
+    pub const BEFORE_COMBAT_OR_BEFORE_BLOCKERS: u8 = 0x1C;
+    /// "If it's the first end step of the turn" (CR 513.1, 500.8).
+    pub const FIRST_END_STEP: u8 = 0x1D;
+    /// "During extra turns" (CR 500.7).
+    pub const EXTRA_TURN: u8 = 0x1E;
     /// Added to any code, or alone: only in the seat's own turns (CR 102.1).
     pub const YOURS: u8 = 0x20;
     /// Added to any code, or alone: only in another seat's turns (CR 102.1).
@@ -245,6 +258,8 @@ pub mod alt {
     /// It was cast from its owner's graveyard by its own permission, for its mana cost ([`super::Casting::yard_own`],
     /// CR 601.3): no alternative cost, so no face has this and one.
     pub const OWN_YARD: u8 = 17;
+    /// Prowl (CR 702.76a).
+    pub const PROWL: u8 = 18;
     /// Madness (CR 702.35a), the last value the field holds.
     pub const MADNESS: u8 = 31;
 
@@ -422,12 +437,16 @@ impl Casting {
     pub const HARMONIZE: u16 = 2;
     /// The `subtype` of a record with no flag that is miracle a card is given, for [`Self::pips`] (CR 702.94a).
     pub const MIRACLE: u16 = 3;
+    /// The `subtype` of a record with no flag that is More Than Meets the Eye (CR 702.162a).
+    pub const CONVERTED: u16 = 4;
     /// The `subtype` of a [`flag::YARD_COST`] record that is mayhem (CR 702.187b).
     pub const MAYHEM: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
     pub const DISTURB: u16 = 2;
     /// The `subtype` of a [`Self::yard_own`] record that is for the card's mutate cost alone (CR 702.140a).
     pub const MUTATE: u16 = 1;
+    /// The `subtype` of a [`Self::yard_own`] record that is for the card's blitz or warp cost alone (CR 702.152a, 702.185a).
+    pub const ALT_ONLY: u16 = 2;
 
     /// Which alternative cost ([`alt`]) this record is, 0 for a record of none. An alternative
     /// cost's `beyond` names its keyword; one a rider stands on is named by that
@@ -489,6 +508,13 @@ impl Casting {
         self.yard_cost() && self.subtype == Self::DISTURB
     }
 
+    /// Whether this is More Than Meets the Eye: the card may be cast converted (back face up)
+    /// for [`Self::pips`] rather than its mana cost (CR 702.162a).
+    #[inline]
+    pub const fn more_than_meets_the_eye(&self) -> bool {
+        self.flags == 0 && self.subtype == Self::CONVERTED
+    }
+
     /// Whether this record is a graveyard cast for a cost of mana and one
     /// other part (CR 601.3, 118.9).
     pub const fn yard_cost(&self) -> bool {
@@ -515,13 +541,19 @@ impl Casting {
     /// Whether this record is a permission to cast the card from its owner's
     /// graveyard at its own cost (CR 601.3, 113.6).
     pub const fn yard(&self) -> bool {
-        self.yard_own && self.subtype != Self::MUTATE
+        self.yard_own && self.subtype == 0
     }
 
     /// Whether this is a permission to cast the card from its owner's graveyard for its mutate cost
     /// alone (CR 601.3, 702.140a).
     pub const fn yard_mutate(&self) -> bool {
         self.yard_own && self.subtype == Self::MUTATE
+    }
+
+    /// Whether this is a permission to cast the card from its owner's graveyard for its blitz or
+    /// warp alternative cost alone (CR 601.3, 702.152a, 702.185a).
+    pub const fn yard_alt(&self) -> bool {
+        self.yard_own && self.subtype == Self::ALT_ONLY
     }
 
     /// Whether this is a way to cast the card from its owner's graveyard, whatever its cost.

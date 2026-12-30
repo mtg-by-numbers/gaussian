@@ -17,6 +17,9 @@ group! {
     AttackPowerNotAsked,
     /// An intervening "if" beside what an ability asks of the attack is not read (wrong, CR 603.4).
     IfBesideAttackUnread,
+    /// "Defending player's graveyard" in an attack trigger omits the defending-player owner filter
+    /// and offers cards from other players' graveyards (wrong, CR 506.2, 508.5).
+    DefendingYardAllowsAnyOwner,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -56,6 +59,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-stays-in-a-graveyard-of-six-cards",
         ],
     ),
+    (
+        M::DefendingYardAllowsAnyOwner,
+        &["508.5"],
+        &["a-real-aura-reanimates-from-defending-players-graveyard-tapped-and-attacking"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -65,6 +73,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OpponentsAttackedHearsEveryAttack, "gx-front::lower::ability::event"),
     (M::AttackPowerNotAsked, "gx-front::lower::history"),
     (M::IfBesideAttackUnread, "gx-compile::layout::atkwith"),
+    (M::DefendingYardAllowsAnyOwner, "gx-front::lower::filter"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -74,5 +83,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::OpponentsAttackedHearsEveryAttack => "opponents-attacked-hears-every-attack",
         M::AttackPowerNotAsked => "attack-power-not-asked",
         M::IfBesideAttackUnread => "if-beside-attack-unread",
+        M::DefendingYardAllowsAnyOwner => "defending-yard-allows-any-owner",
     }
 }

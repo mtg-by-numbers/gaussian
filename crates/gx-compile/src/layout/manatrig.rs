@@ -59,15 +59,27 @@ pub(super) fn target_x(
     Ok(())
 }
 
-/// The row's routine checks: no X in a trigger but the source's own enters
-/// trigger (CR 107.3a, 107.3m), and, for a "tapped for mana" row, no target
-/// and exactly one unit of the mana type it hears (CR 605.1b).
+/// Whether `ev` is the source's own turned-face-up trigger (CR 702.37e, 107.3):
+/// `trigger::carry` puts the X paid in the morph cost (0 if turned up without
+/// paying) into the pending trigger's amount, which resolution hands as `ctx.x`.
+fn own_turned_up(ev: &TriggerEvent) -> bool {
+    matches!(
+        ev,
+        TriggerEvent::TurnedFaceUp(gx_ir::filter::Filter::SameObject(
+            gx_ir::filter::ObjRef::Source
+        ))
+    )
+}
+
+/// The row's routine checks: no X in a trigger but the source's own enters or
+/// turned-face-up trigger (CR 107.3a, 107.3m, 702.37e), and, for a "tapped for
+/// mana" row, no target and exactly one unit of the mana type it hears (CR 605.1b).
 pub(super) fn row_shape(
     (c, ev): (&crate::routine::Compiled, &TriggerEvent),
     targets: usize,
     for_mana: bool,
 ) -> Result<(), Refusal> {
-    if c.x && !own_enters(ev) {
+    if c.x && !own_enters(ev) && !own_turned_up(ev) {
         return Err("compile:X in a trigger".into());
     }
     if !for_mana {

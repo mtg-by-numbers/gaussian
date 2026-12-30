@@ -77,11 +77,11 @@
 //! `0ad48edf` adds a combat phase after "this main phase". The card data drops the word "main", so the phase is also
 //! added when it resolves in another phase, as in an upkeep (CR 500.8). Off until the card data keeps the word.
 //!
-//! `a7da9ec5` has several players discard. They do it one after another and not at once (CR 101.4, 608.2e). Off until
-//! the loop is one choice of all and then one act.
-
-/// The refusal of a card whose players act one after another.
-const ONE_BY_ONE: &str = "engine:players act one by one (CR 101.4, 608.2e)";
+//! `7ead01b9` and `cc18e782` may be cast converted. The offer is not made for a card that may be cast from
+//! another zone by its type (CR 702.162a). Off until it is asked in every zone the card may be cast from.
+//!
+//! `17f2342b` has the keywords of creatures of other players. An effect that takes those away is one it depends on
+//! (CR 613.8), and it is read before that one when it is the older. Off until it waits for it.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -153,6 +153,13 @@ const X_NEEDS_MANA: &str = "engine:an X of cards counts one that the mana needs 
 /// The refusal of a card whose published note passes over a player with nothing legal to target.
 const PASSED_OVER: &str = "rules:a target for each opponent where one has none (CR 601.2c, 603.3d)";
 
+/// The refusal of a card that may be cast converted from a hand only.
+const CONVERTED_FROM_HAND: &str = "engine:a card cast converted from another zone (CR 702.162a)";
+
+/// The refusal of a card whose gained keywords do not wait for the effect that takes them away.
+const KEYWORDS_DEPEND: &str =
+    "engine:keywords gained from others that another effect takes away (CR 613.8)";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -188,7 +195,9 @@ const HELD: &[(&str, &str)] = &[
     ("dcd97730-b793-4c0c-b158-625ac3656b4a", CARD_TYPE_NOT_SET),
     ("b5585eb5-4df3-4ae2-8c39-a8e7a9706dc2", NOT_ATTACKING),
     ("0ad48edf-49e2-4f3a-b50e-11231a616752", ANY_PHASE),
-    ("a7da9ec5-f82f-4a6d-9737-06a1556e2dd6", ONE_BY_ONE),
+    ("7ead01b9-def3-4f9d-a860-af64e94cb45e", CONVERTED_FROM_HAND),
+    ("cc18e782-a965-404f-96f1-348f3ed799fd", CONVERTED_FROM_HAND),
+    ("17f2342b-4dd8-445a-a7c1-4a15a5688294", KEYWORDS_DEPEND),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

@@ -89,6 +89,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-shows-the-top-card-and-the-face-down-creatures-of-others",
             "a-real-golem-shows-its-controller-the-face-down-creatures-of-others",
             "two-real-permanents-show-face-down-creatures-to-two-players",
+            "a-real-activated-ability-lets-you-look-at-others-face-down-creatures-until-end-of-turn",
         ],
     ),
     (

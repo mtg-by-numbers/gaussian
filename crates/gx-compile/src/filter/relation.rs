@@ -129,7 +129,8 @@ pub(crate) fn held(f: &Filter) -> Result<Option<ObjRef>, Refusal> {
         | ObjRef::Exiled(_)
         | ObjRef::Returned(_)
         | ObjRef::Moved(_)
-        | ObjRef::Picked(_) => Some(*o),
+        | ObjRef::Picked(_)
+        | ObjRef::Paid(_) => Some(*o),
         _ => None,
     };
     match f {
@@ -157,6 +158,7 @@ fn in_common(property: u8, o: ObjRef, at: Option<(ObjRef, u8)>, site: Site) -> O
     let with = match at {
         Some((held, r)) if held == o => of::REGISTER + r,
         _ if o == ObjRef::EventSubject => of::EVENT,
+        _ if o == ObjRef::Source && property == share::COLOUR => of::SOURCE,
         _ => return None,
     };
     let value = shares_value(property, with);

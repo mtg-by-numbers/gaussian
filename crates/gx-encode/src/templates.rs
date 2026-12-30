@@ -626,12 +626,12 @@ const ON_TABLE: [On; 48] = [
 ];
 
 #[rustfmt::skip]
-const CE_OP_TABLE: [CeOp; 26] = [
+const CE_OP_TABLE: [CeOp; 27] = [
     CeOp::Control, CeOp::AddTypes, CeOp::SetTypes, CeOp::RemoveTypes, CeOp::AddSubtypes,
     CeOp::RemoveSubtypes, CeOp::SetSubtypes, CeOp::AddColors, CeOp::SetColors,
     CeOp::AddKeywords, CeOp::RemoveKeywords, CeOp::RemoveAll, CeOp::SetPt, CeOp::ModPt,
-    CeOp::Switch, CeOp::Rule, CeOp::Copy, CeOp::SetCreatureSubtypes, CeOp::SetPower,
-    CeOp::SetToughness, CeOp::ModPtCount, CeOp::SetPtCount, CeOp::AddChosenType,
+    CeOp::Switch, CeOp::Rule, CeOp::Copy, CeOp::SetCreatureSubtypes, CeOp::ClearLandSubtypes,
+    CeOp::SetPower, CeOp::SetToughness, CeOp::ModPtCount, CeOp::SetPtCount, CeOp::AddChosenType,
     CeOp::Double, CeOp::GrantTrigger, CeOp::GrantActivated,
 ];
 

@@ -27,9 +27,9 @@ use crate::lower::{Refusal, args, empty, kind, null, shape};
 use crate::toggle;
 use gx_ir::ability::{AbilitySort, ActCond, Limits};
 use gx_ir::arith::Expr;
-use gx_ir::cost::CostPart;
+use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Mana;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, ObjSet, Prop, Zone};
 use gx_ir::value::Value as Num;
 
 /// The value of a field, or null.
@@ -63,6 +63,16 @@ fn one_cond(
 /// An activated ability's [`Limits`] and the cost changes its modifiers carry (CR
 /// 602.5, 601.2f). Every activated ability, equip among them, reads its limits here.
 pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Vec<CostPart>), Refusal> {
+    limits_for(l, None)
+}
+
+/// [`limits`] with access to the ability's [`Cost`] so `X is <number>` modifiers
+/// (CR 107.3b, 602.2b) can replace `{X}` with a dynamic mana increase without an
+/// announcement choice.
+pub(super) fn limits_for(
+    l: Option<&Value>,
+    cost: Option<&mut Cost>,
+) -> Result<(Limits, Vec<CostPart>), Refusal> {
     let l = l.unwrap_or(&Value::Null);
     let mods = field(l, "modifiers");
     let theirs = opponents_only(mods);
@@ -71,10 +81,12 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Vec<CostPart>), Refus
     let none = Value::Arr(Vec::new());
     let mods = if plain { mods } else { &none };
     let most = max_per_turn(mods)?;
-    let red = if most.is_some() {
-        Vec::new()
+    let (red, fixed_cond) = if most.is_some() {
+        (Vec::new(), None)
+    } else if let Some((x_val, needs_exiled)) = fixed_x(mods)? {
+        apply_fixed_x(cost, x_val, needs_exiled)?
     } else {
-        change(mods)?.into_iter().chain(least).collect()
+        (change(mods)?.into_iter().chain(least).collect(), None)
     };
     let any_player = any_player(l)? || theirs;
     let once = once(l)?;
@@ -109,7 +121,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<(Limits, Vec<CostPart>), Refus
     } else {
         Some(act_cond::cond(c)?)
     };
-    lim.cond = one_cond(cond, most, who_when)?;
+    lim.cond = one_cond(cond, most.or(fixed_cond), who_when)?;
     if any_player && lim.cond.as_ref().is_some_and(act_cond::activators_own) {
         return Err(refuse());
     }
@@ -162,6 +174,107 @@ fn keyword(word: Option<&str>, lim: &mut Limits) -> Result<(), Refusal> {
     lim.cond = (!toggle::on(always)).then_some(cond);
     lim.once_each_turn = !toggle::on(often);
     Ok(())
+}
+
+/// "X is <a number>" (CR 107.3b, 602.2b): returns `Some((value, needs_exiled))` when
+/// `mods` is a single `ActivationRule::XIs` equality, `None` for any other modifier.
+fn fixed_x(mods: &Value) -> Result<Option<(Num, bool)>, Refusal> {
+    let Some([m]) = mods.arr() else {
+        return Ok(None);
+    };
+    if kind(m) != Some("ActivationRule") {
+        return Ok(None);
+    }
+    let Some(x_is) = args(m).get("XIs") else {
+        return Ok(None);
+    };
+    let bad = || shape("activation cost modifier");
+    if kind(x_is) != Some("Compare")
+        || args(x_is).get("comparison").and_then(Value::str) != Some("Equal")
+    {
+        return Err(bad());
+    }
+    let val = field(args(x_is), "value");
+    if let Some(mv) = exiled_mana_value(val) {
+        return Ok(Some((mv, true)));
+    }
+    number(val).map(|n| Some((n, false))).map_err(|_| bad())
+}
+
+/// `ObjectProperty(ManaValue, Query(0, Zone(Exile, Card, ExiledWith(Source))))`:
+/// the mana value of the card exiled with the source (CR 607.2a, 107.3b).
+fn exiled_mana_value(v: &Value) -> Option<Num> {
+    if kind(v) != Some("ObjectProperty")
+        || args(v).get("property").and_then(Value::str) != Some("ManaValue")
+        || args(v).get("information").and_then(Value::str) != Some("CurrentOrLastKnown")
+    {
+        return None;
+    }
+    let obj = field(args(v), "object");
+    if kind(obj) != Some("Query") || args(obj).get("index").and_then(Value::int) != Some(0) {
+        return None;
+    }
+    let objs = field(args(obj), "objects");
+    if kind(objs) != Some("Zone")
+        || args(objs).get("kind").and_then(Value::str) != Some("Card")
+        || args(objs)
+            .get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            != Some("Exile")
+    {
+        return None;
+    }
+    let f = field(args(objs), "filter");
+    if kind(f) != Some("ExiledWith") || kind(args(f)) != Some("Source") {
+        return None;
+    }
+    Some(Num::Expr(Box::new(Expr::Most(
+        Prop::ManaValue,
+        ObjSet::Zone {
+            zone: Zone::Exile,
+            players: None,
+            filter: Filter::ExiledWith { link: 0 },
+        },
+    ))))
+}
+
+/// Replaces `{X}` in `cost` with a dynamic generic-mana increase equal to `mult * x_val`
+/// (CR 107.3b, 601.2f, 602.2b), and when `needs_exiled` is true gates activation on at
+/// least one card being exiled with the source (undefined X cannot be paid).
+fn apply_fixed_x(
+    cost: Option<&mut Cost>,
+    x_val: Num,
+    needs_exiled: bool,
+) -> Result<(Vec<CostPart>, Option<ActCond>), Refusal> {
+    let bad = || shape("activation cost modifier");
+    let cost = cost.ok_or_else(bad)?;
+    let mana = cost
+        .parts
+        .iter_mut()
+        .find_map(|p| match p {
+            CostPart::Mana(m) if m.x > 0 => Some(m),
+            _ => None,
+        })
+        .ok_or_else(bad)?;
+    let mult = mana.x;
+    mana.x = 0;
+    let by = if mult == 1 {
+        x_val
+    } else {
+        Num::Expr(Box::new(Expr::Mul(Num::Fixed(i32::from(mult)), x_val)))
+    };
+    let part = CostPart::ManaChange {
+        more: true,
+        colour: None,
+        by,
+    };
+    let cond =
+        (needs_exiled && !toggle::on("fixed-x-exile-gate-dropped")).then_some(ActCond::YardWhere {
+            n: 1,
+            filter: Filter::ExiledWith { link: 0 },
+        });
+    Ok((vec![part], cond))
 }
 
 /// The one modifier of `mods`, nothing when there is none (CR 601.2f): the mana it takes off, of each type,

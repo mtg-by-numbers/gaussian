@@ -127,21 +127,34 @@ impl Driver<'_> {
         Ok(true)
     }
 
-    /// "You may exile it": naming the card looked at, the top of a player's
-    /// library, says yes (CR 608.2d).
+    /// "You may exile it" or "may put that card on the bottom" (clash, CR 701.30c):
+    /// naming the card looked at, the top of a player's library, says yes (CR 608.2d).
     fn named_top_card(&mut self, by: usize, value: &Target) -> Result<bool, Refusal> {
-        if self.pending_of(Options::TopCard)?.is_none() {
+        let top_opt = self.pending_of(Options::TopCard)?.is_some();
+        let may = self
+            .pending_choice()?
+            .is_some_and(|p| p.topic == "yesno" && p.ckind == Some(ckind::FLOW));
+        if !top_opt && !may {
             return Ok(false);
         }
         let Target::Object(o) = value else {
             return Ok(false);
         };
-        let Arg::Handle(h) = self.handle(o)? else {
+        // A name that is of no card, as the ability's own, is an answer of another form.
+        let Some(h) = self.handles.get(o).cloned() else {
             return Ok(false);
         };
         let r = self.read()?;
-        let tops = (0..r.seats.len()).filter_map(|s| objects(&r, Zone::Library, s).first());
-        if !tops.into_iter().any(|top| top.handles.contains(&h)) {
+        let matched = if top_opt {
+            (0..r.seats.len())
+                .filter_map(|s| objects(&r, Zone::Library, s).first())
+                .any(|top| top.handles.contains(&h))
+        } else {
+            objects(&r, Zone::Library, by)
+                .first()
+                .is_some_and(|top| top.handles.contains(&h))
+        };
+        if !matched {
             return Ok(false);
         }
         self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;

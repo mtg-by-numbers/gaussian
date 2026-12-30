@@ -1,0 +1,88 @@
+# Four seats. A real creature (Oracle id 0a73289f-0f0b-4316-be21-8edcbb08bd7c)
+# may be exerted as it attacks; when exerted, it exiles the top two cards of
+# your library and lets you play them until the end of your next turn (CR
+# 601.3, 611.2a, 701.43a). Normal timing and land-drop rules still apply
+# (CR 305.2, 601.3), and the permission persists through your next turn even
+# after the creature leaves the battlefield.
+scenario a-real-exert-attacker-exiles-two-playable-until-end-of-next-turn
+cites 406.1 305.2
+source cr-rule 406.1
+seats 4
+format commander
+tag exert exile play-permission oracle multiplayer
+def "Stand-in Exerter" oracle 0a73289f-0f0b-4316-be21-8edcbb08bd7c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Exerter" as @ex
+card p1 battlefield "Stand-in Glade" as @g1
+card p1 battlefield "Stand-in Glade" as @g2
+card p1 hand "Stand-in Ridge" as @hand_land
+card p1 library "Stand-in Ridge" as @top1
+card p1 library "Stand-in Bear" as @top2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ex p2
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Both top cards are exiled; neither a land nor a creature can be played during combat.
+zone @top1 exile
+zone @top2 exile
+not-playable @top1
+not-castable-impulse @top2
+
+[actions]
+# Advance to p1 main2: land can be played now.
+p1 pass-to p1 main2
+
+[expect]
+playable @top1
+castable-impulse @top2
+
+[actions]
+p1 play @top1
+
+[expect]
+# Playing the exiled land uses p1's land play for the turn (CR 305.2).
+not-playable @hand_land
+
+[actions]
+# Advance around the table to p1's next main1: @ex stays tapped (exerted) and @top2 is still castable.
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+tapped @ex
+castable-impulse @top2
+
+[actions]
+p1 activate @g1
+p1 activate @g2
+p1 cast @top2 as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top1 battlefield
+zone @top2 battlefield

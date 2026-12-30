@@ -222,8 +222,9 @@ fn from_exile_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
 }
 
 /// The cards in exile a permission or a look names (CR 607.2a): [`Filter::ANY`](gx_prog::filter::Filter::ANY)
-/// for all those exiled with the source, else the filter of the others. The two together, a face whose
-/// abilities each have a link of their own (CR 607.2h), and every card in exile refuse.
+/// for all those exiled with the source, else the filter of the others (which may include
+/// `ExiledWith` alongside other card tests). A face whose abilities each have a link of their own
+/// (CR 607.2h), and every card in exile, refuse.
 pub(crate) fn exiled(
     cards: &gx_ir::filter::ObjSet,
     st: &Subtypes,
@@ -232,10 +233,21 @@ pub(crate) fn exiled(
     use gx_ir::filter::{Filter, ObjSet, Zone};
     let other = || Err("engine:play permission cards".into());
     if let Some((link, rest)) = linked::picked(cards) {
-        return match rest {
-            Filter::Any if linked::mapped(link) == 0 => Ok(gx_prog::filter::Filter::ANY),
-            _ => other(),
-        };
+        if linked::mapped(link) != 0 {
+            return other();
+        }
+        if rest == Filter::Any {
+            return Ok(gx_prog::filter::Filter::ANY);
+        }
+        // Verify `rest` uses only facts `exile_rule` fills, then compile with `EXILED_WITH`.
+        crate::filter::compile_with(&rest, Site::Other, st, crate::filter::fills::EXILED)?;
+        let both = Filter::AllOf(vec![Filter::ExiledWith { link }, rest]);
+        return crate::filter::compile_with(
+            &both,
+            Site::Other,
+            st,
+            crate::filter::fills::EXILED | gx_prog::filter::needs::MARK,
+        );
     }
     let ObjSet::Zone {
         zone: Zone::Exile,

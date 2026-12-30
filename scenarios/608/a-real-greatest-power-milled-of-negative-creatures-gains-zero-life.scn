@@ -1,0 +1,37 @@
+# CR 107.1b: an older card (1896c513) that puts three cards into a graveyard and gains
+# life equal to the greatest power among creature cards put there this way gains 0 life
+# when all of them have negative power (-1).
+scenario a-real-greatest-power-milled-of-negative-creatures-gains-zero-life
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+def "LookFour" oracle 1896c513-ec48-4c8f-9acb-30bc6357fce2
+def "NegElem" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+[setup]
+life p1 40
+card p1 hand "LookFour" as @s
+card p1 library "NegElem" as @n1
+card p1 library "NegElem" as @n2
+card p1 library "NegElem" as @n3
+card p1 library "NegElem" as @n4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{B}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @n1
+[expect]
+zone @n1 hand
+zone @n2 graveyard
+zone @n3 graveyard
+zone @n4 graveyard
+life p1 40

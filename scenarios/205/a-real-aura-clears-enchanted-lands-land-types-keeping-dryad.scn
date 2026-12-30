@@ -1,0 +1,23 @@
+# CR 205.3i: an aura (b256c311) that makes enchanted land lose all land types and abilities
+# removes Forest from a Forest Dryad while keeping Dryad.
+scenario a-real-aura-clears-enchanted-lands-land-types-keeping-dryad
+cites 205.3i
+source cr-rule 205.3i
+seats 4
+format commander
+def "BlankAura" oracle b256c311-e37d-4b3c-889c-85443e3d5e7e
+def "ForestDryad" oracle e996cd67-739c-40f4-b276-0042acf26c71
+[setup]
+card p2 battlefield "ForestDryad" as @arbor
+card p1 battlefield "BlankAura" attached @arbor as @aura
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 pass
+[expect]
+not-subtype @arbor Forest
+subtype @arbor Dryad

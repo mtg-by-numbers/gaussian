@@ -687,7 +687,8 @@ fn counters_only_kind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         let Some(ins) = posed_instr(cx, f, at) else {
             break;
         };
-        if !state.step(&ins, at) {
+        let next = posed_instr(cx, f, at + 1);
+        if !state.step(&ins, next, at) {
             return None;
         }
     }
@@ -699,6 +700,19 @@ struct CounterScan {
     obj_regs: u64,
     found: Option<u8>,
     cleared_at: Option<u16>,
+}
+
+/// Set register read by `ADD_EFFECT` via its high-nibble set scope (`(a >> 8) & 0xF`, 1-based),
+/// when not a live scope (`1 << 12`).
+fn effect_set(ins: &Instr) -> Option<u16> {
+    if ins.op != Opcode::AddEffect {
+        return None;
+    }
+    let a = Exec::imm(ins.args[0]);
+    if a & (1 << 12) != 0 {
+        return None;
+    }
+    ((a >> 8) & 0xF).checked_sub(1)
 }
 
 /// Set register overwritten (without reading its prior contents) by `ins`, if any.
@@ -755,7 +769,7 @@ impl CounterScan {
         }
     }
 
-    fn step(&mut self, ins: &Instr, at: u16) -> bool {
+    fn step(&mut self, ins: &Instr, next: Option<Instr>, at: u16) -> bool {
         use gx_prog::op::Slot as OpSlot;
         // If code jumps back to or before a cleared set, the set could come alive again: offer all.
         if let Some(cleared) = self.cleared_at
@@ -792,10 +806,11 @@ impl CounterScan {
             return true;
         }
         if !ignore_other
-            && slots
+            && (slots
                 .iter()
                 .zip(ins.args)
                 .any(|(s, a)| *s == OpSlot::Set && matches!(a, Arg::Imm(i) if self.has_set(i)))
+                || effect_set(ins).is_some_and(|s| self.has_set(s)))
         {
             return false;
         }
@@ -803,7 +818,7 @@ impl CounterScan {
             .iter()
             .zip(ins.args)
             .any(|(s, a)| *s != OpSlot::Dst && matches!(a, Arg::Reg(r) if self.has_obj(r)));
-        if uses_obj && !self.step_obj_use(ins) && !ignore_other {
+        if uses_obj && !self.step_obj_use(ins, next) && !ignore_other {
             return false;
         }
         self.clear_dst(ins);
@@ -857,8 +872,20 @@ impl CounterScan {
         true
     }
 
-    fn step_obj_use(&mut self, ins: &Instr) -> bool {
+    fn step_obj_use(&mut self, ins: &Instr, next: Option<Instr>) -> bool {
         if matches!(ins.op, Opcode::JumpIf | Opcode::JumpIfNot) {
+            return true;
+        }
+        if ins.op == Opcode::Get
+            && let [Arg::Reg(dst), Arg::Reg(src), Arg::Imm(p)] = ins.args
+            && self.has_obj(src)
+            && p == u16::from(gx_prog::filter::prop::CONTROLLER)
+            && next.is_some_and(|n| {
+                n.op == Opcode::AddCounters
+                    && matches!(n.args[0], Arg::Reg(r) if r == src)
+                    && gx_prog::op::counter_putter(Exec::imm(n.args[1])) == Some(dst)
+            })
+        {
             return true;
         }
         if ins.op == Opcode::AddCounters
@@ -875,7 +902,7 @@ impl CounterScan {
 
 /// The fixed counter kind id of an `ADD_COUNTERS` instruction, if not dynamic or zero.
 fn counter_kind(ins: &Instr) -> Option<u8> {
-    let raw = Exec::imm(ins.args[1]);
+    let raw = Exec::imm(ins.args[1]) & gx_prog::op::COUNTER_KIND_MASK;
     let id = (raw & 0xff) as u8;
     (gx_prog::op::counter_in(raw).is_none() && id != 0).then_some(id)
 }

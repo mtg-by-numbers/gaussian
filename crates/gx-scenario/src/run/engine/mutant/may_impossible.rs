@@ -99,7 +99,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CountersScanIgnoresOtherUses,
         &["614.17b"],
-        &["a-counter-pick-with-a-second-effect-still-offers-barred-creatures"],
+        &[
+            "a-counter-pick-with-a-second-effect-still-offers-barred-creatures",
+            "a-real-counter-and-effect-pick-still-offers-creature-when-counters-forbidden",
+        ],
     ),
 ];
 

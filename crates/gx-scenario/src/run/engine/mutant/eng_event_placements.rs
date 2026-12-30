@@ -76,6 +76,14 @@ group! {
     MergedCardMultipliesTop,
     /// Card-destination look-back triggers drop LOOK_BACK, missing departures alongside the watcher (CR 603.10a).
     CardDestDropsLookBack,
+    /// A spell whose additional cost sacrifices a permanent does not record the paid object (CR 400.7j, 608.2h broken).
+    SpellPaidObjectUnrecorded,
+    /// `CAST` drops `ANY_TYPE` so mana of any type cannot be spent to cast the spell (CR 609.4b broken).
+    CastAnyTypeDropped,
+    /// A graveyard-only blitz/warp permission casts for the printed mana cost instead (CR 702.152a, 702.185a broken).
+    YardAltCastsPrinted,
+    /// A standing exile permission drops its finality counter rider on entry (CR 122.1h, 614.1c broken).
+    ExileRuleFinalityDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -132,6 +140,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MergedCardReadsTopOnly, "merged-card-reads-top-only"),
     (M::MergedCardMultipliesTop, "merged-card-multiplies-top"),
     (M::CardDestDropsLookBack, "card-dest-drops-look-back"),
+    (M::SpellPaidObjectUnrecorded, "spell-paid-object-unrecorded"),
+    (M::CastAnyTypeDropped, "cast-any-type-dropped"),
+    (M::YardAltCastsPrinted, "yard-alt-casts-printed"),
+    (M::ExileRuleFinalityDropped, "exile-rule-finality-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -332,6 +344,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-library-watcher-looks-back-for-public-moves-but-not-hidden-zones",
         ],
     ),
+    (
+        M::SpellPaidObjectUnrecorded,
+        &["608.2h"],
+        &[
+            "a-real-spell-sacrifices-creature-and-target-discards-sharing-color",
+            "a-real-spell-sacrifices-creature-and-destroys-sharing-creature-type",
+        ],
+    ),
+    (
+        M::CastAnyTypeDropped,
+        &["609.4b"],
+        &[
+            "a-real-combat-trigger-casts-from-defenders-graveyard-with-any-mana",
+            "a-real-saga-exiles-spells-and-casts-one-with-any-mana",
+        ],
+    ),
+    (
+        M::YardAltCastsPrinted,
+        &["702.185a"],
+        &["a-real-creature-casts-from-graveyard-using-warp-and-returns-from-exile"],
+    ),
+    (
+        M::YardAltCastsPrinted,
+        &["702.152a"],
+        &["a-real-creature-casts-from-graveyard-using-blitz-and-draws-at-end-step"],
+    ),
+    (
+        M::ExileRuleFinalityDropped,
+        &["607.2a"],
+        &["a-real-druid-exiles-and-casts-own-dinosaur-with-finality-counter"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -373,4 +416,17 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MergedCardReadsTopOnly, "gx-core::trigger::observe"),
     (M::MergedCardMultipliesTop, "gx-core::trigger::observe"),
     (M::CardDestDropsLookBack, "gx-view::trig_index"),
+    (
+        M::SpellPaidObjectUnrecorded,
+        "gx-core::control::cast::paid_cost",
+    ),
+    (M::CastAnyTypeDropped, "gx-core::control::cast::resolving"),
+    (
+        M::YardAltCastsPrinted,
+        "gx-core::control::cast::origin::alt_cast",
+    ),
+    (
+        M::ExileRuleFinalityDropped,
+        "gx-core::control::cast::origin::exile_rule",
+    ),
 ];

@@ -851,9 +851,12 @@ impl<B: MarkOps> Regions<'_, B> {
 }
 
 #[inline(always)]
-pub(super) fn is_pile_leave(slots: &[Slot], ev: &Event) -> bool {
+pub(super) fn is_pile_leave(slots: &[Slot], n: usize, ev: &Event) -> bool {
     let si = ObjRef::from_u32(ev.a).slot as usize;
-    ev.cause != Cause::Create as u8 && slots.get(si).is_some_and(|s| s.pile != 0)
+    ev.cause != Cause::Create as u8
+        && slots
+            .get(si)
+            .is_some_and(|s| s.pile != 0 && s.zone != zone::stack(n))
 }
 /// Whether `ev` turns a merged permanent over, face up or face down, so that its parts turn too
 /// ([`fold_turn_parts`]).

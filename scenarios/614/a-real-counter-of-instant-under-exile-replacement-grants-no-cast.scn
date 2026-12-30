@@ -1,0 +1,51 @@
+# Four seats (CR 614.6, 701.6a): a real conditional counter (Oracle id
+# d7cba934-02ad-4677-bb4d-50808b01b4f9) counters p2's instant while a graveyard-exiling
+# replacement permanent is on the battlefield. Even though the instant ends up in exile via
+# the other replacement effect, it was not a permanent spell exiled by the counter, so p1
+# receives no permission to cast it.
+scenario a-real-counter-of-instant-under-exile-replacement-grants-no-cast
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag counter exile replacement oracle multiplayer
+def "Blue Decree" oracle d7cba934-02ad-4677-bb4d-50808b01b4f9
+def "White Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Red Strike" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+turn p2 main1
+card p3 battlefield "White Rest" as @rip
+card p2 hand "Red Strike" as @bolt
+card p1 hand "Blue Decree" as @dec
+card p1 library "Plain Field" x 5
+card p2 library "Plain Field" x 5
+card p3 library "Plain Field" x 5
+card p4 library "Plain Field" x 5
+mana p1 {4}{U}{U}
+mana p2 {R}
+autopay
+
+[actions]
+p2 cast @bolt
+p2 choose p4
+p2 pass
+p3 pass
+p4 pass
+p1 cast @dec
+p1 choose @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p4 40
+zone @bolt exile
+not-castable-as @bolt plotted
+not-castable-impulse @bolt

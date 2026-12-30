@@ -45,8 +45,8 @@ impl Driver<'_> {
     }
 
     /// Whether `by`'s list is of cards put into a library since the last action that is no answer, where
-    /// nothing asked in which order: it is one card, or as many were shuffled into the library. A shuffle
-    /// hides which card is which, so those are counted.
+    /// nothing asked in which order: it is one card, or distinct cards that were each shuffled into the
+    /// library.
     pub(super) fn put_in_one_order(
         &mut self,
         by: usize,
@@ -56,9 +56,40 @@ impl Driver<'_> {
             return Ok(false);
         }
         let since = self.auto_choice.offers.log;
-        Ok(match (named.len(), self.object_slots(named).as_slice()) {
-            (1, &[slot]) => self.eng.put_since(slot, since),
-            (n, _) => n > 1 && self.eng.shuffled_in(by, since) >= n,
-        })
+        if let [Target::Object(_)] = named {
+            return Ok(matches!(
+                self.object_slots(named).as_slice(),
+                &[slot] if self.eng.put_since(slot, since)
+            ));
+        }
+        if named.len() <= 1 {
+            return Ok(false);
+        }
+        let slots: Vec<usize> = named
+            .iter()
+            .filter_map(|t| match t {
+                Target::Object(alias) => {
+                    let h = self.handles.get(alias.as_str())?.clone();
+                    self.auto_choice
+                        .offers
+                        .slots
+                        .iter()
+                        .find_map(|(k, s)| (*k == h).then_some(*s))
+                        .or_else(|| self.eng.handle_slot(&h))
+                }
+                Target::Player(_) => None,
+            })
+            .collect();
+        if slots.len() != named.len() {
+            return Ok(false);
+        }
+        let mut seen = Vec::with_capacity(slots.len());
+        let unique = slots.iter().all(|s| {
+            let ok = !seen.contains(s);
+            seen.push(*s);
+            ok
+        });
+        let shuffled = self.eng.shuffled_in(by, since);
+        Ok(unique && slots.iter().all(|s| shuffled.contains(s)))
     }
 }

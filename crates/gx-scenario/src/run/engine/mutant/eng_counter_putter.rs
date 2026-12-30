@@ -36,6 +36,8 @@ group! {
     PutOneOccurrence,
     /// The row of an effect about "you put counters" hears every player (CR 109.5, 122.6 broken).
     MadeRowHearsEveryPutter,
+    /// `ADD_COUNTERS` ignores an explicit putting seat and credits the ability's controller (CR 122.6 broken).
+    PutterIsAbilityController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -62,6 +64,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::PutOneOccurrence, "put-counters-one-occurrence"),
     (M::MadeRowHearsEveryPutter, "made-row-hears-every-putter"),
+    (M::PutterIsAbilityController, "add-counters-putter-is-controller"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -74,6 +77,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::MadeRowHearsEveryPutter,
         &["122.6"],
         &["one-more-counter-is-put-by-the-player-who-made-the-effect"],
+    ),
+    (
+        M::PutterIsAbilityController,
+        &["122.6"],
+        &[
+            "a-real-opponent-who-puts-a-counter-by-another-players-ability-is-credited",
+            "a-real-opponent-who-amasses-by-another-players-ability-is-credited",
+            "a-real-upkeep-player-who-puts-a-flood-counter-is-credited",
+        ],
     ),
     (
         M::OpNamesNoPutter,

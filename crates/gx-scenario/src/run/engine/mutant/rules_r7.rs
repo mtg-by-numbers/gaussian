@@ -58,6 +58,9 @@ group! {
     /// An effect that puts an Aura onto the battlefield attached to an
     /// object it can't legally enchant lets it enter (CR 303.4i).
     PutAttachedAuraIllegalHostEnters,
+    /// An effect that puts a double-faced card onto the battlefield transformed and attached
+    /// enters it front-face up instead (CR 712.11a, 303.4h).
+    PutAttachedTransformedFrontFace,
     /// An Aura spell enters attached to a target that can't be enchanted by it, and goes away at the
     /// next check (CR 303.4i).
     AuraSpellHostUnasked,
@@ -103,6 +106,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::PutAttachedAuraIllegalHostEnters,
         "put-attached-aura-illegal-host-enters",
+    ),
+    (
+        M::PutAttachedTransformedFrontFace,
+        "put-attached-transformed-front-face",
     ),
     (M::AuraSpellHostUnasked, "aura-spell-host-unasked"),
 ];
@@ -219,6 +226,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::PutAttachedTransformedFrontFace,
+        &["303.4h"],
+        &[
+            "a-real-transforming-aura-returns-as-a-curse-attached-to-target-opponent",
+            "a-real-transforming-rogue-returns-as-an-aura-attached-to-target-creature",
+        ],
+    ),
+    (
         M::TokenEntersUnattached,
         &["303.4f"],
         &[
@@ -285,6 +300,15 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::PutAttachedAuraIllegalHostEnters,
+        "gx-core::exec::library::put_attached",
+    ),
+    (
+        M::PutAttachedTransformedFrontFace,
+        "gx-core::exec::library",
+    ),
+    // The front face the point leaves up is no Aura: the row's home (CR 303.4h) lets it enter unattached.
+    (
+        M::PutAttachedTransformedFrontFace,
         "gx-core::exec::library::put_attached",
     ),
     (M::TokenEntersUnattached, "gx-core::exec::attach"),

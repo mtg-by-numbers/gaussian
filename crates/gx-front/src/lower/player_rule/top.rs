@@ -49,6 +49,11 @@ use gx_ir::library::Library;
 /// The operation kind a rewritten pair carries.
 pub(in crate::lower) const OP: &str = "ImpulseExile";
 
+/// Rewrites impulse-exile pairs inside a standalone instruction list (`lanes::exert`).
+pub(in crate::lower) fn rewrite_branch(v: &Value) -> Result<Option<Value>, Refusal> {
+    rewrite(v)
+}
+
 /// An ability holding a pair, lowered from a copy with the pair rewritten.
 pub fn ability(a: &Value) -> Answer<Ability> {
     // CR 603.7c: "those cards that are still exiled", read by a delayed trigger, is held first.

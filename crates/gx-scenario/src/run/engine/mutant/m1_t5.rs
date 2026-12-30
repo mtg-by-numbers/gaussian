@@ -54,6 +54,10 @@ group! {
     /// Each of several coin flips has its effect before the next coin is flipped (wrong, CR 705.2, 608.2c).
     /// Lowering toggle `each-flip-acts-before-the-next` in `gx-front::lower::players`.
     EachFlipActsBeforeTheNext,
+    /// A madness cast's alternative-cost designation is left until commit instead of announce,
+    /// so target count and division at 601.2c/601.2d read `AltCostPaid(Madness)` as false (wrong,
+    /// CR 601.2b, 702.35a). Engine point `madness-alt-cost-late` in `gx-core::control::cast::origin::alt_ask`.
+    MadnessAltCostLate,
 }
 
 /// The `gx-compile::toggle` name each wrong-compile variant turns on.
@@ -77,6 +81,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ActivateShareMayBeZero, "activate-share-may-be-zero"),
     (M::TriggerShareDropped, "trigger-share-dropped"),
     (M::TriggerShareMayBeZero, "trigger-share-may-be-zero"),
+    (M::MadnessAltCostLate, "madness-alt-cost-late"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -107,13 +112,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DividedAmountHeldToEight,
-        &["601.2d"],
-        &["a-real-x-of-twelve-is-divided-between-two-attackers"],
+        &["601.2d", "702.33d", "702.35b"],
+        &[
+            "a-real-x-of-twelve-is-divided-between-two-attackers",
+            "a-real-kicked-divided-damage-splits-ten-and-loses-illegal-share",
+            "a-real-madness-divided-damage-splits-x-and-loses-illegal-share",
+        ],
+    ),
+    (
+        M::MadnessAltCostLate,
+        &["702.35b"],
+        &["a-real-madness-divided-damage-splits-x-and-loses-illegal-share"],
     ),
     (
         M::OtherWordTakesAShare,
-        &["601.2d"],
-        &["a-real-divided-damage-gives-no-share-to-the-target-opponent"],
+        &["601.2d", "700.2c"],
+        &[
+            "a-real-divided-damage-gives-no-share-to-the-target-opponent",
+            "a-real-modal-divided-counters-loses-illegal-share",
+        ],
     ),
     (
         M::ActivateShareDropped,
@@ -143,12 +160,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DividedCountersFixedOne,
-        &["601.2d", "602.2b", "603.3d"],
+        &["601.2d", "602.2b", "603.3d", "700.2c"],
         &[
             "a-real-divided-counters-spell-gives-each-target-its-share",
             "an-activated-divided-counters-gives-each-target-its-share",
             "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
             "a-triggered-divided-counters-runs-its-trailing-life-gain-after-counters",
+            "a-real-modal-divided-counters-loses-illegal-share",
         ],
     ),
     (

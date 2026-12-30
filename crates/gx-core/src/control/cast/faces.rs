@@ -239,6 +239,16 @@ pub(super) fn list_card<
             return false;
         }
     }
+    // CR 702.162a: More Than Meets the Eye — cast a transforming card converted (back face up)
+    // for its alternative cost from hand or command zone.
+    if CASTING
+        && lay == layout::TRANSFORMING
+        && super::origin::disturb::converted_castable(cx, seat, (slot, card), ok, memo)
+            .unwrap_or(false)
+        && !sink.push(code(class::CAST, arg(slot, 1, cast_as::TRANSFORMED)))
+    {
+        return false;
+    }
     true
 }
 

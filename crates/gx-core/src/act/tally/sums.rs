@@ -132,6 +132,7 @@ fn counts(e: u8, ev: &Event, to_player: bool) -> bool {
         edge::DEALT_TO => !to_player,
         edge::DEALT_BY => true,
         edge::NONCOMBAT_DEALT_BY => ev.flags() & super::COMBAT_FLAG == 0,
+        edge::COMBAT_DEALT_BY_PLAYER => ev.flags() & super::COMBAT_FLAG != 0 && to_player,
         // Engine point (CR 510.2): combat damage to a permanent, which is none to a player.
         edge::COMBAT_DEALT_BY => {
             let any = gx_state::mutant::on("source-sum-of-combat-damage-to-a-permanent");

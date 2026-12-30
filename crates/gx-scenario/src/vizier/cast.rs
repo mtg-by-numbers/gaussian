@@ -29,30 +29,46 @@ fn paid_how(modes: &[u32]) -> (Option<u32>, &[u32]) {
     }
 }
 
-/// The face and mode of a cast of a one-faced card said to be paid `how`: the
-/// free one must be offered, the ordinary one must not be it.
-fn normal_cast(i: CastInfo, how: Option<u32>) -> Result<(u8, u8), Refusal> {
+/// The face and mode of a cast of a one-faced card said to be paid `how`, and
+/// whether a rule-given alternative cost (`Some(true)`) or the printed cost
+/// (`Some(false)`) must be verified at the announce stage when no separate
+/// free cast-as mode is listed.
+fn normal_cast(
+    i: CastInfo,
+    how: Option<u32>,
+    has_cost_instead: bool,
+) -> Result<((u8, u8), Option<bool>), Refusal> {
     match (how, i.6) {
-        (Some(FOR_NOTHING), Some(free)) => Ok(free),
+        (Some(FOR_NOTHING), Some(free)) => Ok((free, None)),
+        (Some(FOR_NOTHING), None) if has_cost_instead => Ok((i.4, Some(true))),
         (Some(FOR_NOTHING), None) => Err(Refusal::illegal(
             "no permission casts the card without paying its mana cost",
         )),
         (Some(_), Some(free)) if free == i.4 => Err(Refusal::illegal(
             "the card cannot be cast for its mana cost",
         )),
-        _ => Ok(i.4),
+        (Some(FOR_ITS_COST), None) if has_cost_instead => Ok((i.4, Some(false))),
+        _ => Ok((i.4, None)),
     }
 }
 
-/// The face and mode of a cast said to be paid `how`, `planned` for a card of several faces.
-fn face_cast(i: CastInfo, how: Option<u32>, planned: (u8, u8)) -> Result<(u8, u8), Refusal> {
+/// The face and mode of a cast said to be paid `how`, `planned` for a card of several faces,
+/// and whether a rule-given alternative cost must be chosen/refused at announce.
+fn face_cast(
+    i: CastInfo,
+    how: Option<u32>,
+    planned: (u8, u8),
+    has_cost_instead: bool,
+) -> Result<((u8, u8), Option<bool>), Refusal> {
     match (i.0 == L::NORMAL, how) {
-        (true, _) => normal_cast(i, how),
+        (true, _) => normal_cast(i, how, has_cost_instead),
+        (false, Some(FOR_NOTHING)) if has_cost_instead => Ok((planned, Some(true))),
         (false, Some(FOR_NOTHING)) => Err(Refusal::unsupported(
             "action:face",
             "a card of several faces cast without paying its mana cost",
         )),
-        _ => Ok(planned),
+        (false, Some(FOR_ITS_COST)) if has_cost_instead => Ok((planned, Some(false))),
+        _ => Ok((planned, None)),
     }
 }
 
@@ -214,6 +230,47 @@ fn all_modes_listed(sp: &[u32], modes: u8) -> bool {
     })
 }
 
+fn alt_cost_pick(
+    given: Option<bool>,
+    alt: Option<bool>,
+    ways: u16,
+) -> Result<(i64, bool), Refusal> {
+    match given {
+        Some(true) => {
+            let g = ways & !0b11;
+            if g == 0 {
+                return Err(Refusal::illegal(
+                    "no permission casts the card without paying its mana cost",
+                ));
+            }
+            if g.count_ones() > 1 {
+                return Err(super::never_asked(
+                    "more than one alternative cost is offered",
+                ));
+            }
+            Ok((i64::from(g.trailing_zeros()), true))
+        }
+        Some(false) => {
+            if ways & 1 == 0 {
+                return Err(Refusal::illegal(
+                    "the card cannot be cast for its mana cost",
+                ));
+            }
+            Ok((0, false))
+        }
+        None => Ok((i64::from(alt == Some(true)), false)),
+    }
+}
+
+fn check_given_result(given: Option<bool>, used_given: bool) -> Result<(), Refusal> {
+    if given == Some(true) && !used_given {
+        return Err(super::never_asked(
+            "no permission casts the card without paying its mana cost",
+        ));
+    }
+    Ok(())
+}
+
 fn check_unused_choices(choices: &[(u32, CC)], used: &[bool], ks: u8) -> Result<(), Refusal> {
     for (_, &(idx, ref ch)) in choices.iter().enumerate().filter(|(i, _)| !used[*i]) {
         if idx >= u32::from(ks) {
@@ -285,7 +342,7 @@ impl Driver<'_> {
         let (how, modes) = paid_how(modes);
         let (mut face, mut mode, _, _) = plan(info, modes);
         if info.0 == L::NORMAL {
-            (face, mode) = normal_cast(info, how).ok()?;
+            ((face, mode), _) = normal_cast(info, how, self.eng.has_cost_instead()).ok()?;
         }
         let (face, mode) = (self.eng).cast_permitted(&h, (face, mode))?.ok()?;
         Some((h, (face, mode)))
@@ -396,23 +453,23 @@ impl Driver<'_> {
                 info = ok(self.eng.cast_info(*by as u8, &h))?;
             }
         }
-        let (face, mode) = face_cast(info, how, (face, mode))?;
+        let ((face, mode), given) =
+            face_cast(info, how, (face, mode), self.eng.has_cost_instead())?;
         let (face, mode) = ok(self.eng.cast_permitted(&h, (face, mode)))?;
         let mut args = cast_args(&h, (face, mode), *prepared);
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, *by);
-        if hm {
-            args.push(Arg::Word("hold-mana".into()));
-        }
+        args.extend((hm || given.is_some()).then(|| Arg::Word("hold-mana".into())));
         let times = x.is_some_and(|n| n > 0) && !self.eng.costs_x(&h);
-        let one_shot = choices.is_empty() && alt.is_none() && !times;
+        let one_shot = choices.is_empty() && alt.is_none() && given.is_none() && !times;
         if one_shot && costs.iter().any(|(k, _)| *k == "exile") {
             self.cast_with_exile((at, *by, *x, defer_mana), (&h, args), sp, targets, costs)?;
         } else {
             // The engine pays by itself, unless a later step of the case needs a permanent that
             // could pay here: then the adapter picks the sources (CR 601.2g). It waits for a lone
             // `payment auto` too, which is for this cast where the pool does not pay.
-            let manual = self.pays_by_hand(at, *by, prep.is_none(), defer_mana);
+            let manual = given.is_some() || self.pays_by_hand(at, *by, prep.is_none(), defer_mana);
+            let was_autopay = self.eng.autopay();
             if manual {
                 self.eng.set_autopay(false);
             }
@@ -423,11 +480,11 @@ impl Driver<'_> {
                 Some(n) => self.hold_unnamed(*by, n)?,
                 None => self.hold_back(skip, (at, *by), (card, face, *x))?,
             };
-            let began = self.apply(*by, Verb::Cast, args);
-            let res = began.and_then(|()| {
+            let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.answer_splices(at, *by)?;
                 self.step_cast(
                     (at, *by, *x, &h, info, alt, defer_mana),
+                    given,
                     (sp, km, groups, divisions),
                     targets,
                     choices,
@@ -435,9 +492,7 @@ impl Driver<'_> {
                 )
             });
             let out = self.settle_held(*by, (held, named.is_some()), res);
-            if manual {
-                self.eng.set_autopay(true);
-            }
+            self.eng.set_autopay(was_autopay);
             out?;
         }
         self.finish_cast(at, a, prep, defer_mana, res_to)
@@ -726,6 +781,24 @@ impl Driver<'_> {
         Ok((kick_answer(choices, used, (i, gift), rest)?, gift))
     }
 
+    fn step_kick(
+        &mut self,
+        (by, h, p, info, km): (usize, &str, CP, CastInfo, Option<bool>),
+        (xl, choices, used): (&mut Option<u32>, &[(u32, CC)], &mut [bool]),
+        (sp, targets, mi): (&[u32], &[Target], usize),
+        costs: &[(&'static str, String)],
+    ) -> Result<usize, Refusal> {
+        let silent = costs.is_empty() && choices.is_empty();
+        let km = match p {
+            CP::Kick(k) => km.or_else(|| kick_unsaid((info, k), silent, sp, targets)),
+            _ => km,
+        };
+        let (v, g) = self.optional_cost((h, p), xl, (choices, used), (info, sp, km))?;
+        Ok(self
+            .kick(by, v, (h, sp, info.3), !g && v == 1 && mi == 0)?
+            .unwrap_or(mi))
+    }
+
     fn step_cast(
         &mut self,
         (at, by, mut xl, h, info, alt, hold_mana): (
@@ -737,43 +810,39 @@ impl Driver<'_> {
             Option<bool>,
             bool,
         ),
+        given: Option<bool>,
         (sp, km, groups, divisions): (&[u32], Option<bool>, &[usize], &[u32]),
         targets: &[Target],
         choices: &[(u32, CC)],
         costs: &[(&'static str, String)],
     ) -> Result<(), Refusal> {
-        let (ks, m0) = (info.2, info.3);
+        let ks = info.2;
         let (mut gi, mut gt, mut kmd, mut woff) = (0, 0, false, None);
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
-        let (mut inferred, mut closed, mut di) = (false, false, 0);
-        // The targets still to name.
+        let (mut inferred, mut closed, mut di, mut used_given) = (false, false, 0, false);
         let mut left: Vec<&Target> = targets.iter().collect();
         for _ in 0..64 {
-            let (p, dn, _, ua) = ok(self.eng.cast_probe(h))?;
+            let (p, dn, ua) = ok(self.eng.cast_probe(h))?;
             ualt = ua;
             match p {
                 CP::None => break,
-                CP::AltCost => {
+                CP::AltCost(ways) => {
                     aok = true;
-                    self.pick(by, Arg::Int(i64::from(alt == Some(true))))?;
+                    let (pick, took_given) = alt_cost_pick(given, alt, ways)?;
+                    used_given |= took_given;
+                    self.pick(by, Arg::Int(pick))?;
                 }
                 CP::CostChoice => {
                     let way = ok(self.eng.cost_way(costs.first().map(|(k, _)| *k)))?;
-                    let way = way.map_or(i64::from(costs.is_empty()), i64::from);
-                    self.pick(by, Arg::Int(way))?;
+                    let v = way.map_or(i64::from(costs.is_empty()), i64::from);
+                    self.pick(by, Arg::Int(v))?;
                 }
                 CP::Kick(_) | CP::Gift => {
-                    let silent = costs.is_empty() && choices.is_empty();
-                    let km = match p {
-                        CP::Kick(k) => km.or_else(|| kick_unsaid((info, k), silent, sp, targets)),
-                        _ => km,
-                    };
-                    let said = (choices, &mut used[..]);
-                    let (v, g) = self.optional_cost((h, p), &mut xl, said, (info, sp, km))?;
                     kmd = true;
-                    let entwined = !g && v == 1 && mi == 0;
-                    mi = self.kick(by, v, (h, sp, m0), entwined)?.unwrap_or(mi);
+                    let call = (by, h, p, info, km);
+                    let said = (&mut xl, choices, &mut used[..]);
+                    mi = self.step_kick(call, said, (sp, targets, mi), costs)?;
                 }
                 CP::Mode if sp.is_empty() && !targets.is_empty() && !inferred => {
                     inferred = true;
@@ -786,10 +855,15 @@ impl Driver<'_> {
                     self.pick_open_mode(by, sp[mi - 1])?;
                 }
                 CP::Flex => self.pick_flex(at, by)?,
-                CP::X => match xl.take() {
-                    Some(v) => self.pick(by, Arg::Int(i64::from(v)))?,
-                    None => break,
-                },
+                CP::X => {
+                    let only_zero = self
+                        .pending_choice()?
+                        .is_some_and(|p| p.choices.as_slice() == [0]);
+                    match xl.take().or_else(|| only_zero.then_some(0)) {
+                        Some(v) => self.pick(by, Arg::Int(i64::from(v)))?,
+                        None => break,
+                    }
+                }
                 CP::Target
                     if groups.len() > 1
                         && self.group_step(by, dn, groups, (&mut gi, &mut gt, &mut woff))? => {}
@@ -810,8 +884,25 @@ impl Driver<'_> {
                 _ => break,
             }
         }
+        if !sp.is_empty() && matches!(ok(self.eng.cast_probe(h))?.0, CP::Mode) {
+            self.pick(by, Arg::Word("done".into()))?;
+        }
         check_form_and_extra_cost((alt, aok, ualt), (km, kmd))?;
+        check_given_result(given, used_given)?;
         check_unused_choices(choices, &used, ks)?;
+        self.finish_step_cast(
+            (by, h, hold_mana),
+            (sp, targets, costs),
+            (mi, ti, gt, ci, closed, xl),
+        )
+    }
+
+    fn finish_step_cast(
+        &mut self,
+        (by, h, hold_mana): (usize, &str, bool),
+        (sp, targets, costs): (&[u32], &[Target], &[(&'static str, String)]),
+        (mi, ti, gt, ci, closed, xl): (usize, usize, usize, usize, bool, Option<u32>),
+    ) -> Result<(), Refusal> {
         let ti = self.untargeted_player(h, targets, ti);
         let mode_left = (mi < sp.len()).then_some(mi > 0);
         // A target that fits none of the words is no target of the spell (CR 601.2c, 115.1).
@@ -855,4 +946,31 @@ fn check_form_and_extra_cost(
         return Err(Refusal::illegal("the extra cost cannot be paid"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::alt_cost_pick;
+
+    #[test]
+    fn alt_cost_pick_requires_unique_given_cost() {
+        // One given cost offered alongside the printed cost: picks it.
+        assert_eq!(alt_cost_pick(Some(true), None, 0b101).unwrap(), (2, true));
+        // Printed cost chosen when offered.
+        assert_eq!(alt_cost_pick(Some(false), None, 0b101).unwrap(), (0, false));
+        // Two given costs offered: ambiguous -> unsupported (never picks the first).
+        let err = alt_cost_pick(Some(true), None, 0b1101).unwrap_err();
+        assert_eq!(
+            err.code,
+            gx_oracle::vizier::Code::Unsupported,
+            "expected unsupported for two given costs, got {err:?}"
+        );
+        // No given cost offered -> illegal.
+        let err = alt_cost_pick(Some(true), None, 0b01).unwrap_err();
+        assert_eq!(
+            err.code,
+            gx_oracle::vizier::Code::Illegal,
+            "expected illegal when no given cost offered, got {err:?}"
+        );
+    }
 }

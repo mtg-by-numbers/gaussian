@@ -177,8 +177,7 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
     } else {
         super::value::player(&x.play.player, t)?
     };
-    // Wrong compile (scenario mutant, CR 406.3): the player may play the cards and not look at them.
-    if x.play.look && !crate::toggle::on("play-grant-hides-the-cards") {
+    if x.play.look {
         super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
             format!("LOOK_AT {o}, {who}")
         })?;

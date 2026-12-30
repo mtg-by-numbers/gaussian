@@ -34,6 +34,39 @@ pub(super) fn fresh_slot<G: EmitStore + ?Sized>(
 
 /// `routine::REPEAT` on row `at`: `arg` copies of the event in its place
 /// (CR 614.1a). A token creation's copies each take a fresh slot.
+/// `REPEAT` [`routine::TOKEN_UNDER_YOU`]: changes the creator/controller of an opponent's
+/// created token to the replacement's controller instead (CR 614.1a, 111.2, 616.1b).
+pub(super) fn under_you<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    // Engine point (CR 614.1a, 111.2, wrong): created token controller change is ignored.
+    if gx_state::mutant::on("token-under-you-ignored") {
+        return Ok(0);
+    }
+    let Some(ctl) = super::filters::doer_of(g, ch, e) else {
+        return Ok(0);
+    };
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    if ev.event_kind() != Some(K::ZoneMove) || ev.cause != Cause::Create as u8 {
+        return Ok(0);
+    }
+    let patched = ev.flags() & CREATE_PATCH != 0;
+    let ev = ev.with_seat(ctl);
+    let ev = if patched {
+        ev
+    } else {
+        ev.with_b((ev.b & 0x00FF_FFFF) | (u32::from(ctl) << 24))
+    };
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = ev;
+    }
+    Ok(result::MODIFIED)
+}
+
 pub(super) fn repeat<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
@@ -136,6 +169,9 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         return Ok(());
     }
     let arg = routine::arg(e.routine);
+    if arg == routine::TOKEN_UNDER_YOU {
+        return Ok(());
+    }
     let (Some(src), Some(seat)) = (slot_of(g, e.source), controller_of(g, ch, e.source)) else {
         return Ok(());
     };

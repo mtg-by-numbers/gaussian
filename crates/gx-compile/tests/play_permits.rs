@@ -365,10 +365,16 @@ fn a_permission_over_exile_compiles_to_one_rule() {
     };
     let row = compile(you(), from_exile(counted)).unwrap();
     assert!(!row.player_rules[0].filter.is_any());
-    for bad in [Filter::Any, Filter::AllOf(vec![creature(), linked])] {
-        let got = compile(you(), from_exile(bad));
-        assert_eq!(got.err(), Some("engine:play permission cards".to_owned()));
-    }
+    assert_eq!(
+        compile(you(), from_exile(Filter::Any)).err(),
+        Some("engine:play permission cards".to_owned())
+    );
+    // CR 607.2a: a filter beside `ExiledWith` compiles with `EXILED_WITH` (requiring an exiling
+    // instruction on the face).
+    assert_eq!(
+        compile(you(), from_exile(Filter::AllOf(vec![creature(), linked]))).err(),
+        Some("engine:exiled with the source by no instruction of its face".to_owned())
+    );
 }
 
 /// CR 611.3a: "during your turn" is a bit of the rule, alone or beside conditions, which are rows.

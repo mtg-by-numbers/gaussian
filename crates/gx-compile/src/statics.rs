@@ -146,6 +146,7 @@ pub enum Op {
     SetChosenLand,
     /// Layer 4: the creature types become these ids, 16 bits each; others stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
+    ClearLandTypes,
     /// Layer 4: replaces existing subtypes of the matching card-type kinds
     /// with these ids, 16 bits each; basic land types also strip printed
     /// abilities and grant intrinsic mana abilities (CR 205.3i, 305.7, 613.1d).
@@ -690,7 +691,9 @@ fn outside_layers(c: &StaticCond) -> Refusal {
         }
         StaticCond::PowersAtLeast { .. } => "engine:static powers".to_owned(),
         StaticCond::OpponentHasMore(_) => "engine:static opponent has more".to_owned(),
-        StaticCond::DuringCombat => "engine:static during combat".to_owned(),
+        StaticCond::DuringCombat | StaticCond::DuringWindow(..) => {
+            "engine:static during combat".to_owned()
+        }
         _ => "engine:defending player condition".to_owned(),
     }
 }
@@ -795,6 +798,7 @@ fn cond_arg(
             | StaticCond::LinkedAtLeast { .. }
             | StaticCond::LinkedTypes { n: 1.., .. }
             | StaticCond::LibraryAtLeast(_)
+            | StaticCond::LibraryTopMatches(_)
             | StaticCond::UnspentAtLeast(_)
             | StaticCond::HandAtLeast(_)
             | StaticCond::MostCommonColour(_)
@@ -805,16 +809,13 @@ fn cond_arg(
         // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
         Some(StaticCond::MaxSpeed) if crate::toggle::on("max-speed-static-gate-dropped") => FREE,
         Some(StaticCond::MaxSpeed) => (cond::MAX_SPEED, (0, 0)),
-        // CR 122.1f, 611.3a, 102.2, 800.4a: living opponent seat counter id and threshold.
         // CR 611.3a, 508.1c, 509.1b: the inner gate turned round, a flag in the count byte's top bit.
         Some(StaticCond::Not(inner)) => turned(inner, no_parts, tax_flags, st)?,
-        Some(&StaticCond::OpponentCountersAtLeast(k, n)) => {
-            let id = crate::routine::counter::seat_of(k)?;
-            (cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n))
-        }
+        Some(StaticCond::OpponentCountersAtLeast(k, n)) => opponent_counters(*k, *n)?,
         Some(StaticCond::AltCostPaid(cost, inner)) => alt_cost_paid(*cost, inner)?,
         Some(
             c @ (StaticCond::DuringCombat
+            | StaticCond::DuringWindow(..)
             | StaticCond::DefenderControls { .. }
             | StaticCond::DefenderCounters(..)
             | StaticCond::DefenderControlsMost(_)
@@ -828,6 +829,12 @@ fn cond_arg(
             | StaticCond::SomePlayer(..)),
         ) => return Err(outside_layers(c)),
     })
+}
+
+/// `OpponentCountersAtLeast` static gate (CR 122.1f, 611.3a, 102.2, 800.4a).
+fn opponent_counters(k: gx_ir::effect::Counter, n: u8) -> Result<(u8, (u16, u8)), Refusal> {
+    let id = crate::routine::counter::seat_of(k)?;
+    Ok((cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n)))
 }
 
 /// Compiles one static ability. The program's subtype ids number a scope's
@@ -927,6 +934,9 @@ fn cond_gate(
             Some(gate::filter(filter, parts, st, "exile where")?)
         }
         Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
+        Some(StaticCond::LibraryTopMatches(filter)) => {
+            Some(gate::filter(filter, parts, st, "library top")?)
+        }
         // Its colours are final after layer 5 (CR 613.1e, 613.8).
         Some(StaticCond::MostCommonColour(_)) if !parts.iter().all(|p| gate::late(p.op)) => {
             return Err("engine:static common colour layer".to_owned());
@@ -1101,7 +1111,10 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         Change::SetPtFromLinked(n) => Op::SetPtLinked(n),
         Change::AddTypesFromLinked(n) => Op::AddTypesLinked(n),
         Change::GainActivatedOf(of) => {
-            Op::GrantActivatedOf(crate::routine::linked::set_word(&of, st)?)
+            Op::GrantActivatedOf(crate::routine::linked::set_word(&of, false, st)?)
+        }
+        Change::GainLoyaltyOf(of) => {
+            Op::GrantActivatedOf(crate::routine::linked::set_word(&of, true, st)?)
         }
         Change::GainKeywordsOf(of) => {
             Op::GrantKeywordsOf(crate::effects::of_set::static_word(&of, st)?)

@@ -37,13 +37,17 @@ impl<G: Layout> Game<G> {
         let super::Prog::Real(book) = &self.prog else {
             return None;
         };
-        // A Room's printed lines are its halves' texts and their unlock
-        // actions: line 2 unlocks the first half, line 4 the second (CR 709.5e).
+        // A Room's printed lines are its halves' texts (faces 1 and 2) and their
+        // unlock actions: each half's unlock follows its printed lines (CR 709.5e).
         if gx_view::ce::part::Program::layout(&self.prog, card) == gx_view::ce::part::layout::ROOM {
-            return match n {
-                1 => Some(super::Special::UnlockLeft),
-                3 => Some(super::Special::UnlockRight),
-                _ => None,
+            let left = book.line_count(card, 1).unwrap_or(1).max(1);
+            let right = book.line_count(card, 2).unwrap_or(1).max(1);
+            return if n == left {
+                Some(super::Special::UnlockLeft)
+            } else if n == left + 1 + right {
+                Some(super::Special::UnlockRight)
+            } else {
+                None
             };
         }
         match book.printed_special(card, face, n)? {

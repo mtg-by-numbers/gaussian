@@ -113,16 +113,15 @@ fn land_type_edge_refusals() {
     let st = Subtypes::default();
     let mut combat = Vec::new();
 
-    // Empty Set list refuses rather than emitting SetSubtypes(0).
+    // CR 205.3i, 305.7: to have no land types left is a change of its own, not SetSubtypes(0).
     let empty = StaticAbility {
         scope: Scope::Attached,
         changes: vec![land_change(Mode::Set, &[], false)],
         cond: None,
     };
-    assert_eq!(
-        row(&empty, &st, &mut combat).unwrap_err(),
-        "engine:empty land types"
-    );
+    let none = row(&empty, &st, &mut combat).expect("loses all land types");
+    assert_eq!(none.parts.len(), 1);
+    assert!(matches!(none.parts[0].op, Op::ClearLandTypes));
 
     // More than 4 subtypes refuses by name.
     let five = StaticAbility {

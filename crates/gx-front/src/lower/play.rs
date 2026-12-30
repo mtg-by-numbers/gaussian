@@ -44,9 +44,9 @@ fn terms_beside<'a>(a: &'a Value, beside: Option<&str>) -> Option<(&'a Value, &'
         v.is_null() || matches!(v, Value::Bool(false)) || v.arr().is_some_and(<[_]>::is_empty)
     };
     let plain = null(a.get("group"))
-        && terms
-            .iter()
-            .all(|(k, v)| k == "cost" || k == "into_exile" || Some(&**k) == beside || inert(v));
+        && terms.iter().all(|(k, v)| {
+            k == "cost" || k == "into_exile" || k == "spend_as" || Some(&**k) == beside || inert(v)
+        });
     let get = |k: &str| terms.iter().find(|(n, _)| n == k).map(|(_, v)| v);
     plain.then(|| get("cost").zip(get("into_exile")))?
 }
@@ -91,14 +91,18 @@ pub(super) fn hidden(a: &Value) -> bool {
         && q.get("objects").is_some_and(super::filter::is_linked)
 }
 
-/// Whether the cast of `PlayCards` `a` is free (CR 118.9), else at its cost, and whether the spell
-/// is exiled instead of being put into a graveyard (CR 614.1a) if it is one of some; any other term is refused.
-pub(super) fn terms(a: &Value) -> Result<(bool, Option<Filter>), Refusal> {
+/// Whether the cast of `PlayCards` `a` is free (CR 118.9), else at its cost, whether the spell
+/// is exiled instead of being put into a graveyard (CR 614.1a) if it is one of some, and whether
+/// mana of any type may be spent to cast it (CR 609.4b); any other term is refused.
+pub(super) fn terms(a: &Value) -> Result<(bool, Option<Filter>, bool), Refusal> {
     priced(a, plain_terms(a))
 }
 
 /// [`terms`] of the `cost` and `into_exile` of `plain`, those of `a`.
-fn priced(a: &Value, plain: Option<(&Value, &Value)>) -> Result<(bool, Option<Filter>), Refusal> {
+fn priced(
+    a: &Value,
+    plain: Option<(&Value, &Value)>,
+) -> Result<(bool, Option<Filter>, bool), Refusal> {
     let Some((cost, into_exile)) = plain else {
         return Err(shape("play cards terms"));
     };
@@ -107,11 +111,17 @@ fn priced(a: &Value, plain: Option<(&Value, &Value)>) -> Result<(bool, Option<Fi
         Some("Normal") => false,
         _ => return Err(shape("play cards cost")),
     };
+    let spend = a.get("terms").and_then(|t| t.get("spend_as"));
+    let any_mana_type = match spend.and_then(Value::str) {
+        None if null(spend) => false,
+        Some("AnyType") if !free => true,
+        _ => return Err(shape("play cards terms")),
+    };
     if let Some(f) = a.get(EXILED) {
-        return Ok((free, Some(super::filter::filter(f)?)));
+        return Ok((free, Some(super::filter::filter(f)?), any_mana_type));
     }
     match into_exile {
-        Value::Bool(exiled) => Ok((free, exiled.then_some(Filter::Any))),
+        Value::Bool(exiled) => Ok((free, exiled.then_some(Filter::Any), any_mana_type)),
         _ => Err(shape("play cards into exile")),
     }
 }
@@ -456,21 +466,47 @@ fn cast_of(v: &Value, n: i64, copy: &Value, hits: &mut usize) -> Value {
 
 /// The cards of `set` whose spell passes `f`: a permission that names a kind of spell is a test of
 /// the cards it may be cast from, which the compiler asks of the face cast (CR 601.3e).
-fn whose_spell(set: ObjSet, f: Filter) -> Result<ObjSet, Refusal> {
+/// Returns `(set, spell_filter)`: sets that cannot carry a filter (`One`, `Top`) keep `f` in `spell_filter`.
+pub(super) fn whose_spell(set: ObjSet, f: Filter) -> Result<(ObjSet, Option<Filter>), Refusal> {
     Ok(match set {
         ObjSet::Zone {
             zone,
             players,
             filter,
-        } => ObjSet::Zone {
-            zone,
-            players,
-            filter: and(filter, f),
-        },
-        ObjSet::Moved(k) => ObjSet::MovedWhere(k, Box::new(f)),
-        ObjSet::MovedWhere(k, g) => ObjSet::MovedWhere(k, Box::new(and(*g, f))),
+        } => (
+            ObjSet::Zone {
+                zone,
+                players,
+                filter: and(filter, f),
+            },
+            None,
+        ),
+        ObjSet::Moved(k) => (ObjSet::MovedWhere(k, Box::new(f)), None),
+        ObjSet::MovedWhere(k, g) => (ObjSet::MovedWhere(k, Box::new(and(*g, f))), None),
+        ObjSet::One(_) | ObjSet::Top(_) => (set, Some(f)),
         _ => return Err(shape("play cards terms")),
     })
+}
+
+/// Peels a `Matching { filter, objects }` around `cards` when `cast_filter` is not set:
+/// the one shared reader for "cast it if it's a [filter] spell" (CR 601.3e, 608.2g).
+pub(super) fn peel_matching<'a>(
+    cards: &'a Value,
+    cast_filter: Option<&'a Value>,
+) -> (&'a Value, Option<&'a Value>) {
+    if cast_filter.is_none()
+        && kind(cards) == Some("Matching")
+        && let Some(inner) = args(cards).get("objects")
+        && let Some(f) = args(cards).get("filter")
+    {
+        // Wrong lowering (scenario mutant, CR 601.3e): drops the spell filter on Matching.
+        if crate::toggle::on("play-matching-drops-filter") {
+            crate::fields::consume(f, "CR 601.3e: wrong lowering drops Matching spell filter");
+            return (inner, None);
+        }
+        return (inner, Some(f));
+    }
+    (cards, cast_filter)
 }
 
 /// Lowers the arguments of one `Operation::PlayCards` (CR 608.2g, 118.9).
@@ -489,7 +525,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         .then(|| super::filter::player_ref(args(actor)).ok())
         .flatten()
         .ok_or_else(|| shape("play cards actor"))?;
-    let (free, into_exile) = priced(a, terms_beside(a, Some("cast_filter")))?;
+    let (free, into_exile, any_mana_type) = priced(a, terms_beside(a, Some("cast_filter")))?;
     let count = a.get("count").unwrap_or(&Value::Null);
     let any = count.str() == Some("AnyNumber");
     let up_to = count
@@ -502,7 +538,12 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     {
         return Err(shape("play cards count"));
     }
-    let set = cards_set(a.get("cards").unwrap_or(&Value::Null))?;
+    let asked = a
+        .get("terms")
+        .and_then(|t| t.get("cast_filter"))
+        .filter(|f| !null(Some(f)));
+    let (cards_node, asked) = peel_matching(a.get("cards").unwrap_or(&Value::Null), asked);
+    let set = cards_set(cards_node)?;
     let copies = times(a)?;
     // "You may play one of them": one of the cards exiled with the source, for nothing (CR 607.2a, 305.2).
     let one = !any && up_to.is_none_or(|n| n == 1) && by == gx_ir::filter::PlayerRef::You;
@@ -516,19 +557,18 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if plays && !(one && exiled && free && copies.is_none() && into_exile.is_none()) {
         return Err(shape("play cards action"));
     }
-    let asked = a.get("terms").and_then(|t| t.get("cast_filter"));
-    let set = match asked.filter(|f| !null(Some(f))) {
+    let (set, spell_filter) = match asked {
         // The set of a cast of copies is the cards that are copied, all of them.
         Some(_) if copies.is_some() => return Err(shape("play copies terms")),
         Some(f) => whose_spell(set, super::filter::filter(f)?)?,
-        None => set,
+        None => (set, None),
     };
     let set = match set {
         // CR 903.3: "your commander" in the command zone, whose set names no owner.
         ObjSet::Zone {
             zone: Zone::Command,
             ..
-        } => whose_spell(set, Filter::Owner(Relation::You))?,
+        } => whose_spell(set, Filter::Owner(Relation::You))?.0,
         set => set,
     };
     read_terms(a);
@@ -540,6 +580,8 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         count: if any { ANY } else { up_to.unwrap_or(1) as u8 },
         into_exile,
         plays,
+        any_mana_type,
+        spell_filter,
     }));
     Ok(if up_to.is_some() {
         Effect::May(vec![eff])

@@ -441,7 +441,12 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
             return Err("engine:source of an ability as a property operand".into());
         }
         ObjRef::EventOther => {
-            return Err("engine:event's other object as a property operand".into());
+            // Wrong compile (CR 608.2h): the number is the source's own.
+            if crate::toggle::on("moved-property-reads-source") {
+                "ctx.self".into()
+            } else {
+                super::guards::event_other(t)?
+            }
         }
         ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             return Err("engine:host as a property operand".into());
@@ -620,6 +625,12 @@ fn divide(
 /// The least of a characteristic over permanents on the battlefield (CR 701.39a); another set
 /// refuses by name.
 fn least(p: Prop, s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if let ObjSet::Moved(k) = s
+        && super::pick::folds(*k, t)
+    {
+        let least = !crate::toggle::on("least-read-as-greatest");
+        return super::mill_this_way::fold(if least { "MIN" } else { "MAX" }, p, *k, c, t);
+    }
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         ..
@@ -1051,7 +1062,9 @@ fn measured(e: &Effect) -> bool {
 /// draw raises it); `true` when it rises.
 fn measure(e: &Effect) -> Result<bool, Refusal> {
     match e {
-        Effect::LoseLife(..) => Ok(false),
+        Effect::LoseLife(..) | Effect::ExchangeLife(_, gx_ir::effect::LifeFor::Life(_)) => {
+            Ok(false)
+        }
         Effect::GainLife(..) | Effect::Draw(..) => Ok(true),
         // CR 120.3a: damage to a player lowers their life (marked damage on an
         // object is no life, so any other recipient refuses).
@@ -1245,6 +1258,14 @@ fn sum(e: &Effect, plus: bool, (acc, s, v): (u8, u8, u8), t: &mut Text<'_>) -> R
     // may have left the hand again: the draws of the turn are read, not the hands.
     if let Some(who) = drawers(e) {
         return draws(&who, op, (acc, s, v), t);
+    }
+    if let Effect::ExchangeLife(p, gx_ir::effect::LifeFor::Life(_)) = e
+        && !crate::toggle::on("exchange-life-measures-all-seats")
+    {
+        let seat = super::player(p, t)?;
+        t.lines.push(format!("GET r{v}, {seat}, #{}", prop::LIFE));
+        t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+        return Ok(());
     }
     if let Some(one) = within(e) {
         return sum(one, plus, (acc, s, v), t);

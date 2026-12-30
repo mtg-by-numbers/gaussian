@@ -379,7 +379,7 @@ impl<G: Layout> Game<G> {
         }
         if self.asks_mana_type(dec) {
             return super::oracle::Asks {
-                words: &MANA_TYPES,
+                words: MANA_TYPES.to_vec(),
                 ..super::oracle::Asks::default()
             };
         }
@@ -395,7 +395,7 @@ impl<G: Layout> Game<G> {
             words: if asks.words.len() == n {
                 asks.words
             } else {
-                &[]
+                Vec::new()
             },
             ..asks
         }

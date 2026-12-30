@@ -77,6 +77,8 @@ pub const MECHANICS: &[&str] = &[
     "Champion",
     "Enlist",
     "Soulbond",
+    "LivingMetal",
+    "Haunt",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -106,7 +108,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // 702.166a, 702.56a, 702.78a (an optional cost, a cast trigger); 702.72a, 702.95a.
         "Bushido" | "Graft" | "Sunburst" | "Fading" | "Ravenous" | "Vanishing"
         | "VanishingEnters" | "Casualty" | "Bargain" | "Replicate" | "Conspire" | "Champion"
-        | "Soulbond" => Err(refused()),
+        | "Soulbond" | "Haunt" => Err(refused()),
         // CR 702.154a: the optional cost to attack; the engine's own trigger
         // follows it.
         "Enlist" if unit => Ok(enlist()),
@@ -125,9 +127,20 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.60a: ripple is a cast trigger of the spell too.
         "Ripple" if plain => amount(x).map(cascade::ripple).ok_or_else(refused),
         "Ripple" => Err(refused()),
-        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade" => {
-            Err(refused())
-        }
+        // CR 702.161a: during your turn, this permanent is an artifact creature in addition to its other types.
+        "LivingMetal" if unit => Ok(Ability::Static(StaticAbility {
+            scope: Scope::This,
+            changes: vec![Change::Cda(Box::new(gx_ir::cda::Cda {
+                change: gx_ir::cda::CdaChange::AddTypes(vec![
+                    CardType::Artifact,
+                    CardType::Creature,
+                ]),
+                cda: false,
+            }))],
+            cond: Some(gx_ir::statics::StaticCond::DuringYourTurn),
+        })),
+        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade"
+        | "LivingMetal" => Err(refused()),
         _ => return sibling(name, x),
     })
 }

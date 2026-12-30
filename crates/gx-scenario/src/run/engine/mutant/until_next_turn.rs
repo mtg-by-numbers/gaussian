@@ -42,6 +42,8 @@ group! {
     AttackOrderOnItsMaker,
     /// A battle is a permanent of its protector (wrong, CR 310.9).
     AttackBanOnBattlesByProtector,
+    /// An effect "during that extra turn" wakes on any extra turn, not only the one it was made with (wrong, CR 500.7, 611.2a).
+    ExtraTurnEffectWakesOnAnyExtra,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -72,6 +74,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::AttackOrderOnItsMaker, "attack-order-on-its-maker"),
     (M::AttackBanOnBattlesByProtector, "attack-ban-on-battles-by-protector"),
+    (M::ExtraTurnEffectWakesOnAnyExtra, "extra-turn-effect-wakes-on-any-extra"),
 ];
 
 /// Only the `after` hook of the second variant reads the log.
@@ -167,6 +170,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::AttackOrderOnItsMaker, &["611.2a"], &["a-real-dare-makes-a-players-creatures-attack-you-in-their-next-turn-alone"]),
     (M::AttackBanOnBattlesByProtector, &["310.9"], &["a-real-host-and-their-permanents-are-safe-from-those-who-drew"]),
+    (M::ExtraTurnEffectWakesOnAnyExtra, &["500.7"], &["a-real-power-up-bans-power-up-only-during-its-own-extra-turn-when-stacked"]),
 ];
 
 /// The module each engine point breaks.
@@ -183,4 +187,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NextTurnEffectStaysWithItsFirstPlayer, "gx-core::exec::effect"),
     (M::AttackOrderOnItsMaker, "gx-core::control::combat::checks::effect_block"),
     (M::AttackBanOnBattlesByProtector, "gx-core::control::combat::checks::attack_where"),
+    (M::ExtraTurnEffectWakesOnAnyExtra, "gx-view::ce::durations"),
 ];

@@ -80,6 +80,12 @@ fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
     if let Some(x) = edits::subtypes(e) {
         return x;
     }
+    if e.get("Clear").and_then(Value::str) == Some("Land") {
+        return Ok(CdaChange::LandTypes {
+            mode: Mode::Set,
+            types: Vec::new(),
+        });
+    }
     if let Some(land) = e.get("Replace").and_then(|r| r.get("Land")) {
         let names = strings(land)
             .filter(|v| !v.is_empty())

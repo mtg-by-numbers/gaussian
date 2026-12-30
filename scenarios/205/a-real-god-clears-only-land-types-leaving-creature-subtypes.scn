@@ -1,0 +1,37 @@
+# CR 205.3i, 305.7 (ruling 2025-06-06): putting a blight counter on a Land Creature —
+# Forest Dryad with baa337ce removes its Forest land subtype and its abilities, gives it
+# "{T}: Add {C}", and keeps its Dryad creature subtype and Creature/Land card types.
+scenario a-real-god-clears-only-land-types-leaving-creature-subtypes
+cites 205.3i
+source cr-rule 205.3i
+seats 4
+format commander
+def "BlightGod" oracle baa337ce-edc6-4ee5-a898-68e9dbb4ab93
+def "ForestDryad" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "OtherLand" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+[setup]
+card p1 battlefield "BlightGod" as @god
+card p2 battlefield "ForestDryad" as @arbor
+card p3 battlefield "OtherLand" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @god p2
+p1 choose @arbor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @arbor blight 1
+has-type @arbor land
+has-type @arbor creature
+not-subtype @arbor Forest
+subtype @arbor Dryad

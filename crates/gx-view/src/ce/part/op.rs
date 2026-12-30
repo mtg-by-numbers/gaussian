@@ -49,6 +49,8 @@ pub enum Op {
     /// Layer 4: the creature types become the ids packed in `arg`; the
     /// other subtypes stay (CR 205.3m), told by [`super::Program::subtype_types`].
     SetCreatureSubtypes,
+    /// Layer 4: removes only land subtypes, leaving creature/artifact/enchantment subtypes (CR 205.3i, 305.7).
+    ClearLandSubtypes,
     /// Layer 7b: base power becomes `p` (CR 613.4b).
     SetPower,
     /// Layer 7b: base toughness becomes `t` (CR 613.4b).
@@ -140,6 +142,7 @@ impl Op {
                 | Self::RemoveSubtypes
                 | Self::SetSubtypes
                 | Self::SetCreatureSubtypes
+                | Self::ClearLandSubtypes
                 | Self::AddChosenType
         )
     }
@@ -168,7 +171,7 @@ impl Op {
     /// Whether this op, with argument `arg`, gives what the cards exiled with its source have (CR 607.2a).
     pub const fn reads_linked(self, arg: u64) -> bool {
         match self {
-            Self::GrantActivatedOf => arg & COUNT_YARD == 0,
+            Self::GrantActivatedOf => arg & gx_prog::count::SET_NON_LINKED == 0,
             Self::GrantKeywordsOf => arg & gx_prog::keyword_set::LINKED != 0,
             _ => false,
         }

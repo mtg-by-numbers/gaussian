@@ -674,5 +674,9 @@ mod tests {
         assert_eq!(counter_name("flying"), "flying");
         assert_eq!(counter_name("-1/-1"), "-1/-1");
         assert_eq!(counter_name("+1/+1"), "+1/+1");
+        assert_eq!(counter_word("double strike"), "double-strike");
+        assert_eq!(counter_word("first strike"), "first-strike");
+        assert_eq!(counter_word("flying"), "flying");
+        assert_eq!(counter_word("+1/+1"), "+1/+1");
     }
 }

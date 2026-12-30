@@ -641,6 +641,7 @@ fn only_testable(f: &Filter, extra: fn(&Filter) -> bool) -> Result<(), Refusal> 
             | Filter::WasDealtDamageThisTurn
             | Filter::AttackedThisTurn
             | Filter::DealtDamageThisTurn
+            | Filter::ThisTurn(gx_ir::filter::TurnFact::ControlledSinceItBegan)
             | Filter::Compare(Prop::Power | Prop::Toughness, Cmp::Ge, Num::Fixed(_)) => true,
             // CR 105.2c, 700.9, 506.4, 903.3, 108.3: the walk fills each fact.
             Filter::Colourless | Filter::Modified | Filter::Attacking | Filter::Commander => true,

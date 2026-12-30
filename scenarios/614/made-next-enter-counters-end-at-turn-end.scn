@@ -1,0 +1,50 @@
+# Made next-enter counter replacement (Oracle id 94389047): if no enchantment creature enters
+# during the turn, the replacement expires at end of turn (CR 614.1c, 514.2).
+scenario made-next-enter-counters-end-at-turn-end
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag replacement counter saga oracle multiplayer
+def "Weave Spell" oracle 94389047-4976-4be2-aaca-25dcdc538abe
+def "Stand-in Saga" oracle c15bb7eb-aaaa-4468-9641-8f706d6137e8
+def "Ench Creature" oracle b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d
+def "Plain Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 hand "Weave Spell" as @weave
+card p1 hand "Ench Creature" as @e1
+card p1 battlefield "Stand-in Saga" as @saga counter lore 0
+card p1 battlefield "Plain Plains" x 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @weave mode 1 target @saga
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# End p1's turn: the replacement expires at cleanup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Check Saga received the 2 lore counters (chapters I and II resolved)
+[expect]
+counter @saga lore 2

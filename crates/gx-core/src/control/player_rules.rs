@@ -656,7 +656,7 @@ pub(in crate::control) fn decides_blocks<
 /// Whether the program has a static to give that is no layer part: a rule about a player, or a way
 /// to cast its card (CR 113.10).
 #[inline]
-pub(in crate::control) fn can_give(prog: &dyn Program) -> bool {
+pub(crate) fn can_give(prog: &dyn Program) -> bool {
     prog.side_flags() & gx_prog::side::flag(gx_prog::side::GIVEN_RULES) != 0
 }
 
@@ -994,6 +994,41 @@ pub(in crate::control) fn hasty_by<G: EmitStore + ?Sized>(
     by.filter(|_| n == 1)
 }
 
+/// Whether some [`player_rule::kind::CANT_BE_COUNTERED`] rule protects the spell in slot `si`
+/// against being countered by `by_obj` (CR 101.2, 701.6a). A rule with
+/// [`player_rule::BY_SPELL_COLOURS`] only blocks spells (not abilities) whose colours intersect
+/// `r.n & 0x1F`. The caller has pulled `chars`.
+pub(crate) fn cant_be_countered<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    si: usize,
+    by_obj: u32,
+) -> bool {
+    let kind = player_rule::kind::CANT_BE_COUNTERED;
+    if prog.rare() & gx_prog::rare::WIDE_RULE == 0 && !can_give(prog) {
+        return false;
+    }
+    let slots = g.regions_ref().slots;
+    let by_spell_colours = gx_state::store::resolve(slots, ObjRef::from_u32(by_obj))
+        .and_then(|bsi| {
+            let bsi = usize::from(bsi);
+            let s = slots.get(bsi)?;
+            (s.stack_source == 0).then(|| chars::get(v, bsi).map(|e| chars::colours(&e)))
+        })
+        .flatten();
+    names_walk(prog, g, v, kind, si, |r, _, _| {
+        if r.n & player_rule::BY_SPELL_COLOURS == 0 {
+            return true;
+        }
+        // Engine point (CR 101.2, 701.6a): wrong, blocks countering by any spell or ability.
+        if gx_state::mutant::on("cant-be-countered-by-spells-blocks-all") {
+            return true;
+        }
+        by_spell_colours.is_some_and(|c| c & (r.n & 0x1F) != 0)
+    })
+}
+
 /// Whether some [`player_rule::kind::CANT_BE_COUNTERED`] rule is about abilities too (CR 101.2, 701.6a):
 /// asked as an ability would be countered. The caller has pulled `chars`.
 pub(crate) fn abilities_stay<G: EmitStore + ?Sized>(
@@ -1102,6 +1137,9 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
                         && (!is_loyalty(ab) || gx_state::mutant::on("loyalty-ban-exception-unread"))
                 }
                 unusable::CYCLING => ab.zone & super::activate::hand::CYCLING != 0,
+                unusable::POWER_UP => {
+                    prog.ability_sort(ab.effect.routine) == gx_prog::spell::ability_sort::POWER_UP
+                }
                 _ => false,
             }
     })

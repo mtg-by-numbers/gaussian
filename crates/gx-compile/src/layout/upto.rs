@@ -52,8 +52,13 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
                 .all(|(k, t)| matches!(t.kind, TargetKind::UpTo(_, p) if usize::from(p) == k))
         });
         // CR 115.1d, 601.2c: a count X bounds neither way is an "any number" word's
-        // one place, and only a run word holds its picks.
-        let any = !c.max_x && !c.min_x && c.places == 1 && crate::routine::run_index(b) != 0;
+        // one place, and only a run word holds its picks. Its place must be identifiable
+        // by the engine (last place, or named by `read` or a 1-place `total`).
+        let known = usize::from(c.start) + 1 == b.targets.len()
+            || b.read.as_ref().is_some_and(|r| r.start == c.start)
+            || b.totals.iter().any(|t| t.start == c.start && t.places == 1);
+        let any =
+            !c.max_x && !c.min_x && c.places == 1 && crate::routine::run_index(b) != 0 && known;
         if !ok || !(c.max_x || any) {
             return Err("compile:target count".into());
         }
@@ -305,11 +310,25 @@ pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refu
         Some(_) => None,
     };
     let optional = |t: &Target| matches!(t.kind, TargetKind::UpTo(..));
-    let word = b
-        .targets
-        .iter()
-        .rposition(optional)
-        .map_or(b.targets.len(), |i| i + 1);
+    let modal = b.effects.iter().any(|e| {
+        matches!(
+            e,
+            gx_ir::effect::Effect::Modal(_)
+                | gx_ir::effect::Effect::ModalPick(_)
+                | gx_ir::effect::Effect::ModalWeighted(_)
+        )
+    });
+    let word = match &b.divided {
+        Some(TargetForm::Divided {
+            up_to: Value::Fixed(u),
+            ..
+        }) if modal => usize::try_from(*u).unwrap_or(usize::MAX),
+        _ => b
+            .targets
+            .iter()
+            .rposition(optional)
+            .map_or(b.targets.len(), |i| i + 1),
+    };
     total
         .filter(|&n| n >= 1 && usize::from(n) >= word)
         .ok_or_else(|| "compile:divided total".into())

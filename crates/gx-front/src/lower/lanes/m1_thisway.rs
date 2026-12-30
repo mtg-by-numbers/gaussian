@@ -630,6 +630,9 @@ fn resolved(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
+        if crate::lower::chosen::spans(ins, j) {
+            continue;
+        }
         if kind(inst) == Some("If") {
             if let Some(new) = branch(ins, j, inst)? {
                 out[j] = new;
@@ -717,7 +720,7 @@ pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value) -> Swap<
     };
     let mut out = nested.to_vec();
     let mut changed = false;
-    for x in &mut out {
+    for (k, x) in out.iter_mut().enumerate() {
         // An arm in the arm reads the same earlier instructions (CR 608.2c).
         let inner = match kind(x) {
             Some("If") => branch(ins, j, x)?,
@@ -726,6 +729,33 @@ pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value) -> Swap<
         };
         if let Some(new) = inner.map_or_else(|| effect_at(ins, j, x), |new| Ok(Some(new)))? {
             *x = new;
+            changed = true;
+            continue;
+        }
+        // CR 608.2c: a later step of an optional body may read `Performed(r)` of an earlier step
+        // of the same body (e.g. `Optional { ExchangeLife(0); Draw(Performed(0)) }`), stamped
+        // with the `Optional`'s own effect index `start(&ins[..j])`.
+        if k > 0
+            && let Some(new) = map_node(x, &mut |n| {
+                if kind(n) == Some("Performed") {
+                    resolve(nested, k, n)
+                } else {
+                    Ok(None)
+                }
+            })?
+        {
+            let shift = i64::try_from(crate::lower::results::start(&ins[..j])?)
+                .map_err(|_| shape("this way source"))?;
+            *x = if shift == 0 {
+                new
+            } else {
+                map_node(&new, &mut |n| {
+                    Ok(n.get(EFFECT)
+                        .and_then(Value::int)
+                        .map(|i| with(n, EFFECT, Value::Int(i + shift))))
+                })?
+                .unwrap_or(new)
+            };
             changed = true;
         }
     }
@@ -1080,8 +1110,17 @@ pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
         .is_some_and(|d| d.get("Exile").is_some())
 }
 
-/// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
-const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage", "MoveCounters"];
+/// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a; life exchange: CR 701.12c).
+const DOERS: &[&str] = &[
+    "LoseLife",
+    "GainLife",
+    "Draw",
+    "PayCost",
+    "PayAnyAmount",
+    "DealDamage",
+    "MoveCounters",
+    "TowardPlayer",
+];
 
 /// The operations whose number the node `n` reads, when it names one by its result alone: what was
 /// done, the counters removed, or the cards a surveil kept on top (CR 608.2c, 701.25a).
@@ -1105,6 +1144,7 @@ const PICKED: &str = "DiscardObjects";
 pub(in crate::lower) fn paired(kinds: &[&str], a: &Value) -> bool {
     (kinds == MOVERS && enters(a))
         || (kinds == EXILERS && a.get("objects").and_then(kind) == Some("Selected"))
+        || (kinds == DOERS && a.get("action").is_some_and(|act| act.str() != Some("ExchangeLife")))
 }
 
 /// Whether the moving operation's own object filter implies `g`: every atom of

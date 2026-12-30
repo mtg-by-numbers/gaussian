@@ -361,6 +361,18 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Res
                 },
             }),
         ) => |kind| kind == gx_prog::spell_legs::EXILE_FROM_HAND,
+        (
+            true,
+            Some(CostPart::Move {
+                count: 1,
+                to: Destination::Exile,
+                set:
+                    ObjSet::Zone {
+                        zone: Zone::Battlefield,
+                        ..
+                    },
+            }),
+        ) => |kind| kind == gx_prog::part::MOVE_EXILE,
         _ => return Err("compile:paid object non-sacrifice".into()),
     };
     let mut of = legs.iter().filter(|l| match_kind(l.kind));
@@ -381,6 +393,49 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Res
         filter: gx_prog::filter::Filter::ANY,
     });
     Ok(false)
+}
+
+/// Whether additional cost leg `rec` supports a spell `RECORD_PAID` read.
+fn spell_paid_leg_ok(pay_kind: u8, n: u16, obj_only: bool) -> bool {
+    let base = matches!(
+        pay_kind,
+        leg::SACRIFICE
+            | leg::DISCARD
+            | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+            // CR 608.2h: the card as it was shown.
+            | gx_prog::part::REVEAL
+    );
+    let public = matches!(
+        pay_kind,
+        leg::SACRIFICE | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+    );
+    base && n == 1 && (!obj_only || public)
+}
+
+/// Resolves the `(code, filter)` for a spell's primary `RECORD_PAID` record.
+fn spell_paid_code(
+    obj_only: bool,
+    cond: Option<(u8, Vec<Filter>)>,
+    mask: u8,
+    body: &Body,
+    st: &crate::filter::Subtypes,
+) -> Result<(u8, gx_prog::filter::Filter), Refusal> {
+    if obj_only {
+        return Ok((gx_prog::spell_legs::OBJECT, gx_prog::filter::Filter::ANY));
+    }
+    match cond {
+        Some((0, fs)) if fs.len() == 1 => Ok((
+            gx_prog::spell_legs::MATCHES,
+            crate::filter::compile(&fs[0], crate::filter::Site::Other, st)?,
+        )),
+        Some((0, _)) => Err("compile:paid object two reads".into()),
+        Some(_) => Err("compile:paid object leg".into()),
+        None if mask != 1 => Err("compile:paid object leg".into()),
+        None => {
+            let p = paid_prop(body).ok_or_else(|| "compile:paid object two reads".to_owned())?;
+            Ok((code_of(p)?, gx_prog::filter::Filter::ANY))
+        }
+    }
 }
 
 /// Marks a spell reading a pre-move property or filter test of its required
@@ -410,38 +465,19 @@ pub(super) fn mark_spell(
         .effects
         .iter()
         .any(|e| matches!(e, Effect::Modal(_) | Effect::ModalPick(_)));
-    let taken = second.is_some() && (modal || body.divided.is_some());
-    if extra != 0 || paid_other(body) || taken || (mask != 0 && cond.is_some()) {
+    let obj_only = hc == 1 && mask == 0 && cond.is_none() && (extra ^ hc) == 0 && second.is_none();
+    let taken = (second.is_some() || obj_only) && (modal || body.divided.is_some());
+    if (!obj_only && extra != 0) || paid_other(body) || taken || (mask != 0 && cond.is_some()) {
         return Err("compile:paid object two reads".into());
     }
     if row.x != 0 {
         return Err("compile:paid object with x".into());
     }
     let pay_kind = rec.alt.kind;
-    if !matches!(
-        pay_kind,
-        leg::SACRIFICE
-            | leg::DISCARD
-            | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
-            // CR 608.2h: the card as it was shown.
-            | gx_prog::part::REVEAL
-    ) || rec.alt.n != 1
-    {
+    if !spell_paid_leg_ok(pay_kind, rec.alt.n, obj_only) {
         return Err("compile:paid object leg kind".into());
     }
-    let (code, filter) = match cond {
-        Some((0, fs)) if fs.len() == 1 => (
-            gx_prog::spell_legs::MATCHES,
-            crate::filter::compile(&fs[0], crate::filter::Site::Other, st)?,
-        ),
-        Some((0, _)) => return Err("compile:paid object two reads".into()),
-        Some(_) => return Err("compile:paid object leg".into()),
-        None if mask != 1 => return Err("compile:paid object leg".into()),
-        None => {
-            let p = paid_prop(body).ok_or_else(|| "compile:paid object two reads".to_owned())?;
-            (code_of(p)?, gx_prog::filter::Filter::ANY)
-        }
-    };
+    let (code, filter) = spell_paid_code(obj_only, cond, mask, body, st)?;
     // CR 608.2h: a card that was shown and is still in its hand is read as it is then, or as it last was
     // there. Its mana value stays as it was; its power can change with what defines it (CR 604.3).
     if pay_kind == gx_prog::part::REVEAL

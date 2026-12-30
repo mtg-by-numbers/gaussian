@@ -210,17 +210,30 @@ fn damage_taken_on_by_a_player_is_accepted_with_an_empty_list_and_declined_with_
 
 #[test]
 fn targets_for_several_words_are_named_in_one_list() {
-    check(&[(
-        "the card of two colours is for the word that is left",
-        "black: 1, colorless: 2",
-        &[
-            (H, "7ea1b0e8-a577-47e2-b4cb-a6ca973742d0", "spell", ""),
-            (G, BEAR, "green", ""),
-            (G, "32c10a3e-85b0-49af-9b23-81d0b7e407df", "other", ""),
-        ],
-        "A cast $spell choosing { target_group 1 = [$green]; };",
-        &["$green.zone = A.hand", "$other.zone = A.graveyard"],
-    )]);
+    check(&[
+        (
+            "one of the words",
+            "black: 1, colorless: 2",
+            &[
+                (H, "7ea1b0e8-a577-47e2-b4cb-a6ca973742d0", "spell", ""),
+                (G, BEAR, "green", ""),
+                (G, "32c10a3e-85b0-49af-9b23-81d0b7e407df", "other", ""),
+            ],
+            "A cast $spell choosing { target_group 1 = [$green]; };",
+            &["$green.zone = A.hand", "$other.zone = A.graveyard"],
+        ),
+        (
+            "the card of two colours is saved for the word that is left",
+            "black: 1, colorless: 2",
+            &[
+                (H, "7ea1b0e8-a577-47e2-b4cb-a6ca973742d0", "spell", ""),
+                (G, BEAR, "green", ""),
+                (G, "0109432d-5a2a-456f-ad39-b75cb4c73420", "both", ""),
+            ],
+            "A cast $spell choosing { target_group 1 = [$green, $both]; };",
+            &["$both.zone = A.hand", "$green.zone = A.hand"],
+        ),
+    ]);
 }
 
 #[test]
@@ -543,6 +556,35 @@ fn a_list_of_the_one_card_left_for_the_bottom_or_of_cards_shuffled_in_answers_no
         "A activate $clock ability printed 2; A choose for $clock choice 0 = ordered [$a, $b];",
         &["$clock.zone = exile", "A.cards_drawn = 7"],
     );
+    if gx_front::ogram::default_dir().is_some() {
+        let (code, out) = play(
+            "",
+            "blue: 1, colorless: 2",
+            &[
+                (
+                    F,
+                    "c68faebc-b2cd-461b-b93e-e1fcd4816810",
+                    "clock",
+                    "counters = { \"hour\": 11 }; ",
+                ),
+                (H, FOREST, "b", ""),
+                (H, ISLAND, "a", ""),
+                (F, BEAR, "on_field", ""),
+                (L, BEAR, "l1", ""),
+                (L, BEAR, "l2", ""),
+                (L, BEAR, "l3", ""),
+                (L, BEAR, "l4", ""),
+                (L, BEAR, "l5", ""),
+                (L, BEAR, "l6", ""),
+            ],
+            "A activate $clock ability printed 2; A choose for $clock choice 0 = ordered [$a, $on_field];",
+        );
+        assert_ne!(
+            code,
+            Code::Legal,
+            "card not shuffled into the library must not be accepted: {out}"
+        );
+    }
 }
 
 #[test]
@@ -702,4 +744,424 @@ fn a_question_with_one_answer_at_the_end_of_a_case_is_answered() {
         "A activate $watchers ability printed 1;",
         &["$b.zone = B.graveyard", "stack.objects = []"],
     );
+}
+
+#[test]
+fn two_target_lists_leave_an_open_word_for_the_next_list() {
+    check(&[(
+        "two lists for one up-to-two target word",
+        "white: 1, colorless: 2",
+        &[
+            (H, "07a8ca73-9890-4c87-8b39-fd9eaea5ef45", "etb", ""),
+            (F, CRAB, "sac", ""),
+            (F, BEAR, "one", ""),
+            (F, BEAR, "two", ""),
+        ],
+        "A cast $etb; \
+         A choose for $etb choice 0 = true; \
+         A choose for $etb choice 0 = [$sac]; \
+         A choose for $etb choice 0 = [$one]; \
+         A choose for $etb choice 0 = [$two]; \
+         A pass priority; \
+         B pass priority;",
+        &[
+            "$sac.zone = A.graveyard",
+            "$one.counter[\"+1/+1\"] = 1",
+            "$two.counter[\"+1/+1\"] = 1",
+        ],
+    )]);
+}
+
+#[test]
+fn a_concession_does_not_clear_an_unasked_copy_answer() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let src = format!(
+        "compliance = 5;\nid = \"gx.concede\";\ncase = \"concede\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\n\
+         state {{\n\
+           player A {{}} player B {{}} player C {{}}\n\
+           mana A = {{ green: 1, blue: 2 }};\n\
+           card oracle \"{BEAR}\" as $bear {{ owner = A; controller = A; zone = battlefield; }}\n\
+           card oracle \"5748ebf1-24e3-499d-ab7c-c2cebd462a24\" as $pump {{ owner = A; zone = hand; }}\n\
+           card oracle \"8f878efc-850f-43d2-a6fe-5ea8d1dd5afb\" as $copy {{ owner = A; zone = hand; }}\n\
+         }}\n\
+         actions {{\n\
+           A cast $pump targeting $bear hold;\n\
+           A cast $copy targeting $pump hold;\n\
+           A pass priority;\n\
+           B pass priority;\n\
+           C pass priority;\n\
+           C concede;\n\
+           A cancel decision;\n\
+           A pass priority;\n\
+           B pass priority;\n\
+           A pass priority;\n\
+           B pass priority;\n\
+         }}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$bear.power = 8;\n"), "{out}");
+}
+
+#[test]
+fn either_colour_mana_for_each_counts_the_first_colour_by_number() {
+    check(&[(
+        "one black and one green for two destroyed permanents",
+        "black: 1, green: 1, colorless: 2",
+        &[
+            (H, "15e5136e-ed15-49a8-b027-e09436673fb4", "sweep", ""),
+            (F, BEAR, "one", ""),
+            (F, BEAR, "two", ""),
+        ],
+        "A cast $sweep; \
+         A choose for $sweep choice 0 = 2;",
+        &[
+            "$one.zone = A.graveyard",
+            "$two.zone = A.graveyard",
+            "A.mana[0].kind = black",
+            "A.mana[0].amount = 1",
+            "A.mana[1].kind = green",
+            "A.mana[1].amount = 1",
+        ],
+    )]);
+}
+
+#[test]
+fn a_single_defender_in_a_list_answers_whom_a_token_attacks() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let src = format!(
+        "compliance = 5;\nid = \"gx.oneplayer\";\ncase = \"oneplayer\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\n\
+         state {{\n\
+           player A {{}} player B {{}} player C {{}}\n\
+           mana A = {{ blue: 1, red: 1 }};\n\
+           card oracle \"09038989-3c1f-4426-a150-e0a9374f34c3\" as $myriad {{ owner = A; zone = hand; }}\n\
+           card oracle \"{BEAR}\" as $bear {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; }}\n\
+         }}\n\
+         actions {{\n\
+           A cast $myriad targeting $bear;\n\
+           A attack [$bear] at B hold;\n\
+           A pass priority;\n\
+           B pass priority;\n\
+           C pass priority;\n\
+           A choose for $bear choice 0 = [C];\n\
+         }}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$created_token_1.zone = battlefield;\n"), "{out}");
+}
+
+#[test]
+fn a_held_cast_defers_its_object_cost_past_the_mana_window() {
+    check(&[(
+        "sacrifice paid after mana on a held cast",
+        "black: 1, red: 1",
+        &[
+            (H, "0f81064d-01cd-4a61-8aea-2544e4d14b70", "burn", ""),
+            (F, FOREST, "forest", ""),
+            (F, CRAB, "sac", ""),
+            (F, BEAR, "foe", ""),
+        ],
+        "A cast $burn hold choosing { sacrifice = $sac; }; \
+         A payment auto; \
+         A pass priority; \
+         B pass priority;",
+        &["$sac.zone = A.graveyard", "$foe.zone = A.graveyard"],
+    )]);
+}
+
+#[test]
+fn opening_hand_actions_close_after_the_chosen_subset() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let library = |seat: &str| {
+        let cards: Vec<String> = (0..6)
+            .map(|i| format!("card oracle \"{FOREST}\" as ${}{i};", seat.to_lowercase()))
+            .collect();
+        format!("zone {seat}.library bottom_to_top {{ {} }}\n", cards.join(" "))
+    };
+    let src = format!(
+        "compliance = 5;\nid = \"gx.opening\";\ncase = \"opening\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\n\
+         state {{\n\
+           turn {{ number = 1; active = A; phase = beginning; step = untap; upcoming = [B, A]; }}\n\
+           priority {{ available = false; }}\n\
+           card oracle \"89215e6d-ebe7-4eb0-9999-11ee2e6eb1d2\" as $d1 {{ owner = A; zone = hand; }}\n\
+           card oracle \"89215e6d-ebe7-4eb0-9999-11ee2e6eb1d2\" as $d2 {{ owner = A; zone = hand; }}\n\
+           {}{}\
+         }}\n\
+         actions {{\n\
+           A keep opening_hand;\n\
+           B keep opening_hand;\n\
+           A choose for $d1 choice 0 = [$d1];\n\
+           A pass priority;\n\
+           B pass priority;\n\
+           A choose for $d1 choice 0 = [$a2];\n\
+         }}\n",
+        library("A"),
+        library("B"),
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$a2.zone = A.library;\n"), "{out}");
+    assert!(out.contains("$a3.zone = exile;\n"), "{out}");
+}
+
+#[test]
+fn an_empty_list_before_a_required_target_is_skipped_as_unasked() {
+    check(&[(
+        "empty list before the real target",
+        "red: 1, colorless: 2",
+        &[
+            (H, "0d996788-7193-45cd-bc6d-0f470521d1ca", "etb", ""),
+            (F, BEAR, "bear", ""),
+        ],
+        "A cast $etb; \
+         A choose for $etb choice 0 = []; \
+         A choose for $etb choice 0 = [$bear]; \
+         A pass priority; \
+         B pass priority;",
+        &["$bear.power = 4"],
+    )]);
+}
+
+#[test]
+fn a_copy_with_only_one_legal_target_accepts_cancel_at_priority() {
+    check(&[(
+        "cancel keeps the sole target of the copy",
+        "green: 1, blue: 2",
+        &[
+            (F, BEAR, "bear", ""),
+            (H, "5748ebf1-24e3-499d-ab7c-c2cebd462a24", "pump", ""),
+            (H, "8f878efc-850f-43d2-a6fe-5ea8d1dd5afb", "copy", ""),
+        ],
+        "A cast $pump targeting $bear hold; \
+         A cast $copy targeting $pump hold; \
+         A pass priority; \
+         B pass priority; \
+         A cancel decision; \
+         A pass priority; \
+         B pass priority; \
+         A pass priority; \
+         B pass priority;",
+        &["$bear.power = 8"],
+    )]);
+}
+
+#[test]
+fn a_split_card_cast_with_granted_flashback_uses_its_permitted_face() {
+    check(&[(
+        "first half cast from graveyard via flashback",
+        "red: 3, colorless: 2",
+        &[
+            (H, "02070488-9203-4304-9392-a111d20218c5", "grant", ""),
+            (G, "0b1f2522-960c-405f-9622-4cadbc7ba545", "split", ""),
+            (F, BEAR, "bear", ""),
+            (F, FOREST, "l1", ""),
+            (F, FOREST, "l2", ""),
+        ],
+        "A cast $grant targeting $split; \
+         A cast $split choosing { mode_group 1 = [mode 1]; target_group 1 = [$bear]; };",
+        &["$split.zone = exile", "$bear.zone = A.graveyard"],
+    )]);
+}
+
+#[test]
+fn a_sole_object_picked_unasked_is_accepted_when_named_afterward() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let src = format!(
+        "compliance = 5;\nid = \"gx.picked\";\ncase = \"picked\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\n\
+         state {{\n\
+           mana A = {{ black: 1, colorless: 3 }};\n\
+           card oracle \"0cf742c1-feb5-4108-9976-37fa58528212\" as $sac {{ owner = A; zone = hand; }}\n\
+           card oracle \"{BEAR}\" as $b1 {{ owner = B; controller = B; zone = battlefield; }}\n\
+           card oracle \"{CRAB}\" as $b2 {{ owner = B; controller = B; zone = battlefield; }}\n\
+         }}\n\
+         actions {{\n\
+           A cast $sac;\n\
+           B choose for $sac choice 0 = [$b1];\n\
+           A choose for $sac choice 0 = [$sac];\n\
+         }}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$sac.zone = A.graveyard;\n"), "{out}");
+    assert!(out.contains("$b1.zone = B.graveyard;\n"), "{out}");
+    assert!(out.contains("$b2.zone = battlefield;\n"), "{out}");
+}
+
+#[test]
+fn a_permanent_entering_under_the_sole_opponent_accepts_their_name() {
+    check(&[(
+        "enters under B without asking",
+        "colorless: 3",
+        &[(H, "d958321b-789d-4f9a-bdbe-f907166a0216", "gift", "")],
+        "A cast $gift; \
+         A choose for $gift choice 0 = B;",
+        &["$gift.zone = battlefield", "$gift.controller = B"],
+    )]);
+}
+
+#[test]
+fn library_cards_going_to_different_ends_are_not_reversed() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let src = format!(
+        "compliance = 5;\nid = \"gx.together\";\ncase = \"together\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\n\
+         state {{\n\
+           mana A = {{ blue: 1, colorless: 1 }};\n\
+           card oracle \"192f3c8a-1120-4f7f-ae0f-fe9bde59cd08\" as $look {{ owner = A; zone = hand; }}\n\
+           zone A.library bottom_to_top {{\n\
+             card oracle \"{FOREST}\" as $deep;\n\
+             card oracle \"{BEAR}\" as $c3;\n\
+             card oracle \"{CRAB}\" as $c2;\n\
+             card oracle \"{ISLAND}\" as $c1;\n\
+           }}\n\
+         }}\n\
+         actions {{\n\
+           A cast $look;\n\
+           A choose for $look choice 0 = $c1;\n\
+           A choose for $look choice 0 = $c2;\n\
+           A choose for $look choice 0 = $c3;\n\
+         }}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$c1.zone = A.hand;\n"), "{out}");
+    assert!(
+        out.contains("A.library.objects = [$c3, $deep, $c2];\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn naming_an_opponents_top_library_card_says_yes_to_milling_it() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let src = format!(
+        "compliance = 5;\nid = \"gx.topcard\";\ncase = \"topcard\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\n\
+         state {{\n\
+           mana A = {{ blue: 1 }};\n\
+           card oracle \"0fef3f4f-18b6-452c-a634-c870709abcf5\" as $peek {{ owner = A; zone = hand; }}\n\
+           zone B.library bottom_to_top {{\n\
+             card oracle \"{FOREST}\" as $deep;\n\
+             card oracle \"{BEAR}\" as $top;\n\
+           }}\n\
+         }}\n\
+         actions {{\n\
+           A cast $peek targeting B;\n\
+           A choose for $peek choice 0 = $top;\n\
+         }}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$top.zone = B.graveyard;\n"), "{out}");
+}
+
+#[test]
+fn combat_damage_assigned_to_defending_player_answers_as_though_unblocked() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let src = format!(
+        "compliance = 5;\nid = \"gx.unblocked\";\ncase = \"unblocked\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\n\
+         state {{\n\
+           card oracle \"5b5e0df8-f8f0-40a1-9814-89d73a026ad0\" as $cat {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; }}\n\
+           card oracle \"{BEAR}\" as $blocker {{ owner = B; controller = B; zone = battlefield; controlled_since = before_current_turn; }}\n\
+         }}\n\
+         actions {{\n\
+           A attack [$cat] at B hold;\n\
+           B block [$blocker -> $cat];\n\
+           A assign combat_damage from $cat = [B: 4];\n\
+         }}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("B.life = 16;\n"), "{out}");
+    assert!(out.contains("$blocker.zone = battlefield;\n"), "{out}");
+}
+
+#[test]
+fn a_permanent_given_alternative_cost_is_chosen_when_offered_and_refused_when_absent() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    const GIVER: &str = "53716e0b-4d4e-40b0-8370-38e11f73d195";
+    const ENCH: &str = "e3886fe8-9b76-4613-8891-4ec74657c087";
+    const EXILE_ONLY: &str = "79b69b38-c01d-499a-a865-8c1cecf9fae0";
+    check(&[
+        (
+            "both mana and given life cost are payable; mode 701600 picks the given cost",
+            "white: 2, colorless: 1",
+            &[(F, GIVER, "giver", ""), (H, ENCH, "ench", "")],
+            "A cast $ench choosing { mode_group 1 = [mode 701600]; };",
+            &[
+                "A.life = 17",
+                "$ench.zone = battlefield",
+                "A.mana[0].amount = 2",
+            ],
+        ),
+        (
+            "both mana and given life cost are payable; mode 701591 picks the mana cost",
+            "white: 2, colorless: 1",
+            &[(F, GIVER, "giver", ""), (H, ENCH, "ench", "")],
+            "A cast $ench choosing { mode_group 1 = [mode 701591]; };",
+            &["A.life = 20", "$ench.zone = battlefield"],
+        ),
+    ]);
+    let (code, out) = play(
+        "",
+        "green: 1, colorless: 1",
+        &[(F, EXILE_ONLY, "giver", ""), (H, BEAR, "bear", "")],
+        "A cast $bear choosing { mode_group 1 = [mode 701600]; };",
+    );
+    assert_eq!(
+        code,
+        Code::Unsupported,
+        "mode 701600 when no alt-cost choice was asked stays unsupported: {out}"
+    );
+}
+
+#[test]
+fn casting_a_spell_restores_manual_autopay_state() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // A case that pays by hand (manual payment) keeps autopay disabled across
+    // casts so a subsequent cast's mana window stays open for explicit payment.
+    const FOREST: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+    check(&[(
+        "second cast still opens manual payment window after first cast",
+        "green: 2, colorless: 2",
+        &[
+            (F, FOREST, "f1", ""),
+            (F, FOREST, "f2", ""),
+            (H, BEAR, "b1", ""),
+            (H, BEAR, "b2", ""),
+        ],
+        "A cast $b1; A cast $b2; A payment activate $f1; A payment activate $f2; A payment commit;",
+        &["$b1.zone = battlefield", "$b2.zone = battlefield"],
+    )]);
 }

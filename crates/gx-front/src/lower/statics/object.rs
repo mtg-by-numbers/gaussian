@@ -51,7 +51,31 @@ pub(super) fn matches(a: &Value) -> Result<Option<StaticCond>, Refusal> {
     if source {
         return Ok(Some(StaticCond::SourceMatches(Box::new(filter(f)?))));
     }
+    // CR 401.5, 611.3a: the top card of your library matches a filter.
+    if is_your_library_top(o) {
+        return Ok(Some(StaticCond::LibraryTopMatches(Box::new(filter(f)?))));
+    }
     Ok(None)
+}
+
+/// Whether `o` is `Query { index: 0, objects: Zone { Library, AbilityController, Any } }`.
+fn is_your_library_top(o: &Value) -> bool {
+    let a = args(o);
+    if kind(o) != Some("Query") || a.get("index").and_then(Value::int) != Some(0) {
+        return false;
+    }
+    let Some(objs) = a.get("objects").filter(|v| kind(v) == Some("Zone")) else {
+        return false;
+    };
+    let za = args(objs);
+    let Some(scope) = za.get("scope").and_then(|s| s.get("Players")) else {
+        return false;
+    };
+    za.get("filter").and_then(kind) == Some("Any")
+        && scope.get("zone").and_then(Value::str) == Some("Library")
+        && scope
+            .get("players")
+            .is_some_and(|p| kind(p) == Some("One") && kind(args(p)) == Some("AbilityController"))
 }
 
 /// "Its toughness is greater than its power" (CR 208.1): the filter `f` of the object `o` that compares one of

@@ -229,15 +229,87 @@ fn gathered(
         without_into(all, those, reg, c, t)?;
     }
     if let ObjSet::Top(x) = s {
-        let mark = t.next;
-        let seat = player(&x.player, t)?;
-        let n = amount(&x.n, c, t)?;
-        c.library = true;
-        t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
-        c.regs = c.regs.max(t.next);
-        t.next = mark;
+        take_from_end(x, reg, c, t)?;
     }
     Ok(Some((reg, None)))
+}
+
+/// Emits `TAKE_TOP` for `ObjSet::Top(x)` (top or bottom of library or graveyard, optionally
+/// scanning for the first card matching `x.filter`; CR 401.1, 404.2).
+pub(super) fn take_from_end(
+    x: &gx_ir::filter::Top,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
+    let seat = player(&x.player, t)?;
+    if x.zone == Zone::Library {
+        c.library = true;
+    }
+    let gy = x.zone == Zone::Graveyard;
+    if x.filter != Filter::Any {
+        if x.n != gx_ir::value::Value::Fixed(1) {
+            return Err("engine:filtered take count".into());
+        }
+        let f = filter_ref(c, &x.filter, t)?;
+        let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
+        // `TAKE_ONE` (256 * 256) + optional `TAKE_GRAVEYARD` (256 * 512).
+        let mul = if gy { 768 } else { 256 };
+        t.lines.push(format!("LOAD r{i}, #256"));
+        t.lines.push(format!("MUL r{i}, r{i}, #{mul}"));
+        if x.bottom {
+            t.lines.push(format!("ADD r{i}, r{i}, #32768"));
+        }
+        t.lines.push(format!("ADD r{i}, r{i}, #1"));
+        let again = t.pc();
+        t.lines.push(format!("TAKE_TOP s{reg}, {seat}, r{i}"));
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
+        let found = t.pc();
+        t.lines.push(String::new());
+        // Wrong compile (CR 404.2): only inspects the very top card instead of scanning.
+        if !crate::toggle::on("take-filtered-only-checks-top-card") {
+            t.lines.push(format!("ADD r{i}, r{i}, #1"));
+            t.lines.push(format!("JUMP #{again}"));
+        } else {
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        }
+        let done = t.pc();
+        super::flow::fill(t, head, format!("FOR_EACH_IN r{o}, s{reg}, #{done}"));
+        super::flow::fill(t, found, format!("JUMP_IF r{yes}, #{done}"));
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+        return Ok(());
+    }
+    let n = amount(&x.n, c, t)?;
+    if !gy && !x.bottom {
+        t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
+    } else if !gy
+        && x.bottom
+        && let gx_ir::value::Value::Fixed(k) = x.n
+        && (0..0x8000).contains(&k)
+    {
+        t.lines
+            .push(format!("TAKE_TOP s{reg}, {seat}, #{}", (k as u32) | 0x8000));
+    } else {
+        let r = t.reg()?;
+        if gy {
+            t.lines.push(format!("LOAD r{r}, #256"));
+            t.lines.push(format!("MUL r{r}, r{r}, #512"));
+        } else {
+            t.lines.push(format!("LOAD r{r}, #0"));
+        }
+        if x.bottom {
+            t.lines.push(format!("ADD r{r}, r{r}, #32768"));
+        }
+        t.lines.push(format!("ADD r{r}, r{r}, {n}"));
+        t.lines.push(format!("TAKE_TOP s{reg}, {seat}, r{r}"));
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    Ok(())
 }
 
 /// Puts `all` without `those` into the empty set register `reg` (CR 608.2c).

@@ -27,6 +27,7 @@ const _: () = assert!(c::kind::GAIN_LIFE == EventKind::GainLife as u8);
 const _: () = assert!(c::kind::LOSE_LIFE == EventKind::LoseLife as u8);
 const _: () = assert!(c::kind::ZONE_MOVE == EventKind::ZoneMove as u8);
 const _: () = assert!(c::kind::SEAT_LEAVES == EventKind::SeatLeaves as u8);
+const _: () = assert!(c::kind::CHANCE == EventKind::Chance as u8);
 const _: () = assert!(c::kind::ACT == EventKind::Act as u8);
 const _: () = assert!(c::kind::GAME_OVER == EventKind::GameOver as u8);
 const _: () = assert!(c::LEAVES == gx_view::repl_index::unearth::UNEARTH_ZQ);
@@ -58,6 +59,8 @@ pub struct Replaces {
     cant_move: bool,
     /// Some definition says that an object can't enter (`Program::has_cant_enter`).
     cant_enter: bool,
+    /// Some definition replaces coin flips or die rolls (`Program::has_chance_rows`).
+    chance: bool,
 }
 
 impl Replaces {
@@ -96,9 +99,13 @@ impl Replaces {
                 (i, &mut routines, &mut bodies),
             )?);
         }
+        let chance = by_card
+            .iter()
+            .any(|defs| defs.iter().any(|d| d.kind == EventKind::Chance));
         Ok(Self {
             cant_move: rows.iter().any(Row::cant_move),
             cant_enter: rows.iter().any(Row::cant_enter),
+            chance,
             by_card,
             created,
             ability_created,
@@ -114,6 +121,11 @@ impl Replaces {
     /// Whether some card serves a created shield (`Program::has_repl_routines`).
     pub fn routines(&self) -> bool {
         self.routines
+    }
+
+    /// Whether some definition replaces coin flips or die rolls (`Program::has_chance_rows`).
+    pub fn chance(&self) -> bool {
+        self.chance
     }
 
     /// The shield routine `routine` creates (`Program::repl_routine`), or
@@ -259,6 +271,7 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
         c::kind::TURN_FACE_UP => EventKind::TurnFaceUp,
         c::kind::DESIGNATE => EventKind::Designate,
         c::kind::SEAT_LEAVES => EventKind::SeatLeaves,
+        c::kind::CHANCE => EventKind::Chance,
         c::kind::ACT => EventKind::Act,
         c::kind::GAME_OVER => EventKind::GameOver,
         c::kind::TURN_BEGIN => EventKind::TurnBegin,

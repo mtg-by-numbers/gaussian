@@ -46,7 +46,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AnyOwnersSpellExiled, &["608.2n"], &["a-real-angel-leaves-another-players-spell-to-its-owners-graveyard"]),
     (M::HandBesideIfDropped, &["702.88a"], &["a-real-creature-that-attacked-gives-no-rebound-to-a-spell-from-the-graveyard"]),
     (M::GivenReboundNoUpkeep, &["702.88a"], &["a-real-creature-that-attacked-gives-a-spell-rebound", "a-real-walker-gives-the-next-spell-rebound-and-no-other", "a-real-god-gives-rebound-to-its-players-instants-from-their-hand-alone"]),
-    (M::RowOfAGoneSpellStays, &["614.1a"], &["more-real-spells-are-exiled-as-they-resolve-in-one-turn-than-the-table-has-rows"]),
+    (M::RowOfAGoneSpellStays, &["614.1a"], &["spells-that-never-resolved-leave-room-for-the-next-one-to-be-exiled"]),
 ];
 
 /// The module each engine point breaks.

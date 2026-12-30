@@ -264,13 +264,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let plan = self.plan_move(si as u16, from, to, pos)?;
         self.journal_move(&plan, ev.batch)?;
         let damaged = self.leave_damaged(si, create, K::ZoneMove, ev.batch)?;
-        // A spell leaving the stack frees its targets run: saved here with
-        // the move, written after the move itself (all or nothing).
-        let release = if from == zone::stack(self.n) {
-            self.release_save(si, ev.batch)?
-        } else {
-            None
-        };
+        let (release, spell_lki) = self.stack_leave_save(si, from, ev.batch)?;
         let made = (
             ev.flags() & CREATE_TOKEN != 0,
             ev.flags() & CREATE_EXTRA == CREATE_COPY,
@@ -323,6 +317,7 @@ impl<B: MarkOps> Regions<'_, B> {
             sd.lands_played = sd.lands_played.saturating_add(1);
         }
         self.release_put(si, release);
+        self.ability_lki_put(spell_lki);
         self.combat_leave_put(combat);
         let owner_seat = self.commander_move_put(cmdr);
         // CR 302.6: a permanent that enters is not yet under its controller's
@@ -353,6 +348,21 @@ impl<B: MarkOps> Regions<'_, B> {
             ..Touched::default()
         };
         Ok((r, touched))
+    }
+
+    /// Saves the targets run and any paid-object LKI row freed when a spell leaves the stack.
+    fn stack_leave_save(
+        &mut self,
+        si: usize,
+        from: u8,
+        batch: u16,
+    ) -> Result<(Option<super::cast::Release>, [u16; 2]), EmitError> {
+        if from != zone::stack(self.n) {
+            return Ok((None, [super::triggers::NO_LKI; 2]));
+        }
+        let lki = self.ability_lki(si);
+        self.ability_lki_save(lki, 0, batch)?;
+        Ok((self.release_save(si, batch)?, lki))
     }
 
     /// CR 400.7a, 400.7b, 702.140f: journals live effect records and shield rows carried

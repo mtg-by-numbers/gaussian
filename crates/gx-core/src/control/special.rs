@@ -456,21 +456,21 @@ fn pays_from_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(mana::pays(&s, &cost, admit))
 }
 
-/// [`affordable`] for a turn-up: a cost with hybrid or Phyrexian symbols
-/// (`legs`) is payable when some assignment of them pays (CR 107.4e, 602.2b,
-/// 118.3).
+/// [`affordable`] for a turn-up: a cost with hybrid, Phyrexian, `{X}`, or
+/// non-mana parts (`legs`) is checked through the one `cost_only` path
+/// (CR 107.4e, 118.3, 602.2b, 702.37e).
 fn turn_up_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    (seat, key): (u8, u16),
     (slot, cost, legs): (u16, Pips, &[Leg]),
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
-    affordable_legs(cx, (seat, COST_KEY), (slot, cost, legs), pot)
+    affordable_legs(cx, (seat, key), (slot, cost, legs), pot)
 }
 
-/// [`affordable`] for a special action's cost with hybrid or Phyrexian
-/// symbols (`legs`: plot's, suspend's, a turn-up's): payable when some
-/// assignment of them pays (CR 107.4e, 602.2b, 118.3).
+/// [`affordable`] for a special action's cost with cost parts (`legs`: plot's,
+/// suspend's, a turn-up's): checked through [`activate::cost_only::ready_any`]
+/// (CR 107.4e, 602.2b, 118.3).
 fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, key): (u8, u16),
@@ -481,7 +481,7 @@ fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return affordable(cx, (seat, key), (slot, cost), pot);
     }
     let ab = ability_for(cost, key, legs, false);
-    activate::cost_only::ready_flex(cx, seat, slot, &ab)
+    activate::cost_only::ready_any(cx, seat, slot, &ab)
 }
 
 /// Copies the current battlefield face-down set into a `SlotWalk`.
@@ -522,7 +522,8 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some((cost, legs)) = turn_up_cost(cx, seat, (slot, by_mana))? else {
             continue;
         };
-        if turn_up_affordable(cx, seat, (slot, cost, legs), pot)?
+        let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
+        if turn_up_affordable(cx, (seat, key), (slot, cost, legs), pot)?
             && !sink.push(code(class::SPECIAL, land::operand(slot, kind as u8)))
         {
             return Ok(false);
@@ -616,7 +617,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let by_mana = u32::from(kind) == land::action::TURN_FACE_UP_BY_MANA;
     let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
     let (cost, legs) = turn_up_cost(cx, seat, (slot, by_mana))?.ok_or(StepError::OutOfRange)?;
-    if !turn_up_affordable(cx, seat, (slot, cost, legs), &mut None)? {
+    if !turn_up_affordable(cx, (seat, key), (slot, cost, legs), &mut None)? {
         return Err(StepError::OutOfRange);
     }
     let inc =
@@ -634,19 +635,27 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// [`push_cost_frame_at`] at stage `TOTAL`, or at `ANNOUNCE` when `legs` has
-/// hybrid or Phyrexian symbols to announce (CR 601.2b, 602.2b).
+/// `{X}`, hybrid, or Phyrexian symbols to announce (CR 601.2b, 602.2b).
 fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     src: ObjRef,
     (key, legs): (u16, &[Leg]),
 ) -> Result<(), StepError> {
+    use gx_prog::spell::leg;
+    let has_x = legs.iter().any(|l| l.kind == leg::X_MANA);
+    let has_flex = legs.iter().any(|l| {
+        matches!(
+            l.kind,
+            leg::FLEX_PIP | gx_prog::spell_legs::MANA_COST_OF_SOURCE
+        )
+    });
     // Engine point (CR 118.13c): the symbols are never announced, so each
     // hybrid symbol is paid with its first option, unasked.
-    let first = if legs.is_empty() || gx_state::mutant::on("special-action-hybrid-unasked") {
-        stage::TOTAL
-    } else {
+    let first = if has_x || (has_flex && !gx_state::mutant::on("special-action-hybrid-unasked")) {
         stage::ANNOUNCE
+    } else {
+        stage::TOTAL
     };
     push_cost_frame_at(cx, seat, src, (key, first))
 }

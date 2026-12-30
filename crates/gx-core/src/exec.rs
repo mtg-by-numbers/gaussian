@@ -434,10 +434,19 @@ impl<'w> Exec<'w> {
                     return Err(ExecError::BatchNotOpen(pc));
                 }
                 self.open = false;
-                self.unmade_watch(g);
-                self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
-                self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
-                self.unmade_settle(g);
+                if self.aux & !0xFFFF == arith::CHANCE_BATCH_TAG {
+                    let mut obs =
+                        arith::ChanceBatchObs::new(routine.consts, (self.aux & 0xFFFF) as usize);
+                    let via = crate::act::shuffle::Via::new(chance);
+                    self.flush_by::<J, L, G>(g, d, log, pc, Some(&via), &mut obs)?;
+                    self.aux = 0;
+                    obs.write_regs(&mut self.regs);
+                } else {
+                    self.unmade_watch(g);
+                    self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+                    self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
+                    self.unmade_settle(g);
+                }
             }
             // ---------------- register and amount arithmetic (CR 107.1)
             Opcode::Load => match v(b)? {

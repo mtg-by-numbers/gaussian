@@ -63,8 +63,12 @@ pub(super) fn line(x: &ChooseEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
     }
     t.next = mark;
     if let Some((zone, cause)) = moved {
-        t.lines
-            .push(format!("MOVE_SET s{picks}, #{zone}, #{cause}"));
+        crate::routine::results::capture(picks, true, t)?;
+        t.lines.push(format!(
+            "MOVE_SET s{picks}, #{zone}, #{}",
+            u16::from(cause) | t.this_way.lki_flag()
+        ));
+        crate::routine::results::record_this_way_reg(t, picks);
         return crate::routine::linked::moved(picks, zone, t);
     }
     choose_act::act_on(x.act, x.chooser == EachChooser::Controller, picks, t)?;

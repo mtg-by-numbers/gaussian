@@ -1,0 +1,41 @@
+# CR 611.2c: an enchantment whose beginning-of-combat trigger lets the active player draw
+# a card and, if they do, prevents that player from attacking this turn and puts a peace
+# counter on the enchantment applies the attack ban to the active player (event subject),
+# not the enchantment's controller.
+scenario a-real-enchantment-lets-the-active-player-draw-and-stops-their-attacks
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+def "PeaceEnch" oracle b19ce6f2-7778-4779-8173-973eb7ee0b02
+def "SmallBear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+[setup]
+card p1 battlefield "PeaceEnch" as @ench
+card p2 battlefield "SmallBear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+[actions]
+# Advance from p2 main1 to p2 beginning of combat; @ench triggers for p2.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# Resolve trigger: p2 chooses yes to draw, gets banned from attacking, @ench gets 1 peace counter.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+# Pass beginning of combat; p2 has no legal attackers so DeclareAttackers is skipped.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+count p2 hand 1
+counter @ench peace 1
+decision p2 priority attackers

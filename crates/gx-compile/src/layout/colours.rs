@@ -174,9 +174,6 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
         Ability::Keyword(
             Keyword::Equip(m)
             | Keyword::Fortify(m)
-            | Keyword::Morph(m)
-            | Keyword::Megamorph(m)
-            | Keyword::Disguise(m)
             | Keyword::Ward(m)
             | Keyword::Mutate(m)
             | Keyword::Unearth(m)
@@ -187,9 +184,14 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Miracle(m)
             | Keyword::Suspend(_, m),
         ) => cost_colours(m),
-        // CR 903.4: the mana symbols of an equip or ward cost with more than mana.
+        // CR 903.4: the mana symbols of an equip, ward or morph cost with more than mana.
         Ability::Keyword(Keyword::EquipWhere { cost, .. }) => parts_colours(&cost.parts),
-        Ability::Keyword(Keyword::WardCost(cost)) => parts_colours(&cost.parts),
+        Ability::Keyword(
+            Keyword::WardCost(cost)
+            | Keyword::Morph(cost)
+            | Keyword::Megamorph(cost)
+            | Keyword::Disguise(cost),
+        ) => parts_colours(&cost.parts),
         Ability::Scoped(x) => ability_colours(&x.ability),
         Ability::Casting(x) => casting_colours(x),
         Ability::Prototype { cost, .. } => cost_colours(cost),
@@ -337,6 +339,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::OnlyCombatWindow(_)
         | Casting::OnlyIf(_)
         | Casting::YardMutate
+        | Casting::YardAlt
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
@@ -359,6 +362,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::BeamMeUp(c)
         | Casting::Mayhem(c)
         | Casting::Disturb(c)
+        | Casting::MoreThanMeetsTheEye(c)
         | Casting::Harmonize(c)
         | Casting::PerTarget { cost: c, .. } => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.

@@ -130,7 +130,7 @@ fn has_ref_payload(ev: &Event) -> bool {
 fn visit_replace_row(
     ev: &mut Event,
     f: &mut impl FnMut(u32) -> u32,
-    tag: &mut impl FnMut(u32, u16) -> u16,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
 ) {
     let Some(kind) = ev.event_kind() else { return };
     match kind {
@@ -146,7 +146,7 @@ fn visit_replace_row(
             let (orig, link) = (ev.a, ev.b as u16);
             ev.a = f(ev.a);
             if is_tag_valued_link(link) {
-                ev.b = u32::from(link) | u32::from(tag(orig, (ev.b >> 16) as u16)) << 16;
+                ev.b = u32::from(link) | u32::from(tag(link, orig, (ev.b >> 16) as u16)) << 16;
             }
         }
         K::Act => {
@@ -241,7 +241,7 @@ fn visit_replace(
     one: &mut [u8],
     slots_len: usize,
     f: &mut impl FnMut(u32) -> u32,
-    tag: &mut impl FnMut(u32, u16) -> u16,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
 ) {
     let Some((rows_off, k, pay_start, pay_end)) = replace_layout(one, slots_len) else {
         return;
@@ -307,13 +307,13 @@ fn walk_frames(frames: &mut [u8], control: &d04::Control, mut on: impl FnMut(u8,
     }
 }
 
-/// Walks live unpacked `Replace` frames: calls `on(true, slot, inc)` for staged `ZoneMove` links
-/// and `on(false, owner, tag)` for tag-valued `LinkSet` rows.
+/// Walks live unpacked `Replace` frames: calls `on(true, 0, slot, inc)` for staged `ZoneMove` links
+/// and `on(false, link, owner, tag)` for tag-valued `LinkSet` rows.
 pub(super) fn replace_links_and_tags(
     frames: &mut [u8],
     control: &d04::Control,
     slots: &[d01::Slot],
-    mut on: impl FnMut(bool, u32, u16),
+    mut on: impl FnMut(bool, u16, u32, u16),
 ) {
     walk_frames(frames, control, |kind, one| {
         let Some((off, k, _, _)) = (kind == REPLACE_KIND)
@@ -330,15 +330,15 @@ pub(super) fn replace_links_and_tags(
             match ev.event_kind() {
                 Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
                     if let Some(x) = slots.get(usize::from(ev.a as u16)) {
-                        on(true, u32::from(ev.a as u16), x.incarnation);
+                        on(true, 0, u32::from(ev.a as u16), x.incarnation);
                     }
                 }
                 Some(K::ZoneMove) => {
                     let r = ObjRef::from_u32(ev.a);
-                    on(true, u32::from(r.slot), r.incarnation);
+                    on(true, 0, u32::from(r.slot), r.incarnation);
                 }
                 Some(K::LinkSet) if is_tag_valued_link(ev.b as u16) => {
-                    on(false, ev.a, (ev.b >> 16) as u16);
+                    on(false, ev.b as u16, ev.a, (ev.b >> 16) as u16);
                 }
                 _ => {}
             }
@@ -352,7 +352,7 @@ pub(super) fn visit_frames(
     control: &d04::Control,
     slots_len: usize,
     f: &mut impl FnMut(u32) -> u32,
-    tag: &mut impl FnMut(u32, u16) -> u16,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
 ) {
     use d04::{FrameChoose as Fch, FrameResolve as Fr};
     use d05::CastFrame as Cf;

@@ -388,7 +388,7 @@ pub(super) fn kept(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match e {
-        Effect::Counter(..) => countered(id, e, c, t),
+        Effect::Counter(..) | Effect::CounterWhen { .. } => countered(id, e, c, t),
         _ => keep(id, t, |t| super::line(e, c, t)),
     }
 }
@@ -409,8 +409,9 @@ pub(super) fn count_reg(skips: bool, t: &mut Text<'_>) -> Result<u8, Refusal> {
 /// that replaces "would be countered" would take a spell off the stack uncountered: none is lowered
 /// (`ReplacementEvent::Countered`), and the one that is first must be asked here.
 fn countered(id: u8, e: &Effect, c: &mut super::Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Effect::Counter(set, _) = e else {
-        return Err("engine:kept move".into());
+    let set = match e {
+        Effect::Counter(set, _) | Effect::CounterWhen { on: set, .. } => set,
+        _ => return Err("engine:kept move".into()),
     };
     if !t.bound.is_empty() || t.batched {
         return Err("engine:kept move in a loop or batch".into());

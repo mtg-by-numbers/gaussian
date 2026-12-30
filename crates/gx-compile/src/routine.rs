@@ -285,6 +285,8 @@ pub(crate) struct Text<'s> {
     kept_players: Option<u8>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
+    /// Who chooses the enclosing body's targets, when not its controller.
+    target_chooser: Option<gx_ir::effect::TargetChooser>,
     /// The enclosing body's effects (a payment reads what follows it).
     effects: &'s [Effect],
     /// The body is a triggered ability's (CR 603.1): its "that player" reads
@@ -556,7 +558,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::ForEachPlayer(_) | Effect::ForEachObject(_) => each_object::either(e, c, t)?,
         Effect::Reveal(s) => reveal_line(s, c, t)?,
-        Effect::Counter(s, d) => dest::counter(s, *d, alone, c, t)?,
+        Effect::Counter(..) | Effect::CounterWhen { .. } => dest::counter_any(e, alone, c, t)?,
         e if dice::takes(e) => dice::line(e, c, t)?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
@@ -630,6 +632,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::SkipNextUntap(s) => untap_next::line(s, false, c, t)?,
         Effect::SkipNextUntapLive(s) => untap_next::types(None, s, c, t)?,
         Effect::SkipSeatsNextUntap(p, s) => untap_next::types(Some(p), s, c, t)?,
+        Effect::SkipSeatsNextUntapSnapshot(p, s) => untap_next::snapshot_for(p, s, c, t)?,
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::SeatAbility(x) => made::seat_ability(x, c, t)?,
@@ -939,6 +942,7 @@ fn new_text<'s>(
         bound_values: Vec::new(),
         kept_players: None,
         targets: &b.targets,
+        target_chooser: b.chooser,
         effects: &b.effects,
         trigger,
         became,

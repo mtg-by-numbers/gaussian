@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id d0ff30c8-ddb7-439d-b14d-c83fe3c8da87) with
+# cumulative upkeep—sacrifice a land starts with two age counters. At its controller's
+# upkeep the trigger puts a third age counter and requires sacrificing three lands (CR 702.24a).
+scenario a-real-kraken-cumulative-upkeep-sacrifices-lands-per-age-counter
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost sacrifice oracle multiplayer
+def "Stand-in Kraken" oracle d0ff30c8-ddb7-439d-b14d-c83fe3c8da87
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @k counter age 2
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+card p1 battlefield "Stand-in Forest" as @l3
+card p1 battlefield "Stand-in Forest" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @k age 3
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose @l1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @l2
+p1 choose @l3
+
+[expect]
+zone @k battlefield
+counter @k age 3
+zone @l1 graveyard
+zone @l2 graveyard
+zone @l3 graveyard
+zone @l4 battlefield
+decision p1 priority upkeep

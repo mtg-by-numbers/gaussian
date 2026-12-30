@@ -57,7 +57,8 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
                 return Err("Duration::WhileControlled".into());
             }
             gx_ir::continuous::Duration::WhileSourceTapped
-            | gx_ir::continuous::Duration::WhileAffectedHasCounter(_) => {
+            | gx_ir::continuous::Duration::WhileAffectedHasCounter(_)
+            | gx_ir::continuous::Duration::WhileAffectedTapped => {
                 return Err("Duration::WhileMatches".into());
             }
             gx_ir::continuous::Duration::EndOfCombat => {
@@ -68,6 +69,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             }
             gx_ir::continuous::Duration::DuringAddedCombat => {
                 return Err("CombatChange::OnlyAttackers".into());
+            }
+            gx_ir::continuous::Duration::DuringExtraTurn => {
+                return Err("Duration::ExtraTurn".into());
             }
             gx_ir::continuous::Duration::DuringNextTurnOf(_) => {
                 return Err("Duration::DuringNextTurn".into());

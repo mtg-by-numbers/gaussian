@@ -1,0 +1,41 @@
+# Four seats. CR 706.2b, 706.6: a real class (Oracle id 59faa1b9-17aa-4f2c-a8f8-17ab50392b36)
+# with a real three-die spell (Oracle id 14421f6a-2cd6-4438-9ac9-dc06d2c7befb) rolls 3 + 1 = 4
+# dice for the whole roll (not 6), ignores the single lowest die (1, 2, 3, 4 -> keep 2, 3, 4 ->
+# 3 distinct results -> 3 tokens), and consumes exactly 4 tape rolls.
+scenario a-real-class-rolls-one-extra-die-for-three-dice-and-counts-different
+cites 706.2b 706.6
+source cr-rule 706.2b
+seats 4
+format commander
+tag oracle multiplayer dice replace
+def "Dice Class" oracle 59faa1b9-17aa-4f2c-a8f8-17ab50392b36
+def "Three Dice" oracle 14421f6a-2cd6-4438-9ac9-dc06d2c7befb
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+tape die 6 1
+tape die 6 2
+tape die 6 3
+tape die 6 4
+card p1 battlefield "Dice Class" as @cls
+card p1 battlefield "Red Peak" x 3
+card p1 hand "Three Dice" as @act
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @act
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+tokens p1 3 creature
+decision p1 priority

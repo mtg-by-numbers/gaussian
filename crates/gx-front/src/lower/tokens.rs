@@ -112,6 +112,7 @@ pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
     // instances that count (CR 702.108b), and the token's types for what asks of its source.
     let mut card = Card {
         types: f.types.clone(),
+        subtypes: f.subtypes.clone(),
         ..Card::default()
     };
     super::statics::with_self_types(f.types.clone(), || {

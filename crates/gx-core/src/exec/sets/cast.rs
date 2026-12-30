@@ -34,6 +34,7 @@ const FLAGS: u16 = cast_flag::FREE
     | cast_flag::ANY
     | cast_flag::MADNESS
     | cast_flag::SUSPEND
+    | cast_flag::ANY_TYPE
     | cast_flag::PLAY
     | cast_flag::INSTANT_FACE
     | cast_flag::SORCERY_FACE
@@ -53,11 +54,13 @@ const NOT_BY: u16 = cast_flag::TRANSFORMED
     | cast_flag::PLAY
     | cast_flag::FACE_FILTER;
 
+const _: () = assert!(FLAGS == u16::MAX);
+
 /// Whether `CAST` knows `flags`, and each of them beside the others.
 const fn known(flags: u16) -> bool {
     let by = flags & cast_flag::BY != 0 && flags & NOT_BY != 0;
     let some = flags & cast_flag::EXILE_FILTER != 0 && flags & EXILES_SOME != EXILES_SOME;
-    flags & !FLAGS == 0 && !by && !some
+    !by && !some
 }
 
 impl Exec<'_> {

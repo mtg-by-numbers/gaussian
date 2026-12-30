@@ -37,6 +37,9 @@ pub(super) fn effects_at(
     if let Some(r) = crate::lower::library::exile_with_counters(op, enclosing.unwrap_or(base)) {
         return r;
     }
+    if let Some(r) = crate::lower::library::put_transformed_attached(op) {
+        return r;
+    }
     if let Some(r) = crate::lower::token_entry::with_more(op, base) {
         return r;
     }

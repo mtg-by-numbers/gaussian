@@ -689,15 +689,15 @@ pub(crate) fn event_became<G: EmitStore + ?Sized>(g: &mut G, q: u32) -> u32 {
         .map_or(0, |l| public_new_ref(g, &l))
 }
 
-/// The held subject row of the ability in stack slot `si`.
+/// The held subject row of the spell or ability in stack slot `si`.
 fn subject_row<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<Lki> {
     use push_ability::{ACTIVATED, LKI_MASK};
     let r = g.regions();
     let s = r.slots.get(si)?;
-    if s.stack_source == 0 || ability_host_row(s).is_some() {
+    if ability_host_row(s).is_some() {
         return None;
     }
-    let held = if s.cast_flags & ACTIVATED != 0 {
+    let held = if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
         s.pile & LKI_MASK
     } else {
         s.cast_x

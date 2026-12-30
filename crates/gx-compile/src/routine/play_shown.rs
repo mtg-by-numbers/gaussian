@@ -113,6 +113,13 @@ fn cast_object(
         return Err("engine:play cards set".into());
     }
     let card = super::guards::resolve_obj(o, t)?;
+    if x.spell_filter.is_some() || crate::effects::exiles_some(x).is_some() {
+        let f = x.spell_filter.as_ref().unwrap_or(&Filter::Any);
+        return crate::effects::cast_among(x, may && !any, f, c, t, |_, pick, _, t| {
+            t.lines.push(format!("SET_ADD s{pick}, {card}, #0"));
+            Ok(())
+        });
+    }
     let (by, cap) = crate::effects::cast_by(x, may, NO_CAP.into(), t)?;
     let pick = if any {
         sacrifice::free_pair(t, "play cards")?

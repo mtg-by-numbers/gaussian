@@ -384,6 +384,8 @@ controls its one object as a turn begins, once what ended then has (CR 109.4); a
 `until` is how many added combat phases of the turn waited as it was made. The newest always comes first, so that number
 names one of them until it begins; then the record is written again in its place, until end of combat. It ends with a phase
 that is skipped (500.11), and in the cleanup step of a turn whose phase never came (725.1).
+"For as long as it remains tapped" (`WHILE_AFFECTED_TAPPED`, 22; CR 611.2b, 400.7) tracks the one object in `scope` (`until = 0`, watched via `ce_watch`): it begins only if that permanent is tapped (or tapped in the same batch), ends permanently when it untaps or leaves, and does not resume if tapped again.
+"During that extra turn" (`DURING_EXTRA_TURN`, 23; CR 500.7, 611.2a) sleeps too: `until` is the extra turn's tag (`1..=15`, `turn_plan.extra_turns`). When that turn begins, the record is written again in its place as `END_OF_TURN` with its own timestamp; when that turn is skipped or dropped (CR 500.11, 800.4j), the record ends.
 "Its controller's next combat phase" (`END_OF_COMBAT_OF`, 15) is that of whoever controls its one object as the phase goes
 on, too; `until` only names the combat phase it was made in, which is not the next. Only rules take a sleeping one: a
 value found as it is made is refused (`engine:next turn effect changes`). The priority loop runs the `Check` watch

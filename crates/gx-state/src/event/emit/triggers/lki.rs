@@ -311,6 +311,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 };
                 [sub, lki_row(s.cast_flags & LKI_MASK)]
             }
+            Some(s) if s.zone == zone::stack(self.n) => [lki_row(s.pile & LKI_MASK), NO_LKI],
             _ => [NO_LKI; 2],
         }
     }

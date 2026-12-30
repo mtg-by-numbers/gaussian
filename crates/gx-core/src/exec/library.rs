@@ -224,6 +224,25 @@ fn enter_event(
         .with_b(face)
 }
 
+/// Bit on `PUT_ATTACHED`'s seat operand asking the card to enter transformed
+/// (CR 712.11a, 303.4h): seat numbers are `0..SEAT_LIMIT` (`<= 8`), so bit 8 is free.
+pub(in crate::exec) const ATTACH_TRANSFORMED: u32 = 0x100;
+
+/// Unpacks `(raw_seat, flags)` for `PUT_ONTO_BATTLEFIELD` or `PUT_ATTACHED`.
+pub(in crate::exec) fn put_seat_flags(op: Opcode, s: u32, flags: u16) -> (u32, u16) {
+    if op == Opcode::PutAttached && s & ATTACH_TRANSFORMED != 0 {
+        // Engine point (CR 712.11a, 303.4h): wrong, a card put onto the battlefield transformed and
+        // attached enters front-face up instead.
+        let back = !gx_state::mutant::on("put-attached-transformed-front-face");
+        (
+            s & !ATTACH_TRANSFORMED,
+            if back { put_flag::TRANSFORMED } else { 0 },
+        )
+    } else {
+        (s, flags)
+    }
+}
+
 /// The `(seat_arg, flags)` of a `PUT_ONTO_BATTLEFIELD` or `PUT_ATTACHED` op, shared by every
 /// reader that asks whether a battlefield put can happen (CR 608.2d, 101.2, 614.17).
 pub(in crate::exec) fn put_enter_spec(ins: &Instr) -> Option<(Arg, u16)> {
@@ -433,7 +452,7 @@ impl Exec<'_> {
             return Ok(());
         };
         let attached = op == Opcode::PutAttached;
-        let flags = if attached { 0 } else { Self::imm(c) };
+        let (s, flags) = put_seat_flags(op, s, if attached { 0 } else { Self::imm(c) });
         let back = flags & (put_flag::TRANSFORMED | put_flag::CONVERTED) != 0;
         if flags & !KNOWN_FLAGS != 0 {
             return Err(bad);
@@ -497,7 +516,7 @@ impl Exec<'_> {
         // CR 303.4h, 303.4i: the host an effect puts it onto the battlefield
         // attached to, if it may be.
         let host = if attached && !departed {
-            match self.enter_host(g, d, routine, c, (si, sl, seat), pc)? {
+            match self.enter_host(g, d, routine, c, (si, sl, seat, back), pc)? {
                 put_attached::Host::Stays => {
                     return self.stays_put::<J, L, G>(g, d, log, (a, o, sl), pc);
                 }

@@ -61,32 +61,108 @@ fn at_random(a: &Value) -> Option<&Value> {
     }
 }
 
-/// The chooser and the players of a `ChooseValue` of a player with arguments `a`.
-fn choice(a: &Value) -> Option<(&Value, &Value)> {
+/// The chooser (`None` when chosen at random) and the players of a `ChooseValue` of a player with
+/// arguments `a`.
+fn choice(a: &Value) -> Option<(Option<&Value>, &Value)> {
     let (who, t) = (a.get("choosers")?, a.get("terms")?);
     let n = t.get("count")?.get("Exactly")?;
     let [o] = t.get("options")?.arr()? else {
         return None;
     };
-    let plain = ["except", "ordered", "random", "secret", "unchosen"];
+    let random = matches!(t.get("random"), Some(Value::Bool(true)));
+    let plain = ["except", "ordered", "secret", "unchosen"];
     (kind(who) == Some("One")
         && kind(n) == Some("Constant")
         && args(n).int() == Some(1)
         && kind(o) == Some("Players")
         && plain.iter().all(|k| t.get(k).is_none_or(is_inert)))
-    .then(|| (args(who), args(o)))
+    .then(|| ((!random).then(|| args(who)), args(o)))
+}
+
+/// The `Named` player ordinal referenced with result `r` in `v`, when every such node shares one
+/// ordinal.
+fn named_ordinal(v: &Value, r: u64, out: &mut Option<Option<u64>>) {
+    match v {
+        _ if kind(v) == Some("Named") => {
+            if args(v).get("result").and_then(Value::uint) == Some(r) {
+                let idx = args(v).get("index").and_then(Value::uint);
+                match (out.as_ref(), idx) {
+                    (None, Some(k)) => *out = Some(Some(k)),
+                    (Some(Some(prev)), Some(k)) if *prev == k => {}
+                    _ => *out = Some(None),
+                }
+            }
+        }
+        Value::Arr(xs) => xs.iter().for_each(|x| named_ordinal(x, r, out)),
+        Value::Obj(kv) => kv.iter().for_each(|(_, x)| named_ordinal(x, r, out)),
+        _ => {}
+    }
+}
+
+/// `v` with every `Named { index: ord, .. }` replaced by `to`.
+fn rename_named(v: &Value, ord: u64, to: &Value) -> Value {
+    match v {
+        _ if kind(v) == Some("Named")
+            && args(v).get("index").and_then(Value::uint) == Some(ord) =>
+        {
+            to.clone()
+        }
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| rename_named(x, ord, to)).collect()),
+        Value::Obj(kv) => Value::Obj(
+            kv.iter()
+                .map(|(k, x)| (k.clone(), rename_named(x, ord, to)))
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}
+
+/// Reads the two words of each `Named { index: ord, result }` in `v` that [`rename_named`] took for the
+/// player just chosen: `index` says which choice, and `result` from which step on it is known, so a step
+/// before that choice (`res`) names something else and stays unread (CR 608.2c, 608.2d).
+fn read_named(v: &Value, ord: u64, res: u64) {
+    match v {
+        _ if kind(v) == Some("Named") => {
+            let named = look(|| {
+                let is = |k: &str| args(v).get(k).and_then(Value::uint);
+                is("index") == Some(ord) && is("result").is_some_and(|r| r >= res)
+            });
+            if named == Some(true) {
+                let _ = (args(v).get("index"), args(v).get("result"));
+            }
+        }
+        Value::Arr(xs) => xs.iter().for_each(|x| read_named(x, ord, res)),
+        Value::Obj(kv) => kv.iter().for_each(|(_, x)| read_named(x, ord, res)),
+        _ => {}
+    }
+}
+
+/// Whether instruction `i` chooses a recipient (a player or a planeswalker they control).
+fn chooses_recipient(i: &Value) -> bool {
+    op(i, "ChooseValue").is_some_and(|a| at(a, "kind").str() == Some("Recipient"))
 }
 
 /// `v` with "the chosen player" as the player `to`, up to the next choice of one in
-/// each list of instructions: from there the text means that one.
+/// each list of instructions: from there the text means that one. A recipient choice reads the
+/// chosen player itself, and instructions after it read the chosen recipient instead.
 fn named(v: &Value, to: &Value) -> Value {
     match v {
         _ if kind(v) == Some("Chosen") && is_inert(args(v)) => to.clone(),
         Value::Arr(xs) => {
-            let next = xs.iter().position(chooses_player).unwrap_or(xs.len());
+            let mut stop = xs.len();
+            for (i, x) in xs.iter().enumerate() {
+                if chooses_player(x) {
+                    stop = i;
+                    break;
+                }
+                if chooses_recipient(x) {
+                    stop = i + 1;
+                    break;
+                }
+            }
             let each = xs.iter().enumerate();
             Value::Arr(
-                each.map(|(i, x)| if i < next { named(x, to) } else { x.clone() })
+                each.map(|(i, x)| if i < stop { named(x, to) } else { x.clone() })
                     .collect(),
             )
         }
@@ -100,7 +176,10 @@ fn named(v: &Value, to: &Value) -> Value {
 fn names_kept(v: &Value) -> bool {
     match v {
         _ if kind(v) == Some("Chosen") && is_inert(args(v)) => true,
-        Value::Arr(xs) => xs.iter().take_while(|x| !chooses_player(x)).any(names_kept),
+        Value::Arr(xs) => xs
+            .iter()
+            .take_while(|x| !chooses_player(x) && !chooses_recipient(x))
+            .any(names_kept),
         Value::Obj(kv) => kv.iter().any(|(_, x)| names_kept(x)),
         _ => false,
     }
@@ -210,8 +289,31 @@ fn asked(m: &Value) -> Result<(u8, Cond), Refusal> {
     Ok((who, crate::lower::flow::condition(at(m, "condition"))?))
 }
 
+/// The binding of a `ThoseWho` exclusion filter (`pick` on `Intersection([OthersThan, OthersThan])`).
+const EXCLUDE: u8 = 126;
+
 /// The choice of one of `from` by `chooser`, or by chance (`None`), bound to `binding`.
 fn pick(chooser: Option<PlayerRef>, from: &Value, binding: u8) -> Result<Effect, Refusal> {
+    if kind(from) == Some("Intersection")
+        && let Some([a, b]) = args(from).arr()
+        && kind(a) == Some("OthersThan")
+        && kind(b) == Some("OthersThan")
+    {
+        let (p1, p2) = (player_ref(args(a))?, player_ref(args(b))?);
+        let cond = Cond::All(vec![
+            Cond::Not(Box::new(Cond::SamePlayer(PlayerRef::Bound(EXCLUDE), p1))),
+            Cond::Not(Box::new(Cond::SamePlayer(PlayerRef::Bound(EXCLUDE), p2))),
+        ]);
+        let only = (!crate::toggle::on("chosen-player-is-any")).then_some((EXCLUDE, cond));
+        return Ok(Effect::KeywordAct(Box::new(KeywordAct::ChosePlayer {
+            binding,
+            chooser: chooser.unwrap_or(PlayerRef::You),
+            from: PlayerSet::All,
+            only,
+            at_random: chooser.is_none(),
+            gains: None,
+        })));
+    }
     let (from, only) = match super::matching(from) {
         Some((outer, m)) => (outer.clone(), Some(m)),
         None if kind(from) == Some("Matching") => (every_player(), Some(args(from))),
@@ -332,61 +434,206 @@ fn look<R>(f: impl FnOnce() -> R) -> Option<R> {
     out
 }
 
+/// The player `p` when `a` is `ChooseValue(Recipient)` by the controller choosing one of `p` or a
+/// planeswalker controlled by `p` (CR 608.2d).
+fn recipient_player(a: &Value) -> Option<Result<PlayerRef, Refusal>> {
+    let (who, t) = (a.get("choosers")?, a.get("terms")?);
+    let n = t.get("count")?.get("Exactly")?;
+    let [o] = t.get("options")?.arr()? else {
+        return None;
+    };
+    let plain = ["except", "ordered", "random", "secret", "unchosen"];
+    if kind(who) != Some("One")
+        || kind(args(who)) != Some("AbilityController")
+        || kind(n) != Some("Constant")
+        || args(n).int() != Some(1)
+        || kind(o) != Some("Recipients")
+        || !plain.iter().all(|k| t.get(k).is_none_or(is_inert))
+    {
+        return None;
+    }
+    let u = args(o);
+    let [pl, obj] = (kind(u) == Some("Union")).then(|| args(u).arr())?? else {
+        return None;
+    };
+    if kind(pl) != Some("Players") || kind(args(pl)) != Some("One") || kind(obj) != Some("Objects")
+    {
+        return None;
+    }
+    let z = args(obj);
+    if kind(z) != Some("Zone")
+        || at(args(z), "kind").str() != Some("Permanent")
+        || at(at(args(z), "scope"), "Shared").str() != Some("Battlefield")
+    {
+        return None;
+    }
+    let f = at(args(z), "filter");
+    let [pw, ctl] = (kind(f) == Some("AllOf")).then(|| args(f).arr())?? else {
+        return None;
+    };
+    let ok = kind(pw) == Some("CardType")
+        && args(pw).str() == Some("Planeswalker")
+        && kind(ctl) == Some("ControlledBy")
+        && kind(args(ctl)) == Some("One")
+        && args(args(ctl)) == args(args(pl));
+    ok.then(|| player_ref(args(args(pl))))
+}
+
+/// Lowers `(ChooseValue(Recipient), DealDamage(Chosen))` to one damage effect on
+/// [`gx_ir::effect::Recipient::PlayerOrPlaneswalker`] (CR 608.2d).
+fn recipient_damage(ins: &[Value], i: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    let pick_op = op(ins.get(i)?, "ChooseValue")?;
+    if at(pick_op, "kind").str() != Some("Recipient") {
+        return None;
+    }
+    let dmg_op = op(ins.get(i + 1)?, "DealDamage")?;
+    let rec = dmg_op.get("recipients")?;
+    if kind(rec) != Some("Chosen") || !is_inert(args(rec)) {
+        return None;
+    }
+    if args(ins.get(i)?).get("result").and_then(Value::uint)? < UNUSED {
+        return None;
+    }
+    let who = recipient_player(pick_op)?;
+    Some((|| {
+        let p = who?;
+        if !dmg_op.get("additional").is_none_or(is_inert)
+            || !dmg_op.get("rider").is_none_or(is_inert)
+        {
+            return Err(shape("recipient damage"));
+        }
+        let source = obj_ref(at(dmg_op, "source"))?;
+        let amount = crate::lower::filter::number(at(dmg_op, "amount"))?;
+        let preventable = match dmg_op.get("preventable") {
+            None | Some(Value::Bool(true)) => true,
+            Some(Value::Bool(false)) => false,
+            _ => return Err(shape("recipient damage preventable")),
+        };
+        let to = gx_ir::effect::Recipient::PlayerOrPlaneswalker(p);
+        let eff = match source {
+            ObjRef::Source => Effect::Damage { to, amount },
+            source => Effect::DamageFrom { source, to, amount },
+        };
+        let eff = if preventable {
+            eff
+        } else {
+            Effect::Unpreventable(Box::new(eff))
+        };
+        Ok(vec![eff])
+    })())
+}
+
+/// Lowers `ins[i..]` when `ins[i]` chooses a player (CR 608.2d, 607.2d).
+fn player_choice(
+    ins: &[Value],
+    i: usize,
+    base: usize,
+    binding: u8,
+    bound: &Value,
+) -> Option<Result<Vec<Effect>, Refusal>> {
+    let inst = ins.get(i)?;
+    let (who, from) = match op(inst, "ChooseAtRandom") {
+        Some(a) => (None, at_random(a)?),
+        None => choice(op(inst, "ChooseValue")?)?,
+    };
+    let res = args(inst).get("result")?.uint()?;
+    let who = who.map(player_ref).transpose();
+    let first = who.and_then(|w| pick(w, from, binding));
+    // CR 607.2d: a choice that ends its text is made for the other abilities of its source.
+    if res >= UNUSED && i + 1 == ins.len() {
+        let by = PlayerRef::Bound(binding);
+        return Some(first.map(|e| vec![e, keep(KeptChoice::Player(by))]));
+    }
+    let tail = Value::Arr(ins[i + 1..].to_vec());
+    let mut ord = None;
+    let copy = if res >= UNUSED {
+        look(|| named(&tail, bound))?
+    } else {
+        let mut found = None;
+        look(|| named_ordinal(&tail, res, &mut found));
+        let k = found??;
+        ord = Some(k);
+        look(|| rename_named(&tail, k, bound))?
+    };
+    let first = first.map(|e| vec![e]);
+    let out = lower_tail(ins, i + 1, base, first, copy, false);
+    if let (Ok(_), Some(k)) = (&out, ord) {
+        ins[i + 1..].iter().for_each(|x| read_named(x, k, res));
+    }
+    Some(out)
+}
+
+/// Lowers `copy` (rewritten from `ins[from..]`) after `first`, crediting rewritten fields.
+fn lower_tail(
+    ins: &[Value],
+    from: usize,
+    base: usize,
+    first: Result<Vec<Effect>, Refusal>,
+    copy: Value,
+    check_made: bool,
+) -> Result<Vec<Effect>, Refusal> {
+    let mut out = first?;
+    let since = crate::fields::mark();
+    let list = copy.arr().unwrap_or(&[]);
+    out.extend(crate::lower::ability::instructions_at(
+        list,
+        base + out.len(),
+    )?);
+    for (o, c) in ins[from..].iter().zip(list) {
+        crate::fields::read_rewritten(since, o, c);
+    }
+    if check_made && let [first, rest @ ..] = &mut out[..] {
+        made_for(first, rest.first());
+    }
+    Ok(out)
+}
+
 /// The effects of the instructions from `ins[i]`, which land at index `base` of the
 /// body, when `ins[i]` chooses a player or is done by one its controller chooses.
 pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Effect>, Refusal>> {
     let inst = ins.get(i)?;
+    if look(|| chooses_recipient(inst)) == Some(true)
+        && let Some(first) = crate::fields::attempt(|| recipient_damage(ins, i))
+    {
+        return Some((|| {
+            let mut out = first?;
+            out.extend(crate::lower::ability::instructions_at(
+                &ins[i + 2..],
+                base + out.len(),
+            )?);
+            Ok(out)
+        })());
+    }
     let binding = u8::try_from(FIRST + base).ok()?;
     let bound = crate::json::parse(format!(r#"{{"kind":"Bound","args":{binding}}}"#).as_bytes());
     let bound = bound.ok()?;
-    // Lowers `copy`, the instructions from `ins[from]` with the player named.
-    let go = |first: Result<Vec<Effect>, Refusal>, from: usize, copy: Value| {
-        let mut out = first?;
-        let since = crate::fields::mark();
-        let list = copy.arr().unwrap_or(&[]);
-        out.extend(crate::lower::ability::instructions_at(
-            list,
-            base + out.len(),
-        )?);
-        for (o, c) in ins[from..].iter().zip(list) {
-            crate::fields::read_rewritten(since, o, c);
-        }
-        if look(|| chooses_player(inst)) == Some(false)
-            && let [first, rest @ ..] = &mut out[..]
-        {
-            made_for(first, rest.first());
-        }
-        Ok(out)
-    };
     if look(|| chooses_player(inst))? {
-        return crate::fields::attempt(|| {
-            let (who, from) = match op(inst, "ChooseAtRandom") {
-                Some(a) => (None, at_random(a)?),
-                None => choice(op(inst, "ChooseValue")?).map(|(w, from)| (Some(w), from))?,
-            };
-            // No later instruction reads the choice by its number.
-            args(inst).get("result")?.uint().filter(|&r| r >= UNUSED)?;
-            let who = who.map(player_ref).transpose();
-            let first = who.and_then(|w| pick(w, from, binding));
-            // CR 607.2d: a choice that ends its text is made for the other abilities of its source.
-            if i + 1 == ins.len() {
-                let by = PlayerRef::Bound(binding);
-                return Some(first.map(|e| vec![e, keep(KeptChoice::Player(by))]));
-            }
-            let copy = look(|| named(&Value::Arr(ins[i + 1..].to_vec()), &bound))?;
-            Some(go(first.map(|e| vec![e]), i + 1, copy))
-        });
+        return crate::fields::attempt(|| player_choice(ins, i, base, binding, &bound));
     }
     if look(|| op(inst, "GiveControl").is_some())? {
         let first = given(op(inst, "GiveControl")?, binding);
-        return Some(go(first, i + 1, Value::Arr(ins[i + 1..].to_vec())));
+        return Some(lower_tail(
+            ins,
+            i + 1,
+            base,
+            first,
+            Value::Arr(ins[i + 1..].to_vec()),
+            true,
+        ));
     }
     let gives = |a: &Value| {
         kind(at(a, "action")) == Some("GiveControl") && at(a, "when").str() == Some("YouDo")
     };
     if look(|| op(inst, "WithReflexive").is_some_and(gives))? {
         let first = given_then(op(inst, "WithReflexive").filter(|a| gives(a))?, binding);
-        return Some(go(first, i + 1, Value::Arr(ins[i + 1..].to_vec())));
+        return Some(lower_tail(
+            ins,
+            i + 1,
+            base,
+            first,
+            Value::Arr(ins[i + 1..].to_vec()),
+            true,
+        ));
     }
     let set = look(|| {
         let mut sets = Vec::new();
@@ -408,7 +655,7 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
     };
     let mut list = ins[i..].to_vec();
     list[0] = look(|| one_as(inst, &by))?;
-    Some(go(first, i, Value::Arr(list)))
+    Some(lower_tail(ins, i, base, first, Value::Arr(list), true))
 }
 
 /// The source or a target goes to the player who is ahead of all the others, for good (CR 613.1b,

@@ -1,0 +1,69 @@
+# CR 702.37e, 118.3: morph costs that return a Bird you control (Oracle id
+# 67a1529f-aa37-4df8-97e3-5b1d8c03a76f) or two Islands you control
+# (ee042d57-dfca-4639-aa3f-7c7c9336ff57) to their owner's hand. Unpayable
+# without enough matching permanents; paying turns each face up without the
+# stack. Four seats.
+scenario a-real-morph-bounce-bird-and-islands
+cites 702.37e
+source cr-rule 702.37e
+seats 4
+format commander
+tag oracle multiplayer morph face-down special
+def "Stand-in BirdMorph" oracle 67a1529f-aa37-4df8-97e3-5b1d8c03a76f
+def "Stand-in IslandMorph" oracle ee042d57-dfca-4639-aa3f-7c7c9336ff57
+def "Stand-in Crow" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in BirdMorph" as @mbird face-down
+card p1 battlefield "Stand-in IslandMorph" as @misle face-down
+card p1 battlefield "Stand-in Isle" as @i1
+card p1 hand "Stand-in Crow" as @crow
+card p1 hand "Stand-in Isle" as @i2
+mana p1 {1}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @mbird up
+not-playable @misle up
+
+[actions]
+p1 play @i2
+p1 cast @crow
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+playable @mbird up
+playable @misle up
+
+[actions]
+p1 play @mbird up
+p1 choose @crow
+
+[expect]
+face-up @mbird
+zone @crow hand
+stats @mbird 1 4
+
+[actions]
+p1 play @misle up
+p1 choose @i1
+p1 choose @i2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @misle
+zone @i1 hand
+zone @i2 hand
+count p1 hand 5

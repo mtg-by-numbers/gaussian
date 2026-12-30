@@ -272,7 +272,17 @@ fn what_it_does_not_take_keeps_todays_refusal() {
     }
     let exile = r#"{"Exile":{"visibility":"FaceDown"}}"#;
     assert_eq!(
-        refusal(after_search(&put_text(exile, 0))),
+        after_search(&put_text(exile, 0)),
+        Ok(Effect::Library(Box::new(Library::Put {
+            from: Chosen::Selected(0),
+            to: Dest::Zone(Destination::ExileFaceDown),
+            tapped: false,
+            controller: PlayerRef::You,
+        })))
+    );
+    let command = r#"{"CommandZone":{}}"#;
+    assert_eq!(
+        refusal(after_search(&put_text(command, 0))),
         "ObjectSet::Selected"
     );
     let of_source = json(&format!(

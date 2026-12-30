@@ -519,7 +519,6 @@ const UNREACHED: &[(K, &[&str])] = &[
     (
         K::ZoneMove,
         &[
-            "LKI",
             "CONTROL_SINCE",
             "ATTACH",
             "PILE",

@@ -197,7 +197,92 @@ pub(super) fn remove_counters(
     super::each_obj(on, alone, false, t, c, |o| format!("{op} {o}, #{id}, {n}"))
 }
 
-/// Counters of kind `k` onto each object of `on` (CR 122.1).
+/// Packs the putting seat register `reg` into an `ADD_COUNTERS` counter immediate (CR 122.6).
+pub(super) fn with_putter(id: u8, reg: Option<u8>) -> u16 {
+    let base = u16::from(id);
+    reg.map_or(base, |r| {
+        base | ((u16::from(r) + 1) << gx_prog::op::COUNTER_PUTTER_SHIFT)
+    })
+}
+
+/// Loads `who` into a register for `ADD_COUNTERS`'s putting-seat bits when `who` is not the
+/// ability's controller; returns `Some((reg, allocated))`.
+pub(super) fn putter_reg(
+    who: &gx_ir::filter::PlayerRef,
+    t: &mut super::Text<'_>,
+) -> Result<Option<(u8, bool)>, crate::filter::Refusal> {
+    if *who == gx_ir::filter::PlayerRef::You {
+        return Ok(None);
+    }
+    let seat = super::player(who, t)?;
+    if seat == "ctx.controller" {
+        return Ok(None);
+    }
+    if let Some(r) = seat.strip_prefix('r').and_then(|s| s.parse::<u8>().ok()) {
+        return Ok(Some((r, false)));
+    }
+    let r = t.reg()?;
+    t.lines.push(format!("LOAD r{r}, {seat}"));
+    Ok(Some((r, true)))
+}
+
+/// The player putting counters on `on` when it differs from the ability's controller (CR 122.6):
+/// a `Pick` by another player, a `ChoosePermanent` by another player, or a target chosen by
+/// another player (`Body::chooser`).
+fn putter_of(
+    on: &gx_ir::filter::ObjSet,
+    t: &mut super::Text<'_>,
+) -> Result<Option<(u8, bool)>, crate::filter::Refusal> {
+    use gx_ir::effect::{Chooser, Effect};
+    use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
+    match on {
+        ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) => {
+            let picks = crate::walk::all(t.effects);
+            let by = picks.iter().find_map(|e| match e {
+                Effect::Pick(x) if x.keep == *k && x.by != PlayerRef::You && !x.at_random => {
+                    Some(x.by)
+                }
+                _ => None,
+            });
+            match by {
+                Some(who) => putter_reg(&who, t),
+                None => Ok(None),
+            }
+        }
+        ObjSet::One(ObjRef::Target(0)) => match t.target_chooser {
+            Some(c) if matches!(c.who, Chooser::Player(p) if p != PlayerRef::You) => {
+                let Chooser::Player(who) = c.who else {
+                    return Ok(None);
+                };
+                putter_reg(&who, t)
+            }
+            _ => Ok(None),
+        },
+        ObjSet::One(ObjRef::Picked(idx)) => {
+            let at = if *idx == u8::MAX {
+                t.picked.len().checked_sub(1)
+            } else {
+                Some(usize::from(*idx))
+            };
+            let by = at.and_then(|i| {
+                crate::walk::all(t.effects)
+                    .into_iter()
+                    .filter_map(|e| match e {
+                        Effect::ChoosePermanent(who, _) => Some(*who),
+                        _ => None,
+                    })
+                    .nth(i)
+            });
+            match by.filter(|w| *w != PlayerRef::You) {
+                Some(who) => putter_reg(&who, t),
+                None => Ok(None),
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Counters of kind `k` onto each object of `on` (CR 122.1, 122.6).
 pub(super) fn add_counters(
     on: &gx_ir::filter::ObjSet,
     k: gx_ir::effect::Counter,
@@ -213,19 +298,27 @@ pub(super) fn add_counters(
         of(k, t.st)?
     };
     let n = super::amount(count, c, t)?;
+    let mark = t.next;
+    let putter = putter_of(on, t)?;
+    let id = with_putter(id, putter.map(|(r, _)| r));
     // CR 400.7, 122.1, 702.62a: counters placed on the card(s) an earlier move
     // sent to exile (tracked in a set register by `move_this_way`).
-    if let Some(r) = super::results::read(on)
+    let res = if let Some(r) = super::results::read(on)
         && !super::pick::kept(r.k)
         && super::results::has_set(usize::from(r.k), t)
     {
-        return super::mill_this_way::each_moved(r.k, r.filter_or_any(), !alone, c, t, |o| {
+        super::mill_this_way::each_moved(r.k, r.filter_or_any(), !alone, c, t, |o| {
             format!("ADD_COUNTERS {o}, #{id}, {n}")
-        });
+        })
+    } else {
+        super::each_obj(on, alone, false, t, c, |o| {
+            format!("ADD_COUNTERS {o}, #{id}, {n}")
+        })
+    };
+    if matches!(putter, Some((_, true))) {
+        t.release(mark, c);
     }
-    super::each_obj(on, alone, false, t, c, |o| {
-        format!("ADD_COUNTERS {o}, #{id}, {n}")
-    })
+    res
 }
 
 /// Move counters of kind `k` from `from` onto `to` (CR 122.5): `count` `None`
@@ -398,4 +491,66 @@ pub(super) fn opponent_counters(
     );
     t.next = mark;
     Ok(format!("r{acc}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::filter::Subtypes;
+    use crate::routine::compile;
+    use gx_ir::effect::{Body, Counter, Effect, Players, Target, TargetKind};
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
+    use gx_ir::value::Value;
+    use gx_prog::op::{Arg, Instr, Opcode, counter_putter};
+
+    #[test]
+    fn putter_of_picked_credits_the_pick_that_object_came_from() {
+        let creatures = ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Any,
+        };
+        let target_player = || Target {
+            kind: TargetKind::Player,
+            filter: Filter::Any,
+            players: Players::All,
+        };
+        let body = Body {
+            targets: vec![target_player(), target_player()],
+            effects: vec![
+                Effect::ChoosePermanent(PlayerRef::Target(0), creatures.clone()),
+                Effect::ChoosePermanent(PlayerRef::Target(1), creatures.clone()),
+                Effect::ChoosePermanent(PlayerRef::You, creatures),
+                Effect::AddCounters {
+                    on: ObjSet::One(ObjRef::Picked(1)),
+                    counter: Counter::PlusOne,
+                    count: Value::Fixed(1),
+                },
+                Effect::AddCounters {
+                    on: ObjSet::One(ObjRef::Picked(2)),
+                    counter: Counter::PlusOne,
+                    count: Value::Fixed(1),
+                },
+            ],
+            ..Body::default()
+        };
+        let st = Subtypes::default();
+        let compiled = compile(&body, &st).expect("compiles");
+        let add_ops: Vec<Instr> = compiled
+            .ops
+            .iter()
+            .filter_map(|&w| Instr::decode(w).ok())
+            .filter(|i| i.op == Opcode::AddCounters)
+            .collect();
+        assert_eq!(add_ops.len(), 2, "{add_ops:?}");
+        // Pick 1 belongs to Target(1) -> putter register 1 (not Target(0)'s register 0).
+        let Arg::Imm(imm1) = add_ops[0].args[1] else {
+            panic!("expected imm");
+        };
+        assert_eq!(counter_putter(imm1), Some(1));
+        // Pick 2 belongs to You -> controller (None).
+        let Arg::Imm(imm2) = add_ops[1].args[1] else {
+            panic!("expected imm");
+        };
+        assert_eq!(counter_putter(imm2), None);
+    }
 }

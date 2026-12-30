@@ -148,6 +148,11 @@ pub(in crate::routine) fn add(
 fn add_seat(m: u8, s: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
     let b = t.reg()?;
     t.lines.push(format!("GET r{b}, {s}, #{}", prop::SEAT_BIT));
+    // Wrong compile (scenario mutant, CR 800.4a): adds dead SEAT_BIT straight into rM.
+    if crate::toggle::on("kept-dead-seat-poisons-mask") {
+        t.lines.push(format!("ADD r{m}, r{m}, r{b}"));
+        return Ok(());
+    }
     let live = t.pc() + 2;
     t.lines.push(format!("JUMP_IF r{b}, #{live}"));
     let skip_dead = super::super::flow::hole(t);

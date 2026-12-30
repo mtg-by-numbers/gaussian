@@ -80,7 +80,7 @@ fn apply_one(
             }
         }
         (Op::GrantKeywordsOf, _) => {
-            for arg in w.keywords_of(p, src)?.args() {
+            for arg in w.keywords_of(p, ctl, src)?.args() {
                 let one = Part {
                     op: Op::AddKeywords,
                     arg,

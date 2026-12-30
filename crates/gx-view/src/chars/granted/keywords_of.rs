@@ -23,7 +23,8 @@ use crate::ce::part::{Op, Part, Program};
 use crate::derive::{self, DeriveError, View};
 use crate::sba_cand::counters_of;
 use gx_prog::keyword_set::{
-    BYTE, COUNTER_SHIFT, EXILED, LINKED, MORE_HEXPROOF, MORE_PROTECTION, QUALITIES, pack,
+    BATTLEFIELD_OPP, BYTE, COUNTER_SHIFT, EXCLUDE_OWN_NAME, EXILED, LINKED, MORE_HEXPROOF,
+    MORE_PROTECTION, PROT_COLOUR_ONLY, QUALITIES, pack,
 };
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
@@ -54,6 +55,8 @@ pub struct Found {
     protection: u8,
     /// The filters of protection, by `Program::granted_protection_filter`'s id.
     filters: [u64; 4],
+    /// When set, protection collects only the 5 colour bits (0x1F), not everything or filters.
+    colour_prot_only: bool,
 }
 
 impl Found {
@@ -68,6 +71,7 @@ impl Found {
             hexproof_types: 0,
             protection: 0,
             filters: [0; 4],
+            colour_prot_only: list & PROT_COLOUR_ONLY != 0,
         }
     }
 
@@ -86,11 +90,15 @@ impl Found {
             self.hexproof(prog.hexproof_from(card, face));
         }
         if self.asks(kw::PROTECTION) {
-            self.protection |= f.protection & QUALITY;
-            // CR 607.2d: a card that is no permanent has no choice, so no quality that one names.
-            for q in prog.protection_filters(card, face) {
-                if !q.reads_chosen() {
-                    self.printed_filter(prog, q)?;
+            let colour_only = self.colour_prot_only;
+            let mask = if colour_only { 0x1F } else { QUALITY };
+            self.protection |= f.protection & mask;
+            if !colour_only {
+                // CR 607.2d: a card that is no permanent has no choice, so no quality that one names.
+                for q in prog.protection_filters(card, face) {
+                    if !q.reads_chosen() {
+                        self.printed_filter(prog, q)?;
+                    }
                 }
             }
         }
@@ -274,16 +282,37 @@ impl Found {
             .filter(|&a| a != 0)
             .chain(self.more().map(more))
     }
+
+    /// Adds what a battlefield permanent `x` has so far in the layer-6 walk.
+    fn walk_permanent(&mut self, x: &super::super::ChEntry) {
+        let now = keywords(x) & self.list;
+        self.plain |= now & !QUALITIES;
+        if now & kw::PROTECTION != 0 {
+            let colour_only = self.colour_prot_only;
+            let mask = if colour_only { 0x1F } else { QUALITY };
+            self.protection |= protection(x) & mask;
+        }
+    }
 }
 
 impl Walk<'_, '_> {
     /// What the `GrantKeywordsOf` part `p` of the object `src` finds now: creature cards in every
-    /// graveyard, or in exile, each with a counter when it names one; or the cards exiled with `src`.
+    /// graveyard, or in exile, each with a counter when it names one; or the cards exiled with `src`;
+    /// or opponents' creatures on the battlefield (`BATTLEFIELD_OPP`).
     /// A face-down card has no keywords (CR 406.3).
     #[cold]
     #[inline(never)]
-    pub(in crate::chars) fn keywords_of(&self, p: &Part, src: u32) -> Result<Found, DeriveError> {
+    pub(in crate::chars) fn keywords_of(
+        &self,
+        p: &Part,
+        ctl: u8,
+        src: u32,
+    ) -> Result<Found, DeriveError> {
         let mut out = Found::none(p.arg);
+        if p.arg & BATTLEFIELD_OPP != 0 {
+            self.opp_creature_keywords(&mut out, p.arg, ctl, src);
+            return Ok(out);
+        }
         let linked = p.arg & LINKED != 0;
         // Engine point (CR 607.2a): wrong, every creature card in exile counts as exiled with it.
         if linked && !gx_state::mutant::on("keywords-of-any-exiled-card") {
@@ -340,6 +369,41 @@ impl Walk<'_, '_> {
         Ok(())
     }
 
+    /// Adds to `out` the keywords of creatures controlled by opponents on the battlefield (CR 613.1f).
+    fn opp_creature_keywords(&self, out: &mut Found, arg: u64, ctl: u8, src: u32) {
+        let excl = arg & EXCLUDE_OWN_NAME != 0;
+        let own_name = if excl {
+            let si = usize::from(gx_state::store::ObjRef::from_u32(src).slot);
+            self.f.slots.get(si).map_or(0, |s| {
+                let face = printed_face(self.prog, s.card, s.face);
+                self.prog.face(s.card, face).name
+            })
+        } else {
+            0
+        };
+        let bf = zone::battlefield(self.f.n);
+        for (si, s) in self.f.slots.iter().enumerate() {
+            if s.zone != bf || s.status & status::PHASED_OUT != 0 {
+                continue;
+            }
+            let Some(x) = self.entry(si) else {
+                continue;
+            };
+            let sw = sig_of(&x);
+            if field(sw, sig::TYPES, 16) & CREATURE == 0 {
+                continue;
+            }
+            let c = x.controller();
+            if c == ctl || self.f.left & derive::seat_bit(usize::from(c)) != 0 {
+                continue;
+            }
+            if own_name != 0 && x.name == own_name {
+                continue;
+            }
+            out.walk_permanent(&x);
+        }
+    }
+
     /// Applies the `GrantKeywordsOf` part `p` of entry `e`, controlled by `ctl`, to the members `mem`:
     /// a keyword part for each thing found.
     #[cold]
@@ -351,7 +415,7 @@ impl Walk<'_, '_> {
         ctl: u8,
         e: &CeEntry,
     ) -> Result<(), DeriveError> {
-        let found = self.keywords_of(p, e.src)?;
+        let found = self.keywords_of(p, ctl, e.src)?;
         for arg in found.args() {
             let one = Part {
                 op: Op::AddKeywords,

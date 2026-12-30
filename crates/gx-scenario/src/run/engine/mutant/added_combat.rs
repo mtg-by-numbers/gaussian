@@ -8,6 +8,8 @@ group! {
     OnlyTheseAttackUnread,
     /// Of two effects that say which creatures alone can attack, one is enough (wrong, CR 508.1c, 700.3).
     OnlyTheseAttackOfAnyEffect,
+    /// `MaxAttackersOnPermanent` (combat check 27) is not read when declaring attackers (wrong, CR 508.1c).
+    MaxAttackersOnPermUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -17,6 +19,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::OnlyTheseAttackOfAnyEffect,
         "only-these-attack-of-any-effect",
     ),
+    (M::MaxAttackersOnPermUnread, "max-attackers-on-perm-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -37,10 +40,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.3"],
         &["a-real-pile-chosen-twice-lets-only-what-is-in-both-attack"],
     ),
+    (
+        M::MaxAttackersOnPermUnread,
+        &["508.5"],
+        &["a-real-creature-caps-attackers-on-each-planeswalker-you-control-at-one"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::OnlyTheseAttackUnread, "gx-core::control::combat"),
     (M::OnlyTheseAttackOfAnyEffect, "gx-core::control::combat"),
+    (M::MaxAttackersOnPermUnread, "gx-core::control::combat"),
 ];

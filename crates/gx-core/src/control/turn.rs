@@ -851,8 +851,20 @@ pub fn drop_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
+    let (tag, has_clock) = {
+        let r = cx.g.regions();
+        let tag = if r.turn_plan.n_extra() > 0 {
+            r.turn_plan.extra_turns.get(1).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        (tag, r.header.ce_clock != 0)
+    };
     let b = cx.batch()?;
     cx.emit_with(&Event::new(K::DropTurn, b).with_seat(seat), &[])?;
+    if tag != 0 && has_clock {
+        step::added_extra_turn(cx, u32::from(tag), false)?;
+    }
     Ok(())
 }
 
@@ -889,6 +901,13 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 611.2a: what waited for this turn applies from now on.
     step::wake(cx, seat)?;
+    // CR 500.7, 611.2a: what waited for this tagged extra turn applies until its end.
+    let tag = fl >> flag::TAG_SHIFT;
+    if (tag != 0 || fl & flag::EXTRA != 0 && gx_view::ce::wakes_on_any_extra())
+        && cx.g.regions().header.ce_clock != 0
+    {
+        step::added_extra_turn(cx, u32::from(tag), true)?;
+    }
     // CR 500.1: the seat's turns begun is this turn, the one that began. The
     // write is after the proposal and its turn-number test, so a `TurnBegin` a
     // replacement drops (614.10) counts nothing, and before the turn's own
@@ -1135,6 +1154,24 @@ pub(crate) fn running_tag<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
     let at = turn_frame(g);
     let fl = at.and_then(|at| g.regions().frames.get(at + FLAGS).copied());
     fl.unwrap_or(0) >> flag::TAG_SHIFT
+}
+
+/// Whether the running turn is an extra turn taken from the queue (CR 500.7).
+pub(crate) fn is_extra<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    let at = turn_frame(g);
+    let fl = at.and_then(|at| g.regions().frames.get(at + FLAGS).copied());
+    fl.unwrap_or(0) & flag::EXTRA != 0
+}
+
+/// Whether the running step is the first end step of the turn (CR 513.1, 500.8):
+/// the base end step (`pos.last & ENTRY == 0`), not an added end step.
+pub(crate) fn is_first_end_step<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    if g.regions().turn_plan.cursor != id::END {
+        return false;
+    }
+    let at = turn_frame(g);
+    let last = at.and_then(|at| g.regions().frames.get(at + emit::frame::PC + 1).copied());
+    last.is_none_or(|l| l & ENTRY == 0)
 }
 
 /// The operand `b` of an `AddStep` that adds an entry now

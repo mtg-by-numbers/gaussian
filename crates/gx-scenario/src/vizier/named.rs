@@ -101,6 +101,11 @@ impl Driver<'_> {
         }
     }
 
+    /// Whether the open payment is a forage whose first way, the three cards, can be paid.
+    pub(super) fn forage_asked(&self, by: usize) -> bool {
+        self.exiles_three(by, 0) == Some(true)
+    }
+
     /// Whether the way to pay after the first `before` exiles three cards from a graveyard: it lists the
     /// cards there, or takes the only three. `None` when there is no such way.
     fn exiles_three(&self, by: usize, before: usize) -> Option<bool> {
