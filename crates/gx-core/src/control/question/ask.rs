@@ -31,12 +31,20 @@ const WALK: &[&str] = &[
     "coupled-bundle-of-many-skipped",
     "coupled-bundle-pair-first-only",
     "coupled-bundles-first-only",
+    "coupled-cost-alt-rest-lost",
+    "coupled-cost-colour-choice-rest-lost",
+    "coupled-cost-one-unit-alts",
+    "coupled-cost-refuses-colour-choice",
+    "coupled-cost-refuses-rider-mana",
     "coupled-cost-skips-ability-mana",
+    "coupled-cost-skips-multi",
+    "coupled-cost-source-mask-ignored",
     "coupled-counted-adds-one",
     "coupled-filter-first-colour-only-n",
     "coupled-filter-life-ignored",
     "coupled-filter-tap-only",
     "coupled-forfeit-mask-counted",
+    "coupled-hybrid-first-half-only",
     "coupled-left-out-unsaid",
     "coupled-pool-legs-ignored",
     "declared-attacker-always-taps-others",
@@ -78,8 +86,8 @@ const WALK: &[&str] = &[
     "tap-pick-counts-the-source",
     "tap-pick-given-source-unjudged",
     "tap-pick-lists-every-permanent",
-    "tapless-tap-leg-never-paired",
     "tap-then-sac-counted-once",
+    "tapless-tap-leg-never-paired",
     "yard-source-counted-without-cards",
 ];
 #[cfg(not(debug_assertions))]
@@ -89,6 +97,12 @@ const WALK: &[&str] = &[];
 #[inline(always)]
 pub(in crate::control) fn stands_down() -> bool {
     gx_state::mutant::one_of(WALK)
+}
+
+/// Whether the wrong engine is on whose judge knows of no discard as a cast begins ([`Announced`]): the
+/// payment search does not stand in for it then.
+pub(in crate::control) fn knows_of_no_discard() -> bool {
+    gx_state::mutant::one_of(&["announced-discard-uncounted"])
 }
 
 /// Whether the judge surely says that the payment of frame `f` can no longer be made: its window
