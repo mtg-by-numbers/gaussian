@@ -171,3 +171,50 @@ fn a_trigger_with_a_limit_refuses() {
         Some("engine:tapped for mana trigger limit")
     );
 }
+
+/// CR 106.12a, 605.1b, 607.2d: a "whenever enchanted Forest is tapped for mana,
+/// its controller adds an additional one mana of the chosen color" trigger
+/// (Utopia Sprawl) compiles as a `FOR_MANA | FOR_MANA_TAPPER` tap row adding
+/// one unit of `Mana::Chosen`.
+#[test]
+fn chosen_colour_tapped_for_mana_compiles() {
+    let text = r#"{
+        "characteristics": {
+            "card_types": ["Enchantment"],
+            "supertypes": [],
+            "subtypes": ["Aura"],
+            "mana_cost": [{"Color": "Green"}]
+        },
+        "abilities": [
+            {"kind": "Enchant", "args": {"hosts": {"Permanents": {"kind": "Subtype", "args": "Forest"}}}},
+            {"kind": "Triggered", "args": {
+                "intervening_if": null,
+                "limits": {"per_turn": null, "total": null},
+                "event": {"Object": {
+                    "event": "TappedForMana",
+                    "objects": {"kind": "SameObject", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}
+                }},
+                "announcement": {"modes": null, "targets": []},
+                "body": {"instructions": [
+                    {"kind": "Effect", "args": {"operation": {
+                        "kind": "AddMana",
+                        "args": {
+                            "players": {"kind": "One", "args": {"kind": "ControllerOf", "args": {"kind": "EventSubject"}}},
+                            "restriction": null,
+                            "mana": {"Amount": {"amount": {"kind": "Constant", "args": 1}, "color": "Chosen"}}
+                        }
+                    }}}
+                ]}
+            }}
+        ]
+    }"#;
+    let row = compile(text).expect("chosen-colour tapped-for-mana trigger compiles");
+    assert_eq!(row.triggers.len(), 1);
+    let t = &row.triggers[0];
+    assert_eq!(t.on, On::Tapped);
+    assert_eq!(
+        t.this & (this::FOR_MANA | this::FOR_MANA_TAPPER),
+        this::FOR_MANA | this::FOR_MANA_TAPPER
+    );
+    assert_eq!(t.adds, vec![(gx_ir::effect::Mana::Chosen as u8, 1)]);
+}

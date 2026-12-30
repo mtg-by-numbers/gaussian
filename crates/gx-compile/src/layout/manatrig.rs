@@ -77,13 +77,14 @@ pub(super) fn row_shape(
         return Err("engine:tapped for mana shape".into());
     }
     if hears_any(ev) {
-        // CR 605.4a: constant units of printed types only, nothing read or made.
-        // A choice of the type adds each arm's word, which a unit is not counted from (n is 0).
+        // CR 605.4a: constant units of printed types or the source's chosen colour (CR 607.2d),
+        // nothing read or made. A choice of the type adds each arm's word, which a unit is not
+        // counted from (n is 0).
         let choice = c.ops.iter().any(|o| o.is(gx_prog::op::Opcode::ChooseValue));
         let fixed = !c.adds.is_empty()
-            && c.adds
-                .iter()
-                .all(|(t, n)| *t <= Mana::C as u8 && (*n > 0 || choice));
+            && c.adds.iter().all(|(t, n)| {
+                (*t <= Mana::C as u8 || *t == Mana::Chosen as u8) && (*n > 0 || choice)
+            });
         // The one choice the at-once path has a decision for (CR 106.1b, 605.4a): the type
         // of each unit is picked as the row runs, so the only extra ops are the choice's own.
         use gx_prog::op::Opcode as Oc;
