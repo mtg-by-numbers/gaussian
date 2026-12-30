@@ -1,9 +1,10 @@
 # Four seats. CR 106.6, 605.3b: a real land (Oracle id
 # 79ba18fd-f184-43c1-86df-56ee18ce806c) taps to add one mana of any colour
 # restricted to casting a creature spell or activating an ability of a creature
-# source of the chosen type. Choosing Monk on entry and adding {R} refuses a
-# red instant and a non-Monk creature while paying the {1} activation cost of
-# a Monk creature's ability.
+# source of the chosen type. Choosing Monk on entry and adding {R} pays the {1}
+# of a Monk creature's ability once a turn, whose mana pays any spell (CR 601.2g):
+# until then a red instant and a non-Monk creature can be cast, and after it the
+# {U} pays no red instant.
 scenario real-std-tribal-land-chosen-type-creature-or-ability-mana-79ba18fd-a2
 cites 106.6 605.3b
 source cr-rule 106.6
@@ -43,8 +44,8 @@ p1 activate @l1 ability 4
 tapped @l1
 stack 0
 pool p1 1
-not-castable @bolt
-not-castable @art
+castable @bolt
+castable @art
 offered activate @monk 1
 
 [actions]
@@ -52,6 +53,7 @@ p1 activate @monk ability 1
 
 [expect]
 pool p1 1
+not-castable @bolt
 castable @blue
 
 [actions]

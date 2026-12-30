@@ -82,7 +82,7 @@ fn refused<
         || (MODS && memo.active.as_ref().is_some_and(|a| a.grants(prog)));
     takes.objects |= helped || recs.iter().any(Casting::delve);
     // CR 106.6: mana a mana ability costs may be mana only a creature tapped to help could make.
-    let fed = helped && memo.full.as_ref().is_some_and(|s| s.coupled.len != 0);
+    let fed = fed(memo, helped);
     if !fed && !takes.shared(cx, seat, memo.met.as_ref()) {
         return false;
     }
@@ -123,18 +123,29 @@ pub(super) fn elsewhere<
     let prog = cx.env.derive.prog;
     let symbols = memo.symbols(prog, (card, face), printed);
     let own = required_cost::leg_of(prog, cx.g, (slot, face), way);
-    if own.is_none() && symbols.is_empty() {
+    let fed = fed(memo, false);
+    if own.is_none() && symbols.is_empty() && !fed {
         return false;
     }
     let takes = own.iter().fold(Takes::default(), Takes::and);
     // CR 119.4, 601.2g: a mana ability has to give life first, for mana that the cast costs.
     let short = twice::beyond(cx.g, seat, takes.life);
     let takes = takes.and_symbols(symbols);
-    if !short && !takes.shared(cx, seat, memo.met.as_ref()) || twice::count_alone() {
+    if !short && !fed && !takes.shared(cx, seat, memo.met.as_ref()) || twice::count_alone() {
         return false;
     }
     let cost = (spell, symbols, way, !short);
     offered::spell(cx, seat, (slot, card, face), cost) == Some(false)
+}
+
+/// Whether a mana ability that costs mana could be paid only with what another one gives up: the walk counts
+/// the mana of both, though the source is gone once the first has been paid for (CR 601.2g, 118.3). `helped`:
+/// permanents help to pay for the cast.
+fn fed<const MODS: bool, const FLEX: bool>(memo: &Listing<MODS, FLEX>, helped: bool) -> bool {
+    // Engine point (wrong): what is given up for the mana of an ability still pays for its cost.
+    let looked = memo.met.as_ref().is_some_and(Met::looked_any)
+        && !gx_state::mutant::on("listing-given-up-source-still-taps");
+    (helped || looked) && memo.full.as_ref().is_some_and(|s| s.coupled.len != 0)
 }
 
 /// Whether plain sources surely pay the most that the cast could cost, beside what it `takes`: then
@@ -156,7 +167,10 @@ fn surely<
     let most = at_most(cx, memo, (seat, slot, card, face), recs);
     // With no helper and no cost of its own only the mana abilities could share.
     let shares = |m: &Met| m.life_tight || m.taps_twice() || m.hears_beside_legs();
-    let alone = takes.n == 0 && takes.life == 0 && !memo.met.as_ref().is_some_and(shares);
+    let alone = takes.n == 0
+        && takes.life == 0
+        && !fed(memo, false)
+        && !memo.met.as_ref().is_some_and(shares);
     if alone && memo.pays(&most, 0) {
         return true;
     }
