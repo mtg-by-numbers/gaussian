@@ -227,6 +227,12 @@ pub mod kind {
     /// The damage marked on the permanents [`PlayerRule::filter`](super::PlayerRule::filter) passes isn't removed
     /// as a turn is cleaned up (CR 514.2, 120.6).
     pub const DAMAGE_STAYS: u8 = 55;
+    /// The planeswalkers [`PlayerRule::filter`](super::PlayerRule::filter) passes aren't put into a graveyard for
+    /// having loyalty 0 (CR 306.9, 704.5i).
+    pub const KEEPS_AT_ZERO_LOYALTY: u8 = 56;
+    /// A creature [`PlayerRule::filter`](super::PlayerRule::filter) passes whose power is below 0 assigns combat
+    /// damage as though it were as far above 0 (CR 510.1a, 609.4).
+    pub const POSITIVE_POWER: u8 = 57;
     /// The seat attacks with at least one creature each combat if able (CR 508.1d): anybody if `n` is 0, the
     /// controller of the rule or a planeswalker of theirs if it is 1.
     pub const ATTACKS_WITH_ONE: u8 = 40;

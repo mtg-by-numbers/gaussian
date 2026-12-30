@@ -140,6 +140,10 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
         return None;
     }
     let f = args(test).get("filter")?;
+    // CR 120.3: the damage dealt to the source is its own number, which it keeps as it leaves.
+    if self_leave && crate::lower::history::own_damage(f) {
+        return None;
+    }
     // How many counters of all kinds an object had is another count: it keeps its refusal.
     if counts_all_kinds(f) || (self_leave && compares(f)) {
         return None;

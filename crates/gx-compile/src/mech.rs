@@ -445,11 +445,23 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// One life for each point of what a ward's trigger reads (CR 119.4).
+const fn leg_of_power() -> gx_prog::spell::Leg {
+    gx_prog::spell::Leg {
+        kind: gx_prog::spell_legs::LIFE_VALUE,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
 /// CR 702.21a: records a face's printed ward cost of other parts than mana or life
 /// alone: the mana in `Mech::ward`, each other part a leg the payment asks its
 /// payer for (`crate::routine::pay_leg`, as "unless they discard a card" does).
 fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
+    use gx_ir::arith::Expr;
     use gx_ir::cost::{CostPart, ManaCost};
+    use gx_ir::filter::{ObjRef, Prop};
+    use gx_ir::value::Value;
     use gx_prog::{spell::leg, spell_legs};
     let mut mana = None;
     let mut legs = Vec::new();
@@ -458,6 +470,11 @@ fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(
             CostPart::Mana(m) | CostPart::Helped { mana: m, .. } if mana.is_none() => {
                 mana = Some(*m);
                 legs.extend(crate::routine::pay::helpers(part, &cost.parts)?);
+            }
+            // CR 702.21a, 608.2h: life equal to the power of the permanent, which the trigger reads as
+            // it resolves (`gx-core::trigger::keyword`).
+            CostPart::PayLife(Value::Expr(e)) if **e == Expr::Of(Prop::Power, ObjRef::Source) => {
+                legs.push(leg_of_power());
             }
             _ => {
                 let l = crate::routine::pay_leg(part, st)?;

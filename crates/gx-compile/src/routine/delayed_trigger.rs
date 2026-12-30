@@ -47,6 +47,7 @@ fn supported_event(ev: &TriggerEvent) -> bool {
         | TriggerEvent::ClassLevel { .. }
         | TriggerEvent::TappedForMana { .. }
         | TriggerEvent::OnceEachTurn(_)
+        | TriggerEvent::OnceEver(_)
         | TriggerEvent::NthEachTurn(..)
         | TriggerEvent::FromNthEachTurn(..)
         | TriggerEvent::NthOfTurn(..)

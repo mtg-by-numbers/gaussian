@@ -675,6 +675,35 @@ fn a_test_for_hexproof_says_nothing_where_hexproof_is_passed_over() {
     assert!(format!("{:?}", filter(&kept.scope)).contains("Hexproof"));
 }
 
+/// CR 704.5i: planeswalkers that stay with loyalty 0 are a rule of their own beside what the same static gives them.
+/// CR 510.1a: a power read as positive is a rule only with the condition that the power is below 0.
+#[test]
+fn rules_asked_of_one_permanent_stand_alone() {
+    let walkers = r#"{"Objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"CardType","args":"Planeswalker"}}}}"#;
+    let unique = |r: &str| format!(r#"{{"kind":"Rule","args":{{"Unique":"{r}"}}}}"#);
+    let stays = unique("SurvivesZeroLoyalty");
+    let one = gx_front::lower::statics::ability(&statics(walkers, &[&stays]));
+    let Ok(Ability::Static(s)) = one else {
+        panic!("a rule about planeswalkers: {one:?}");
+    };
+    assert_eq!(s.changes, vec![seat_rule(Rule::KeepsAtZeroLoyalty)]);
+
+    let itself = r#"{"Objects":{"kind":"One","args":{"kind":"Source"}}}"#;
+    let positive = unique("AssignsAsThoughPowerPositive");
+    let when = |cmp: &str, n: i32| {
+        let text = format!(
+            r#"{{"condition":{{"kind":"Compare","args":{{"left":{{"kind":"ObjectProperty","args":{{"information":"CurrentOrLastKnown","object":{{"kind":"Source"}},"property":"Power"}}}},"test":{{"kind":"Compare","args":{{"comparison":"{cmp}","value":{{"kind":"Constant","args":{n}}}}}}}}}}},"otherwise":[],"then":[{{"kind":"Static","args":{{"affected":{itself},"changes":[{positive}],"kind":"Ordinary"}}}}]}}"#
+        );
+        let x = gx_front::json::parse(text.as_bytes()).expect("json");
+        gx_front::lower::statics::conditional(&x)
+    };
+    let Ok(Ability::Static(s)) = when("Less", 0) else {
+        panic!("a rule about its own power");
+    };
+    assert_eq!((s.changes, s.cond), (vec![seat_rule(Rule::PositivePower)], None));
+    assert_eq!(when("Less", 2), Err("shape:assigned as a positive power".to_owned()));
+}
+
 /// CR 509.1a: the player who attacks may be the one who chooses how creatures block; no other rule of the
 /// family is said of them.
 #[test]

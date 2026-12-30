@@ -153,7 +153,10 @@ fn line_with(
     // Wrong compile (rule-wide scenario mutant `MayForced`): the guard is
     // inverted, so a live target is never asked about and none is.
     let inverted = crate::toggle::on("split-found-choice-skipped");
-    let hidden = hidden_link(steps).filter(|_| !crate::toggle::on("may-without-target-asks"));
+    // The guards ask about the steps themselves; that a later one reads what a step did changes nothing (CR 608.2d).
+    let asked_of: Vec<Effect> = steps.iter().map(|e| bare(e).clone()).collect();
+    let asked_of = asked_of.as_slice();
+    let hidden = hidden_link(asked_of).filter(|_| !crate::toggle::on("may-without-target-asks"));
     // CR 608.2d: "you may play the exiled card" with no card left in
     // exile is not asked: `LINKED_SET` and `COUNT_SET` read it, and
     // `JUMP_IF` takes the fall through past the question only on 0. The set
@@ -170,23 +173,20 @@ fn line_with(
             t.release(mark, c);
             (!inverted).then(|| hole(t))
         }
-        None if steps.first().and_then(moved_first).is_some()
+        None if asked_of.first().and_then(moved_first).is_some()
             && !crate::toggle::on("may-became-asks") =>
         {
-            became_guard(steps, inverted, c, t)?
+            became_guard(asked_of, inverted, c, t)?
         }
-        None if mill_first(steps) => mill_guard(steps, inverted, c, t)?,
-        None => match attachable(steps, c, t)?.map_or_else(
-            || possible(steps, once.is_some() || otherwise.is_some(), c, t),
-            |x| Ok(Some(x)),
-        )? {
+        None if mill_first(asked_of) => mill_guard(asked_of, inverted, c, t)?,
+        None => match can_begin(asked_of, once.is_some() || otherwise.is_some(), c, t)? {
             Some((can, mark)) => {
                 let at = t.pc() + 2 + usize::from(inverted);
                 t.lines.push(format!("JUMP_IF {can}, #{at}"));
                 t.release(mark, c);
                 (!inverted).then(|| hole(t))
             }
-            None => live_guard(steps, inverted, t),
+            None => live_guard(asked_of, inverted, t),
         },
     };
     let found_before = t.found_live;
@@ -235,6 +235,89 @@ fn line_with(
         c,
         t,
     )
+}
+
+/// The effect `e` itself, where what it did is kept for a later step (`Effect::Kept`).
+fn bare(e: &Effect) -> &Effect {
+    match e {
+        // Wrong compile (scenario mutant `MayBecameAsks`): what is kept hides that it can't be done.
+        Effect::Kept(_, e) if !crate::toggle::on("may-became-asks") => bare(e),
+        e => e,
+    }
+}
+
+/// The register that says whether the first step of a "you may" can be done, and the first register to free:
+/// something to attach and to attach it to ([`attachable`]), what [`possible`] asks, and every target it can't do
+/// without still a legal one (CR 608.2b, 608.2d: [`required`]). `None` when nothing of it can fail.
+fn can_begin(
+    steps: &[Effect],
+    read: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(String, u8)>, Refusal> {
+    let mark = t.next;
+    let first = match attachable(steps, c, t)? {
+        Some(x) => Some(x),
+        None => possible(steps, read, c, t)?,
+    };
+    let targets = match steps {
+        // What follows and could still be done keeps the question; a gift carries what follows it.
+        [e, rest @ ..] if read || hangs_on(e, rest) || matches!(e, Effect::GainControlThen(..)) => {
+            required(e, t)
+        }
+        _ => Vec::new(),
+    };
+    let Some((&one, others)) = targets.split_first() else {
+        return Ok(first);
+    };
+    // The register of a target that isn't legal is dead, and so is what is worked out from it.
+    let d = t.reg()?;
+    t.lines.push(format!("EQ r{d}, r{one}, r{one}"));
+    for i in others {
+        t.lines.push(format!("MIN r{d}, r{d}, r{i}"));
+        t.lines.push(format!("EQ r{d}, r{d}, r{d}"));
+    }
+    if let Some((can, _)) = first {
+        t.lines.push(format!("MUL r{d}, r{d}, {can}"));
+    }
+    Ok(Some((format!("r{d}"), mark)))
+}
+
+/// The targets, by index, that `e` does something to or with and can't be done without. None for an ability with
+/// one target, which doesn't resolve without it (CR 608.2b), and none of the "up to" ones, which [`live_guard`] asks
+/// about.
+fn required(e: &Effect, t: &Text<'_>) -> Vec<u8> {
+    use gx_ir::filter::PlayerRef;
+    if t.targets.len() < 2 || crate::toggle::on("may-without-target-asks") {
+        return Vec::new();
+    }
+    let object = |o: &ObjRef| match o {
+        ObjRef::Target(i) => Some(*i),
+        _ => None,
+    };
+    let player = |p: &PlayerRef| match p {
+        PlayerRef::Target(i) => Some(*i),
+        _ => None,
+    };
+    let set = |s: &ObjSet| match s {
+        ObjSet::One(o) => object(o),
+        _ => None,
+    };
+    let all = match e {
+        Effect::GainControlThen(to, on, _) => [player(to), object(on)],
+        Effect::ExchangeControl(a, b) | Effect::Attach { what: a, to: b } => [object(a), object(b)],
+        Effect::Destroy(s) | Effect::DestroyNoRegen(s) | Effect::Tap(s) | Effect::Untap(s) => {
+            [set(s), None]
+        }
+        e => [moves(e).and_then(set), None],
+    };
+    let mut all: Vec<u8> = all
+        .into_iter()
+        .flatten()
+        .filter(|i| !up_to(*i, t))
+        .collect();
+    all.dedup();
+    all
 }
 
 /// Whether `e` is a discard, move, look at the top card or reveal from the top of one library whose result
@@ -396,6 +479,12 @@ pub(super) fn act(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<Stri
                     return Err("compile:act that can be impossible".into());
                 };
                 let have = Value::Count(Box::new(x.from.clone()));
+                return super::test(&C::Compare(have, Cmp::Ge, n), c, t);
+            }
+            // CR 118.3: as many cards as are to be chosen have to be there.
+            Effect::ChooseCards(x) if !x.upto && x.player == gx_ir::filter::PlayerRef::You => {
+                let have = Value::Count(Box::new(x.set.clone()));
+                let n = Value::Fixed(x.n.into());
                 return super::test(&C::Compare(have, Cmp::Ge, n), c, t);
             }
             Effect::Draw(who, n) => return can_draw(who, n, t),

@@ -97,8 +97,11 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// controller and that of its original, an ability on the stack keeps the object that gave it while its cost is paid,
 /// the cards exiled to craft a permanent are linked to it, and a waiting move into exile says that its card goes on an
 /// adventure; 27: a delayed trigger may bring a permanent that phased out back tapped, the row of an effect that adds to
-/// damage keeps by how much, and the row of an effect on what a player or their permanents are dealt keeps that player).
-pub const HISTORY_REV: u16 = 27;
+/// damage keeps by how much, and the row of an effect on what a player or their permanents are dealt keeps that player;
+/// 28: a creature keeps the players it was declared as an attacker against this turn, a permanent the ability that
+/// triggered and triggers only once, a question about a given miracle the permanent that gives it, and the order said so
+/// far of merged cards that go into a library is one number).
+pub const HISTORY_REV: u16 = 28;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

@@ -78,8 +78,9 @@ pub fn rows<J: gx_state::journal::Journal, L: FullLog + ?Sized, G: GameStore, C:
     while i < u32::from(n) {
         let (obj, land) = {
             let r = cx.g.regions();
-            let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
-            let Some(&si) = lib.get(i as usize) else {
+            let lib = (zone::library(usize::from(seat)), r.n);
+            let mut lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
+            let Some(si) = lib.nth(i as usize) else {
                 break;
             };
             let Some(slot) = r.slots.get(usize::from(si)) else {

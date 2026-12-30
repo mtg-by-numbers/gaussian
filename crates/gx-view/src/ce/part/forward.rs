@@ -303,6 +303,9 @@ macro_rules! forward_program {
         fn once_with_prev(&$s, routine: u16) -> bool {
             $inner.once_with_prev(routine)
         }
+        fn once_ever(&$s, routine: u16) -> bool {
+            $inner.once_ever(routine)
+        }
         fn has_target_totals(&$s) -> bool {
             $inner.has_target_totals()
         }

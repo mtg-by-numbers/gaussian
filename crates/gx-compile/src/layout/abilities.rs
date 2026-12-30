@@ -252,6 +252,11 @@ impl TrigTables {
         (row, idx): (&mut Row, usize),
     ) -> Result<(), Refusal> {
         paid::none(body)?;
+        // CR 603.2h: the row keeps the limit, and is the inner event's in all else.
+        let (event, ever) = match event {
+            gx_ir::ability::TriggerEvent::OnceEver(inner) => (inner.as_ref(), true),
+            other => (other, false),
+        };
         if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
             return Err("engine:triggers per face".into());
         }
@@ -274,6 +279,11 @@ impl TrigTables {
         let same = matches!(&self.last_limit, Some((at, b)) if *at + 1 == idx && b == body);
         if let Some(t) = row.triggers.last_mut() {
             t.once_with_prev = limit && same;
+            // CR 603.8, 605.4a: a state trigger and one that runs at once are not matched as other events are.
+            if ever && (t.on == spell::On::State || t.this & spell::this::FOR_MANA != 0) {
+                return Err("engine:triggers only once, no event of its own".into());
+            }
+            t.once_ever = ever;
         }
         self.last_limit = limit.then(|| (idx, body.clone()));
         self.take_next();

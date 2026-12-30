@@ -66,3 +66,33 @@ fn keyword_actions_of_any_player_are_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// So are an ability that triggers only once, a craft that is heard while it is activated, a copy of one of the cards
+/// exiled with a Saga and what a permanent enters with when nobody paid for it (CR 603.2h, 702.167a, 607.2a, 614.1c).
+#[test]
+fn triggers_spent_for_good_and_crafts_are_undone_saved_and_loaded() {
+    for name in [
+        "113/a-real-student-triggers-on-the-third-card-of-a-turn-that-its-player-adds",
+        "113/a-real-student-whose-trigger-was-countered-triggers-again-in-a-later-turn",
+        "114/a-real-scholar-draws-half-the-library-and-lifts-the-hand-limit",
+        "122/a-real-rogue-token-grows-with-each-spell-but-the-first",
+        "122/a-real-rogue-token-of-a-creature-that-was-no-spell-stays-small",
+        "306/a-real-student-turns-into-a-planeswalker-with-the-third-card-of-a-turn",
+        "603/a-real-ability-that-triggers-only-once-is-spent-when-it-is-countered",
+        "603/a-real-creature-that-returns-triggers-once-more-and-so-does-its-copy",
+        "603/a-real-creature-triggers-only-once-though-its-counter-is-gone",
+        "603/a-real-helper-that-dies-gives-a-life-and-a-card",
+        "603/a-real-scholar-weakens-the-creatures-that-attack-until-its-controllers-next-turn",
+        "603/a-real-student-has-its-trigger-doubled-by-another-wizard",
+        "606/a-real-scholar-gives-back-an-instant-and-mana-for-a-green-one",
+        "607/a-real-saga-copies-one-card-of-those-exiled-with-it",
+        "614/a-real-commando-enters-with-counters-only-when-nobody-paid-for-it",
+        "614/a-real-commando-that-was-plotted-enters-with-counters",
+        "701/a-real-brawl-with-the-gift-puts-a-counter-on-its-fighter-first",
+        "702/a-real-helper-exiled-as-the-material-of-a-craft-gives-a-life-and-a-card",
+        "702/a-real-helper-exiled-for-anything-but-a-craft-gives-nothing",
+        "702/a-real-mount-gives-each-other-creature-a-counter-and-a-life-for-each",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

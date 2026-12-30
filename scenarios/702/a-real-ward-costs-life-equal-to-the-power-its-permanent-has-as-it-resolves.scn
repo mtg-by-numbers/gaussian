@@ -1,0 +1,96 @@
+# CR 702.21a, 119.4, 608.2h: the power is read as the ability resolves. It grew since the target was chosen, so 3 life are asked and not 2; a player with 3 life cannot pay
+# 4; once the permanent has left, its power there is asked. The player may decline.
+scenario a-real-ward-costs-life-equal-to-the-power-its-permanent-has-as-it-resolves
+cites 702.21a 119.4 608.2h
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward life cost oracle multiplayer
+def "Warded" oracle d81d5749-ab4d-42c5-8903-0b400f10fe33
+def "Big Wurm" oracle d3a5a830-cd14-49da-9412-c50049c74c92
+def "Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p2 battlefield "Warded" as @a
+card p2 battlefield "Big Wurm" as @big
+card p1 hand "Bolt" as @b1
+card p1 hand "Bolt" as @b2
+card p3 hand "Bolt" as @b3
+card p1 hand "Bolt" as @b4
+mana p1 {R}{R}{R}
+mana p3 {R}
+life p3 3
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @b1 target @a
+
+[expect]
+count p2 stack 1
+
+[actions]
+p2 op ADD_COUNTERS @a +1/+1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @b1 graveyard
+zone @a battlefield
+life p1 40
+
+[actions]
+p1 cast @b2 target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+life p1 33
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 graveyard
+zone @big battlefield
+
+[actions]
+p1 pass
+p2 pass
+p2 op ADD_COUNTERS @a +1/+1 1
+p3 cast @b3 target @a
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @b3 graveyard
+zone @a battlefield
+life p3 3
+
+[actions]
+p1 cast @b4 target @a
+p2 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+life p1 29
+zone @a graveyard

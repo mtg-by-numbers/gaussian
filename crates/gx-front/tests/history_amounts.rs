@@ -130,6 +130,26 @@ fn damage_of_one_kind_is_a_watch_of_its_source() {
     assert!(of("Combat", r#"{"kind":"Source"}"#).is_err());
 }
 
+/// CR 120.2b: noncombat damage by the sources you controlled, to anything, is a watch of its own; another
+/// player's sources, combat damage or damage to players alone refuse.
+#[test]
+fn noncombat_damage_by_your_sources_is_a_watch_of_their_controller() {
+    use gx_ir::filter::Colour;
+    const EVENT: &str = r#"{"Damage":{"grouping":"SourceRecipient","kind":"Noncombat","recipients":"Any","source_kind":"Any","sources":{"args":[{"args":"Red","kind":"Color"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"subject":"Source"}}"#;
+    let red = watch(WatchEdge::NoncombatDealtBy, Filter::Colour(Colour::R));
+    assert_eq!(counted(EVENT, "TotalAmount"), num(red));
+    assert!(counted(EVENT, "Occurrences").is_err());
+    for (from, to) in [
+        (r#""kind":"Noncombat""#, r#""kind":"Combat""#),
+        (r#""recipients":"Any""#, r#""recipients":{"Players":{"kind":"All"}}"#),
+        (r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#, r#"{"kind":"All"}"#),
+    ] {
+        assert!(EVENT.contains(from), "{from}");
+        let other = EVENT.replacen(from, to, 1);
+        assert!(counted(&other, "TotalAmount").is_err(), "{to} must refuse");
+    }
+}
+
 /// `event` counted this turn by `measure`, as the release spells it.
 fn counted(event: &str, measure: &str) -> Result<Num, String> {
     lower(&format!(

@@ -783,6 +783,35 @@ fn damage_of_so_much_has_the_amount_in_its_body() {
     assert_eq!(read(&batch, "GreaterOrEqual", 4, three), None);
 }
 
+/// "An amount of damage less than its power ... deals damage equal to its power instead" (CR 614.1a): one
+/// number, read twice. Two different numbers, or another comparison, keep the refusal.
+#[test]
+fn damage_below_a_number_becomes_that_number() {
+    use gx_front::ir::shield::{BodyAct, BodyNumber, BodyWhen};
+    let of = |p: &str| {
+        format!(
+            r#"{{"kind":"ObjectProperty","args":{{"object":{{"kind":"Source"}},"property":"{p}","information":"CurrentOrLastKnown"}}}}"#
+        )
+    };
+    let read = |cmp: &str, below: &str, to: &str| {
+        let own = damage_event("Any", SELF, ANY);
+        let event =
+            format!(r#"{{"Measured":{{"event":{own},"comparison":"{cmp}","amount":{below}}}}}"#);
+        let set = modify(&format!(r#"{{"SetAmount":{to}}}"#));
+        match ability::ability(&replacement("Battlefield", &event, &[effect(0, &set)])) {
+            Ok(Ability::Replacement(Repl::DamageBody(b))) => Some((b.when, b.prevents, b.steps[0].act.clone())),
+            _ => None,
+        }
+    };
+    let (power, toughness) = (of("Power"), of("Toughness"));
+    assert_eq!(
+        read("Less", &power, &power),
+        Some((BodyWhen::BelowSet, false, BodyAct::SetTo(BodyNumber::Power)))
+    );
+    assert_eq!(read("Less", &toughness, &power), None);
+    assert_eq!(read("LessOrEqual", &power, &power), None);
+}
+
 /// "You may skip that draw instead" and "you may put a counter on this instead" (CR 614.10, 614.11): a
 /// choice whose last program draws the card is an optional replacement by its first. A choice of an
 /// opponent, or a last program that does something else, keeps the refusal.

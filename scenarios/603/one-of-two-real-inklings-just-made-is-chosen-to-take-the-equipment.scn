@@ -1,0 +1,62 @@
+# CR 603.3d, 603.12a, 608.2c. The making of the token is doubled, and "when you do" triggers for each. "That token" is the
+# trigger's own one: the Equipment goes onto one of the two with no choice asked, and the other trigger, with no target, does nothing.
+scenario one-of-two-real-inklings-just-made-is-chosen-to-take-the-equipment
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger token attach replace graveyard oracle multiplayer
+def "Long Speech" oracle 6a9cc11b-a223-46f0-bf58-c1e08ad1253d
+def "Short Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card Twice" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Long Speech" as @f
+card p1 graveyard "Short Blade" as @b
+card p1 battlefield "Card Twice" as @t
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end number 3
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @k "2/1 Inkling"
+token @l "2/1 Inkling"
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 choose target @b
+p1 choose done
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+decision p1 priority
+attached @b @l
+power @l 4
+power @k 2

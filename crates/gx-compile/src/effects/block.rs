@@ -205,6 +205,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         {
             return Err("engine:blocked by effect set".to_owned());
         }
+        Rule::BlockExtraEach(_) => return Err("engine:block extra by effect".to_owned()),
         Rule::BlockExtra(_) if !one => return Err("engine:block extra effect set".to_owned()),
         Rule::NoCombatDamage if !one && !matches!(x.on, Recipient::Objects(ObjSet::EventGroup)) => {
             return Err("engine:no combat damage set".to_owned());

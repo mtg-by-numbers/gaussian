@@ -8,6 +8,7 @@
 //! | `Pay` of one `Move` from the battlefield to hand or exile whose set names no player (CR 118.12a: "unless you return an enchantment to its owner's hand") | `ADD rK, ctx.controller, #(1 << 8)`; `CHOOSE_OBJS rM, #f, rK` (a pick of a permanent of any seat that passes `f`, or none); `MOVE_SET s0, #zone, #cause`; `COUNT_SET rK, s0, #0`; refuses when `s0` is taken | 118.12a, 608.2d |
 //! | `PayBy` (not `must`) of one such pick part (sacrifice, discard, tap or move of one object), the payer a player the ability names | `EQ rE, <payer>, ctx.controller`; `JUMP_IF rE, #pick`; the payer's `PAY_COST` pair into `rK` (`pay::line_by`, a yes or no); `JUMP #end`; at `#pick` the pick list above, then `MAX rK, rP, rP`: the payer who is the ability's controller as it resolves picks, another player keeps the yes or no | 118.12, 608.2d |
 //! | `Pay` or `PayMust` of `RemoveCountersFrom` ("you may remove a counter from a permanent you control. If you do, ...") | `CHOOSE_OBJ sN, #f, seat` over what holds the counters, up to one or, when not optional, one; `COUNT_SET rK, sN, #0`; for the pick `CHOOSE_VALUE k, #(CHOICE_COUNTER + o)` where no kind is named, then `REMOVE_COUNTERS` | 118.12, 122.1, 608.2d |
+//! | `Pay` or `PayMust` of `Blight(n)` ("you may blight N", "blight N") | `CHOOSE_OBJ sN, #f, seat` over the controller's creatures, up to one or, when not optional, one; `COUNT_SET rK, sN, #0`; `ADD_COUNTERS` of `n` -1/-1 counters on the pick, put by the effect | 701.68a, 614.16 |
 //! | `Pay` of `DiscardHand` ("you may discard your hand. If you do, ...") | `CHOOSE_MAY rK, ctx.controller`; `JUMP_IF rK`; the discard of every card in the hand (`discard::line`): a yes with an empty hand is paid too, as the cost of an activated ability is | 118.12, 701.9a, 608.2c |
 //! | `Cond::Paid(n)`, `n` this payment's number | a copy of `rK` (`pay::cond`) | 608.2c |
 //!
@@ -71,14 +72,24 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     Some(emit(&pick, c, t))
 }
 
-/// [`line`] for a payment that is not optional: counters off one permanent, of a kind the payer picks
-/// ([`counters_off`]); `None` for any other.
+/// [`line`] for a payment that is not optional: a blight ([`blight_one`]), or counters off one permanent,
+/// of a kind the payer picks ([`counters_off`]); `None` for any other.
 pub(super) fn line_must(
     x: &Pay,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
     match x.cost.parts.as_slice() {
+        // CR 614.16, 701.68a: an effect that tells its controller to blight puts the counters, no cost does.
+        // Wrong compile (scenario mutant): it is paid as a cost.
+        [CostPart::Blight(n)]
+            if *n > 0
+                && c.adds.is_empty()
+                && !t.batched
+                && !crate::toggle::on("told-blight-is-a-cost") =>
+        {
+            Some(blight_one(*n, true, c, t))
+        }
         [part] if c.adds.is_empty() && !t.batched => counters_off(part, true, c, t),
         _ => None,
     }
@@ -297,7 +308,7 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
         && *n > 0
         && !crate::toggle::on("blight-asks-yes-no")
     {
-        return Some(blight_one(*n, c, t));
+        return Some(blight_one(*n, false, c, t));
     }
     if let Some(r) = counters_off(part, false, c, t) {
         return Some(r);
@@ -471,14 +482,14 @@ fn tap_one(filter: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     Ok(())
 }
 
-/// Optional blight N (CR 701.68a, 608.2d): one pick list over the creatures you control with
-/// `DONE` (`CHOOSE_OBJ` up to one), then N -1/-1 counters on the pick; paid when one was picked.
-fn blight_one(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Blight N (CR 701.68a, 608.2d): one pick list over the creatures you control, with `DONE` unless it
+/// `must` be done, then N -1/-1 counters on the pick; paid when one was picked.
+fn blight_one(n: u8, must: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let creature = Filter::Type(gx_ir::filter::CardType::Creature);
     let (ord, set, paid, mark) = pick_one(
         &creature,
         "CHOOSE_OBJ",
-        sacrifice::CHOOSE_OBJ_UPTO,
+        if must { 0 } else { sacrifice::CHOOSE_OBJ_UPTO },
         "blight",
         c,
         t,

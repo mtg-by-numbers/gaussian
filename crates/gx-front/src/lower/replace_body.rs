@@ -44,6 +44,9 @@ pub(super) fn repl(event: &Value, x: &Value) -> Option<Repl> {
 /// damage that is one event for each recipient has no reading.
 fn measured(m: &Value, x: &Value) -> Option<Repl> {
     let damage = field(m, "event").get("Damage")?;
+    if field(m, "comparison").str() == Some("Less") {
+        return below(damage, field(m, "amount"), x);
+    }
     let n = constant(field(m, "amount"))?;
     let of = match field(m, "comparison").str()? {
         "GreaterOrEqual" => BodyWhen::AtLeast(n),
@@ -51,6 +54,19 @@ fn measured(m: &Value, x: &Value) -> Option<Repl> {
         _ => return None,
     };
     by_hit(damage, false).then(|| when(damage, x, of)).flatten()
+}
+
+/// Damage of one source that is below a number is raised to it (CR 614.1a): one number, read twice.
+fn below(damage: &Value, n: &Value, x: &Value) -> Option<Repl> {
+    let change = replace::change(only(field(x.get("body")?, "instructions"))?)?;
+    let to = number(change.get("SetAmount")?).filter(|n| !matches!(n, BodyNumber::Counters(_)))?;
+    let whose = field(damage, "subject").str() == Some("Recipient");
+    if number(n).as_ref() != Some(&to) || !whose || !by_hit(damage, false) {
+        return None;
+    }
+    let mut b = body(damage, false, vec![one(BodyAct::SetTo(to))])?;
+    b.when = BodyWhen::BelowSet;
+    Some(Repl::DamageBody(Box::new(b)))
 }
 
 /// "For each 1 damage that would be dealt to this, if it has a counter on it, remove one and prevent

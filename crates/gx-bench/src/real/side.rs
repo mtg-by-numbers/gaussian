@@ -101,6 +101,10 @@ impl Side {
                     !rows.iter().any(Row::reads_done_this_turn),
                 ),
                 (
+                    side::ATTACKED_PLAYERS,
+                    !rows.iter().any(Row::reads_attacked_players),
+                ),
+                (
                     side::ZONE_SCOPE,
                     !s.filters[usize::from(side::PART)]
                         .rows

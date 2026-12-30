@@ -62,18 +62,15 @@ impl Exec<'_> {
         } else {
             zone::graveyard(s)
         };
-        for i in 0..milled(count, held) {
-            let obj = {
-                let r = g.regions();
-                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s));
-                let Some(&slot) = lib.get(i) else { break };
-                let Some(sl) = r.slots.get(slot as usize) else {
-                    break;
-                };
-                ObjRef {
-                    slot,
-                    incarnation: sl.incarnation,
-                }
+        let r = g.regions();
+        let lib = zone::cards(r.order, r.zones, r.index, r.slots, (zone::library(s), r.n));
+        for slot in lib.take(milled(count, held)) {
+            let Some(sl) = r.slots.get(usize::from(slot)) else {
+                break;
+            };
+            let obj = ObjRef {
+                slot,
+                incarnation: sl.incarnation,
             };
             let ev = Event::zone_move(0, obj.to_u32(), pack_dest(to, Pos::Top), Cause::Mill);
             self.stage(ev, pc)?;

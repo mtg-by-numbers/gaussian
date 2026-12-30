@@ -65,7 +65,9 @@ mod rand;
 mod route;
 pub(crate) use route::prepare::copy_rows as prepared_copy_rows;
 pub(crate) use route::prepare::remake as remake_prepared_copy;
-pub(crate) use route::{chosen_by, crown_can_be_barred, entered_attacker, entered_blocker};
+pub(crate) use route::{
+    asked_before, chosen_by, crown_can_be_barred, entered_attacker, entered_blocker,
+};
 pub(crate) use route::{exiled_by, is_over, origin, origin_is_over};
 mod seat_ops;
 mod sets;

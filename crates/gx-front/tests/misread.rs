@@ -85,3 +85,27 @@ fn the_other_creature_is_not_the_one_that_dealt_the_damage() {
     .expect("faces");
     assert_eq!(seen, 2);
 }
+
+/// CR 603.2: a limit counts only where the text has the sentence. When the release no longer sets it, this fails and
+/// the correction goes.
+#[test]
+fn a_trigger_without_the_sentence_triggers_again() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        println!("misread: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("pinned release");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if f.oracle_id != misread::NO_LIMIT || f.face_index != 0 {
+            return;
+        }
+        let data = format!("{:?}", f.card);
+        assert!(data.contains("(\"total\", Int(1))"), "the data has no limit now");
+        let card = format!("{:?}", lower::lower(f).expect("lowers"));
+        assert!(!card.contains("OnceEver"), "{card}");
+        seen += 1;
+    })
+    .expect("faces");
+    assert_eq!(seen, 1);
+}

@@ -464,6 +464,12 @@ pub enum WatchEdge {
     /// A permanent that left the battlefield (CR 603.6c), wherever it went: counted for its
     /// controller, as it last existed there (CR 608.2h), a token included.
     LeftBattlefield,
+    /// The same of one that went to this zone (CR 400.7): "creatures an opponent controlled that were exiled".
+    LeftTo(crate::filter::Zone),
+    /// A land the player played (CR 305.1), from any zone: `Filter::CastFrom` asks for it.
+    LandPlayed,
+    /// The points of energy the player paid or lost (CR 107.14, 122.1).
+    EnergyLost,
     /// The points of combat damage dealt to a player (CR 120.3, 510.2) by a source that passes the
     /// filter as it deals it: counted for the player dealt the damage.
     CombatDamage,
@@ -520,6 +526,9 @@ pub enum WatchEdge {
     CastOf(Together),
     /// An Attraction a player visited (CR 701.52a), each once however often it was visited.
     Visited,
+    /// The points of noncombat damage dealt to anything (CR 120.2b): counted for the player who controlled
+    /// the source as it was dealt (CR 608.2h). The filter is asked of the source then.
+    NoncombatDealtBy,
 }
 
 /// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.

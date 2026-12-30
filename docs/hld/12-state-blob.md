@@ -369,8 +369,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   shows them (`seat_view::public_chars`), never the hidden face's.
   The control stack is redacted by one rule (CR 400.2): object picks and
   candidates of a `Choose` frame and a `Resolve` frame's set registers lose
-  hidden slots' bits, and what counts hidden cards is zeroed (`redact_counts`,
-  above); a `Replace` frame whose staged rows tell of a hidden library or
+  the bits of hidden slots and of slots whose object left the game, as with its
+  player (800.4a), and what counts hidden cards is zeroed (`redact_counts`, above); a `Replace` frame whose staged rows tell of a hidden library or
   hand card (the cards about to be milled, a card just drawn, an order of a library) loses its
   rows, runs and payload (`gx_state::event::emit::withhold_rows`). When any
   `Resolve` frame is on the stack, or a `Replace` frame lost its rows,

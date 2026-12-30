@@ -707,3 +707,70 @@ fn no_seat_can_tell_from_an_event_that_waits_what_its_creature_did_in_the_hand()
     );
     a_hidden_trip_is_told_to_nobody_else(defs, setup, &play, "seat-copy-keeps-the-replaced-object");
 }
+
+/// The scenario with the hand and the library of player `p` last in the setup, and with the two the other way round: the
+/// two games differ only in which of the same slots hold which of that player's cards.
+fn other_slots(text: &str, p: u8) -> (String, String) {
+    let (hand, library) = (format!("card p{p} hand "), format!("card p{p} library "));
+    let of = |zone: &str| text.lines().filter(|l| l.starts_with(zone)).fold(String::new(), |all, l| all + l + "\n");
+    let rest = |own: String| {
+        let mut own = Some(own);
+        text.lines()
+            .filter(|l| !l.starts_with(&hand) && !l.starts_with(&library))
+            .fold(String::new(), |all, l| {
+                let before = own.take_if(|_| l.starts_with("turn ")).unwrap_or_default();
+                all + &before + l + "\n"
+            })
+    };
+    let (h, l) = (of(&hand), of(&library));
+    (rest(h.clone() + &l), rest(l + &h))
+}
+
+/// CR 402.3, 800.4a (#7825): a player leaves while cards of their hand are picked or could be. The question that is open
+/// does not say to the others which slots of theirs were in the hand.
+#[test]
+fn no_seat_can_tell_from_an_open_question_what_a_player_who_left_had_in_hand() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+    for (board, left) in [
+        ("101/a-real-offer-goes-on-without-an-opponent-who-leaves-when-asked", 3),
+        ("800/a-choice-from-a-shown-hand-forgets-a-card-whose-owner-left", 3),
+        ("800/a-target-who-leaves-at-the-choice-of-a-discard-leaves-it-undone", 2),
+    ] {
+        let text = std::fs::read_to_string(root.join(format!("scenarios/{board}.scn"))).expect("a scenario");
+        let (a, b) = other_slots(&text, left);
+        let (a, b) = (dsl::parse(&a).expect("parses"), dsl::parse(&b).expect("parses"));
+        let apart = 1 << (left - 1);
+        let c = twin::compare_but(&a, &b, apart);
+        assert!(c.leak.is_none() && c.hidden > 0, "{board}: {c:?}");
+        if gx_state::mutant::LIVE {
+            let wrong = "seat-copy-keeps-the-picks-of-who-left";
+            let c = twin::compare_but_with_mutant(wrong, &a, &b, apart);
+            assert!(c.leak.is_some(), "{board}: the wrong engine is not seen");
+        }
+    }
+}
+
+/// CR 402.3, 601.2a (#7825): a player is asked which of two permissions they cast a card of their hand with. The card is
+/// still in the hand, so nobody else can tell which one it is.
+#[test]
+fn no_seat_can_tell_which_card_a_question_about_permissions_is_for() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+    let board = "scenarios/601/a-real-permission-is-named-before-a-free-cast-from-the-hand.scn";
+    let text = std::fs::read_to_string(root.join(board)).expect("a scenario");
+    let own = "card p1 hand \"C divination\" as @x\n";
+    let (setup, _) = text.split_once("[expect]").expect("a check");
+    let setup = setup.replace(own, &format!("{own}{}", own.replace("@x", "@z")));
+    let game = |card: &str| {
+        let text = setup.replace("cast @x ", &format!("cast {card} ")) + "[expect]\ndecision p1 choose\n";
+        dsl::parse(&text).expect("parses")
+    };
+    let told = twin::told(&game("@x"), &game("@z")).expect("plays");
+    assert!(!told[0].is_empty(), "p1 knows which");
+    assert!(told[1..].iter().all(String::is_empty), "{told:?}");
+}

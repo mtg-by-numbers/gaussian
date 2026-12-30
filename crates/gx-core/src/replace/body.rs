@@ -89,7 +89,13 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
             act::PUT | act::REMOVE => counters(rows, (at, &ev), e, (s, count, you))?,
             act::TOKENS => create(g, rows, (at, &ev), (s.what, count, you))?,
             act::DRAW => draws(g, ch, rows, &ev, count)?,
-            act::RUN => run(rows, &ev, (maker(g, e), 0), (s.what, count, you))?,
+            act::RUN => run(
+                rows,
+                &ev,
+                (maker(g, e), 0),
+                (s.what, count, you),
+                super::EMPTY,
+            )?,
             act::SHUFFLE_IN => shuffled(g, rows, &ev)?,
             act::MILL | act::EXILE_TOP => {
                 moved = top(g, rows, (at, &ev), (s, count, you), moved)?;
@@ -107,7 +113,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
 /// (CR 614.1a, 616.1f).
 #[cold]
 #[inline(never)]
-pub(super) fn hears<G: EmitStore + ?Sized>(
+pub(super) fn hears<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -125,6 +131,7 @@ pub(super) fn hears<G: EmitStore + ?Sized>(
         when::AT_LEAST => amount(ev) >= u32::from(b.than),
         when::AT_MOST => amount(ev) <= u32::from(b.than),
         when::SHARES_COLOUR => shares_colour(g, ch, ev),
+        when::BELOW_SET => amount(ev) < number(g, ch, e, b.steps[0].what),
         _ => true,
     }
 }
@@ -208,29 +215,31 @@ fn maker<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> u32 {
 
 /// The text of an effect of `from`, routine `what`, waits behind all the damage of that time for `you` to follow
 /// it: once, with the `count` of all of that damage as its amount, or once for each object that it is `about`, 0
-/// for none (CR 615.5; [`super::drawn::behind`]).
+/// for none (CR 615.5; [`super::drawn::behind`]). `had` was applied to the event it is a part of (CR 614.5): nothing for a
+/// text that follows a prevention.
 fn run(
     rows: &mut Rows<'_>,
     ev: &Event,
     (from, about): (u32, u32),
     (what, count, you): (u16, u32, u8),
+    had: Bits,
 ) -> Result<(), ReplError> {
     let row = super::drawn::after_damage(ev.batch, (from, what), count, you).with_c(about);
     rows.result |= super::result::MODIFIED;
     let same = |r: &&mut Event| super::drawn::one_text(r, &row) && r.c() == about;
-    match rows
-        .ev
-        .iter_mut()
-        .take(rows.n)
-        .find(same)
-        .filter(|_| !apart())
-    {
-        Some(r) => {
-            *r = super::drawn::grown(r, count);
-            Ok(())
-        }
-        None => rows.push(row),
+    let there = (rows.ev.iter_mut().take(rows.n))
+        .position(|mut r| same(&mut r))
+        .filter(|_| !apart());
+    let at = there.unwrap_or(rows.n);
+    match rows.ev.get_mut(at).filter(|_| there.is_some()) {
+        Some(r) => *r = super::drawn::grown(r, count),
+        None => rows.push(row)?,
     }
+    let all = rows.applied.get_mut(at).ok_or(ReplError::Staging)?;
+    for (a, h) in all.iter_mut().zip(had) {
+        *a |= h;
+    }
+    Ok(())
 }
 
 /// The text of body row `k` that follows the use of the shield entry `e` which stands at row `at` or right behind
@@ -330,12 +339,22 @@ fn change<G: EmitStore + Source + ?Sized>(
 ) -> Result<(), ReplError> {
     let [s, then] = &b.steps;
     if s.act == act::SET {
-        let n = s.count(amount(ev));
+        let n = match s.what {
+            0 => s.count(amount(ev)),
+            what => number(g, ch, e, what),
+        };
         let you = filters::doer_of(g, ch, e).filter(|&s| !crate::exec::each::left(g, s));
         if let Some(you) = you.filter(|_| then.act == act::RUN && !dropped()) {
             // CR 614.1a: the damage stays, and a text about its source is followed beside it.
             let of = (maker(g, e), super::source(ev).unwrap_or(0));
-            run(rows, ev, of, (then.what, then.count(amount(ev)), you))?;
+            // Both are the one event as it was changed, so what was already applied to it is not applied to
+            // what the text does either (CR 614.5, 616.1f). Engine point (wrong): it is an event of its own.
+            let had = if gx_state::mutant::on("text-beside-damage-starts-unapplied") {
+                super::EMPTY
+            } else {
+                rows.applied_of(at)
+            };
+            run(rows, ev, of, (then.what, then.count(amount(ev)), you), had)?;
         }
         return set(rows, at, if unasked() { amount(ev) } else { n });
     }

@@ -705,14 +705,15 @@ pub(crate) fn resolved<G: EmitStore + ?Sized>(
 /// instead of drawn, CR 903.9b), or 0 (empty).
 fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize, before: &[Event]) -> u32 {
     let r = g.regions();
-    let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat as usize));
+    let lib = (zone::library(seat as usize), r.n);
+    let lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
     let moved = |o: u32| {
         before
             .iter()
             .any(|e| kind_of(e.kind) == Some(K::ZoneMove) && e.a == o)
     };
     (0..)
-        .map_while(|j| zone::drawn(lib, j))
+        .map_while(|j| zone::drawn(lib.clone(), j))
         .filter_map(|slot| {
             r.slots.get(slot as usize).map(|s| {
                 ObjRef {

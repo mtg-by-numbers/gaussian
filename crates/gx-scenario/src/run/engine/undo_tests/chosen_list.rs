@@ -52,3 +52,11 @@ fn an_offer_to_every_player_is_undone_forked_and_saved() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// Several cards picked and put on the bottom of a library in an order their owner says (CR 118.12a, 401.4).
+#[test]
+fn cards_put_on_the_bottom_to_keep_a_permanent_are_undone_and_forked() {
+    each_action_undone_and_forked(
+        "118/a-real-beast-stays-for-two-cards-put-on-the-bottom-of-the-library",
+    );
+}

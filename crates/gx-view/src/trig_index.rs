@@ -93,6 +93,8 @@ pub mod flags {
     /// "This ability triggers only once each turn" (CR 603.2h).
     pub const ONCE_EACH_TURN: u8 = 32;
     /// A delayed trigger that fires once and ends (CR 603.7b).
+    ///
+    /// On a row of a printed ability (no [`DELAYED`]): it triggers only once for its source (CR 603.2h).
     pub const ONCE: u8 = 64;
     /// A batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):
     /// collect matching members in the batch and carry the group to `Resolve`.

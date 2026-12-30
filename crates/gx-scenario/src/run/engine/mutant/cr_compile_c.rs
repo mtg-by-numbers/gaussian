@@ -184,6 +184,8 @@ group! {
     /// An optional "blight N" picked from its list puts one counter whatever N (wrong,
     /// CR 701.68a).
     BlightPickOneCounter,
+    /// A "blight N" that an effect tells is a cost, whose counters no effect puts (wrong, CR 701.68a, 614.16).
+    ToldBlightIsACost,
     /// A real card's "attach any number of Equipment to it" attaches at most one
     /// (wrong, CR 701.3a, 608.2d).
     AttachAnyPicksOne,
@@ -713,6 +715,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.68a"],
         &["a-real-optional-blight-or-lose-life-is-one-pick-with-done"],
     ),
+    (
+        M::ToldBlightIsACost,
+        &["701.68a"],
+        &["a-real-attack-trigger-that-blights-has-its-counter-doubled-as-an-effects"],
+    ),
     (M::PlayerDamageOpponentAsYou, &["120.3a"], &["a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent"]),
     (M::PlayerDamageCombatDropped, &["510.2"], &["a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you"]),
 ];
@@ -861,6 +868,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayObjectOffersAny => "pay-object-offers-any",
         M::BlightAsksYesNo => "blight-asks-yes-no",
         M::BlightPickOneCounter => "blight-pick-one-counter",
+        M::ToldBlightIsACost => "told-blight-is-a-cost",
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::AttachEachAsksOnce => "attach-each-asks-once",
         M::AttachMayAsksYesNo => "attach-may-asks-yes-no",

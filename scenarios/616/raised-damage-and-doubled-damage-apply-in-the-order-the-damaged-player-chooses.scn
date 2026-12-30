@@ -1,0 +1,45 @@
+# Card A (Oracle id d3b7b541), a 4/4 of p1, makes less than 4 damage of a red source 4; Card B (Oracle id 3d960d33) doubles it. p2, who
+# would be dealt 1, chooses which applies first (CR 616.1): raised, then doubled, it is 8; doubled, then raised, it is 4. The 4 of
+# another source is no longer less, once doubled, and there is nothing to choose for 5.
+scenario raised-damage-and-doubled-damage-apply-in-the-order-the-damaged-player-chooses
+cites 616.1 616.1f 614.1a
+source cr-rule 616.1
+seats 2
+format duel
+tag replacement damage choice oracle
+def "Card A" oracle d3b7b541-6f05-46c1-8031-c848c4bd4635
+def "Card B" oracle 3d960d33-623a-4415-ae00-f8cffbc15f5a
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Pinger" as @x
+card p1 battlefield "Pinger" as @y
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @a
+
+[expect]
+life p2 12
+
+[actions]
+p1 activate @y target p2
+p1 pass
+p2 pass
+p2 choose @b
+
+[expect]
+life p2 8

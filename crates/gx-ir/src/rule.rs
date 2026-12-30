@@ -29,11 +29,13 @@ pub enum AsThough {
     NoShadow,
     /// The blocker has shadow (CR 702.28b), as it may have.
     HasShadow,
+    /// The blocker is untapped (CR 509.1a).
+    Untapped,
 }
 
 /// What of a player a [`Rule::CantAttackYou`] keeps creatures from attacking (CR 508.1b, 508.1c), or a
 /// [`Rule::DeclareCost`] is about (CR 508.1h).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Attacked {
     /// That player.
     Player,
@@ -43,16 +45,19 @@ pub enum Attacked {
     Permanents,
     /// Each planeswalker they control, and not that player.
     Planeswalkers,
+    /// Each permanent that passes the filter, read with that player as "you", and not that player.
+    Matching(Filter),
 }
 
 impl Attacked {
     /// Its part of [`Rule::key`].
-    const fn key(self) -> i32 {
+    fn key(&self) -> i32 {
         match self {
             Self::Player => 0,
             Self::PlayerOrPlaneswalkers => 1,
             Self::Permanents => 4,
             Self::Planeswalkers => 8,
+            Self::Matching(f) => hash_of(f) << 5 | 16,
         }
     }
 }
@@ -119,6 +124,8 @@ pub enum Rule {
     /// The objects attack the controller of the permanent the source is
     /// attached to each combat if able (CR 508.1d).
     MustAttackHostController,
+    /// The objects attack a player who is what the [`Filter::Player`] asks each combat if able (CR 508.1d).
+    MustAttackOneOf(Filter),
     /// Creatures can't attack what `what` says of the source's controller, or with `owner` of its owner
     /// (CR 508.1c, 802.3a).
     CantAttackYou {
@@ -171,6 +178,7 @@ pub enum Rule {
     /// (CR 601.3, 611.2a): given for the turn by `Effect::TurnRule`.
     CastFromGraveyard(Filter),
     /// Objects can't be blocked by objects passing the filter (CR 509.1b).
+    /// A [`Filter::Player`], or `Not` of one, asks the defending player and not the blocker.
     BlockedBy(Filter),
     /// Objects can't be blocked by more than `n` creatures (CR 509.1b).
     MaxBlockers(u8),
@@ -180,6 +188,8 @@ pub enum Rule {
     MinBlockers(u8),
     /// Creatures can block `n` additional creatures (CR 509.1a; `u8::MAX` is any number).
     BlockExtra(u8),
+    /// The same with a number read as blockers are declared.
+    BlockExtraEach(Value),
     /// Objects assign no combat damage (CR 510.1a).
     NoCombatDamage,
     // SIGN: #7294 (RequireCombat), appended
@@ -200,6 +210,9 @@ pub enum Rule {
     // fam-conditions (append)
     /// Creatures can't attack a defending player who controls a permanent that passes the
     /// filter, read with that player as "you" (CR 508.1c, 802.3a).
+    ///
+    /// Of a [`Filter::Player`]: it can't attack such a player, and may attack their planeswalkers and the battles
+    /// they protect (CR 508.1b).
     CantAttackIf(Filter),
     // fam-untap
     /// The object's controller may choose not to untap it during their untap step (CR 502.3).
@@ -312,6 +325,11 @@ pub enum Rule {
     CantBeCaused(Act, crate::flow::CausedBy, Option<Filter>),
     /// The damage marked on the permanent isn't removed as a turn is cleaned up (CR 514.2, 120.6).
     DamageStays,
+    /// The planeswalker isn't put into its owner's graveyard for having loyalty 0 (CR 306.9, 704.5i).
+    KeepsAtZeroLoyalty,
+    /// While its power is below 0 the creature assigns combat damage as though it were as far above 0 (CR 510.1a,
+    /// 609.4). Its power stays what it is.
+    PositivePower,
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -437,9 +455,8 @@ impl Rule {
             Self::IgnoreDefender => (17, 0),
             Self::ToughnessDamage => (18, 0),
             Self::CantActivate => (19, 0),
-            Self::CantActivateSome(..) | Self::CantBeAttached(_) | Self::CantBeCaused(..) => {
-                (19, hash_of(self))
-            }
+            Self::CantActivateSome(..) | Self::CantBeAttached(_) => (19, hash_of(self)),
+            Self::CantBeCaused(..) => (19, hash_of(self)),
             Self::MayExert => (20, 0),
             Self::CrewBonus(n) => (21, i32::from(*n)),
             Self::SaddleBonus(n) => (53, i32::from(*n)),
@@ -465,11 +482,11 @@ impl Rule {
             Self::UntapLimit(..) => (38, 0),
             Self::CantBeRegenerated => (39, 0),
             Self::CantHappen(h) => (40, hash_of(h)),
-            Self::Company { .. } => (41, hash_of(self)),
+            Self::Company { .. } | Self::MustAttackOneOf(_) => (41, hash_of(self)),
             Self::SpellsCantBeCountered(f, next) => (42, hash_of(&(f, next))),
             Self::BlocksDespite(w) => (43, hash_of(w)),
             Self::CantBlockUnless(f) => (44, hash_of(f)),
-            Self::LoyaltyMay(..) => (45, hash_of(self)),
+            Self::LoyaltyMay(..) | Self::BlockExtraEach(_) => (45, hash_of(self)),
             Self::MustAttackThatCombat => (46, 0),
             Self::DecidesBlocks => (47, 0),
             Self::MustBeBlockedBy(f) => (48, hash_of(f)),
@@ -487,6 +504,7 @@ impl Rule {
             Self::PlotsTop(f) => (60, hash_of(f)),
             Self::AdditionalVote(may) => (64, i32::from(*may)),
             Self::CantSearch | Self::CantBecomeMonarch | Self::DamageStays => (62, hash_of(self)),
+            Self::KeepsAtZeroLoyalty | Self::PositivePower => (62, hash_of(self)),
         };
         (4, a, b, None)
     }

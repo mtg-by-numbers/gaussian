@@ -4,7 +4,7 @@
 //! reading fail (CR 110.4a, 603.2c, 608.2k). With the toggle off nothing is
 //! touched: the data reads both right.
 //!
-//! Six more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
+//! Seven more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
 //! data tells them from a card that says what the data says.
 //!
 //! | Text | Old reading |
@@ -36,6 +36,18 @@ pub const OTHER_CREATURE: [&str; 2] = [
 /// The enchantment whose upkeep ability skips its controller's draw step this
 /// turn (CR 614.10, 500.11), which schema 241 records as `DrawStep` (next).
 pub const DRAW_STEP_THIS_TURN: &str = "6f98f270-f6ff-4029-bcdd-3e7f6483eb5d";
+
+/// The creature whose card has no "this ability triggers only once", which the data sets as a limit of its last
+/// trigger all the same (CR 603.2, 113.3c). The other cards with that limit have the sentence.
+pub const NO_LIMIT: &str = "1ed9e351-0000-4b75-8ecb-d15bd88df68a";
+
+/// Takes the limit of one time out of a trigger's limits.
+fn unlimited(v: &mut Value) -> Option<()> {
+    let total = at(at(v, "limits")?, "total")?;
+    total.int()?;
+    *total = Value::Null;
+    Some(())
+}
 
 /// Rewrites `Skip { part: "DrawStep" }` to `"DrawStepThisTurn"` so a skip bound
 /// to this turn does not carry over into the next turn (CR 614.10, 500.11).
@@ -115,8 +127,8 @@ fn returned_this_way(v: &mut Value) -> Option<()> {
     Some(())
 }
 
-/// The face with its misread text put right, for one of [`OTHER_CREATURE`], [`RETURNED_THIS_WAY`] or
-/// [`DRAW_STEP_THIS_TURN`]; `None` for any other face.
+/// The face with its misread text put right, for one of [`OTHER_CREATURE`], [`RETURNED_THIS_WAY`],
+/// [`NO_LIMIT`] or [`DRAW_STEP_THIS_TURN`]; `None` for any other face.
 pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
     let id = f.oracle_id.as_str();
     let fix: fn(&mut Value) -> Option<()> = if OTHER_CREATURE.contains(&id)
@@ -127,6 +139,8 @@ pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
         draw_step_this_turn
     } else if RETURNED_THIS_WAY.contains(&id) && !crate::toggle::on("returned-this-way-anywhere") {
         returned_this_way
+    } else if id == NO_LIMIT && !crate::toggle::on("limit-the-text-lacks") {
+        unlimited
     } else {
         return None;
     };

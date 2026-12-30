@@ -799,6 +799,7 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
             || super::flow::unplayed(ev).is_some()
             || ev.get("AttacksAsGroup").is_some()
             || ev.get("ExploresCard").is_some()
+            || ev.get("WhileActivating").is_some()
             || super::flow::has_cast_lead(ev)
             || super::dmgtrig::matching(ev).is_some()
             || super::atkdef::defender_cond(ev).is_some()
@@ -828,8 +829,8 @@ fn public_move(event: &TriggerEvent) -> Option<(gx_ir::filter::Zone, ObjRef)> {
 /// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is
 /// read as the tapper.
 fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
-    if let Some(x) = once::without_limit(x) {
-        return triggered(&x, orig_ev).map(once::limited);
+    if let Some((x, limit)) = once::without_limit(x) {
+        return triggered(&x, orig_ev).map(|a| once::limited(a, limit));
     }
     if let Some((x, ev)) = event::not_a_mana_ability(x, orig_ev)
         .or_else(|| super::dmgtrig::dealt_by(x, orig_ev))

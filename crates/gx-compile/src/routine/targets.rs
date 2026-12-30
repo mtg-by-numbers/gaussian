@@ -939,6 +939,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::GiftPromised
         | Cond::SpellCastFrom(_)
         | Cond::FirstStepDraw
+        | Cond::Crafting
         | Cond::SpellCastFromCaster(_) => {}
         Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
         // Seam M1-IR2 (M1L-17, M1L-22).
@@ -962,6 +963,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) | Cond::FirstTurns(_) => {}
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
+        Cond::SamePlayer(a, b) => [a, b].into_iter().for_each(|p| player_ref(*p, seen)),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // #4684, #5513: one opponent's or the attacked player's count.

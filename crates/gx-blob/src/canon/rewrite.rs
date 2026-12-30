@@ -555,7 +555,8 @@ fn visit_held_images(
 
 /// Visits any bound `ObjRef` held in a 1-word `choices` run:
 /// - activated abilities (CR 702.49c: returned attacker's defender, paid objects, ability givers),
-///   leaving mode/group tags, divided shares (`n > 1`), and seats (`incarnation == 0`) untouched;
+///   leaving mode/group tags, divided shares (`n > 1`), and seats (`incarnation == 0`) untouched. Shares take two
+///   words or more and an object is written as a run of one, which the fold refuses beside them;
 /// - spells cast for their sneak cost (CR 702.190b), which keep what the returned creature
 ///   attacked as `target + 1` in word 0 (seats and mode masks have `incarnation == 0` and stay).
 fn visit_choices(

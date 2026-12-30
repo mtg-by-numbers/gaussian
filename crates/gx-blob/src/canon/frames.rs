@@ -373,6 +373,8 @@ pub(super) fn visit_frames(
                 && one.get(offset_of!(Fch, kindx)) == Some(&choose_pick::DRAWN_KIND) =>
         {
             map_u32(one, MIRACLE_CARD_OFFSET, f);
+            // The permanent that asks behind it: one whose rule or whose given miracle it is.
+            map_u32(one, MIRACLE_CARD_OFFSET + 4, f);
         }
         _ => {}
     });

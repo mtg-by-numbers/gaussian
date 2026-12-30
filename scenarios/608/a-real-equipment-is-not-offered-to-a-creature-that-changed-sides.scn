@@ -1,0 +1,50 @@
+# Oracle id 8ae3562f-28b7-4462-96ed-be0cf7052ccc: in answer p2 gains control of the creature targeted, which is there but no legal target
+# any more. It can't be attached to (CR 608.2b), so p1 isn't asked whether to attach (CR 608.2d).
+scenario a-real-equipment-is-not-offered-to-a-creature-that-changed-sides
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle multiplayer choice triggered-ability exile zone-change
+def "Stand-in Outfitter" oracle 8ae3562f-28b7-4462-96ed-be0cf7052ccc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 01c8a554-45a6-46ca-b40a-af0fd4529e40
+def "Stand-in Charm" oracle adf41d29-403d-4936-9689-3148d103e700
+
+[setup]
+card p1 hand "Stand-in Outfitter" as @o
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Blade" as @e
+card p2 hand "Stand-in Charm" as @k
+mana p1 {W}{W}
+mana p2 {U}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @e
+p1 choose target @b
+p1 pass
+p2 cast @k target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @b p2
+decision p1 priority
+stack 0

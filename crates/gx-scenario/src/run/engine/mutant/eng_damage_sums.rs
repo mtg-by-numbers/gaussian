@@ -19,6 +19,8 @@ group! {
     MostIsTheTotal,
     /// Combat damage to a creature counts where damage to a player is asked.
     CombatDamageToAnything,
+    /// Damage dealt to a player counts for that player, not for the source's controller.
+    DealtForTheDamaged,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -33,6 +35,10 @@ pub const POINTS: &[(M, &str)] = &[
         M::CombatDamageToAnything,
         "source-sum-of-combat-damage-to-a-permanent",
     ),
+    (
+        M::DealtForTheDamaged,
+        "damage-dealt-counts-for-the-damaged",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -45,17 +51,19 @@ const EACH: &str = "each-player-draws-for-the-damage-their-sources-dealt-a-real-
 const EXCESS: &str = "a-real-end-step-trigger-asks-for-excess-damage-to-a-permanent-of-an-opponent";
 const CASE: &str = "a-real-case-is-solved-by-damage-of-three-sources-its-controller-had";
 const MOST: &str = "a-real-commander-makes-a-token-once-one-source-dealt-five-damage";
+const LAND: &str = "a-land-counts-the-noncombat-damage-your-red-sources-dealt-this-turn";
 const COMBAT: &str = "a-real-spell-counts-the-creatures-that-dealt-combat-damage-to-a-player";
 
 /// Claim-scoped engine points: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SumKeepsTheLast, &["120.4"], &[TOKENS, AS_MUCH]),
-    (M::SumOfAnySource, &["120.4"], &[NAMES]),
+    (M::SumOfAnySource, &["120.4"], &[NAMES, LAND]),
     (M::SumOfEveryController, &["120.4"], &[EACH]),
     (M::ExcessOfTheNextPlayer, &["120.10"], &[EXCESS]),
     (M::SourcesOfEveryPlayer, &["120.4"], &[CASE]),
     (M::MostIsTheTotal, &["120.4"], &[MOST]),
     (M::CombatDamageToAnything, &["120.4"], &[COMBAT]),
+    (M::DealtForTheDamaged, &["608.2h"], &[LAND]),
 ];
 
 /// The module each engine point breaks.
@@ -67,4 +75,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourcesOfEveryPlayer, "gx-core::exec::tally"),
     (M::MostIsTheTotal, "gx-core::exec::tally"),
     (M::CombatDamageToAnything, "gx-core::act::tally::sums"),
+    (M::DealtForTheDamaged, "gx-core::act::tally::sums"),
 ];

@@ -81,6 +81,9 @@ group! {
     BarredSacrificeTested,
     /// A sacrifice whose power counts later offers what can't be sacrificed (CR 614.17b).
     BarredSacrificeMeasured,
+    /// One permanent of each of two kinds is given up, and one that can't be sacrificed may be picked: it stays, and
+    /// spares another (CR 614.17b).
+    BarredSacrificeOfEach,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -112,6 +115,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BarredSacrificeExploited, "exploit-offers-a-barred-sacrifice"),
     (M::BarredSacrificeTested, "tested-pick-offers-a-barred-sacrifice"),
     (M::BarredSacrificeMeasured, "measured-pick-offers-a-barred-sacrifice"),
+    (M::BarredSacrificeOfEach, "barred-given-up"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -120,6 +124,15 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::BarredSacrificeOfEach,
+        &["614.17b"],
+        &[
+            "a-real-artifact-that-cant-be-sacrificed-does-not-stand-for-one-that-can",
+            "a-real-artifact-that-cant-be-sacrificed-leaves-the-artifact-land-to-give-up",
+            "a-real-creature-that-cant-be-sacrificed-spares-no-other-in-a-loop-over-opponents",
+        ],
+    ),
     (
         M::CantLoseCostPayable,
         &["614.17b"],

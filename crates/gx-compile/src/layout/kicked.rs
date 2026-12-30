@@ -27,7 +27,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_)
         | Cond::Caused(..)
-        | Cond::FirstStepDraw => false,
+        | Cond::FirstStepDraw
+        | Cond::Crafting => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
         | Cond::Leads(..)
@@ -50,6 +51,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
+        | Cond::SamePlayer(..)
         | Cond::SorceryTime(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)

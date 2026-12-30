@@ -23,6 +23,15 @@ fn refusal<T>(r: Result<T, String>) -> String {
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
 
+/// Whether the player bound as `b` is another than the event's.
+fn not_the_events_player(b: u8) -> gx_ir::flow::Cond {
+    use gx_ir::flow::Cond;
+    Cond::Not(Box::new(Cond::SamePlayer(
+        PlayerRef::Bound(b),
+        PlayerRef::EventSubject,
+    )))
+}
+
 /// "Each of `set` loses 2 life": a spell with one loop, the loop's player bound as 0.
 fn spell(set: &str, extra: &str) -> Value {
     json(&format!(
@@ -97,7 +106,15 @@ fn other_sets_are_refused_by_kind() {
     let matching = r#"{"kind":"Matching","args":{"binding":0,"condition":{"kind":"Not"}}}"#;
     assert_eq!(lowered(matching), Err("Condition::?".into()));
     let others = r#"{"kind":"OthersThan","args":{"kind":"EventSubject"}}"#;
-    assert_eq!(lowered(others), Err("shape:player set OthersThan".into()));
+    // CR 102.3: everyone but the event's player, asked in the loop; not in a union.
+    let (seats, body) = lowered(others).expect("lowers");
+    assert_eq!(seats, Seats::All);
+    let [Effect::If { cond, .. }] = body.as_slice() else {
+        panic!("{body:?}")
+    };
+    assert_eq!(*cond, not_the_events_player(0));
+    let target = r#"{"kind":"OthersThan","args":{"kind":"EnchantedPlayer"}}"#;
+    assert_eq!(lowered(target), Err("shape:player set OthersThan".into()));
     let mixed = format!(r#"{{"kind":"Union","args":[{{"kind":"All"}},{matching}]}}"#);
     assert_eq!(lowered(&mixed), Err("shape:player set Matching".into()));
 }
@@ -300,5 +317,12 @@ fn any_player_may_pay_is_a_loop_that_asks_every_player_once() {
     let price = r#"{"kind":"Draw","args":{}}"#;
     assert!(offered(all, "", 1, price).is_err());
     let others = r#"{"kind":"OthersThan","args":{"kind":"EventSubject"}}"#;
-    assert!(any_may_pay(others, "").is_err());
+    let v = any_may_pay(others, "").expect("lowers");
+    let [_, Effect::ForEachPlayer(x), _] = v.as_slice() else {
+        panic!("{v:?}")
+    };
+    let [Effect::If { cond, .. }] = x.body.as_slice() else {
+        panic!("{:?}", x.body)
+    };
+    assert_eq!(*cond, not_the_events_player(x.binding));
 }

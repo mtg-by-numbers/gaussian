@@ -64,6 +64,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::FirstTurns(_) => "FirstTurns",
         C::During(..) => "During",
         C::ActivePlayerIs(_) => "ActivePlayerIs",
+        C::SamePlayer(..) => "SamePlayer",
         C::OpponentHistory(..) => "OpponentHistory",
         C::OpponentCounters(..) => "OpponentCounters",
         C::OpponentCount(..) => "OpponentCount",
@@ -74,6 +75,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::SpellCastFromCaster(_) => "SpellCastFromCaster",
         C::Caused(..) => "Caused",
         C::FirstStepDraw => "FirstStepDraw",
+        C::Crafting => "Crafting",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::DefenderCount(..) => "DefenderCount",
@@ -163,8 +165,15 @@ fn first_turns(k: &C) -> Option<gx_prog::spell::Cond> {
 }
 
 /// The row of "except the first one they draw in each of their draw steps", and of that one alone
-/// (CR 504.1, 603.2).
-fn step_draw(k: &C, on: Option<gx_prog::spell::On>) -> Option<gx_prog::spell::Cond> {
+/// (CR 504.1, 603.2); and that of "while you're activating a craft ability", whatever the event is
+/// (CR 602.2, 702.167a).
+fn as_it_occurs(k: &C, on: Option<gx_prog::spell::On>) -> Option<gx_prog::spell::Cond> {
+    if *k == C::Crafting {
+        return Some(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::CRAFTING,
+            ..gx_prog::spell::Cond::NONE
+        });
+    }
     let how = match k {
         _ if on != Some(gx_prog::spell::On::Draw) => return None,
         C::FirstStepDraw => Cmp::Ne,
@@ -230,7 +239,7 @@ pub(super) fn early(
     // CR 601.2a, 603.2, 108.3: the zone the event's spell was cast from
     // (optionally requiring the caster to own the card, and/or negated).
     if let C::OnEvent(x) = k
-        && let Some(cond) = super::row::cast::event_row_of(x).or_else(|| step_draw(x, on))
+        && let Some(cond) = super::row::cast::event_row_of(x).or_else(|| as_it_occurs(x, on))
     {
         return Ok(Some(cond));
     }

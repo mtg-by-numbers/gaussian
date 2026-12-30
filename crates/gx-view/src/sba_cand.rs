@@ -351,7 +351,10 @@ fn obj_bits_bf(
     }
     let has_counters = (s.counters_0 | s.counters_1 | s.counters_2) != 0
         || usize::from(s.spill) < f.counter_spill.len();
-    if types & ty::PLANESWALKER != 0 && (!has_counters || counters_of(f, s, counter::LOYALTY) == 0)
+    if types & ty::PLANESWALKER != 0
+        && (!has_counters || counters_of(f, s, counter::LOYALTY) == 0)
+        // Engine point (CR 704.5i): a planeswalker with loyalty 0 stays.
+        && !gx_state::mutant::on("zero-loyalty-stays")
     {
         b |= 1 << obj::LOYALTY;
     }

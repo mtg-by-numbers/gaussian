@@ -75,6 +75,9 @@ pub enum Cond {
     // M1P-0b (seam M1P)
     /// The player is the active player (CR 102.1).
     ActivePlayerIs(PlayerRef),
+    /// The two are one player (CR 102.1): asked of each player of a loop for "each other player" than one
+    /// that an event names.
+    SamePlayer(PlayerRef, PlayerRef),
     // M1P-5c (this chunk, IR_VERSION 48)
     /// Some opponent of the controller has a this-turn tally that compares
     /// as stated with the number: "an opponent was dealt 7 or more damage
@@ -232,6 +235,9 @@ pub enum Cond {
     // SIGN: gx-d99c, appended
     /// The player could cast a sorcery now: their own main phase and an empty stack (CR 307.1, 307.5).
     SorceryTime(PlayerRef),
+    // Standard rest, appended
+    /// You are activating a craft ability (CR 602.2, 702.167a): asked as the event occurs, in [`Cond::OnEvent`].
+    Crafting,
 }
 
 /// Who controls the spell or ability of a [`Cond::Caused`].

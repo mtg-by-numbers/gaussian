@@ -309,6 +309,28 @@ pub(super) fn spent<G: EmitStore + ?Sized>(
     used.nth(instance(e)).is_some()
 }
 
+/// Whether `e` is the row of a printed ability that triggers only once (CR 603.2h, `Program::once_ever`).
+#[inline]
+pub(super) fn is_once_ever(e: &TrigEntry) -> bool {
+    e.flags & (flags::ONCE | flags::DELAYED) == flags::ONCE
+}
+
+/// Whether the once-ever ability of `e` has triggered since its source became the object it is (CR 400.7,
+/// 603.2h): its `TRIG_ONCE_EVER` link row, by the object and the routine.
+#[cold]
+pub(super) fn fired<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry) -> bool {
+    let r = g.regions();
+    // Engine point (CR 400.7, 603.2h): wrong, the mark is that of every object with the ability.
+    let of = |owner: u32| owner == e.source || gx_state::mutant::on("once-ever-is-every-objects");
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            rec.link == crate::marks::link::TRIG_ONCE_EVER
+                && rec.value == e.ability
+                && of(rec.owner)
+        })
+    })
+}
+
 /// Whether match entry `x` is batch entry `entry` or another entry of their
 /// one ability ([`same_ability`]); the equal-entry test runs first.
 fn same_key(idx: &TrigIndex<'_>, x: u16, entry: u16) -> bool {

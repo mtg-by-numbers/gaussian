@@ -847,6 +847,11 @@ fn a_number_the_board_gives_is_named_in_the_body_row() {
             true,
             (act::PREVENT, number::CREATURES),
         ),
+        (
+            BodyAct::SetTo(BodyNumber::Power),
+            false,
+            (act::SET, number::POWER),
+        ),
     ] {
         let card = Card {
             types: vec![CardType::Creature],
@@ -887,6 +892,7 @@ fn the_amount_a_body_applies_to_is_in_the_body_row() {
         (BodyWhen::AtLeast(4), (when::AT_LEAST, 4)),
         (BodyWhen::AtMost(3), (when::AT_MOST, 3)),
         (BodyWhen::SharesColour, (when::SHARES_COLOUR, 0)),
+        (BodyWhen::BelowSet, (when::BELOW_SET, 0)),
     ] {
         let card = Card {
             types: vec![CardType::Creature],

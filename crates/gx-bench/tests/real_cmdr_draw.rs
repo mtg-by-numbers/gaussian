@@ -126,7 +126,7 @@ fn a_commander_drawn_in_the_draw_step_is_offered_the_command_zone() {
     );
     let slot = {
         let r = w.g.regions();
-        zone::drawn(zone::segment(r.order, r.zones, r.index, library), 0).expect("a card")
+        zone::drawn(zone::cards(r.order, r.zones, r.index, r.slots, (library, r.n)), 0).expect("a card")
     };
     let top = Ref {
         slot,

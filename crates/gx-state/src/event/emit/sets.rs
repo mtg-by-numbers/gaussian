@@ -16,7 +16,7 @@
 use super::control::frame;
 use super::*;
 use crate::store::d01_store_identity_zones::Lki;
-use crate::store::d04_control_stack::{FrameResolve, FrameResolveSets};
+use crate::store::d04_control_stack::{FrameChoose, FrameResolve, FrameResolveSets};
 
 /// The kind bytes of the `Game` and the `Turn` frame (gx-core `control::FrameKind`, pinned equal by
 /// a gx-core test). A seat blob redacts what they count.
@@ -68,6 +68,51 @@ pub mod choose_pick {
     pub const OPENING_PC: u16 = 5;
     /// The stage after it: the turns are taken.
     pub const TURNS_PC: u16 = 2;
+
+    /// `ckind` bit of a choice among objects and seats, which has a tail behind its two slot sets.
+    pub const MIXED: u8 = 0x20;
+    /// The third byte of that tail at a choice of a source of damage (CR 609.7a).
+    pub const SOURCE_FLAG: u8 = 1;
+
+    /// The bytes of one slot set of a `Choose` frame in a game of `slots` slots.
+    #[must_use]
+    pub const fn set_bytes(slots: usize) -> usize {
+        slots.div_ceil(8).next_multiple_of(8)
+    }
+
+    /// Whether the `Choose` frame `f` is a choice of a source of damage. A free slot in its sets stands for a token
+    /// that is gone and still named (CR 609.7a, 113.7a), which every player knows.
+    #[must_use]
+    pub fn of_source(f: &[u8], slots: usize) -> bool {
+        const CKIND: usize = core::mem::offset_of!(super::FrameChoose, ckind);
+        let flag = super::FrameChoose::SIZE + 2 * set_bytes(slots) + 2;
+        f.get(CKIND).is_some_and(|k| k & MIXED != 0) && f.get(flag) == Some(&SOURCE_FLAG)
+    }
+
+    /// Clears, in the slot set `set` of the copy a seat gets, the bit of every slot `i` that is hidden from it, for which
+    /// `at(i)` says so, and of every one whose object left the game, whose zone it gives: a card that went with its player
+    /// may have been in their hand (CR 402.3, 800.4a), and nothing is done with it. `source`: the set is one of a choice
+    /// of a source of damage ([`of_source`]), whose free slots stay. Returns how many it cleared.
+    pub fn clear_hidden(
+        set: &mut [u8],
+        source: bool,
+        at: impl Fn(usize) -> Option<(bool, u8)>,
+    ) -> usize {
+        let mut cleared = 0;
+        for (b, byte) in set.iter_mut().enumerate() {
+            let mut left = *byte;
+            while left != 0 {
+                let k = left.trailing_zeros() as usize;
+                left &= left - 1;
+                let gone = |z: u8| z == crate::zone::NONE && !source;
+                if at(b * 8 + k).is_some_and(|(hidden, z)| hidden || gone(z)) {
+                    *byte &= !(1 << k);
+                    cleared += 1;
+                }
+            }
+        }
+        cleared
+    }
 }
 
 /// The `Resolve` frame's `obj` field byte offset (04-frame-resolve.toml):
@@ -239,9 +284,14 @@ impl<B: MarkOps> Regions<'_, B> {
                     return Swept::Nothing;
                 }
                 let lib = zone::library(s);
-                zone::segment(self.order, self.zones, self.index, lib)
-                    .first()
-                    .copied()
+                zone::cards(
+                    self.order,
+                    self.zones,
+                    self.index,
+                    self.slots,
+                    (lib, self.n),
+                )
+                .next()
             }
             // A shuffle moves no card out of its zone (CR 701.24a), so a set
             // member stays the same object: `fold_shuffle` carries the bits

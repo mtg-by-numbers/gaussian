@@ -446,6 +446,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::FirstTurns(_)
         | Cond::FirstStepDraw => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
+        Cond::SamePlayer(a, b) => {
+            player_ref(*a, seen);
+            player_ref(*b, seen);
+        }
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
@@ -457,6 +461,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::Renowned
         | Cond::TributeNotPaid
         | Cond::DeclaredAttacker
+        | Cond::Crafting
         | Cond::DefenderHasMostLife
         | Cond::OpponentCount(..)
         | Cond::DefenderCount(..) => {}

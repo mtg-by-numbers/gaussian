@@ -53,10 +53,38 @@ group! {
     GreatestCastIsTheTotal,
     /// A spell of two card types counts by one of them (CR 205.2a).
     CastTypesFirstAlone,
+    /// A permanent put into exile counts for its owner and not for who controlled it (wrong lowering, CR 608.2h).
+    ExiledCountsForItsOwner,
+    /// A card discarded for anything counts as cycled (wrong lowering, CR 702.29a).
+    CycledReadsDiscards,
+    /// The damage dealt to the source is that of one player's sources (wrong compile, CR 120.3).
+    OwnDamageOfOnePlayer,
+    /// A payment of energy counts once, however much it was (CR 107.14).
+    EnergyLostCountsOnce,
+    /// Only a spell cast from exile was played from there (wrong lowering, CR 701.18a).
+    PlayedFromExileIsCast,
+    /// A ward that costs life equal to a power asks for nothing (CR 702.21a).
+    WardOfPowerCostsNothing,
+    /// Every land a watch counts was played from a hand (CR 305.4).
+    LandPlayedZoneIsHand,
+}
+
+/// The toggle name a wrong lowering turns on, `None` for an engine point.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::ExiledCountsForItsOwner => Some("exiled-permanent-counts-for-its-owner"),
+        M::CycledReadsDiscards => Some("cycled-this-turn-reads-discards"),
+        M::PlayedFromExileIsCast => Some("played-from-exile-is-cast"),
+        M::OwnDamageOfOnePlayer => Some("own-damage-of-one-player"),
+        _ => None,
+    }
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::EnergyLostCountsOnce, "energy-lost-counts-once"),
+    (M::LandPlayedZoneIsHand, "land-played-zone-is-hand"),
+    (M::WardOfPowerCostsNothing, "ward-of-power-costs-nothing"),
     (M::CastWatchCountsAnySpell, "cast-watch-counts-any-spell"),
     (M::CastWatchCountsNothing, "cast-watch-counts-nothing"),
     (M::WatchForgetsAPlayerWhoLeft, "watch-forgets-a-player-who-left"),
@@ -87,6 +115,44 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must kill on an
 /// `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::LandPlayedZoneIsHand,
+        &["305.4"],
+        &["a-real-creature-deals-damage-if-a-land-or-spell-was-played-from-elsewhere-than-the-hand"],
+    ),
+    (
+        M::EnergyLostCountsOnce,
+        &["107.14"],
+        &["a-real-artifact-draws-once-four-energy-were-paid-this-turn"],
+    ),
+    (
+        M::PlayedFromExileIsCast,
+        &["701.18a"],
+        &["a-real-enchantment-makes-a-token-unless-a-card-was-played-from-exile"],
+    ),
+    (
+        M::WardOfPowerCostsNothing,
+        &["702.21a"],
+        &["a-real-ward-costs-life-equal-to-the-power-its-permanent-has-as-it-resolves"],
+    ),
+    (
+        M::ExiledCountsForItsOwner,
+        &["608.2h"],
+        &["a-real-creature-makes-a-token-for-each-creature-exiled-under-an-opponents-control"],
+    ),
+    (
+        M::CycledReadsDiscards,
+        &["702.29c"],
+        &["a-real-card-returns-from-the-graveyard-after-two-cards-were-cycled"],
+    ),
+    (
+        M::OwnDamageOfOnePlayer,
+        &["120.3"],
+        &[
+            "a-real-creature-that-dies-draws-if-four-damage-was-dealt-to-it-by-two-players",
+            "a-real-creature-that-dies-deals-three-damage-if-four-were-dealt-to-it",
+        ],
+    ),
     (
         M::MovedWatchForgetsTheZoneItLeft,
         &["701.17a", "404.1"],
@@ -190,6 +256,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-end-step-counts-a-card-discarded-before-the-source-arrived",
             "a-real-draw-counts-the-cards-the-target-discarded-this-turn",
+            "a-real-spell-costs-less-for-each-card-its-caster-cycled-or-discarded",
         ],
     ),
     (
@@ -262,6 +329,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::EnergyLostCountsOnce, "gx-core::act::tally::acts"),
+    (M::LandPlayedZoneIsHand, "gx-core::act::tally::moved"),
+    (M::PlayedFromExileIsCast, "gx-front::lower::history"),
+    (M::WardOfPowerCostsNothing, "gx-core::trigger::keyword"),
+    (M::ExiledCountsForItsOwner, "gx-front::lower::history"),
+    (M::CycledReadsDiscards, "gx-front::lower::history"),
+    (M::OwnDamageOfOnePlayer, "gx-compile::routine::m1p_history"),
     (M::GreatestCastIsTheTotal, "gx-core::act::tally::cast"),
     (M::CastTypesFirstAlone, "gx-core::act::tally::cast"),
     (M::CastWatchCountsAnySpell, "gx-core::act::tally"),

@@ -56,6 +56,8 @@ group! {
     /// The second of two miracles that a card was given by the same ability asks again after each answer (wrong, CR
     /// 113.2c, 702.94a).
     SameMiracleAsksWithoutEnd,
+    /// Of the miracles a card was given for one cost, one asks (wrong, CR 113.2c, 702.94a).
+    MiraclesOfOneCostAskOnce,
     /// A card cast for the miracle it was given costs its mana cost (wrong, CR 118.9).
     GivenMiraclePaysTheManaCost,
     /// A card in a hand can't be cycled for a cost it was given (wrong, CR 113.10, 702.29a).
@@ -112,6 +114,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::SameMiracleAsksWithoutEnd,
         "same-miracle-asks-without-end",
     ),
+    (M::MiraclesOfOneCostAskOnce, "miracles-of-one-cost-ask-once"),
     (
         M::GivenMiraclePaysTheManaCost,
         "given-miracle-pays-the-mana-cost",
@@ -226,8 +229,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SameMiracleAsksWithoutEnd,
         &["113.2c"],
         &[
-            "a-real-miracle-given-twice-by-the-same-card-is-declined-once",
+            "a-real-miracle-given-twice-by-the-same-card-is-declined-for-each",
             "a-real-miracle-given-twice-by-the-same-card-is-cast-once",
+        ],
+    ),
+    (
+        M::MiraclesOfOneCostAskOnce,
+        &["113.2c"],
+        &[
+            "a-real-miracle-given-twice-is-cast-though-the-first-trigger-is-countered",
+            "a-real-miracle-of-the-same-card-is-asked-about-after-the-giver-of-the-one-before-left",
+            "a-real-miracle-given-twice-by-the-same-card-is-cast-once",
+            "a-real-miracle-given-twice-by-the-same-card-is-declined-for-each",
         ],
     ),
     (
@@ -329,6 +342,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenMiracleAsksNothing, "gx-core::trigger::miracle"),
     (M::OneMiracleAsks, "gx-core::trigger::miracle"),
     (M::SameMiracleAsksWithoutEnd, "gx-core::trigger::miracle"),
+    (M::MiraclesOfOneCostAskOnce, "gx-core::trigger::miracle"),
     (M::GivenCyclingNotOffered, "gx-core::control::activate::hand"),
     (M::GivenCyclingNotHad, "gx-view::chars::abilities"),
     (

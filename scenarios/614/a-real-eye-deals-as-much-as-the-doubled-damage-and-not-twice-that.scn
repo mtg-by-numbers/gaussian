@@ -1,0 +1,59 @@
+# p2 casts a Shock (a9d288b8) at p1, who made the Eye (22647b1a) for it, and all damage is doubled (68715465). p1 has it doubled first:
+# the Shock deals 4 to p1 and "that much" is 4, which was doubled already and isn't again: "that much damage" is a part of the one event
+# as the Eye changed it (CR 614.5, 616.1f). Damage that is no part of it is doubled as ever: the second Shock deals 4 to p1 alone.
+scenario a-real-eye-deals-as-much-as-the-doubled-damage-and-not-twice-that
+cites 614.5 616.1f
+source cr-rule 614.5
+seats 4
+format commander
+tag replacement damage oracle multiplayer
+def "Even Eye" oracle 22647b1a-5a7c-41b5-b820-b2e9f49c7aad
+def "Twice Furnace" oracle 68715465-6cf9-4006-87e9-31f227fe9ed3
+def "Hot Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 hand "Even Eye" as @e
+card p2 hand "Hot Shock" as @s
+card p2 hand "Hot Shock" as @s2
+card p2 battlefield "Twice Furnace" as @f1
+mana p1 {W}{W}
+mana p2 {R}{R}
+autopay
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 cast @s target p1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 0
+
+[expect]
+life p1 36
+life p2 36
+
+[actions]
+p2 cast @s2 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 32
+life p2 36

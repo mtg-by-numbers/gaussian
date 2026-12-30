@@ -14,6 +14,12 @@ macro_rules! items {
             let _ = routine;
             false
         }
+        /// Whether triggered ability `routine` "triggers only once" for as long as its source is that
+        /// object (CR 603.2h). False by default.
+        fn once_ever(&self, routine: u16) -> bool {
+            let _ = routine;
+            false
+        }
         /// Whether some static of the program may read cards in a hand or on the
         /// stack: a counted size of a hand, or a condition that reads either zone
         /// ([`features::static_reads_hand_or_stack`](super::super::features::static_reads_hand_or_stack)).

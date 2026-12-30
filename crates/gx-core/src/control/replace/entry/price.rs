@@ -302,7 +302,7 @@ fn controls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         kind: part::BEHOLD,
         ..p.part
     };
-    let bf = gx_state::zone::battlefield(cx.seats());
+    let bf = gx_state::zone::battlefield(super::zone_seats(cx));
     let who = (seat, ObjRef::from_u32(me).slot, false, None, None);
     let mut open = [0u64; WORDS];
     costs::each_unordered(cx, &l, who, |s| {

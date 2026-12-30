@@ -80,7 +80,13 @@ pub(crate) fn read_for<G: EmitStore + ?Sized>(
         let w = usize::from((id & 0xFF).saturating_sub(WATCH_FROM));
         let to = |w: &gx_prog::spell::tally::Watch| w.edge == edge::DEALT_TO;
         return Some(if prog.history_watches().get(w).is_some_and(to) {
-            dealt_to(g, s as u32, k, source)
+            // Of a condition's row, which names no object, by the sources of every seat.
+            let of = if id & EVERY_SEAT != 0 {
+                source
+            } else {
+                s as u32
+            };
+            dealt_to(g, of, k, source)
         } else {
             dealt_by(g, s as u32, k, id & BIT_COUNT != 0)
         });

@@ -15,8 +15,8 @@
 //!
 //! A static ability may give miracle to the cards of a hand (CR 113.10). A card has it once it is in the hand,
 //! so [`Asks::of`] keeps the first card a player draws while something in play gives any, and [`asks`] reads
-//! what that card was given. Each miracle a card has asks its own question and pends its own trigger, whose
-//! amount names the given ability (0 for the printed one): the cost is known after its giver has left
+//! what that card was given. Each miracle a card has asks its own question, two of one cost too (CR 113.2c), which
+//! names the giver; a yes pends a trigger of its own, whose amount names the given ability (0 for the printed one): the cost is known after its giver has left
 //! ([`given_cost`]).
 //!
 //! A card that left the hand before that is a new object (CR 400.7):
@@ -39,9 +39,9 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx, Mode, Opcode};
 use gx_prog::spell::{Pips, Spell};
 use gx_state::store::d04_control_stack::FrameResolve;
-use gx_view::ce::part::{copy_val, zone_bit};
+use gx_view::ce::part::{Op as Op6, copy_val, zone_bit};
 use gx_view::chars;
-use gx_view::derive::View;
+use gx_view::derive::{View, Work};
 
 /// The miracle trigger's ability code, from the engine mark registry.
 pub use crate::marks::routine::MIRACLE;
@@ -127,27 +127,50 @@ fn given_now<G: EmitStore + Source + ?Sized>(g: &mut G, v: &View<'_>, prog: &dyn
     })
 }
 
-/// The next miracle after `after` (0: from the start) that the card in `slot` was given (CR 113.10): the lowest routine
-/// of a static ability above it, and each cost once, as two of one cost offer the same cast. Two permanents that are the
-/// same card give one routine twice (CR 113.2c), and the giver of the one asked about last may have left since: the walk
-/// goes by the number alone, never by a place in the list.
-fn given(prog: &dyn Program, v: &View<'_>, slot: u16, after: u16) -> Option<u16> {
+/// The next miracle after `after` that the card in `slot` was given (CR 113.10), as its giver and the routine of the
+/// static ability: the least by routine, then by the giver's slot. Each instance is an ability of its own, though
+/// two are the same or have one cost (CR 113.2c, 702.94a). The giver of the one asked about last may have left since:
+/// the walk goes by what is named, never by a place in a list, so it neither misses one nor asks again.
+#[cold]
+fn given<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized, W: Work + ?Sized>(
+    g: &G,
+    d: &mut D,
+    (prog, w): (&dyn Program, &mut W),
+    slot: u16,
+    after: Option<(u32, u16)>,
+) -> Option<(u32, u16)> {
     // Engine point (CR 113.10): wrong, only a printed miracle asks.
     if gx_state::mutant::on("given-miracle-asks-nothing") {
         return None;
     }
-    let (head, n) = chars::grants_at(v.chars, usize::from(slot));
-    let all = || {
-        chars::granted_routines(v.chars_spill, head, n)
-            .filter_map(|r| given_pips(prog, r).map(|p| (r, p)))
-    };
+    let slot = usize::from(slot);
+    if chars::grants_at(d.view().chars, slot).1 == 0 {
+        return None;
+    }
+    let key = |(by, r): (u32, u16)| (r, ObjRef::from_u32(by).slot);
     // Engine point (CR 113.2c): wrong, the second of two that are the same asks again, without end.
-    let again = after != 0 && gx_state::mutant::on("same-miracle-asks-without-end");
-    all()
-        .filter(|&(r, _)| r > after || again && r == after)
-        .filter(|&(r, p)| !all().any(|(b, q)| b < r && q == p))
-        .map(|(r, _)| r)
-        .min()
+    let again = gx_state::mutant::on("same-miracle-asks-without-end");
+    // Engine point (CR 113.2c): wrong, of those with one cost one asks.
+    let once = gx_state::mutant::on("miracles-of-one-cost-ask-once");
+    let past = |x| after.is_none_or(|a| key(x) > key(a) || again && key(x) == key(a));
+    let mut found = None;
+    let walked = chars::layer6_trace(g, d, &prog, w, slot, &mut |s| match s.op {
+        // CR 113.10b: a removal drops every ability given before it.
+        Op6::RemoveAll if s.reaches => found = None,
+        Op6::GrantStatic if s.reaches => {
+            let x = (s.src, s.arg as u16);
+            let same = |a: (u32, u16)| given_pips(prog, a.1) == given_pips(prog, x.1);
+            if given_pips(prog, x.1).is_some()
+                && past(x)
+                && !(once && after.is_some_and(same))
+                && found.is_none_or(|f| key(x) < key(f))
+            {
+                found = Some(x);
+            }
+        }
+        _ => {}
+    });
+    walked.ok().and(found)
 }
 
 /// The cost of the given miracle `routine`.
@@ -186,11 +209,12 @@ pub(crate) fn given_cost<G: EmitStore + ?Sized>(
 }
 
 /// Who asks `seat` about the drawn card `card`, now in their hand, after `last`: the card's own miracle
-/// `(0, 0)`, each it was given `(0, routine)`, then each permanent whose rule lets them reveal it `(it, 0)`.
-pub(crate) fn asks<G: EmitStore + Source + ?Sized>(
+/// `(0, 0)`, each it was given `(giver, routine)`, then each permanent whose rule lets them reveal it `(it, 0)`.
+/// `chars` is pulled.
+pub(crate) fn asks<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized, W: Work + ?Sized>(
     g: &mut G,
-    v: &View<'_>,
-    prog: &dyn Program,
+    d: &mut D,
+    (prog, w): (&dyn Program, &mut W),
     (seat, card): (u8, u32),
     last: Option<(u32, u16)>,
 ) -> Option<(u32, u16)> {
@@ -201,16 +225,17 @@ pub(crate) fn asks<G: EmitStore + Source + ?Sized>(
             return Some((0, 0));
         }
     }
-    let (by, via) = last.unwrap_or((0, 0));
+    // The permanent whose rule asked last, once they do.
+    let rule = last.filter(|&(by, via)| by != 0 && via == 0).map(|l| l.0);
     // Engine point (CR 113.2c): wrong, a card asks for one of its miracles.
     let more = last.is_none() || !gx_state::mutant::on("one-miracle-asks");
-    if by == 0
-        && more
-        && let Some(r) = given(prog, v, slot, via)
-    {
-        return Some((0, r));
+    if rule.is_none() && more {
+        let after = last.filter(|l| l.1 != 0);
+        if let Some(x) = given(&*g, d, (prog, w), slot, after) {
+            return Some(x);
+        }
     }
-    let by = next(g, v, prog, (seat, true), Some(by).filter(|&o| o != 0))?;
+    let by = next(g, &d.view(), prog, (seat, true), rule)?;
     Some((by, 0))
 }
 
@@ -380,7 +405,8 @@ impl Asks {
                 continue;
             };
             pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-            if let Some(by) = asks(g, &d.view(), pcx.prog, (s as u8, o), None) {
+            let prog = pcx.prog;
+            if let Some(by) = asks(g, d, (prog, &mut pcx.work), (s as u8, o), None) {
                 use crate::control::choose::miracle::pose;
                 let at = pose::<J, L, G>(g, d, log, s as u8, (o, by)).map_err(ActError::Frame)?;
                 top = Some(at);

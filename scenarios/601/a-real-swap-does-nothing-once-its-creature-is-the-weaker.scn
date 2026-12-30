@@ -1,7 +1,7 @@
 # The ability of a real creature (Oracle id ae050bc8) is on the stack and the opponent's creature grows past the other: it is no
-# legal target now, and nothing is exchanged (ruling of 2005-10-01).
+# legal target now, so its player isn't asked (CR 608.2d) and nothing is exchanged (ruling of 2005-10-01).
 scenario a-real-swap-does-nothing-once-its-creature-is-the-weaker
-cites 601.2c
+cites 601.2c 608.2d
 source cr-rule 601.2c
 seats 4
 format commander
@@ -43,9 +43,9 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 
 [expect]
 power @b 4
 controller @a p1
 controller @b p2
+decision p1 priority

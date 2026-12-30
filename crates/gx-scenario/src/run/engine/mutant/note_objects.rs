@@ -17,11 +17,15 @@ group! {
 const NOTED_SET: &str =
     "a-noted-set-gets-its-counter-and-keyword-and-a-later-creature-gets-neither";
 
+const COUNTED_SET: &str =
+    "a-real-mount-gives-each-other-creature-a-counter-and-a-life-for-each";
+
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::NotedSetSecondUseDropped, &["608", "611.2c"], &[NOTED_SET]),
+    (M::NotedSetSecondUseDropped, &["702.171b"], &[COUNTED_SET]),
     (
         M::NotedGroupEndsWithTheTurn,
         &["611.2c"],

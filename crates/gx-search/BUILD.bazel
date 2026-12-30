@@ -31,6 +31,7 @@ rust_library(
         "//crates/gx-bench:__pkg__",
         "//crates/gx-server:__pkg__",
         "//crates/gx-run:__pkg__",
+        "//crates/gx-scenario:__pkg__",
     ],
 )
 

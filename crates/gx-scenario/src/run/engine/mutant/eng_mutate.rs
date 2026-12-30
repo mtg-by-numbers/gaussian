@@ -27,6 +27,9 @@ group! {
     /// The cards of a merged permanent go into the library as they lay, and nobody is asked (wrong, CR
     /// 731.3a).
     TuckedCardsKeepTheirOrder,
+    /// Four or more cards of a merged permanent keep their order in the library when a commander among them goes to
+    /// the command zone (wrong, CR 731.3a, 903.9c).
+    ManyTuckedBesideACommanderKeepOrder,
     /// Turning a merged permanent over turns its top card alone (wrong, CR 731.2i).
     OnlyTheTopPartTurns,
     /// A copy of a merged permanent has the abilities of its top card alone (wrong, CR 707.2, 702.140e).
@@ -84,6 +87,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TimesMutatedCountsTheFirstCard, "times-mutated-counts-the-first-card"),
     (M::LeftCreatureNeverMutated, "left-creature-never-mutated"),
     (M::TuckedCardsKeepTheirOrder, "tucked-cards-keep-their-order"),
+    (M::ManyTuckedBesideACommanderKeepOrder, "many-tucked-beside-a-commander-keep-order"),
     (M::OnlyTheTopPartTurns, "only-the-top-part-turns"),
     (M::CopyOfAMergedHasItsTopAlone, "copy-of-a-merged-has-its-top-alone"),
     (M::MergeForgetsTheCopy, "merge-forgets-the-copy"),
@@ -166,6 +170,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TuckedCardsKeepTheirOrder,
         &["731.3a"],
         &["a-real-merged-permanent-put-on-top-of-the-library-goes-there-in-its-owners-order", "a-real-merged-commander-put-on-top-of-the-library-leaves-the-order-of-the-others"],
+    ),
+    (
+        M::ManyTuckedBesideACommanderKeepOrder,
+        &["731.3a"],
+        &["a-real-merged-commander-of-five-cards-put-on-top-of-the-library-leaves-the-order-of-the-others"],
     ),
     (
         M::OnlyTheTopPartTurns,
@@ -266,6 +275,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TimesMutatedCountsTheFirstCard, "gx-state::event::emit::pile"),
     (M::LeftCreatureNeverMutated, "gx-core::act::lki"),
     (M::TuckedCardsKeepTheirOrder, "gx-core::control::replace"),
+    (M::ManyTuckedBesideACommanderKeepOrder, "gx-core::control::replace"),
     (M::OnlyTheTopPartTurns, "gx-state::event::emit::pile"),
     (M::CopyOfAMergedHasItsTopAlone, "gx-core::exec"),
     (M::MergeForgetsTheCopy, "gx-core::control::resolve"),

@@ -153,3 +153,65 @@ fn a_card_still_in_hand_or_library_is_named_in_no_other_seats_copy() {
         }
     }
 }
+
+/// What the player who is asked may answer.
+fn options(e: &mut CoreEngine) -> Vec<u32> {
+    let g = four(e);
+    let d = crate::run::engine::lists::pending(g).expect("a question");
+    let (list, n, _) = crate::run::engine::lists::list(g, &d, false);
+    list[..n.min(list.len())].to_vec()
+}
+
+/// Puts the search's root for `seat` in the place of the game.
+fn root_of(e: &mut CoreEngine, seat: u8) {
+    use gx_search::seat::root::{Lists, SeatRoot};
+    let g = four(e);
+    let mut root = SeatRoot::new();
+    let mut x = Box::new(gx_state::play::scratch::Scratch::ZERO);
+    (root.of((&*g.g, &*g.d), seat, Lists::Exact, &g.prog, &mut x)).expect("the root of a seat");
+    *g.g = *root.store();
+    *g.d = *root.derived();
+}
+
+/// CR 609.7a, 113.7a: a free slot stands for a token that is gone and still named, at the choice of a source of
+/// damage. Every player knows of it, so the copy of the player who is asked, and the search's root for them, offer
+/// what the game offers, and at the root the choice can be made.
+#[test]
+fn a_source_of_damage_that_is_gone_is_a_choice_in_the_copy_of_who_is_asked() {
+    const NAME: &str = "a-real-choice-of-a-source-offers-two-tokens-that-are-gone";
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = crate::ledger::root().expect("the repository's files");
+    let text = std::fs::read_to_string(root.join(format!("scenarios/609/{NAME}.scn")));
+    let sc = dsl::parse(&text.expect("the scenario file")).expect("the scenario parses");
+    let asked = |searched: bool, copied: bool| {
+        let (mut e, acts, _) = game(&sc).expect("a game");
+        let (last, before) = acts.split_last().expect("actions");
+        for a in before {
+            e.apply(a).expect("the action");
+        }
+        let seat = four(&mut e).g.regions().control.answerer;
+        if searched {
+            root_of(&mut e, seat);
+        } else if copied {
+            // The saved copy is a view: it is read, and the game does not go on in it.
+            let copy = copy_of(&save(&mut e), seat);
+            load_view(&mut e, &copy);
+            return (options(&mut e), true);
+        }
+        let list = options(&mut e);
+        (list, e.apply(last).is_ok())
+    };
+    let (told, plays) = asked(false, false);
+    assert!(plays && told.len() > 2, "{told:x?}");
+    for searched in [true, false] {
+        assert_eq!(asked(searched, true), (told.clone(), true), "{searched}");
+    }
+    // The wrong engine is one of the saved copy.
+    if gx_state::mutant::LIVE {
+        let wrong = "seat-copy-forgets-a-source-that-is-gone";
+        let (list, _) = gx_state::mutant::with(Some(wrong), || asked(false, true));
+        assert!(list.len() < told.len(), "the wrong engine is not seen");
+    }
+}

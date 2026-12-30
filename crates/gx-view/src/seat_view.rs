@@ -411,22 +411,6 @@ pub fn round_pick_sets(frames: &[u8], at: usize, slots: usize) -> Option<PickSet
     })
 }
 
-/// Clears, in the slot bitset `set`, the bit of every slot hidden from `seat`;
-/// returns how many.
-fn clear_hidden(set: &mut [u8], slots: &[Slot], seat: u8, n: usize) -> usize {
-    let mut k = 0;
-    for (i, s) in slots.iter().enumerate() {
-        if let Some(b) = set.get_mut(i / 8)
-            && *b & (1 << (i % 8)) != 0
-            && hidden(s, seat, n)
-        {
-            *b &= !(1 << (i % 8));
-            k += 1;
-        }
-    }
-    k
-}
-
 /// Clears the bit of every slot hidden from `seat` in the control stack's
 /// slot bitsets (12 "Redact"): the pick set, and for a framed kind the
 /// candidate set, of every `Choose` frame of an object kind, and the set
@@ -455,11 +439,15 @@ pub fn redact_frames(
             break;
         }
         let mut sets = None;
+        let mut source = false;
         if kind == CHOOSE_KIND && size >= FrameChoose::SIZE {
             let k = frames
                 .get(at + core::mem::offset_of!(FrameChoose, ckind))
                 .map_or(0x0f, |c| c & 0x0f);
-            let bytes = slots.len().div_ceil(8).next_multiple_of(8);
+            let bytes = choose_pick::set_bytes(slots.len());
+            source = frames
+                .get(at..end)
+                .is_some_and(|f| choose_pick::of_source(f, slots.len()));
             let count = 1 + usize::from(choose_pick::FRAMED_KINDS >> k & 1);
             if choose_pick::OBJECT_KINDS >> k & 1 != 0 {
                 sets = Some((at + FrameChoose::SIZE, bytes, count));
@@ -475,7 +463,9 @@ pub fn redact_frames(
             && let Some(sets) = frames.get_mut(from..from + count * bytes)
         {
             for set in sets.chunks_mut(bytes) {
-                cleared += clear_hidden(set, slots, seat, n);
+                cleared += choose_pick::clear_hidden(set, source, |i| {
+                    slots.get(i).map(|s| (hidden(s, seat, n), s.zone))
+                });
             }
         }
         if below == frame::NONE_BELOW {

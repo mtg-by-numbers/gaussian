@@ -158,14 +158,15 @@ pub(super) fn top_rows<G: EmitStore + ?Sized>(
     mut k: usize,
 ) -> Result<usize, ReplError> {
     let r = g.regions();
-    let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+    let lib = (zone::library(usize::from(seat)), r.n);
+    let lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
     let (to, cause) = if exile {
         (zone::exile(r.n), Cause::Exile)
     } else {
         (zone::graveyard(usize::from(seat)), Cause::Mill)
     };
     let mut taken = 0;
-    for &si in lib {
+    for si in lib {
         if taken == count {
             break;
         }

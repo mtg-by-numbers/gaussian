@@ -3,7 +3,7 @@
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
-//! | `NoteObjects { S }` into `r`, then uses of `Selected(r)`: `PutCounters`, a `CreateContinuousEffect` until end of turn or until your next turn that grants keywords or pumps, a skipped untap step, the next one or for as long as the source remains tapped, `SetTapped` | each use as it lowers alone, with `S` for `Selected(r)`; the note makes no effect |
+//! | `NoteObjects { S }` into `r`, then uses of `Selected(r)`: `PutCounters`, a `CreateContinuousEffect` until end of turn or until your next turn that grants keywords or pumps, a skipped untap step, the next one or for as long as the source remains tapped, `SetTapped`, a `GainLife` of their number | each use as it lowers alone, with `S` for `Selected(r)`; the note makes no effect |
 //!
 //! "Put a counter on each creature you control. Those creatures gain a
 //! keyword until end of turn." Each use names the noted set, read again as
@@ -196,6 +196,14 @@ fn use_ok(inst: &Value, r: i64, first: bool) -> bool {
         }
         "SetTapped" => {
             if !selected(at(o, "objects"), r) || !matches!(at(o, "tapped"), Value::Bool(_)) {
+                return false;
+            }
+            1
+        }
+        // CR 608.2c: "for each of those creatures" is their number, which no use changes.
+        "GainLife" => {
+            let n = at(o, "amount");
+            if !is_kind(n, "CountObjects") || !selected(args(n), r) {
                 return false;
             }
             1

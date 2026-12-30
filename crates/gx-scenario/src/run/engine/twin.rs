@@ -131,6 +131,11 @@ impl<G: Layout> Game<G> {
     }
 }
 
+/// What every seat may see of the object in slot `si`, hidden or not.
+fn public(slots: &[StoreSlot], si: u16) -> u16 {
+    slots[usize::from(si)].status & seat_view::PUBLIC_STATUS
+}
+
 /// Secretly reorders the hidden library and hand cards for `seat`: reverses
 /// hidden positions in each library with at least two hidden cards, and swaps
 /// a hidden library card with a hidden hand card when an owner has both.
@@ -165,10 +170,13 @@ fn reorder_hidden(
             while k < lib_hid.len() / 2 {
                 let a = lib_hid[k];
                 let b = lib_hid[lib_hid.len() - 1 - k];
-                order.swap(a, b);
+                // Where a token lies no one is kept from seeing, for it is none of the cards (CR 108.2b, 111.8).
+                if public(slots, order[a]) == public(slots, order[b]) {
+                    order.swap(a, b);
+                    moved = true;
+                }
                 k += 1;
             }
-            moved = true;
         }
         let hand_hid: Option<usize> = (hs..hs + hl).find(|&i| {
             let si = usize::from(order[i]);
@@ -179,9 +187,7 @@ fn reorder_hidden(
         if let (Some(&li), Some(hi)) = (lib_hid.first(), hand_hid) {
             let a = usize::from(order[li]);
             let b = usize::from(order[hi]);
-            if (slots[a].status & seat_view::PUBLIC_STATUS)
-                == (slots[b].status & seat_view::PUBLIC_STATUS)
-            {
+            if public(slots, order[li]) == public(slots, order[hi]) {
                 order.swap(li, hi);
                 slots[a].zone = hand_z;
                 slots[b].zone = lib_z;
@@ -236,7 +242,23 @@ fn differences(engine: &CoreEngine, a: &[u8], b: &[u8]) -> String {
 
 /// Plays `a` and `b`, the same scenario with other hidden cards, and compares what every seat gets.
 pub fn compare(a: &Scenario, b: &Scenario) -> Compared {
-    compare_with_reorders(a, b, false)
+    compare_from(a, b, false, 0)
+}
+
+/// [`compare`] for the seats not in the mask `apart`, which can tell the two games apart from the start: a player whose
+/// own cards lie in other slots sees them there.
+pub fn compare_but(a: &Scenario, b: &Scenario, apart: u8) -> Compared {
+    compare_from(a, b, false, apart)
+}
+
+/// [`compare_but`] under the named wrong engine.
+pub fn compare_but_with_mutant(
+    name: &'static str,
+    a: &Scenario,
+    b: &Scenario,
+    apart: u8,
+) -> Compared {
+    gx_state::mutant::with(Some(name), || compare_but(a, b, apart))
 }
 
 /// Runs the hidden-reorder check on `x` if a `LibraryOrder` or `Shuffle` event occurred since `prev`.
@@ -259,6 +281,10 @@ fn check_if_reordered(
 /// `a` across hidden library and hand reorders at setup, after every `LibraryOrder` or `Shuffle`,
 /// and at the end of `a` (CR 401.2, 402.3; #7825).
 pub fn compare_with_reorders(a: &Scenario, b: &Scenario, reorders: bool) -> Compared {
+    compare_from(a, b, reorders, 0)
+}
+
+fn compare_from(a: &Scenario, b: &Scenario, reorders: bool, mut apart: u8) -> Compared {
     let mut out = Compared::default();
     let (mut x, mut y) = (CoreEngine::new(), CoreEngine::new());
     if x.setup(a).is_err() || y.setup(b).is_err() {
@@ -267,7 +293,6 @@ pub fn compare_with_reorders(a: &Scenario, b: &Scenario, reorders: bool) -> Comp
     if reorders && check_reorder_point(&mut x, a.seats, 0, &mut out) {
         return out;
     }
-    let mut apart = 0u8;
     if look(&mut x, &mut y, a.seats, 0, &mut apart, &mut out) {
         return out;
     }

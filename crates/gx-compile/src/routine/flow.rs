@@ -897,6 +897,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.
         C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
+        C::SamePlayer(a, b) => super::m1p::history::same(a, b, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
         // CR 122.1f, 102.2, 800.4a: some living opponent's seat counters.
@@ -909,7 +910,8 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         | C::SpellCastFromCaster(_)
         | C::DefenderCount(..)
         | C::Caused(..)
-        | C::FirstStepDraw => {
+        | C::FirstStepDraw
+        | C::Crafting => {
             return cmps::not_built();
         }
     })

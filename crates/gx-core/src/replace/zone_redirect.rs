@@ -300,7 +300,8 @@ fn dredge_ok<G: EmitStore + ?Sized>(
         })
         .count();
     let r = g.regions();
-    let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))).len();
+    let lib = zone::library(usize::from(seat));
+    let lib = zone::cards_in(r.order, r.zones, r.index, r.slots, lib, r.n);
     lib.saturating_sub(milled) >= n || gx_state::mutant::on("dredge-ignores-library-size")
 }
 
@@ -311,7 +312,8 @@ pub(super) fn next_mill_card<G: EmitStore + ?Sized>(
     seat: u8,
 ) -> Option<u32> {
     let r = g.regions();
-    for &slot in zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))) {
+    let lib = (zone::library(usize::from(seat)), r.n);
+    for slot in zone::cards(r.order, r.zones, r.index, r.slots, lib) {
         let obj = ObjRef {
             slot,
             incarnation: r.slots.get(usize::from(slot))?.incarnation,

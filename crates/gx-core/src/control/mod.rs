@@ -471,7 +471,8 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if (1..=r.n).contains(&n) { n } else { r.n }
     }
 
-    /// The layout's seat count N (zone numbering).
+    /// The layout's seat count N: what every zone number goes by, never [`Self::seats`], which a game of three
+    /// players has fewer of.
     pub fn layout_seats(&mut self) -> usize {
         self.g.regions().n
     }

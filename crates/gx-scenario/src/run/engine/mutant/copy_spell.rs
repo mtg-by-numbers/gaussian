@@ -47,6 +47,8 @@ group! {
     CopiedCardOnce,
     /// A copy that waits in exile to be cast is a card there (wrong, CR 108.2).
     WaitingCopyIsACard,
+    /// A token put into a library is one of the cards there until the ability has ended (wrong, CR 108.2b, 111.8).
+    LibraryTokenIsACard,
     /// A copy of a spell in hand is offered and counted as a card (wrong, CR 108.2, 701.48a).
     CopyInHandIsACard,
     /// What its original's caster controlled as they cast it was so for a copy too (CR 707.10).
@@ -85,6 +87,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopiedCardIsTheCard, "copied-card-is-the-card"),
     (M::CopiedCardOnce, "copied-card-once"),
     (M::WaitingCopyIsACard, "waiting-copy-is-a-card"),
+    (M::LibraryTokenIsACard, "library-token-is-a-card"),
     (M::CopyInHandIsACard, "copy-in-hand-is-a-card"),
     (M::CopyKeepsAsCast, "copy-keeps-what-was-so-as-cast"),
 ];
@@ -132,6 +135,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::LibraryTokenIsACard,
+        &["108.2b"],
+        &[
+            "a-real-token-shuffled-into-a-library-is-not-the-card-exiled-from-its-top",
+            "a-real-token-shuffled-into-a-library-is-not-put-onto-the-battlefield-from-its-top",
+            "a-real-token-shuffled-into-a-library-is-none-of-the-two-cards-drawn",
+            "a-real-token-put-on-top-of-a-library-is-not-the-card-looked-at",
+            "a-real-token-shuffled-into-a-library-is-not-one-of-the-two-cards-manifest-dread-looks-at",
+        ],
+    ),
+    (
         M::CopyInHandIsACard,
         &["108.2", "701.48a"],
         &[
@@ -155,6 +169,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopiedCardIsTheCard, "gx-core::exec::sets"),
     (M::CopiedCardOnce, "gx-core::exec::sets"),
     (M::WaitingCopyIsACard, "gx-state::zone"),
+    (M::LibraryTokenIsACard, "gx-state::zone"),
     (M::CopyInHandIsACard, "gx-state::zone"),
     (M::CopyKeepsAsCast, "gx-state::event::emit::copies"),
     (M::CopyBelongsToCaster, "gx-compile::routine::copy_spell"),
@@ -202,6 +217,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CopiedCardIsTheCard
         | M::CopiedCardOnce
         | M::WaitingCopyIsACard
+        | M::LibraryTokenIsACard
         | M::CopyInHandIsACard
         | M::CopyKeepsAsCast => None,
     }

@@ -316,7 +316,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut shown = [0u64; HELD_WORDS];
     let mut amplified = [0u64; HELD_WORDS];
     let mut devoured = [0u64; HELD_WORDS];
-    let bf = gx_state::zone::battlefield(cx.seats());
+    let bf = gx_state::zone::battlefield(super::entry::zone_seats(cx));
     for i in 0..rows.n {
         if shown_for_land(cx.g, cx.env.derive.prog, rows.rows(), i)
             && let Some(w) = shown.get_mut(i / 64)
@@ -716,7 +716,7 @@ fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     rows: &mut Rows<'_>,
     batch: u16,
 ) -> Result<crate::act::Acted, StepError> {
-    let n = cx.seats();
+    let n = super::entry::zone_seats(cx);
     let pending = rows.rows().iter().any(|ev| {
         crate::act::entering::chosen::pending(ev) || gx_state::event::emit::pile::order_waits(ev, n)
     });

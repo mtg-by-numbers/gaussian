@@ -193,7 +193,7 @@ fn step_of(v: &Value, (b, p): (i64, &Value), theirs: &dyn Fn(i64) -> bool) -> Va
 /// The filter a counted set `s` is tested by for one seat: its zone, what it
 /// holds, and for a hand or other hidden zone "owned by that seat" (the
 /// engine reads each seat as the filter's "you", CR 603.4).
-fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
+pub(super) fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
     let ObjSet::Zone {
         zone,
         players,
@@ -757,6 +757,12 @@ pub(in crate::lower) fn count(v: &Value) -> Option<Result<Num, Refusal>> {
     };
     let (b, cond) = (field(args(m), "binding"), field(args(m), "condition"));
     let more = |want| crate::fields::attempt(|| measure_by(b, cond, want).ok());
+    // CR 508.1b: nobody attacks themselves, so of every player they are opponents.
+    if outer.is_none_or(opponents)
+        && let Some(n) = crate::lower::arith::attacked_by_you(b, cond)
+    {
+        return Some(n.map(|e| Num::Expr(Box::new(e))));
+    }
     // The controller never has more or fewer than the controller: of every player the ones with
     // fewer are opponents.
     let e = if outer.is_none_or(opponents) {

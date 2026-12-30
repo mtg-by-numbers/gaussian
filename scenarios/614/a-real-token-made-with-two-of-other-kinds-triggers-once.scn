@@ -1,0 +1,52 @@
+# CR 614.6, 603.12. A replacement makes a token of two more kinds besides the one the text names (f36d1d8b). "When you do" of
+# 4b1603f3 is about that one alone: one trigger, and one such token to count.
+scenario a-real-token-made-with-two-of-other-kinds-triggers-once
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle triggers tokens
+def "Stand-in Main" oracle 4b1603f3-a246-449b-a109-99adb49e5ea4
+def "Three Makers" oracle f36d1d8b-8303-44a9-ab56-531931641ea2
+
+[setup]
+card p1 hand "Stand-in Main" as @f
+mana p1 {2}{W}
+card p1 battlefield "Three Makers" as @m
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @f
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+stats @f 3 4
+count p1 battlefield 5

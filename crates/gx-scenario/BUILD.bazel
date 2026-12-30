@@ -119,6 +119,8 @@ rust_binary(
 gx_unit_test(
     name = "unit",
     crate = ":gx_scenario",
+    # The search's root for one seat (`undo_tests::seat_copy`).
+    deps = ["//crates/gx-search:gx_search"],
     tags = ["card-data"],
     data = LEDGER_DATA + ORACLE_DATA,
     rustc_flags = TEST_OPT,

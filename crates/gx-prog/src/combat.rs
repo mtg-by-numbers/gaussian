@@ -37,7 +37,9 @@ pub enum Kind {
     /// Per-creature mana cost to block (CR 509.1d-509.1f).
     BlockCost = 5,
     /// Attackers in scope can't be blocked by blockers that pass [`Check::by`]
-    /// (CR 509.1b), when they also pass [`Check::who`].
+    /// (CR 509.1b), when they also pass [`Check::who`]. A [`Check::by`] of a player
+    /// ([`Check::asks_player`]) is asked of the player who controls the blocker, the defending player;
+    /// with [`flags::UNLESS`] that player's creatures may block, and no other's.
     CantBeBlockedBy = 6,
     /// Attackers in scope that pass [`Check::who`] can't be blocked by more
     /// than `n` creatures (CR 509.1b): `n` is the check's first pip byte
@@ -45,7 +47,8 @@ pub enum Kind {
     MaxBlockers = 7,
     /// Creatures in scope attack the controller of the permanent the source is
     /// attached to each combat if able (CR 508.1d). An effect's row over [`Scope::ThatPlayers`] has the player
-    /// who made it in that place.
+    /// who made it in that place. With a [`Check::by`] they attack a player who is what it asks instead: one
+    /// requirement, which an attack on any such player obeys.
     AttackHostController = 8,
     /// Creatures in scope that pass [`Check::who`] can't attack the source's
     /// controller, nor with [`flags::OR_PLANESWALKERS`] a planeswalker that
@@ -70,7 +73,8 @@ pub enum Kind {
     /// Creatures in scope that pass [`Check::who`] can block an additional
     /// `n` creatures each combat (CR 509.1a, "can block an
     /// additional creature"): `n` is the check's first pip byte
-    /// ([`Check::pips`]`[0]`, at least 1; [`ANY_NUMBER`] is any number);
+    /// ([`Check::pips`]`[0]`, at least 1; [`ANY_NUMBER`] is any number), or with
+    /// [`Check::each`] so many for each of [`Check::times`], read as blockers are declared;
     /// several add.
     BlockExtra = 13,
     /// Attackers in scope that pass [`Check::who`] can't be blocked except by
@@ -111,7 +115,7 @@ pub mod despite {
     pub const WALK: usize = 0;
     /// 1 for landwalk of every kind.
     pub const EVERY: usize = 1;
-    /// What is read as other than it is: [`NO_WALK`], [`NO_SHADOW`] or [`HAS_SHADOW`].
+    /// What is read as other than it is: [`NO_WALK`], [`NO_SHADOW`], [`HAS_SHADOW`] or [`UNTAPPED`].
     pub const WHAT: usize = 2;
     /// The attacker has not the landwalk of [`WALK`] and [`EVERY`].
     pub const NO_WALK: u8 = 0;
@@ -119,6 +123,8 @@ pub mod despite {
     pub const NO_SHADOW: u8 = 1;
     /// The blocker has shadow.
     pub const HAS_SHADOW: u8 = 2;
+    /// The blocker is untapped (CR 509.1a).
+    pub const UNTAPPED: u8 = 3;
 }
 
 /// The pip byte of a [`Kind::BeBlockedRequire`] check: what obeys it (CR 509.1c).
@@ -207,7 +213,7 @@ pub struct Check {
     /// read as the total cost is determined (CR 508.1h, 509.1d): of the source, or with [`flags::OF_IT`] of the
     /// creature that is declared.
     pub each: u8,
-    /// The number of [`Self::each`]; [`Operand::NONE`] for a cost that counts nothing.
+    /// The number of [`Self::each`]; [`Operand::NONE`] for a check that counts nothing.
     pub times: Operand,
     /// Which attackers of the scope a [`Kind::CantBeBlockedBy`] check covers,
     /// tested on their current characteristics with the source's controller
@@ -252,8 +258,15 @@ pub mod flags {
     /// A [`super::Kind::CantAttackYou`] check, which has no other use for this bit, names its
     /// source's owner and not its controller (CR 108.3, 508.1c).
     pub const OWNER: u8 = DEFENDER_CONTROLS;
+    /// A [`super::Kind::CantAttackUnless`] check, which has no other use for this bit, names the player attacked
+    /// and nothing of theirs: a planeswalker of that player may be attacked (CR 508.1b, 508.1c).
+    pub const PLAYER_ONLY: u8 = OR_PLANESWALKERS;
+    /// A [`super::Kind::CantBeBlockedBy`] check, which has no other use for this bit, asks its question of a
+    /// player the other way round: "can't be blocked unless defending player ..." (CR 509.1b).
+    pub const UNLESS: u8 = DEFENDER_CONTROLS;
     /// A [`super::Kind::CantAttackYou`] check covers each permanent its controller controls, a planeswalker or
-    /// a battle, and not that player (CR 310.9, 508.1b, 508.1c).
+    /// a battle, and not that player (CR 310.9, 508.1b, 508.1c); with a [`super::Check::by`] each permanent that
+    /// passes it.
     pub const PERMANENTS: u8 = 128;
     /// A cost, which has no other use for this bit, reads its number of the creature that is declared and not of
     /// its source: "for each counter on that creature" (CR 508.1h).

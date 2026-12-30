@@ -749,7 +749,8 @@ pub(in crate::control::combat) fn blocker_counts<
 
 impl Blockers {
     /// Adds the creatures of this seat that already block and may block another
-    /// attacker: fewer pairs than `1 +` their [`Active::extra_blocks`] (CR 509.1a).
+    /// attacker: fewer pairs than `1 +` their [`Active::extra_blocks`] (CR 509.1a); and the
+    /// tapped ones that may block all the same ([`Active::blocks_tapped`]).
     #[inline(never)]
     pub(in super::super) fn with_extra<
         J: Journal,
@@ -761,7 +762,7 @@ impl Blockers {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         active: &Active,
     ) -> Self {
-        if !active.has_block_extra() {
+        if !active.has_block_extra() && !active.has_despite() {
             return self;
         }
         let field = super::super::field(cx);
@@ -770,13 +771,17 @@ impl Blockers {
             let Some(u) = super::super::unit(cx, p) else {
                 continue;
             };
-            if !(u.status & status::BLOCKING != 0 && blocker_any(&u, self.seat))
+            let first = u.status & status::BLOCKING == 0;
+            let tapped = u.status & status::TAPPED != 0;
+            if first && !tapped
+                || !blocker_ready(&u, self.seat)
+                || tapped && !active.blocks_tapped(cx, &u)
                 || !super::super::rule::may_block(cx, &u, self.seat, &mut unless)
             {
                 continue;
             }
             let room = usize::from(active.extra_blocks(cx, &u));
-            if room != 0
+            if (first || room != 0)
                 && blocks_made(cx, u.obj.to_u32()) <= room
                 && let Some(w) = self.more.get_mut(p / 32)
             {
@@ -868,11 +873,16 @@ pub(super) fn blocker(u: &Unit, seat: u8) -> bool {
 
 /// [`blocker`] whether or not it already blocks.
 fn blocker_any(u: &Unit, seat: u8) -> bool {
+    blocker_ready(u, seat) && u.status & status::TAPPED == 0
+}
+
+/// [`blocker_any`] whether or not it is tapped.
+fn blocker_ready(u: &Unit, seat: u8) -> bool {
     u.controller == seat
         && u.types & ty::CREATURE != 0
         && (!u.any(kw::DECAYED) || gx_state::mutant::on("decayed-can-block"))
         && !(u.any(kw::MENACE) && gx_state::mutant::on("menace-cannot-block"))
-        && u.status & (status::TAPPED | status::ATTACKING) == 0
+        && u.status & status::ATTACKING == 0
 }
 
 /// Whether row `row` is a live attacker whose defending player is `seat`.

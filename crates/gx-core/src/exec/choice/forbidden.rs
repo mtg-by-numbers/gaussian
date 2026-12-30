@@ -6,6 +6,10 @@
 //! ([`object::leave_out_forbidden`]) that devour's list and each cost ask. "You may sacrifice this" and "you may exile it" are a yes or no
 //! (`CHOOSE_MAY`) with the move below it: [`only_a_forbidden_move`] says that a yes could do nothing.
 //!
+//! One of each of two kinds given up at once is not read ahead: which one may be picked for the first kind depends on
+//! what is there of the second, so its routine narrows each set itself, by `SET_OP` with `set_op::GIVES` ([`sift`]),
+//! right before the pick from it, and [`leave_out`] leaves such a pick alone. Both ask [`object::cant_move`].
+//!
 //! Cost: one load for each such choice in a program without a card that forbids a move (`Program::has_cant_move`).
 
 use gx_prog::enter::DESIGNATE_EXPLOITED;
@@ -26,7 +30,7 @@ use super::super::sets::set_op;
 use super::super::{Exec, Regs};
 use super::library::{posed_filter, posed_instr};
 use crate::control::choose::object;
-use crate::control::{Ctx, FrameRef, GameStore, StepError};
+use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 
 /// Takes the objects that can't make the move off the pick list of the choice at `frame`: a move of set register
 /// `reg` that follows at `pc` in the routine of `f` ([`leave_out_move`]), or a battlefield put that the compiler marked
@@ -67,6 +71,9 @@ fn leave_out_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     pc: u16,
     reg: u8,
 ) -> Result<(), StepError> {
+    if sifted(cx, f, pc, reg) {
+        return Ok(());
+    }
     if let Some(all) = joined(cx, f, pc, reg) {
         if let Some(cause) = moved_later(cx, f, pc, all) {
             object::leave_out_forbidden(cx, frame, cause)?;
@@ -98,6 +105,54 @@ fn leave_out_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
     }
     Ok(())
+}
+
+/// Whether the op before the pick into `reg`, whose next op is at `pc`, took out of `reg` what can't be sacrificed.
+fn sifted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    reg: u8,
+) -> bool {
+    pc.checked_sub(2)
+        .and_then(|at| posed_instr(cx, f, at))
+        .is_some_and(|i| {
+            i.op == Opcode::SetOp
+                && Exec::imm(i.args[0]) == u16::from(reg)
+                && Exec::imm(i.args[2]) == set_op::GIVES
+        })
+}
+
+/// Takes the objects that can't be sacrificed out of set register `reg` of frame `f` (`set_op::GIVES`;
+/// CR 608.2d, 614.17b).
+#[cold]
+#[inline(never)]
+pub(super) fn sift<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    reg: u8,
+) -> Result<Flow, StepError> {
+    // Engine point (CR 614.17b): wrong, what can't be sacrificed is offered, and spares another when it is picked.
+    if gx_state::mutant::on("barred-given-up") || cx.pull(ViewId::Chars).is_err() {
+        return Ok(Flow::Continue);
+    }
+    let len = cx.g.regions().slots.len() / 8;
+    let held = usize::from(f.at) + FrameResolve::SIZE + set_tail::SETS + usize::from(reg) * len;
+    for w in (0..len).step_by(8) {
+        let word = cx.read(held + w, 8);
+        let (mut left, mut kept) = (word, word);
+        while left != 0 {
+            let bit = left.isolate_lowest_one();
+            left ^= bit;
+            if object::cant_move(cx, Cause::Sacrifice, 8 * w + bit.trailing_zeros() as usize) {
+                kept ^= bit;
+            }
+        }
+        if kept != word {
+            cx.set(held + w, 8, kept)?;
+        }
+    }
+    Ok(Flow::Continue)
 }
 
 /// Whether `ins`, between a pick and its move, changes nothing in the game and goes on to the next op: it writes a

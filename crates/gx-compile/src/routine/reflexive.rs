@@ -27,6 +27,7 @@
 //! | a sacrifice or discard of one object of yours whose power, toughness or mana value the trigger reads (`Sum(p, Moved(CARRIED))`) | `GET` of it out of the set before its `MOVE_SET` ([`super::results::carry`]); `REFLEX` with the number as its amount | 603.12, 608.2h |
 //! | `Draw(One(p), n)` | the player's draws of the turn before and after; `SUB`; the whole number ([`whole`]); the guard; `REFLEX` | 121.2, 121.6 |
 //! | `CreateTokens(k)` | `COLLECT_NEXT s0` ahead of the creation ops; `COUNT_SET rD, s0, #0` (the tokens that were made); the guard; `REFLEX` | 111.1 |
+//! | `CreateTokens(k)` of one token | the same, and before the count `SET_OP s0, s0, #0x80`: the tokens made as the creation before it says; then `FOR_EACH_IN` over `s0`: one `REFLEX` for each; "that token" is the one alone | 111.1, 603.12a, 614.6 |
 //! | `Library(Surveil \| Scry(You, Fixed(n)))` | the `SURVEIL` or `SCRY`; `LOAD rD, #1`, or `#0` for `n <= 0` (done even with an empty library); the guard; `REFLEX` | 701.22b, 701.22d, 701.25c, 701.25d |
 //! | `Library(Shuffle(One(You)))` | `SHUFFLE ctx.controller`; `LOAD rD, #1`; the guard; `REFLEX` | 701.24a |
 //! | `KeywordAct(Connive(o, Fixed(n)))` | the connive; `LOAD rD, #1` (a permanent connives even if some of it was impossible); the guard; `REFLEX` | 701.50f |
@@ -655,6 +656,7 @@ pub(super) fn line(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let part = crate::effects::next_part(t)?;
+    let each = core::mem::take(&mut t.for_each);
     let done = match t.done.take() {
         _ if after == CARRIED => {
             // CR 603.12a, 120.10: the one number such a trigger takes along is the excess damage it waited for.
@@ -712,12 +714,42 @@ pub(super) fn line(
         let carried = t.carry.take().map_or(0, |a| {
             gx_prog::delayed::AMOUNT | u16::from(a) << gx_prog::delayed::AMOUNT_SHIFT
         });
-        t.lines
-            .push(format!("REFLEX #{}{along}", PART | carried | part));
+        let word = PART | carried | part;
+        if each {
+            for_each(word, (body.carries == Carries::Done, &along), t)?;
+        } else {
+            t.lines.push(format!("REFLEX #{word}{along}"));
+        }
     }
     if guard {
         t.lines[at + 1] = format!("JUMP #{}", t.lines.len());
     }
+    Ok(())
+}
+
+/// `REFLEX #word` for each member of `s0`, the tokens an instruction for one token made (CR 603.12a); `own`: it takes
+/// along that token by itself, else what `along` says ("that creature", which is no token made).
+fn for_each(word: u16, (own, along): (bool, &str), t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
+    let r = t.reg()?;
+    let own = if own {
+        Some(free_set(t, "reflexive object")?)
+    } else {
+        None
+    };
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    match own {
+        Some(s) => t.lines.extend([
+            format!("SET_OP s{s}, s{s}, #0"),
+            format!("SET_ADD s{s}, r{r}, #0"),
+            format!("REFLEX #{word}, #{}", s + 1),
+        ]),
+        None => t.lines.push(format!("REFLEX #{word}{along}")),
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    t.lines[head] = format!("FOR_EACH_IN r{r}, s0, #{}", t.lines.len());
+    t.next = mark;
     Ok(())
 }
 
@@ -1118,12 +1150,51 @@ fn made(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         return Err("engine:reflexive after CreateTokens".into());
     }
     t.lines.push("COLLECT_NEXT s0".into());
+    let from = t.lines.len();
     super::line(e, c, t)?;
+    let one = match e {
+        Effect::TokensEnter(x) => super::tokens::makes_one(&x.make),
+        e => super::tokens::makes_one(e),
+    };
+    // Scenario mutant: "when you do" is of the instruction, however many tokens a replacement made of one.
+    if one && !crate::toggle::on("one-trigger-for-doubled-tokens") {
+        as_described(from, t)?;
+        t.for_each = true;
+    }
     let r = t.reg()?;
     t.lines.push(format!("COUNT_SET r{r}, s0, #0"));
     t.done = Some(r);
     Ok(())
 }
+
+/// Leaves in `s0` the tokens that the creation just written names (`gx-core::exec::sets::set_op::MADE`): one a
+/// replacement made in place of it or besides it is no such token, and one that changed since still is (CR 111.3,
+/// 614.6, 707.2).
+fn as_described(from: usize, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let made = |l: &String| l.starts_with("CREATE_TOKEN ") || l.starts_with("CREATE_TOKEN_SIZED ");
+    let new = &t.lines[from..];
+    let at = new
+        .iter()
+        .position(made)
+        .ok_or("engine:reflexive after CreateTokens")?;
+    // The code reads the creation right before it: no second one, and no line that jumps, may stand between.
+    let jumps = |l: &String| {
+        ["JUMP", "FOR_EACH", "NEXT", "CREATE_"]
+            .iter()
+            .any(|w| l.starts_with(w))
+    };
+    if new[at + 1..].iter().any(jumps) {
+        return Err("engine:reflexive after CreateTokens".into());
+    }
+    // Scenario mutant: any token made then counts.
+    if !crate::toggle::on("other-tokens-count-as-made") {
+        t.lines.push(format!("SET_OP s0, s0, #{MADE}"));
+    }
+    Ok(())
+}
+
+/// `SET_OP`'s code for the tokens of the creation before it (`gx-core::exec::sets::set_op::MADE`).
+const MADE: u16 = 0x80;
 
 /// Instruction `e`, whose being performed (`done`, 1 or 0) no board changes (CR 701.24a, 701.50f).
 fn done_or_not(done: u8, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {

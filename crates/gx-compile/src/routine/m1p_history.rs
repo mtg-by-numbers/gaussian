@@ -118,6 +118,8 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
         }
         // CR 601.2a: the zone it was cast from, and whose card it is (a hand is its owner's, CR 402.1).
         F::CastFrom(_) | F::Owner(gx_ir::filter::Relation::You) if casts(edge) => Ok(()),
+        // CR 305.1: the zone a land was played from.
+        F::CastFrom(_) if edge == WatchEdge::LandPlayed => Ok(()),
         // CR 107.3: {X} in the mana cost of the spell cast, read from its face (a copy's is not cast).
         F::HasFamily(gx_ir::filter::KeywordFamily::HasX) if casts(edge) => Ok(()),
         // The damaged permanent, which the engine gives this watch as its source.
@@ -163,8 +165,12 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::Sacrificed => watch_tally::edge::SACRIFICED,
         WatchEdge::PutIntoGraveyard => watch_tally::edge::PUT_INTO_GRAVEYARD,
         WatchEdge::LeftBattlefield => watch_tally::edge::LEFT_BATTLEFIELD,
+        WatchEdge::LandPlayed => watch_tally::edge::LAND_PLAYED,
+        WatchEdge::EnergyLost => watch_tally::edge::ENERGY_LOST,
+        WatchEdge::LeftTo(zone) => watch_tally::edge::left_to(zone_code(zone)),
         WatchEdge::CombatDamage => watch_tally::edge::COMBAT_DAMAGE,
         WatchEdge::NoncombatDamage => watch_tally::edge::NONCOMBAT_DAMAGE,
+        WatchEdge::NoncombatDealtBy => watch_tally::edge::NONCOMBAT_DEALT_BY,
         WatchEdge::AnotherEntered => watch_tally::edge::ANOTHER_ENTERED,
         WatchEdge::CountersPut => watch_tally::edge::COUNTERS_PUT,
         WatchEdge::PlusOnePut => watch_tally::edge::PLUS_ONE_PUT,
@@ -283,6 +289,7 @@ fn watch_row(
     reads_characteristics(f, edge)?;
     let (site, fills) = match edge {
         e if casts(e) => (Site::CastWatch, fills::CAST_WATCH),
+        WatchEdge::LandPlayed => (Site::CastWatch, 0),
         // CR 700.9: `gx-core::act::tally::worn` reads the counters of what dies.
         WatchEdge::Died => (Site::Other, fills::DIED_WATCH),
         _ => (Site::Other, 0),
@@ -370,6 +377,10 @@ pub(crate) fn own_watch(
         Expr::Earlier(turns, of) => Some(kept(*turns, of, watches, st).map(|(_, id)| id)),
         Expr::DealtBy { combat, from, .. } => {
             let edge = WatchEdge::DealtBySource { combat: *combat };
+            Some(watch_of_source(edge, from, watches, st))
+        }
+        Expr::DealtTo { from, .. } => {
+            let edge = WatchEdge::DealtToPermanent;
             Some(watch_of_source(edge, from, watches, st))
         }
         _ => None,
@@ -550,6 +561,14 @@ fn own_flag(e: &Expr) -> Option<u16> {
     match e {
         Expr::Watched { .. } | Expr::Earlier(..) => Some(0),
         Expr::DealtBy { most, .. } => Some(sources(*most)),
+        // Scoped wrong compile (CR 120.3): only the asking player's own sources count.
+        Expr::DealtTo { .. } if crate::toggle::on("own-damage-of-one-player") => Some(0),
+        // CR 120.3: by every player's sources, to the source of the ability that asks.
+        Expr::DealtTo {
+            to: ObjRef::Source,
+            by: None,
+            ..
+        } => Some(tally::EVERY_SEAT),
         _ => None,
     }
 }
@@ -884,6 +903,18 @@ pub(in crate::routine) fn active(p: &PlayerRef, t: &mut Text<'_>) -> Result<Stri
     let seat = super::super::player(p, t)?;
     let d = t.reg()?;
     t.lines.push(format!("EQ r{d}, ctx.active, {seat}"));
+    Ok(format!("r{d}"))
+}
+
+/// Whether `a` and `b` are one player, as a register (CR 102.1).
+pub(in crate::routine) fn same(
+    a: &PlayerRef,
+    b: &PlayerRef,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let (a, b) = (super::super::player(a, t)?, super::super::player(b, t)?);
+    let d = t.reg()?;
+    t.lines.push(format!("EQ r{d}, {a}, {b}"));
     Ok(format!("r{d}"))
 }
 

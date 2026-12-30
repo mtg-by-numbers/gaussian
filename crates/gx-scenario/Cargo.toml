@@ -23,6 +23,10 @@ gx-bench = { path = "../gx-bench" }
 # The compliance-corpus adapter: its protocol side (docs/compliance.md).
 gx-oracle = { path = "../gx-oracle" }
 
+# The search's root for one seat is one of the copies that a seat gets (`undo_tests::seat_copy`).
+[dev-dependencies]
+gx-search = { path = "../gx-search" }
+
 # The ledger report (docs/hld/16-scenarios.md, Data).
 [[bin]]
 name = "gx-ledger"

@@ -173,6 +173,10 @@ group! {
     /// `InstantSorcerySpellsCast`) drops its filter and reads `SpellsCast`
     /// instead (wrong, CR 601.2i, 205.2a).
     SpellCastHistoryDropsFilter,
+    /// "Each spell you've cast this turn other than the first" counts the first too (wrong, CR 601.2i).
+    CastsWithTheFirst,
+    /// "If it wasn't cast or no mana was spent to cast it" holds when mana was spent (wrong, CR 601.2h).
+    UnpaidEntryAsksForMana,
     /// Per-turn sacrifice history lowering reads every seat's sacrifices
     /// (`PlayerSet::All`) instead of only the named player's (wrong, CR 500.4,
     /// 701.21a).
@@ -582,6 +586,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-card-reads-filtered-spell-cast-tallies-this-turn"],
     ),
     (
+        M::CastsWithTheFirst,
+        &["122.6"],
+        &["a-real-rogue-token-grows-with-each-spell-but-the-first"],
+    ),
+    (
+        M::UnpaidEntryAsksForMana,
+        &["614.1c"],
+        &[
+            "a-real-commando-enters-with-counters-only-when-nobody-paid-for-it",
+            "a-real-commando-that-was-plotted-enters-with-counters",
+        ],
+    ),
+    (
         M::SacrificeHistoryEverySeat,
         &["500.4"],
         &["a-real-card-reads-this-turns-sacrifice-count-and-resets"],
@@ -675,6 +692,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-may-return-with-no-target-is-not-asked",
             "a-may-play-with-no-exiled-card-is-not-asked",
             "a-real-gift-that-left-the-battlefield-makes-no-ally",
+            "a-real-gift-of-a-permanent-that-changed-sides-is-not-offered",
+            "a-real-equipment-is-not-offered-to-a-creature-that-changed-sides",
+            "a-real-swap-does-nothing-once-its-creature-is-the-weaker",
         ],
     ),
 ];
@@ -767,6 +787,8 @@ pub const HOMES: &[(M, &str)] = &[
         M::SpellCastHistoryDropsFilter,
         "gx-front::lower::history",
     ),
+    (M::CastsWithTheFirst, "gx-front::lower::history"),
+    (M::UnpaidEntryAsksForMana, "gx-front::lower::enter"),
     (
         M::SacrificeHistoryEverySeat,
         "gx-front::lower::history",
@@ -880,6 +902,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttackedThisTurnFilterInverted => "attacked-this-turn-filter-inverted",
         M::DealtDamageThisTurnFilterInverted => "dealt-damage-this-turn-filter-inverted",
         M::SpellCastHistoryDropsFilter => "spell-cast-history-drops-filter",
+        M::CastsWithTheFirst => "casts-with-the-first",
+        M::UnpaidEntryAsksForMana => "unpaid-entry-asks-for-mana",
         M::SacrificeHistoryEverySeat => "sacrifice-history-every-seat",
         M::BattlefieldArrivalDropsCounters => "bf-arrival-drops-counters",
         M::BattlefieldArrivalIgnoresTapped => "bf-arrival-ignores-tapped",

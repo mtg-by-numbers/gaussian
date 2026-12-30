@@ -158,6 +158,15 @@ pub enum ExecError {
         /// The register the answer goes into.
         reg: u8,
     },
+    /// `SET_OP` with `set_op::GIVES`, in a program with a card that forbids a move: the `Resolve` frame
+    /// takes what can't be sacrificed out of set register `reg` and goes on at `pc`
+    /// (`choice::forbidden::sift`; CR 614.17b).
+    Sift {
+        /// The op to go on at.
+        pc: u16,
+        /// The set register.
+        reg: u8,
+    },
     /// The op at `pc` asked the `Resolve` frame for the cast of `card`
     /// ([`ExecError::Cast`]) more than `control::CAST_REPEAT_LIMIT` times
     /// in a row in one transition, with no decision posed between: an op
