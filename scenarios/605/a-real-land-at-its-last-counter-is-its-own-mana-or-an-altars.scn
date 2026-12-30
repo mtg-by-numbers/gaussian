@@ -1,0 +1,49 @@
+# The land taps for one mana of any colour and is gone, or the altar takes it for two: never three mana (CR 118.3, 601.2g, 605.3b).
+scenario a-real-land-at-its-last-counter-is-its-own-mana-or-an-altars
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle multiplayer
+def "Bone Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Seam Mine" oracle 0c828f10-4775-492f-9224-1e2814ad2cad
+def "Stir Ground" oracle b2bd58ea-b2c6-47f1-b082-7969f093bbc6
+def "Husk Engine" oracle 43f2d81e-aa01-4fa9-9046-6a27a05dbd2d
+def "Green Surge" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Split Field" oracle 65d63518-3261-40b5-87b8-19c152b29ee3
+
+[setup]
+card p1 battlefield "Bone Altar" as @a
+card p1 battlefield "Seam Mine" as @m counter mining 1
+card p1 hand "Stir Ground" as @g
+card p1 hand "Husk Engine" as @two
+card p1 hand "Green Surge" as @one
+card p1 hand "Split Field" as @three
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @two
+castable @one
+not-castable @three
+
+[actions]
+p1 activate @a ability 0 sacrifice @m
+
+[expect]
+zone @m graveyard
+pool p1 2
+castable @two
+not-castable @three

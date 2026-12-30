@@ -370,7 +370,7 @@ pub(super) fn bonus<
             // row hears; any other sacrifice is a choice the walk does not make.
             if !free(&ab)
                 || !(ab.tap || self_sac)
-                || lost_ab(lost, slot, &ab)
+                || lost_ab(cx, lost, slot, &ab)
                 || !try_ready(cx, seat, slot, &ab, true)?
                 || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?
             {

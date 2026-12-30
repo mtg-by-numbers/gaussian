@@ -292,7 +292,7 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !(mana_class && own && plain::is_plain(prog, &ab)) {
         track.drop_out();
         if ab.mana == mana_class
-            && !bar.bars(slot, &ab)
+            && !bar.bars(cx, slot, &ab)
             && !(paying && room::short(cx.g) && room::withholds(&ab))
             && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
             && !(paying && room::drops(cx, &ab))

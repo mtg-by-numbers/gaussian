@@ -307,7 +307,7 @@ fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab) = past.get(cx, at, (slot, i, want != 0)) else {
             break;
         };
-        if !ab.mana || lost_ab(lost, slot, &ab) {
+        if !ab.mana || lost_ab(cx, lost, slot, &ab) {
             continue;
         }
         if free(&ab) {
@@ -707,7 +707,7 @@ pub(super) fn tap_free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         if ability_of(cx.g, &*cx.d, prog, slot, i)
-            .is_some_and(|ab| ab.mana && free(&ab) && !lost_ab(lost, slot, &ab))
+            .is_some_and(|ab| ab.mana && free(&ab) && !lost_ab(cx, lost, slot, &ab))
         {
             frees |= 1u64 << i;
         }

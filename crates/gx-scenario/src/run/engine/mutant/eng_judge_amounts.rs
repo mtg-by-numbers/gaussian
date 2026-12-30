@@ -415,7 +415,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SourceGoneWithItsManaUnsaid,
         &["605.3b"],
-        &["a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice", "five-real-lands-at-their-last-counter-are-no-mana-and-a-sacrifice-besides", "a-real-land-at-its-last-counter-is-gone-wherever-it-goes"],
+        &["a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile"],
     ),
     (
         M::CountersToSpareEndTheSource,
@@ -425,7 +425,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SourceThatEndsIsKept,
         &["605.3b"],
-        &["a-real-land-at-its-last-counter-is-not-sacrificed-for-more-mana", "a-real-land-at-its-last-counter-is-a-card-to-escape-with", "a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile"],
+        &["a-real-land-at-its-last-counter-is-not-sacrificed-for-more-mana", "a-real-land-at-its-last-counter-is-a-card-to-escape-with", "a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile", "a-real-land-at-its-last-counter-is-its-own-mana-or-an-altars", "a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice", "five-real-lands-at-their-last-counter-are-no-mana-and-a-sacrifice-besides", "a-real-land-at-its-last-counter-is-gone-wherever-it-goes"],
     ),
 ];
 

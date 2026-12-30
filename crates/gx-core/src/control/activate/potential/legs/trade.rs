@@ -39,6 +39,7 @@ use super::super::{Ctx, GameStore, StepError, free, mana_mask};
 use super::convert::{self, Unit};
 use super::{Budget, Pools, Skip, bit, clear_bit, set_bit, take_same};
 use crate::control::activate::bar::{self, Lost};
+use crate::control::activate::question::after;
 use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
 use crate::mana::{Supply, merge};
 
@@ -119,12 +120,12 @@ fn own_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some((ab, _)) = plain::ability_in(cx, at, c, i) else {
             return Ok(None);
         };
-        if !costs::removes_self(&ab) || !free(&ab) {
+        if !after::uses_up(cx, c, &ab) || !free(&ab) {
             return Ok(None);
         }
         shares |= super::shares(&ab);
         ready = ready
-            || (!lost_ab(lost, c, &ab)
+            || (!lost_ab(cx, lost, c, &ab)
                 && (!ab.tap || (!bit(&pools.tapped, c) && pay::can_tap(cx, c)))
                 && try_ready(cx, seat, c, &ab, true)?);
     }

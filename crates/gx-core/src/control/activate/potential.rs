@@ -306,7 +306,7 @@ impl SlotPot {
                     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                         break;
                     };
-                    if lost_ab(lost, slot, &ab)
+                    if lost_ab(cx, lost, slot, &ab)
                         || !coupled::free_or_mark(&ab, &mut saw)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
@@ -752,7 +752,7 @@ fn nonflex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                     .then(|| cells::plain_word(prog, &ab).filter(|_| own))
                     .flatten();
                 let Some(w) = w else {
-                    if lost_ab(lost, slot, &ab)
+                    if lost_ab(cx, lost, slot, &ab)
                         || !coupled::free_or_mark(&ab, &mut saw)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
