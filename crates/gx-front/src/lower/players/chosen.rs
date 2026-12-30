@@ -6,7 +6,9 @@
 //! | `ChooseValue { kind: Player, choosers: One(p), options: [Players(All or OpponentsOf(p))], count: Exactly 1 }` | [`KeywordAct::ChosePlayer`]; in the instructions after it "the chosen player" (`Chosen`) is [`PlayerRef::Bound`], up to the next such choice |
 //! | `ChooseAtRandom { kind: Player, options: [the same] }` | the same with `at_random`: nobody chooses |
 //! | `ChooseObjects`, `CreateContinuousEffect` or `Move` with one `OneOf(All or OpponentsOf(p))` ("an opponent chooses", "an opponent gains control"), or a `SeparatePiles` one of them makes | the same choice by the controller, then the instruction with that player |
+//! | any of these with a `Matching`, alone or in an `Intersection` with one of those sets | the same choice among those of whom its condition is true ([`asked`]) |
 //! | the same with `OneOf(One(p))` | the instruction with `p` |
+//! | `WithReflexive { action: GiveControl, when: YouDo, body }` | that, with the trigger as what follows a change of control ([`Effect::GainControlThen`]) | 603.12, 608.2c |
 //! | `GiveControl { players: OpponentsOf(p) or All, objects: One(the source or a target) }` | the same choice, then [`Effect::GainControlThen`] to that player; `players: One(p)` is no choice (CR 613.1b, 611.2a) |
 //! | `SetController(Extreme { highest, players: All })` (control goes to the player ahead of all the others) | a loop over the players in which the one with more than each other ([`Cond::Leads`]) gains it (CR 102.1, 608.2h) |
 //!
@@ -30,7 +32,7 @@ use gx_ir::players::{ForEach, Seats};
 const FIRST: usize = 128;
 
 /// A result number at or above this is not read by a later instruction.
-const UNUSED: u64 = 0x8000_0000;
+pub(super) const UNUSED: u64 = 0x8000_0000;
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -197,9 +199,28 @@ fn one_as(v: &Value, to: &Value) -> Value {
     }
 }
 
+fn every_player() -> Value {
+    Value::Obj(vec![("kind".into(), Value::Str("All".into()))])
+}
+
+/// What the `Matching` with arguments `m` asks of a player, and the number it binds them to.
+fn asked(m: &Value) -> Result<(u8, Cond), Refusal> {
+    crate::lower::statics::check_keys(m, &["binding", "condition"])?;
+    let who = super::binding(at(m, "binding"))?;
+    Ok((who, crate::lower::flow::condition(at(m, "condition"))?))
+}
+
 /// The choice of one of `from` by `chooser`, or by chance (`None`), bound to `binding`.
 fn pick(chooser: Option<PlayerRef>, from: &Value, binding: u8) -> Result<Effect, Refusal> {
-    let from = match player_set(from)? {
+    let (from, only) = match super::matching(from) {
+        Some((outer, m)) => (outer.clone(), Some(m)),
+        None if kind(from) == Some("Matching") => (every_player(), Some(args(from))),
+        None => (from.clone(), None),
+    };
+    let only = only.map(asked).transpose()?;
+    // Wrong lowering (scenario mutant): any of the players may be chosen.
+    let only = only.filter(|_| !crate::toggle::on("chosen-player-is-any"));
+    let from = match player_set(&from)? {
         s @ (PlayerSet::All | PlayerSet::Opponents(_)) => s,
         _ => return Err("shape:chosen player set".into()),
     };
@@ -207,6 +228,7 @@ fn pick(chooser: Option<PlayerRef>, from: &Value, binding: u8) -> Result<Effect,
         binding,
         chooser: chooser.unwrap_or(PlayerRef::You),
         from,
+        only,
         at_random: chooser.is_none(),
         gains: None,
     })))
@@ -284,6 +306,22 @@ fn given(a: &Value, binding: u8) -> Result<Vec<Effect>, Refusal> {
     Ok(first.into_iter().chain([gain]).collect())
 }
 
+/// [`given`] with the trigger behind it: "when they do" waits for a player who really gains control
+/// (CR 603.12, 608.2c). `a`: a `WithReflexive`'s arguments.
+fn given_then(a: &Value, binding: u8) -> Result<Vec<Effect>, Refusal> {
+    let mut out = given(args(at(a, "action")), binding)?;
+    if let Some(Effect::GainControlThen(_, _, then)) = out.last_mut() {
+        let put = crate::lower::lanes::m1_t12::program(at(a, "body"))?;
+        // Wrong compile (scenario mutant `GivenWhenUntested`): put though nobody gained control.
+        if crate::toggle::on("given-when-untested") {
+            out.push(put);
+        } else {
+            then.push(put);
+        }
+    }
+    Ok(out)
+}
+
 /// What `f` finds, with nothing it read credited: a look at the text, not its lowering.
 fn look<R>(f: impl FnOnce() -> R) -> Option<R> {
     let mut out = None;
@@ -341,6 +379,13 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
     }
     if look(|| op(inst, "GiveControl").is_some())? {
         let first = given(op(inst, "GiveControl")?, binding);
+        return Some(go(first, i + 1, Value::Arr(ins[i + 1..].to_vec())));
+    }
+    let gives = |a: &Value| {
+        kind(at(a, "action")) == Some("GiveControl") && at(a, "when").str() == Some("YouDo")
+    };
+    if look(|| op(inst, "WithReflexive").is_some_and(gives))? {
+        let first = given_then(op(inst, "WithReflexive").filter(|a| gives(a))?, binding);
         return Some(go(first, i + 1, Value::Arr(ins[i + 1..].to_vec())));
     }
     let set = look(|| {

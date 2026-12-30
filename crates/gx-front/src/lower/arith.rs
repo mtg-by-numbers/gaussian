@@ -138,6 +138,9 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
     {
         return Some(r);
     }
+    if let Some(r) = super::players::secret::times(v) {
+        return Some(r.map(|e| Num::Expr(Box::new(e))));
+    }
     let e = match kind(v)? {
         k @ ("Multiply" | "Add" | "Subtract" | "Minimum" | "Exponentiate") => pair(k, args(v)),
         "Divide" => divide(args(v)),

@@ -49,10 +49,21 @@ pub struct Body {
     /// The player who chooses some of the targets in place of the controller (CR 601.2c, 603.3d);
     /// `None` when the controller chooses them all.
     pub chooser: Option<TargetChooser>,
-    /// Of a reflexive trigger: the event its text names is the instruction it follows, so its event group is
-    /// the objects that instruction moved or made, taken along (CR 603.12, 608.2c). `false` when that is
-    /// the event of the trigger that puts it.
-    pub carries: bool,
+    /// Of a reflexive trigger: the objects its text names from the text before it, taken along as its event
+    /// group (CR 603.12, 608.2c).
+    pub carries: Carries,
+}
+
+/// The objects a reflexive trigger takes along as its event group (CR 603.12, 608.2c).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Carries {
+    /// None of its own: its text names those of the event of the trigger that puts it, if any.
+    #[default]
+    Nothing,
+    /// Those the instruction it follows moved or made.
+    Done,
+    /// One object the text before it names, "that creature": a target of the ability that puts it.
+    Object(ObjRef),
 }
 
 /// Targets a player other than the controller chooses (CR 601.2c, 603.3d). They are still the

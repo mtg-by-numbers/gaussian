@@ -43,7 +43,7 @@
 use core::mem::offset_of;
 
 use crate::canon::{CanonError, Canonical};
-use crate::codec::{CodecError, Reader, StoreCodec, check_blob, seal, section_range};
+use crate::codec::{Checked, CodecError, Reader, StoreCodec, check_blob, seal, section_range};
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{Section, Wire};
 use gx_state::event::emit::pile::COMP_FACE_DOWN;
@@ -239,9 +239,15 @@ pub trait SeatNumbers: StoreCodec + Sized {
     /// Empty buffers.
     const WORK: Self::Work;
 
+    /// Decodes a covered blob whose framing was already checked by [`cover_body`], skipping a
+    /// second full-blob hash pass.
+    #[doc(hidden)]
+    fn decode_covered(&mut self, bytes: &[u8], checked: &Checked) -> Result<(), CodecError>;
+
     /// Gives the face-down cards that this store, the copy of `seat` without what it hides, still shows
-    /// by their slots new numbers, and closes an open undo mark, whose records name what was written.
-    /// `None` when there is neither; else `out` with the order to encode it in. This store is overwritten.
+    /// by their slots new numbers, renumbers public incarnations per slot, and closes an open undo
+    /// mark, whose records name what was written. `None` when there is neither; else `out` with the
+    /// order to encode it in. This store is overwritten.
     fn number<'a>(
         &mut self,
         seat: u8,
@@ -317,42 +323,53 @@ fn blank_piles(
     Ok(())
 }
 
-/// Writes the copy of blob `blob` that `seat` gets into `out`; returns its length: [`cover`], then the
-/// new numbers of the face-down cards. A bad blob writes nothing the caller may read.
+/// Writes the copy of blob `blob` that `seat` gets into `out`; returns its length: [`cover`], then
+/// per-slot incarnation renumbering and the new numbers of face-down cards. A bad blob writes
+/// nothing the caller may read.
 pub fn redact<St: SeatNumbers>(
     blob: &[u8],
     seat: u8,
     room: &mut Room<St>,
     out: &mut [u8],
 ) -> Result<usize, CodecError> {
-    let (n, slots_tell) = cover_all(&St::LAYOUT, blob, seat, out)?;
-    if !slots_tell {
-        return Ok(n);
-    }
-    room.copy.decode_view(out.get(..n).unwrap_or(&[]))?;
+    let (n, checked) = cover_body(&St::LAYOUT, blob, seat, out)?;
+    room.copy
+        .decode_covered(out.get(..n).unwrap_or(&[]), &checked)?;
     match room.copy.number(seat, &mut room.work, &mut room.numbered) {
         Ok(Some(c)) => c.encode(out),
-        Ok(None) => Ok(n),
+        Ok(None) => {
+            seal_out(out, n)?;
+            Ok(n)
+        }
         Err(e) => Err(CodecError::Numbers(e)),
     }
 }
 
-/// The first step of [`redact`], the half that `gx-view::seat_view` agrees with: `blob` without what it
-/// hides from `seat`, in `out`; returns its length. The slot of a face-down card still tells which card
-/// it is, so this is no copy to give away. A bad blob writes nothing the caller may read (the
-/// checks of `decode`).
-pub fn cover(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<usize, CodecError> {
-    cover_all(layout, blob, seat, out).map(|(n, _)| n)
+/// Seals the redacted blob bytes `out[..end]` with a fresh header hash.
+fn seal_out(out: &mut [u8], end: usize) -> Result<(), CodecError> {
+    let mut h = BlobHeader::ZERO;
+    h.get(&mut Reader::new(out))?;
+    seal(out, end, h)
 }
 
-/// [`cover`], and whether the slots in it may still tell something that [`SeatNumbers::number`] takes out: a card
-/// lies face down, an object is being cast or activated, or an undo mark is open.
-fn cover_all(
+/// The first step of [`redact`], the half that `gx-view::seat_view` agrees with: `blob` without what it
+/// hides from `seat`, in `out`; returns its length. The slot of a face-down card and the raw
+/// incarnation of a public card still tell hidden history, so this is no copy to give away. A bad
+/// blob writes nothing the caller may read (the checks of `decode`).
+pub fn cover(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<usize, CodecError> {
+    let (end, _) = cover_body(layout, blob, seat, out)?;
+    seal_out(out, end)?;
+    Ok(end)
+}
+
+/// [`cover`] without sealing `out`: shared by [`cover`] and [`redact`] so `redact` hashes `out`
+/// once rather than sealing and immediately re-checking before re-encoding.
+fn cover_body(
     layout: &Layout,
     blob: &[u8],
     seat: u8,
     out: &mut [u8],
-) -> Result<(usize, bool), CodecError> {
+) -> Result<(usize, Checked), CodecError> {
     let c = check_blob(blob, layout.sections, layout.schema, layout.seats)?;
     let end = blob.len();
     let have = out.len();
@@ -368,12 +385,9 @@ fn cover_all(
     let slots = dst
         .get_mut(s0..s1)
         .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
-    let mut tell = c.mark.is_some();
     for r in slots.as_chunks_mut::<{ slot_at::SIZE }>().0 {
         if hidden(r, seat, n) {
             blank(r);
-            let kind = zone::kind(r[slot_at::ZONE], n);
-            tell |= !matches!(kind, ZoneKind::Library | ZoneKind::Hand);
         }
     }
     // CR 401.2, 701.24a: nobody may know how a library will be shuffled, so the copy holds no generator.
@@ -410,7 +424,7 @@ fn cover_all(
     let frames = tail
         .get_mut(..f1 - f0)
         .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
-    tell |= blank_frames(frames, ctl, slots, seat, n);
+    let _ = blank_frames(frames, ctl, slots, seat, n);
     blank_told(dst, (c0, c1), (f0, f1), seat);
     // `blank_told` may have taken a frame off, so what is walked is read again.
     let (head, tail) = dst
@@ -429,10 +443,7 @@ fn cover_all(
     if let Some(at) = c.mark {
         blank_marks(dst.get_mut(at..).unwrap_or(&mut []));
     }
-    let mut h = BlobHeader::ZERO;
-    h.get(&mut Reader::new(out))?;
-    seal(out, end, h)?;
-    Ok((end, tell))
+    Ok((end, c))
 }
 
 /// Clears the creature of every left row of the combat table (a row of no combatant, CR 508.5)

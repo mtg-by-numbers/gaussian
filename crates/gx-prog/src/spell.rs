@@ -202,6 +202,20 @@ pub fn names_giver(ops: &[Op]) -> bool {
     gets(ops, crate::filter::prop::GIVEN_BY)
 }
 
+/// Whether a part of the cost `costs` takes the object that gave the ability (CR 113.10, 201.5a), which
+/// its filter names as the event's object: an activation has no event.
+#[must_use]
+pub fn takes_giver(costs: &[Leg]) -> bool {
+    costs.iter().any(|l| names_the_giver(&l.filter))
+}
+
+/// Whether the filter `f` of a cost part names the object that gave the ability.
+#[inline]
+#[must_use]
+pub fn names_the_giver(f: &crate::filter::Filter) -> bool {
+    f.needs & crate::filter::needs::EVENT_PLAYER != 0 && f.reads_event_object()
+}
+
 /// Whether the text `ops` of a triggered ability names the other object of its event (CR 603.2):
 /// only for such an ability is that object kept as it triggers.
 #[must_use]

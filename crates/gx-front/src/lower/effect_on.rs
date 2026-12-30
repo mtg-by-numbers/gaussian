@@ -5,6 +5,8 @@
 //! |---|---|---|
 //! | `EffectOn { subject, effects: [ExiledCardEffect / AddAbility or AddAbilityIfItDoesntHaveIt of the mechanic BasicSuspend] }` | `Effect::ExiledGains(cards, Suspend)` | 702.62a, 702.62b |
 //! | `If { not HasKeywordFamily(Suspend) of the card, then: that EffectOn }` | the same: a card that has suspend gains nothing | 702.62a |
+//! | that `EffectOn` after one "may" or more, each with its exile; "those that lack suspend" of a union of them | the same, inside each "may": a card nobody exiled gains nothing | 608.2c, 702.62a |
+//! | time counters by "its mana value", the exiled card's | `Expr::Sum(ManaValue, Moved(i))` | 202.3, 122.1 |
 //! | `EffectOn { subject: EachSpell(type, Cast by you), effects: [SpellEffect / CantBeCountered], until: EndOfTurn }` | `Effect::TurnRule(Rule::SpellsCantBeCountered(type, false))` | 101.2, 611.2c |
 //! | `EffectOn { subject: EachSpell(cast by you, or from your hand), effects: [SpellEffect / Cascade], until: EndOfTurn }` | a delayed trigger on each such cast of the turn | 702.85a, 603.7b |
 //! | `EffectOn { subject: you, effects: [FuturePlayerEffect / the next spell of a filter as though it had flash] }`, or `EffectOn { subject: NextSpell(your next of a filter this turn), effects: [SpellEffect / MayCastAsThoughItHadFlash] }` | `Effect::TurnRule(Rule::NextSpellFlash(filter))` | 601.3e, 611.2a |
@@ -12,6 +14,7 @@
 //! | `EffectOn { subject: Objects, effects: [SpellOrPermanentEffect / SetColor], until }` | the continuous effect that sets the colours | 105.3, 611.2c |
 //! | `EffectOn { subject: Objects, effects: [PermanentRule / AttacksEachCombatIfAble], until }` | the continuous effect of `Rule::MustAttack`; until the end of its controller's next combat phase: `Rule::MustAttackThatCombat` | 508.1d, 611.2a |
 //! | `EffectOn { subject, effects: [ExiledCardEffect / IsPlotted] }` | `Effect::ExiledGains(cards, Plotted)` | 702.170d |
+//! | what a spell does as it resolves: goes to exile instead | `Effect::MakePrinted` of `Repl::AsResolves` ([`resolves`]) | 608.2n, 614.1a |
 //! | a look of the controller at the cards alone, in that form (`player_rule::looked::alone`) | `Effect::ExiledGains(cards, Look)` | 406.3 |
 //!
 //! `cards` is what the exile of the same body put into exile: `InZone(Exile, Transition(After, r))`,
@@ -21,6 +24,8 @@
 //! counters, the effect) and lowers that copy. Any other subject, effect or duration refuses.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+pub(super) mod resolves;
 
 use super::ability::ability as lower;
 use super::lanes::m1_thisway::{exiles, with};
@@ -73,6 +78,7 @@ fn gain(a: &Value) -> Option<ExiledGain> {
 /// `EffectOn` (CR 702.62a, 702.170d).
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let one = shield(a).or_else(|| cascades(a)).or_else(|| next_flash(a));
+    let one = one.or_else(|| resolves::effect(a));
     let one = one.or_else(|| super::costred::next_spell_x(a));
     if let Some(e) = one.or_else(|| lasting(a)) {
         return e;
@@ -324,14 +330,19 @@ pub(super) fn moved(v: &Value) -> Option<&Value> {
     }
 }
 
-/// `InZone(Exile, Transition(After, r))`.
-pub(super) fn in_exile(r: &Value) -> Value {
+/// `Transition(After, r)`: what the move `r` made.
+fn transition(r: &Value) -> Value {
     let t = Value::Obj(vec![
         ("phase".into(), Value::Str("After".into())),
         ("result".into(), r.clone()),
     ]);
+    node("Transition", t)
+}
+
+/// `InZone(Exile, Transition(After, r))`.
+pub(super) fn in_exile(r: &Value) -> Value {
     let a = Value::Obj(vec![
-        ("objects".into(), node("Transition", t)),
+        ("objects".into(), transition(r)),
         ("zone".into(), Value::Str("Exile".into())),
     ]);
     node("InZone", a)
@@ -341,6 +352,9 @@ pub(super) fn in_exile(r: &Value) -> Value {
 /// one it is written from; `None` when it is in that form or gives no card anything. The effects stand
 /// last: nothing else of the body reads what the card gained (CR 608.2c).
 fn plain(ins: &[Value]) -> Option<Vec<(Value, &Value)>> {
+    if let Some(v) = nested(ins) {
+        return Some(v);
+    }
     let mut ids: Vec<&Value> = Vec::new();
     let (mut out, mut last) = (Vec::new(), Vec::new());
     for i in ins {
@@ -384,13 +398,88 @@ fn plain(ins: &[Value]) -> Option<Vec<(Value, &Value)>> {
             let Some([k, n]) = h.arr() else {
                 return None;
             };
-            out.push((put(k, n, r), i));
+            out.push((put(k, &its_number(n, r), r), i));
         }
     }
     out.append(&mut last);
     // A body in the one form already is the copy being lowered.
     let same = out.len() == ins.len() && out.iter().zip(ins).all(|((c, _), i)| c == i);
     (!same).then_some(out)
+}
+
+/// `ins` with what the exiled cards gain inside the "may" that exiles each (CR 608.2c): a card nobody chose to
+/// exile gains nothing, and no instruction between the two reads what a card gained. `None` when some
+/// exile is no part of a "may".
+fn nested(ins: &[Value]) -> Option<Vec<(Value, &Value)>> {
+    let at = ins.iter().position(|i| gives(i).is_some())?;
+    let (one, None) = gives(&ins[at])? else {
+        return None;
+    };
+    let op = operation(one)?;
+    let mut ids = made_there(field(args(op), "subject").get("Objects")?)?;
+    let mut out = Vec::new();
+    for (k, i) in ins.iter().enumerate().filter(|(k, _)| *k != at) {
+        let body = field(args(i), "body");
+        let steps = field(body, "instructions").arr().unwrap_or(&[]);
+        let its = |r: &&Value| steps.iter().any(|x| exile(x).is_some_and(|e| e.1 == *r));
+        let Some(r) = ids
+            .iter()
+            .position(its)
+            .filter(|_| k < at && kind(i) == Some("Optional"))
+        else {
+            out.push((i.clone(), i));
+            continue;
+        };
+        let subject = Value::Obj(vec![("Objects".into(), transition(ids.remove(r)))]);
+        let op = with(op, "args", with(args(op), "subject", subject));
+        let mut all = steps.to_vec();
+        all.push(with(one, "args", with(args(one), "operation", op)));
+        let all = plain(&all)?.into_iter().map(|(new, _)| new).collect();
+        let body = with(body, "instructions", Value::Arr(all));
+        out.push((with(i, "args", with(args(i), "body", body)), i));
+    }
+    ids.is_empty().then_some(out)
+}
+
+/// The results of the moves whose cards `v` names: one, or those in exile that have no suspend.
+fn made_there(v: &Value) -> Option<Vec<&Value>> {
+    if let Some(r) = moved(v) {
+        return Some(vec![r]);
+    }
+    let there = field(args(v), "objects");
+    let not = field(args(v), "filter");
+    let lack = kind(v) == Some("Matching")
+        && kind(not) == Some("Not")
+        && kind(args(not)) == Some("HasKeywordFamily")
+        && args(args(not)).str() == Some("Suspend")
+        && kind(there) == Some("InZone")
+        && field(args(there), "zone").str() == Some("Exile");
+    let all = field(args(there), "objects");
+    (args(all)
+        .arr()
+        .filter(|_| lack && kind(all) == Some("Union"))?
+        .iter())
+    .map(moved)
+    .collect()
+}
+
+/// The number `n` of counters on the card the move `r` exiled: "its mana value" is that card's.
+fn its_number(n: &Value, r: &Value) -> Value {
+    let a = args(n);
+    let of = field(a, "measure").get("Of");
+    let its = kind(n) == Some("Earlier")
+        && field(a, "what").str() == Some("It")
+        && ["by", "filter", "result"].iter().all(|k| null(a.get(k)));
+    let Some(of) = of.filter(|_| its) else {
+        return n.clone();
+    };
+    // Wrong lowering (scenario mutant): one counter, whatever the card.
+    if crate::toggle::on("mana-value-counters-read-one") {
+        return node("Constant", Value::Int(1));
+    }
+    let total = Value::Obj(vec![("Total".into(), of.clone())]);
+    let a = with(&with(a, "measure", total), "result", r.clone());
+    node("Earlier", with(&a, "what", Value::Str("Exiled".into())))
 }
 
 /// The move to exile `i` is, its result and the counters its card arrives with.
@@ -482,6 +571,11 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
 /// Credits the members of `i` that the one form says another way.
 fn credit(i: &Value) {
     const WHY: &str = "CR 702.62a: the card in exile, its counters and the test of what it has";
+    if kind(i) == Some("Optional") {
+        let steps = field(field(args(i), "body"), "instructions").arr();
+        steps.unwrap_or(&[]).iter().for_each(credit);
+        return;
+    }
     if let Some((one, test)) = gives(i) {
         if test.is_some() {
             for k in ["condition", "otherwise"] {

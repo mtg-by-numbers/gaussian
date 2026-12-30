@@ -170,7 +170,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::WordsOutlastLostAbilities, &["702.14a"], &["a-real-creature-destroys-none-that-lost-islandwalk-in-response"]),
     (M::WordsOutlastLostAbilities, &["702.124n"], &["a-creature-that-lost-partner-is-no-bigger-for-it"]),
     (M::GivenWordsUnread, &["702.23a"], &["a-creature-is-given-rampage-once-by-two-real-spells"]),
-    (M::GivenCascadeUnheard, &["702.85a"], &["a-spell-given-cascade-by-a-real-enchantment-is-one-with-cascade", "the-next-creature-spell-that-a-real-creature-gives-cascade-is-one-with-cascade"]),
+    (M::GivenCascadeUnheard, &["702.85a"], &["a-spell-given-cascade-by-a-real-enchantment-is-one-with-cascade", "the-next-creature-spell-that-a-real-creature-gives-cascade-is-one-with-cascade", "a-real-spell-with-delirium-is-one-with-cascade"]),
     (M::LandwalkWordUnread, &["702.14a"], &["a-real-creature-lets-only-fliers-and-islandwalkers-attack", "a-real-creature-destroys-only-one-that-has-islandwalk-now"]),
     (M::AnyLandwalkIsIslandwalk, &["702.14a"], &["a-real-creature-lets-only-fliers-and-islandwalkers-attack", "a-real-creature-destroys-only-one-that-has-islandwalk-now"]),
     (M::ManaReadsNoKeywordWord, &["106.6"], &["mana-of-a-real-land-is-spent-on-a-spell-with-freerunning-or-an-assassin"]),

@@ -76,6 +76,10 @@ const SECRETS: u16 = 19;
 const SEEK: u16 = 20;
 /// A free creature: the artifact cards in your hand have miracle.
 const GIVER: u16 = 21;
+/// A free sorcery: each player secretly votes for one of three words, then those votes are revealed.
+const WORDS: u16 = 22;
+/// A free sorcery: each player secretly votes for a player, then those votes are revealed.
+const BALLOT: u16 = 23;
 
 fn card(types: CardType, generic: u8, abilities: Vec<Ability>) -> Lowered {
     Lowered {
@@ -259,17 +263,28 @@ fn book() -> RealBook {
         }))],
         ..Default::default()
     });
-    let secrets = Ability::Spell(Body {
-        effects: vec![
-            Effect::ForEachPlayer(Box::new(ForEach {
-                binding: 0,
-                seats: Seats::All,
-                body: vec![Effect::Secret(Secret::Number(PlayerRef::Bound(0), 0, 9))],
-            })),
-            Effect::Secret(Secret::Reveal),
-        ],
-        ..Default::default()
+    let secret = |one: Secret| {
+        Ability::Spell(Body {
+            effects: vec![
+                Effect::ForEachPlayer(Box::new(ForEach {
+                    binding: 0,
+                    seats: Seats::All,
+                    body: vec![Effect::Secret(one)],
+                })),
+                Effect::Secret(Secret::Reveal),
+            ],
+            ..Default::default()
+        })
+    };
+    let me_of = PlayerRef::Bound(0);
+    let secrets = secret(Secret::Number(me_of, 0, 9));
+    let words = secret(Secret::Word {
+        by: me_of,
+        of: me_of,
+        words: 3,
+        open: false,
     });
+    let ballot = secret(Secret::Player(me_of, PlayerSet::All));
     let seek = Ability::Spell(Body {
         effects: vec![
             Effect::Library(Box::new(Library::Search {
@@ -320,6 +335,8 @@ fn book() -> RealBook {
         &card(CardType::Sorcery, 0, vec![secrets]),
         &card(CardType::Sorcery, 0, vec![seek]),
         &card(creature, 0, vec![gives]),
+        &card(CardType::Sorcery, 0, vec![words]),
+        &card(CardType::Sorcery, 0, vec![ballot]),
     ])
     .unwrap_or_else(|e| panic!("{e}"))
 }
@@ -688,21 +705,29 @@ fn who_is_asked_knows_every_earlier_public_choice() {
     });
 }
 
-/// Four players choose a number secretly, seat 1 a 3 or a 7. Until the last has chosen, every other seat and the
+/// Four players choose a number, a word or a player secretly, seat 1 one or another. Until the last has chosen, every other seat and the
 /// spectator are sent the same to the byte in both games, and nobody is sent a chosen number; then all four are told
 /// at once (CR 101.4).
 #[test]
-fn a_secret_number_is_sent_to_nobody_before_all_are_revealed() {
+fn a_secret_choice_is_sent_to_nobody_before_all_are_revealed() {
+    // The card, what seat 1 takes in the two games, what the others take, and those as they are told: a player by
+    // their bit.
+    secret_until_shown(SECRETS, (3, 7, 5), |n| n);
+    secret_until_shown(WORDS, (1, 3, 2), |n| n);
+    secret_until_shown(BALLOT, (0, 3, 2), |seat| 1 << seat);
+}
+
+fn secret_until_shown(spell: u16, (one, other, rest): (i64, i64, i64), told_as: fn(i64) -> i64) {
     let numbers = |of_one: i64| {
         let mut out: [Vec<String>; N + 1] = Default::default();
-        at_choice_of(deal(&[(0, SECRETS)]), |s, first| {
+        at_choice_of(deal(&[(0, spell)]), |s, first| {
             let mut ask = first.clone();
             for seat in 0..N as u8 {
                 assert_eq!((ask.seat, ask.kind.as_str()), (seat, "choose"));
                 let told = out.iter().flatten().any(|l| l.contains("{\"k\":\"chose\""));
                 assert!(!told, "seat {seat} is still to choose");
-                let n = if seat == 1 { of_one } else { 5 };
-                let picked = ask.options.iter().find(|o| o.n == Some(n));
+                let n = if seat == 1 { of_one } else { rest };
+                let picked = ask.options.iter().find(|o| o.target_seat.or(o.n) == Some(n));
                 let ids = vec![picked.map_or_else(|| panic!("{ask:?}"), |o| o.id)];
                 s.answer(seat, &Answer { tag: ask.tag, ids })
                     .unwrap_or_else(|e| panic!("{}", e.reason()));
@@ -719,13 +744,13 @@ fn a_secret_number_is_sent_to_nobody_before_all_are_revealed() {
         });
         out
     };
-    let (three, seven) = (numbers(3), numbers(7));
+    let (three, seven) = (numbers(one), numbers(other));
     let shown = |l: &String| l.contains("{\"k\":\"chose\"");
     for seat in (0..=N).filter(|&q| q != 1) {
         let (a, b) = (&three[seat], &seven[seat]);
         let before = a.iter().position(shown).unwrap_or(a.len());
         assert_eq!(a[..before], b[..before], "seat {seat} can tell the two games apart");
-        for (lines, n) in [(a, 3), (b, 7)] {
+        for (lines, n) in [(a, told_as(one)), (b, told_as(other))] {
             let all: Vec<&str> = lines.iter().flat_map(|l| l.split("{\"k\":\"chose\"").skip(1)).collect();
             assert_eq!(all.len(), N, "seat {seat}: {all:?}");
             assert!(all[1].contains("\"seat\":1,") && all[1].contains(&format!("\"n\":{n}")), "{all:?}");

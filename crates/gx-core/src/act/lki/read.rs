@@ -22,7 +22,7 @@ use super::target;
 
 /// Whether `row` in `lki` is currently free (or out of range of `lki_free`).
 #[inline]
-fn lki_is_free(lki_free: &[u32], row: usize) -> bool {
+pub(crate) fn lki_is_free(lki_free: &[u32], row: usize) -> bool {
     lki_free
         .get(row / 32)
         .is_none_or(|w| w & (1 << (row % 32)) != 0)

@@ -9,6 +9,7 @@
 //! | the same for one of them, [`Permit::one`] | one mark on each card, all of one row and in one batch | 601.3 |
 //! | the same over the cards exiled with the source | one `PERMIT ctx.self, seat, #i` with [`Permit::exiled_with`]: cards exiled later in the turn are covered too; one card of them, [`Permit::one`] | 607.2a, 611.2c, 601.3 |
 //! | `ExiledGains(set, Look)` | `LOOK_AT o, ctx.controller` for each card of the set | 406.3 |
+//! | `ExiledGains(set, Linked)` | `LINK o, #link` for each card of the set | 607.2a |
 //! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
 //!
 //! The operand is an object the `Resolve` frame has already rechecked
@@ -235,6 +236,14 @@ pub(super) fn gains(
             let who = super::value::player(&gx_ir::filter::PlayerRef::You, t)?;
             return super::each_obj::each_obj(set, false, false, t, c, |o| {
                 format!("LOOK_AT {o}, {who}")
+            });
+        }
+        ExiledGain::Linked => {
+            let link = super::linked::face_link().ok_or("engine:linked exile nothing reads")?;
+            // Wrong compile (scenario mutant `ExiledSpellUnlinked`): under a link that nothing reads.
+            let link = link + u8::from(crate::toggle::on("resolved-spell-unlinked"));
+            return super::each_obj::each_obj(set, false, false, t, c, |o| {
+                format!("LINK {o}, #{link}")
             });
         }
         ExiledGain::Suspend => exiled_gains::SUSPEND,

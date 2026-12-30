@@ -33,5 +33,6 @@ files! {
     lone_group = "lone_group.rs",
     older_save = "older_save.rs",
     pending_sparse = "pending_sparse.rs",
+    public_incarnation = "public_incarnation.rs",
     redact_hidden = "redact_hidden.rs",
 }

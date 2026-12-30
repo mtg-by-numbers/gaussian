@@ -2285,6 +2285,14 @@ holds the total; flash and "cast only if" read it as the spell is begun. Two
 equal records on one face are refused, as no reader could tell which number is
 whose.
 
+"If you revealed a Dragon card or controlled a Dragon as you cast this spell"
+asks two things of the cast. The card shown is an optional additional cost, a kick
+record with its bit. What was controlled is a condition beside that record, read
+once as the spell becomes cast, all costs paid (CR 601.2i), and kept in the bit of
+a second kicker, which no such face has (`gx-core::control::cast::noted`,
+`kick::NOTED`). The condition of the text is then "kicked": either bit. The
+permanent has both bits; a copy was not cast and has the first alone (CR 707.10).
+
 Hybrid (`{a/b}`, `{2/c}`, CR 107.4e, 202.3f) and Phyrexian (`{c/P}`, `{a/b/P}`,
 CR 107.4f, 202.3g) mana symbols sit in an optional side-list (`Program::flex_pips`)
 beside the fixed 8-lane `Pips` vector (`Program::has_flex_pips` guards it, so
@@ -2975,7 +2983,10 @@ over the stack object's targets pool, checks only the final set (115.7e) with
 choose new targets is the same op after `COPY_STACK_OBJECT` (707.10c). A
 copy's decision lists, beside the legal candidates, the target the copy has,
 even one that became illegal (707.10c, 115.7d), and a target so kept is not
-judged again; a changed target (115.7a) is only ever offered legal ones.
+judged again; a changed target (115.7a) is only ever offered legal ones. A word
+"for each opponent" or "for each player" has a place for each seat counted from the
+controller, so a copy that another player controls first takes each target to the
+place that names the player it was chosen for (`cast::places`, 707.10c).
 
 **"Can't cast" rules (CR 101.2, 601.3, 601.3a).** A permanent that says a player
 can't cast some spells is a `CANT_CAST` row among its face's player rules. "Can't"

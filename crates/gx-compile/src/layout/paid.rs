@@ -322,7 +322,7 @@ fn mark_attacked(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool
     Ok(false)
 }
 
-/// Records what the sacrifice (`!copy`) or graveyard exile (`copy`) at cost
+/// Records what the sacrifice (`!copy`) or exile from a hand or a graveyard (`copy`) at cost
 /// part `k` made of the object, for the delayed trigger or copy that
 /// holds it (`RECORD_PAID` with `BECAME`; CR 400.7j, 603.7c, 707.2). A copy of a
 /// sacrificed object is of the permanent as it last existed, so it holds that one
@@ -351,6 +351,16 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Res
                     },
             }),
         ) => |kind| kind == gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+        (
+            true,
+            Some(CostPart::Move {
+                count: 1,
+                to: Destination::Exile,
+                set: ObjSet::Zone {
+                    zone: Zone::Hand, ..
+                },
+            }),
+        ) => |kind| kind == gx_prog::spell_legs::EXILE_FROM_HAND,
         _ => return Err("compile:paid object non-sacrifice".into()),
     };
     let mut of = legs.iter().filter(|l| match_kind(l.kind));

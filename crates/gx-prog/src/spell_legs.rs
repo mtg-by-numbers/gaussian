@@ -310,6 +310,12 @@ pub use crate::part::PUT_FROM_HAND_TOP;
 /// 406.2, 702.167a): craft's materials. One `Choose` decision per object.
 pub use crate::part::CRAFT_EXILE;
 
+/// Whether what pays a leg of kind `k` is material of a craft ability (CR 702.167a, 702.167c).
+#[must_use]
+pub const fn crafts(k: u8) -> bool {
+    k == CRAFT_EXILE
+}
+
 /// The mana cost of the ability's own source is part of the ability's mana
 /// cost (CR 118.6, 202.1, 602.2b): the granted-ability decode adds that face's
 /// printed mana cost to `Ability::cost` before the total is locked, so

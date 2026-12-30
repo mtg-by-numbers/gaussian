@@ -10,6 +10,7 @@ AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainType
 AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles the permanent and gives no permission; AirbentPaysManaCost: the engine lists the cast at the card's own mana cost
 AlternativeCostXBannedAsZero EscapePricedAsPlainCast AlternativeCostXBannedAsZero: the X of an alternative cost counts as 0 for the ban; EscapePricedAsPlainCast: the ban asks whether the X that escapes it is payable as a plain cast from the hand
 ArtifactSpellDies PermanentSpellsFizzle ArtifactSpellDies: a resolving noncreature artifact spell goes to the graveyard; PermanentSpellsFizzle: the card table reads artifact and enchantment cards as instants
+AsCastNotNoted AsCastPairAsksTheCostAlone AsCastNotNoted: the engine notes nothing of the board as the spell is cast; AsCastPairAsksTheCostAlone: the compile asks of the pair only whether the cost was paid
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AscendBlessingDropsAtNine BlessingOneSeat AscendBlessingDropsAtNine: blessing removed once the permanent count falls below ten; BlessingOneSeat: the blessing has one holder, a new holder takes it from the last
 AttackWatchReadsDefendingSeat AttacksWithOncePerCombat AttackWatchReadsDefendingSeat: an attack watcher tests the seat attacked, not the attacker's controller; AttacksWithOncePerCombat: the watcher triggers once a combat, not once an attacker
@@ -96,6 +97,7 @@ SuspendLastCounterIgnored SuspendUpkeepIgnored SuspendLastCounterIgnored: last c
 TargetZonesWidened TypeWordNamesGraveyard TargetZonesWidened: type word targets also find hand and exile; TypeWordNamesGraveyard: battlefield-only type word also names graveyards
 TokenFilterReadsSpell TokenIsACard TokenFilterReadsSpell: token atom matches spells on the stack; TokenIsACard: token atom matches nothing
 ToxicInstancesDropped ToxicPoisonToController ToxicInstancesDropped: toxic keyword removed from the card table; ToxicPoisonToController: poison goes to the controller
+UncounterableConditionUnasked UncounterableWhateverTheCondition UncounterableConditionUnasked: the engine doesn't ask the condition as a spell would be countered; UncounterableWhateverTheCondition: the compile drops the condition
 UnlessDropped UnlessThresholdOffByOne UnlessDropped: unless never lifts the restriction; UnlessThresholdOffByOne: needs one more power than printed
 UnlessFlagOff UnlessIgnoresZoneAndSelfOnly UnlessFlagOff: program reports no unless statics; UnlessIgnoresZoneAndSelfOnly: unless static gets wrong zone and scope
 UntapNextSeat UntapStepLost UntapNextSeat: active seat re-tapped, next seat untapped; UntapStepLost: untapped permanents re-tapped

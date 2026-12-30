@@ -1,0 +1,78 @@
+# A mandatory split pick (Oracle id 66e74e8f-036e-4b26-a4a8-2365891765bc, ruling 2024-02-02)
+# puts one found card onto the battlefield and the other into hand. With 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+# keeping creature cards in libraries from entering: when a creature land and a plain land are
+# found, only the plain land is offered for the battlefield and the creature land goes to hand;
+# when only a creature land is found, it is still chosen for the battlefield and stays in the
+# library rather than going to hand (CR 608.2d, 101.2, 614.17).
+scenario mandatory-split-pick-keeps-barred-card-out-of-hand
+cites 608.2d 101.2 614.17
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle multiplayer
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Split Finder" oracle 66e74e8f-036e-4b26-a4a8-2365891765bc
+def "Living Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p2 battlefield "Cage"
+card p1 hand "Split Finder" as @f1
+card p1 hand "Split Finder" as @f2
+mana p1 {16}{G}{G}
+card p1 library "Living Grove" as @a
+card p1 library "Yard Forest" as @b
+card p1 library "Living Grove" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f1 as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @f1 up
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+
+[expect]
+decision p1 choose
+offered choose @b
+not-offered choose @a
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b battlefield
+zone @a hand
+decision p1 priority main1
+
+[actions]
+p1 cast @f2 as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @f2 up
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 choose @c
+
+[expect]
+zone @c library
+decision p1 priority main1

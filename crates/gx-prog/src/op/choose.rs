@@ -27,6 +27,9 @@ pub mod choose_objs {
     /// declining (`pay_object`, CR 608.2d): native `PLAIN` choice, marked for
     /// canonical `YES` / `NO`.
     pub const PAY_MAY: u8 = 6;
+    /// Flag bit in the mode nibble (bit 27 of the word): choosing and putting
+    /// onto the battlefield are one instruction (CR 608.2d, 101.2, 614.17).
+    pub const ENTER: u8 = 0x08;
 
     pub const fn pack(min: u8, max: u8, mode: u8) -> u32 {
         ((min as u32) << 8) | ((max as u32) << 16) | (((mode & 0x0F) as u32) << 24)
@@ -39,9 +42,13 @@ pub mod choose_objs {
             s as u8,
             (s >> 8) as u8,
             (s >> 16) as u8,
-            ((s >> 24) & 0x0F) as u8,
+            ((s >> 24) & 0x07) as u8,
             ((s >> 28) & 0x07) as u8,
         )
+    }
+    /// Whether the pick is marked [`ENTER`].
+    pub const fn enters(s: u32) -> bool {
+        (s >> 24) as u8 & ENTER != 0
     }
 }
 
@@ -59,6 +66,9 @@ pub mod choose_hand {
     /// `CHOOSE_RANDOM` only: one player among the seats of the mask in bits 0 to 7
     /// (CR 102.3, 608.2c); `dst` is the seat.
     pub const SEATS: u8 = 5;
+    /// Flag bit in the mode nibble (bit 27 of the word): choosing and putting
+    /// onto the battlefield are one instruction (CR 608.2d, 101.2, 614.17).
+    pub const ENTER: u8 = 0x08;
 
     /// The rule of an [`AMONG`] pick, `CHOOSE_HAND`'s second operand, and `filter` of the `Choose`
     /// frame it poses (CR 608.2d): 0 for none. Bits 0 to 2 say what the picks share or add up to,
@@ -113,19 +123,36 @@ pub mod choose_hand {
     }
     /// The bit of [`earlier`] that says that the register is the first of [`counted`]'s.
     pub const DIGITS: u8 = 8;
-    /// The seat, the least and the most to pick, and the mode without [`after`]'s register.
+    /// The seat, the least and the most to pick, and the mode without [`after`]'s register or [`ENTER`].
     pub const fn unpack(s: u32) -> (u8, u8, u8, u8) {
         (
             s as u8,
             (s >> 8) as u8,
             (s >> 16) as u8,
-            (s >> 24) as u8 & 0x0f,
+            (s >> 24) as u8 & 0x07,
         )
+    }
+    /// Whether the pick is marked [`ENTER`].
+    pub const fn enters(s: u32) -> bool {
+        (s >> 24) as u8 & ENTER != 0
     }
     /// 1 + the register [`after`] names, 0 for none, with [`DIGITS`] for the first of [`counted`]'s.
     pub const fn earlier(s: u32) -> u8 {
         (s >> 28) as u8
     }
+}
+
+/// Counts-register flag bits for a look's `SEARCH` choice (`gx-core::exec::library`, CR 701.20e, 608.2d).
+pub mod search_look {
+    /// Choice among the looked-at cards of `s1` rather than a library search (CR 701.20e).
+    pub const LOOK: u32 = 0x8000;
+    /// Choosing and putting onto the battlefield are one instruction (CR 608.2d, 101.2, 614.17).
+    pub const ENTER: u32 = 1 << 16;
+    /// Mandatory split pick (CR 608.2d): if every candidate is barred, keep the list so the lone
+    /// barred card is still tried for the battlefield rather than diverted to the other half.
+    pub const KEEP_IF_EMPTY: u32 = 1 << 17;
+    /// All bits accepted in a look `SEARCH` counts word.
+    pub const KNOWN: u32 = 0xFFFF | ENTER | KEEP_IF_EMPTY;
 }
 
 /// 16-bit choice-slot immediate codec for multi-pick `CHOOSE_VALUE` option
@@ -227,11 +254,17 @@ mod tests {
                 );
             }
             for m in [ch::HAND, ch::GRAVE, ch::SET, ch::PILE, ch::AMONG] {
-                assert_eq!(
-                    ch::unpack(u32::from(s) + ch::pack(1, 254, m)),
-                    (s, 1, 254, m)
-                );
+                let plain = u32::from(s) + ch::pack(1, 254, m);
+                assert_eq!(ch::unpack(plain), (s, 1, 254, m));
+                assert!(!ch::enters(plain));
+                let marked = u32::from(s) + ch::pack(1, 254, ch::after(m | ch::ENTER, 3));
+                assert_eq!(ch::unpack(marked), (s, 1, 254, m));
+                assert!(ch::enters(marked));
+                assert_eq!(ch::earlier(marked), 4);
             }
+            let obj_marked = u32::from(s) + co::pack(0, 1, co::HAND_GRAVE | co::ENTER);
+            assert_eq!(co::unpack(obj_marked), (s, 0, 1, co::HAND_GRAVE, 0));
+            assert!(co::enters(obj_marked));
         }
         for (n, lo, hi) in [(2, 0, 1), (5, 1, 5), (5, 0, 5), (4, 2, 3), (8, 1, 8)] {
             assert_eq!(cop::unpack(cop::pack(n, lo, hi)), Some((n, lo, hi, false)));

@@ -2,7 +2,8 @@
 
 use super::{
     CAST_ANY, CAST_BY, CAST_EXILE_FILTER, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE,
-    CAST_INTO_EXILE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE, CAST_SORCERY_FACE, filter_ref,
+    CAST_INTO_EXILE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE, CAST_PLAY, CAST_SORCERY_FACE,
+    filter_ref,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
@@ -242,6 +243,8 @@ fn face_cap(v: Option<&Value>, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
 fn flags(x: &PlayCards, may: bool) -> u16 {
     (u16::from(x.free) * CAST_FREE)
         | (u16::from(may) * CAST_MAY)
+        // Wrong compile (scenario mutant, CR 305.2): "play" is read as "cast", and no land is offered.
+        | (u16::from(x.plays && !crate::toggle::on("play-one-of-them-casts")) * CAST_PLAY)
         | (u16::from(x.into_exile.is_some()) * CAST_INTO_EXILE)
 }
 
@@ -256,6 +259,7 @@ fn exiles_some(x: &PlayCards) -> Option<&Filter> {
 pub(crate) fn asked_flags(x: &PlayCards, may: bool) -> Result<u16, Refusal> {
     match exiles_some(x) {
         Some(_) => Err("engine:play cards set".into()),
+        None if x.plays => Err("engine:play cards action".into()),
         None => Ok(flags(x, may)),
     }
 }
@@ -297,7 +301,7 @@ pub(crate) fn play_cards(
     let f = match (&linked, &x.set) {
         (Some((_, rest)), _) => rest,
         (None, ObjSet::Zone { filter, .. }) => filter,
-        (None, ObjSet::Top(_) | ObjSet::Without(..)) => &Filter::Any,
+        (None, ObjSet::Top(_) | ObjSet::Without(..) | ObjSet::Held) => &Filter::Any,
         _ => return Err("engine:play cards set".into()),
     };
     cast_among(x, may, f, c, t, |card, reg, c, t| {

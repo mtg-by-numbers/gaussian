@@ -364,13 +364,7 @@ impl Exec<'_> {
                 let Some((face, mode)) = pick else {
                     return Ok(());
                 };
-                Err(ExecError::Cast {
-                    pc,
-                    card: o,
-                    flags,
-                    face,
-                    mode,
-                })
+                self.cast_or_play(g, (o, face, mode), opts, flags, pc, op)
             }
             _ => {
                 let seat = self.caster_seat(g, pc, op)?;

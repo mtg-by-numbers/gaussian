@@ -311,6 +311,11 @@ pub(super) fn retest(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
+    if let C::All(v) = k
+        && v.iter().any(|x| matches!(x, C::OnEvent(_)))
+    {
+        return retest_rest(v, c, t);
+    }
     // CR 603.4, 508.1: nothing is being declared while an ability resolves, so "if it isn't" holds.
     if t.trigger && matches!(k, C::Not(x) if **x == C::DeclaredAttacker) {
         return Ok(());
@@ -332,6 +337,20 @@ pub(super) fn retest(
         return Ok(());
     }
     asks(k, c, t)
+}
+
+/// [`retest`] of what `v` asks beside its conditions of the event, which was as it was (CR 603.2, 603.4).
+fn retest_rest(v: &[C], c: &mut super::Compiled, t: &mut super::Text<'_>) -> Result<(), Refusal> {
+    // The routine lists the watches it tests, and the row names those by their place.
+    if v.iter()
+        .any(|x| matches!(x, C::OnEvent(_)) && super::row::watches(x))
+    {
+        return Err("engine:intervening if All of a counted event".into());
+    }
+    for x in v.iter().filter(|x| !matches!(x, C::OnEvent(_))) {
+        retest(x, c, t)?;
+    }
+    Ok(())
 }
 
 /// The ops that ask `k` and end the routine when it is false; [`super::Compiled::asks`] names them.

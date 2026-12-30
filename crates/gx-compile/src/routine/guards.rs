@@ -140,8 +140,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // The source's card is a filter atom, never an operand: it names the
         // card the source became, which a routine holds no reference to.
         ObjRef::SourceCard => Err("compile:source card as an object".into()),
-        // CR 400.7j: a paid object is read as the power the leg wrote to X,
-        // never as an operand of its own.
+        // CR 400.7j: what the payment made of the object it moved (`targets::held_paid`).
+        ObjRef::Paid(_) if !t.trigger => super::m1p::copytok::copied_operand(o, t),
         ObjRef::Paid(_) => Err("compile:paid object as an object (guard)".into()),
         // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
         ObjRef::AttachedToSourceLki => host_lki(t),

@@ -33,7 +33,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::PayEnergyValue(v)
             | CostPart::ManaCounted { x: v, .. } => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
-            CostPart::ManaCostOf(r) => obj_ref(*r, seen),
+            CostPart::ManaCostOf(r) | CostPart::Unattach(r) => obj_ref(*r, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
             | CostPart::UntapTapped { set, .. }

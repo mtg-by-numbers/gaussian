@@ -340,7 +340,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::Scoped(_)
             | Ability::Casting(_)
             | Ability::Prototype { .. }
-            | Ability::CantBeCountered
+            | Ability::CantBeCountered(_)
             // SEAM-LAY-1 (seam 12-04): refused by `crate::layout::pending`.
             | Ability::ColourIndicator(_)
             | Ability::CounterBand(_)
@@ -422,6 +422,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         | Repl::Revealed(_)
         | Repl::DiesInstead { .. }
         | Repl::LeavesExiled
+        | Repl::AsResolves(..)
         | Repl::MovedThen { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::SelfDiscardedInstead { .. }

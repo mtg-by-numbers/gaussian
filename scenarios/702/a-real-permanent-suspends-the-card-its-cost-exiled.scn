@@ -1,0 +1,60 @@
+# Its ability exiles a nonland card from the hand as a cost and puts four time counters on that card (CR 118.3, 400.7j, 122.1), which gains suspend (CR
+# 702.62a). A counter comes off in the upkeep of the player who owns it, and other cards of the hand stay.
+scenario a-real-permanent-suspends-the-card-its-cost-exiled
+cites 702.62a 400.7j
+source cr-rule 702.62a
+seats 4
+format commander
+tag faces oracle
+def "Late Lesson" oracle ad3f4ec9-9905-421b-98ed-78bb6fc9b450
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Big Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Late Lesson" as @a
+card p1 hand "Moss Bear" as @b
+card p1 hand "Red Peak" as @l
+card p1 hand "Big Spark" as @k
+mana p1 {2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0 exile @b
+
+[expect]
+zone @b exile
+now-counter @b time 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @b time 4
+zone @k hand
+zone @a battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @b time 3

@@ -1,0 +1,62 @@
+# 843af5d3-447e-40e4-a562-f5a7ed09ca3e: a Dragon card of the hand may be shown as the spell is cast. Only
+# the Dragon can be; every player knows it and it stays in the hand. The creature's controller is dealt 3
+# too.
+scenario a-real-spell-may-show-a-card-of-a-kind-for-more
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag cast cost reveal oracle multiplayer
+def "Stand-in Roar" oracle 843af5d3-447e-40e4-a562-f5a7ed09ca3e
+def "Stand-in Whelp" oracle 3f48f6a7-906d-4287-8440-06bfabc93b89
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+
+[setup]
+life p2 20
+card p1 hand "Stand-in Roar" as @s
+card p1 hand "Stand-in Whelp" as @d
+card p1 hand "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Wurm" as @t
+mana p1 {1}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+offered amount 0
+offered amount 1
+
+[actions]
+p1 choose 1
+p1 choose target @t
+
+[expect]
+offered choose @d
+not-offered choose @b
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @d hand
+zone @s stack
+known @d p2
+known @d p4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 17
+damage @t 3
+count p1 hand 2

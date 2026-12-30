@@ -1,0 +1,40 @@
+# The first spell of the turn cast from a zone other than the hand was cast before the creature came: the second has no demonstrate, for it is not the
+# first of that turn (CR 603.2, 603.6). In the next turn of that player the count starts again.
+scenario a-real-creature-counts-the-spell-cast-from-elsewhere-before-it-came
+cites 702.144a
+source cr-rule 702.144a
+seats 4
+format commander
+tag faces oracle
+def "Copy Doctor" oracle 9ecf19ba-754e-4bb3-b526-fe9df87a0f08
+def "Fire Again" oracle 7aa31280-12c3-479d-a6dd-f1c669043083
+def "First Dog" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+commander p1 "First Dog" command as @d
+card p1 hand "Copy Doctor" as @x
+card p1 graveyard "Fire Again" as @f
+card p1 graveyard "Fire Again" as @g
+mana p1 {W}{3}{U}{R}{4}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @f as flashback target p2
+
+[expect]
+stack 1

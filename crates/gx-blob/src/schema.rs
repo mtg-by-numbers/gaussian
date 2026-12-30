@@ -90,8 +90,14 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// it has them, a waiting frame keeps the patches of its targets' images, a last-known row says how often its object had
 /// mutated, a waiting miracle and its cast say that the card was given it, a delayed trigger may end with the combat
 /// phase and may follow what damage is dealt to, a spell says that it was cast by its own permission as though it had
-/// flash, and a delayed trigger may sacrifice what that spell became).
-pub const HISTORY_REV: u16 = 25;
+/// flash, and a delayed trigger may sacrifice what that spell became; 26: a spell may have counters that its permanent
+/// enters with under a condition, link 0x7FC7, the facts of a cast say what was controlled as it was made beside its
+/// one optional cost, a secret answer may be a player, kept as the bit of the seat, or a word, by its number from 1,
+/// and its link says that it is a player, a question for new targets of a copy says how many seats lie between its
+/// controller and that of its original, an ability on the stack keeps the object that gave it while its cost is paid,
+/// the cards exiled to craft a permanent are linked to it, and a waiting move into exile says that its card goes on an
+/// adventure).
+pub const HISTORY_REV: u16 = 26;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

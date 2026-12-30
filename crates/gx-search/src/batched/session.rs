@@ -14,7 +14,9 @@ use gx_state::play::{fork as n4, scratch::Scratch};
 use gx_view::ce::part::Program;
 
 use crate::clair::Sight;
-use crate::determinise::{Dv, ObservationMemory, Redeal, St, unseen_answer, world_seed};
+use crate::determinise::{
+    Dv, ObservationMemory, Redeal, St, draw_answers, unseen_answer, world_seed,
+};
 use crate::seat::root::SeatRoot;
 use crate::sim::{CODES, Root, leaf, walk, world::MAX_HELD};
 
@@ -307,6 +309,9 @@ impl BatchedSearch {
             let ws = world_seed(self.cfg.seed, a as u32);
             if re.world_of_pinned(sr, &mut g, &mut d, seat, ws, p).is_err() {
                 continue;
+            }
+            if re.has_secrets() {
+                draw_answers(&mut g, prog, seat, ws);
             }
             let (_, _, x, c) = &mut self.work;
             legal::clear_tag(&mut x.legal_tag);

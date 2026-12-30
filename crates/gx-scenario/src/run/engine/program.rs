@@ -626,7 +626,7 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(&[], |r| r.player_rules.as_slice())
     }
-    fn cant_be_countered(&self, card: u16, face: u8) -> bool {
+    fn cant_be_countered(&self, card: u16, face: u8) -> Option<&gx_prog::spell::Cond> {
         player_rule::cant_be_countered(self, card, face)
     }
     #[rustfmt::skip]

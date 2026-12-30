@@ -289,6 +289,9 @@ fn told(n: u32) -> u32 {
     n
 }
 
+/// The `ckind` of a "you may" (`gx-core::control::choose::kind::FLOW`, pinned equal by a `gx-core` test).
+pub const MAY_KIND: u8 = 3;
+
 /// How many votes each word has so far, in the order of the options, for the `Choose` frame at `at` of `options`
 /// options: what the players before know of a vote for a word (CR 701.38b, 101.4b). `None` for any other choice.
 /// They are registers of the `Resolve` frame below, from the one that `FrameChoose::earlier` names on.
@@ -367,7 +370,8 @@ impl PickSets {
 /// The picks that the players before know of (CR 101.4b) for the `Choose` frame at `at`, in a game of `slots` slots.
 /// Of an APNAP round over objects that is the frame's own pick set. Of a pick in a loop over the players it is that
 /// one, with what this player has picked so far, and the set register of the frame below that `FrameChoose::earlier`
-/// names, or with [`DIGITS`](gx_prog::op::choose_hand::DIGITS) that one and all after it, the votes.
+/// names, or with [`DIGITS`](gx_prog::op::choose_hand::DIGITS) that one and all after it, the votes. A "you may" in
+/// such a loop picks nothing itself and shows that register alone.
 /// `None` when the frame is neither.
 pub fn round_pick_sets(frames: &[u8], at: usize, slots: usize) -> Option<PickSets> {
     let &[kind, _, s0, s1, _, _, _, _] = frames.get(at..at + frame::HEADER)? else {
@@ -379,11 +383,12 @@ pub fn round_pick_sets(frames: &[u8], at: usize, slots: usize) -> Option<PickSet
     }
     let byte = |o: usize| frames.get(at + o).copied();
     let ck = byte(core::mem::offset_of!(FrameChoose, ckind))?;
-    if choose_pick::OBJECT_KINDS >> (ck & 0x0f) & 1 == 0 {
+    let earlier = usize::from(byte(core::mem::offset_of!(FrameChoose, earlier))?);
+    let may = ck & 0x0f == MAY_KIND && earlier != 0;
+    if choose_pick::OBJECT_KINDS >> (ck & 0x0f) & 1 == 0 && !may {
         return None;
     }
     let (own, len) = (at + FrameChoose::SIZE, slots.div_ceil(8));
-    let earlier = usize::from(byte(core::mem::offset_of!(FrameChoose, earlier))?);
     if earlier == 0 {
         return (ck & APNAP != 0).then_some(PickSets {
             len,
@@ -397,13 +402,11 @@ pub fn round_pick_sets(frames: &[u8], at: usize, slots: usize) -> Option<PickSet
     let tail = below(frames, at)? + FrameResolve::SIZE;
     let held = usize::from(*frames.get(tail + set_tail::K)?).min(MAX_SETS);
     let first = set.checked_sub(1).filter(|&k| k < held)?;
+    let set = tail + set_tail::SETS + first * (slots / 8);
     Some(PickSets {
         len,
-        own,
-        earlier: (
-            tail + set_tail::SETS + first * (slots / 8),
-            if votes { held - first } else { 1 },
-        ),
+        own: if may { set } else { own },
+        earlier: (set, if votes { held - first } else { 1 }),
         votes,
     })
 }

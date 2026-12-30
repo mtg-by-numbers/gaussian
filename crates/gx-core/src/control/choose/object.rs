@@ -360,6 +360,43 @@ pub(crate) fn cant_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     as_cost(cause).is_some_and(|k| costs::cant_give(cx, (k, 1), i, (owner, costs::Whose::Now)))
 }
 
+/// Takes the mark off each candidate of the frame at `at` for which `drop` returns true.
+/// When `keep_if_empty` is true and no candidate would remain, leaves the candidate list as it was.
+fn prune_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    keep_if_empty: bool,
+    mut drop: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, usize) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
+    let s = cx.g.regions().slots.len();
+    let words = s.div_ceil(64);
+    let base = usize::from(at) + SET + set_bytes(s);
+    let mut kept = [0u64; SLOT_WORDS / 2];
+    let mut any = false;
+    for (k, cell) in kept.iter_mut().take(words).enumerate() {
+        let marked = cx.read(base + 8 * k, 8);
+        let (mut left, mut word) = (marked, marked);
+        while left != 0 {
+            let bit = left.isolate_lowest_one();
+            left ^= bit;
+            if drop(cx, 64 * k + bit.trailing_zeros() as usize)? {
+                word ^= bit;
+            }
+        }
+        any |= word != 0;
+        *cell = word;
+    }
+    if keep_if_empty && !any {
+        return Ok(());
+    }
+    for (k, &word) in kept.iter().take(words).enumerate() {
+        if word != cx.read(base + 8 * k, 8) {
+            cx.set(base + 8 * k, 8, word)?;
+        }
+    }
+    Ok(())
+}
+
 /// Takes the mark off each candidate of the frame at `at` whose sacrifice, discard or exile (`cause`) can't happen
 /// (CR 608.2d, 614.17b).
 pub(crate) fn leave_out_forbidden<
@@ -375,23 +412,37 @@ pub(crate) fn leave_out_forbidden<
     if !as_cost(cause).is_some_and(|k| costs::gives_watched(cx, k)) {
         return Ok(());
     }
-    let s = cx.g.regions().slots.len();
-    let base = usize::from(at) + SET + set_bytes(s);
-    for k in 0..s.div_ceil(64) {
-        let marked = cx.read(base + 8 * k, 8);
-        let (mut left, mut word) = (marked, marked);
-        while left != 0 {
-            let bit = left.isolate_lowest_one();
-            left ^= bit;
-            if cant_move(cx, cause, 64 * k + bit.trailing_zeros() as usize) {
-                word ^= bit;
-            }
-        }
-        if word != marked {
-            cx.set(base + 8 * k, 8, word)?;
-        }
+    prune_candidates(cx, at, false, |cx, i| Ok(cant_move(cx, cause, i)))
+}
+
+/// Takes the mark off each candidate of the frame at `at` that an effect forbids to enter the
+/// battlefield under `seat` with `flags` (CR 608.2d, 101.2, 614.17). When `keep_if_empty` is
+/// true and the choice has a minimum above 0, leaving no candidate would divert cards meant for
+/// the battlefield into "the rest", so the list is kept as it was.
+pub(crate) fn leave_out_cant_enter<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+    flags: u16,
+    keep_if_empty: bool,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::ReplIndex)?;
+    let has_cant = gx_view::repl_index::read(&*cx.d)
+        .map_err(|_| StepError::Derive)?
+        .has_cant(gx_state::event::EventKind::ZoneMove);
+    if !has_cant {
+        return Ok(());
     }
-    Ok(())
+    let keep_if_empty = keep_if_empty && byte(cx.g, usize::from(at) + super::MIN) > 0;
+    prune_candidates(cx, at, keep_if_empty, |cx, i| {
+        crate::exec::entering_barred(cx.g, cx.d, &mut cx.env.derive, (i, seat, flags))
+            .map_err(|e| crate::control::act_error(e.into(), StepError::Derive))
+    })
 }
 
 /// Marks slot `i` a candidate of the frame at `at`: a pick list a rule poses

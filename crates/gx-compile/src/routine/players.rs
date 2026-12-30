@@ -43,7 +43,7 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats, Who};
-use gx_ir::secret::{Answer, Secret};
+use gx_ir::secret::Answer;
 use gx_ir::tokens::{CreateTokens, EnterState};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -55,7 +55,7 @@ mod chosen;
 mod draws;
 mod gather;
 pub(super) mod kept;
-pub(super) use gather::discard_by_seats;
+pub(super) use gather::{discard_by_seats, passed_over};
 mod together;
 mod unless;
 pub(super) mod votes;
@@ -162,7 +162,7 @@ fn choices(x: &ForEach) -> bool {
     let theirs = |p: &PlayerRef| *p == PlayerRef::Bound(x.binding);
     matches!(x.seats, Seats::AllFromYou | Seats::Voters)
         || crate::walk::all(&x.body).iter().any(|e| match e {
-            Effect::Secret(Secret::Number(who, ..)) => theirs(who),
+            Effect::Secret(s) => s.by().is_some_and(|p| theirs(&p)),
             Effect::ChooseAmongBy(who, _) => theirs(who),
             _ => false,
         })
@@ -256,6 +256,11 @@ fn made_with_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
 fn only_damage(body: &[Effect]) -> bool {
     match body {
         [Effect::Damage { .. } | Effect::DamageFrom { .. }] => true,
+        // "Deals damage to that player and each creature that player controls" (CR 120.3, 608.2f).
+        [
+            Effect::Damage { amount: a, .. },
+            Effect::Damage { amount: b, .. },
+        ] => a == b && !crate::toggle::on("seats-damaged-in-turn"),
         [
             Effect::If {
                 then, otherwise, ..
@@ -655,6 +660,7 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::Speed(p) => Expr::Speed(player(p, k, r)),
         Expr::Unspent(p) => Expr::Unspent(player(p, k, r)),
         Expr::Secret(Answer::Of(p)) => Expr::Secret(Answer::Of(player(p, k, r))),
+        Expr::Secret(Answer::ForPlayer(p)) => Expr::Secret(Answer::ForPlayer(player(p, k, r))),
         Expr::Hurt(i, Some(p)) => Expr::Hurt(*i, Some(player(p, k, r))),
         Expr::OpponentsAttacked(p) => Expr::OpponentsAttacked(player(p, k, r)),
         Expr::OpponentsAttackedThisCombat(p) => Expr::OpponentsAttackedThisCombat(player(p, k, r)),
@@ -990,9 +996,7 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             Effect::MayCast(Box::new([all(&a[0]), all(&a[1])]))
         }
         Effect::ChooseCardName(p, of) => Effect::ChooseCardName(player(p, k, r), *of),
-        Effect::Secret(Secret::Number(p, lo, hi)) => {
-            Effect::Secret(Secret::Number(player(p, k, r), *lo, *hi))
-        }
+        Effect::Secret(s) => Effect::Secret(s.with(|p| player(&p, k, r), |p| set(&p, k, r))),
         Effect::ChooseAmongBy(p, v) => {
             let all = |l: &Vec<Effect>| l.iter().map(|x| bind(x, k, r)).collect();
             Effect::ChooseAmongBy(player(p, k, r), v.iter().map(all).collect())

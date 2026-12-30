@@ -127,7 +127,7 @@ fn an_answer_chosen_for_another_is_known_to_who_chose_it() {
         // Its own search deals it as it is.
         let mut g = game_by(by, 9, false).0;
         Redeal::new().blank_hidden_links(&mut g, by);
-        draw_answers(&mut g, by, 7);
+        draw_answers(&mut g, &trees::Book::new(), by, 7);
         assert_eq!(answers(&mut g)[0], (1, 9));
     }
 }
@@ -146,19 +146,20 @@ fn an_answer_is_hidden_again_from_who_controls_the_player_no_more() {
 /// chose stays in a world of its own.
 #[test]
 fn a_dealt_world_draws_the_answers_the_searcher_does_not_know() {
+    let book = trees::Book::new();
     let mut met = [0u32; 34];
     for ws in 0..3_400u64 {
         let drawn = [5, 250].map(|n| {
             let mut g = game(n, false).0;
             Redeal::new().blank_hidden_links(&mut g, 0);
-            draw_answers(&mut g, 0, ws);
+            draw_answers(&mut g, &book, 0, ws);
             answers(&mut g)
         });
         assert_eq!(drawn[0], drawn[1], "the world tells what was chosen");
         met[usize::from(drawn[0][0].1)] += 1;
         let mut own = game(5, false).0;
         Redeal::new().blank_hidden_links(&mut own, 2);
-        draw_answers(&mut own, 2, ws);
+        draw_answers(&mut own, &book, 2, ws);
         assert_eq!(answers(&mut own)[1], (2, 4));
     }
     // A hundred each on average.

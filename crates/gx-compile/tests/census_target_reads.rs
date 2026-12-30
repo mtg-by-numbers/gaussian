@@ -354,7 +354,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Unspent(p)
             | Expr::OpponentsAttacked(p)
             | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
-            Expr::DungeonsCompleted(p) | Expr::Speed(p) | Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
+            Expr::DungeonsCompleted(p) | Expr::Speed(p) | Expr::Secret(Answer::Of(p) | Answer::ForPlayer(p)) => player_ref(*p, seen),
             Expr::Hurt(_, Some(p)) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::PlayersLost
@@ -364,7 +364,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
             | Expr::ChosenColour
-            | Expr::Secret(Answer::Highest | Answer::Lowest)
+            | Expr::Secret(Answer::Highest | Answer::Lowest | Answer::Times(_))
             | Expr::Performed(_)
             | Expr::Hurt(_, None)
             | Expr::Excess(..)
@@ -865,10 +865,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 chooser,
                 from,
                 gains,
+ only,
                 ..
             } => {
                 player_ref(*chooser, seen);
                 player_set(from, seen);
+ only.iter().for_each(|(_, k)| cond(k, seen));
                 gains.iter().for_each(|s| obj_set(s, seen));
             }
             gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
@@ -923,7 +925,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::CreateShield(x) => filter(&x.sources, seen),
         // CR 603.12: a reflexive trigger's body is a routine of its own (`inner`).
-        Effect::Reflexive { body, .. } if seen.split => seen.inner.push((**body).clone()),
+        Effect::Reflexive { body, .. } if seen.split => {
+            // The target that goes along with the trigger is read as this routine makes it.
+            if let gx_ir::effect::Carries::Object(o) = body.carries {
+                obj_ref(o, seen);
+            }
+            seen.inner.push((**body).clone());
+        }
         Effect::Reflexive { body, .. } => effects(&body.effects, seen),
         Effect::PutFromHand { filter: f, .. } => filter(f, seen),
         Effect::ReturnAfter { objects, until } => {
@@ -955,6 +963,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::ChooseCreatureType(_) => {}
         Effect::ChooseCardName(p, _) | Effect::AddPart { whose: p, .. } | Effect::Secret(Secret::Number(p, ..)) => player_ref(*p, seen),
         Effect::Secret(Secret::Reveal) => {}
+        Effect::Secret(Secret::Word { by, of, .. }) => {
+            player_ref(*by, seen);
+            player_ref(*of, seen);
+        }
+        Effect::Secret(Secret::Player(p, among)) => {
+            player_ref(*p, seen);
+            player_set(among, seen);
+        }
         Effect::EmblemFor(p, _) => player_set(p, seen),
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);

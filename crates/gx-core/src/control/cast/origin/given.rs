@@ -336,7 +336,7 @@ pub(super) fn own_others<
 }
 
 /// Whether `seat` may cast face `face` of `(slot, card)` now for any cost of its own, with `more` to pay
-/// too (CR 118.6, 118.8, 601.2b, 601.2f, 601.2g).
+/// too (CR 118.6a, 118.8, 601.2b, 601.2f, 601.2g).
 fn castable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -353,7 +353,7 @@ fn castable<
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let printed = prog.face(card, face);
-    if printed.no_cost || printed.types & UNCASTABLE != 0 {
+    if printed.types & UNCASTABLE != 0 {
         return Ok(false);
     }
     let Some(spell) = prog.spell(card, face) else {

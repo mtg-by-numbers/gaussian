@@ -48,7 +48,7 @@ use gx_view::ce::part::Op;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::super::super::{Ctx, GameStore, StepError};
+use super::super::super::{Ctx, FrameKind, GameStore, StepError};
 use super::super::plain;
 
 /// Where the frame keeps the key (two bytes: `from` and `face`, a spell's alone).
@@ -211,6 +211,62 @@ pub(super) fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .map_or(0, |o| 1 << 16 | u32::from(tag(o)))
 }
 
+/// Whether the text or the cost of `ab` names the object that gave it (CR 113.10, 201.5a).
+fn names(ab: &gx_prog::spell::Ability<'_>) -> bool {
+    gx_prog::spell::names_giver(ab.effect.ops) || gx_prog::spell::takes_giver(ab.costs)
+}
+
+/// `body`, which asks whether the cost of the ability `ab` at place `at` of the permanent in `slot` can be
+/// paid, with the object that gave the ability known to a part that takes it ([`taken`]).
+#[cold]
+#[inline(never)]
+pub(in crate::control::activate) fn with_giver<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    R,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, at): (u16, u8),
+    ab: &gx_prog::spell::Ability<'_>,
+    body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> R,
+) -> R {
+    let found = find(cx, slot, ab.effect.routine, at);
+    let giver = found.and_then(|(list, j)| list.get(j).map(|g| g.2));
+    let was = core::mem::replace(&mut cx.cost_giver, giver.unwrap_or(0));
+    let out = body(cx);
+    cx.cost_giver = was;
+    out
+}
+
+/// The object that a cost part of an ability of the permanent in `me` takes because it gave the ability (CR
+/// 113.10, 201.5a, 602.2b): what the ability on the stack keeps ([`keep_giver`]) while its cost is paid, and
+/// before that what [`with_giver`] found. 0, which nothing is, where neither is known.
+pub(super) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+) -> u32 {
+    let prog = cx.env.derive.prog;
+    let mut next = cx.top();
+    while let Some(f) = next {
+        let at = usize::from(f.at);
+        let own = f.kind == FrameKind::Activate
+            && ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32).slot == me
+            && cx.read(at + super::super::FLAGS, 1) as u8 & super::super::flag::COST_ONLY == 0;
+        let routine = cx.read(at + super::super::ABILITY, 2) as u16;
+        if own
+            && (prog.ability_by_routine(routine))
+                .is_some_and(|ab| gx_prog::spell::takes_giver(ab.costs))
+        {
+            let on = cx.read(at + super::super::targets::STACK_OBJ, 4) as u32;
+            return crate::trigger::beside(cx.g, on, gx_prog::filter::prop::GIVEN_BY).unwrap_or(0);
+        }
+        next = cx.frame(f.below);
+    }
+    cx.cost_giver
+}
+
 /// For the ability `ab`, just put on the stack as `o` by the frame at `at`, when an effect gave its
 /// source `src` an ability: keeps the giver when the text of `ab` names it ([`keep_giver`]), and the card
 /// it is of when it is linked to another ability of that card ([`keep_origin`]).
@@ -229,17 +285,17 @@ pub(in crate::control::activate) fn named_giver<
     if chars::grants_at(cx.d.view().chars, usize::from(src.slot)).1 == 0 {
         return Ok(());
     }
-    let (names, linked) = (gx_prog::spell::names_giver(ab.effect.ops), ab.is_linked());
-    if !names && !linked {
+    let (named, linked) = (names(ab), ab.is_linked());
+    if !named && !linked {
         return Ok(());
     }
     let key = cx.read(at + KEY, 2) as u16;
     // A printed ability has no key; one that names its giver is never printed.
-    if key == 0 && !names {
+    if key == 0 && !named {
         return Ok(());
     }
     let giver = by_key(cx, src, (ab.effect.routine, key))?;
-    if names {
+    if named {
         keep_giver(cx, (src, o), giver.2)?;
     }
     if linked && giver.4 != 0 {

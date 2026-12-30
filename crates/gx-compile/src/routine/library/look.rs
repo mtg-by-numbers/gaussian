@@ -172,8 +172,18 @@ pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if *upto > 0 {
         let f = filter_ref(c, pick, t)?;
         let n = t.reg()?;
-        t.lines
-            .push(format!("LOAD r{n}, #{}", u16::from(*upto) | LOOK));
+        let enter = match to {
+            Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
+                gx_prog::op::search_look::ENTER
+            }
+            _ => 0,
+        };
+        crate::routine::operand::emit_search_look_counts(
+            n,
+            u32::from(*upto) | u32::from(LOOK) | enter,
+            c,
+            t,
+        );
         t.lines.push(format!("SEARCH r{n}, {f}, ctx.controller"));
         t.lines.push("SET_OP s1, s0, #3".into());
         if *reveal {

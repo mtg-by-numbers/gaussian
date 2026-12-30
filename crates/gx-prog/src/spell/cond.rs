@@ -199,7 +199,7 @@ pub const MANA_SPENT: u8 = 36;
 pub const MAX_SPEED: u8 = 37;
 /// The source's spell, or the permanent it became, was cast (CR 601.2a,
 /// 603.4): `value` 0 holds when the `facts` word's cast-from zone is not 0,
-/// else when it is `value` (the zone code + 1).
+/// else when it is `value` (the zone code + 1). `cmp == cmp::NE` negates the test.
 pub const CAST_FROM: u8 = 38;
 /// The attackers of the event's player: the creatures passing the filter that
 /// were declared as attacking the player the `DeclareAttacker` event names

@@ -331,6 +331,18 @@ fn keeps_mana<
     )
 }
 
+/// Whether the cast in frame `f` takes the card `o` from its caster's own hand (CR 601.2a, 402.1).
+fn from_own_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> bool {
+    let from = cx.read(f.at as usize + super::super::FROM, 1) as u8;
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let slot = cx.g.regions().slots.get(usize::from(o.slot));
+    super::super::origin_sig::own_hand(from, slot.map(|s| s.owner()), seat)
+}
+
 /// Whether the face of stack object `o` has an alternative-cost record whose
 /// condition holds for the cast in frame `f` (CR 118.9, 601.2b).
 pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -349,7 +361,7 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // (the wrong engine `WarpCostFromExile` offers it from any zone).
     if prog.has_alt_riders()
         && prog.alt_rider(card, face) == gx_prog::casting::rider::WARP
-        && cx.read(f.at as usize + super::super::FROM, 1) as u8 != crate::exec::zone_code::HAND
+        && !from_own_hand(cx, f, o)
         && !gx_state::mutant::on("warp-cost-from-exile")
     {
         return false;

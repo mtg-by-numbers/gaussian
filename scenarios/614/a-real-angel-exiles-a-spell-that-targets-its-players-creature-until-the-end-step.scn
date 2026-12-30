@@ -1,0 +1,73 @@
+# A spell that targets a creature of its player is exiled as it resolves and comes back to the hand at the beginning of the next end step (CR 614.6, 603.7).
+# A spell that targets another player goes to the graveyard.
+scenario a-real-angel-exiles-a-spell-that-targets-its-players-creature-until-the-end-step
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag faces oracle
+def "Quill Angel" oracle aa219936-661b-4ccb-8741-78b70cff2b1a
+def "Grow Big" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Small Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quill Angel" as @f
+card p1 battlefield "Moss Bear" as @b
+card p1 hand "Grow Big" as @g
+card p1 hand "Small Spark" as @k
+mana p1 {G}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b 5
+zone @g exile
+
+[actions]
+p1 cast @k target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k graveyard
+stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+zone @g exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g hand

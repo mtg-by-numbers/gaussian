@@ -267,14 +267,22 @@ pub(super) fn trigger_row_with(
 /// asks for the same one (CR 601.2a, 603.4): the event's object does not say it, and the count of the turn's
 /// casts reads it from the whole filter ([`nth::cond`]).
 fn cast_from(rest: Filter, on: On, body: &Body) -> Filter {
-    use gx_ir::{effect::Effect, flow::Cond};
-    let asked = |z| {
-        let own = Cond::SpellCastFrom(z);
+    use gx_ir::{effect::Effect, filter::Relation, flow::Cond};
+    let asked = |own: Cond| {
         let is = |e: &Effect| matches!(e, Effect::Intervening(Cond::OnEvent(c)) if **c == own);
         body.effects.iter().any(is)
     };
     match rest {
-        Filter::CastFrom(z) if on == On::Cast && asked(z) => Filter::Any,
+        Filter::CastFrom(z) if on == On::Cast && asked(Cond::SpellCastFrom(z)) => Filter::Any,
+        Filter::Not(x) if on == On::Cast => match &*x {
+            Filter::AllOf(v)
+                if matches!(v.as_slice(), [Filter::CastFrom(z), Filter::Owner(Relation::You)]
+                    if asked(Cond::Not(Box::new(Cond::SpellCastFromCaster(*z))))) =>
+            {
+                Filter::Any
+            }
+            _ => Filter::Not(x),
+        },
         f => f,
     }
 }
@@ -416,7 +424,7 @@ fn reflex_marks(
         .iter()
         .any(|t| t.filter.reads_group_sum() || t.filter.reads_event_object());
     if sum
-        && !body.carries
+        && body.carries == gx_ir::effect::Carries::Nothing
         && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch)))
     {
         return Err("engine:event group without a batch of objects".into());
@@ -522,7 +530,16 @@ fn gives_cascade(ev: &TriggerEvent, body: &Body) -> u8 {
         matches!(e, Effect::Library(l)
             if matches!(**l, Library::RevealUntilRest { cast_free: Some(_), .. }))
     };
-    let gives = matches!(ev, TriggerEvent::CastGiven { .. }) && body.effects.iter().any(casts);
+    // A cascade that the spell itself has under a condition (CR 113.6): its face does not say it.
+    let asks = |e: &Effect| matches!(e, Effect::Intervening(gx_ir::flow::Cond::OnEvent(_)));
+    let gives = match ev {
+        TriggerEvent::CastGiven { .. } => true,
+        TriggerEvent::Cast { spells, .. } => {
+            *spells == Filter::SameObject(ObjRef::Source) && body.effects.first().is_some_and(asks)
+        }
+        _ => false,
+    };
+    let gives = gives && body.effects.iter().any(casts);
     u8::from(gives) * this::GIVES_CASCADE
 }
 

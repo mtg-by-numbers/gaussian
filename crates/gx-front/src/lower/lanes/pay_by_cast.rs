@@ -145,6 +145,7 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         free,
         count: 1,
         into_exile,
+        plays: false,
     })))
 }
 

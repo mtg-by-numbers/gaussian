@@ -362,11 +362,13 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
             n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
         },
         // CR 614.1c, 702.136a, 702.98a, 702.155a: a granted "as it enters"
-        // choice lowers to the entry the mechanic prints; the compile reads
+        // choice, or bloodthirst (702.54a), lowers to the entry the mechanic prints; the compile reads
         // it as a grant on how the objects of the static enter.
         Some(Ok(ab @ (Ability::Enter(_) | Ability::Keyword(Keyword::ReadAhead)))) => {
             match mechanic_name(inner) {
-                Some("Riot" | "Unleash" | "ReadAhead") => Ok(Change::GrantAbility(Box::new(ab))),
+                Some("Riot" | "Unleash" | "ReadAhead" | "Bloodthirst") => {
+                    Ok(Change::GrantAbility(Box::new(ab)))
+                }
                 n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
             }
         }

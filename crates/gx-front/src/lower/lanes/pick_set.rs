@@ -8,6 +8,8 @@
 //! | the same, or one step of a selection, with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
 //! | the constraint `DifferentProperty`, `DifferentNames` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
 //! | `ForEachPlayer` of every player or opponent around one `ChooseObjects`, read after it | the one `Pick`, `each` the loop: all the picks are one set | 101.4, 608.2d |
+//! | the same loop, then a second one that moves `Selected(r)`, `Unselected(r)` or `One(ChosenBy { the player, r })` | the same `Pick`, then one move of the whole set | 101.4 |
+//! | `Optional` around one `ChooseObjects` of one object, then `If(Outcome(CostPaid))` | the same `Pick` of up to one, then an `If` on whether one was picked | 608.2d |
 //! | the same loop around "may choose any number, then move or reveal them" | the same `Pick`, then one move of the whole set, under its owners' control | 101.4, 110.2a |
 //! | `Zone { filter: InSet(Selected(r) or Unselected(r)) and more }`, of the zone offered | the members of that set that pass the rest | 608.2c |
 //! | `WithSelections { steps, action }`, a step's chooser `Chance` or one player | one `Effect::Pick` for each step, then the action | 608.2c, 608.2d |
@@ -19,6 +21,7 @@
 //! | `RemoveCounters` of one removal with a `selection` | the same `Pick`, then the counters off it | 608.2d, 122.1 |
 //! | `PutSticker` or `PutStickers` on one object of a zone | the same `Pick` of one, then the sticker on it | 608.2d, 123.3 |
 //! | `Selected(r)`, `Prepared(k)`, `One(Result r)` after it | `ObjSet::Moved(id)` | 608.2c |
+//! | `CopyOf { Result r }` after a pick of one | `ObjRef::Moved(id)` | 707.2 |
 //! | `Unselected(r)`, or the offered set "other than" `Result r` | `ObjSet::Moved(id + 64)`: what was offered and not picked | 608.2c |
 //! | `InZone { Exile, one of those }` | `ObjSet::MovedWhere(id, Zone(Exile))` | 400.7, 608.2c |
 //! | `Matching { filter, one of those }`; `ObjectMatches { Result r, filter }` | `ObjSet::MovedWhere(id, filter)`; a count of it of 1 or more | 608.2c |
@@ -42,6 +45,7 @@ use crate::lower::filter::{filter, number, player_ref, set as lower_set};
 use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::players::plain_loop;
 use crate::lower::players::vote::OBJECT;
+use crate::lower::result_set::kept::KEPT_ONE;
 use crate::lower::result_set::{CARDS, kept, player_cards};
 use crate::lower::{Refusal, args, constant, kind, null, shape};
 use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule};
@@ -302,6 +306,10 @@ impl Reads<'_> {
                 Some(any_of(kept_where(Value::Int(self.id), field(a, "filter"))))
             }
             Some("Sacrifice") => self.given_up(a).map(|x| node("Sacrifice", x)),
+            // CR 707.2: "become a copy of that card".
+            Some("CopyOf") if !self.many && self.result(field(a, "object")) => {
+                Some(with(v, "args", with(a, "object", node(KEPT_ONE, Value::Int(self.id)))))
+            }
             // CR 611.2a: a permission that lasts while the pick is in exile.
             None if v.get("WhileExiled").is_some_and(|x| self.result(x)) => {
                 Some(obj(vec![("WhileExiled", node(KEPT_SET, Value::Int(self.id)))]))
@@ -424,6 +432,15 @@ pub(crate) fn run(
     at: usize,
     base: usize,
 ) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    if let Some(both) = may_pick(&ins[at..]) {
+        let copy = [&both, &ins[at + 2..]].concat();
+        let since = crate::fields::mark();
+        // What this form does not read keeps the reading it had.
+        if let Some(out) = crate::fields::attempt(|| choice(&copy, 0, base)?.1.ok()) {
+            crate::fields::read_rewritten(since, &Value::Arr(ins[at..at + 2].to_vec()), &Value::Arr(both.to_vec()));
+            return Some((ins.len() - at, Ok(out)));
+        }
+    }
     let Some(mut copy) = each_picks_then_acts(ins.get(at)?) else {
         if let Some(acts) = may_put_attacking(ins.get(at)?) {
             let before = &ins[at.saturating_sub(1)..at];
@@ -473,7 +490,7 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
             let before = at.checked_sub(1).filter(|_| each.is_none());
             let Some((id, hand)) = before.and_then(|i| shown_hand(&ins[i])) else {
                 let mut rest = ins[at + 1..].to_vec();
-                let after = each.and_then(|e| rest.first().and_then(|v| each_moves(v, e, r)).cloned());
+                let after = each.and_then(|e| rest.first().and_then(|v| each_moves(v, e, r)));
                 if let (Some(one), Some(first)) = (&after, rest.first_mut()) {
                     *first = one.clone();
                 }
@@ -509,6 +526,36 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
         "PutSticker" | "PutStickers" if each.is_none() => Some((1, picked_for_a_sticker(op, a, base + at)?)),
         _ => None,
     }
+}
+
+/// A choice of one object or none (CR 608.2d), and the condition after it, which asks whether one was picked.
+fn may_pick(ins: &[Value]) -> Option<[Value; 2]> {
+    let [may, test, ..] = ins else {
+        return None;
+    };
+    let a = (kind(may) == Some("Optional") && kind(field(args(may), "decider")) == Some("AbilityController"))
+        .then(|| args(may))?;
+    let [pick] = field(field(a, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let choose = field(args(pick), "operation");
+    let x = args(choose);
+    let r = field(args(pick), "result").int()?;
+    let asked = field(args(test), "condition");
+    if kind(choose) != Some("ChooseObjects")
+        || kind(field(x, "player")) != Some("AbilityController")
+        || field(x, "constraints").arr().is_none_or(|c| !c.is_empty())
+        || many(field(x, "count"))
+        || kind(test) != Some("If")
+        || kind(asked) != Some("Outcome")
+        || args(asked).str() != Some("CostPaid")
+    {
+        return None;
+    }
+    let x = with(x, "count", one_of(false));
+    let pick = with(pick, "args", with(args(pick), "operation", with(choose, "args", x)));
+    let taken = any_of(node("Selected", Value::Int(r)));
+    Some([pick, with(test, "args", with(args(test), "condition", taken))])
 }
 
 /// An optional put of a card from a hand as an attacking creature (CR 508.4) with more that the text says
@@ -635,16 +682,30 @@ fn goes_to(v: &Value, there: &Value) -> bool {
 
 /// The move in the second loop `v` over the players `each` who picked `r`, when each moves what they
 /// picked or left: "each chooses two cards and exiles the rest". All of it moves at one time (CR 101.4),
-/// so it is one move of the whole set.
-fn each_moves(v: &Value, each: (Seats, u8), r: Option<i64>) -> Option<&Value> {
+/// so it is one move of the whole set. "The one that player chose" is what each of them picked too.
+fn each_moves(v: &Value, each: (Seats, u8), r: Option<i64>) -> Option<Value> {
     let a = (kind(v) == Some("ForEachPlayer")).then(|| args(v))?;
     let [one] = field(field(a, "body"), "instructions").arr()? else {
         return None;
     };
     let op = (kind(one) == Some("Effect")).then(|| field(args(one), "operation"))?;
     let what = (kind(op) == Some("Move")).then(|| field(args(op), "objects"))?;
+    if plain_loop(a)? != each {
+        return None;
+    }
     let set = matches!(kind(what), Some("Selected" | "Unselected")) && args(what).int() == r;
-    (set && plain_loop(a)? == each && !binds(op)).then_some(one)
+    if set {
+        return (!binds(op)).then(|| one.clone());
+    }
+    let (by, theirs) = (args(what), args(args(what)));
+    let who = field(theirs, "chooser");
+    let own = kind(what) == Some("One")
+        && kind(by) == Some("ChosenBy")
+        && field(theirs, "result").int() == r
+        && kind(who) == Some("Bound")
+        && args(who).int() == Some(i64::from(each.1));
+    let op = with(op, "args", with(args(op), "objects", node("Selected", Value::Int(r?))));
+    (own && !binds(&op)).then(|| with(one, "args", with(args(one), "operation", op)))
 }
 
 /// A loop over players in which each picks and then does something with what they picked, such as cards of

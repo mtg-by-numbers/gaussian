@@ -414,11 +414,14 @@ fn build_spell(
         (tag::FLEX_PIPS, p.flex_pips(c, f).len() as i32),
     ]);
     l.timing(s.timing);
+    // The tag says "always": a spell that is safe only while a condition holds hasn't it.
+    let always = |k: &gx_prog::spell::Cond| k.kind == gx_prog::spell::cond::NONE;
+    let uncounterable = p.cant_be_countered(c, f).is_some_and(always);
     l.nz(&[
         (tag::MODES, i32::from(s.modes)),
         (tag::GIFT, i32::from(s.gift)),
         (tag::DIVIDE, i32::from(s.divide != 0)),
-        (tag::UNCOUNTERABLE, i32::from(p.cant_be_countered(c, f))),
+        (tag::UNCOUNTERABLE, i32::from(uncounterable)),
         (tag::REBOUND, i32::from(p.rebound(c, f))),
     ]);
     if let Some(ff) = ff {

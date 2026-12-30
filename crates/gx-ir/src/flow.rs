@@ -36,7 +36,7 @@ pub enum Cond {
     /// A condition of a trigger event ("whenever a land enters, if it is
     /// your turn" read as one event, CR 603.2): tested when the event
     /// occurs and never again on resolution. Only as the whole condition
-    /// of a triggered ability's leading `Effect::Intervening`.
+    /// of a triggered ability's leading `Effect::Intervening`, or as a member of its [`Cond::All`].
     OnEvent(Box<Cond>),
     /// The `n`th payment of the ability was made (CR 118.1, 608.2c).
     Paid(u8),

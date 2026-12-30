@@ -195,7 +195,55 @@ pub fn is_secret(prog: &dyn Program, frames: &[u8], used: u16, slots: &[Slot], a
         crate::control::resolve::fused::instr_in(prog, slots, frames, usize::from(d.at), pc)
     };
     next(0).is_some_and(|i| i.op == Opcode::HideAnswer)
-        && next(1).is_some_and(|i| i.op == Opcode::ChooseValue)
+        && next(1).is_some_and(|i| matches!(i.op, Opcode::ChooseValue | Opcode::ChooseSeat))
+}
+
+/// What the players choose secretly from as a stack object resolves (CR 101.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretOf {
+    /// A number from the first to the last.
+    Numbers(u8, u8),
+    /// A player, kept as the bit of the seat; `others` when nobody may choose themselves.
+    Seats {
+        /// Whether the one who chooses is no choice.
+        others: bool,
+    },
+}
+
+/// What the answers kept for the object `owner`, which resolves, were chosen from; `None` when it isn't resolving or
+/// its text asks for none. It reads the text alone. Cost: a decode of the ops up to the first `HIDE_ANSWER`.
+pub fn secret_of(
+    prog: &dyn Program,
+    (frames, used, top): (&[u8], u16, u16),
+    slots: &[Slot],
+    owner: u32,
+) -> Option<SecretOf> {
+    let of = |f: &FrameRef| {
+        let at = usize::from(f.at) + offset_of!(FrameResolve, obj);
+        f.kind == FrameKind::Resolve && le(frames, at, 4) == Some(owner)
+    };
+    let mut f = frame_at(frames, used, top);
+    while let Some(x) = f.filter(|x| !of(x)) {
+        f = frame_at(frames, used, x.below);
+    }
+    let at = usize::from(f?.at);
+    let op = |pc: u16| crate::control::resolve::fused::instr_in(prog, slots, frames, at, pc);
+    let hide = (0..).map_while(|pc| Some((pc, op(pc)?)));
+    let (hide, _) = hide.into_iter().find(|(_, i)| i.op == Opcode::HideAnswer)?;
+    let asks = op(hide.checked_sub(1)?)?;
+    if asks.op == Opcode::ChooseSeat {
+        // `gx-compile::routine::pick_player::asked`: the seat that is left out is taken off the mask first.
+        let others =
+            (hide.saturating_sub(6)..hide).any(|pc| op(pc).is_some_and(|i| i.op == Opcode::Sub));
+        return Some(SecretOf::Seats { others });
+    }
+    match op(hide.checked_sub(2)?)?.args {
+        [r, Arg::Imm(range), _] if r == asks.args[0] => {
+            let [lo, hi] = range.to_le_bytes();
+            Some(SecretOf::Numbers(lo, hi))
+        }
+        _ => None,
+    }
 }
 
 /// The object the number question of the frame at byte `at` is about: the one that the loop around the

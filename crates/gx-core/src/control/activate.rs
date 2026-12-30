@@ -468,6 +468,12 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let from = if ab.costs.is_empty() {
         0
     } else {
+        // CR 113.10, 201.5a: a part that takes the object that gave the ability asks which one that is.
+        if cx.cost_giver == 0 && gx_prog::spell::takes_giver(ab.costs) {
+            return costs::with_giver(cx, (slot, at), ab, |cx| {
+                Ok(cx.cost_giver != 0 && pays_all(cx, (seat, slot, at), ab, paying, af)?)
+            });
+        }
         xcost::least(ab)
     };
     if from > 0 && !xcost::pays_least(cx, (seat, slot, at), ab, from, af)? {

@@ -346,14 +346,15 @@ fn whose_spell(set: ObjSet, f: Filter) -> Result<ObjSet, Refusal> {
 
 /// Lowers the arguments of one `Operation::PlayCards` (CR 608.2g, 118.9).
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
-    match a.get("action").and_then(Value::str) {
-        Some("CastSpell") => {}
+    let plays = match a.get("action").and_then(Value::str) {
+        Some("CastSpell") => false,
         Some("Either") if hidden(a) => {
             read_terms(a);
             return Ok(Effect::PlayHidden { link: 0 });
         }
+        Some("Either") => true,
         _ => return Err(shape("play cards action")),
-    }
+    };
     let actor = a.get("actor").unwrap_or(&Value::Null);
     let by = (kind(actor) == Some("One"))
         .then(|| super::filter::player_ref(args(actor)).ok())
@@ -374,6 +375,18 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
     let copies = times(a)?;
+    // "You may play one of them": one of the cards exiled with the source, for nothing (CR 607.2a, 305.2).
+    let one = !any && up_to.is_none_or(|n| n == 1) && by == gx_ir::filter::PlayerRef::You;
+    let exiled = matches!(
+        set,
+        ObjSet::Zone {
+            zone: Zone::Exile,
+            ..
+        }
+    );
+    if plays && !(one && exiled && free && copies.is_none() && into_exile.is_none()) {
+        return Err(shape("play cards action"));
+    }
     let asked = a.get("terms").and_then(|t| t.get("cast_filter"));
     let set = match asked.filter(|f| !null(Some(f))) {
         // The set of a cast of copies is the cards that are copied, all of them.
@@ -397,6 +410,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         free,
         count: if any { ANY } else { up_to.unwrap_or(1) as u8 },
         into_exile,
+        plays,
     }));
     Ok(if up_to.is_some() {
         Effect::May(vec![eff])

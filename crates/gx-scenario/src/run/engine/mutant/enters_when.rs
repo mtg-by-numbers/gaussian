@@ -36,6 +36,8 @@ group! {
     EntersUnderAnyone,
     /// A permanent enters with a counter for each object, not for each counter on them (wrong, CR 122.1).
     EntersCountsTheObjects,
+    /// A creature whose spell gained bloodthirst has the counters whatever was dealt damage (wrong, CR 702.54a).
+    GivenBloodthirstAlways,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -54,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EntersUnderReadLate, "enters-under-read-late"),
     (M::EntersUnderAnyone, "enters-under-anyone"),
     (M::EntersCountsTheObjects, "enter-counted-counters-is-count"),
+    (M::GivenBloodthirstAlways, "given-bloodthirst-unconditional"),
 ];
 
 /// No engine point here is rule-wide: each is claim-scoped to its scenarios.
@@ -62,6 +65,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// The claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::GivenBloodthirstAlways,
+        &["702.54a"],
+        &["a-real-spell-that-gained-bloodthirst-asks-for-the-damage-as-its-creature-enters"],
+    ),
     (
         M::EntersWhenAlways,
         &["614.12"],
@@ -196,4 +204,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EntersUnderReadLate, "gx-core::act::entering::grant"),
     (M::EntersUnderAnyone, "gx-core::act::entering::under"),
     (M::EntersCountsTheObjects, "gx-core::act::entering"),
+    (M::GivenBloodthirstAlways, "gx-core::act::entering::spell_fact"),
 ];

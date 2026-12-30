@@ -514,7 +514,7 @@ fn release_candidate_condition_names() {
     let cases = [
         ("680766e2-637b-40bc-a15f-0b4dc55bd619", "shape:candidate block pair this turn"),
         ("0e676904-17c3-40f2-9b5b-eb29cacc336f", "shape:candidate other"),
-        ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "shape:additional cost parts"),
+        ("7237d607-2613-4786-96d6-55792c2e02b9", "shape:additional cost parts"),
     ];
     for (id, want) in cases {
         let mut seen = 0;

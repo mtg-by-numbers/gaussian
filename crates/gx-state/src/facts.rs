@@ -58,6 +58,32 @@ pub fn cast_for(w: u64, cost: u64) -> bool {
     paid == cost || paid != 0 && crate::mutant::on("alt-paid-any-cost")
 }
 
+/// Where the word `w` says its spell was cast from ([`ZONE`]), as "you cast it from your hand" asks:
+/// 0 for never cast, the zone code + 1, or [`OTHER_HAND`] for the hand of a player other than "you".
+/// A card in a hand is its owner's (CR 108.3, 402.1), so `owner`, asked only of a hand, says whose it
+/// was. It is the one test of that question (CR 109.5, 601.2a).
+#[inline]
+pub fn cast_from(w: u64, you: u8, owner: impl FnOnce() -> Option<u8>) -> u64 {
+    let from = get(w, ZONE);
+    if from == HAND && anothers_hand(owner(), you) {
+        return OTHER_HAND;
+    }
+    from
+}
+
+/// Whether the hand that a card of `owner` is in, or was cast from, is another player's than `you` (CR 108.3, 402.1);
+/// not where nothing says whose the card is.
+#[inline]
+pub fn anothers_hand(owner: Option<u8>, you: u8) -> bool {
+    // Engine point (CR 109.5): wrong, any player's hand is yours.
+    owner.is_some_and(|o| o != you) && !crate::mutant::on("cast-from-any-hand-is-yours")
+}
+
+/// [`ZONE`]'s value of a spell cast from a hand (`gx_core::exec::zone_code::HAND` + 1).
+pub const HAND: u64 = 2;
+/// [`cast_from`] of a spell cast from another player's hand: past every value of [`ZONE`], never held.
+pub const OTHER_HAND: u64 = 8;
+
 /// The value of field `f` in word `w`.
 pub const fn get(w: u64, f: Field) -> u64 {
     (w >> f.shift) & f.max()

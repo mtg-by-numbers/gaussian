@@ -786,6 +786,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     let all = |v: &Value| -> Result<Vec<Cond>, Refusal> {
         v.arr().unwrap_or(&[]).iter().map(condition).collect()
     };
+    // CR 601.2i: what was so as this spell was cast, asked of the cast or of its source.
+    let source = kind(c) == Some("ObjectMatches") && kind(field(a, "object")) == Some("Source");
+    if let Some(k) = super::casting::as_cast::cond(if source { field(a, "filter") } else { c }) {
+        return Ok(k);
+    }
     // "You control N or more X" (CR 109.5): the count of permanents you
     // control passing the filter, at least `minimum`.
     let held = super::keyword_act::bearer(c);

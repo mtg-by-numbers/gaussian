@@ -126,9 +126,8 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Ok(false);
     };
     let printed = prog.face(slot.card, face);
-    // CR 305.9, 118.6a: an uncastable type, or a face with no mana cost when
-    // not cast without paying its mana cost, cannot be cast.
-    if printed.types & super::UNCASTABLE != 0 || (!free && printed.no_cost) {
+    // CR 305.9: an uncastable type cannot be cast.
+    if printed.types & super::UNCASTABLE != 0 {
         return Ok(false);
     }
     // CR 608.2g: timing restrictions are ignored during resolution.

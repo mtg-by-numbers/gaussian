@@ -61,6 +61,19 @@ fn names_hidden(v: u32, slots: &[u8], seat: u8, n: usize) -> bool {
         })
 }
 
+/// Whether the reference `v` names the object that a card became in `to`, a library or hand, and is one no more.
+fn left_a_pile(v: u32, to: u8, slots: &[u8], n: usize) -> bool {
+    let r = ObjRef::from_u32(v);
+    let at = usize::from(r.slot) * slot_at::SIZE;
+    // Engine point (CR 402.3): wrong, the copy names the card as it was in the hand.
+    r.incarnation != 0
+        && matches!(zone::kind(to, n), ZoneKind::Library | ZoneKind::Hand)
+        && !gx_state::mutant::on("seat-copy-names-what-was-in-a-hand")
+        && slots
+            .get(at..at + slot_at::SIZE)
+            .is_some_and(|s| u16_at(s, slot_at::INCARNATION) != r.incarnation)
+}
+
 /// Whether the row that does `does` with the object `v` tells `seat` a hidden card. A move or a draw does by the slot when
 /// that is a hidden library or hand card, before it or after it, or has left the game since (CR 400.2, 400.7, 800.4a), and
 /// a draw that is done to all but who drew, wherever the card went.
@@ -77,12 +90,15 @@ fn tells_hidden(v: u32, does: Row, slots: &[u8], seat: u8, n: usize) -> bool {
         })
 }
 
-/// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card.
+/// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card, and wherever it names an object that a
+/// library or hand had and that has moved on: how often the card moved there since is for nobody to tell (CR 402.3), and
+/// nothing reads such a row to find it (CR 400.7).
 fn blank_lki_hidden(lki: &mut [u8], slots: &[u8], seat: u8, n: usize) {
     let nr = offset_of!(Lki, new_ref);
     for row in lki.as_chunks_mut::<{ Lki::SIZE }>().0 {
         let v = u32::from(u16_at(row, nr + 2)) << 16 | u32::from(u16_at(row, nr));
-        if names_hidden(v, slots, seat, n) {
+        let to = <[u8]>::get(row, offset_of!(Lki, to)).copied().unwrap_or(0);
+        if names_hidden(v, slots, seat, n) || left_a_pile(v, to, slots, n) {
             put(row, nr, &0u32.to_le_bytes());
         }
     }

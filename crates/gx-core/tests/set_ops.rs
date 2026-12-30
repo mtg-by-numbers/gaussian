@@ -738,4 +738,9 @@ fn the_seat_view_reads_the_apnap_bit() {
         gx_core::control::choose::kind::OPTION,
         "the kind of a vote for a word"
     );
+    assert_eq!(
+        gx_view::seat_view::MAY_KIND,
+        gx_core::control::choose::kind::FLOW,
+        "the kind of a \"you may\""
+    );
 }

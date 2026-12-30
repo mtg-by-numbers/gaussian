@@ -1,0 +1,48 @@
+# Separate choose-then-put instructions (Oracle id ebbd5b9c-07ff-4b42-81c2-ba09539f3a42):
+# choosing a card is its own instruction before putting the chosen cards onto the battlefield, so
+# a creature card barred by 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd is still offered and may be
+# chosen; only the put fails (CR 608.2c, 101.3, 609.3).
+scenario choosing-a-barred-graveyard-card-for-each-player-is-still-legal
+cites 101.3 614.17
+source cr-rule 101.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Stand-in Rift" oracle ebbd5b9c-07ff-4b42-81c2-ba09539f3a42
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle 335b5302-2272-405a-b2b8-3943b3df335f
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Cage"
+card p1 hand "Stand-in Rift" as @s
+mana p1 {5}{B}{B}
+card p3 graveyard "Moss Bear" as @a
+card p3 graveyard "Stand-in Walker" as @w
+card p1 library "Stand-in Wood" x 12
+card p2 library "Stand-in Wood" x 12
+card p3 library "Stand-in Wood" x 12
+card p4 library "Stand-in Wood" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @w
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a graveyard
+zone @w graveyard
+decision p1 priority main1

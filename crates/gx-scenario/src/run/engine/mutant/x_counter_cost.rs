@@ -113,6 +113,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-land-becomes-a-creature-only-with-an-x-of-one-or-more",
             "a-real-mage-returns-a-creature-only-for-one-artifact-or-more",
+            "a-real-artifact-gives-a-player-three-mana-for-each-artifact-sacrificed",
         ],
     ),
 ];

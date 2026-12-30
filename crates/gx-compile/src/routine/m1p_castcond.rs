@@ -70,6 +70,22 @@ pub(crate) fn only_if(k: &Cond, st: &Subtypes, rows: &mut Rows) -> Result<(), Re
     push(prog::Casting::NONE, &while_holds(k), st, rows, why)
 }
 
+/// Appends the optional cost `record` and the condition `k` whose answer is noted beside it as the spell
+/// becomes cast (CR 601.2i): it has nothing to say about whether the cost may be paid.
+pub(crate) fn noted(
+    record: prog::Casting,
+    k: &Cond,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let why = "engine:condition noted as cast".into();
+    // The note is the second of the bits that say which optional costs were paid.
+    if rows.records.iter().any(prog::Casting::is_kick) {
+        return Err(why);
+    }
+    push(record, &while_holds(k), st, rows, why)
+}
+
 /// Appends the permission `record` to cast the card from its owner's graveyard, or from exile, held
 /// while `k` does (CR 601.3, 113.6). It is asked where the card still lies, so a condition that would
 /// count the card itself refuses: the number leaves the card out ([`cond_apart`]).

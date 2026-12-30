@@ -1,0 +1,40 @@
+# A card may be cast as though it had flash for {2} more. A planeswalker's ability exiles it from the top of p1's library and
+# lets p1 cast it as that ability resolves, in p1's own main phase. No permission for the time is needed there (CR 608.2g), so
+# the {2} is no part of the total cost (CR 601.2f): {U}{U} is enough.
+scenario a-real-card-that-has-flash-for-more-mana-is-cast-from-exile-in-a-resolution-without-it
+cites 608.2g 601.2f
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast cost flash oracle multiplayer
+def "Fire Speaker" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+def "Tide Herald" oracle 9f5277e8-1cbe-478c-a8bc-ac028f13305e
+def "Far Isle" oracle 24aebda0-315f-4d2f-8bd9-00bbaf5bd76a
+
+[setup]
+autopay
+card p1 battlefield "Fire Speaker" as @walker counter loyalty 4
+card p1 battlefield "Far Isle" as @a
+card p1 battlefield "Far Isle" as @b
+card p1 battlefield "Far Isle" as @c
+card p1 battlefield "Far Isle" as @d
+card p1 library "Tide Herald" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @w
+
+[expect]
+zone @w stack
+untapped @c
+untapped @d

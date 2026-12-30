@@ -682,10 +682,16 @@ pub trait Program {
     fn has_source_pick(&self) -> bool {
         any_text(self, gx_prog::op::picks_source)
     }
-    /// Whether some text exiles cards that it or another of its object's refers to (CR 607.2a); asked
-    /// once, for [`Self::rare`].
+    /// Whether some text exiles cards that it or another of its object's refers to (CR 607.2a), or some craft
+    /// ability those that its back face may refer to (CR 702.167c); asked once, for [`Self::rare`].
     fn links_cards(&self) -> bool {
+        let craft = |l: &gx_prog::spell::Leg| gx_prog::spell_legs::crafts(l.kind);
         any_text(self, gx_prog::op::links_cards)
+            || self.card_masks().is_some()
+                && self.some_routine(&mut |r| {
+                    self.ability_by_routine(r)
+                        .is_some_and(|a| a.costs.iter().any(craft))
+                })
     }
     /// Whether some ability makes an effect for as long as its source remains tapped, controlled or phased
     /// in (CR 611.2b), a given ability included; asked once, for [`Self::rare`].
@@ -730,11 +736,12 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether face `face` of card `card` can't be countered (CR 101.2): a
-    /// property of the card, not of a player, read by the `COUNTER` op. False by default.
-    fn cant_be_countered(&self, card: u16, face: u8) -> bool {
+    /// The condition while which face `face` of card `card` can't be countered (CR 101.2, 611.3a),
+    /// `Cond::NONE` for always: a property of the card, not of a player, read by the `COUNTER` op. None by
+    /// default.
+    fn cant_be_countered(&self, card: u16, face: u8) -> Option<&gx_prog::spell::Cond> {
         let _ = (card, face);
-        false
+        None
     }
     /// Whether the triggered ability of routine `routine` can't be countered (CR 603.1a).
     fn trigger_cant_be_countered(&self, routine: u16) -> bool {

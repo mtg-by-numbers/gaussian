@@ -163,6 +163,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-bloodthirst-creature-enters-with-counters-after-an-opponent-is-damaged",
             "a-bloodthirst-creature-ignores-damage-to-its-own-controller",
             "a-bloodthirst-creature-ignores-damage-from-an-earlier-turn",
+            "a-real-creature-gives-bloodthirst-to-the-other-colourless-creatures-of-its-side",
         ],
     ),
     (

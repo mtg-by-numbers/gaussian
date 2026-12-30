@@ -546,6 +546,14 @@ const MOVERS: &[&str] = &[
     "Draw",
 ];
 
+/// Whether `op` taps what each player of an offer picked (CR 701.26a).
+fn offered_tap(op: &Value) -> bool {
+    kind(op) == Some("SetTapped")
+        && args(op)
+            .get(crate::lower::players::willing::TAPPED)
+            .is_some()
+}
+
 /// Whether the objects of `op` are read: a mover, a draw only of a fixed count by one player
 /// (CR 121.6c).
 fn leaves(op: &Value) -> bool {
@@ -556,6 +564,7 @@ fn leaves(op: &Value) -> bool {
                 && n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() >= Some(1))
         }
         Some("PlayCards") => casts(args(op)),
+        Some("SetTapped") => offered_tap(op),
         k => k.is_some_and(|k| MOVERS.contains(&k)),
     }
 }
@@ -574,6 +583,7 @@ fn leavers(v: &Value) -> usize {
             let own = kind(v) == Some("Effect")
                 && kind(args(v).get("operation").unwrap_or(&Value::Null)).is_some_and(|k| {
                     MOVERS.contains(&k)
+                        || offered_tap(args(v).get("operation").unwrap_or(&Value::Null))
                         || matches!(k, "Search" | "LookAt" | "Reveal" | "RevealUntil" | "Scry")
                 });
             usize::from(own) + m.iter().map(|(_, x)| leavers(x)).sum::<usize>()

@@ -1,0 +1,55 @@
+# A permanent of p1 (Oracle id 304c194f) lets them cast one creature spell from the graveyard in each of their turns.
+# A creature card with no mana cost (Oracle id 1f74e26f) lies there. It can't be cast for a mana cost, which it has
+# not, but once p1 has discarded a card it may be cast for its own alternative cost, {B/R} (CR 118.6a, 118.9).
+scenario a-real-creature-with-no-mana-cost-is-cast-from-a-graveyard-for-its-own-alternative-cost
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Long Name" oracle 1f74e26f-5cf3-4b0e-bcc6-f858599474fc
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Yard Rule" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+
+[setup]
+card p1 hand "Filler Card" as @d
+card p1 battlefield "Pit Hound" as @hound
+card p1 battlefield "Yard Rule" as @rule
+card p1 graveyard "Long Name" as @s
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s grave-limited
+
+[actions]
+p1 activate @hound discard @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @s grave-limited
+
+[actions]
+p1 cast @s as grave-limited
+p1 choose 1
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield

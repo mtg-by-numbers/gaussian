@@ -751,6 +751,18 @@ pub enum Repl {
     TextInstead(Replaced, Box<crate::effect::Body>),
     /// The permanent goes to exile whatever zone it would go to from the battlefield (CR 614.1a, 614.6).
     LeavesExiled,
+    /// A spell that passes goes there instead of to a graveyard as it resolves (CR 608.2n, 614.1a). One that
+    /// is countered or has no legal target does not resolve.
+    AsResolves(Filter, ResolvesTo),
+}
+
+/// Where a spell goes instead of to a graveyard as it resolves ([`Repl::AsResolves`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ResolvesTo {
+    /// Exile.
+    Exile,
+    /// Exile, and it may be cast from there at its controller's next upkeep: the spell has rebound (CR 702.88a).
+    Rebound,
 }
 
 /// The event in whose place a text is followed ([`Repl::TextInstead`]).
@@ -839,8 +851,9 @@ pub enum Ability {
     Replacement(Repl),
     /// The spell can't be countered (CR 101.2): a static ability of the card
     /// on the stack, lowered from the `Scoped` static that names it, and read
-    /// by the `COUNTER` op.
-    CantBeCountered,
+    /// by the `COUNTER` op; with a condition, only while it holds, asked as something would counter
+    /// the spell (CR 611.3a).
+    CantBeCountered(Option<Box<crate::flow::Cond>>),
     /// An ability preceded by anchor word `word`: it functions only while its
     /// object's word choice is `word` (CR 607.2m, 614.12b). The index counts
     /// the words of the face's [`Choose::Word`] from 0.

@@ -124,7 +124,8 @@ impl Exec<'_> {
                     }
                     return Ok(());
                 };
-                let seat = Self::seat(g, s, pc, op)?;
+                // Bits 28 to 31 say where the picks of the players before are ([`tell_earlier`]).
+                let seat = Self::seat(g, s & 0x0FFF_FFFF, pc, op)?;
                 // Engine point (CR 121.3, 121.3a): wrong, a draw from an empty
                 // library is not offered.
                 if gx_state::mutant::on("empty-draw-not-offered")
@@ -569,7 +570,7 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// Notes on the `Choose` frame at `frame` where the players before this one left their picks or votes, for a
-/// `CHOOSE_HAND`, `CHOOSE_OBJ` or `CHOOSE_VALUE` at `last` of frame `f` that says so (CR 101.4b;
+/// `CHOOSE_HAND`, `CHOOSE_OBJ`, `CHOOSE_MAY` or `CHOOSE_VALUE` at `last` of frame `f` that says so (CR 101.4b;
 /// `gx_view::seat_view::round_picks` and `word_votes` read it).
 fn tell_earlier<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -578,7 +579,8 @@ fn tell_earlier<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     regs: &Regs,
 ) -> Result<(), StepError> {
     let set = match library::posed_instr(cx, f, last).map(|i| (i.op, i.args)) {
-        Some((Opcode::ChooseHand | Opcode::ChooseObj, [_, _, Arg::Reg(k)])) => {
+        Some((Opcode::ChooseHand | Opcode::ChooseObj, [_, _, Arg::Reg(k)]))
+        | Some((Opcode::ChooseMay, [_, Arg::Reg(k), _])) => {
             choose_hand::earlier(regs.r.get(usize::from(k)).copied().unwrap_or(0))
         }
         Some((Opcode::ChooseValue, [_, Arg::Imm(i), _]))
@@ -665,7 +667,10 @@ fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         dest: f.at,
         reg,
     };
-    crate::control::choose::push(cx, &spec)?;
+    let frame = crate::control::choose::push(cx, &spec)?;
+    if kind == crate::control::choose::kind::FLOW {
+        tell_earlier(cx, (f, last), frame, regs)?;
+    }
     Ok(Flow::Continue)
 }
 

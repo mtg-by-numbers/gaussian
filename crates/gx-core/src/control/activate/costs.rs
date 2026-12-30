@@ -55,7 +55,7 @@ pub(super) use energy::{held as energy, most as energy_most};
 pub(super) use taphost::host;
 mod grant;
 pub(super) use counters::{amount_kind, have, remove_reps};
-pub(super) use grant::{KEY as GRANT_KEY, named_giver};
+pub(super) use grant::{KEY as GRANT_KEY, named_giver, with_giver};
 mod identity_life;
 mod kw;
 pub(super) use kw::takes;
@@ -128,11 +128,13 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 /// Whether `ab` carries a leg that records a number on its own stack object
 /// ([`power_x`], CR 400.7j; the announced X, `super::xcost`, CR 107.3a): the
 /// frame keeps that object in [`targets`] for it, as it does for an ability
-/// with targets. A counted one ([`loyalty::counted`]) notes on it which count is its own.
+/// with targets. A counted one ([`loyalty::counted`]) notes on it which count is its own, and one that takes
+/// its giver finds that there ([`grant::taken`]).
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
         .any(|l| l.part().has(flag::KEEPS_X) || loyalty::counted(l))
+        || gx_prog::spell::takes_giver(ab.costs)
 }
 
 /// Whether leg kind `k` takes objects the activator chooses.
@@ -253,6 +255,7 @@ pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         .1 == 0
         || !(ab.costs.iter().any(|l| is_use_limit(l.kind))
             || gx_prog::spell::names_giver(ab.effect.ops)
+            || gx_prog::spell::takes_giver(ab.costs)
             || ab.is_linked())
     {
         return 0;

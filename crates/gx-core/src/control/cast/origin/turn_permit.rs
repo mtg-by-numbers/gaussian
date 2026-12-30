@@ -226,7 +226,7 @@ pub(super) fn push<
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
     let face = cx.env.derive.prog.face(card, side);
-    if face.no_cost || face.types & LAND != 0 {
+    if face.types & LAND != 0 {
         return true;
     }
     if !castable(cx, seat, (slot, card, side), memo).unwrap_or(false) {

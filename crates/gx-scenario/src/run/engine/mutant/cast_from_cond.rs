@@ -34,6 +34,20 @@ group! {
     FlashWhileIsAlways,
     /// Such a spell has no flash on the stack (wrong, CR 702.8a).
     OwnFlashNotOnTheStack,
+    /// "If you revealed one or controlled one as you cast this spell" asks for the card shown alone
+    /// (wrong, CR 601.2i).
+    AsCastPairAsksTheCostAlone,
+    /// What was controlled as a spell became cast is not kept (wrong, CR 601.2i, 608.2h).
+    AsCastNotNoted,
+    /// A copy of a spell has what was controlled as the original was cast (wrong, CR 707.10).
+    CopyKeepsTheNote,
+    /// "If ..., it can't be countered" holds whatever the condition says: the text is read without it
+    /// (wrong, CR 101.2).
+    UncounterableWhateverTheCondition,
+    /// The same, with the condition kept and not asked (wrong, CR 101.2).
+    UncounterableConditionUnasked,
+    /// A spell's cost of discarding a card at random lets its caster pick (wrong, CR 701.9b).
+    CastRandomDiscardAsks,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -42,6 +56,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::WasCastTrueWhenPut, "was-cast-true-when-put"),
     (M::WasCastNotNoted, "was-cast-not-noted"),
     (M::CastCopyReadsUncast, "cast-copy-reads-uncast"),
+    (M::AsCastNotNoted, "as-cast-not-noted"),
+    (M::CopyKeepsTheNote, "copy-keeps-the-note"),
+    (M::UncounterableConditionUnasked, "uncounterable-condition-unasked"),
+    (M::CastRandomDiscardAsks, "cast-random-discard-asks"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -131,6 +149,53 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-has-flash-while-its-player-controls-a-desert",
         ],
     ),
+    (
+        M::AsCastPairAsksTheCostAlone,
+        &["608.2h", "603.4"],
+        &[
+            "a-real-counterspell-remembers-the-dragon-controlled-as-it-was-cast",
+            "a-real-creature-draws-for-the-dragon-controlled-as-it-was-cast",
+        ],
+    ),
+    (
+        M::AsCastNotNoted,
+        &["608.2h", "603.4", "707.10"],
+        &[
+            "a-real-counterspell-remembers-the-dragon-controlled-as-it-was-cast",
+            "a-real-creature-draws-for-the-dragon-controlled-as-it-was-cast",
+            "a-real-copy-of-a-creature-spell-draws-for-the-card-shown-alone",
+            "a-real-copy-has-the-card-shown-and-not-the-dragon-controlled",
+        ],
+    ),
+    (
+        M::CopyKeepsTheNote,
+        &["707.10", "603.4"],
+        &[
+            "a-real-copy-has-the-card-shown-and-not-the-dragon-controlled",
+            "a-real-copy-of-a-creature-spell-draws-for-the-card-shown-alone",
+        ],
+    ),
+    (
+        M::UncounterableWhateverTheCondition,
+        &["101.2"],
+        &[
+            "a-real-spell-cant-be-countered-for-the-card-shown",
+            "a-real-spell-cant-be-countered-while-two-instants-are-in-the-graveyard",
+        ],
+    ),
+    (
+        M::UncounterableConditionUnasked,
+        &["101.2"],
+        &[
+            "a-real-spell-cant-be-countered-for-the-card-shown",
+            "a-real-spell-cant-be-countered-while-two-instants-are-in-the-graveyard",
+        ],
+    ),
+    (
+        M::CastRandomDiscardAsks,
+        &["701.9a"],
+        &["a-real-spell-discards-a-card-at-random-as-it-is-cast"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -145,6 +210,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastCopyReadsUncast, "gx-core::control::cast::origin::rebound"),
     (M::FlashWhileIsAlways, "gx-front::lower::casting::when"),
     (M::OwnFlashNotOnTheStack, "gx-bench::real::statics"),
+    (M::AsCastPairAsksTheCostAlone, "gx-front::lower::casting::as_cast"),
+    (M::AsCastNotNoted, "gx-core::control::cast::noted"),
+    (M::CopyKeepsTheNote, "gx-core::control::cast::noted"),
+    (M::UncounterableWhateverTheCondition, "gx-front::lower::cycling"),
+    (M::UncounterableConditionUnasked, "gx-core::exec::zone_ops"),
+    (M::CastRandomDiscardAsks, "gx-core::control::cast::costs"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -155,11 +226,17 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CastTestTrueWhenPut
         | M::WasCastTrueWhenPut
         | M::WasCastNotNoted
-        | M::CastCopyReadsUncast => None,
+        | M::CastCopyReadsUncast
+        | M::AsCastNotNoted
+        | M::CopyKeepsTheNote
+        | M::UncounterableConditionUnasked
+        | M::CastRandomDiscardAsks => None,
         M::NotCastFromHandAcceptsCopy => Some("not-cast-from-hand-accepts-copy"),
         M::AnotherCastCountsItself => Some("another-cast-counts-itself"),
         M::CastWhileAskedAgain => Some("cast-while-asked-again"),
         M::FlashWhileIsAlways => Some("flash-while-is-always"),
         M::OwnFlashNotOnTheStack => Some("own-flash-not-on-the-stack"),
+        M::AsCastPairAsksTheCostAlone => Some("as-cast-pair-asks-the-cost-alone"),
+        M::UncounterableWhateverTheCondition => Some("uncounterable-whatever-the-condition"),
     }
 }

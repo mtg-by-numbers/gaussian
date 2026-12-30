@@ -472,7 +472,7 @@ pub(super) fn abilities<'a>(
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
             Ability::CanBeCommander | Ability::DeckCopies(_) => {}
             Ability::Replacement(r) => repl_row(r, st, row, granted)?,
-            Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
+            Ability::CantBeCountered(k) => super::reads::uncounterable(row, k.as_deref(), st)?,
             Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
             // CR 723.3a: the entry row carries it (`gx_prog::enter::Entry::prepared`).
             Ability::EntersPrepared => row.enter.prepared = true,
@@ -587,7 +587,8 @@ fn static_row(
     row: &mut Row,
     granted: &mut Vec<super::granted::Granted>,
 ) -> Result<(), Refusal> {
-    if let Some(r) = crate::enter::choice_grant(s, st, (&mut row.enter, &mut row.combat)) {
+    let to = (&mut row.enter, &mut row.combat);
+    if let Some(r) = crate::enter::choice_grant(s, st, to, &mut row.repl_filters) {
         return r;
     }
     if let Some(g) = crate::costred::granted(s) {

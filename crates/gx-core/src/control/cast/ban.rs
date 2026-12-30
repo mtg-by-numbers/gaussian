@@ -39,7 +39,7 @@ use gx_view::ce::sticker::card_name;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Facts, Program, ViewId};
 
-use super::origin_sig::with_origin;
+use super::origin_sig::with_own_origin;
 use super::{begin, costmods, faces, flag, origin, turn_bound};
 use crate::chosen::Marks;
 use crate::control::activate::Afford;
@@ -409,6 +409,8 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 struct Spell {
     c: Candidate,
     every: bool,
+    /// The owner of the card, whose hand it is cast from (CR 402.1).
+    owner: Option<u8>,
 }
 
 impl Spell {
@@ -456,7 +458,7 @@ impl<'p> Bans<'p> {
     /// ban covers (CR 601.3a, 202.3e). `s` is what the spell would be, or is on the
     /// stack.
     fn escapes(&self, (asked, mut s): (Asked, Spell), w: u16) -> u64 {
-        s.c.sig = with_origin(s.c.sig, asked.from, None);
+        s.c.sig = with_own_origin(s.c.sig, asked.from, s.owner, asked.seat);
         let (per, base) = (symbols(self.prog, asked), s.c.mana_value);
         // Wrong on purpose under a mutant: only X = 0 is looked at.
         let zero = gx_state::mutant::on("cast-ban-reads-x-as-zero");
@@ -530,7 +532,8 @@ fn candidate(f: &Facts<'_>, prog: &dyn Program, asked: Asked) -> Spell {
     c.name = card_name((f, prog), usize::from(asked.slot), printed);
     c.family = families(prog, at, down);
     let every = c.sig & (u128::from(chars::kw::CHANGELING) << filter::sig::KEYWORDS) != 0;
-    Spell { c, every }
+    let owner = f.slots.get(usize::from(asked.slot)).map(|s| s.owner());
+    Spell { c, every, owner }
 }
 
 /// The keyword families of the spell of face `at`, among them {X} in its mana cost; one that is
@@ -814,7 +817,9 @@ pub(super) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     };
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
-    let family = (cx.g.regions().slots.get(usize::from(o.slot))).map_or(0, |s| {
+    let slot = cx.g.regions().slots.get(usize::from(o.slot)).copied();
+    let owner = slot.map(|s| s.owner());
+    let family = slot.map_or(0, |s| {
         families(prog, (s.card, s.face), s.cast_as == cast_as::FACE_DOWN)
     });
     let v = cx.d.view();
@@ -825,9 +830,13 @@ pub(super) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             family,
             ..Candidate::default()
         };
-        let mut s = Spell { c, every: false };
+        let mut s = Spell {
+            c,
+            every: false,
+            owner,
+        };
         s.read(prog, &e);
-        s.c.sig = with_origin(s.c.sig, from, None);
+        s.c.sig = with_own_origin(s.c.sig, from, owner, seat);
         !bans.cover(&s)
     }))
 }

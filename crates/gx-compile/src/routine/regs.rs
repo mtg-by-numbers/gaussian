@@ -351,6 +351,13 @@ impl Text<'_> {
         floor
     }
 
+    /// Ends a top-level instruction that the effects `later` follow: what only it read is given up, and the
+    /// scratch registers from `mark` on are released ([`Text::release`]).
+    pub(super) fn step_done(&mut self, later: Option<&[Effect]>, mark: u8, c: &mut Compiled) {
+        self.this_way.forget(later.unwrap_or(&[]));
+        self.release(mark, c);
+    }
+
     /// Releases scratch registers at or above `mark` that no later instruction
     /// reads, preserving `c.regs` at the true maximum and clearing cached
     /// scratch slots (`token_dest`, `arm_regs`) that fall above the new floor.

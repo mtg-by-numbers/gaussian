@@ -102,9 +102,16 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             binding,
             chooser,
             from,
+            only,
             at_random: false,
             gains,
-        } => pick_player::bind(*binding, chooser, (from, gains.as_ref()), c, t),
+        } => {
+            let among = (from, only.as_ref());
+            pick_player::bind(*binding, chooser, (among, gains.as_ref()), c, t)
+        }
+        KeywordAct::ChosePlayer { only: Some(_), .. } => {
+            Err("engine:player drawn from some of them".into())
+        }
         KeywordAct::ChosePlayer { binding, from, .. } => {
             pick_player::bind_random(*binding, from, t)
         }

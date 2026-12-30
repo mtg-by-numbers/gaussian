@@ -401,13 +401,7 @@ impl Exec<'_> {
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
         match op {
-            Opcode::ForEachIn => {
-                let (t, reg) = self.set_reg(g, b, pc, op)?;
-                match Self::member_from(g, t, reg, 0) {
-                    Some(o) => self.set(a, o),
-                    None => self.pc = Self::imm(c),
-                }
-            }
+            Opcode::ForEachIn => self.for_each_in(g, ins, pc)?,
             Opcode::Next => self.next_in(g, routine, ins, pc)?,
             Opcode::CountSet | Opcode::InSet => {
                 let (t, reg) = self.set_reg(g, b, pc, op)?;
@@ -574,10 +568,27 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// `FOR_EACH_IN dst, set, #end`: loads the first live member of set register
+    /// `set` into `dst`, or jumps to `#end` when the set is empty.
+    pub(super) fn for_each_in<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let [a, b, c] = ins.args;
+        let (t, reg) = self.set_reg(g, b, pc, ins.op)?;
+        match Self::member_from(g, t, reg, 0) {
+            Some(o) => self.set(a, o),
+            None => self.pc = Self::imm(c),
+        }
+        Ok(())
+    }
+
     /// `NEXT` over a `FOR_EACH_IN` loop: the member after the loop
     /// register's slot, in slot order, back to the op after the head; past
     /// the last it falls through. Other loop heads are not built.
-    fn next_in<G: EmitStore + ?Sized>(
+    pub(super) fn next_in<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         routine: &Routine<'_>,

@@ -237,6 +237,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "everything-each-player-chose-is-destroyed-at-one-time",
             "a-real-optional-discard-shows-the-cards-chosen-before-face-down",
             "a-real-loss-avoided-in-two-ways-shows-the-picks-of-either-kind-to-the-players-after",
+            "a-real-return-from-each-graveyard-shows-the-cards-chosen-before",
+            "a-real-offer-of-two-creatures-shows-what-the-players-before-chose",
         ],
     ),
     (

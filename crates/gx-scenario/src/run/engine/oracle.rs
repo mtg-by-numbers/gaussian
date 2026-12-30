@@ -759,6 +759,7 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
                                 | Repl::Revealed(_)
                                 | Repl::DiesInstead { .. }
                                 | Repl::LeavesExiled
+                                | Repl::AsResolves(..)
                                 | Repl::MovedThen { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
                                 | Repl::SelfDiscardedInstead { .. }

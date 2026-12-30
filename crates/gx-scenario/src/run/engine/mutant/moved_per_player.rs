@@ -44,6 +44,12 @@ group! {
     OfferAskedOfWhoCannot,
     /// "Any player may sacrifice two": a player's go before the next is asked (wrong, CR 101.4).
     OfferTakenInTurn,
+    /// "Any player may sacrifice two": when one of the two leaves the game while others are asked, the other
+    /// goes and counts as paid (wrong, CR 118.3).
+    OfferPaidInPart,
+    /// "Any player may have you put that card into your hand" is asked though there is no card (wrong,
+    /// CR 608.2d).
+    OfferOfNothingAsked,
     /// "An opponent who ..." asks only the last opponent (wrong, CR 608.2h).
     SomePlayerIsTheLastOne,
     /// The set of players an earlier loop kept holds every player (wrong, CR 608.2c).
@@ -245,11 +251,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::OfferPaidInPart,
+        &["118.3"],
+        &["a-real-offer-of-two-creatures-is-off-when-one-leaves-with-its-owner"],
+    ),
+    (
+        M::OfferOfNothingAsked,
+        &["608.2d"],
+        &["a-real-search-of-an-empty-library-has-no-card-to-give"],
+    ),
+    (
         M::OfferTakenInTurn,
-        &["101.4"],
+        &["101.4", "118.12"],
         &[
             "a-real-offer-of-two-creatures-is-asked-of-each-who-has-two",
             "a-real-spell-is-countered-once-a-player-discards-three",
+            "a-real-kraken-is-tapped-by-an-opponents-tapped-creature",
         ],
     ),
     (
@@ -358,6 +375,14 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::players::willing",
     ),
     (
+        M::OfferPaidInPart,
+        "gx-compile::routine::players::gather",
+    ),
+    (
+        M::OfferOfNothingAsked,
+        "gx-front::lower::players::willing",
+    ),
+    (
         M::OfferTakenInTurn,
         "gx-compile::routine::players::gather",
     ),
@@ -400,6 +425,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::PaysBeforeTheNextIsAsked => "pays-before-the-next-is-asked",
         M::OfferAskedOfWhoCannot => "offer-asked-of-who-cannot",
         M::OfferTakenInTurn => "offer-taken-in-turn",
+        M::OfferPaidInPart => "offer-paid-in-part",
+        M::OfferOfNothingAsked => "offer-of-nothing-asked",
         M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
         M::TokensForAllButYou => "tokens-for-all-but-you",

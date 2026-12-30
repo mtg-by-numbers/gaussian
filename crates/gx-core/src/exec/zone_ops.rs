@@ -84,9 +84,26 @@ impl Exec<'_> {
             return Ok(routine.is_some_and(|r| prog.trigger_cant_be_countered(r))
                 && !gx_state::mutant::on("trigger-cant-be-countered-ignored"));
         }
-        if prog.cant_be_countered(card, face) && !gx_state::mutant::on("cant-be-countered-ignored")
-        {
+        let own = prog.cant_be_countered(card, face);
+        let always = own.is_some_and(|c| c.kind == gx_prog::spell::cond::NONE);
+        if always && !gx_state::mutant::on("cant-be-countered-ignored") {
             return Ok(true);
+        }
+        // CR 611.3a: while its own condition holds, for the player who controls it.
+        if let Some(c) = own.filter(|_| !always) {
+            (self.work.derive.pull(&*g, d, ViewId::Chars)).map_err(derive_err(pc))?;
+            let o = g
+                .regions()
+                .slots
+                .get(si)
+                .map(|s| (s.controller(), s.incarnation));
+            let (ctl, incarnation) = o.ok_or(ExecError::Slots(pc))?;
+            let slot = si as u16;
+            let spell = ObjRef { slot, incarnation }.to_u32();
+            let holds = crate::trigger::cond::holds(g, &*d, prog, c, ctl, spell, None);
+            if holds || gx_state::mutant::on("uncounterable-condition-unasked") {
+                return Ok(true);
+            }
         }
         let marked = prog.has_turn_rules() || crate::mana::rider::shields(prog);
         if marked && crate::marks::turn_rule::shields(g, prog, si) {

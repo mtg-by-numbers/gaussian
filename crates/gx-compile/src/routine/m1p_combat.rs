@@ -126,7 +126,7 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;
-    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND | choose_hand::ENTER, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     t.next = mark;
     put_attacking_loop(set_reg, &seat, t)
@@ -153,7 +153,7 @@ pub(in crate::routine) fn put_attacking_collected(
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;
-    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND | choose_hand::ENTER, c, t);
     t.lines.push(format!("CHOOSE_HAND r{pick}, {f}, r{k}"));
     t.next = mark;
     let chosen = t.reg()?;

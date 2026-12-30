@@ -19,9 +19,10 @@ use gx_state::store::ObjRef;
 
 use super::super::activate::costs::event::{self, By};
 use super::super::activate::costs::evidence;
+use super::super::activate::costs::random;
 use super::super::activate::costs::several::{by_total, stop_at_total, takes_several};
 use super::super::choose::several as list;
-use super::super::combat::members;
+use super::super::combat::{SlotSet, members};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{CURSOR, SEAT, costs, obj};
 
@@ -82,16 +83,42 @@ pub(in crate::control) fn deliver<
     let o = obj(cx, f);
     let l = costs::cost_leg(cx, f, o).ok_or(StepError::BadFrame(f.at))?;
     let set = list::picked(cx, usize::from(picks.at));
+    cx.pop()?;
+    give(cx, f, (o, seat), &l, &set)
+}
+
+/// Pays part `l` of the cost of the cast `f` of `o` with cards no one picks (CR 701.9b); false where there
+/// are too few.
+pub(super) fn at_random<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+    l: &Leg,
+) -> Result<bool, StepError> {
+    let fits = costs::fitting(cx, (o, seat), l)?;
+    match random::draw(cx, seat, fits, l.n)? {
+        Some(set) => give(cx, f, (o, seat), l, &set).map(|()| true),
+        None => Ok(false),
+    }
+}
+
+/// Pays part `l` of the cost of the cast `f` of `o` with the objects of `set`, one batch.
+fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+    l: &Leg,
+    set: &SlotSet,
+) -> Result<(), StepError> {
     // CR 400.7j, 608.2h: what the spell reads of an object is read before any moves.
-    for si in members(&set, 0) {
-        super::paid_cost::record(cx, o, seat, &l, si)?;
+    for si in members(set, 0) {
+        super::paid_cost::record(cx, o, seat, l, si)?;
     }
     let mut n = 0;
-    for si in members(&set, 0) {
+    for si in members(set, 0) {
         n = event::stage(cx, n, (l.kind, l.n), si, by(o, seat))?;
     }
     cx.set(usize::from(f.at) + CURSOR, 1, u64::from(l.n))?;
-    cx.pop()?;
     // CR 701.59a: evidence collected for a spell is collected as any is.
     let rows = match l.kind {
         spell_legs::COLLECT_EVIDENCE => evidence::collected(cx, n, seat)?,

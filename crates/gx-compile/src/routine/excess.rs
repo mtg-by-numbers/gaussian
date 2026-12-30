@@ -82,3 +82,11 @@ pub(super) fn read(key: Key, t: &Text<'_>) -> Result<String, Refusal> {
     held.map(|h| format!("r{}", h.1))
         .ok_or_else(|| "compile:excess damage".into())
 }
+
+/// The register of the one reading of excess damage taken so far, for a trigger that is put with it.
+pub(super) fn only(t: &Text<'_>) -> Result<u8, Refusal> {
+    match t.excess.held[..] {
+        [(_, r)] => Ok(r),
+        _ => Err("compile:reflexive reads outer".into()),
+    }
+}

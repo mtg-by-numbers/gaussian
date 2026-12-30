@@ -51,6 +51,7 @@ fn hand_cast(free: bool) -> Effect {
         free,
         count: 1,
         into_exile: None,
+        plays: false,
     }))
 }
 

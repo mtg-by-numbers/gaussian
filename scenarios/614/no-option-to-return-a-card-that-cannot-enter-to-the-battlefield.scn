@@ -1,0 +1,43 @@
+# A CHOOSE_VALUE option list whose second option puts a target graveyard card onto the
+# battlefield (Oracle id 473da1b6-232b-4428-a66d-30262246b47a) does not offer that option while
+# 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd keeps creature cards in graveyards from entering: only
+# return-to-hand and decline remain (CR 608.2d, 101.2, 614.17).
+scenario no-option-to-return-a-card-that-cannot-enter-to-the-battlefield
+cites 614.17 101.2
+source cr-rule 608.2d
+seats 2
+format duel
+tag oracle
+def "Stand-in Angel" oracle 473da1b6-232b-4428-a66d-30262246b47a
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Angel"
+card p2 battlefield "Cage"
+card p1 hand "Stand-in Field" as @p
+card p1 graveyard "Moss Bear" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @p
+p1 choose target @b
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @b hand
+decision p1 priority main1

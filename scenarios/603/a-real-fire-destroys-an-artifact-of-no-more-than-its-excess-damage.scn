@@ -1,0 +1,55 @@
+# CR 603.12, 120.10. 7 damage to a 4/4 is 3 more than lethal: an opponent's artifact or enchantment of mana value 3 or less is chosen,
+# not one of mana value 4 and not p1's own.
+scenario a-real-fire-destroys-an-artifact-of-no-more-than-its-excess-damage
+cites 603.3d 120.10
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger damage destroy oracle multiplayer
+def "Great Fire" oracle d305d2dd-578c-4964-a7c2-26490bb2ef2e
+def "High Wing" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Long Cloak" oracle 9ad4f730-a18e-4a7c-a468-a926c718c741
+def "Card Twice" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+def "Round Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Short Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 hand "Great Fire" as @s
+card p2 battlefield "Long Cloak" as @k
+card p3 battlefield "Card Twice" as @t
+card p2 battlefield "Round Ring" as @r
+card p1 battlefield "Short Blade" as @b
+mana p1 {1}{B}{R}{G}
+card p2 battlefield "High Wing" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w graveyard
+offered choose @k
+offered choose @r
+not-offered choose @t
+not-offered choose @b
+
+[actions]
+p1 choose target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k graveyard
+zone @t battlefield
+stack 0

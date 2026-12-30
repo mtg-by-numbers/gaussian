@@ -402,6 +402,20 @@ pub fn told(a: &Scenario, b: &Scenario) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// [`told`] under the named wrong engine (`gx_state::mutant::with`).
+pub fn told_with_mutant(
+    name: &'static str,
+    a: &Scenario,
+    b: &Scenario,
+) -> Result<Vec<String>, String> {
+    gx_state::mutant::with(Some(name), || told(a, b))
+}
+
+/// [`told`] under `seat-copy-shows-true-incarnation` (CR 402.3, 400.7; #7953).
+pub fn told_with_true_incarnation(a: &Scenario, b: &Scenario) -> Result<Vec<String>, String> {
+    told_with_mutant("seat-copy-shows-true-incarnation", a, b)
+}
+
 /// Plays `sc` and gives every seat's blob of the state it ends in, each with whether a question is
 /// open in it.
 pub fn seats(sc: &Scenario) -> Result<Vec<(Vec<u8>, bool)>, String> {

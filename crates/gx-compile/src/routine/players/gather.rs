@@ -5,8 +5,9 @@
 //! |---|---|---|
 //! | `Move` of the bound seat's cards of one zone to `d` | the one move of every looped seat's cards of that zone (`dest::line`), whose set a later line reads | 101.4, 608.2c |
 //! | `Discard` of the bound seat's whole hand | the one discard of every looped seat's hand | 701.9a, 101.4 |
+//! | the same under one `If` of the loop's player | `FOR_EACH_SEAT`, the seats it does not hold for jumped over, each hand into `sP`; then the one discard ([`hands_of`]) | 701.9a, 101.4 |
 //! | `Discard` of `n` cards by the bound seat, or "may discard a card" | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #3, #4` | 101.4, 701.9b, 608.2d |
-//! | "may [sacrifice, discard or exile] `n` objects" by the bound seat, all of them or none | the seats that can are asked (`CHOOSE_MAY`) and pick in turn order into one set, then all go at once ([`offered`]) | 101.4, 118.12, 608.2d |
+//! | "may [sacrifice, discard or exile] `n` objects", or tap one, by the bound seat, all of them or none | the seats that can are asked (`CHOOSE_MAY`) and pick in turn order into one set, then all go at once ([`offered`]) | 101.4, 118.12, 608.2d |
 //! | `Discard` of any number of cards, or up to `n`, that the bound seat picks | the same loop | 101.4, 608.2d |
 //! | `Discard` of a number of cards read for the bound seat ("half the cards in their hand") | the same loop, the number clamped to 127 and a seat with none passed over | 101.4, 701.9b, 609.3 |
 //! | `Discard` of all but `n` cards by the bound seat | the same loop: the seat's hand joins `sP`, and what its `CHOOSE_HAND` keeps leaves it | 101.4, 701.9b |
@@ -71,6 +72,33 @@ fn hands(who: &PlayerSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
     hold_hands(who, reg, c, t)?;
     discarded(reg, t);
+    Ok(())
+}
+
+/// Each player of whom `only` is true discards their hand, all at once (CR 101.4, 701.9a).
+fn hands_of(x: &ForEach, only: &Cond, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let all = last_set(t)?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let code = super::super::seats::code(x.seats);
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = super::open(t);
+    // Wrong compile (scenario mutant): every player's hand goes, whatever was chosen for them.
+    let only = (!crate::toggle::on("hands-of-everyone-are-discarded")).then_some(only);
+    let over = only.map(|k| passed_over((x.binding, k), s, c, t));
+    let over = over.transpose()?;
+    hold_hands(&PlayerSet::One(PlayerRef::Target(s)), all, c, t)?;
+    let next = t.pc();
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    if let Some(over) = over {
+        flow::fill(t, over, format!("JUMP #{next}"));
+    }
+    t.release(mark, c);
+    discarded(all, t);
     Ok(())
 }
 
@@ -219,6 +247,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     if !read {
         return Ok(false);
     }
+    if let Some(only) = only.filter(|_| whole_hand(one, &bound) && !t.batched) {
+        hands_of(x, only, c, t)?;
+        return Ok(true);
+    }
     if only.is_some() || t.batched {
         return Err(OTHER.into());
     }
@@ -228,7 +260,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
 const OTHER: &str = "engine:loop read this way";
 
 /// The one instruction of the loop's body, and the condition it stands under.
-fn sole(body: &[Effect]) -> Option<(&Effect, Option<&Cond>)> {
+pub(super) fn sole(body: &[Effect]) -> Option<(&Effect, Option<&Cond>)> {
     match body {
         [
             Effect::If {
@@ -425,7 +457,7 @@ pub(in crate::routine) fn discard_by_seats(
 }
 
 /// The jump, still to be filled, over the turn of a seat `s` that the condition `k` does not hold for.
-fn passed_over(
+pub(in crate::routine) fn passed_over(
     (binding, k): (u8, &Cond),
     s: u8,
     c: &mut Compiled,
@@ -651,6 +683,7 @@ fn offer(x: &ForEach) -> Option<Offer<'_>> {
             random: false,
         } if *players == own),
         Effect::ChooseCards(p) => super::chosen::takes_own(p, me),
+        Effect::ChooseAct(a) => a.player == me && a.n == 1 && a.act == ChooseActKind::Tap,
         _ => false,
     };
     (*who == me && several).then_some(Offer { act, only })
@@ -670,11 +703,15 @@ fn offered(x: &ForEach, o: &Offer<'_>, c: &mut Compiled, t: &mut Text<'_>) -> Re
     let only = o.only.map(|k| passed_over((x.binding, k), s, c, t));
     let skip = only.transpose()?;
     t.release(body_mark, c);
-    // CR 608.2d: one card or none is one pick list.
-    let ask = !matches!(o.act, Effect::ChooseCards(p) if p.n == 1);
+    // CR 608.2d: one object or none is one pick list.
+    let ask = !matches!(o.act, Effect::ChooseCards(p) if p.n == 1)
+        && !matches!(o.act, Effect::ChooseAct(_));
     let no = if ask {
         let d = t.reg()?;
-        t.lines.push(format!("CHOOSE_MAY r{d}, r{s}"));
+        // CR 101.4b: who is asked knows what the players before picked.
+        let k = t.reg()?;
+        sacrifice::after_word(k, (&format!("r{s}"), 0), all, c, t);
+        t.lines.push(format!("CHOOSE_MAY r{d}, r{k}"));
         Some((flow::hole(t), d))
     } else {
         None
@@ -688,16 +725,15 @@ fn offered(x: &ForEach, o: &Offer<'_>, c: &mut Compiled, t: &mut Text<'_>) -> Re
     // Wrong compile (scenario mutant, CR 101.4): what a seat gives up goes before the next one is asked.
     if crate::toggle::on("offer-taken-in-turn") {
         // Moved with no note: what a later step reads is noted once, after the loop.
-        let cause = match o.act {
-            Effect::SacrificeN { .. } => Some(2),
-            Effect::Discard(_) => Some(DISCARD),
-            _ => None,
+        let mut moved = |why| {
+            t.lines
+                .push(format!("MOVE_SET s{all}, #{GRAVEYARD}, #{why}"))
         };
-        match cause {
-            Some(why) => t
-                .lines
-                .push(format!("MOVE_SET s{all}, #{GRAVEYARD}, #{why}")),
-            None => finish(o.act, all, c, t)?,
+        match o.act {
+            Effect::SacrificeN { .. } => moved(2),
+            Effect::Discard(_) => moved(DISCARD),
+            Effect::ChooseAct(a) => super::super::choose_act::act_on(a.act, false, all, t)?,
+            act => finish(act, all, c, t)?,
         }
         t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
     }
@@ -714,7 +750,49 @@ fn offered(x: &ForEach, o: &Offer<'_>, c: &mut Compiled, t: &mut Text<'_>) -> Re
         flow::fill(t, over, format!("JUMP #{next}"));
     }
     t.release(mark, c);
+    if let Effect::SacrificeN { count, .. } = o.act {
+        whole_only(*count, all, c, t)?;
+    }
     finish(o.act, all, c, t)
+}
+
+/// Takes out of `s{all}` what a player picked who can't give up all `n` any more: one of them left the game with
+/// its owner while the players after were asked, and a cost is paid in full or not at all (CR 118.3, 118.12,
+/// 800.4a). What a player picks from their own hand or graveyard goes only with them.
+fn whole_only(n: u8, all: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant, CR 118.3): the rest of them goes and counts as paid.
+    if crate::toggle::on("offer-paid-in-part") {
+        return Ok(());
+    }
+    // Every seat: a creature that was lent may be back with a player who was not asked.
+    let seats = super::super::seats::code(Seats::All);
+    let theirs = sacrifice::free_set(t, "offer")?;
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = super::open(t);
+    let (o, by) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("SET_OP s{theirs}, s{theirs}, #0"));
+    let each = super::open(t);
+    t.lines.push(format!("GET r{by}, r{o}, #4"));
+    t.lines.push(format!("EQ r{by}, r{by}, r{s}"));
+    let other = flow::hole(t);
+    t.lines.push(format!("SET_ADD s{theirs}, r{o}, #0"));
+    let next = t.pc();
+    flow::fill(t, other, format!("JUMP_IF_NOT r{by}, #{next}"));
+    super::close(each, |end| format!("FOR_EACH_IN r{o}, s{all}, #{end}"), t);
+    t.lines.push(format!("COUNT_SET r{o}, s{theirs}, #0"));
+    t.lines.push(format!("LT r{o}, r{o}, #{n}"));
+    let whole = flow::hole(t);
+    t.lines.push(format!("SET_OP s{all}, s{theirs}, #3"));
+    let next = t.pc();
+    flow::fill(t, whole, format!("JUMP_IF_NOT r{o}, #{next}"));
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{seats}, #{end}"),
+        t,
+    );
+    t.release(mark, c);
+    Ok(())
 }
 
 /// What is in `s{all}` goes as `act` says, at once.
@@ -725,6 +803,14 @@ fn finish(act: &Effect, all: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
             Ok(())
         }
         Effect::ChooseCards(p) => super::chosen::moved(p, all, c, t),
+        // CR 701.26a: each player taps their own, all of them at once.
+        Effect::ChooseAct(a) => {
+            let mark = t.next;
+            super::super::choose_act::act_on(a.act, false, all, t)?;
+            t.release(mark, c);
+            super::super::results::record_this_way_reg(t, all);
+            Ok(())
+        }
         _ => sacrifice::finish_counted(all, t),
     }
 }
@@ -767,6 +853,25 @@ fn pick_own(
             let mut one = (**p).clone();
             one.upto = one.n == 1;
             super::chosen::pick(&one, s, Some(all), c, t)
+        }
+        Effect::ChooseAct(a) => {
+            let ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            } = &a.set
+            else {
+                return Err(OTHER.into());
+            };
+            let own = sacrifice::free_set(t, "offer")?;
+            let filter = super::super::choose_act::pick_filter(a.act, filter);
+            let filter = super::super::bound_count::own_pick(&filter, binding, s)?;
+            let k = t.reg()?;
+            sacrifice::after_word(k, (&format!("r{s}"), sacrifice::CHOOSE_OBJ_UPTO), all, c, t);
+            let f = filter_ref(c, &filter, t)?;
+            t.lines.push(format!("CHOOSE_OBJ r{own}, {f}, r{k}"));
+            t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
+            Ok(())
         }
         _ => Err(OTHER.into()),
     }

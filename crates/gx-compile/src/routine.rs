@@ -1066,7 +1066,7 @@ fn compile_pass(
         }
         created::link(list, i, &mut t)?;
         excess::after(i, &mut t)?;
-        t.release(mark, &mut c);
+        t.step_done(list.get(i + 1..), mark, &mut c);
         look_back::keep(&b.effects, i, &mut c, &mut t)?;
         results::set_apart(&mut t)?;
     }

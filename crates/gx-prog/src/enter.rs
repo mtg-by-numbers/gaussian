@@ -271,7 +271,7 @@ pub mod has_dealt {
 
 /// The kinds an effect may add to a spell: +1/+1, loyalty, and the counters of a given sunburst
 /// (charge, or +1/+1 on a creature; CR 702.44a). A further kind is a row.
-pub const ENTERS_WITH: [EntersWith; 4] = [
+pub const ENTERS_WITH: [EntersWith; 5] = [
     EntersWith {
         code: 27,
         link: 0x7FB2,
@@ -297,7 +297,51 @@ pub const ENTERS_WITH: [EntersWith; 4] = [
         counter: 8,
         creature: 8,
     },
+    // +1/+1 counters under a condition that is asked as it enters ([`under`]; CR 702.54a).
+    EntersWith {
+        code: 39,
+        link: under::LINK,
+        counter: 1,
+        creature: 1,
+    },
 ];
+
+/// The number of the [`ENTERS_WITH`] row whose counters stand under a condition: how many in its low
+/// byte, the condition above ([`tally::ANY_OPPONENT`](crate::spell::tally::ANY_OPPONENT) as bit 15, the fixed
+/// tally below it): "if some opponent has one or more of that tally this turn" (CR 614.1c, 614.12).
+pub mod under {
+    use crate::spell::tally::ANY_OPPONENT;
+
+    /// The link id on the spell.
+    pub const LINK: u16 = 0x7FC7;
+    /// Bit 15: the opponents' tally. Without it, the controller's own.
+    const OPPONENT: u16 = 1 << 15;
+
+    /// The number for `n` counters under one or more of the tally `id`; `None` for what it can't hold.
+    pub const fn pack(n: u8, id: u16) -> Option<u16> {
+        let (tally, whose) = (id & !ANY_OPPONENT, id & ANY_OPPONENT);
+        if n == 0 || tally > 0x7F {
+            return None;
+        }
+        let bit = if whose != 0 { OPPONENT } else { 0 };
+        Some(n as u16 | tally << 8 | bit)
+    }
+
+    /// How many counters, and the tally with its flag.
+    pub const fn parts(v: u16) -> (u16, u16) {
+        let whose = if v & OPPONENT != 0 { ANY_OPPONENT } else { 0 };
+        (v & 0xFF, v >> 8 & 0x7F | whose)
+    }
+
+    /// `more` counters added to those of `had`; `None` past 255, or under another condition.
+    pub const fn add(had: u16, more: u16) -> Option<u16> {
+        let sum = (had & 0xFF) + (more & 0xFF);
+        if had != 0 && had >> 8 != more >> 8 || sum > 0xFF {
+            return None;
+        }
+        Some(more & 0xFF00 | sum)
+    }
+}
 
 /// The link id on a spell whose permanent enters tapped because of how it was cast (CR 614.1d); the
 /// value is 1.

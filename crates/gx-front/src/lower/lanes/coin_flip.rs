@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | `Effect(FlipCoin { player, protocol: Called }, result n)` then `If(CoinFlip { outcome: Won \| Lost, result n })` | `Effect::If { cond: FlipWon \| FlipWonBy(p) \| Not(..), .. }` | 705.2 |
 //! | `Effect(FlipCoin { player, protocol: Uncalled }, result n)` then `If(CoinFlip { outcome: Heads \| Tails, result n })` | `Effect::FlipCoins`, one, not called, then an `If` on what is counted of it | 705.1, 705.2 |
-//! | `FlipCoin` that nothing reads, `FlipCoins { count }`, `FlipCoinSeries { Until: Lose \| LoseOrPlayerStops }` | `Effect::FlipCoins` | 705.1 |
+//! | `FlipCoin` that nothing reads, `FlipCoins { count }`, `FlipCoinSeries { Count: n \| Until: Lose \| LoseOrPlayerStops }` | `Effect::FlipCoins` | 705.1 |
 //! | `CountCoinOutcomes { outcome, source }` of the latest such flips | `Value::Bound` of [`Flips::WON`] or [`Flips::LOST`] | 705.2 |
 //!
 //! A flip read later than by the next `If` keeps its refusal, and so does a count of heads among
@@ -101,12 +101,14 @@ pub(crate) fn run(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>
             (1, of(n.map(FlipTimes::Number)))
         }
         ("FlipCoinSeries", _) => {
-            let until = match field(f, "repetition").get("Until").and_then(Value::str) {
-                Some("Lose") => Ok(FlipTimes::UntilLost),
-                Some("LoseOrPlayerStops") => Ok(FlipTimes::UntilLostOrStopped),
+            let times = field(f, "repetition");
+            let times = match (times.get("Until").and_then(Value::str), times.get("Count")) {
+                (Some("Lose"), None) => Ok(FlipTimes::UntilLost),
+                (Some("LoseOrPlayerStops"), None) => Ok(FlipTimes::UntilLostOrStopped),
+                (None, Some(n)) => crate::lower::filter::number(n).map(FlipTimes::Number),
                 _ => Err(shape("coin flip series")),
             };
-            (1, of(until))
+            (1, of(times))
         }
         _ => return None,
     })

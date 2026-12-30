@@ -262,6 +262,6 @@ fn another_either_shape_still_refuses_by_shape() {
     );
     assert_eq!(
         lower::lower(&face_rec(&spell(&other))).err().as_deref(),
-        Some("shape:play cards action")
+        Some("ObjectRef::Query")
     );
 }

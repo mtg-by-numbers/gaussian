@@ -5,7 +5,7 @@
 //! commander casts (CR 903.8). Design:
 //! [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::enter::{ENTERS_WITH, EntersWith, counted};
+use gx_prog::enter::{ENTERS_WITH, EntersWith, counted, under};
 use gx_prog::spell::Cond;
 use gx_prog::spell::tally::ANY_OPPONENT;
 use gx_state::event::{EmitStore, Event, Regions};
@@ -88,7 +88,17 @@ pub(super) fn add_given<G: EmitStore + ?Sized>(
     if !has_given(&g.regions(), ev) {
         return Ok(());
     }
-    for (k, n) in given(&g.regions(), ev.a) {
+    let mut found = [(ENTERS_WITH[0], 0u16); ENTERS_WITH.len()];
+    for (to, k) in found.iter_mut().zip(given(&g.regions(), ev.a)) {
+        *to = k;
+    }
+    for (k, mut n) in found {
+        if k.link == under::LINK {
+            n = held(g, ent.controller(), n);
+        }
+        if n == 0 {
+            continue;
+        }
         // CR 702.44a: a creature or not as it enters, not as it was cast.
         let kind = if ent.is_creature() {
             k.creature
@@ -98,6 +108,26 @@ pub(super) fn add_given<G: EmitStore + ?Sized>(
         add_counter(out, kind, n)?;
     }
     Ok(())
+}
+
+/// How many counters the number `v` ([`under`]) puts on what enters under the control of `ctl`: none
+/// while its condition does not hold (CR 614.12, 702.54a).
+fn held<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, v: u16) -> u16 {
+    let (n, id) = under::parts(v);
+    // Engine point (CR 702.54a): wrong, the counters are put whatever was dealt.
+    if gx_state::mutant::on("given-bloodthirst-unconditional") {
+        return n;
+    }
+    let by = Cond {
+        cmp: counted::TALLY,
+        value: id as i16,
+        ..Cond::NONE
+    };
+    if of_player(g, &by, ctl).unwrap_or(0) == 0 {
+        0
+    } else {
+        n
+    }
 }
 
 /// The amount of counted entry `c` when it reads a spell fact (`None` for a

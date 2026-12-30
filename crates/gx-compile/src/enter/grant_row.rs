@@ -283,8 +283,7 @@ fn filter_row(
     st: &Subtypes,
     filters: &mut Vec<gx_prog::filter::Filter>,
 ) -> Result<Who, Refusal> {
-    let yours = matches!(f, Filter::AllOf(all) if all.contains(&Filter::Controller(Relation::You)));
-    if !yours {
+    if !yours(f) {
         return Err("engine:entry grant".into());
     }
     if !as_it_enters(f) {
@@ -306,6 +305,14 @@ fn filter_row(
     })
 }
 
+/// Whether `f` holds only for what its controller controls.
+fn yours(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(all) => all.iter().any(yours),
+        f => *f == Filter::Controller(Relation::You),
+    }
+}
+
 /// Whether every part of `f` is one the engine reads for an object that is still to enter: its
 /// characteristics, who will control it, whether it is a token or face down, and the zone its spell was
 /// cast from (CR 614.12, 601.2a).
@@ -313,7 +320,9 @@ fn as_it_enters(f: &Filter) -> bool {
     match f {
         Filter::AllOf(all) | Filter::AnyOf(all) => all.iter().all(as_it_enters),
         Filter::Not(f) => as_it_enters(f),
-        Filter::Type(_)
+        // What enters the battlefield is a permanent.
+        Filter::Permanent
+        | Filter::Type(_)
         | Filter::Subtype(_)
         | Filter::Supertype(_)
         | Filter::Colour(_)
@@ -335,11 +344,13 @@ fn as_it_enters(f: &Filter) -> bool {
 }
 
 /// The tally a grant reads: the creatures that died under the controller's
-/// control, or the life lost (the latter only beside an opponent).
+/// control, or the life lost or the damage taken (these only beside an opponent).
 fn tally_id(h: gx_ir::arith::History) -> Result<u16, Refusal> {
     use gx_ir::arith::History;
     match h {
-        History::CreatureDiedControlled | History::LifeLost => crate::routine::m1p::history::id(h),
+        History::CreatureDiedControlled | History::LifeLost | History::DamageTaken => {
+            crate::routine::m1p::history::id(h)
+        }
         _ => Err("engine:entry grant".into()),
     }
 }
@@ -361,6 +372,16 @@ fn tally(v: &Value) -> Result<u16, Refusal> {
         },
         _ => Err("engine:entry grant".into()),
     }
+}
+
+/// The number of [`gx_prog::enter::under`] for the counters `v` that a spell is given to enter with, when
+/// they stand under a condition (CR 614.12, 702.54a); `None` for any other amount.
+pub(crate) fn under(v: &Value) -> Result<Option<u16>, Refusal> {
+    if !matches!(v, Value::When(..)) {
+        return Ok(None);
+    }
+    let packed = gx_prog::enter::under::pack(tally_n(v)?, tally(v)?);
+    packed.map(Some).ok_or_else(|| "engine:entry grant".into())
 }
 
 /// The counters a `Value::When` grant adds while its condition holds.

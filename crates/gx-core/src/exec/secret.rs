@@ -22,7 +22,7 @@
 //! Who may read a hidden row is `gx_state::event::emit::secret`'s. Declared by `route.rs` with `#[path]`.
 
 use gx_prog::filter::secret as mode;
-use gx_prog::op::{Ctx, Opcode};
+use gx_prog::op::{Ctx, Instr, Opcode};
 use gx_state::event::emit::{LINK_APPEND, secret};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::Source;
@@ -83,6 +83,11 @@ impl Exec<'_> {
             .checked_sub(1)
             .map_or(Ok(seat), |s| u8::try_from(s).map_err(|_| bad))?;
         let row = secret::row(seat, by, word & u32::from(secret::ANSWER)).ok_or(bad)?;
+        // The question is the op before this one: a player's answer says that it is one.
+        let of_player = (pc.checked_sub(1))
+            .and_then(|q| Instr::decode(*at.routine.ops.get(usize::from(q))?).ok())
+            .is_some_and(|q| q.op == Opcode::ChooseSeat);
+        let row = row | if of_player { secret::PLAYER } else { 0 };
         self.stage(set(self.asks(), row), pc)
     }
 
@@ -108,6 +113,10 @@ impl Exec<'_> {
                 continue;
             };
             let value = l.value;
+            // One that all know already is shown once.
+            if !forget && value & secret::SHOWN != 0 {
+                continue;
+            }
             // Wrong on purpose under a mutant: who left before the answers were shown has none (CR 800.4a).
             let gone = gx_state::mutant::on("secret-answer-of-who-left-dropped")
                 && super::super::each::left(g, secret::seat(value));

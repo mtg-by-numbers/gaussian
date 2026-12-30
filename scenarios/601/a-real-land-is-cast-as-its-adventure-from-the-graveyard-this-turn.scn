@@ -1,5 +1,6 @@
 # A sorcery (Oracle id 322f0459) lets its player play lands and cast spells from their graveyard this turn: a land card with an Adventure
-# (Oracle id 4cc014f3) is there played, or cast as the Adventure (CR 601.3e, 716.3).
+# (Oracle id 4cc014f3) is there played, or cast as the Adventure (CR 601.3e, 716.3). Both
+# the sorcery and the Adventure would exile it as it resolves, and its player says which does (616.1).
 scenario a-real-land-is-cast-as-its-adventure-from-the-graveyard-this-turn
 cites 601.3e
 source cr-rule 601.3e
@@ -46,4 +47,10 @@ p4 pass
 
 [expect]
 tokens p1 1
+decision p1 choose
+
+[actions]
+p1 choose @town
+
+[expect]
 zone @town exile

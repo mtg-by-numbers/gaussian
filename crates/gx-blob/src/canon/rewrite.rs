@@ -2,9 +2,10 @@
 //! every stored reference to CIx and every timestamp to its rank (12
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
-use super::{Item, Parts, PartsMut, W, item, live_excl, rows, until_is_obj, used};
+use super::{Item, Parts, PartsMut, W, frames, item, live_excl, rows, until_is_obj, used};
 use gx_state::event::emit::{
-    ce_scope, lki_row_attacked_retarget, lki_row_objects_retarget, lki_row_spell_retarget,
+    GROUP_TAG, GROUP_TAG_MASK, MODE_TAG, ce_scope, lki_row_attacked_retarget,
+    lki_row_objects_retarget, lki_row_spell_retarget, stack_word,
 };
 use gx_state::facts;
 use gx_state::store::ObjRef;
@@ -17,6 +18,11 @@ use gx_state::store::d10_combat::Combatant;
 use gx_state::store::d11_copy_faces::Pile;
 use gx_state::store::d15_everything_in::Sticker;
 use gx_state::zone::{self, END, HIDDEN_INCARNATION};
+
+/// `gx_prog::casting::alt::SNEAK`: alternative cost id of sneak (CR 702.190a;
+/// mirror of `gx_prog::casting::alt::SNEAK`, pinned equal by
+/// `crates/gx-scenario/tests/blob_link_tag.rs`).
+pub const SNEAK_ALT_COST: u64 = 7;
 
 /// Highest CR 607 card-ability link id (`gx_core::marks::link::CARD`,
 /// `0x0000..=0x00FF`): `LINK` (CR 607.1) and `HIDEAWAY` (CR 702.75a) both
@@ -311,13 +317,14 @@ impl To<'_> {
     }
 }
 
-/// Rewrites the named ObjRef fields of every row of a pool. The other fields of the record are listed
-/// too, so a record that gets a new one is not built until it is said here whether it names an object.
+/// Rewrites the named ObjRef fields of every row of a pool through `f`. The other fields of the
+/// record are listed too, so a record that gets a new one is not built until it is said here
+/// whether it names an object.
 macro_rules! rw {
-    ($pool:expr, $to:ident, $t:ident: $($f:ident),+; $($plain:ident),+ $(,)?) => {
+    ($pool:expr, $f:ident, $t:ident: $($field:ident),+; $($plain:ident),+ $(,)?) => {
         for r in $pool.iter_mut() {
-            let $t { $($f,)+ $($plain: _),+ } = r;
-            $( *$f = $to.obj(*$f); )+
+            let $t { $($field,)+ $($plain: _),+ } = r;
+            $( *$field = $f(*$field); )+
         }
     };
 }
@@ -402,48 +409,81 @@ pub(super) fn rewrite_slots(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     }
 }
 
+/// Visits every `ObjRef` stored in a continuous-effect record.
+pub(super) fn visit_ce_record(r: &mut CeRecord, f: &mut impl FnMut(u32) -> u32) {
+    (r.src, r.scope) = (f(r.src), f(r.scope));
+    if until_is_obj(r) {
+        r.until = f(r.until);
+    }
+    let excl = live_excl(r);
+    if excl != 0 {
+        let m = f(excl);
+        (r.regs[0], r.regs[1]) = (m as u16 as i16, (m >> 16) as u16 as i16);
+    }
+}
+
+/// Visits every `ObjRef` and 16-bit link tag in every pool of `o`: shared by
+/// canonical order (`rewrite_pools`) and seat incarnation renumbering (`visit_all_refs`).
+pub(super) fn visit_pool_refs(
+    o: &mut PartsMut<'_>,
+    f: &mut impl FnMut(u32) -> u32,
+    tag: &mut impl FnMut(u32, u16) -> u16,
+) {
+    rw!(o.lki, f, Lki: old, new_ref, attached; from, to, bits_owner, refs, chars_copy);
+    visit_held_images(o.lki, o.lki_free, o.lki_spill, f);
+    for (i, r) in o.pending.iter_mut().enumerate() {
+        if used(o.pending_free, i) {
+            (r.source, r.subject) = (f(r.source), f(r.subject));
+        }
+    }
+    rw!(o.delayed, f, Delayed: source, named;
+        routine, subject_filter, named_lki, expires, kind, qualifier, controller, flags, player, reserve, number);
+    rw!(o.trig, f, TrigMark: source; ability, bits_last_turn);
+    rw!(o.shields, f, Shield: source, recipient; remaining, source_filter, rider, bits_controller, flags);
+    rw!(o.combatants, f, Combatant: obj, target, declared_target; flags, bits_band, defending, reserve);
+    for (i, r) in o.links.iter_mut().enumerate() {
+        let orig_owner = r.owner;
+        r.owner = f(r.owner);
+        if used(o.links_free, i) && is_tag_valued_link(r.link) {
+            r.value = tag(orig_owner, r.value);
+        }
+    }
+    rw!(o.piles, f, Pile: obj;
+        len, flags, refs, comp_0_top, comp_1, comp_2, comp_3, comp_4, comp_5, comp_6, comp_7, comp_8, comp_9);
+    rw!(o.stickers, f, Sticker: obj; sticker, owner, sticker_kind, value, ts);
+    for r in o.ce.iter_mut() {
+        visit_ce_record(r, f);
+    }
+    for t in o.targets.iter_mut() {
+        *t = ObjRef::from_u32(f(t.to_u32()));
+    }
+    visit_choices(o.slots, o.facts, o.choices, f);
+}
+
+/// Visits every `ObjRef` and 16-bit link tag in the whole store: slot links,
+/// every pool ([`visit_pool_refs`]), and every live control frame.
+pub(super) fn visit_all_refs(
+    o: &mut PartsMut<'_>,
+    f: &mut impl FnMut(u32) -> u32,
+    tag: &mut impl FnMut(u32, u16) -> u16,
+) {
+    for s in o.slots.iter_mut() {
+        (s.attached, s.stack_source) = (f(s.attached), f(s.stack_source));
+    }
+    visit_pool_refs(o, f, tag);
+    frames::visit_frames(o.frames, o.control, o.slots.len(), f, tag);
+}
+
 /// Rewrites every pool's references to CIx.
 pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let to = w.to();
-    rw!(o.lki, to, Lki: old, new_ref, attached; from, to, bits_owner, refs, chars_copy);
-    rewrite_held_images(p, to, o.lki_spill);
-    canonicalize_pending(p, to, o.pending, o.pending_free);
-    rw!(o.delayed, to, Delayed: source, named;
-        routine, subject_filter, named_lki, expires, kind, qualifier, controller, flags, player, reserve, number);
-    rw!(o.trig, to, TrigMark: source; ability, bits_last_turn);
-    rw!(o.shields, to, Shield: source, recipient; remaining, source_filter, rider, bits_controller, flags);
-    rw!(o.combatants, to, Combatant: obj, target, declared_target; flags, bits_band, defending, reserve);
+    visit_pool_refs(o, &mut |v| to.obj(v), &mut |_, t| to.tag(t));
     for (i, r) in o.links.iter_mut().enumerate() {
-        // The slot of a gone writer names nothing: two games that differ only in it are one game.
-        r.owner = if is_seat_rule_link(r.link) && used(p.links.1, i) {
-            ObjRef::NONE.to_u32()
-        } else {
-            to.obj(r.owner)
-        };
-        if used(p.links.1, i) && is_tag_valued_link(r.link) {
-            r.value = to.tag(r.value);
+        if is_seat_rule_link(r.link) && used(p.links.1, i) {
+            r.owner = ObjRef::NONE.to_u32();
         }
     }
-    rw!(o.piles, to, Pile: obj;
-        len, flags, refs, comp_0_top, comp_1, comp_2, comp_3, comp_4, comp_5, comp_6, comp_7, comp_8, comp_9);
-    rw!(o.stickers, to, Sticker: obj; sticker, owner, sticker_kind, value, ts);
-    for r in o.ce.iter_mut() {
-        (r.src, r.scope) = (to.obj(r.src), to.obj(r.scope));
-        if until_is_obj(r) {
-            r.until = to.obj(r.until);
-        }
-        let excl = live_excl(r);
-        if excl != 0 {
-            let mapped = to.obj(excl);
-            // Fits: repack a rewritten 32-bit ObjRef into two 16-bit cells.
-            r.regs[0] = mapped as u16 as i16;
-            r.regs[1] = (mapped >> 16) as u16 as i16;
-        }
-    }
-    for t in o.targets.iter_mut() {
-        *t = ObjRef::from_u32(to.obj(t.to_u32()));
-    }
-    rewrite_activated_choices(p.slots, to, o.choices);
+    canonicalize_pending(o.pending, o.pending_free);
 }
 
 /// Canonical sort key for a pending trigger row after CIx rewrite.
@@ -463,22 +503,17 @@ fn pending_key(p: &Pending) -> (u32, u32, u16, u16, u16, u16, u16, u8, u8, u16, 
     )
 }
 
-/// Rewrites pending triggers' object references to CIx, packs all live rows into
-/// `0..n` in canonical sorted order, zeroes the remaining rows, and sets
-/// `pending_free` to one fixed free-list pattern (rows `0..n` used, `n..len` free).
-fn canonicalize_pending(p: &Parts<'_>, to: To<'_>, out: &mut [Pending], free_out: &mut [u32]) {
+/// Packs all live pending trigger rows into `0..n` in canonical sorted order,
+/// zeroes the remaining rows, and sets `pending_free` to one fixed free-list
+/// pattern (rows `0..n` used, `n..len` free).
+fn canonicalize_pending(out: &mut [Pending], free_out: &mut [u32]) {
     let mut n = 0usize;
-    for (i, row) in p.pending.0.iter().enumerate() {
-        if !used(p.pending.1, i) {
+    for i in 0..out.len() {
+        if !used(free_out, i) {
             continue;
         }
-        let mut r = *row;
-        r.source = to.obj(r.source);
-        r.subject = to.obj(r.subject);
-        if let Some(dst) = out.get_mut(n) {
-            *dst = r;
-            n += 1;
-        }
+        out[n] = out[i];
+        n += 1;
     }
     if let Some(live) = out.get_mut(..n) {
         live.sort_unstable_by_key(pending_key);
@@ -492,32 +527,65 @@ fn canonicalize_pending(p: &Parts<'_>, to: To<'_>, out: &mut [Pending], free_out
     }
 }
 
-/// Rewrites the targets of every spell an LKI row holds, as it last was on
+/// Visits the targets of every spell an LKI row holds, as it last was on
 /// the stack (CR 608.2h), and every object that was attached to, blocked or attacked by an
 /// object that has left; a player is a small number and stays.
-fn rewrite_held_images(p: &Parts<'_>, to: To<'_>, spill: &mut [LkiSpill]) {
-    for (i, l) in p.lki.0.iter().enumerate() {
-        if used(p.lki.1, i) {
-            lki_row_spell_retarget(l, spill, |v| to.obj(v));
-            lki_row_objects_retarget(l, spill, |v| to.obj(v));
-            lki_row_attacked_retarget(l, spill, |v| to.obj(v));
+fn visit_held_images(
+    lki: &[Lki],
+    lki_free: &[u32],
+    spill: &mut [LkiSpill],
+    f: &mut impl FnMut(u32) -> u32,
+) {
+    let cell = core::cell::RefCell::new(f);
+    let call = |v| (cell.borrow_mut())(v);
+    for (i, l) in lki.iter().enumerate() {
+        if used(lki_free, i) {
+            lki_row_spell_retarget(l, spill, |v| {
+                if v & GROUP_TAG_MASK == MODE_TAG || v & GROUP_TAG_MASK == GROUP_TAG {
+                    v
+                } else {
+                    call(v)
+                }
+            });
+            lki_row_objects_retarget(l, spill, call);
+            lki_row_attacked_retarget(l, spill, call);
         }
     }
 }
 
-/// Rewrites any bound `ObjRef` held in an activated ability's `choices` run
-/// (CR 702.49c: the returned attacker's defender); seats (`incarnation == 0`)
-/// are unchanged by [`re`].
-fn rewrite_activated_choices(slots: &[Slot], to: To<'_>, choices: &mut [u32]) {
-    for s in slots {
-        if s.stack_source != 0
-            && s.cast_flags & gx_state::event::push_ability::ACTIVATED != 0
-            && let Some((first, n)) = gx_state::event::emit::stack_word::run(s.choice_at)
-            && let Some(run) = choices.get_mut(first..first + n)
-        {
-            for v in run.iter_mut() {
-                *v = to.obj(*v);
+/// Visits any bound `ObjRef` held in a 1-word `choices` run:
+/// - activated abilities (CR 702.49c: returned attacker's defender, paid objects, ability givers),
+///   leaving mode/group tags, divided shares (`n > 1`), and seats (`incarnation == 0`) untouched;
+/// - spells cast for their sneak cost (CR 702.190b), which keep what the returned creature
+///   attacked as `target + 1` in word 0 (seats and mode masks have `incarnation == 0` and stay).
+fn visit_choices(
+    slots: &[Slot],
+    facts_words: &[u64],
+    choices: &mut [u32],
+    f: &mut impl FnMut(u32) -> u32,
+) {
+    for (i, s) in slots.iter().enumerate() {
+        let Some((first, 1)) = stack_word::run(s.choice_at) else {
+            continue;
+        };
+        let Some(v) = choices.get_mut(first) else {
+            continue;
+        };
+        if s.stack_source != 0 {
+            if s.cast_flags & gx_state::event::push_ability::ACTIVATED != 0
+                && *v & GROUP_TAG_MASK != MODE_TAG
+                && *v & GROUP_TAG_MASK != GROUP_TAG
+            {
+                *v = f(*v);
             }
+        } else if facts_words
+            .get(i)
+            .is_some_and(|&w| facts::cast_for(w, SNEAK_ALT_COST))
+            && !gx_state::mutant::on("seat-copy-skips-sneak-choice")
+            && let Some(target) = v.checked_sub(1)
+            && ObjRef::from_u32(target).incarnation != 0
+        {
+            *v = f(target).saturating_add(1);
         }
     }
 }

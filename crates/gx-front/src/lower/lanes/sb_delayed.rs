@@ -13,7 +13,9 @@
 //! member of its top-level `AllOf`): that member is taken out of the event and
 //! kept as [`DelayedTrigger::subject`] (CR 603.7c: the trigger follows that
 //! object), and the body reads the same target as the event's object ([`followed`]). A body
-//! that reads the target while the event names none holds it ([`held_ref`]). An attack's target
+//! that reads the target while the event names none holds it ([`held_ref`]), and one that reads the card a move
+//! of the creating ability made holds that ([`made_ref`]). What the body itself made of the followed object is
+//! the set its move made ([`moved_here`]). An attack's target
 //! attacker is followed in the same way, and the targets of an ability the body grants are that
 //! ability's own (CR 603.3d). Any other
 //! duration (the next end step, an indefinite one), a body that reads another target of
@@ -23,7 +25,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::m1p_delayed::{FOLLOWED, HELD_PLAYER, credited};
+use super::m1p_delayed::{FOLLOWED, HELD_PLAYER, credited, made_ref, swap_outer};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::modal::shift;
@@ -83,6 +85,28 @@ pub(super) fn followed(v: &Value, i: u8) -> Value {
             Value::Obj(kv.iter().map(|(k, x)| (k.clone(), followed(x, i))).collect())
         }
         Value::Arr(xs) => Value::Arr(xs.iter().map(|x| followed(x, i)).collect()),
+        other => other.clone(),
+    }
+}
+
+/// `v` with what a move of its own (`own`) made of the followed target `i` read as the set that move made: the
+/// trigger moved its event's object, and has no target (CR 400.7, 603.7c, 608.2c).
+fn moved_here(v: &Value, i: u8, own: &[i64]) -> Value {
+    let it = args(v);
+    if kind(v) == Some("One")
+        && held_ref::reads_own(it, own)
+        && let Some((_, r)) = super::m1_l19::became(it).filter(|b| b.0 == i)
+    {
+        // Wrong lowering (scenario mutant): what comes back is the source.
+        if crate::toggle::on("moved-followed-object-is-the-source") {
+            return node("One", Value::Obj(vec![("kind".to_owned(), Value::Str("Source".to_owned()))]));
+        }
+        let of = [("phase", Value::Str("After".to_owned())), ("result", r.clone())];
+        return node("Transition", Value::Obj(of.map(|(k, x)| (k.to_owned(), x)).to_vec()));
+    }
+    match v {
+        Value::Obj(kv) => Value::Obj(kv.iter().map(|(k, x)| (k.clone(), moved_here(x, i, own))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| moved_here(x, i, own)).collect()),
         other => other.clone(),
     }
 }
@@ -317,6 +341,7 @@ fn lower_event(
         for k in ["body", "intervening_if"] {
             x = with(&x, k, followed(at(a, k), i));
         }
+        x = with(&x, "body", moved_here(at(&x, "body"), i, &held_ref::own_results(at(&x, "body"))));
     }
     // What is dealt the damage is the event's object where the ability is about it (CR 120.3).
     if let Some(Followed::Damaged(i)) = subject
@@ -363,7 +388,20 @@ fn kept(x: &mut Value, subject: Option<Followed>) -> Result<Option<ObjSet>, Refu
         .collect();
     let outer = outer_targets(at(x, "body"), &own) + outer_targets(at(x, "intervening_if"), &own);
     if outer == 0 {
-        return Ok(None);
+        // CR 603.7c, 400.7: the card a move of the creating ability made, where the body names no other object.
+        let mut made = None;
+        let body = swap_outer(at(x, "body"), &mut made, &made_ref);
+        return Ok(match (body, made) {
+            (Some(body), Some(r)) if own.is_empty() && subject.is_none() => {
+                *x = with(x, "body", body);
+                // Wrong lowering (scenario mutant): the trigger keeps nothing.
+                Some(match crate::toggle::on("made-card-forgotten") {
+                    true => ObjSet::Union(Vec::new()),
+                    false => ObjSet::One(r),
+                })
+            }
+            _ => None,
+        });
     }
     let refused = || shape("delayed trigger reads the creating targets");
     if !own.is_empty() || subject.is_some() || held_ref::pays(at(x, "body")) {

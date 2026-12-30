@@ -81,6 +81,7 @@ fn cast(set: ObjSet) -> Effect {
         free: true,
         count: 1,
         into_exile: None,
+        plays: false,
     }))
 }
 

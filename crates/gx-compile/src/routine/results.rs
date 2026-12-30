@@ -139,6 +139,16 @@ impl ThisWay {
         (self.at, self.start) = (i, start);
     }
 
+    /// Gives up the registers of the properties that none of the effects `later` reads: only the step that
+    /// moved the objects did (CR 608.2h).
+    pub(super) fn forget(&mut self, later: &[Effect]) {
+        if self.captured.is_empty() {
+            return;
+        }
+        let reads = sums(later);
+        self.captured.retain(|c| reads.contains(&(c.0, c.1)));
+    }
+
     /// Notes what follows effect `i` of `list`, the one compiled next.
     pub(super) fn look_ahead(&mut self, list: &[Effect], i: usize) {
         let puts = matches!(list.get(i), Some(Effect::Move(..) | Effect::ChooseCards(_)));
@@ -856,7 +866,12 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
 /// its own: a read this misses finds no capture and refuses at the read
 /// ([`moved_prop`]), and one it finds in a nested body only costs ops.
 fn prop_reads(b: &Body) -> Vec<(usize, Prop)> {
-    let text = format!("{:?}", b.effects);
+    sums(&b.effects)
+}
+
+/// Each `(k, p)` that `effects` read as `Sum(p, Moved(k))`.
+fn sums(effects: &[Effect]) -> Vec<(usize, Prop)> {
+    let text = format!("{effects:?}");
     let mut out = Vec::new();
     for k in 0..8usize {
         for (p, name) in [

@@ -256,6 +256,11 @@ pub enum Casting {
     /// CR 601.3, 702.8a, 603.7: it may be cast as though it had flash, for no more mana. Cast when only this let it be, the
     /// permanent it becomes is sacrificed by its controller at the beginning of the next cleanup step.
     FlashUntilCleanup,
+    /// CR 601.2b, 601.2i, 118.8b: an optional additional cost paid at most once, as
+    /// [`Self::KickerCost`] is, and a condition whose answer is noted once, as the spell becomes cast:
+    /// [`Kicked`](crate::flow::Cond::Kicked) then says that the cost was paid or that the condition
+    /// held. A copy wasn't cast, so of the two it has the cost alone (CR 707.10).
+    OptionalOr(Box<crate::cost::Cost>, Box<crate::flow::Cond>),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

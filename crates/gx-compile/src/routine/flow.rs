@@ -462,15 +462,14 @@ fn try_may_pick(
             return Some(may_put_entered(first, rest, c, t));
         }
         Effect::Discard(x)
-            if !t.this_way.read()
-                && matches!(
-                    **x,
-                    Discard::Cards {
-                        players: PlayerSet::One(PlayerRef::You),
-                        count: Value::Fixed(1),
-                        random: false,
-                    }
-                ) =>
+            if matches!(
+                **x,
+                Discard::Cards {
+                    players: PlayerSet::One(PlayerRef::You),
+                    count: Value::Fixed(1),
+                    random: false,
+                }
+            ) =>
         {
             if !c.adds.is_empty() {
                 return Some(Err("engine:discard in a mana ability".into()));
@@ -557,6 +556,7 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
     t.next = mark;
     t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
+    super::results::record_discard(t, true);
     Ok(())
 }
 
@@ -638,8 +638,11 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if rest.is_empty() {
         return Ok(());
     }
-    if matches!(rest, [Effect::Reflexive { after: 0, .. }]) {
-        return super::line(&rest[0], c, t);
+    if let [e] = rest
+        && super::reflexive::trigger(e).is_some_and(|x| x.0 == 0)
+    {
+        super::reflexive::first_of_may(rest, c, t)?;
+        return super::line(e, c, t);
     }
     let mark = t.next;
     let d = count_picked(t)?;

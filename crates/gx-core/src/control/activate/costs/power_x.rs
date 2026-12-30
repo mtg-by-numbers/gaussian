@@ -47,7 +47,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::ViewId;
 
-use super::super::super::cast::{paid_cost, paid_object};
+use super::super::super::cast::{cost_link, paid_cost, paid_object};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{X_AT, targets};
 
@@ -177,7 +177,8 @@ fn write_tests<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Once leg `l` is paid: writes what the payment made of the object in `si`
 /// for a [`RECORD_PAID`] leg that names it (`BECAME`, CR 400.7j, 608.2k). An
-/// effect finds it only in a public zone, so any other leaves the word 0.
+/// effect finds it only in a public zone, so any other leaves the word 0. The materials of a craft
+/// ability are linked to what they craft (CR 702.167c).
 pub(super) fn record_became<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -185,6 +186,10 @@ pub(super) fn record_became<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     l: &Leg,
     si: usize,
 ) -> Result<(), StepError> {
+    if gx_prog::spell_legs::crafts(l.kind) {
+        let src = cx.read(usize::from(f.at) + super::super::OBJ, 4) as u32;
+        cost_link::crafted(cx, src, si)?;
+    }
     let want = u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::BECAME);
     let named = ab
         .costs

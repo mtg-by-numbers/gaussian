@@ -98,14 +98,17 @@ pub(in crate::routine) fn source_test(k: &C, t: &mut Text<'_>) -> Result<String,
 }
 
 /// The trigger row's test of a source-state condition: echo due (CR 702.30a),
-/// the cast-from zone (601.2a), the alternative cost paid (702.74a) or the tribute not paid (702.104b).
-fn source_row(k: &C) -> Cond {
-    match k {
+/// the cast-from zone (601.2a), the alternative cost paid (702.74a) or the tribute not paid (702.104b);
+/// `None` for any other condition.
+fn source_row(k: &C) -> Option<Cond> {
+    Some(match k {
         C::EchoDue => echo::row(),
-        C::SourceCast(z) => cast::row(*z),
+        C::SourceCast(z) => cast::row(*z, false),
+        C::Not(x) if let C::SourceCast(z) = &**x => cast::row(*z, true),
         C::AltCostPaid(k) => alt::row(*k),
-        _ => tribute::row(),
-    }
+        C::TributeNotPaid => tribute::row(),
+        _ => return None,
+    })
 }
 
 /// Whether an event of `on` has an amount that its row can test (`cond::EVENT_DAMAGE`; CR 603.2): damage, the card an
@@ -237,7 +240,8 @@ fn max_speed_seat(p: &PlayerRef) -> Result<u8, Refusal> {
 
 /// Negates a folded condition for `C::Not(x)`.
 fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
-    if matches!(x, C::ActivePlayerIs(_)) {
+    // CR 601.2a: "if you didn't cast it from your hand" holds of what was never cast, too.
+    if matches!(x, C::ActivePlayerIs(_) | C::SourceCast(_)) {
         return Ok(Fold::Versus(k.clone()));
     }
     Ok(match fold(x).or_else(|_| refuse(k))? {
@@ -483,6 +487,11 @@ pub(crate) fn caused(
     })
 }
 
+/// Whether the condition `k` reads a count that a watch of its own keeps.
+pub(super) fn watches(k: &C) -> bool {
+    compound::watched(k).is_some()
+}
+
 /// The two members of the compound intervening "if" of body `b` (CR 603.4)
 /// for its trigger row, [`Cond::NONE`] twice for any other body.
 pub(in crate::routine) fn members(
@@ -678,9 +687,6 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
         Fold::Over(kind, s, op, n) => over_row(kind, &s, op, n, st)?,
-        Fold::Versus(
-            k @ (C::EchoDue | C::AltCostPaid(_) | C::SourceCast(_) | C::TributeNotPaid),
-        ) => source_row(&k),
         Fold::Renowned(on) => renowned::row(on),
         // CR 603.4: only a tap can be asked; any other event would answer at random.
         Fold::Declared(_) if on != Some(On::Tapped) => {
@@ -691,7 +697,10 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             value: i16::from(is),
             ..Cond::NONE
         },
-        Fold::Versus(k) => super::super::players::row(&k, st)?,
+        Fold::Versus(k) => match source_row(&k) {
+            Some(row) => row,
+            None => super::super::players::row(&k, st)?,
+        },
         // CR 603.10a: the subject as it left, tested when the event occurs.
         Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {
             kind: cond::SUBJECT_HAD_COUNTERS,

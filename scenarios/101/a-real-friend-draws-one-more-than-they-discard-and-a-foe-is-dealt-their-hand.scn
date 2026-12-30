@@ -1,0 +1,53 @@
+# Oracle id c3575cf9-847a-472c-94b3-ef70712c297d: p1 and p3 are friends. p1 discards two cards and draws three; p3 has no card and draws one. p2 and
+# p4 are foes: p2 keeps the three cards and is dealt 3, p4 with none is dealt nothing (CR 101.4).
+scenario a-real-friend-draws-one-more-than-they-discard-and-a-foe-is-dealt-their-hand
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag static oracle multiplayer choice multiplayer damage discard
+def "Stand-in Fury" oracle c3575cf9-847a-472c-94b3-ef70712c297d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Fury" as @h
+card p1 hand "Stand-in Bear" as @b1
+card p1 hand "Filler Card"
+card p2 hand "Stand-in Bear" as @b2
+card p2 hand "Filler Card" x 2
+mana p1 {4}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+p1 choose 1
+p1 choose 2
+
+[expect]
+decision p1 priority
+zone @b1 graveyard
+zone @b2 hand
+count p1 hand 3
+count p2 hand 3
+count p3 hand 1
+count p4 hand 0
+life p1 40
+life p2 37
+life p3 40
+life p4 40

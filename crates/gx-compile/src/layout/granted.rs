@@ -440,7 +440,7 @@ fn push(
 /// the object of the static ability that gives the row: an effect, a body, or a given static.
 pub(crate) fn no_giver(list: &[Granted], was: usize) -> Result<(), Refusal> {
     let names = |g: &Granted| match &g.row {
-        Kind::Activated(a) => gx_prog::spell::names_giver(&a.ops),
+        Kind::Activated(a) => names_giver(a),
         Kind::Trigger(t) => gx_prog::spell::names_giver(&t.ops),
         Kind::Static(_) => false,
     };
@@ -459,10 +459,15 @@ fn giver_kept(row: &Kind) -> Result<(), Refusal> {
     }
 }
 
+/// Whether the text or the cost of the activated ability `r` names the object that gave it.
+fn names_giver(r: &AbilityRow) -> bool {
+    gx_prog::spell::names_giver(&r.ops) || gx_prog::spell::takes_giver(&r.legs)
+}
+
 /// An activated ability keeps its giver in the first word of its choice run, so nothing else of
 /// it may write one there, and it holds one departed object besides its source.
 fn giver_fits(r: &AbilityRow) -> Result<(), Refusal> {
-    if !gx_prog::spell::names_giver(&r.ops) {
+    if !names_giver(r) {
         return Ok(());
     }
     let host = r.ops.iter().any(|w| {
@@ -479,6 +484,15 @@ fn giver_fits(r: &AbilityRow) -> Result<(), Refusal> {
         || r.legs.iter().any(super::parts::records_x)
     {
         return Err("engine:granting object beside another named object".into());
+    }
+    // CR 118.3, 601.2f, 601.2g: a tax adds mana to any cost, and the payment search does not know a part that
+    // unattaches (`gx-core` `control::question`).
+    if r.legs.iter().any(|l| l.kind == gx_prog::part::UNATTACH) {
+        return Err("engine:cost unattach where a tax can add mana".into());
+    }
+    // CR 118.3, 602.2b: nor does it hold back the giver or the object with the ability, which may make mana themselves.
+    if gx_prog::spell::takes_giver(&r.legs) {
+        return Err("engine:cost takes the giver beside a given mana ability".into());
     }
     Ok(())
 }

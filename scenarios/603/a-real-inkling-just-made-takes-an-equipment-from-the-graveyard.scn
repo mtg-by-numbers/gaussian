@@ -1,0 +1,52 @@
+# CR 603.12, 111.1, 608.2c. At p1's upkeep a flying token is made, and the Equipment card then chosen in p1's graveyard enters
+# attached to that token. A creature card there is no choice.
+scenario a-real-inkling-just-made-takes-an-equipment-from-the-graveyard
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag trigger token attach graveyard oracle multiplayer
+def "Long Speech" oracle 6a9cc11b-a223-46f0-bf58-c1e08ad1253d
+def "Short Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Long Speech" as @f
+card p1 graveyard "Short Blade" as @b
+card p1 graveyard "Plain Cub" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end number 3
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @k "2/1 Inkling"
+has-keyword @k flying
+offered choose @b
+not-offered choose @c
+offered choose done
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @b @k
+power @k 4
+controller @b p1
+zone @c graveyard

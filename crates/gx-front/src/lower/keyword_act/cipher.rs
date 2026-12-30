@@ -69,6 +69,7 @@ fn trigger() -> Ability {
         free: true,
         count: 1,
         into_exile: None,
+        plays: false,
     };
     Ability::Triggered {
         event: TriggerEvent::Damage(Box::new(DamageEvent {

@@ -34,13 +34,37 @@ RET";
 const CARD: u16 = 3;
 const ROUTINE: u16 = 21;
 
-struct Book(Vec<Op>);
+/// Seat 1's question of [`TEXT`] when it is for another player (CR 701.38b).
+const PLAYER: &str = "LOAD r1, #255
+GET r2, r0, #BIT
+SUB r1, r1, r2
+LOAD r2, #256
+MUL r2, r2, #257
+ADD r2, r2, r0
+CHOOSE_SEAT r3, r1, r2
+HIDE_ANSWER r3, r0
+";
+
+pub(super) struct Book(Vec<Op>);
 
 impl Book {
-    fn new() -> Self {
-        let range = gx_prog::op::number_range(0, 3).expect("a range");
-        let mut ops = vec![Op::ZERO; TEXT.lines().count()];
-        assemble(&TEXT.replace("RANGE", &range.to_string()), &mut ops).expect("the routine");
+    pub(super) fn new() -> Self {
+        Self::of(TEXT, 0)
+    }
+
+    /// Seat 1 votes for another player.
+    fn of_players() -> Self {
+        let bit = gx_prog::filter::prop::SEAT_BIT.to_string();
+        let (first, rest) = TEXT.split_once('\n').expect("the seat");
+        let (_, rest) = rest.split_once("HIDE_ANSWER r1, r0\n").expect("its question");
+        Self::of(&format!("{first}\n{}{rest}", PLAYER.replace("BIT", &bit)), 0)
+    }
+
+    /// The routine `text`, its numbers from `lo` to 3.
+    fn of(text: &str, lo: u8) -> Self {
+        let range = gx_prog::op::number_range(lo, 3).expect("a range");
+        let mut ops = vec![Op::ZERO; text.lines().count()];
+        assemble(&text.replace("RANGE", &range.to_string()), &mut ops).expect("the routine");
         Self(ops)
     }
 }
@@ -189,4 +213,105 @@ fn no_search_has_an_edge_for_a_number_another_player_chose_secretly() {
     let (own, others) = in_the_batch(&book);
     assert!(own > 0, "seat 0 is never asked for its own number");
     assert_eq!(others, 0);
+}
+
+/// The game as seat 0 is asked, after seat 1 took the option `took`.
+fn seat_1_chose(book: &Book, took: u16) -> (Box<St>, Box<Dv>, Decision, Vec<u32>) {
+    let (mut g, mut d, mut dec, mut codes) = root(book);
+    let mut x = Box::new(Scratch::ZERO);
+    let mut src = StoreRng;
+    for _ in 0..16 {
+        let ans = match (dec.kind, dec.answerer) {
+            (DecisionKind::Choose, 0) => return (g, d, dec, codes),
+            (DecisionKind::Choose, _) => took,
+            (_, s) => {
+                let passes = |&c: &u32| class_of(c) == class::PASS;
+                let first = s == 0 && g.zone_slots(zone::stack(N)).is_empty();
+                codes.iter().position(|c| passes(c) != first).unwrap_or(0) as u16
+            }
+        };
+        let env = &mut Env::new(&mut src, book, &mut *x);
+        let o = apply::<NoJournal, (), St, StoreRng>(&mut g, &mut d, &mut (), env, dec.tag, ans);
+        let Ok(Outcome::Decision(next)) = o else {
+            panic!("no question: {o:?}")
+        };
+        dec = next;
+        codes = legal::posed(&*x, &*g, &dec).expect("a list").to_vec();
+    }
+    panic!("seat 0 is never asked")
+}
+
+/// A world of seat 0 gives seat 1 a word or a player that the question offers, any of them, whatever was chosen
+/// (CR 101.4, 701.38b); a number from 0 goes up to the highest life total.
+#[test]
+fn a_dealt_world_draws_a_word_or_a_player_that_is_offered() {
+    let drawn = |book: &Book, took: u16| -> Vec<u16> {
+        let g = seat_1_chose(book, took).0;
+        let of = |ws: u64| {
+            let mut w = g.clone();
+            Redeal::new().blank_hidden_links(&mut w, 0);
+            draw_answers(&mut w, book, 0, ws);
+            let all = answers(&mut w);
+            assert_eq!((all.len(), all[0].0), (1, 1));
+            all[0].1
+        };
+        (0..400).map(of).collect()
+    };
+    for (book, offered) in [
+        (Book::of(TEXT, 1), [1, 2, 3]),
+        (Book::of_players(), [1, 4, 8]),
+    ] {
+        let one = drawn(&book, 0);
+        assert_eq!(one, drawn(&book, 2), "the world tells what was chosen");
+        assert!(one.iter().all(|n| offered.contains(n)), "{one:?}");
+        for n in offered {
+            assert!(one.iter().filter(|&&m| m == n).count() > 90, "{n} of {one:?}");
+        }
+    }
+    assert!(drawn(&Book::new(), 1).iter().any(|&n| n > 3), "a number from 0 stops at the last option");
+}
+
+/// The player seat 1 voted for is turned to who looks, as the two seats of the row are; a number is not (CR 701.38b).
+#[test]
+fn a_vote_for_a_player_is_seen_from_the_seat_that_looks() {
+    let seen = |book: &Book, took: u16| -> u16 {
+        let g = seat_1_chose(book, took).0;
+        let v = SeatView::new(Board::from_ref(&*g, None), 1);
+        let mut rows = Vec::new();
+        for at in 0..64 {
+            v.object_marks(at, |m| rows.extend((m.kind == SECRET_LINK).then_some(m.value)));
+        }
+        let [row] = rows[..] else {
+            panic!("{rows:?}")
+        };
+        assert_eq!((secret::seat(row), secret::by(row)), (0, 0), "seat 1 is itself");
+        row & (secret::PLAYER | secret::ANSWER)
+    };
+    // Seats 0, 2 and 3 are the third, the first and the second after seat 1.
+    let players = [0, 1, 2].map(|k| seen(&Book::of_players(), k));
+    assert_eq!(players, [1 << 3, 1 << 1, 1 << 2].map(|s| s | secret::PLAYER));
+    assert_eq!([0, 1, 2].map(|k| seen(&Book::new(), k)), [0, 1, 2]);
+}
+
+/// The worlds the batched search deals get their answers from the same draw: of a word or a player, one that is offered.
+#[test]
+fn a_world_of_the_batched_search_draws_what_is_offered() {
+    for (book, offered) in [
+        (Book::of(TEXT, 1), [1, 2, 3]),
+        (Book::of_players(), [1, 4, 8]),
+    ] {
+        let (g, d, dec, codes) = seat_1_chose(&book, 0);
+        let cfg = BatchedConfig {
+            worlds: 16,
+            seed: 11,
+            ..BatchedConfig::default()
+        };
+        let s = BatchedSearch::from_root(&Root::new(&g, &d, &book, dec, &codes), None, cfg);
+        let of = |w: &St| answers(&mut Box::new(*w))[0].1;
+        let mut drawn: Vec<u16> = (0..16).map_while(|i| s.world_store(i).map(of)).collect();
+        assert_eq!(drawn.len(), 16);
+        drawn.sort_unstable();
+        drawn.dedup();
+        assert_eq!(drawn, offered, "each of them, and no other");
+    }
 }

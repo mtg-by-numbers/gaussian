@@ -58,6 +58,7 @@ mod game_long;
 mod given_ban;
 mod given_keyword;
 mod given_suspend;
+mod giver_cost;
 mod harmonize;
 mod held_while_out;
 mod how_it_came;
@@ -563,4 +564,155 @@ fn a_question_about_a_counter_kind_is_undone_and_forked() {
     each_action_undone_and_forked(
         "122/a-real-counter-to-move-is-asked-for-only-while-both-creatures-are-there",
     );
+}
+
+/// Replays a 4-seat scenario to action `k`, decodes the answering seat's copy strictly, applies
+/// action `k`, and diffs the resulting seat copy against the true game after action `k + 1`.
+fn play_on_seat_copy_at(
+    sc: &dsl::Scenario,
+    k: usize,
+    mutant: Option<&'static str>,
+) -> Result<String, String> {
+    let replay = |lim: usize| -> Result<CoreEngine, String> {
+        let mut e = CoreEngine::new();
+        e.setup(sc).map_err(|x| format!("setup {x:?}"))?;
+        let mut n = 0;
+        for s in &sc.steps {
+            match &s.item {
+                dsl::Step::Act(_) if n == lim => return Ok(e),
+                dsl::Step::Act(a) => {
+                    e.apply(a).map_err(|x| format!("act {n}: {x:?}"))?;
+                    n += 1;
+                }
+                dsl::Step::Tape(t) => e.tape(t).map_err(|x| format!("tape {x:?}"))?,
+                _ => {}
+            }
+        }
+        (n == lim)
+            .then_some(e)
+            .ok_or_else(|| format!("only {n} actions"))
+    };
+    let act = sc
+        .steps
+        .iter()
+        .filter_map(|s| match &s.item {
+            dsl::Step::Act(a) => Some(a),
+            _ => None,
+        })
+        .nth(k)
+        .ok_or_else(|| format!("no action #{k}"))?;
+    let mut e = replay(k)?;
+    let seat = four(&mut e).g.regions().control.answerer;
+    let copy_of =
+        |eng: &mut CoreEngine| gx_state::mutant::with(mutant, || four(eng).seat_blob(seat));
+    let mut store = Box::new(n4::Store::EMPTY);
+    gx_blob::StoreCodec::decode(&mut *store, &copy_of(&mut e)?)
+        .map_err(|x| format!("decode {x:?}"))?;
+    let g = four(&mut e);
+    (g.g, g.d) = (store, Box::new(n4::Derived::ZERO));
+    e.apply(act).map_err(|x| format!("apply {x:?}"))?;
+    let (got, want) = (copy_of(&mut e)?, copy_of(&mut replay(k + 1)?)?);
+    Ok(if got == want {
+        String::new()
+    } else {
+        differences(&got, &want)
+    })
+}
+
+/// CR 616.1, 707.5 (#7953): a seat's copy at a public `Replace` question keeps its rows and
+/// payloads (renumbered, not blanked) so the asked seat can decode and play on from it.
+#[test]
+fn a_seats_copy_at_a_replacement_question_plays_on() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = crate::ledger::root().expect("repo root");
+    for (path, k) in [
+        (
+            "scenarios/707/a-real-land-that-copies-no-card-in-a-graveyard-enters-untapped.scn",
+            1,
+        ),
+        (
+            "scenarios/616/a-real-lasting-and-one-time-untap-skip-ask-which-applies.scn",
+            10,
+        ),
+    ] {
+        let sc = dsl::parse(&std::fs::read_to_string(root.join(path)).expect("file")).expect("sc");
+        assert_eq!(
+            play_on_seat_copy_at(&sc, k, None),
+            Ok(String::new()),
+            "{path} #{k}"
+        );
+        if gx_state::mutant::LIVE {
+            let err = play_on_seat_copy_at(&sc, k, Some("seat-copy-blanks-replace-frame"));
+            assert!(
+                err.as_ref().is_err_and(|s| s.contains("RedactedResolve")),
+                "{path} #{k}: wrong engine should refuse decode, got {err:?}"
+            );
+        }
+    }
+}
+
+/// CR 702.190b (#7953): a sneak spell's `object + 1` choice word is renumbered so the entering
+/// creature still attacks the planeswalker when playing on from a seat's copy.
+#[test]
+fn a_sneak_spell_in_a_seats_copy_still_enters_attacking_the_planeswalker() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = crate::ledger::root().expect("repo root");
+    let path = "scenarios/702/a-real-sneak-creature-enters-tapped-and-attacking-what-the-returned-one-attacked.scn";
+    let text = std::fs::read_to_string(root.join(path))
+        .expect("file")
+        .replace(
+            "card p2 battlefield \"Ash Seer\" as @walker",
+            "card p2 hand \"Ash Seer\" as @walker",
+        )
+        .replace(
+            "p1 pass-to p1 begin-combat",
+            "p1 op MOVE @walker battlefield\np1 pass-to p1 begin-combat",
+        );
+    let sc = dsl::parse(&text).expect("sc");
+    let k = sc
+        .steps
+        .iter()
+        .filter_map(|s| match &s.item {
+            dsl::Step::Act(a) => Some(a),
+            _ => None,
+        })
+        .position(|a| a.verb == dsl::Verb::Choose && a.args == [dsl::Arg::Handle("scout".into())])
+        .expect("choose @scout")
+        + 4;
+    assert_eq!(
+        play_on_seat_copy_at(&sc, k, None),
+        Ok(String::new()),
+        "sneak #{k}"
+    );
+    if gx_state::mutant::LIVE {
+        let w = play_on_seat_copy_at(&sc, k, Some("seat-copy-skips-sneak-choice"));
+        assert!(w != Ok(String::new()), "wrong engine should diverge: {w:?}");
+    }
+}
+
+/// CR 607.2a (#7953): slot 0 at incarnation 16 has link tag `0x0000`, which must be renumbered
+/// so the exiled card still returns when playing on from a seat's copy.
+#[test]
+fn slot_zero_at_incarnation_sixteen_returns_its_exiled_card_from_a_seats_copy() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = crate::ledger::root().expect("repo root");
+    let path = "scenarios/607/a-real-exiler-back-for-the-eighth-time-returns-no-card-of-its-first-life.scn";
+    let sc = dsl::parse(&std::fs::read_to_string(root.join(path)).expect("file")).expect("sc");
+    for k in [82, 87] {
+        assert_eq!(
+            play_on_seat_copy_at(&sc, k, None),
+            Ok(String::new()),
+            "exiler #{k}"
+        );
+        if gx_state::mutant::LIVE {
+            let w = play_on_seat_copy_at(&sc, k, Some("seat-copy-skips-zero-link-tag"));
+            assert!(w != Ok(String::new()), "exiler #{k} wrong engine: {w:?}");
+        }
+    }
 }

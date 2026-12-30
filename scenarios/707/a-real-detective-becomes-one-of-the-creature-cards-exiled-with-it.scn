@@ -1,0 +1,148 @@
+# Four seats. A real creature (Oracle id 4ec0b64d-c793-47a6-9c26-9ad4d9e9c182) exiles a card of any graveyard as it attacks and
+# makes a Clue. With only a land exiled a sacrificed Clue asks nothing. Two creature cards later its player picks one of
+# the two, or none, and it is that card until the turn ends (CR 707.2, 608.2d); a creature card something else exiled is
+# not offered.
+scenario a-real-detective-becomes-one-of-the-creature-cards-exiled-with-it
+cites 707.2 608.2d 607.2a
+source cr-rule 707.2
+seats 4
+format commander
+tag copy exile attack linked choose oracle multiplayer
+def "Stand-in Sleuth" oracle 4ec0b64d-c793-47a6-9c26-9ad4d9e9c182
+def "Stand-in Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Sleuth" as @s
+card p2 graveyard "Stand-in Raider" as @j
+card p3 graveyard "Stand-in Wurm" as @w
+card p4 graveyard "Stand-in Forest" as @l
+card p1 exile "Stand-in Wurm" as @o
+autopay
+card p1 battlefield "Stand-in Forest" x 6
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 choose target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l exile
+token @c1 "Clue"
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @c1
+stats @s 2 3
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 choose target @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @c3 "Clue"
+token @c2 "Clue"
+
+[actions]
+p1 activate @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @j
+offered choose @w
+offered choose done
+not-offered choose @l
+not-offered choose @o
+
+[actions]
+p1 choose done
+
+[expect]
+stats @s 2 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @j
+
+[expect]
+stats @s 3 1
+has-keyword @s haste
+subtype @s Goblin
+zone @j exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+
+[expect]
+stats @s 2 3
+not-keyword @s haste

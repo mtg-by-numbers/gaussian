@@ -659,8 +659,13 @@ fn split_found(
     } else {
         u32::from(take)
     };
-    t.lines
-        .push(format!("LOAD r{k}, #{}", SEARCH_LOOK | n << 8 | n));
+    let enter = match to {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
+            gx_prog::op::search_look::ENTER | gx_prog::op::search_look::KEEP_IF_EMPTY
+        }
+        _ => 0,
+    };
+    super::operand::emit_search_look_counts(k, SEARCH_LOOK | enter | n << 8 | n, c, t);
     // Wrong compile (CR 608.2d): the searcher is never asked, every found
     // card is chosen.
     if crate::toggle::on("split-found-choice-skipped") {

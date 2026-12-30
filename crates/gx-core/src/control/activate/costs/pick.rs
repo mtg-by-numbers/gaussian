@@ -105,6 +105,10 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.filter.reads_x() && !gx_state::mutant::on("cost-x-unread") {
         fx.x = cx.cost_x;
     }
+    // CR 113.10, 201.5a, 602.2b: the object that gave the ability, for a part that takes it.
+    if gx_prog::spell::names_the_giver(&l.filter) {
+        fx.event_object = super::grant::taken(cx, me);
+    }
     let p = l.part();
     let taps = p.taps();
     let watched = if taps {
@@ -321,6 +325,10 @@ fn window<M>(
         return 0;
     };
     if yard::controlled(fcx.p, s.zone, fcx.n) && e.controller() != seat {
+        return 0;
+    }
+    // CR 701.3d: only what is attached becomes unattached.
+    if fcx.p.does == Does::Unattach && s.attached == ObjRef::NONE.to_u32() {
         return 0;
     }
     // CR 122.8, 602.2b: only a permanent holding the counters can pay.

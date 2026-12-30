@@ -6,10 +6,12 @@
 
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
 use gx_view::repl_index;
 
 use super::super::counters::movable_counters;
+use super::super::library::put_enter_spec;
 use super::super::{Exec, Routine, amount};
 
 impl Exec<'_> {
@@ -77,8 +79,9 @@ impl Exec<'_> {
         movable_counters(g, from, to, k, 1) != 0
     }
 
-    /// Whether a yes to the `CHOOSE_MAY reg, seat` at `pc` could only put counters where they can't be put (CR 608.2d,
-    /// 614.17b): nobody is asked, and the register reads no.
+    /// Whether a yes to the `CHOOSE_MAY reg, seat` at `pc` could only put counters where they can't
+    /// be put, or put cards onto the battlefield that can't enter (CR 608.2d, 101.2, 614.17):
+    /// nobody is asked, and the register reads no.
     pub(super) fn skip_barred_put<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -90,7 +93,8 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        if !self.work.derive.prog.has_cant_move() {
+        let prog = self.work.derive.prog;
+        if !prog.has_cant_move() && !prog.has_cant_enter() {
             return false;
         }
         let body = pc.saturating_add(1);
@@ -107,10 +111,11 @@ impl Exec<'_> {
         }
     }
 
-    /// `Some` when the ops from the `pc` on, up to `end`, come to counters that can't be put before anything else: on one
-    /// object, or in one batch on each of a set, of which no member can take one. What stands behind them is done "if
-    /// you do"; only more counters on the same object are a part of the one instruction. It writes the registers.
-    /// So one yes to counters on two targets has to put them in one batch.
+    /// `Some` when the ops from the `pc` on, up to `end`, come only to counters that can't be put
+    /// or cards that can't enter before anything else: on one object, or in one batch on each of a
+    /// set, of which no member can do it. For counters, what stands behind a single non-batch put
+    /// is done "if you do"; for battlefield puts, every op up to `end` must be a barred put or a
+    /// rider on one. It writes the registers.
     #[cold]
     #[inline(never)]
     fn only_barred_puts<G: EmitStore + Source>(
@@ -124,25 +129,46 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let op = |at: u16| Instr::decode(*routine.ops.get(usize::from(at))?).ok();
-        let (mut batch, mut barred) = (false, false);
+        let (mut batch, mut barred, mut enter_obj) = (false, false, None);
         // Every loop over objects ends; the bound is for a routine that jumps back for another reason.
         for _ in 0..u16::MAX {
             let at = self.pc;
-            let ins = op(at).filter(|_| at < end)?;
+            if at >= end {
+                return barred.then_some(());
+            }
+            let ins = op(at)?;
             self.pc = at.wrapping_add(1);
+            if is_enter_rider(&ins, enter_obj) {
+                continue;
+            }
             match ins.op {
                 Opcode::AddCounters => {
-                    if !self.barred_put(g, d, routine, &ins, at) {
+                    if self.barred_put(g, d, routine, &ins, at) != Some(true) {
                         return None;
                     }
-                    let same = |i: Instr| i.op == ins.op && i.args[0] == ins.args[0];
                     if !batch {
-                        let more = (at.saturating_add(1)..end).filter_map(op).any(same);
-                        return (!more).then_some(());
+                        return (!has_more_counters(
+                            routine,
+                            at.saturating_add(1),
+                            end,
+                            ins.args[0],
+                        ))
+                        .then_some(());
                     }
                     barred = true;
                 }
+                Opcode::PutOntoBattlefield | Opcode::PutAttached => {
+                    match self.barred_put(g, d, routine, &ins, at) {
+                        Some(true) => {
+                            barred = true;
+                            enter_obj = Some(ins.args[0]);
+                        }
+                        None => {}
+                        Some(false) => return None,
+                    }
+                }
                 Opcode::BatchOpen if !batch => batch = true,
+                Opcode::BatchClose if enter_obj.is_some() => batch = false,
                 Opcode::BatchClose => return barred.then_some(()),
                 _ => self.read_op(g, d, routine, &ins, at)?,
             }
@@ -150,9 +176,10 @@ impl Exec<'_> {
         None
     }
 
-    /// The options of the `CHOOSE_VALUE` at `pc` among `n` lists that begin with counters that can't be put, a bit for
-    /// each (CR 608.2d, 614.17b). The lists stand below the op as `gx-compile::routine::choose_among` writes them: each
-    /// but the last behind the jump over it.
+    /// The options of the `CHOOSE_VALUE` at `pc` among `n` lists that begin with counters that can't
+    /// be put or a card that can't enter the battlefield, a bit for each (CR 608.2d, 101.2, 614.17).
+    /// The lists stand below the op as `gx-compile::routine::choose_among` writes them: each but the
+    /// last behind the jump over it.
     #[cold]
     #[inline(never)]
     pub(super) fn barred_options<G: EmitStore + Source>(
@@ -177,7 +204,7 @@ impl Exec<'_> {
                 };
                 (at, next) = (at.saturating_add(1), over);
             }
-            if op(at).is_some_and(|ins| self.barred_put(g, d, routine, &ins, pc)) {
+            if op(at).is_some_and(|ins| self.barred_put(g, d, routine, &ins, at) == Some(true)) {
                 out |= 1 << i;
             }
             at = next;
@@ -185,7 +212,9 @@ impl Exec<'_> {
         out
     }
 
-    /// Whether `ins` puts counters of one kind on one object or player that can't have them now (CR 614.17c).
+    /// Whether `ins` puts counters on an object or player that can't have them, or puts a live card
+    /// onto the battlefield that can't enter (CR 608.2d, 101.2, 614.17). Returns `None` for a
+    /// battlefield put whose object is gone or already on the battlefield (a no-op inside a batch).
     fn barred_put<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -193,21 +222,45 @@ impl Exec<'_> {
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> bool
+    ) -> Option<bool>
     where
         G::Derived: Buffer,
     {
-        // Engine point (CR 608.2d): wrong, counters that can't be put are offered.
-        if ins.op != Opcode::AddCounters || gx_state::mutant::on("barred-counters-offered") {
-            return false;
+        match ins.op {
+            Opcode::AddCounters => {
+                // Engine point (CR 608.2d): wrong, counters that can't be put are offered.
+                if !self.work.derive.prog.has_cant_move()
+                    || gx_state::mutant::on("barred-counters-offered")
+                {
+                    return Some(false);
+                }
+                let Arg::Imm(id @ 1..=0xff) = ins.args[1] else {
+                    return Some(false);
+                };
+                let Ok(Some(to)) = self.val(routine, ins.args[0], pc, ins.op) else {
+                    return Some(false);
+                };
+                Some(!self.may_be_put(g, d, to, id as u8))
+            }
+            _ if let Some((seat_arg, flags)) = put_enter_spec(ins) => {
+                if !self.work.derive.prog.has_cant_enter() {
+                    return Some(false);
+                }
+                let obj = self.val(routine, ins.args[0], pc, ins.op).ok()??;
+                let si = self.find_for_action(g, obj)?;
+                let sl = g.regions().slots.get(si).copied()?;
+                if sl.zone == zone::battlefield(g.regions().n) {
+                    return None;
+                }
+                let s = self.val(routine, seat_arg, pc, ins.op).ok()??;
+                let seat = Self::put_seat(g, s, sl.owner(), flags, pc).ok()?;
+                Some(
+                    super::super::entering_barred(g, d, &mut self.work.derive, (si, seat, flags))
+                        .unwrap_or(false),
+                )
+            }
+            _ => Some(false),
         }
-        let Arg::Imm(id @ 1..=0xff) = ins.args[1] else {
-            return false;
-        };
-        let Ok(Some(to)) = self.val(routine, ins.args[0], pc, ins.op) else {
-            return false;
-        };
-        !self.may_be_put(g, d, to, id as u8)
     }
 
     /// Whether `ev` can't happen now (CR 614.17c); an index that can't be read says no.
@@ -405,10 +458,14 @@ impl Exec<'_> {
             Opcode::ForEachObj | Opcode::Count | Opcode::Get => {
                 self.each_step(g, d, routine, ins, pc).ok()?
             }
+            Opcode::ForEachIn => self.for_each_in(g, ins, pc).ok()?,
             Opcode::Follow => self.follow_step(g, ins, pc).ok()?,
             Opcode::Next => {
-                let (head, at) = Self::each_head(routine, ins)?;
-                self.next_each(g, d, routine, &head, at, pc).ok()?
+                if let Some((head, at)) = Self::each_head(routine, ins) {
+                    self.next_each(g, d, routine, &head, at, pc).ok()?;
+                } else {
+                    self.next_in(g, routine, ins, pc).ok()?;
+                }
             }
             _ if only_reads(op) => self.arith_op(routine, op, [a, b, c], pc).ok()?,
             _ => return None,
@@ -440,9 +497,31 @@ fn only_reads(op: Opcode) -> bool {
             | Opcode::CountCounters
             | Opcode::GetTally
             | Opcode::ForEachObj
+            | Opcode::ForEachIn
             | Opcode::Follow
             | Opcode::Count
             | Opcode::Get
             | Opcode::Next
     )
+}
+
+/// Whether `ins` is a rider attached to the barred battlefield entry of `enter_obj`.
+fn is_enter_rider(ins: &Instr, enter_obj: Option<Arg>) -> bool {
+    match ins.op {
+        Opcode::AddCounters => {
+            enter_obj == Some(ins.args[0])
+                && Exec::imm(ins.args[1]) & super::super::ENTERING_COUNTER != 0
+        }
+        Opcode::AddEffect => enter_obj == Some(ins.args[1]),
+        Opcode::CollectNext => true,
+        Opcode::EnterAttacking => matches!(ins.args[2], Arg::Imm(_)),
+        _ => false,
+    }
+}
+
+/// Whether `routine` has another `ADD_COUNTERS` on `obj` in `from..end`.
+fn has_more_counters(routine: &Routine<'_>, from: u16, end: u16, obj: Arg) -> bool {
+    (from..end)
+        .filter_map(|at| Instr::decode(*routine.ops.get(usize::from(at))?).ok())
+        .any(|i| i.op == Opcode::AddCounters && i.args[0] == obj)
 }

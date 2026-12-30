@@ -724,7 +724,15 @@ fn own_ways_of<
     memo: &mut Listing<MODS, FLEX>,
     (printed, alt): (bool, bool),
 ) -> bool {
-    if printed && printed_testable(cx, seat, (slot, card), spell, memo, true, face).unwrap_or(false)
+    // CR 118.6, 118.6a: a face with no mana cost has none to pay, but it may be cast for another cost it has.
+    let none = cx.env.derive.prog.face(card, face).no_cost;
+    // Engine point (CR 118.6a, wrong): from anywhere but a hand such a card is not castable at all.
+    if none && gx_state::mutant::on("no-mana-cost-no-way-from-another-zone") {
+        return false;
+    }
+    if printed
+        && !none
+        && printed_testable(cx, seat, (slot, card), spell, memo, true, face).unwrap_or(false)
     {
         return true;
     }

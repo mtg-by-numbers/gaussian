@@ -211,13 +211,28 @@ fn life_tap_and_move_additional_costs_lower_and_read_all_fields() {
     }
 }
 
-/// A part the engine cannot pay while casting, a random discard, an optional
+/// `f43c68f1`: a card discarded at random is one part, picked by nobody (CR 701.9b).
+#[test]
+fn a_random_discard_lowers_to_its_part() {
+    let Casting::AdditionalCost(c) = lowered(RANDOM) else {
+        panic!("not an additional cost")
+    };
+    assert!(matches!(
+        c.parts[..],
+        [CostPart::Discard {
+            count: 1,
+            random: true,
+            ..
+        }]
+    ));
+}
+
+/// A part the engine cannot pay while casting, an optional
 /// cost, an announced-X or zero count, a source move, and two non-mana parts
 /// keep their refusal by name.
 #[test]
 fn other_shapes_keep_the_refusal() {
     for x in [
-        RANDOM,
         LIFE_ZERO,
         TAP_ANY,
         MOVE_SOURCE,
@@ -319,6 +334,16 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
         ("10fd868f-45b3-4e2f-89d9-5c0b8a92f9fe", "zone: Graveyard"),
         ("498707db-258f-423a-9ff6-9e294fce84d6", "zone: Graveyard"),
         ("51f1ceb9-2305-4a4e-b422-7dd7f8deef98", "zone: Graveyard"),
+        // A counter on a creature of the caster's.
+        ("367ec7c5-8c76-4af6-b941-a3a8c2ff67ff", "PutCountersOn"),
+        ("464749e1-9df2-47d0-8fcd-516f566022b5", "PutCountersOn"),
+        // A card at random.
+        ("144d42b8-5c44-4a36-9028-75229047e56c", "random: true"),
+        ("2b6d95b5-0680-43ae-9ff3-8e287a9eb837", "random: true"),
+        // A card of a kind that may be shown, or a permanent of the kind controlled.
+        ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "OptionalOr"),
+        ("fbed6f1a-e224-413c-b13e-3555caaef02a", "OptionalOr"),
+        ("46bc0aaf-987f-4c8d-b98b-50b90f97c9a3", "CantBeCountered(Some"),
     ] {
         let lowered = ix
             .lower_one(id)

@@ -36,6 +36,25 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64
         .unwrap_or(0)
 }
 
+/// Where the spell that `obj` is or was came from, as "you cast it from your hand" asks for the player
+/// `you` ([`gx_state::facts::cast_from`]; CR 601.2a, 608.2h).
+pub(crate) fn cast_from<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+    you: u8,
+) -> u64 {
+    let w = of(g, group, obj);
+    gx_state::facts::cast_from(w, you, || {
+        let r = g.regions();
+        let si = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(obj));
+        match si.and_then(|si| r.slots.get(usize::from(si))) {
+            Some(s) => Some(s.owner()),
+            None => crate::act::held_lki_owner(g, group, obj).map(|o| o as u8),
+        }
+    })
+}
+
 /// `GET` of a gift, renowned or monstrous flag of a facts word, or of which alternative cost
 /// was paid (CR 702.174, 118.9, 702.112b, 701.37b).
 pub fn flag_prop(w: u64, p: u8) -> u32 {
@@ -53,8 +72,6 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
             u32::from(gx_prog::casting::alt::WARP)
         }
         prop::ALT_PAID => get(w, gx_state::facts::ALT) as u32,
-        // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
-        prop::CAST_FROM => get(w, gx_state::facts::ZONE) as u32,
         prop::MONSTROUS => u32::from(get(w, gx_state::facts::MONSTROUS) != 0),
         _ => renowned(w),
     }
@@ -760,7 +777,7 @@ fn devoured<G: EmitStore + ?Sized>(g: &mut G, of: u32) -> u32 {
     crate::marks::link_value(g, of, crate::marks::link::DEVOUR).into()
 }
 
-/// `GET` of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
+/// `GET`, for the player `you`, of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
 /// 601.2a): gift promised or given, alternative cost paid, renowned, monstrous and
 /// the zone cast from, of what crewed it (CR 702.122b) or it devoured (CR 702.82b), and its unlocked doors (CR 709.5c); `None` for any other property.
 pub(crate) fn get_prop<G: EmitStore + ?Sized>(
@@ -768,8 +785,13 @@ pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     group: Option<u16>,
     v: u32,
     p: u8,
+    you: u8,
 ) -> Option<u32> {
     use gx_prog::filter::prop;
+    // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
+    if p == prop::CAST_FROM {
+        return Some(cast_from(g, group, v, you) as u32);
+    }
     if p == prop::CREWED_BY {
         return Some(crewed_by(&g.regions(), v));
     }
@@ -781,7 +803,7 @@ pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     }
     let flag = matches!(
         p,
-        prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::MONSTROUS | prop::CAST_FROM
+        prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::MONSTROUS
     );
     if !flag && p != prop::GIFTED {
         return None;

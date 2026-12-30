@@ -53,6 +53,7 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
         free: true,
         count: 1,
         into_exile: None,
+        plays: false,
     }))]));
     let row = layout::compile(&card, &Subtypes::default()).expect("PlayCards compiles");
     let ops: Vec<Instr> = row
@@ -93,6 +94,7 @@ fn paid_play_cards_clears_free_flag() {
         free: false,
         count: 1,
         into_exile: None,
+        plays: false,
     })));
     let row = layout::compile(&card, &Subtypes::default()).expect("paid PlayCards compiles");
     let cast = row
@@ -113,6 +115,7 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
         free: true,
         count: 5,
         into_exile: None,
+        plays: false,
     })));
     assert_eq!(
         layout::compile(&bad_count, &Subtypes::default())
@@ -129,6 +132,7 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
         free: true,
         count: 1,
         into_exile: None,
+        plays: false,
     })));
     assert_eq!(
         layout::compile(&bad_set, &Subtypes::default())
@@ -152,6 +156,7 @@ fn a_type_is_asked_of_the_face_being_cast() {
             free: true,
             count: 1,
             into_exile: None,
+            plays: false,
             copies: None,
             by: PlayerRef::You,
         }));
@@ -195,6 +200,7 @@ fn another_player_casts_where_nothing_caps_the_spell() {
             free: true,
             count: 1,
             into_exile: None,
+            plays: false,
         };
         let play = Effect::PlayCards(Box::new(play));
         let e = if may { Effect::May(vec![play]) } else { play };
@@ -235,6 +241,7 @@ fn a_cast_that_exiles_some_of_its_spells_has_two_filters() {
             },
             free: true,
             count: 1,
+            plays: false,
             into_exile: Some(exiled),
         })));
         let row = layout::compile(&card, &Subtypes::default()).expect("compiles");

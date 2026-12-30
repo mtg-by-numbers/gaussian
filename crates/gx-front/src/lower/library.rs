@@ -626,11 +626,11 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
 }
 
 /// "Attached to a creature you control", "attached to that token": the permanents that pass the filter `f`,
-/// or the objects just created, of which it is one.
+/// or the objects just created or a reflexive trigger's own, of which it is one.
 fn chosen_host(f: &Value) -> Result<AttachHost, Refusal> {
     let made = (kind(f) == Some("InSet")).then(|| object_set(args(f)));
     Ok(AttachHost::Among(match made {
-        Some(Ok(set @ ObjSet::Created(_))) => set,
+        Some(Ok(set @ (ObjSet::Created(_) | ObjSet::EventGroup))) => set,
         _ => ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,

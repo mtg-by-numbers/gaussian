@@ -1,0 +1,84 @@
+# Four seats. A real artifact (Oracle id 120e9013-b07b-49d9-8b86-f6c26315581d) exiles two cards of p1's hand face down; p1
+# may look at them and so chooses which one it returns (CR 406.4). Once p1 has lost the artifact to p2
+# the other one goes to its owner's graveyard.
+scenario a-real-sceptre-gives-back-a-chosen-card-and-buries-the-rest-when-it-goes
+cites 406.4 406.3
+source cr-rule 406.4
+seats 4
+format commander
+tag exile face-down choose linked control oracle multiplayer
+def "Stand-in Sceptre" oracle 120e9013-b07b-49d9-8b86-f6c26315581d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Sceptre" as @k
+card p2 battlefield "Stand-in Ring" as @r
+card p1 hand "Stand-in Bear" as @a
+card p1 hand "Stand-in Wurm" as @b
+card p1 hand "Stand-in Ring" as @c
+card p1 exile "Stand-in Ring" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 op UNTAP @k
+p1 activate @k ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+face-down @a
+face-down @b
+known-to @a p1
+known-to @b p1
+hidden-from @a p2
+hidden-from @b p2
+
+[actions]
+p1 op UNTAP @k
+p1 activate @k ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @o
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+zone @b exile
+
+[actions]
+p1 op EXCHANGE_CONTROL @k @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @k p2
+zone @b graveyard
+count p1 graveyard 1
+zone @o exile

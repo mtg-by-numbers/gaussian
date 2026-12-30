@@ -6,6 +6,9 @@
 //! |---|---|
 //! | one `ChooseCards { player: bound seat, set: that seat's hand or graveyard, to: hand, graveyard, exile, (one card) library or the battlefield }` | `SET_OP sP, sP, #0`; `FOR_EACH_SEAT r, #seats, #e`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #zone, #cause`, or for the battlefield `BATCH_OPEN`; `FOR_EACH_IN o, sP, #e2`; `PUT_ONTO_BATTLEFIELD o, ctx.controller, #(tapped \| owner)`; `NEXT`; `BATCH_CLOSE` |
 //!
+//! The same under one `If` of the loop's player ("each player who received no votes may put a card"): the choice of
+//! a seat the condition does not hold for is jumped over, before anything moves (CR 101.4, 608.2c).
+//!
 //! `sP` is a set register no earlier line names; a seat's pick waits there
 //! while the next seat chooses, so a later chooser sees none of the earlier
 //! moves. Several cards a seat puts into its library refuse by name (their
@@ -24,7 +27,7 @@ const PUT_OWNER: u8 = 32;
 /// Whether the body of `x` is a pick this module compiles: by the bound seat, or by the
 /// controller of a card of each seat's graveyard (CR 608.2d), and not put attached.
 pub(super) fn takes(x: &ForEach) -> bool {
-    let [Effect::ChooseCards(pick)] = &x.body[..] else {
+    let Some((Effect::ChooseCards(pick), _)) = super::gather::sole(&x.body) else {
         return false;
     };
     let bound = PlayerRef::Bound(x.binding);
@@ -39,7 +42,7 @@ pub(super) fn takes(x: &ForEach) -> bool {
 /// Compiles `x` as one round of choices and one simultaneous move when its
 /// body has that shape; `Ok(false)` leaves `x` to the loop of `players::line`.
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
-    let [Effect::ChooseCards(pick)] = &x.body[..] else {
+    let Some((Effect::ChooseCards(pick), only)) = super::gather::sole(&x.body) else {
         return Ok(false);
     };
     if !takes(x) || t.batched {
@@ -67,7 +70,15 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let head = t.pc();
     t.lines.push(String::new());
     let gather = if in_turn { None } else { Some(all) };
+    // Wrong compile (scenario mutant): every seat chooses, whatever the condition says of it.
+    let only = only.filter(|_| !crate::toggle::on("each-chooses-whatever-is-asked"));
+    let over = only.map(|k| super::gather::passed_over((x.binding, k), s, c, t));
+    let over = over.transpose()?;
     self::pick(pick, s, gather, c, t)?;
+    if let Some(over) = over {
+        let next = t.pc();
+        super::super::flow::fill(t, over, format!("JUMP #{next}"));
+    }
     t.release(body_mark, c);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -114,7 +125,9 @@ pub(super) fn pick(
     if one.player != PlayerRef::You {
         one.player = seat;
     }
-    put_from_hand::cards_into(&one, gather, c, t)
+    // CR 608.2d: a card that its own player puts onto the battlefield is chosen and put in one instruction.
+    let enter = x.player != PlayerRef::You && put_from_hand::enters_battlefield(&one);
+    put_from_hand::cards_into(&one, gather, enter, c, t)
 }
 
 /// Whether `x` is a pick by the looped player `me` of cards of their own graveyard, for exile.

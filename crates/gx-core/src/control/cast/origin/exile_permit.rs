@@ -315,9 +315,6 @@ pub(super) fn push<
         }
     }
     let prog = cx.env.derive.prog;
-    if prog.face(card, 0).no_cost {
-        return true;
-    }
     let Some(mut spell) = prog.spell(card, 0) else {
         return true;
     };

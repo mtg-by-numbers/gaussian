@@ -7,7 +7,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
+use gx_ir::effect::{Body, Carries, Counter, Destination, Effect, Mana, Recipient};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::Library;
@@ -230,6 +230,58 @@ fn a_tap_is_tested_before_and_after_the_guard() {
     let want = [Opcode::Test, Opcode::Tap, Opcode::Test, Opcode::Mul];
     assert!(in_order(&ops, &want), "{ops:?}");
     assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn an_attachment_is_counted_before_and_after_it() {
+    // CR 603.12, 701.3b: attached to it before is not becoming attached.
+    let body = after(Effect::Attach {
+        what: ObjRef::Source,
+        to: ObjRef::Target(0),
+    });
+    let ops = ops(&body).expect("an attachment before a reflexive trigger compiles");
+    let want = [Opcode::Count, Opcode::AttachTo, Opcode::Count, Opcode::Sub];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn one_object_of_the_text_before_goes_along() {
+    // CR 603.12, 608.2c: "that creature" is a target of the ability that puts the trigger.
+    let along = |carries| {
+        ops(&Body {
+            effects: vec![
+                Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
+                Effect::Reflexive {
+                    after: 0,
+                    body: Box::new(Body {
+                        carries,
+                        ..Body::default()
+                    }),
+                },
+            ],
+            ..Default::default()
+        })
+        .expect("a trigger with an object along compiles")
+    };
+    let want = [Opcode::SetOp, Opcode::SetAdd, Opcode::Reflex];
+    assert!(in_order(&along(Carries::Object(ObjRef::Target(0))), &want));
+    assert!(!in_order(&along(Carries::Nothing), &want));
+}
+
+#[test]
+fn a_gift_is_asked_for_only_while_it_can_be_made() {
+    // CR 608.2d: the count of the permanent there comes before the question.
+    let ops = ops(&Body {
+        effects: vec![Effect::May(vec![Effect::GainControlThen(
+            PlayerRef::Target(0),
+            ObjRef::Target(1),
+            Vec::new(),
+        )])],
+        ..Default::default()
+    })
+    .expect("a gift that may be made compiles");
+    assert!(in_order(&ops, &[Opcode::Count, Opcode::JumpIf, Opcode::ChooseMay]), "{ops:?}");
 }
 
 #[test]

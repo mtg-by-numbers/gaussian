@@ -479,7 +479,8 @@ A spell that an effect has enter with more counters ("that creature enters with 
 counters") carries them as a mark, one link id for each row of `gx_prog::enter::ENTERS_WITH`,
 summed over every such effect; `own::granted` adds them to the same counters, so a replacement
 of the event sees them all (CR 614.1c, 616.1). The mark is the spell's: a copy of it, and the card as
-any later object, has none (CR 400.7, 707.10).
+any later object, has none (CR 400.7, 707.10). A spell that gains bloodthirst has its row too: the number holds the
+condition beside the count (`gx_prog::enter::under`), which is asked as the permanent enters (CR 614.12, 702.54a).
 A game whose program has no grant (`has_entry_grants()` false) pays one
 flag test per entering move. A program that has grant cards pays the pass only
 while a permanent *on the battlefield* carries grants: the gate walks the
@@ -940,6 +941,10 @@ it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::d
   the actions are checked again before a player gets priority (CR 704.3; `control::sba::followed`).
 - Two permanents whose texts do something to the permanent itself, or keep a card exiled with it (CR 607.2a), are two
   effects, and the affected player chooses (CR 616.1): their step is about `on::SOURCE` (`spends_its_own`).
+- An effect that sends one spell elsewhere as it resolves is a created row of that spell (`Repl::AsResolves`;
+  CR 608.2n, 614.1a): its qualifier is `RESOLVED`, so a spell that is countered goes to the graveyard, and it goes
+  with its source gone (CR 611.2a). What follows the exile ("it becomes plotted", "return it") is the text behind it.
+  Rebound that is given is such a row with rebound's own routine (CR 702.88a), and the program says that it has rebound.
 - A move to a graveyard that goes to exile and has "when you do, ..." or anything else behind it that no step says
   has a row of its own for each object that moves (`replace::body::behind_move`; CR 614.6, 603.12a). The row names
   the card in exile, not the object that left (CR 400.7), so a text can return it later. A text that asks what the

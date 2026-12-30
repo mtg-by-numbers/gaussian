@@ -14,7 +14,7 @@ use gx_front::ir::ability::Ability as IrAbility;
 use gx_front::ir::card::Card;
 use gx_front::ir::cost::CostPart;
 use gx_front::ir::effect::{Effect, Recipient, TargetKind};
-use gx_front::ir::filter::{CardType, Filter, Zone};
+use gx_front::ir::filter::{CardType, Filter, Supertype, Zone};
 
 /// The parser kinds the proof of concept's lowering took (its `LOWERED`
 /// list): the decks keep exactly the cards it lowered, so the bench and
@@ -127,7 +127,6 @@ pub(super) fn poc_shape(c: &Card) -> bool {
         return false;
     }
     // Its characteristics: six card types, basic and legendary only.
-    use gx_front::ir::filter::Supertype;
     let types_ok = c.types.iter().all(|t| {
         matches!(
             t,
@@ -207,7 +206,7 @@ pub(super) fn poc_shape(c: &Card) -> bool {
             | IrAbility::Scoped(_)
             | IrAbility::Casting(_)
             | IrAbility::Prototype { .. }
-            | IrAbility::CantBeCountered
+            | IrAbility::CantBeCountered(_)
             | IrAbility::Anchored { .. }
             | IrAbility::ColourIndicator(_)
             | IrAbility::CounterBand(_)

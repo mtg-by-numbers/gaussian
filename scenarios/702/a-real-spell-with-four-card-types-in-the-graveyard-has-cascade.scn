@@ -1,0 +1,56 @@
+# A spell has cascade as long as there are four or more card types among cards in its player's graveyard (CR 113.6, 702.85a, 207.2c). That is asked as it is
+# cast and not again: the graveyard is exiled in response and the cascade goes on.
+scenario a-real-spell-with-four-card-types-in-the-graveyard-has-cascade
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag faces oracle
+def "Red Marauder" oracle 25ca4b6c-2c4a-40f1-aee8-3bd373572eb7
+def "Tin Bird" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Big Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "War Song" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Old Crypt" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+def "Small Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 graveyard "Tin Bird" as @g0
+card p1 graveyard "Big Spark" as @g1
+card p1 graveyard "War Song" as @g2
+card p1 library "Small Spark" as @top
+card p1 hand "Red Marauder" as @m
+card p2 battlefield "Old Crypt" as @c
+mana p1 {1}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 activate @c ability 0 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 graveyard 0
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose

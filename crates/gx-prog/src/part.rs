@@ -37,6 +37,8 @@ pub enum Does {
     Tap,
     /// What is taken becomes untapped (CR 107.6).
     Untap,
+    /// What is taken becomes unattached from what it is attached to, and stays (CR 701.3d).
+    Unattach,
     /// What is taken is exerted (CR 701.43a).
     Exert,
     /// What is taken is shown to every player and stays (CR 701.4a, 701.20a).
@@ -273,7 +275,7 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 76;
+pub const COUNT: usize = 83;
 
 use flag::{ANYONE, CAST, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
 use from::{FIELD, HAND, YARD};
@@ -301,7 +303,7 @@ parts! {
     REQUIRES_SAME_NAME = 20: Test Nobody FIELD, Stays, 0;
     FLEX_PIP = 21: Mana Nobody 0, Stays, 0;
     X_MANA = 22: Mana Nobody 0, Stays, KEEPS_X;
-    DISCARD_RANDOM = 23: Give Random HAND, Discarded, 0, as DISCARD;
+    DISCARD_RANDOM = 23: Give Random HAND, Discarded, CAST, as DISCARD;
     SACRIFICE_POWER = 24: Give Pick FIELD, Sacrificed, POWER | KEEPS_X;
     SACRIFICE_TOUGHNESS = 25: Give Pick FIELD, Sacrificed, TOUGHNESS | KEEPS_X;
     SACRIFICE_OTHER_TOUGHNESS = 26: Give Pick FIELD, Sacrificed,
@@ -356,6 +358,7 @@ parts! {
     BEHOLD_EXILE = 73: Give Pick FIELD | HAND, Exile, CAST;
     REVEAL_X = 74: Show PickX HAND, Stays, KEEPS_X, as REVEAL;
     PAY_ENERGY_X = 75: Energy PickX 0, Stays, KEEPS_X, as PAY_ENERGY;
+    UNATTACH = 82: Unattach Pick FIELD, Stays, ANYONE;
 }
 
 /// The entry of kind `k`; [`NONE`] for a number that names none.

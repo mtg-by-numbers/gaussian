@@ -417,9 +417,9 @@ impl<B: MarkOps> Regions<'_, B> {
         &mut self,
         si: usize,
         (from, to, cause): (u8, u8, Cause),
-        ev: u16,
+        (b, ev): (u32, u16),
     ) -> Result<FaceCarry, EmitError> {
-        let c = self.face_carry_of(si, from, to, cause);
+        let c = self.face_carry_of(si, (from, to), cause, b);
         if let Some(o) = c.count {
             self.save_seat(o, seat_at::ADVENTURES, 1, ev)?;
         }
@@ -427,7 +427,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     #[inline]
-    fn face_carry_of(&self, si: usize, from: u8, to: u8, cause: Cause) -> FaceCarry {
+    fn face_carry_of(&self, si: usize, (from, to): (u8, u8), cause: Cause, b: u32) -> FaceCarry {
         let (stack, bf) = (zone::stack(self.n), zone::battlefield(self.n));
         // Every carry starts on the stack, the battlefield or in exile: a
         // draw, a discard or a mill reads no slot here.
@@ -442,7 +442,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let adventure = cause == Cause::Resolve
             && from == stack
             && to == zone::exile(self.n)
-            && s.cast_as == cast_as::INSET;
+            && s.cast_as == cast_as::INSET
+            // Engine point (CR 716.3d, wrong): whatever exiles the spell puts it on an adventure.
+            && (b & super::enter_face::ON_ADVENTURE != 0
+                || crate::mutant::on("any-exile-is-an-adventure"));
         let prototype = resolves && s.cast_as == cast_as::PROTOTYPE;
         let leaves = from == zone::exile(self.n) && s.cast_as == cast_as::ON_ADVENTURE;
         // CR 716.3d: the spell's controller as it resolves, or the seat a

@@ -18,7 +18,7 @@ use gx_ir::arith::Expr::{
     self, Devoured, ManaSpentColours, ManaSpentFrom, ManaSpentMaxColour, OpponentsAttacked, Speed,
     StartingLife,
 };
-use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
+use gx_ir::effect::{Body, Carries, Counter, Effect, LifeFor, Recipient, Target};
 use gx_ir::filter::Filter::{
     AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, Crewed, CrewedBy,
     DealtDamageTo, HasAttached, HasTargetMatching, Not, NthCast, SameObject, SharesNameWith,
@@ -829,7 +829,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
             | Expr::ChosenColour
-            | Expr::Secret(Answer::Highest | Answer::Lowest)
+            | Expr::Secret(Answer::Highest | Answer::Lowest | Answer::Times(_))
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
@@ -845,7 +845,9 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::Excess(i, of) => keep(&mut seen.excess, (*i, *of)),
             StartingLife(p) | OpponentsAttacked(p) | Speed(p) => player_ref(*p, seen),
-            Expr::Secret(Answer::Of(p)) | Expr::Unspent(p) | Expr::StickerTotal(_, p) => {
+            Expr::Secret(Answer::Of(p) | Answer::ForPlayer(p))
+            | Expr::Unspent(p)
+            | Expr::StickerTotal(_, p) => {
                 player_ref(*p, seen);
             }
             Expr::DealtTo { to, by, .. } => dealt_to(*to, by.as_ref(), seen),
@@ -981,10 +983,12 @@ fn cond(c: &Cond, seen: &mut Seen) {
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         // CR 603.12: the objects the instruction moved go along with the trigger.
-        if let Effect::Reflexive { after, body } = e
-            && body.carries
-        {
-            obj_set(&ObjSet::Moved(*after), seen);
+        if let Effect::Reflexive { after, body } = e {
+            match body.carries {
+                Carries::Nothing => {}
+                Carries::Done => obj_set(&ObjSet::Moved(*after), seen),
+                Carries::Object(o) => obj_ref(o, seen),
+            }
         }
         effect(e, seen);
         super::look_back::left(e, seen);
@@ -1098,7 +1102,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ExchangeControl(a, b) => [a, b].into_iter().for_each(|o| obj_ref(*o, seen)),
         Effect::ExchangeLife(p, with) => exchange_life(*p, with, seen),
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
-            obj_set(on, seen);
+            seam::acted(on, seen);
             value(count, seen);
         }
         Effect::Meld { objects, .. } => obj_set(objects, seen),
@@ -1197,10 +1201,12 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
             chooser,
             from,
             gains,
+            only,
             ..
         } => {
             player_ref(*chooser, seen);
             player_set(from, seen);
+            only.iter().for_each(|(_, k)| cond(k, seen));
             gains.iter().for_each(|s| obj_set(s, seen));
         }
         KeywordAct::CountersOnChosen { set, n, .. } => {

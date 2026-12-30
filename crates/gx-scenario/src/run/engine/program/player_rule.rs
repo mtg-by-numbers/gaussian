@@ -12,6 +12,7 @@ use crate::dsl::RuleWord;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr_402_players::M;
 use gx_prog::player_rule::{PlayerRule, kind, permit, retain, whom};
+use gx_prog::spell::Cond;
 use gx_view::ce::part::zone_bit;
 
 /// The `player-rule` group's `triggered` event words: none.
@@ -127,9 +128,10 @@ const fn unspent(n: u8, whom: u8) -> PlayerRule {
 
 /// Whether the face can't be countered (CR 101.2), unless the
 /// `CounterIgnoresCantBe` wrong engine is on.
-pub(super) fn cant_be_countered(p: &ScenarioProgram, card: u16, face: u8) -> bool {
-    p.mutation != Mutation::Cr402Players(M::CounterIgnoresCantBe)
-        && p.face_at(card, face).is_some_and(|r| r.cant_be_countered)
+pub(super) fn cant_be_countered(p: &ScenarioProgram, card: u16, face: u8) -> Option<&'static Cond> {
+    let is = p.mutation != Mutation::Cr402Players(M::CounterIgnoresCantBe)
+        && p.face_at(card, face).is_some_and(|r| r.cant_be_countered);
+    is.then_some(&Cond::NONE)
 }
 
 /// Whether the triggered ability of routine `routine` can't be countered (CR 603.1a,

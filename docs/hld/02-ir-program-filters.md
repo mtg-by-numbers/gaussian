@@ -1466,7 +1466,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
 | `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours, 4 names, 5 mana values, 6 creature types, 7 and 8 the largest group of one name or creature type, 9 colour pairs, 10 kinds of counters; bit 7 leaves the source out ("other") | `ZONE`, `ORDER`, `COUNTERS`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
 | `TARGET` | 0x30 | `dst` | `index` target | - | `STACK`, `ZONE` | none | [115](../rules/115-targets.md) | [02](#algorithms) |
-| `CHOOSE_MAY` | 0x31 | `dst` | `obj` chooser | - | `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | [02](#algorithms) |
+| `CHOOSE_MAY` | 0x31 | `dst` | `obj` chooser; a register may name in bits 28 to 31, as `CHOOSE_HAND`'s word does, the set of what the players before picked (101.4b) | - | `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | [02](#algorithms) |
 | `CHOOSE_OBJ` | 0x32 | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_SEAT` | 0x33 | `dst` picked seat mask (`1 << seat`) | `val` candidate seat mask | `obj` chooser in bits 0-7, `min` in bits 8-15, `max` in bits 16-23 (255 any number; APNAP all-seats refused) | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
@@ -1724,8 +1724,10 @@ Hollow dots are the design-time plan (127 ops); filled dots are the op table, 16
   Bounds above 255 clamp to 255, which no measured card reaches.
 - A vote for words is no op of its own (701.38a). The front end gives each word a bound number, 0
   before a `FOR_EACH_SEAT` from the controller, and each voter's choice among the words adds one to
-  its number; "the most votes" compares the numbers. Not read: a vote for a player or an object
-  (701.38b), a secret vote, a tie among three words.
+  its number; "the most votes" compares the numbers. A secret vote for a
+  word or a player keeps each answer hidden instead (`HIDE_ANSWER`), a word as its number from 1 and
+  a player as the bit of the seat, and counts them after the reveal. Not read: an open vote for a
+  player, a secret one for an object (701.38b), a tie among three words.
 - "Each player other than that one creates" has no op either: that player is kept
   (`Effect::KeepPlayer`), and a loop over every seat makes the tokens of each one who is not
   (`Cond::Kept`), in one batch (608.2h, 101.4). "You and that player each create" is two creations
@@ -2041,7 +2043,7 @@ or adds nothing, a defaulted `Program` method, and an engine hook that is false,
 | `cda` | `cda::change`, before a change refuses | `Change::Cda` | `cda::part` | `has_cda`, `cda`; `chars/cda.rs` at layers 4, 5, 7a |
 | `pay` | `pay::takes`, `effect`, `cond` | `Effect::Pay`, `Cond::Paid` | `routine/pay.rs`; `Row.cost_rows` | `cost_ability`; `exec/pay.rs`, Choose kind `PAY`, `COST_ONLY` |
 | `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` (its `Casting` variants since appended: `Kicker`, `KickerCost` (IR 42: an additional kicker cost with a part that is not mana, CR 702.33a, 118.3, every part paid while casting, CR 601.2h; no lowering yet, so such kickers still refuse `engine:mechanic Kicker`), `ReduceByPower`, `Multikicker`, `FromGraveyardWhileControl`, `Convoke`, `Improvise`, `Delve`; `Kicker`, `Multikicker`, `Convoke`, `Improvise` and `Delve` lowered by `mech.rs`) | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs`, `cast/convoke.rs` |
-| `players` | `players::instruction`, `player`; `players::chosen::rest`, before an instruction that chooses a player | `Effect::ForEachPlayer`, `PlayerRef::Bound`, `KeywordAct::ChosePlayer` | `routine/players.rs`, `routine/pick_player.rs` | none |
+| `players` | `players::instruction`, `player`; `players::chosen::rest`, before an instruction that chooses a player | `Effect::ForEachPlayer`, `PlayerRef::Bound`, `KeywordAct::ChosePlayer` (`only`: a condition on each player beside the set, "with the most life or tied for most life") | `routine/players.rs`, `routine/pick_player.rs` | none |
 | `mana` | `mana::production`, `restriction` (`mana::only`) | `Effect::AddManaMore` and its `mana::Only` | `routine/mana.rs`, `routine/mana/class.rs` | `has_restricted_mana`; `exec/mana.rs`, `control/admit.rs` |
 | `dmgtrig` | `dmgtrig::event` | `TriggerEvent::Damage` | `dmgtrig::row`; `On::Damage` | `trigger/dmgtrig.rs` |
 | `discard` | `discard::effect`, `event`, `own_scope` | `Effect::Discard`, `TriggerEvent::Discarded` | `routine/discard.rs`, `discard::row`; `On::Discard` | `exec/discard.rs` |

@@ -211,7 +211,7 @@ open undo mark) is refused, since frame payloads and undo records carry
 slot references; `pending` rows are compacted into `0..n` in canonical
 sorted order with one fixed free mask (`0..n` used, `n..` free), while the
 other pools (`ce`, LKI, counter spill and the rest) still keep engine
-order; incarnations are not renumbered. What an LKI row names in its spill
+order; incarnations are not renumbered in the full canonical blob (a seat's redacted copy renumbers them per slot, see Redact below). What an LKI row names in its spill
 entries (attached objects, blocked attackers, a spell's targets) is renumbered and marks its objects; `choices`
 values are opaque (a stack ability's departed source is an `Lki` row, whose
 `attached` host is already a reference edge).
@@ -421,7 +421,28 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
     for the frame of a cast or an activation whose card is in a hidden hand, as while a card is foretold. An
     open mark is closed.
 
-  A copy with none of these is byte for byte what `cover` wrote, and costs no more. No copy holds the state of the
+  - **Public incarnations** (CR 402.3, 400.7; #7953). A card's incarnation rises on every zone
+    move, including moves between hidden zones (library and hand). Leaving true incarnations on
+    public objects would tell another seat how often a public card had moved while hidden. Before
+    face-down numbering runs, `gx-blob::canon::incarnation` collects every non-hidden incarnation
+    appearing per slot across slots, every pool (including a sneak spell's `target + 1` choice
+    word, CR 702.190b) and every live control frame (`Cast`, `Activate`, `Resolve` and its target
+    LKI tail, unpacked `Replace` rows and payloads, and miracle `Choose`) through one shared
+    visitor (`canon::rewrite::visit_all_refs`), maps each slot's distinct incarnations in
+    ascending order starting at `1`, separating them by a gap of `2` except where a publicly
+    observable transition in the seat's copy links `a` directly to `next_incarnation(a)` (`b` is
+    the slot's current visible incarnation or a cast battlefield permanent whose face-down spell
+    is still referenced, a live `Lki` `old -> new_ref` row records `a -> b`, or a staged
+    `ZoneMove` in an unpacked `Replace` frame moves `a` to `b`), and rewrites every slot, pool
+    reference, 16-bit link tag
+    (including `0x0000` for slot 0 at incarnation `16k` when the link row's owner is not hidden)
+    and control-frame reference with that mapping. Hidden sentinels (`HIDDEN_INCARNATION`,
+    `HIDDEN_SPELL`, `HIDDEN_NAMED`) are kept untouched. An `Lki` row whose object went to a library
+    or hand and has moved on names no successor in the copy (`redact::hidden`), so what a hidden
+    zone alone names ties nothing. The freed entries of the last-known spill pool are cleared; and the game's own store and full-state
+    saved format are unchanged.
+
+  A copy with none of these is byte for byte what `cover` wrote. No copy holds the state of the
   game's random generator: it would tell every later shuffle (CR 701.24a).
 
 - **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a

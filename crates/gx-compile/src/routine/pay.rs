@@ -161,7 +161,8 @@ fn leg(
         || p.unpaid()
         || p.takes == Takes::PickX
         || matches!(p.does, Does::Loyalty | Does::Unknown);
-    if no_payment {
+    // CR 113.10: only the cost of the ability itself knows what gave it.
+    if no_payment || spell::names_the_giver(&l.filter) {
         return Err(crate::layout::parts::part_reason(part).into());
     }
     Ok(l)

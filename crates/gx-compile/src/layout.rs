@@ -465,8 +465,9 @@ pub struct Row {
     /// Its rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c;
     /// [`crate::player_rule`], `Program::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
-    /// The spell can't be countered (CR 101.2; `Program::cant_be_countered`).
-    pub cant_be_countered: bool,
+    /// The condition while which the spell can't be countered (CR 101.2, 611.3a), `Cond::NONE` for always
+    /// (`Program::cant_be_countered`).
+    pub cant_be_countered: Option<spell::Cond>,
     /// Chapter number of each trigger, 0 for a trigger that is not a chapter
     /// ability (CR 715.2b); empty for a face with none.
     pub chapters: Vec<u8>,
@@ -523,6 +524,14 @@ impl Row {
     /// (`Program::has_cant_enter`, CR 614.17d), counted like [`Self::cant_move`].
     pub fn cant_enter(&self) -> bool {
         self.some_replacement(crate::replace::ReplDef::cant_enter)
+    }
+
+    /// Whether a spell may have rebound by this face (`Program::has_rebound`, CR 702.88a): its own, or one an
+    /// effect of the face gives. Wrong compile (scenario mutant): only its own.
+    pub fn has_rebound(&self) -> bool {
+        self.mech.rebound
+            || !crate::toggle::on("given-rebound-has-no-upkeep")
+                && self.some_replacement(crate::replace::ReplDef::gives_rebound)
     }
 
     fn some_replacement(&self, is: fn(&crate::replace::ReplDef) -> bool) -> bool {
@@ -904,5 +913,5 @@ fn compile_rows(
     let worn = row.mech.attach != crate::mech::attach::NONE;
     crate::player_rule::one_named(c, worn, &row.player_rules)?;
     row.mech.cast_from = row.reads_cast_from();
-    routine::validate::finish_row(row.links_what_it_reads()?)
+    routine::validate::finish_row(row.links_what_it_reads(routine::linked::is_crafted())?)
 }

@@ -136,7 +136,7 @@ pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
         | Ability::Scoped(_)
         | Ability::Casting(_)
         | Ability::Prototype { .. }
-        | Ability::CantBeCountered
+        | Ability::CantBeCountered(_)
         | Ability::Anchored { .. }
         | Ability::ColourIndicator(_)
         | Ability::CounterBand(_)

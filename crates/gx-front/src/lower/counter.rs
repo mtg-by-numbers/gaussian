@@ -517,19 +517,21 @@ fn copied(a: &Value) -> Result<Effect, Refusal> {
 }
 
 /// `ChangeSpell` of one spell to enter with more counters (CR 614.1c, 614.12), or to gain
-/// sunburst, which says the same (CR 702.44a); `None` for any other change.
+/// sunburst or bloodthirst, which say the same (CR 702.44a, 702.54a); `None` for any other change.
 pub(super) fn spell_enters_with(a: &Value) -> Option<Result<Effect, Refusal>> {
     let [c] = field(a, "changes").arr()? else {
         return None;
     };
     let x = args(c);
-    let burst = node_kind(c) == Some("GrantAbility")
-        && node_kind(x) == Some("Mechanic")
-        && field(args(x), "mechanic").str() == Some("Sunburst")
-        && ["cost", "filter", "amount"]
-            .iter()
-            .all(|k| null(args(x).get(k)));
-    if !burst && node_kind(c) != Some("EntersWithCounters") {
+    let gains = (node_kind(c) == Some("GrantAbility") && node_kind(x) == Some("Mechanic"))
+        .then(|| args(x))
+        .filter(|m| ["cost", "filter"].iter().all(|k| null(m.get(k))));
+    let burst = gains
+        .is_some_and(|m| field(m, "mechanic").str() == Some("Sunburst") && null(m.get("amount")));
+    let thirst = gains
+        .filter(|m| field(m, "mechanic").str() == Some("Bloodthirst"))
+        .and_then(super::mech::kw3::bloodthirst::given);
+    if !burst && thirst.is_none() && node_kind(c) != Some("EntersWithCounters") {
         return None;
     }
     let spell = field(a, "subject").get("One")?;
@@ -542,6 +544,9 @@ pub(super) fn spell_enters_with(a: &Value) -> Option<Result<Effect, Refusal>> {
         if burst {
             let n = Num::Expr(Box::new(Expr::ManaSpentColours(o)));
             return Ok(Effect::SpellEntersWith(o, Counter::Charge, n));
+        }
+        if let Some(n) = thirst {
+            return Ok(Effect::SpellEntersWith(o, Counter::PlusOne, n));
         }
         let (k, n) = (object_kind(field(x, "kind"))?, field(x, "amount"));
         // The kind's one row that asks what the spell enters as is sunburst's.
