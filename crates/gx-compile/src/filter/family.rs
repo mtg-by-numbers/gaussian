@@ -40,6 +40,7 @@ pub(super) const fn asks(f: KeywordFamily) -> (u8, i16) {
         KeywordFamily::Kicker => atom::family::KICKER as u16,
         KeywordFamily::Warp => atom::family::WARP,
         KeywordFamily::Disturb => atom::family::DISTURB,
+        KeywordFamily::Mutate => atom::family::MUTATE,
         KeywordFamily::AnyHexproof => atom::family::ANY_HEXPROOF,
         _ => match word(f) {
             Some(w) => atom::family::WORD | w as u16,

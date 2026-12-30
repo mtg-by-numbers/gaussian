@@ -7,7 +7,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
-use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
+use gx_compile::replace::{DIE, ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
 use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
@@ -561,7 +561,7 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
 /// say no such thing.
 #[test]
 fn a_row_knows_whether_it_forbids_a_move() {
-    use gx_compile::replace::{DIE, ENTER};
+    use gx_compile::replace::ENTER;
     use gx_ir::ability::TriggerEvent;
     let def = |class, zq| ReplDef {
         kind: kind::ZONE_MOVE,
@@ -982,6 +982,15 @@ fn an_event_that_cant_happen_to_a_permanent_is_a_row() {
         row(kind::DESIGNATE, qual::SUSPECTED, 0),
     ];
     assert_eq!(got.repl, want);
+    // CR 701.21a: only the move of a sacrifice, which no other move to a graveyard is.
+    let kept = card(Scope::Attached, vec![cant(Happening::Sacrificed)]);
+    let kept = of(&kept).expect("the card compiles");
+    let want = ReplDef {
+        zq: DIE,
+        ..row(kind::ZONE_MOVE, qual::SACRIFICED, 0)
+    };
+    assert_eq!(kept.repl, [want]);
+    assert!(kept.cant_move(), "a cost asks for it");
     let phase = |s: Scope| of(&card(s, vec![cant(Happening::PhaseIn)])).map(|r| r.repl);
     let all = phase(Scope::Objects(set)).expect("the card compiles");
     assert_eq!((all[0].kind, all[0].affected), (kind::PHASE_IN, filter::ANY));

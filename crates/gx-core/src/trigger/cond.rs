@@ -459,7 +459,7 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
         }
         // CR 208.4b, 702.51a: a base size, or what its face or an effect gives it.
         if f.reads_printed() {
-            chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(s), &e);
+            chars::fill_face(&mut c, f, ((v.chars_spill, &*r.patches), prog), Some(s), &e);
         }
         if f.reads_defender() && f.reads_combat_defender() {
             c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);

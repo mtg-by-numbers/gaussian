@@ -48,13 +48,20 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(si) = slot_of(g, e.source) else {
         return false;
     };
-    let (r, (piles, _)) = g.regions_piles();
+    let r = g.regions();
+    let patches = &*r.patches;
     let Some(slot) = r.slots.get(si) else {
         return false;
     };
     let v = d.view();
     // CR 707.2, 702.140e: a copy has the copied face's chapters, a merged permanent every component's.
-    let faces = chars::ability_faces(prog, (chars::copies(v.ce_orders), piles), slot, v.chars, si);
+    let faces = chars::ability_faces(
+        prog,
+        (chars::copies(v.ce_orders), patches),
+        slot,
+        v.chars,
+        si,
+    );
     if gx_state::mutant::on("creature-saga-no-chapters")
         && chars::get(&v, si)
             .is_some_and(|c| chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)

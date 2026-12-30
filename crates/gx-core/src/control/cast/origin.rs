@@ -464,11 +464,6 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     top_permit::offers(cx, seat, &mut Listing::<false, false>::new(), walk);
 }
 
-/// Whether a card is cast from its owner's graveyard by the way `c` that it has itself, printed or given.
-fn by_card(c: &gx_prog::casting::Casting) -> bool {
-    c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged()
-}
-
 /// Adds `seat`'s graveyard slots with a casting record or aftermath to `walk`, and its cards in exile
 /// with a permission of their own.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -498,14 +493,22 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for &s in yard {
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             // What a card is given may be for the face-down card alone (CR 601.3e): it is asked there.
-            if given && given::has(prog, &cx.d.view(), s, by_card)
+            if given
+                && given::has(
+                    prog,
+                    &cx.d.view(),
+                    s,
+                    gx_prog::casting::Casting::cast_from_yard,
+                )
                 || gives && prog.has_face_down_cast(x.card)
             {
                 return x.status & (status::TOKEN | status::COPY) == 0;
             }
             x.status & (status::TOKEN | status::COPY) == 0
                 && !mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, x.card))
-                && ((casting && chars::casting_active(prog, x.card, 0).any(by_card))
+                && ((casting
+                    && chars::casting_active(prog, x.card, 0)
+                        .any(gx_prog::casting::Casting::cast_from_yard))
                     || (after && aftermath::has(prog, x.card)))
         });
         if record {
@@ -1168,13 +1171,13 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // CR 702.35b, 118.9: a madness cast pays the madness cost.
     if as_ == MADNESS {
-        return madness::cost(prog, card, face, spell);
+        return madness::cost(cx.g, prog, (o.slot, card, face), spell);
     }
     if as_ == foretell::CAST_AS {
         return foretell::cost(prog, card, spell);
     }
     if exile_permit::for_two(cx.g, o.slot) {
-        return Some(exile_permit::pay_two(spell.cost));
+        return Some(exile_permit::instead(cx.g, prog, o.slot, spell.cost));
     }
     // CR 601.2b, 118.9: another cost replaces the mana cost.
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;

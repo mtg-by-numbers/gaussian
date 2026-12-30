@@ -213,15 +213,21 @@ impl<'a> Seen<'a> {
 /// Whether delayed entry `e`'s event names the object its record follows,
 /// when it follows one (CR 603.7c; `link::NAMED`).
 pub(super) fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) -> bool {
-    // CR 603.7c, 510.2: a damage event's followed object is its source, not a moved object.
-    let who = if at.ev.kind == K::DamageDealt as u8
-        && !gx_state::mutant::on("delayed-damage-names-none")
-    {
-        dmgtrig::followed(at.ev)
-    } else {
-        at.subject
-    };
     g.facts().delayed.get(e.row as usize).is_none_or(|r| {
+        let dealt_to = r.flags & link::DEALT_TO != 0;
+        // CR 603.7c, 510.2: a damage event's followed object is its source, not a moved object.
+        let who = if at.ev.kind == K::DamageDealt as u8
+            && !gx_state::mutant::on("delayed-damage-names-none")
+        {
+            dmgtrig::followed(at.ev, dealt_to)
+        } else {
+            at.subject
+        };
+        // CR 603.7c, 120.3: damage dealt to the player the record keeps.
+        // Engine point (CR 603.7c): wrong, damage to any player triggers it.
+        if dealt_to && r.player != 0 && !gx_state::mutant::on("delayed-damage-to-any-player") {
+            return at.ev.b == u32::from(r.player) - 1;
+        }
         r.flags & link::NAMED == 0
                 || r.named == who
                 // Engine point (CR 603.7c): any object's event triggers it.

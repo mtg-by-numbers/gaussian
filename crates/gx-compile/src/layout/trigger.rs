@@ -391,6 +391,12 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
     Ok((ev, batch, nth, once))
 }
 
+/// What the objects that `ev` hears of must pass, whatever its row is (CR 603.2).
+pub(crate) fn heard<'a>(ev: &'a TriggerEvent, st: &Subtypes) -> Option<&'a Filter> {
+    let (ev, batch, ..) = peel_event(ev).ok()?;
+    event_parts(ev, batch, st).ok().map(|(.., f)| f)
+}
+
 /// Whether a row on `on` marks a group (CR 603.12, 603.2): `REFLEX` carries the
 /// first trigger's one event object, which that row marks as its group when its
 /// reflexive trigger reads it; the reflexive row itself (`row`) marks none.
@@ -601,7 +607,7 @@ pub(super) fn event_parts<'a>(
         T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
         T::BecomesAttached { .. } | T::BecomesUnattached(_) | T::ActsOn { .. } => pair_parts(ev)?,
         T::BecomesRenowned(_) | T::Evolves(_) | T::BecomesMonstrous(_) => became(ev)?,
-        T::Visited(_) | T::Stickered { .. } => became(ev)?,
+        T::Visited(_) | T::Stickered { .. } | T::Mutates(_) => became(ev)?,
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
         T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
             keyword_parts(ev)?
@@ -643,7 +649,7 @@ pub(super) fn event_parts<'a>(
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
-        T::Batch(_) | T::PairOther(..) | T::OnceEachTurn(..) | T::Mutates(_) => {
+        T::Batch(_) | T::PairOther(..) | T::OnceEachTurn(..) => {
             return Err(no_row(ev));
         }
         T::NthEachTurn(..) | T::FromNthEachTurn(..) | T::NthOfTurn(..) => {
@@ -709,6 +715,8 @@ fn became(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             (On::ObjectActs(act), on)
         }
         TriggerEvent::BecomesMonstrous(f) => (On::BecomesMonstrous, f),
+        // CR 702.140d: about the creature a spell merged with.
+        TriggerEvent::Mutates(f) => (On::Mutates, f),
         _ => unreachable!(),
     };
     Ok((on, seat::ANY, f))

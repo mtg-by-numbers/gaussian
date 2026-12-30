@@ -8,8 +8,8 @@
 //! gives and a removal there takes them too (CR 613.1f). The other abilities of the components are read
 //! where those of any face are ([`crate::chars::ability_faces`]).
 //!
-//! A counted stall, never a wrong play: an ability linked to another one (CR 607.1), whose rows name the
-//! object and not the component, and two components of one card with an ability that counts its uses.
+//! A counted stall, never a wrong play: two components with abilities linked to others (CR 607.1), whose rows
+//! name the object and not the component, and two components of one card with an ability that counts its uses.
 //!
 //! Cost: a program with no mutate card pays one test of a program flag.
 //!
@@ -20,7 +20,6 @@ use crate::act_sets::MAX_ABILITIES;
 use crate::ce::part::{Op, Program, copy_val};
 use crate::derive::{self, DeriveError, Facts};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::ChEntry;
 
 /// Records on each merged permanent of `set` the activated abilities of its lower components that work
@@ -33,24 +32,34 @@ pub(in crate::chars) fn components(
     grants: &mut [u32],
     mut visit: Option<&mut trace::Visit<'_>>,
 ) -> Result<(), DeriveError> {
+    // Engine point (CR 702.140e): wrong, only the top component's abilities are there.
+    if gx_state::mutant::on("merged-lower-abilities-dropped") {
+        return Ok(());
+    }
     for si in derive::members(set) {
         let (Some(x), Some(slot)) = (walk.get(si), f.slots.get(si)) else {
             continue;
         };
-        let Some(top) = own_top(prog, slot, x) else {
+        let v = x.copy;
+        // CR 708.2a: a face-down permanent has no abilities.
+        if copy_val::patch(v) == 0 || copy_val::face(v) & copy_val::PROFILE != 0 {
             continue;
-        };
+        }
+        let card = copy_val::card(v);
+        let top = (card, printed_face(prog, card, copy_val::face(v)));
         let me = ObjRef {
             slot: si as u16,
             incarnation: slot.incarnation,
         };
         let by = (me.to_u32(), slot.timestamp);
-        let lower = || crate::chars::lower_faces(prog, f.piles, slot);
+        let lower = || crate::chars::lower_faces(prog, f.patches, copy_val::patch(v));
         for (nth, at) in lower().enumerate() {
             let twice = top == at || lower().take(nth).any(|o| o == at);
-            let has = (0..MAX_ABILITIES).map_while(|i| prog.ability(at.0, at.1, i));
-            for ab in has.filter(|ab| ab.zone == 0) {
-                if ab.is_linked() || (twice && ab.costs.iter().any(counts_uses)) {
+            // CR 607.2: the rows of one component's linked abilities are that component's alone.
+            let others = core::iter::once(top).chain(lower().take(nth));
+            let mixed = links(prog, at) && { others }.any(|o| links(prog, o));
+            for ab in abilities(prog, at).filter(|ab| ab.zone == 0) {
+                if mixed || (twice && ab.costs.iter().any(counts_uses)) {
                     return Err(DeriveError::Capacity(ID));
                 }
                 super::grant(grants, si, ab.effect.routine)?;
@@ -66,15 +75,17 @@ pub(in crate::chars) fn components(
     Ok(())
 }
 
-/// The top component's face of a face-up merged permanent that shows it. `None` for any other: a copy
-/// effect gave it another card's values in place of all its components' (CR 707.2).
-fn own_top(prog: &dyn Program, slot: &Slot, x: &ChEntry) -> Option<(u16, u8)> {
-    if slot.pile == 0 || slot.status & gx_state::zone::status::FACE_DOWN != 0 {
-        return None;
-    }
-    let top = (slot.card, printed_face(prog, slot.card, slot.face));
-    let shown = copy_val::card(x.copy);
-    (top == (shown, printed_face(prog, shown, copy_val::face(x.copy)))).then_some(top)
+/// The activated abilities the face `at` has.
+fn abilities<'a>(
+    prog: &'a dyn Program,
+    at: (u16, u8),
+) -> impl Iterator<Item = gx_prog::spell::Ability<'a>> {
+    (0..MAX_ABILITIES).map_while(move |i| prog.ability(at.0, at.1, i))
+}
+
+/// Whether the face `at` has an ability that works on the battlefield and is linked to another one.
+fn links(prog: &dyn Program, at: (u16, u8)) -> bool {
+    abilities(prog, at).any(|ab| ab.zone == 0 && ab.is_linked())
 }
 
 /// Whether `leg` counts how often its ability was used: the mark names the ability and the object.

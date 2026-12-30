@@ -84,6 +84,8 @@ pub enum Dest {
 pub enum ExileStop {
     /// Once a card passes the filter, tested as it is taken from the library.
     Found(Filter),
+    /// Once this many cards pass the filter, a number read as the exile begins (CR 608.2c, 608.2h).
+    FoundMany(Filter, Value),
     /// Once the exiled cards' mana values add up to at least this (CR 202.3).
     ManaValue(u16),
     /// Whenever they choose to: they are asked before each card, with those exiled so far in sight (CR 608.2d).

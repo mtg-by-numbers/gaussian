@@ -1,0 +1,45 @@
+# A card is merged over 6761b077-7a89-42c9-93ab-675fe4231564, which makes each other creature of its player enter with an additional
+# +1/+1 counter. The permanent has that ability of the lower card (CR 702.140e, 614.1c), so the next creature has the counter.
+scenario a-real-counter-that-a-card-under-a-merged-card-gives-is-on-what-enters-next
+cites 614.12 614.1c 702.140e
+source cr-rule 614.12
+seats 4
+format commander
+tag faces oracle
+def "Cinder Toad" oracle 6761b077-7a89-42c9-93ab-675fe4231564
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+
+[setup]
+card p1 battlefield "Cinder Toad" as @b
+card p1 hand "Gust Bird" as @a
+card p1 hand "Moss Boar" as @c
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+stats @c 3 2
+counter @b +1/+1 0

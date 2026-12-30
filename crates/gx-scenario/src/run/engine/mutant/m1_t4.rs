@@ -36,6 +36,8 @@ group! {
     /// point `up-to-empty-target-asked` in `gx-core::control::cast::candidates::upto`,
     /// read by the trigger and the cast target stages.
     UpToEmptyTargetAsked,
+    /// A place for a target of a player who is not in the game must be filled (wrong, CR 601.2c, 800.4a).
+    AbsentPlayerTargetAsked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -51,6 +53,7 @@ pub const POINTS: &[(M, &str)] = &[
         "optional-later-target-strands-first",
     ),
     (M::UpToEmptyTargetAsked, "up-to-empty-target-asked"),
+    (M::AbsentPlayerTargetAsked, "absent-player-target-asked"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -60,6 +63,15 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AbsentPlayerTargetAsked,
+        &["601.2c", "603.3d"],
+        &[
+            "a-real-theft-is-not-cast-while-an-opponent-has-nothing-to-take",
+            "a-real-horror-goads-for-the-opponents-still-in-the-game",
+            "a-real-theft-between-two-players-has-one-target",
+        ],
+    ),
     (
         M::UpToEmptyTargetAsked,
         &["115.6", "601.2c", "602.2b"],
@@ -133,6 +145,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::candidates::feasible::joint",
     ),
     (M::UpToEmptyTargetAsked, "gx-core::control::trigger::targets"),
+    (
+        M::AbsentPlayerTargetAsked,
+        "gx-core::control::cast::candidates::upto",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -50,6 +50,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
+        | Cond::SorceryTime(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)
         | Cond::OpponentCount(..)

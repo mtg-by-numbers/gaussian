@@ -820,6 +820,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             origin::designate_alt(cx, o, given)?;
         }
+        flash_for::note(cx, o, fl)?;
         modes::several::as_cast(cx, spell, (o, seat))?;
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = origin::rebound::note(cx, at, o)?;

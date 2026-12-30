@@ -4,9 +4,9 @@
 //! granted toxic counts and the number is not asked). A family with no bit is
 //! one fact of the face the object has ([`Filter::HasFamily`]): convoke
 //! (CR 702.51a), flashback (CR 702.34a), unearth (CR 702.84a), morph (CR
-//! 702.37a), suspend (CR 702.62a), kicker (CR 702.33a), warp (CR 702.185a), disturb (CR 702.146a), or a
-//! word the object prints or was given ([`word`]). Hexproof is that of "hexproof from" too (CR
-//! 702.11d); every other family refuses by name, `KeywordFamily::<name>`.
+//! 702.37a), suspend (CR 702.62a), kicker (CR 702.33a), warp (CR 702.185a), disturb (CR 702.146a),
+//! mutate (CR 702.140a), or a word the object prints or was given ([`word`]). Hexproof is that of
+//! "hexproof from" too (CR 702.11d); every other family refuses by name, `KeywordFamily::<name>`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
@@ -29,6 +29,7 @@ pub(super) fn filter(name: &str) -> Result<Filter, Refusal> {
         "Kicker" => fact(KeywordFamily::Kicker),
         "Warp" => fact(KeywordFamily::Warp),
         "Disturb" => fact(KeywordFamily::Disturb),
+        "Mutate" => fact(KeywordFamily::Mutate),
         "DoctorsCompanion" => fact(KeywordFamily::DoctorsCompanion),
         "Partner" => fact(KeywordFamily::Partner),
         "Freerunning" => fact(KeywordFamily::Freerunning),

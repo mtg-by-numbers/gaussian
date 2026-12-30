@@ -1,0 +1,38 @@
+# CR 115.6, 608.2c. The trigger may have no target. p1's creature enters with no ability on the stack, its trigger counters
+# nothing, and p2's creature keeps its abilities.
+scenario a-real-creature-with-no-ability-to-counter-enters-and-takes-nothing
+cites 115.6
+source cr-rule 115.6
+seats 4
+format commander
+tag counter ability target oracle multiplayer
+def "Hush Wizard" oracle 2993dc7d-723d-4a9b-94bd-4bb02a9f7243
+def "Sky Beast" oracle 4c0384d6-21cb-4645-b7a4-3af133e8a9a8
+
+[setup]
+card p1 hand "Hush Wizard" as @t
+card p2 battlefield "Sky Beast" as @y
+mana p1 {2}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+has-keyword @y flying
+has-keyword @t flash

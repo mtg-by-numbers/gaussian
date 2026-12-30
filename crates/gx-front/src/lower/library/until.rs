@@ -25,7 +25,7 @@
 use super::field;
 use super::look::effect_op;
 use crate::json::Value;
-use crate::lower::filter::{filter, player_ref};
+use crate::lower::filter::{filter, number as amount, player_ref};
 use crate::lower::lanes::m1p_reveal::obj;
 use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
@@ -375,11 +375,12 @@ fn exiled(a: &Value, r: Option<i64>, after: &[Value], base: usize) -> Result<Vec
     let stop = field(a, "stop");
     let stop = match (stop.get("Matching"), stop.get("CumulativeAtLeast")) {
         (Some(m), _) => {
-            let one = field(m, "count");
-            if kind(one) != Some("Constant") || args(one).int() != Some(1) {
-                return Err(shape("exile until count"));
+            let (n, f) = (field(m, "count"), filter(field(m, "filter"))?);
+            match args(n).int().filter(|_| kind(n) == Some("Constant")) {
+                Some(1) => ExileStop::Found(f),
+                Some(_) => return Err(shape("exile until count")),
+                None => ExileStop::FoundMany(f, amount(n)?),
             }
-            ExileStop::Found(filter(field(m, "filter"))?)
         }
         (_, Some(m)) if field(m, "property").str() == Some("ManaValue") => {
             let n = field(m, "threshold");
@@ -393,7 +394,12 @@ fn exiled(a: &Value, r: Option<i64>, after: &[Value], base: usize) -> Result<Vec
     let player = player_ref(p)?;
     // The actor is the same player, so what was read of the one is read of the other (#3536).
     crate::fields::read_rewritten(whose, field(a, "actor"), p);
-    kept((player, stop), r, after, base, Reads::default())
+    let many = matches!(stop, ExileStop::FoundMany(..));
+    let read = Reads {
+        many,
+        ..Reads::default()
+    };
+    kept((player, stop), r, after, base, read)
 }
 
 /// The exile of `player`'s cards until `stop`, and `after`, each read of what was exiled marked.
@@ -447,6 +453,8 @@ struct Reads {
     all: bool,
     /// "The cards exiled this way" are those of this exile (CR 608.2c).
     asked: bool,
+    /// Several cards end it, so nothing after it reads "that card" (CR 608.2c).
+    many: bool,
 }
 
 impl Reads {
@@ -479,7 +487,7 @@ impl Reads {
             // CR 400.7: a card that left exile is another object, and the kept set holds it no
             // more; nothing but its owner's plays leave exile while the effect resolves.
             "InZone" if field(a, "zone").str() == Some("Exile") => self.set(field(a, "objects"), r),
-            "One" if is_one(a, r) => {
+            "One" if !self.many && is_one(a, r) => {
                 self.found = true;
                 at(r)
             }
@@ -495,14 +503,14 @@ impl Reads {
                 .set(field(a, "objects"), r)
                 .map(|s| kept_where(args(&s).clone(), field(a, "filter"))),
             // CR 608.2c, 608.2h: "if it's a creature card", "that card's mana value".
-            Some("ObjectMatches") if is_one(field(a, "object"), r) => {
+            Some("ObjectMatches") if !self.many && is_one(field(a, "object"), r) => {
                 self.found = true;
                 Some(any_of(kept_where(
                     Value::Int(i64::from(KEPT) + r),
                     field(a, "filter"),
                 )))
             }
-            Some("ObjectProperty") if is_one(field(a, "object"), r) => {
+            Some("ObjectProperty") if !self.many && is_one(field(a, "object"), r) => {
                 self.found = true;
                 total(Value::Int(i64::from(KEPT) + r), a)
             }

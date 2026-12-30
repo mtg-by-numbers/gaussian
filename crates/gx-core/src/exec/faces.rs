@@ -11,6 +11,7 @@ use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
+use gx_state::event::emit::pile::{comp_card, pile_comp};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::free_scan;
@@ -23,7 +24,7 @@ use gx_view::derive::{Buffer, Source};
 pub(crate) mod door;
 pub(crate) mod mark;
 mod size;
-pub(in crate::exec) mod turn;
+pub(crate) mod turn;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 use size::token_size;
 
@@ -274,6 +275,9 @@ impl Exec<'_> {
         if self.spell_face(card, face) {
             self.kill(a);
             return Ok(());
+        }
+        if crate::act::entering::own::entries_clash(self.work.derive.prog, g.regions().patches, v) {
+            return Err(ExecError::Staging(pc));
         }
         let mut v = v;
         for template in [template, mark] {
@@ -641,12 +645,13 @@ impl Exec<'_> {
         si: usize,
         pc: u16,
     ) -> Result<(), ExecError> {
-        let (n, slot) = {
-            let r = g.regions();
+        let (n, slot, pile) = {
+            let (r, (piles, _)) = g.regions_piles();
             let Some(s) = r.slots.get(si).copied() else {
                 return Ok(());
             };
-            (r.n, s)
+            let pile = (s.pile.checked_sub(1)).and_then(|p| piles.get(usize::from(p)).copied());
+            (r.n, s, pile)
         };
         if slot.status & status::FACE_DOWN == 0 || slot.zone != zone::battlefield(n) {
             return Ok(());
@@ -662,7 +667,11 @@ impl Exec<'_> {
         };
         // Engine point (CR 701.40g, 701.58g): wrong, an instant or sorcery
         // card turns face up.
-        if self.prog_face(slot.card, face).types & SPELL_TYPES != 0
+        // CR 731.2g: nor does a merged permanent with such a card under its top.
+        let mut parts =
+            (pile.iter()).flat_map(|p| (1..usize::from(p.len)).map(|i| pile_comp(p, i)));
+        if (self.prog_face(slot.card, face).types & SPELL_TYPES != 0
+            || parts.any(|c| self.prog_face(comp_card(c), 0).types & SPELL_TYPES != 0))
             && !gx_state::mutant::on("spell-turns-face-up")
         {
             let all = (1u32 << n) - 1;

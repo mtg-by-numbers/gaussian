@@ -38,6 +38,16 @@ pub mod layout {
     /// A card with bestow (CR 702.103): face 0 the card, face 1 the bestowed
     /// Aura (702.103b).
     pub const BESTOW: u8 = 14;
+    /// A card with mutate (CR 702.140): face 0 the card, face 1 the mutating creature spell
+    /// (702.140a).
+    pub const MUTATE: u8 = 15;
+
+    /// Whether face 1 of a card of layout `l` is the card itself cast for an alternative cost of its
+    /// own (CR 118.9, 702.103a, 702.140a), with the abilities of face 0.
+    #[inline]
+    pub const fn own_cost(l: u8) -> bool {
+        matches!(l, BESTOW | MUTATE)
+    }
 
     /// Whether a card of layout `l` is double-faced (CR 712.1): the one that
     /// transforms, converts, enters transformed and is a "transformed

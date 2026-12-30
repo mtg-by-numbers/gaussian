@@ -60,7 +60,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.111a-702.111b | Menace: an evasion ability; blocked only by two or more | minimum-blockers check in `gx-core::control::combat` solver (509.1c) | `check` | follows; gx follows (6 scn) |
 | 702.111c | Menace: redundant instances | keyword bit | `compile` | follows; gx follows (2 scn) |
 | 702.114 | Devoid: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (1 scn) |
-| 702.114a | Devoid: a colourless characteristic-defining ability everywhere | face colours baked colourless at compile time (layer 0) in `gx-compile::layout` / `gx-compile::tokens`; granted devoid refused in `gx-front` and `gx-compile` (`engine:granted devoid`) | `compile` | follows; gx follows (1 scn) |
+| 702.114a | Devoid: a colourless characteristic-defining ability everywhere | face colours baked colourless at compile time (layer 0) in `gx-compile::layout` / `gx-compile::tokens`; granted devoid refused in `gx-front` and `gx-compile` (`engine:granted devoid`); under the top of a merged permanent it still makes it colourless (702.140e, `gx-view::chars::copy`) | `compile` | follows; gx follows (1 scn) |
 | 702.118 | Skulk: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (2 scn) |
 | 702.118a-702.118b | Skulk: an evasion ability; not blockable by greater power | `BlockForbid` in `gx-core::control::combat` solver on `CHARS_PT` | `check` | follows; gx follows (3 scn) |
 | 702.118c | Skulk: redundant instances | keyword bit | `compile` | follows; gx follows (2 scn) |

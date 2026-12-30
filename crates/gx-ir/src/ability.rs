@@ -48,6 +48,9 @@ pub enum Step {
     // SIGN (gx-b70e, #7927): appended last.
     /// The second main phase of the turn, by count (CR 505.1b).
     SecondMain,
+    // given abilities (D-LABEL append)
+    /// The cleanup step (CR 514).
+    Cleanup,
 }
 
 mod trigger_event;
@@ -941,6 +944,8 @@ pub struct DelayedTrigger {
     /// The one turn it waits for, where that is not the turn it is made in (CR 603.7a, 603.7b): with
     /// `once` and `next`, and with no number kept.
     pub waits: Option<Waits>,
+    /// It lasts for "this combat" alone (CR 511.3, 603.7b): without `next`, `first` and `waits`.
+    pub combat: bool,
 }
 
 /// The object of the creating ability that the event of a delayed trigger is about (CR 603.7c).
@@ -950,6 +955,10 @@ pub enum Followed {
     Target(u8),
     /// The token its effect of this index made; of several, a trigger for each.
     Created(u8),
+    /// Each object its effect of this index acted on: a trigger for each.
+    Affected(u8),
+    /// Its target of this index, as what the damage of the event is dealt to (CR 120.3).
+    Damaged(u8),
 }
 
 /// The one turn a delayed trigger waits for. When that turn has no such event, or never comes, it does

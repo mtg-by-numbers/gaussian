@@ -52,7 +52,12 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         if a.get("kind").and_then(Value::str) == Some("EventSubject") && evsubj::in_cast_body() {
             return Ok(Filter::SharesNameWith(ObjRef::EventSubject));
         }
-        return Ok(Filter::SharesNameWith(obj_ref(a)?));
+        // CR 607.2a, 607.3: "the exiled card", which is each of them when there are several.
+        let one = super::filter::linked_one(a);
+        return one.map_or_else(
+            || obj_ref(a).map(Filter::SharesNameWith),
+            |set| with_set(SetProp::Name, set),
+        );
     }
     if k == "SharesNameWithAny" {
         return with_set(SetProp::Name, a);

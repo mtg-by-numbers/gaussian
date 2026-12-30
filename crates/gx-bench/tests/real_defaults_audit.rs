@@ -13,10 +13,9 @@ use gx_bench::real::RealBook;
 use gx_bench::real::rows::compile_row;
 use gx_compile::class::{ClassBar, compile_class};
 use gx_compile::filter::Subtypes;
-use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::ability::Ability;
 use gx_front::ir::card::{Card, Layout};
 use gx_front::ir::cost::ManaCost;
-use gx_front::ir::keyword::Keyword;
 use gx_front::lower::{self, Lowered};
 use gx_view::ce::part::Program;
 use gx_view::trig_index::{flags, program_entry};
@@ -68,8 +67,7 @@ fn abilities_of(c: &Card) -> impl Iterator<Item = &Ability> {
 
 /// No card of the pool lowers to a layout, ability or keyword whose `RealBook` default is
 /// "none": a counter band
-/// (`has_bands`, `trigger_band`, `ability_band`) and mutate (`has_mutate`, `mutate_target`)
-/// both stay out of the compiled rows,
+/// (`has_bands`, `trigger_band`, `ability_band`) stays out of the compiled rows,
 /// by a refusal or because the front never builds them.
 #[test]
 fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
@@ -85,8 +83,6 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
             for a in abilities_of(c) {
                 let kind = match a {
                     Ability::CounterBand(_) => "counter band: `has_bands`",
-                    Ability::Keyword(Keyword::Mutate(_)) => "mutate: `has_mutate`",
-                    Ability::Triggered { event: TriggerEvent::Mutates(_), .. } => "mutates trigger: `has_mutate`",
                     _ => continue,
                 };
                 // A face is compiled alone by the program; its row must refuse.

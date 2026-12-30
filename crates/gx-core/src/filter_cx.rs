@@ -117,6 +117,42 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     }
 }
 
+/// The seat whose cards "own" means in `f`, for a spell or ability of seat `by`: `by` (CR 109.5),
+/// but for the target of a mutating creature spell, which has the spell's own owner (702.140a), the
+/// spell's or, before it is cast, the card's.
+#[inline(always)]
+fn owner_asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &Filter,
+    by: u8,
+    me: u32,
+) -> u8 {
+    use gx_prog::filter::patch::OWNER_EQ;
+    if f.clauses.first().is_none_or(|c| c.patch != OWNER_EQ) {
+        return by;
+    }
+    mutating_owner(cx, me).unwrap_or(by)
+}
+
+#[cold]
+#[inline(never)]
+fn mutating_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u32,
+) -> Option<u8> {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let si = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(me))?;
+    let s = r.slots.get(usize::from(si))?;
+    // A permanent asks for an ability of its own; a creature card's spell has no other target.
+    let spell = s.zone != gx_state::zone::battlefield(r.n) && s.stack_source == 0;
+    // Engine point (CR 702.140a): wrong, the creature is one the spell's controller owns.
+    (spell
+        && prog.layout(s.card) == gx_view::ce::part::layout::MUTATE
+        && !gx_state::mutant::on("mutate-target-of-the-caster"))
+    .then(|| s.owner())
+}
+
 /// The filter context for testing `f` for a spell or ability controlled by
 /// seat `by`, whose source is `source` (an `ObjRef`, 0 for none) and whose
 /// stack object is `q` (CR 608.2b): exactly what a per-candidate build would
@@ -142,7 +178,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         0
     };
     let mut fx = FilterCx {
-        controller: by,
+        controller: owner_asked(cx, f, by, if source == 0 { q } else { source }),
         event_object,
         seats: cx.seats() as u8,
         source,

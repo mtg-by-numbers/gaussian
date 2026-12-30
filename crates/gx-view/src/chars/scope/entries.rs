@@ -71,10 +71,10 @@ impl Entries<'_> {
             Entries::Walk(_, _, _, grants) => Given::Walk(grants, o),
             Entries::Committed(_, spill) => Given::Pool(spill),
         };
-        abilities::fill(c, f, prog, w, given);
+        abilities::fill(c, f, prog, w, (given, facts.patches));
         // CR 716.1, 702.14a: the families of a card in exile, the words of anything.
         if f.reads_printed() {
-            crate::chars::subtype::fill_families(c, f, given, prog, w);
+            crate::chars::subtype::fill_families(c, f, (given, facts.patches), prog, w);
         }
         crate::chars::fill_worn_walk(
             c,

@@ -227,19 +227,21 @@ where
     O: observe::Observe + ?Sized,
 {
     let batch = g.regions().header.batch_next;
+    let mut order = false;
     let mut scan = if p.events.iter().any(|e| {
         e.kind == K::ZoneMove as u8
             || e.kind == K::TurnFaceDown as u8
             || (entering::turn::is_turn(e) && pcx.prog.has_turn_entries())
     }) {
-        entering::any(g, pcx.prog, p.events)
+        order = control::replace::tucked::any(g, p.events);
+        entering::any(g, pcx.prog, (p.events, p.events))
     } else {
         entering::Scan::default()
     };
     if no_abilities && scan.has_entries() {
         scan = scan.with_no_abilities();
     }
-    if p.own.is_empty() && !scan.any() {
+    if p.own.is_empty() && !scan.any() && !order {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
         // hear needs no refresh (03 "No listener"; P6).
@@ -582,6 +584,14 @@ where
     after_damage::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
 }
 
+/// Whether a permanent of several cards goes into its owner's library in `rows` and that player has the order
+/// to say (CR 731.3a), which marks its move. Costs a game without such a permanent one test.
+#[inline(always)]
+pub(crate) fn tucks<G: EmitStore + ?Sized>(g: &mut G, rows: &mut Rows<'_>) -> bool {
+    let (_, (piles, free)) = g.regions_piles();
+    gx_state::event::emit::pile::any(piles, free) && control::replace::tucked::stage(g, rows)
+}
+
 /// What follows phase 1, which stopped at `next`: a question's frame, or phases 2 to 4.
 fn finish_at<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
@@ -634,10 +644,11 @@ where
             // is posed only for moves that survived phase 1 onto the
             // battlefield, and before phases 2 to 4 write the batch.
             // What a replacement effect makes attack asks whom (CR 508.4; `joins::arrive`).
-            if (choosing
-                || rows.result & replace::result::MODIFIED != 0
-                || rows.rows().iter().any(entering::late::is_create))
-                && rows.rows().iter().any(entering::chosen::pending)
+            if tucks(g, rows)
+                || (choosing
+                    || rows.result & replace::result::MODIFIED != 0
+                    || rows.rows().iter().any(entering::late::is_create))
+                    && rows.rows().iter().any(entering::chosen::pending)
             {
                 take_batch(g, batch)?;
                 let frame =

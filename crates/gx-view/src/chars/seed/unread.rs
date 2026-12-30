@@ -79,9 +79,11 @@ pub fn board_reads_zone(f: &Facts<'_>, prog: &dyn Program, v: &derive::View<'_>,
 /// filter (CR 611.3a) or a part's filter, so a change of either is no change of
 /// power or toughness alone.
 fn reads_pt(prog: &dyn Program, e: &super::CeEntry, cond: u8) -> bool {
-    matches!(cond, static_cond::HOST_MATCHES | static_cond::COMPOUND)
-        || (prog.has_part_filters()
-            && ce::scope_filter(prog, e).is_some_and(|f| f.chars_reads & cf::CHARS_PT != 0))
+    matches!(
+        cond,
+        static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES | static_cond::COMPOUND
+    ) || (prog.has_part_filters()
+        && ce::scope_filter(prog, e).is_some_and(|f| f.chars_reads & cf::CHARS_PT != 0))
 }
 
 /// The characteristics fields a card's move from the hand of `seat` to the stack can

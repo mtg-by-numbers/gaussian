@@ -67,6 +67,7 @@ pub(crate) use targeting::ability_sort;
 mod trigger;
 pub(crate) use again::row as again_row;
 pub use split::{is_none as is_could_none, mana_split, several};
+pub(crate) use trigger::heard;
 pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
 use parts::spell_routine;
@@ -493,6 +494,8 @@ pub struct Row {
     pub miracle: bool,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
+    /// Its mutate cost (CR 702.140a).
+    pub mutate: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).
     pub tally: gx_prog::spell::tally::Clamp,
     /// Copy-exception templates its spell routine's `CREATE_TOKEN_COPY_EXCEPT`
@@ -634,6 +637,15 @@ impl Row {
         has(&self.ops)
             || self.abilities.iter().any(|a| has(&a.ops))
             || self.triggers.iter().any(|t| has(&t.ops))
+    }
+
+    /// Whether a static ability of this face gives miracle to other cards (`Program::gives_miracle`, CR
+    /// 702.94a, 113.10).
+    pub fn gives_miracle(&self) -> bool {
+        let miracle = gx_prog::casting::Casting::miracle;
+        self.statics
+            .iter()
+            .any(|s| s.casting.as_ref().is_some_and(miracle))
     }
 
     /// Whether any filter of this face reads per-turn (source, recipient)

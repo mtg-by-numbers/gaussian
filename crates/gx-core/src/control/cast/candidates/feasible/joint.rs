@@ -60,7 +60,7 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     for k in 0..specs.len() {
         let found = has_candidate(cx, specs, k, (me, by_source))?;
         // CR 601.2c: an "up to" target may be left unchosen.
-        if !found && !upto::optional(cx.env.derive.prog.up_to_targets(routine), k) {
+        if !found && !upto::optional(upto::mask(cx, (specs, routine), by_source.0), k) {
             return Ok(false);
         }
     }

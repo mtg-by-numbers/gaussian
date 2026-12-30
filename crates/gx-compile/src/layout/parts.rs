@@ -21,9 +21,7 @@ pub(crate) use legs::{
     helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason, self_leaving_last,
     with_helpers, x_of,
 };
-pub(super) use xtarget::{
-    ability_modal_targets, announces_x, has_x, modal_check, records_x, trigger_targets,
-};
+pub(super) use xtarget::{ability_modal_targets, announces_x, has_x, records_x, trigger_targets};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
@@ -632,6 +630,7 @@ pub(crate) const fn step_id(s: Step) -> u8 {
         Step::DeclareAttackers => 5,
         Step::DeclareBlockers => 6,
         Step::EndCombat => 8,
+        Step::Cleanup => 11,
         // `StepBegin`'s qualifier is the id plus 1.
         Step::NextMain => gx_prog::delayed::EITHER_MAIN - 1,
         Step::SecondMain => gx_prog::delayed::SECOND_MAIN - 1,
@@ -936,8 +935,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("compile:X without {X}".into());
     }
     spell_modes(row, b, st)?;
-    mode_watch(b, row.mode_when.as_mut(), &mut row.watches, st)?;
-    modal_check(row.modes, &row.targets)
+    mode_watch(b, row.mode_when.as_mut(), &mut row.watches, st)
 }
 
 /// Fills `row`'s own routine from the spell ability `b`, and behind its end the numbers its cost asks

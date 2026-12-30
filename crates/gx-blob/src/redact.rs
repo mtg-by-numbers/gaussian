@@ -46,6 +46,7 @@ use crate::canon::{CanonError, Canonical};
 use crate::codec::{CodecError, Reader, StoreCodec, check_blob, seal, section_range};
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{Section, Wire};
+use gx_state::event::emit::pile::COMP_FACE_DOWN;
 use gx_state::event::emit::{
     ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE,
     RESOLVE_KIND, SECRET_LINK, TURN_KIND, choose_pick, frame as fr, secret, set_tail,
@@ -56,6 +57,7 @@ use gx_state::store::d04_control_stack::{
 };
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d11_copy_faces::Pile;
 use gx_state::zone::{self, ZoneKind, status};
 
 mod hidden;
@@ -264,6 +266,57 @@ impl<St: SeatNumbers> Room<St> {
     };
 }
 
+/// Takes out which card each part of a merged permanent is that lies face down (CR 708.5, 731.2e): the top one for
+/// whoever may not look at the permanent, one under it for all but the permanent's controller. Whose it is and that
+/// it is there stay.
+fn blank_piles(
+    layout: &Layout,
+    blob: &[u8],
+    dst: &mut [u8],
+    (s0, s1): (usize, usize),
+    seat: u8,
+) -> Result<(), CodecError> {
+    let (p0, p1) = payload(blob, layout.sections, "piles").ok_or(CodecError::Hash)?;
+    let (head, piles) = dst
+        .split_at_mut_checked(p0)
+        .ok_or(CodecError::Truncated { at: p0, need: p1 })?;
+    let slots = head.get(s0..s1).unwrap_or(&[]);
+    let comps = [
+        offset_of!(Pile, comp_0_top),
+        offset_of!(Pile, comp_1),
+        offset_of!(Pile, comp_2),
+        offset_of!(Pile, comp_3),
+        offset_of!(Pile, comp_4),
+        offset_of!(Pile, comp_5),
+        offset_of!(Pile, comp_6),
+        offset_of!(Pile, comp_7),
+        offset_of!(Pile, comp_8),
+        offset_of!(Pile, comp_9),
+    ];
+    let rows = piles.get_mut(..p1 - p0).unwrap_or(&mut []);
+    for r in rows.as_chunks_mut::<{ Pile::SIZE }>().0 {
+        if r[offset_of!(Pile, len)] == 0 {
+            continue;
+        }
+        let at = usize::from(u16_at(r, offset_of!(Pile, obj))) * slot_at::SIZE;
+        let slot = slots.get(at..at + slot_at::SIZE).unwrap_or(&[]);
+        let ctl = slot.get(slot_at::CONTROLLER).map_or(u8::MAX, |b| b >> 4);
+        for (i, c) in comps.into_iter().enumerate() {
+            let own = r.as_slice().get(c + 3).copied().unwrap_or(0);
+            let blind = if i == 0 {
+                hidden(slot, seat, usize::from(layout.seats))
+            } else {
+                ctl != seat
+            };
+            if blind && own >> 4 & COMP_FACE_DOWN != 0 {
+                // The card, its face and its commander marker.
+                put(r, c, &[0, 0, 0, own & 0x3F]);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Writes the copy of blob `blob` that `seat` gets into `out`; returns its length: [`cover`], then the
 /// new numbers of the face-down cards. A bad blob writes nothing the caller may read.
 pub fn redact<St: SeatNumbers>(
@@ -331,6 +384,7 @@ fn cover_all(
         &[0; size_of_val(&Header::ZERO.rng)],
     );
     blank_links_section(layout, blob, dst, (s0, s1), seat)?;
+    blank_piles(layout, blob, dst, (s0, s1), seat)?;
     let (r0, r1) = payload(blob, layout.sections, "combatants").ok_or(CodecError::Hash)?;
     let (head, rows) = dst
         .split_at_mut_checked(r0)

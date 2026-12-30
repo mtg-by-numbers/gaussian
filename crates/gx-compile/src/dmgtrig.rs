@@ -66,6 +66,14 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
     let (class, rel, rec) = match &x.recipients {
         Recipients::Players(p) => (bits::PLAYER, relation(p)?, None),
         Recipients::Either => (bits::EITHER, seat::ANY, None),
+        // The object the ability is about is the one that is dealt the damage (CR 120.3).
+        Recipients::Objects(f)
+            if *f == Filter::Any
+                && x.sources == Filter::Any
+                && x.subject == gx_ir::dmgtrig::Subject::Recipient =>
+        {
+            (bits::OBJECT, seat::ANY, Some(f))
+        }
         Recipients::Objects(f) if *f == Filter::Any => (bits::OBJECT, seat::ANY, None),
         Recipients::Objects(f) => (bits::OBJECT, seat::ANY, Some(f)),
     };
@@ -165,7 +173,8 @@ pub fn groups(x: &DamageEvent) -> bool {
 fn relation(p: &PlayerSet) -> Result<u8, Refusal> {
     Ok(match p {
         PlayerSet::One(PlayerRef::You) => seat::YOU,
-        PlayerSet::All => seat::ANY,
+        // The one player a delayed trigger keeps is asked of its record (CR 603.7c).
+        PlayerSet::All | PlayerSet::One(PlayerRef::Held) => seat::ANY,
         PlayerSet::Opponents(PlayerRef::You) => seat::OPPONENT,
         // CR 303.4, 701.3a: "to enchanted player".
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => seat::ENCHANTED_RECIPIENT,

@@ -38,6 +38,12 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
         assert!(!ban::is_cond(row.player_rules[0].n));
         assert!(row.repl_conds.is_empty());
     }
+    // CR 307.5: the time of a sorcery is a bit of the rule, not a condition row.
+    let shut = Cond::Not(Box::new(Cond::SorceryTime(PlayerRef::EventSubject)));
+    let mut row = Row::default();
+    player_rule::ban((PlayerSet::All, &CREATURE), Some(&shut), &st, &mut row).expect("compiles");
+    assert_eq!(row.player_rules[0].n, ban::NOT_SORCERY_TIME);
+    assert!(!ban::is_cond(row.player_rules[0].n) && row.repl_conds.is_empty());
     // Conditional bans store their condition in `repl_conds` and register tally clamps.
     let caster = PlayerSet::One(PlayerRef::EventSubject);
     let cast_one = Cond::Compare(
@@ -140,5 +146,51 @@ fn a_ban_may_ask_how_the_opponents_compare() {
         let mut row = Row::default();
         player_rule::ban((PlayerSet::All, &CREATURE), Some(&ir), &st, &mut row).expect("compiles");
         assert_eq!(row.repl_conds[0].0.kind, want);
+    }
+}
+
+/// "With the same name as the exiled card" (CR 201.2a, 607.2a) is a ban on a name the permanent has for itself; of
+/// another set of objects it refuses, and so does a face that exiles nothing.
+#[test]
+fn a_ban_on_the_exiled_cards_name_says_whose_names_it_reads() {
+    use gx_ir::filter::{ObjSet, SetProp, Zone};
+    let of = |zone, filter| {
+        let players = None;
+        let set = ObjSet::Zone {
+            zone,
+            players,
+            filter,
+        };
+        let mut row = Row::default();
+        let spells = Filter::SharesWithSet(SetProp::Name, Box::new(set));
+        player_rule::ban(
+            (PlayerSet::All, &spells),
+            None,
+            &Subtypes::default(),
+            &mut row,
+        )
+        .map(|()| row)
+    };
+    let row = of(Zone::Exile, Filter::ExiledWith { link: 0 }).expect("compiles");
+    let rule = &row.player_rules[0];
+    assert_eq!((rule.what(), rule.n), (kind::CANT_CAST, ban::EXILED));
+    let mut chosen = Row::default();
+    player_rule::ban(
+        (PlayerSet::All, &Filter::ChosenName),
+        None,
+        &Subtypes::default(),
+        &mut chosen,
+    )
+    .expect("compiles");
+    assert_eq!(rule.filter, chosen.player_rules[0].filter);
+    assert_eq!(chosen.player_rules[0].n, 0);
+    for (zone, f) in [
+        (Zone::Exile, Filter::Any),
+        (Zone::Graveyard, Filter::ExiledWith { link: 0 }),
+    ] {
+        assert_eq!(
+            of(zone, f).err().as_deref(),
+            Some("engine:cast ban on the names of a set")
+        );
     }
 }

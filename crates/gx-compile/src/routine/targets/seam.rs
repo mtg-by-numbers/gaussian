@@ -297,7 +297,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
 /// CR 603.7c, 608.2h: the target, held set, kept player and kept number of a delayed trigger.
 fn delayed_trigger(d: &gx_ir::ability::DelayedTrigger, seen: &mut Seen) {
     match d.subject {
-        Some(Followed::Target(i)) => obj_ref(ObjRef::Target(i), seen),
+        Some(Followed::Target(i) | Followed::Damaged(i)) => obj_ref(ObjRef::Target(i), seen),
+        Some(Followed::Affected(k)) => obj_set(&ObjSet::Affected(k), seen),
         Some(Followed::Created(k)) => obj_set(&ObjSet::Created(k), seen),
         None => {}
     }

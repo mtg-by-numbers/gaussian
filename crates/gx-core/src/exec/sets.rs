@@ -417,14 +417,11 @@ impl Exec<'_> {
                     };
                     u32::from(live(g, v).is_some_and(|si| Self::has(g, reg, si)))
                 } else {
-                    // A filter other than 0 needs the filter tables (02).
-                    if Self::imm(c) != 0 {
+                    // 1: the objects a move took. A filter needs the filter tables (02).
+                    if Self::imm(c) > 1 {
                         return Err(ExecError::Unsupported(op));
                     }
-                    let r = g.regions();
-                    r.frames
-                        .get(reg..reg + t.len)
-                        .map_or(0, |s| s.iter().map(|b| b.count_ones()).sum())
+                    Self::members(g, (t, reg), Self::imm(c) == 1)
                 };
                 self.set(a, n);
             }
@@ -917,6 +914,9 @@ impl Exec<'_> {
     {
         use gx_prog::filter::prop as P;
         let (p, arg) = (prop as u8, (prop >> 8) as u8);
+        if p == P::LEADS {
+            return Ok(Some(u32::from(Self::leads(g, v, arg))));
+        }
         if arg & P::MOVED_LKI != 0
             && !matches!(p, P::PIPS | P::MANA_SPENT)
             && !gx_state::mutant::on("moved-set-reads-now")
@@ -926,12 +926,44 @@ impl Exec<'_> {
         self.get(g, d, v, p, arg, pc)
     }
 
+    /// Whether card `v`, which a move took from the battlefield, is the one card that stands for its permanent
+    /// ([`gx_prog::filter::prop::LEADS`]).
+    fn leads<G: EmitStore + ?Sized>(g: &mut G, v: u32, arg: u8) -> bool {
+        use gx_prog::filter::prop::MOVED_LKI;
+        let slot = ObjRef::from_u32(v).slot;
+        // Engine point (CR 713.8e, 731.3): wrong, each card of a permanent is an object that moved.
+        v < SEAT_LIMIT
+            || gx_state::mutant::on("merged-permanent-moves-as-many")
+            || if arg & MOVED_LKI != 0 {
+                crate::act::moved_lki(g, (usize::from(arg & !MOVED_LKI), true), slot).is_some()
+            } else {
+                crate::act::lki::beside_first(g, usize::from(slot)).is_none()
+            }
+    }
+
+    /// How many members the set register at `reg` has; `moved`: how many objects that is, for what a move took
+    /// from the battlefield (CR 713.8e, 731.3).
+    fn members<G: EmitStore + ?Sized>(g: &mut G, (t, reg): (Tail, usize), moved: bool) -> u32 {
+        let bytes = g.regions().frames.get(reg..reg + t.len);
+        let all = bytes.map_or(0, |s| s.iter().map(|b| b.count_ones()).sum());
+        let r = g.regions();
+        if !moved || crate::control::step::none_used(r.links_free, r.links.len()) {
+            return all;
+        }
+        let (mut n, mut si) = (0, 0);
+        while let Some(o) = Self::member_from(g, t, reg, si) {
+            si = usize::from(ObjRef::from_u32(o).slot) + 1;
+            n += u32::from(Self::leads(g, o, 0));
+        }
+        n
+    }
+
     #[cold]
     #[inline(never)]
     fn get_moved_lki<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8, arg: u8) -> Option<u32> {
         use gx_prog::filter::prop;
         let slot = (v >= SEAT_LIMIT).then(|| ObjRef::from_u32(v).slot)?;
-        let l = crate::act::moved_lki(g, usize::from(arg & !prop::MOVED_LKI), slot)?;
+        let l = crate::act::moved_lki(g, (usize::from(arg & !prop::MOVED_LKI), false), slot)?;
         let e = gx_view::chars::from_bytes(&l.chars_copy);
         match p {
             prop::CONTROLLER => Some(u32::from(l.controller())),

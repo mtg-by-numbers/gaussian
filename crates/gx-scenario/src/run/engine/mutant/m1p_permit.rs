@@ -144,6 +144,9 @@ group! {
     /// "As though it had flash" gives a spell cast from the top of the library no other time (CR 601.3e broken).
     /// Engine point `top-permit-no-flash` in `gx-core::control::cast::origin::top_permit::each_turn`.
     TopPermitNoFlash,
+    /// The number of objects a permission's filter compares with is taken for 0 (CR 601.3). Engine point
+    /// `permit-count-reads-zero` in `gx-core::control::cast::origin::top_permit`.
+    PermitCountReadsZero,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -189,6 +192,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExileRuleNoFlash, "exile-rule-no-flash"),
     (M::PermitEntersForgotten, "permit-enters-forgotten"),
     (M::TopPermitNoFlash, "top-permit-no-flash"),
+    (M::PermitCountReadsZero, "permit-count-reads-zero"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -198,6 +202,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PermitCountReadsZero,
+        &["611.3a"],
+        &["a-real-pass-casts-for-nothing-what-its-creatures-reach"],
+    ),
     (
         M::PermitEntersForgotten,
         &["122.1h"],
@@ -513,6 +522,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExileRuleOwnMana, "gx-core::control::cast::origin::exile_rule"),
     (M::ExileRuleNoFlash, "gx-core::control::cast::origin::exile_rule"),
     (M::TopPermitNoFlash, "gx-core::control::cast::origin::top_permit::each_turn"),
+    (M::PermitCountReadsZero, "gx-core::control::cast::origin::top_permit"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

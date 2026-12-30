@@ -243,13 +243,14 @@ pub(super) fn subject(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
 
 /// The object a delayed record that follows one object compares with a damage event
 /// (CR 603.7c, 510.2): the source, whose damage "whenever that creature deals combat damage
-/// to" waits for, also when the record's row tests the recipient. No card's made trigger
-/// follows the object that is dealt the damage (`gx-front` refuses that event).
+/// to" waits for, also when the record's row tests the recipient; or what the damage is dealt to, for a record that
+/// says so (`link::DEALT_TO`; CR 120.3).
 #[cold]
 #[inline(never)]
-pub(super) fn followed(ev: &Event) -> u32 {
-    // Engine point (CR 603.7c): wrong, the trigger follows the damaged object.
-    if gx_state::mutant::on("delayed-damage-follows-the-damaged") && ev.b >= SEAT_LIMIT {
+pub(super) fn followed(ev: &Event, dealt_to: bool) -> u32 {
+    // Engine point (CR 603.7c): wrong, the trigger follows the other side of the damage.
+    let other = gx_state::mutant::on("delayed-damage-follows-the-damaged");
+    if dealt_to != other && ev.b >= SEAT_LIMIT {
         return ev.b;
     }
     ev.a
@@ -473,6 +474,7 @@ fn source_candidate<G: EmitStore + ?Sized>(
         super::program::fill_defender(g, (v, prog), (&mut c, f), (si, you));
     }
     let r = g.regions();
+    let patches = &*r.patches;
     // A wrong read: the source's counters are never counted.
     if !gx_state::mutant::on("damage-source-counters-unread") {
         chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
@@ -480,7 +482,13 @@ fn source_candidate<G: EmitStore + ?Sized>(
     chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), (si, you));
     // CR 208.4b: a base size, of a live source only (`gx-compile` refuses the other rows).
     if f.reads_printed() {
-        chars::fill_face(&mut c, f, (v.chars_spill, prog), r.slots.get(si), ch);
+        chars::fill_face(
+            &mut c,
+            f,
+            ((v.chars_spill, patches), prog),
+            r.slots.get(si),
+            ch,
+        );
     }
     let wrong = (
         gx_state::mutant::on("worn-damage-any-creature"),

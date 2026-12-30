@@ -361,6 +361,20 @@ pub(super) fn both_cards(s: &ObjSet, t: &mut Text<'_>) -> Result<Option<[String;
     Ok(Some([first, other]))
 }
 
+/// Emits `emit` for each of the two `cards` of [`both_cards`], then for every further card of a merged
+/// permanent, which left as one object a component (CR 731.3c): the second card's register takes them in turn.
+pub(super) fn each_card(
+    cards: &[String; 2],
+    t: &mut Text<'_>,
+    emit: impl Fn(&str, &mut Vec<String>),
+) {
+    let [first, other] = cards;
+    emit(first, &mut t.lines);
+    let head = t.pc();
+    emit(other, &mut t.lines);
+    t.lines.push(format!("FOLLOW {other}, {other}, #{head}"));
+}
+
 /// Whether `one.ops[..at]` and `copy.ops[..at]` execute the same prefix before reaching `at`:
 /// identical ops and operands, except forward `Slot::Pc` jumps pointing strictly past `at` (which
 /// skip over `at` and therefore were not taken on any path reaching `at`).
@@ -401,12 +415,18 @@ fn prefix_matches(
     true
 }
 
+/// Whether an immediate in slot `s` of `op` is where the routine goes on: a jump's, and the third of `FOLLOW`.
+fn is_pc(op: gx_prog::op::Opcode, s: gx_prog::op::Slot) -> bool {
+    use gx_prog::op::{Opcode, Slot};
+    s == Slot::Pc || op == Opcode::Follow && s == Slot::Other
+}
+
 /// Appends the two-card `copy` behind `one` and patches `one`'s first `FOLLOW` to jump into it.
 fn join_both(
     one: &super::Compiled,
     copy: &super::Compiled,
 ) -> Option<(Vec<gx_prog::op::d02_ir_program_filters::Op>, u8)> {
-    use gx_prog::op::{Arg, Instr, Opcode, Slot};
+    use gx_prog::op::{Arg, Instr, Opcode};
     let by = u16::try_from(one.ops.len()).ok()?;
     let at = one.ops.iter().position(|o| o.is(Opcode::Follow))?;
     let at_u16 = u16::try_from(at).ok()?;
@@ -420,7 +440,7 @@ fn join_both(
             i.args
                 .iter()
                 .zip(i.op.info().slots)
-                .any(|(a, s)| matches!((a, s), (Arg::Imm(v), Slot::Pc) if *v < at_u16))
+                .any(|(a, s)| matches!((a, s), (Arg::Imm(v), s) if is_pc(i.op, s) && *v < at_u16))
         })
     });
     let (start, entry_pc) = if jumps_before {
@@ -432,7 +452,9 @@ fn join_both(
     for op in copy.ops.get(start..)? {
         let mut i = Instr::decode(*op).ok()?;
         for (a, s) in i.args.iter_mut().zip(i.op.info().slots) {
-            if let (Arg::Imm(v), Slot::Pc) = (*a, s) {
+            if let Arg::Imm(v) = *a
+                && is_pc(i.op, s)
+            {
                 let shifted = if jumps_before {
                     v.checked_add(by)?
                 } else {

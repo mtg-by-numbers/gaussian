@@ -19,6 +19,8 @@ use gx_front::ir::keyword::Keyword;
 use gx_front::ir::library::{Chosen, Dest, Library, Rest, Take};
 use gx_front::ir::players::{ForEach, Seats};
 use gx_front::ir::secret::Secret;
+use gx_front::ir::change::Change;
+use gx_front::ir::statics::{Scope, StaticAbility};
 use gx_front::ir::value::Value as Num;
 use gx_front::lower::Lowered;
 use gx_server::deal::Deal;
@@ -72,6 +74,8 @@ const SECRETS: u16 = 19;
 
 /// A free sorcery: search your library for an artifact card, you may put it onto the battlefield, then shuffle.
 const SEEK: u16 = 20;
+/// A free creature: the artifact cards in your hand have miracle.
+const GIVER: u16 = 21;
 
 fn card(types: CardType, generic: u8, abilities: Vec<Ability>) -> Lowered {
     Lowered {
@@ -287,6 +291,13 @@ fn book() -> RealBook {
         ..Default::default()
     });
     let creature = CardType::Creature;
+    let gives = Ability::Static(StaticAbility {
+        scope: Scope::Objects(artifacts(Zone::Hand)),
+        changes: vec![Change::GrantAbility(Box::new(Ability::Keyword(
+            Keyword::Miracle(cost(9)),
+        )))],
+        cond: None,
+    });
     RealBook::of(&[
         &card(creature, 9, vec![]),
         &card(creature, 9, vec![opener]),
@@ -308,6 +319,7 @@ fn book() -> RealBook {
         &card(CardType::Sorcery, 0, vec![each_toss]),
         &card(CardType::Sorcery, 0, vec![secrets]),
         &card(CardType::Sorcery, 0, vec![seek]),
+        &card(creature, 0, vec![gives]),
     ])
     .unwrap_or_else(|e| panic!("{e}"))
 }
@@ -430,7 +442,12 @@ fn same(what: &str, one: &[(usize, u16)], other: &[(usize, u16)], more: usize) {
 type Cards<'a> = &'a [(usize, u16)];
 
 fn same_by(by: fn(&Ask) -> Answer, what: &str, one: Cards, other: Cards, more: usize) {
-    let ((a, m), (b, n)) = (play(one, 40, by), play(other, 40, by));
+    same_for(40, by, what, (one, other), more);
+}
+
+/// The same in games in which seats 1 to 3 are asked `until` times.
+fn same_for(until: u64, by: fn(&Ask) -> Answer, what: &str, (one, other): (Cards, Cards), more: usize) {
+    let ((a, m), (b, n)) = (play(one, until, by), play(other, until, by));
     assert_eq!(m, n + more, "{what}: how often seat 0 was asked");
     for seat in 1..=N {
         assert!(a[seat].len() > 20, "{what}: seat {seat} was sent little");
@@ -452,6 +469,14 @@ fn a_question_about_an_opening_hand_leaves_no_trace() {
 #[test]
 fn a_question_about_a_drawn_card_leaves_no_trace() {
     same("miracle", &[(7, MIRACLE)], &[], 1);
+}
+
+/// The creature is cast on the first turn; the card drawn on the second is given miracle, and nobody
+/// else learns that its owner was asked (CR 702.94a).
+#[test]
+fn a_question_about_a_drawn_card_that_was_given_miracle_leaves_no_trace() {
+    let (one, other) = (&[(3, GIVER), (8, RELIC)], &[(3, GIVER)]);
+    same_for(120, answer, "given miracle", (one, other), 1);
 }
 
 /// Nothing among the cards looked at may be taken, so nothing is asked; or something may, and is not.

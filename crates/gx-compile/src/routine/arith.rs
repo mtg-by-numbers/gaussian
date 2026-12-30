@@ -184,6 +184,13 @@ fn less(a: &Value, b: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<Stri
     Ok(d)
 }
 
+/// What the source has for the property `p`, or had as it left (CR 608.2h).
+fn own_prop(p: u8, t: &mut Text<'_>) -> Result<String, String> {
+    let d = t.reg()?;
+    t.lines.push(format!("GET r{d}, ctx.self, #{p}"));
+    Ok(format!("r{d}"))
+}
+
 /// The operand that holds the number `x` (an immediate, or a register its
 /// ops in `t` compute, as `routine::amount` does for a count).
 pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -249,8 +256,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Excess(i, of) => super::excess::read((*i, *of), t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
         Expr::ManaSymbols(..) => Err("engine:mana symbols".into()),
-        // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
-        Expr::TimesMutated => Err("engine:times mutated".into()),
+        // CR 702.140c, 608.2h: how often the source has mutated, or had when it left.
+        Expr::TimesMutated => own_prop(prop::TIMES_MUTATED, t),
         // CR 603.7h: the count the routine's prologue took as the ability resolved.
         Expr::TimesResolved => super::resolved::read(t),
         Expr::TimesActivated => super::resolved::activated(t),

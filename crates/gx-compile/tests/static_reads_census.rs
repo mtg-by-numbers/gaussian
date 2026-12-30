@@ -51,9 +51,6 @@ fn static_reads_by_kind() {
     println!("static reads: {got:?}");
     assert_eq!(
         got,
-        [
-            ("engine:static host matches reads characteristic", 2),
-            ("engine:static source matches reads characteristic", 3),
-        ]
+        [("engine:static source matches reads characteristic", 1)]
     );
 }

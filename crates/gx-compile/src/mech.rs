@@ -823,11 +823,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Nightbound => return day_night(gx_prog::enter::bound::NIGHT, row),
         Keyword::Foretell(m) => return foretell::keyword(m, row),
         Keyword::Plot(m) => return plot::keyword(m, row),
-        // Two faults of a merged permanent need a cure before this refusal goes (CR 731): the
-        // program filters (gx-core's `replace/program_filter.rs`, `cond_ok` and `row`) read its
-        // topmost component only, where it has every component's abilities (CR 702.140e); and one
-        // that is destroyed stops the engine with `Exec(3)`, its cards should all leave (CR 731.3).
-        Keyword::Mutate(_) => return Err("engine:mutate".into()),
+        Keyword::Mutate(m) => return crate::bestow::mutate(m, c, row),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Encore(_) | Keyword::EncoreCost(_) => return Err("engine:encore".into()),
         // CR 702.52a: a graveyard-listed optional draw replacement.

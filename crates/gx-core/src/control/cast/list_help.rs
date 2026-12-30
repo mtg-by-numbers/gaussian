@@ -561,8 +561,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     }
 
     /// Whether nothing can let `seat` cast at instant timing (CR 601.3e): no
-    /// permanent whose player rules it has, and no flash an effect gave it for
-    /// the turn (611.2a), whose source may have left, as when it was sacrificed
+    /// permanent whose player rules it has, no effect that may give its cards flash, and no flash an
+    /// effect gave it for the turn (611.2a), whose source may have left, as when it was sacrificed
     /// to pay the cost (#6027). Cached in `self.no_perm` for the rest of the listing.
     #[cold]
     #[inline(never)]
@@ -572,7 +572,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         seat: u8,
     ) -> bool {
         let shut = self.sources(cx, seat).is_ok_and(Sources::is_empty)
-            && !flash::turn_any(cx.g, cx.env.derive.prog, seat);
+            && !flash::turn_any(cx.g, cx.env.derive.prog, seat)
+            && !flash::may_be_given(cx.env.derive.prog);
         self.no_perm = Some(shut);
         shut
     }

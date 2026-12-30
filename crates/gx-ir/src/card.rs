@@ -46,12 +46,15 @@ pub enum Layout {
     /// A normal card with bestow (CR 702.103a): face 0 the card, face 1 the
     /// bestowed Aura (702.103b).
     Bestow = 14,
+    /// A normal card with mutate (CR 702.140a): face 0 the card, face 1 the
+    /// mutating creature spell.
+    Mutate = 15,
 }
 
 impl Layout {
     /// Whether the faces after the first are printed on the card with names of their
-    /// own (CR 709.4a, 710.1b, 712.6, 716.1, 721.1, 723.1). A prototype and a bestowed
-    /// Aura are the card itself, and a meld card's other face is another card's back.
+    /// own (CR 709.4a, 710.1b, 712.6, 716.1, 721.1, 723.1). A prototype, a bestowed
+    /// Aura and a mutating creature spell are the card itself, and a meld card's other face is another card's back.
     pub const fn names_other_faces(self) -> bool {
         matches!(
             self,
@@ -146,5 +149,6 @@ mod tests {
         assert_eq!(Layout::Prepare as u8, 12);
         assert_eq!(Layout::Room as u8, 13);
         assert_eq!(Layout::Bestow as u8, 14);
+        assert_eq!(Layout::Mutate as u8, 15);
     }
 }

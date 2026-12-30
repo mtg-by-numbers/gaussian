@@ -35,6 +35,10 @@ group! {
     /// The copy lacks the haste its entry says it has, so the artifact that came under its
     /// controller's control this turn cannot attack (wrong, CR 707.9a).
     CopyHasNoHaste,
+    /// A copy that devours what it copies has the values of its top card alone (wrong, CR 707.2).
+    CopyDevoursItsValues,
+    /// What a copy devours counts by the top card alone when the batch makes a patch for it (wrong, CR 702.140e).
+    NewPatchHidesTheLowerCard,
     /// A copy that lasts until end of turn lasts for as long as it stays on the battlefield, so
     /// the artifact never turns back (wrong, CR 614.1c).
     CopyLastsForGood,
@@ -88,6 +92,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DeclinedLosesTapped, "entry-copy-declined-loses-tapped"),
     (M::PrintedStatics, "entry-copy-statics-printed"),
     (M::CopyHasNoHaste, "entry-copy-has-no-exceptions"),
+    (M::CopyDevoursItsValues, "entry-copy-keeps-no-patch"),
+    (M::NewPatchHidesTheLowerCard, "entry-reads-no-card-under-a-new-patch"),
     (M::CopyLastsForGood, "entry-copy-lasts-for-good"),
     (M::SpellCopyKeepsPrintedStatics, "copy-statics-entry-record-only"),
     (
@@ -119,6 +125,9 @@ const ONCE_MORE: &str = "a-choice-that-adds-tapped-offers-the-same-permanent-onc
 const STAYS_TAPPED: &str = "a-tapped-copy-stays-tapped-when-the-copied-cards-own-copy-is-declined";
 const LORD_COPY: &str = "a-permanent-that-entered-as-a-copy-has-the-copied-static-ability";
 const LORD_SHAPE: &str = "a-creature-that-entered-as-a-copy-of-a-lord-pumps";
+const DEVOURS_LESS: &str = "a-real-clone-of-a-merged-creature-devours-one-less-when-an-owner-leaves";
+const DEVOURS_UNDER: &str = "a-real-clone-with-an-exception-devours-by-the-card-under-the-top";
+const DEVOURED: &str = "a-real-clone-of-a-merged-creature-devours-the-creature-it-copies";
 const HASTY: &str = "a-copy-with-haste-that-just-entered-may-attack";
 const TEMPORARY: &str = "a-copy-that-lasts-until-end-of-turn-is-the-artifact-again";
 const SPELL_COPY: &str = "a-spell-made-copy-has-the-copied-static-ability-that-grants-mana";
@@ -195,6 +204,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DeclinedLosesTapped, &["614.12"], &[STAYS_TAPPED]),
     (M::PrintedStatics, &["707.5"], &[LORD_COPY, LORD_SHAPE]),
     (M::CopyHasNoHaste, &["707.9a"], &[HASTY]),
+    (M::CopyDevoursItsValues, &["707.2"], &[DEVOURED]),
+    (M::NewPatchHidesTheLowerCard, &["702.140e"], &[DEVOURS_LESS, DEVOURS_UNDER]),
     (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
     (M::SpellCopyKeepsPrintedStatics, &["613.1f", "613.1a"], &[SPELL_COPY, SPELL_COPY_ENDS]),
     (M::SingleFacedTokenTurns, &["701.27a"], &[FACE_TOKEN]),
@@ -238,6 +249,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DeclinedLosesTapped, "gx-core::act::entering::copying"),
     (M::PrintedStatics, "gx-view::ce::statics"),
     (M::CopyHasNoHaste, "gx-core::act::entering::copying"),
+    (M::CopyDevoursItsValues, "gx-core::act::entering::copying"),
+    (M::NewPatchHidesTheLowerCard, "gx-core::act::entering::copying"),
     (M::CopyLastsForGood, "gx-core::act::entering::copying"),
     (M::SpellCopyKeepsPrintedStatics, "gx-view::ce::statics"),
     (M::SingleFacedTokenTurns, "gx-view::chars::copy"),

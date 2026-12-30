@@ -231,9 +231,11 @@ fn conditions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     field.iter().any(|&slot| {
         let at = usize::from(slot);
-        let face = r.slots.get(at);
-        let face = face.and_then(|s| chars::ability_face(prog, copies, s, v.chars, at));
-        face.is_some_and(|(card, face)| {
+        let faces = r.slots.get(at);
+        let mut faces = faces
+            .into_iter()
+            .flat_map(|s| chars::ability_faces(prog, (copies, r.patches), s, v.chars, at));
+        faces.any(|(card, face)| {
             let mut statics = 0..prog.statics(card, face).len() as u8;
             let mut defs = prog.repl_defs(card, face).iter();
             statics.any(|i| {

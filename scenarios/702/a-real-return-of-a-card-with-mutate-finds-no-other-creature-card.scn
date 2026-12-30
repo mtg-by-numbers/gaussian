@@ -1,0 +1,59 @@
+# c5054364-2a19-4b70-869b-94d48b7b12c0 deals combat damage to a player, and its ability returns target creature card with mutate (CR
+# 702.140a) from its player's graveyard: neither a creature card without mutate nor a card with it in another player's graveyard is a
+# target.
+scenario a-real-return-of-a-card-with-mutate-finds-no-other-creature-card
+cites 702.140a
+source cr-rule 702.140a
+seats 4
+format commander
+tag faces oracle
+def "Back Bringer" oracle c5054364-2a19-4b70-869b-94d48b7b12c0
+def "Dawn Horn" oracle 9c13f77a-800c-4fb6-b54a-89a96e12d279
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+
+[setup]
+card p1 battlefield "Back Bringer" as @o
+card p1 graveyard "Dawn Horn" as @h
+card p1 graveyard "Moss Boar" as @b
+card p2 graveyard "Gust Bird" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @o p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @h
+not-offered target @b
+not-offered target @g
+life p2 34
+
+[actions]
+p1 choose @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h hand
+zone @b graveyard
+zone @g graveyard

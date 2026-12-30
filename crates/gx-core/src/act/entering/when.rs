@@ -193,6 +193,12 @@ where
     };
     let e = ent.entry(pcx.prog);
     let mut as_there = chars::candidate(pcx.prog, &e, me, f, None);
-    chars::fill_family(&mut as_there, f, &[], pcx.prog, &e); // CR 107.3: {X} in its cost
+    chars::fill_family(
+        &mut as_there,
+        f,
+        (&[][..], &*g.regions().patches),
+        pcx.prog,
+        &e,
+    ); // CR 107.3: {X} in its cost
     Ok(test(f, &as_there, &cx))
 }

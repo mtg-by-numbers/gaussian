@@ -25,7 +25,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FramePriority;
 use gx_state::store::d06_layers::ChEntry;
-use gx_state::store::d11_copy_faces::Pile;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{Program, static_cond};
 use gx_view::chars::{self, ch_flag};
@@ -138,9 +138,8 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
             *gives |= face_gives(prog, card, face);
         }
     }
-    if prog.has_mutate() {
-        let merged = permanents().filter(|p| p.1.pile != 0);
-        merged_gives((prog, f.piles, &v), merged, &mut gives);
+    if gx_state::event::emit::patch::any_part(f.patches_free) {
+        merged_gives((prog, f.patches, &v), permanents(), &mut gives);
     }
     for (need, gives) in need.iter_mut().zip(&gives) {
         *need &= gives;
@@ -153,12 +152,12 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
 #[cold]
 #[inline(never)]
 fn merged_gives<'a>(
-    (prog, piles, v): (&dyn Program, &[Pile], &View<'_>),
-    merged: impl Iterator<Item = (usize, &'a Slot, Option<ChEntry>, usize)>,
+    (prog, patches, v): (&dyn Program, &[Patch], &View<'_>),
+    permanents: impl Iterator<Item = (usize, &'a Slot, Option<ChEntry>, usize)>,
     gives: &mut [u8; 8],
 ) {
-    let at = (chars::copies(v.ce_orders), piles);
-    for (si, slot, ch, ctl) in merged {
+    let at = (chars::copies(v.ce_orders), patches);
+    for (si, slot, ch, ctl) in permanents {
         if ch.is_none_or(|e| e.flags & ch_flag::LOST_ALL == 0)
             && let Some(gives) = gives.get_mut(ctl)
         {

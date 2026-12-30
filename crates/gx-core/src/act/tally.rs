@@ -695,7 +695,7 @@ fn watch_hits_of(
         if let Some(from) = from {
             cand.sig = crate::control::cast::origin_sig::with_origin(cand.sig, from, None);
         }
-        chars::fill_face(&mut cand, &w.filter, (&[], prog), slot, e); // CR 107.3: {X} in its cost
+        chars::fill_face(&mut cand, &w.filter, (&[][..], prog), slot, e); // CR 107.3: {X} in its cost
         if pf::test(&w.filter, &cand, &cx) {
             hit(k);
         }

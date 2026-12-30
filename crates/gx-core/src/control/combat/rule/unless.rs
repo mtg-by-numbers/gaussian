@@ -111,7 +111,8 @@ pub(super) fn restricted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return false;
     };
     fails(cx, u, bit, (at, &slot, n_seats), cache)
-        || slot.pile != 0 && lower_fails(cx, u, bit, (&slot, n_seats), cache)
+        || gx_state::event::emit::patch::any_part(cx.g.regions().patches_free)
+            && lower_fails(cx, u, bit, (&slot, n_seats), cache)
 }
 
 /// [`restricted`] by the components under the top of the merged permanent `u` (CR 702.140e), whose slot
@@ -129,8 +130,8 @@ fn lower_fails<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for nth in 0.. {
         let at = {
             let v = cx.d.view();
-            let (_, (piles, _)) = cx.g.regions_piles();
-            let at = (chars::copies(v.ce_orders), &*piles);
+            let patches = &*cx.g.regions().patches;
+            let at = (chars::copies(v.ce_orders), patches);
             let si = usize::from(u.obj.slot);
             chars::lower_ability_faces(prog, at, slot, v.chars, si).nth(nth)
         };

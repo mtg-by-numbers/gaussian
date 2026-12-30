@@ -528,8 +528,8 @@ pub mod link {
     /// 609.7a, 608.2h). Object-lifetime marks (CR 400.7).
     pub const GONE_CARD: u16 = 0x7F83;
     pub const GONE_LOOKS: u16 = 0x7F84;
-    /// Id on the second card of a melded permanent that reached a public zone
-    /// (`gx_state::event::emit::pile`, CR 713.8c): `value` is the 16-bit tag (`tag`) of
+    /// Id on each card but the first of a melded or merged permanent that reached a public zone
+    /// (`gx_state::event::emit::pile`, CR 713.8c, 731.3c): `value` is the 16-bit tag (`tag`) of
     /// the permanent's first card as it arrived in the same move. Read by `FOLLOW` alone.
     /// Object-lifetime mark (CR 400.7).
     pub const PILE_FIRST: u16 = 0x7F85;
@@ -898,6 +898,9 @@ pub mod routine {
     /// Blitz's end-step sacrifice (CR 702.152a): the permanent the delayed
     /// record names is sacrificed.
     pub const BLITZ_SAC: u16 = 0x7F3B;
+    /// The sacrifice of a permanent whose spell was cast by its own permission as though it had flash (CR 601.3, 603.7), at
+    /// the next cleanup step: whoever controls the permanent the delayed record names sacrifices it.
+    pub const OWN_FLASH_SAC: u16 = 0x7F50;
     /// Warp's end-step exile (CR 702.185a): the permanent the delayed record
     /// names is exiled and marked [`super::link::WARPED`] for a later-turn
     /// cast from exile by its owner.
@@ -968,6 +971,7 @@ pub mod routine {
         (REPL_REFLEX, REPL_REFLEX, "REPL_REFLEX"),
         (DASH_RETURN, DASH_RETURN, "DASH_RETURN"),
         (BLITZ_SAC, BLITZ_SAC, "BLITZ_SAC"),
+        (OWN_FLASH_SAC, OWN_FLASH_SAC, "OWN_FLASH_SAC"),
         (WARP_EXILE, WARP_EXILE, "WARP_EXILE"),
         (SPEED_UP, SPEED_UP, "SPEED_UP"),
         (SUSPEND_UPKEEP, SUSPEND_UPKEEP, "SUSPEND_UPKEEP"),

@@ -17,6 +17,7 @@
 mod worn;
 pub use worn::{fill_host_entry, fill_host_of, fill_worn, fill_worn_walk, worn_now};
 
+use super::pile_faces::value_faces;
 use super::{ChEntry, ID, ch_flag, kw};
 use crate::ce::part::{Op, Part, Program, copy_val, layout};
 use crate::derive::DeriveError;
@@ -25,6 +26,7 @@ use gx_prog::filter::{
     atom::family, object_subtypes,
 };
 use gx_prog::subtype_kinds::ty;
+use gx_state::store::d11_copy_faces::Patch;
 
 const NONE: ObjectSubtypes = [0; OBJECT_SUBTYPE_CELLS];
 
@@ -624,7 +626,8 @@ fn walk_word(walk: u8) -> u16 {
     1 << family::word::ISLANDWALK
 }
 
-/// Warp and disturb: a casting record of the face says it (CR 702.185a, 702.146a).
+/// Warp and disturb: a casting record of the face says it (CR 702.185a, 702.146a). Mutate: the card's layout
+/// (CR 702.140a).
 fn late_families(prog: &dyn Program, card: u16, face: u8) -> u16 {
     let mut out = 0;
     let rider = prog.alt_rider(card, face);
@@ -639,6 +642,12 @@ fn late_families(prog: &dyn Program, card: u16, face: u8) -> u16 {
         if c.disturb() || (c.yard_cost() && gx_state::mutant::on("yard-cost-reads-as-disturb")) {
             out |= family::DISTURB;
         }
+    }
+    // Engine point (CR 702.140a): wrong, no card is found to have mutate.
+    if prog.layout(card) == crate::ce::part::layout::MUTATE
+        && !gx_state::mutant::on("family-filter-mutate-unread")
+    {
+        out |= family::MUTATE;
     }
     out
 }
@@ -717,26 +726,53 @@ pub fn paid_options(s: &gx_state::store::d01_store_identity_zones::Slot) -> u16 
     }
 }
 
+/// Where what an object has beside the values of its entry is kept.
+#[derive(Clone, Copy, Default)]
+pub struct Texts<'a> {
+    /// The view's `chars_spill`: the abilities that effects gave the objects (CR 113.10).
+    spill: &'a [u8],
+    /// The store's patches, which name the cards under a merged one (CR 702.140e).
+    patches: &'a [Patch],
+}
+
+/// Without the patches the lower cards of a merged permanent are not read.
+impl<'a> From<&'a [u8]> for Texts<'a> {
+    fn from(spill: &'a [u8]) -> Self {
+        Self {
+            spill,
+            patches: &[],
+        }
+    }
+}
+
+impl<'a> From<(&'a [u8], &'a [Patch])> for Texts<'a> {
+    fn from((spill, patches): (&'a [u8], &'a [Patch])) -> Self {
+        Self { spill, patches }
+    }
+}
+
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or
 /// held by last-known information), when `f` tests a keyword family
 /// (CR 702.51a), and the abilities it has now when `f` tests those ([`super::abilities`]): one bit
 /// test for a filter that does neither. A face-down object
-/// has the profile's face, which has none (CR 708.2a). `spill` is the view's `chars_spill`, where the
+/// has the profile's face, which has none (CR 708.2a). `texts` holds the view's `chars_spill`, where the
 /// abilities an effect gave the object stand (CR 113.10), and empty for one that is gone, whose given
-/// abilities are not kept.
+/// abilities are not kept; and the patches, which name the cards under a merged one (CR 702.140e).
 #[inline]
-pub fn fill_family(
+pub fn fill_family<'a>(
     c: &mut Candidate,
     f: &pf::Filter,
-    spill: &[u8],
+    texts: impl Into<Texts<'a>>,
     prog: &dyn Program,
     e: &ChEntry,
 ) {
     if !f.reads_printed() {
         return;
     }
-    super::abilities::fill(c, f, prog, e, super::abilities::Given::Pool(spill));
-    fill_families(c, f, super::abilities::Given::Pool(spill), prog, e);
+    let texts = texts.into();
+    let given = (super::abilities::Given::Pool(texts.spill), texts.patches);
+    super::abilities::fill(c, f, prog, e, given);
+    fill_families(c, f, given, prog, e);
 }
 
 /// Fills `c.family` alone: [`fill_family`] in the layer walk, which fills the abilities by its own
@@ -745,22 +781,26 @@ pub fn fill_family(
 pub(super) fn fill_families(
     c: &mut Candidate,
     f: &pf::Filter,
-    given: super::abilities::Given<'_>,
+    (given, patches): (super::abilities::Given<'_>, &[Patch]),
     prog: &dyn Program,
     e: &ChEntry,
 ) {
     if f.reads_family() && !gx_state::mutant::on("family-filter-reads-nothing") {
-        let face = copy_val::face(e.copy);
         // CR 113.10, 613.1f: a keyword it has now, whether printed or given.
         let mut of = u16::from(keyword_families(super::keywords(e)));
-        if face & copy_val::PROFILE == 0 {
-            let card = copy_val::card(e.copy);
-            let printed = families(prog, card, super::printed_face(prog, card, face));
+        for (i, (card, face)) in value_faces(prog, patches, e.copy).enumerate() {
+            let printed = families(prog, card, face);
             // CR 613.1f: an object that lost its abilities keeps none of these but {X} in its cost
             // and its Adventure, which are no abilities.
             let lost = super::abilities::lost_all(e);
             let kept = u16::from(family::HAS_X | family::ADVENTURE);
-            of |= if lost { printed & kept } else { printed };
+            // Of a card under a merged card its abilities alone count (CR 702.140e, 731.2a).
+            of |= match (lost, i) {
+                (true, 0) => printed & kept,
+                (true, _) => 0,
+                (false, 0) => printed,
+                (false, _) => printed & !kept,
+            };
         }
         // CR 702.11d, 613.1f: a layered keyword, so never what the face prints. Engine point: only
         // the plain one counts.
@@ -780,7 +820,7 @@ pub(super) fn fill_families(
             c.family |= f.family_byte(u16::from(family::FLASHBACK));
         }
         if f.asked_words() != 0 {
-            c.family |= f.word_byte(words_now(prog, given, e));
+            c.family |= f.word_byte(words_now(prog, (given, patches), e));
         }
     }
 }
@@ -789,33 +829,36 @@ pub(super) fn fill_families(
 /// abilities, and those it was given (CR 113.10, 613.1f).
 #[cold]
 #[inline(never)]
-fn words_now(prog: &dyn Program, given: super::abilities::Given<'_>, e: &ChEntry) -> u16 {
-    let face = copy_val::face(e.copy);
-    let printed = if face & copy_val::PROFILE != 0 || super::abilities::lost_words(e) {
+fn words_now(
+    prog: &dyn Program,
+    (given, patches): (super::abilities::Given<'_>, &[Patch]),
+    e: &ChEntry,
+) -> u16 {
+    let printed = if super::abilities::lost_words(e) {
         0
     } else {
-        let card = copy_val::card(e.copy);
-        prog.words(card, super::printed_face(prog, card, face))
+        let faces = value_faces(prog, patches, e.copy);
+        faces.fold(0, |m, (card, face)| m | prog.words(card, face))
     };
     // Engine point (CR 113.10): only the printed words count.
     let mut has = printed;
     if !gx_state::mutant::on("given-words-unread") {
         given.each(e, |r| has |= super::granted::words(prog, r));
     }
-    super::granted::each_landwalk(prog, given, e, |b| has |= walk_word(b));
+    super::granted::each_landwalk(prog, (given, patches), e, |b| has |= walk_word(b));
     has
 }
 
 /// [`fill_printed`] and [`fill_family`] for a candidate whose entry is `e`:
 /// the two atoms share one need bit, so a site that fills one fills both.
 #[inline]
-pub fn fill_face(
+pub fn fill_face<'a>(
     c: &mut Candidate,
     f: &pf::Filter,
-    (spill, prog): (&[u8], &dyn Program),
+    (texts, prog): (impl Into<Texts<'a>>, &dyn Program),
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
     e: &ChEntry,
 ) {
     fill_printed(c, f, prog, slot);
-    fill_family(c, f, spill, prog, e);
+    fill_family(c, f, texts, prog, e);
 }

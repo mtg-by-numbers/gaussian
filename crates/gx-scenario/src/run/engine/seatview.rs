@@ -56,7 +56,8 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
             g.copy.clear_marks();
         }
         {
-            let r = g.copy.regions();
+            let (r, (piles, _)) = g.copy.regions_piles();
+            seat_view::redact_piles(piles, r.slots, seat, r.n);
             seat_view::redact_slots(r.slots, seat, r.n);
             seat_view::redact_links(r.links, (r.slots, r.seat_facts), seat, r.n);
             seat_view::redact_left(r.combatants, r.slots, seat, r.n);

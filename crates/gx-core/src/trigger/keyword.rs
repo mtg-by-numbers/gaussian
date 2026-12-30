@@ -28,6 +28,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer};
@@ -322,36 +323,47 @@ fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 // ([`exalted_attacks_alone`], [`pend_flanking`], CR 702.83a, 702.25a);
 // [`pend`] and the ability codes below are shared with them.
 
-/// The initial layer-0/face-down ward trigger code of `chars` entry `e` before
-/// layer 6 (CR 702.21a, 701.58a, 702.168b): cloaked and disguised face-down
-/// permanents start with ward `{2}`; otherwise returns `Some(code)` only when
-/// the entry's face has printed `kw::WARD`.
-pub(super) fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepError> {
+/// The ward trigger codes of `chars` entry `e` before layer 6 (CR 702.21a, 701.58a, 702.168b), put in `out`; how
+/// many: cloaked and disguised face-down permanents start with ward `{2}`, any other with that of each face with
+/// printed `kw::WARD`, of which a merged permanent has several (CR 702.140e).
+pub(super) fn initial_wards(
+    prog: &dyn Program,
+    patches: &[Patch],
+    e: &ChEntry,
+    out: &mut [u16],
+) -> Result<usize, StepError> {
     let face = copy_val::face(e.copy);
+    let mut n = 0;
+    let mut put = |code: Option<u16>| -> Result<(), StepError> {
+        let dst = out.get_mut(n).zip(code);
+        let (dst, code) = dst.ok_or_else(|| super::step_error(TrigError::Full))?;
+        (*dst, n) = (code, n + 1);
+        Ok(())
+    };
     if face & copy_val::PROFILE != 0 {
         let profile = face & !copy_val::PROFILE;
-        if profile != face_down::CLOAK && profile != face_down::DISGUISE {
-            return Ok(None);
+        if profile == face_down::CLOAK || profile == face_down::DISGUISE {
+            let mut p = [0u8; 8];
+            if let Some(g) = p.get_mut(GENERIC) {
+                *g = 2;
+            }
+            put(encode_ward(prog, p))?;
         }
-        let mut p = [0u8; 8];
-        if let Some(g) = p.get_mut(GENERIC) {
-            *g = 2;
+        return Ok(n);
+    }
+    for (card, face) in chars::value_faces(prog, patches, e.copy) {
+        if prog.face(card, face).keywords & kw::WARD == 0 {
+            continue;
         }
-        return Ok(encode_ward(prog, p));
+        // CR 702.21a, 119.4: "ward - pay N life" carries N, not a mana cost.
+        let life = prog.ward_life(card, face);
+        put(if matches!(life, 1..=15 | 0x80..) {
+            Some(WARD_LIFE_BASE | u16::from(life))
+        } else {
+            encode_ward(prog, prog.ward_cost(card, face))
+        })?;
     }
-    let card = copy_val::card(e.copy);
-    if prog.face(card, face).keywords & kw::WARD == 0 {
-        return Ok(None);
-    }
-    // CR 702.21a, 119.4: "ward - pay N life" carries N, not a mana cost.
-    let n = prog.ward_life(card, face);
-    if matches!(n, 1..=15 | 0x80..) {
-        return Ok(Some(WARD_LIFE_BASE | u16::from(n)));
-    }
-    let Some(ab) = encode_ward(prog, prog.ward_cost(card, face)) else {
-        return Err(super::step_error(TrigError::Full));
-    };
-    Ok(Some(ab))
+    Ok(n)
 }
 
 /// Borrowed store and derived views for the keyword-instance reader

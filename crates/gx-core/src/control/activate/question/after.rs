@@ -56,7 +56,9 @@ fn waits(prog: &dyn Program, ab: &Ability<'_>, op: Op) -> bool {
                 .map(u16::from)
                 .contains(&id)
         }
-        (Opcode::Delay, [Arg::Imm(part), Arg::Imm(delayed::PROGRAM), _]) => silent(prog, ab, part),
+        (Opcode::Delay, [Arg::Imm(part), Arg::Imm(f), _]) if delayed::is_program(f) => {
+            silent(prog, ab, part)
+        }
         (Opcode::Reflex, [Arg::Imm(arg), ..]) if arg & delayed::PART != 0 => {
             silent(prog, ab, arg & 0xff)
         }

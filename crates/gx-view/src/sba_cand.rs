@@ -308,7 +308,7 @@ fn obj_bits_extra(
     }
     // CR 704.5r: more counters of a kind than the card states it may carry.
     if flags.has_counter_limits
-        && counter::over_limit(prog, (v, f.piles), (s, si), e, |k| counters_of(f, s, k)).is_some()
+        && counter::over_limit(prog, (v, f.patches), (s, si), e, |k| counters_of(f, s, k)).is_some()
     {
         b |= 1 << obj::COUNTERS;
     }

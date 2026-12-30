@@ -15,9 +15,9 @@
 
 use core::mem::offset_of;
 
-use gx_prog::casting::Casting;
+use gx_prog::casting::{Casting, rider};
 use gx_prog::spell::{Pips, Spell, Timing};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -134,13 +134,44 @@ pub(super) fn begin_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let open = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
         && stack_empty(cx.g)
         && main_phase(cx.g);
+    // Engine point (CR 601.3): wrong, the card's own permission is used though another allows the cast.
+    let alone = gx_state::mutant::on("own-flash-before-another-permission");
     if open
-        || super::flash::ok(cx, seat, (slot, card, face))?
-        || top && super::origin::top_permit::grant::flash(cx, seat, (slot, card, face))?
+        || !alone
+            && (super::flash::ok(cx, seat, (slot, card, face))?
+                || super::origin::exile_rule::flash(cx, seat, slot)
+                || top && super::origin::top_permit::grant::flash(cx, seat, (slot, card, face))?)
     {
         return Ok(0);
     }
     Ok(FLASH_FOR)
+}
+
+/// As the cast of `o` with the frame's flags `fl` commits, the spell keeps that it was cast by its own permission alone
+/// (`facts::OWN_FLASH`; CR 601.3), if its face has a rider that asks ([`rider::OWN_FLASH`]).
+pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: gx_state::store::ObjRef,
+    fl: u8,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    // Engine point (CR 307.5a): wrong, a cast at the time of a sorcery is marked too.
+    let used = fl & FLASH_FOR != 0 || gx_state::mutant::on("own-flash-marks-every-cast");
+    if !used || !prog.has_alt_riders() {
+        return Ok(());
+    }
+    let slots = cx.g.regions().slots;
+    let at = slots.get(usize::from(o.slot)).map(|s| (s.card, s.face));
+    if at.is_none_or(|(card, face)| prog.alt_rider(card, face) != rider::OWN_FLASH) {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let ev = Event::new(K::Designate, b)
+        .with_a(o.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(u32::from(gx_state::facts::id::OWN_FLASH));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// Adds the surcharge to the mana cost `base` of stack object `slot` when its

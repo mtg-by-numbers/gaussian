@@ -1,0 +1,52 @@
+# Oracle id f46416cc-0c3d-4d90-bdcb-910c5d4a2014, a 2/4, gets +2/+2 as long as its controller controls a permanent with one of two names
+# (Oracle ids f7ee3935-4510-485a-a863-ac38dffa1908 and f3f815b8-75c6-40e0-9716-872f0f5c9d46). Another player's is no help, both are no more than one, and
+# what leaves takes the bonus with it.
+scenario a-real-creature-grows-once-for-either-of-two-names
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static oracle name
+engine-only "a static ability counts what stands on the battlefield: no cast takes part in it"
+def "Stand-in Lord" oracle f46416cc-0c3d-4d90-bdcb-910c5d4a2014
+def "Stand-in Guan" oracle f7ee3935-4510-485a-a863-ac38dffa1908
+def "Stand-in Zhang" oracle f3f815b8-75c6-40e0-9716-872f0f5c9d46
+
+[setup]
+card p1 battlefield "Stand-in Lord" as @l
+card p2 battlefield "Stand-in Guan"
+card p1 hand "Stand-in Guan" as @g
+card p1 hand "Stand-in Zhang" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @l 2
+
+[actions]
+p1 op MOVE @z battlefield
+
+[expect]
+power @l 4
+toughness @l 6
+
+[actions]
+p1 op MOVE @g battlefield
+
+[expect]
+power @l 4
+
+[actions]
+p1 op MOVE @z graveyard
+
+[expect]
+power @l 4
+
+[actions]
+p1 op MOVE @g exile
+
+[expect]
+power @l 2
+toughness @l 4

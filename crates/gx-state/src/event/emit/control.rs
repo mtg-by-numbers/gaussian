@@ -15,6 +15,7 @@
 //! holds them and rollback restores them whole. The turn plan is saved whole
 //! (40 B) before each write under a mark.
 
+use super::target_lki::{MAX_IMAGES, image_patches};
 use super::*;
 use crate::event::plan_entry;
 use crate::facts::TURN_HISTORY;
@@ -386,11 +387,16 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// Whether the innermost frame holds set images (`SetLki`; CR 608.2h).
+    /// Whether the innermost frame holds set images (`SetLki`; CR 608.2h) or target images that keep a patch.
     #[inline(always)]
     pub(super) fn pop_holds_images(&self) -> bool {
         let (top, used) = (self.control.top as usize, self.control.used as usize);
-        self.control.depth != 0 && self.frame_set_run(top, used.wrapping_sub(top)) != 0
+        let size = used.wrapping_sub(top);
+        // One test for any other frame: only a resolving one keeps images.
+        self.control.depth != 0
+            && self.frames.get(top + frame::KIND) == Some(&super::sets::RESOLVE_KIND)
+            && (self.frame_set_run(top, size) != 0
+                || image_patches(self.frames, top, size) != [0; MAX_IMAGES])
     }
 
     /// `FramePop`; `IMAGES` frees the run of set images the frame holds.
@@ -416,12 +422,31 @@ impl<B: MarkOps> Regions<'_, B> {
         let freed = (held != 0)
             .then(|| self.set_lki_free_save(held, k, ev.batch))
             .transpose()?;
+        let patches = if IMAGES {
+            image_patches(self.frames, top, size)
+        } else {
+            [0; MAX_IMAGES]
+        };
+        if IMAGES {
+            self.patch_drops_save(&patches, k, ev.batch)?;
+        }
+        if held != 0 {
+            // The set images may give back the same patch.
+            for p in patches {
+                self.patch_chain_save(p, ev.batch)?;
+            }
+        }
         self.save_frames(top, size, ev.batch)?;
         if let Some(f) = self.frames.get_mut(top..used) {
             f.fill(0);
         }
         if let Some(p) = freed {
             self.set_lki_free_put(p);
+        }
+        if IMAGES {
+            for p in patches {
+                self.patch_drop_put(p);
+            }
         }
         self.control.used = top as u16;
         self.control.top = if below == frame::NONE_BELOW { 0 } else { below };

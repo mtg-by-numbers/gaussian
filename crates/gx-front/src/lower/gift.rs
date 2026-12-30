@@ -146,8 +146,8 @@ fn branch(v: &Value, (from, shift): (usize, usize)) -> Result<Branch, Refusal> {
     let (targets, effects) = match &spread {
         Some(ms) => {
             let mut ts = announcement(Some(&ms.ann))?;
-            super::lanes::m1_t4::mark(&mut ts, &ms.places)?;
-            super::lanes::m1_t4::apply_distinct(&mut ts, &ms.distinct, shift as u8);
+            super::total_word::mark(&mut ts, &ms.places)?;
+            super::total_word::apply_distinct(&mut ts, &ms.distinct, shift as u8);
             let effects = program(&ms.body)?;
             // #3536: what lowering the spread copy read is the branch's, read.
             crate::fields::read_rewritten(since, a, &ms.ann);

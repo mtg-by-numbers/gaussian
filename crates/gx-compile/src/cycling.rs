@@ -83,12 +83,43 @@ pub fn row(
     row: &mut Row,
     granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<(Vec<tokens::Face>, effects::Table), Refusal> {
-    let Ability::Activated { body, .. } = &x.ability else {
-        return Err("engine:scoped ability".into());
-    };
     if row.abilities.len() == MAX_ABILITIES {
         return Err("engine:ability count".into());
     }
+    let (a, tok, eff) = ability(x, st, granted)?;
+    row.abilities.push(a);
+    Ok((tok, eff))
+}
+
+/// A cycling ability that a static gives to cards of a hand (CR 702.29a, 113.10, 613.1f): the printed row, its zone
+/// marked [`GRANTED`], so that the giver has none itself.
+pub(crate) fn given(
+    x: &Scoped,
+    st: &Subtypes,
+) -> Result<(AbilityRow, Vec<tokens::Face>, effects::Table), Refusal> {
+    let mut more = Vec::new();
+    let (mut a, tok, eff) = ability(x, st, &mut more)?;
+    if !x.cycling || !more.is_empty() {
+        return Err("engine:granted ability kind".into());
+    }
+    if !crate::toggle::on("given-cycling-is-the-givers-too") {
+        a.zone |= GRANTED;
+    }
+    if crate::toggle::on("given-cycling-is-a-plain-discard") {
+        a.zone &= !CYCLING;
+    }
+    Ok((a, tok, eff))
+}
+
+/// The row of the scoped activated ability `x` ([`row`]).
+fn ability(
+    x: &Scoped,
+    st: &Subtypes,
+    granted: &mut Vec<crate::layout::granted::Granted>,
+) -> Result<(AbilityRow, Vec<tokens::Face>, effects::Table), Refusal> {
+    let Ability::Activated { body, .. } = &x.ability else {
+        return Err("engine:scoped ability".into());
+    };
     let mut ability = x.ability.clone();
     if x.zone == ScopeZone::Graveyard {
         owner_returns(&mut ability);
@@ -127,13 +158,12 @@ pub fn row(
             return Err("engine:scoped ability".into());
         }
     };
-    row.abilities.push(a);
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
     let eff = match gives + usize::from(one.granted_statics) {
         0 => one.effects.abilities.into_iter().next().unwrap_or_default(),
         _ => effects::table_with(body, st, granted)?,
     };
-    Ok((tok, eff))
+    Ok((a, tok, eff))
 }
 
 /// The row of a scoped static: a graveyard static ([`yard_static`]), or the
@@ -305,7 +335,8 @@ pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
 /// the matching bit, a card in any zone (CR 702.29b, 702.77b).
 pub fn printed_mask(abilities: &[AbilityRow]) -> u8 {
     let mut mask = 0;
-    if abilities.iter().any(|a| a.zone & CYCLING != 0) {
+    let own = |a: &&AbilityRow| a.zone & GRANTED == 0;
+    if abilities.iter().filter(own).any(|a| a.zone & CYCLING != 0) {
         mask |= gx_prog::filter::atom::printed::CYCLING;
     }
     if abilities.iter().any(|a| a.zone & REINFORCE != 0) {
@@ -322,6 +353,13 @@ pub fn printed_of(row: &crate::layout::Row) -> u8 {
         0
     };
     printed_mask(&row.abilities) | any
+}
+
+/// Whether some row of `abilities` is one that is given to a card in a hand (`Program::gives_hand_abilities`).
+pub fn gives_hand(abilities: &[AbilityRow]) -> bool {
+    abilities
+        .iter()
+        .any(|a| a.zone & GRANTED != 0 && a.zone & HAND != 0)
 }
 
 /// Whether some row of `abilities` works from a graveyard, a [`GRANTED`] one

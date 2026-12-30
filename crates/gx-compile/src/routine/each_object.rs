@@ -155,7 +155,8 @@ fn turns_over(x: &ForEachObj) -> bool {
 /// order from the active player, and for each the objects that player controlled (CR 608.2f, 101.4).
 fn in_turn(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let of = results::read(&x.set).filter(|r| r.filter.is_none() && r.card(t).is_none());
-    let left = of.ok_or("engine:each object body")?.set(t)?;
+    let of = of.ok_or("engine:each object body")?;
+    let left = of.set(t)?;
     if t.batched {
         return Err("engine:each object in a batch".into());
     }
@@ -176,6 +177,7 @@ fn in_turn(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Ref
     let theirs = theirs?;
     t.lines.push(format!("EQ {theirs}, {theirs}, r{seat}"));
     let other = flow::hole(t);
+    let (beside, y) = leads((of.k, set), r, t)?;
     t.release(r + 1, c);
     pass(x, r, Some(set), c, t)?;
     let next = t.pc();
@@ -184,6 +186,7 @@ fn in_turn(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Ref
     t.lines.push(format!("NEXT #{players}"));
     let end = t.pc();
     flow::fill(t, other, format!("JUMP_IF_NOT {theirs}, #{next}"));
+    flow::fill(t, beside, format!("JUMP_IF_NOT r{y}, #{next}"));
     flow::fill(t, objects, format!("FOR_EACH_IN r{r}, s{set}, #{done}"));
     // Wrong compile (scenario mutant, CR 101.4): the ability's controller is passed over.
     let who = match crate::toggle::on("in-turn-leaves-you-out") {
@@ -194,6 +197,16 @@ fn in_turn(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Ref
     flow::fill(t, players, format!("FOR_EACH_SEAT r{seat}, #{all}, #{end}"));
     t.release(mark, c);
     Ok(())
+}
+
+/// The test that the card in register `r`, of what effect `k` moved and left in `s{set}`, stands for its
+/// permanent, which is one object however many cards it became (CR 713.8e, 731.3): the hole of its jump and
+/// the register to ask.
+fn leads((k, set): (u8, u8), r: u8, t: &mut Text<'_>) -> Result<(usize, u8), Refusal> {
+    let y = t.reg()?;
+    let code = mill_this_way::leads_code(t.this_way.lki_of(k).then_some(set));
+    t.lines.push(format!("GET r{y}, r{r}, #{code}"));
+    Ok((flow::hole(t), y))
 }
 
 /// Compiles the loop `x`.
@@ -238,6 +251,7 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     let (set, test, moved) = members(&x.set, c, t)?;
     // Wrong compile (scenario mutant, CR 614.6): a member the zone test leaves out counts too.
     let test = test.filter(|_| !crate::toggle::on("each-object-anywhere"));
+    let left = results::read(&x.set).map(|r| (r.k, set));
     let batch = once && !crate::toggle::on("each-object-one-at-a-time");
     if batch {
         t.lines.push("BATCH_OPEN".into());
@@ -253,6 +267,7 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
             Some((flow::hole(t), y))
         }
     };
+    let beside = left.map(|l| leads(l, r, t)).transpose()?;
     let outer = core::mem::replace(&mut t.batched, batch);
     let done = pass(x, r, moved.then_some(set), c, t);
     t.batched = outer;
@@ -267,7 +282,7 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     if batch {
         t.lines.push("BATCH_CLOSE".into());
     }
-    if let Some((at, y)) = skip {
+    for (at, y) in skip.into_iter().chain(beside) {
         flow::fill(t, at, format!("JUMP_IF_NOT r{y}, #{}", end - 1));
     }
     flow::fill(t, head, format!("FOR_EACH_IN r{r}, s{set}, #{end}"));

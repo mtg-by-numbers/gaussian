@@ -474,10 +474,10 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if super::statics::check_keys(a, &["action", "actor", "objects"]).is_err() {
         return Err(shape("keyword each"));
     }
-    // A word of five or more targets stays one set (`lanes::m1_t4::big_word`).
+    // A word of five or more targets stays one set (`total_word::big_word`).
     let objects = field(a, "objects");
     let mut sets = Vec::new();
-    if super::lanes::m1_t4::big_word(objects) {
+    if super::total_word::big_word(objects) {
         sets.push(set(objects)?);
     } else {
         set_list(objects, &mut sets)?;
@@ -790,6 +790,7 @@ pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
             number: None,
             first: false,
             waits: None,
+            combat: false,
         })));
     }
     Ok(out)

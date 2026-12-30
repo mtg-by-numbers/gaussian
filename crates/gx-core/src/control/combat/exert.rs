@@ -117,13 +117,14 @@ fn linked_routine<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let o = ObjRef::from_u32(obj);
     let si = usize::from(o.slot);
     let (prog, v) = (cx.env.derive.prog, cx.d.view());
-    let (r, (piles, _)) = cx.g.regions_piles();
+    let r = cx.g.regions();
+    let patches = &*r.patches;
     let s = r.slots.get(si)?;
     if s.incarnation != o.incarnation || s.status & status::PHASED_OUT != 0 {
         return None;
     }
     let copies = chars::copies(v.ce_orders);
-    let mut faces = chars::ability_faces(prog, (copies, piles), s, v.chars, si);
+    let mut faces = chars::ability_faces(prog, (copies, patches), s, v.chars, si);
     let (card, face) = faces.nth(usize::from(val >> 8 & 0xF))?;
     prog.trigger(card, face, trig_idx).map(|t| t.effect.routine)
 }
@@ -135,10 +136,11 @@ fn component_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: (u16, u8),
 ) -> u16 {
     let (prog, v) = (cx.env.derive.prog, cx.d.view());
-    let (r, (piles, _)) = cx.g.regions_piles();
+    let r = cx.g.regions();
+    let patches = &*r.patches;
     let copies = chars::copies(v.ce_orders);
     let nth = r.slots.get(si).and_then(|s| {
-        chars::ability_faces(prog, (copies, piles), s, v.chars, si).position(|f| f == at)
+        chars::ability_faces(prog, (copies, patches), s, v.chars, si).position(|f| f == at)
     });
     nth.unwrap_or(0) as u16
 }

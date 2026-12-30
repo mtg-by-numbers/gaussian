@@ -147,8 +147,19 @@ fn entry_of<G: EmitStore>(
     rows: &[Event],
     mv: &Event,
 ) -> Option<gx_prog::enter::Entry> {
-    match crate::act::entering::copying::staged_copy(rows, mv) {
-        Some(v) => Some(crate::act::entering::copying::copied_entry(prog, v)),
+    use crate::act::entering::copying;
+    let made = |id| {
+        let is = |r: &&Event| r.event_kind() == Some(EventKind::PatchAdd) && r.c() == id;
+        rows.iter().find(is).copied()
+    };
+    match copying::staged_copy(rows, mv) {
+        Some(v) => Some(copying::copied_entry(
+            (prog, g.regions().patches),
+            copying::on_store(v, made),
+        )),
+        None if mv.cause == gx_state::zone::Cause::Create as u8 => {
+            crate::act::entering::own::create_entry((prog, g.regions().patches), rows, mv)
+        }
         None => crate::act::entering::chapter::move_face(g, prog, mv)
             .map(|(card, face)| prog.entry(card, face)),
     }
@@ -705,10 +716,10 @@ fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     rows: &mut Rows<'_>,
     batch: u16,
 ) -> Result<crate::act::Acted, StepError> {
-    let pending = rows
-        .rows()
-        .iter()
-        .any(crate::act::entering::chosen::pending);
+    let n = cx.seats();
+    let pending = rows.rows().iter().any(|ev| {
+        crate::act::entering::chosen::pending(ev) || gx_state::event::emit::pile::order_waits(ev, n)
+    });
     super::under_mark(cx, |cx| {
         cx.pop().map_err(crate::act::ActError::Frame)?;
         if pending {

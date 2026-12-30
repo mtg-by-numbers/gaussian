@@ -901,7 +901,7 @@ fn add_slot(
     }
     // The face whose abilities it has: a copy's copiable values (CR
     // 707.2, 613.2a), a transformed permanent's back (712.6d).
-    let mut faces = crate::chars::ability_faces(prog, (copies, facts.piles), slot, ch, si);
+    let mut faces = crate::chars::ability_faces(prog, (copies, facts.patches), slot, ch, si);
     if shown {
         faces.show(slot.card, slot.face);
     }

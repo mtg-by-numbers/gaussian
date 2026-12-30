@@ -181,6 +181,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-aura-put-onto-the-battlefield-chooses-what-it-enchants",
             "a-real-aura-that-enchants-a-creature-is-offered-no-player",
             "an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is",
+            "a-real-aura-exiled-by-a-creature-that-mutated-enters-on-a-creature-there",
         ],
     ),
     (

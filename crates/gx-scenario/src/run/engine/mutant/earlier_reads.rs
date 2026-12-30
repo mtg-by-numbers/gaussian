@@ -41,6 +41,10 @@ group! {
     BesideIgnored,
     /// Two kindred objects have a permanent type in common (wrong, CR 110.4).
     KindredIsAPermanentType,
+    /// "Another" card than the permanent you sacrificed is none that anybody sacrificed (wrong, CR 608.2h).
+    AnotherIsNoSacrifice,
+    /// The source of a countered ability loses its abilities whatever kind of object it is (wrong, CR 608.2c).
+    CounteredSourceAnyKind,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -61,6 +65,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ProcessUncounted => "repeat-process-uncounted",
         M::BesideIgnored => "earlier-beside-ignored",
         M::KindredIsAPermanentType => "kindred-is-a-permanent-type",
+        M::AnotherIsNoSacrifice => "another-is-no-sacrifice",
+        M::CounteredSourceAnyKind => "countered-source-of-any-kind",
     }
 }
 
@@ -69,6 +75,21 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::BesideIgnored,
+        &["608.2h"],
+        &["a-real-sorcery-returns-another-permanent-card-than-the-one-its-player-sacrificed"],
+    ),
+    (
+        M::AnotherIsNoSacrifice,
+        &["608.2h"],
+        &["a-real-sorcery-returns-another-permanent-card-than-the-one-its-player-sacrificed"],
+    ),
+    (
+        M::CounteredSourceAnyKind,
+        &["113.7"],
+        &["a-real-creature-that-counters-a-lands-ability-takes-none-from-the-land"],
+    ),
     (
         M::YoursReadsAll,
         &["608.2h"],
@@ -203,4 +224,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ProcessUncounted, "gx-compile::routine::repeat"),
     (M::BesideIgnored, "gx-front::lower::filter"),
     (M::KindredIsAPermanentType, "gx-front::lower::shares"),
+    (M::AnotherIsNoSacrifice, "gx-front::lower::results"),
+    (M::CounteredSourceAnyKind, "gx-front::lower::result_set::kept"),
 ];

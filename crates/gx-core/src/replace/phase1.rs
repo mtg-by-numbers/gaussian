@@ -795,10 +795,22 @@ pub(super) fn apply_one<G: EmitStore + Source + ?Sized>(
     (at, i, amount): (usize, usize, u8),
     shuf: Option<&dyn ShuffleSource>,
 ) -> Result<(), ReplError> {
+    // Asked of a move alone, so that no other replaced event pays for it (CR 731.3e).
+    let cards = match rows.ev.get(at) {
+        Some(ev) if ev.kind == K::ZoneMove as u8 => {
+            let ev = *ev;
+            super::program_filter::cards_alone(g, prog, (idx, ch), i, &ev).then_some(ev)
+        }
+        _ => None,
+    };
     if shuf.is_some() && rows.ev.get(at).is_some_and(|e| e.kind == K::Chance as u8) {
         super::chance::apply_entry(g, idx, rows, (at, i), shuf)?;
     } else {
         apply_entry(g, idx, ch, rows, at, i, amount)?;
     }
-    rider::after(g, prog, ch, (idx, rows), at, &idx.entry(i))
+    rider::after(g, prog, ch, (idx, rows), at, &idx.entry(i))?;
+    if let Some(was) = cards {
+        super::program_filter::cards_apart(&was, rows);
+    }
+    Ok(())
 }

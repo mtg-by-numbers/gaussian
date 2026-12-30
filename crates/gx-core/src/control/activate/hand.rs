@@ -29,10 +29,10 @@
 //! to the hand's slots (a graveyard is its owner's, CR 404.1), so the codes
 //! stay in slot order, and the ability's own timing holds (CR 602.5d).
 //!
-//! A card in a graveyard has the activated abilities a static grants it too
+//! A card in a graveyard or in a hand has the activated abilities a static grants it too
 //! (CR 113.6, 613.1f, 602.2): past its printed ones (`act_sets::ability_at`,
-//! index `own + j`), the walk lists each granted one whose row `zone` is a
-//! graveyard's ([`walk_granted`]). Such a row is marked [`GRANTED`], so the
+//! index `own + j`), the walk lists each granted one whose row `zone` is that
+//! zone's ([`walk_granted`]). Such a row is marked [`GRANTED`], so the
 //! card whose static grants it gets no graveyard ability of its own from it.
 //!
 //! Cost: a program with none pays one bool. With some, one walk over the
@@ -212,10 +212,34 @@ fn place(i: u8) -> u8 {
     i.saturating_add(1)
 }
 
+/// Puts the cards of the hand `own` that a static gives an ability into `walk` (CR 113.10, 702.29a), and says
+/// whether there are any. `chars` is pulled.
+fn given_to_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    own: u8,
+    walk: &mut SlotWalk,
+) -> Result<bool, StepError> {
+    cx.pull(ViewId::Chars)?;
+    // Engine point: wrong, what a card was given isn't offered.
+    if gx_state::mutant::on("given-hand-ability-not-offered") {
+        return Ok(false);
+    }
+    let r = cx.g.regions();
+    let chars = cx.d.view().chars;
+    let mut any = false;
+    for &si in zone::segment(r.order, r.zones, r.index, own) {
+        if gx_view::chars::grants_at(chars, usize::from(si)).1 != 0 {
+            any = true;
+            walk.insert(si);
+        }
+    }
+    Ok(any)
+}
+
 /// Pre-filters `seat`'s hand, commanders and emblems in command zone, and graveyard
 /// (when `yard`), inserting only slots that carry a hand/graveyard/command
-/// ability or (in graveyard) a granted ability. Returns `(walk, chars_pulled,
-/// has_granted_yard)`.
+/// ability or a granted one that works there. Returns `(walk, chars_pulled,
+/// has_granted)`.
 fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -223,9 +247,15 @@ fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<(SlotWalk, bool, bool), StepError> {
     let prog = cx.env.derive.prog;
     let mut walk = SlotWalk::empty();
+    let mut has_granted = false;
+    let own_hand = zone::hand(usize::from(seat));
+    let given = prog.gives_hand_abilities() && {
+        has_granted = given_to_hand(cx, own_hand, &mut walk)?;
+        true
+    };
     let yard_nonempty = {
         let r = cx.g.regions();
-        for &si in zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))) {
+        for &si in zone::segment(r.order, r.zones, r.index, own_hand) {
             if r.slots
                 .get(usize::from(si))
                 .is_some_and(|s| prog.hand_abilities(s.card, s.face) != 0)
@@ -249,7 +279,6 @@ fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         )
         .is_empty()
     };
-    let mut has_granted_yard = false;
     if yard_nonempty {
         cx.pull(ViewId::Chars)?;
         let r = cx.g.regions();
@@ -266,14 +295,14 @@ fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 .is_some_and(|s| prog.hand_abilities(s.card, s.face) != 0);
             let granted = gx_view::chars::grants_at(chars, usize::from(si)).1 != 0;
             if granted {
-                has_granted_yard = true;
+                has_granted = true;
             }
             if printed || granted {
                 walk.insert(si);
             }
         }
     }
-    Ok((walk, yard_nonempty, has_granted_yard))
+    Ok((walk, yard_nonempty || given, has_granted))
 }
 
 /// [`try_list`] for a program that has hand abilities.
@@ -286,7 +315,7 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let yard = prog.has_graveyard_abilities();
-    let (mut walk, chars_pulled, has_granted_yard) = collect_candidates(cx, seat, yard)?;
+    let (mut walk, chars_pulled, has_granted) = collect_candidates(cx, seat, yard)?;
     if walk.is_empty() {
         return Ok(());
     }
@@ -314,7 +343,7 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 }
             }
         }
-        if has_granted_yard && !walk_granted(cx, seat, slot, sink, af)? {
+        if has_granted && !walk_granted(cx, seat, slot, sink, af)? {
             return Ok(());
         }
     }
@@ -322,19 +351,20 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The face and printed ability count of the card in `slot` when it is in
-/// `seat`'s graveyard and a static grants it an ability (CR 113.6, 613.1f).
+/// `seat`'s graveyard or hand and a static grants it an ability (CR 113.6, 613.1f).
 /// `chars` is pulled.
-fn granted_in_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn granted_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
 ) -> Option<(Option<(u16, u8)>, u8)> {
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied()?;
-    // The zone first: a hand card costs one compare.
-    if s.zone != zone::graveyard(usize::from(seat))
-        || gx_view::chars::grants_at(cx.d.view().chars, usize::from(slot)).1 == 0
-    {
+    // The zone first: a card with no such grant costs two compares.
+    let who = usize::from(seat);
+    let there = s.zone == zone::graveyard(who) && prog.has_graveyard_abilities()
+        || s.zone == zone::hand(who) && prog.gives_hand_abilities();
+    if !there || gx_view::chars::grants_at(cx.d.view().chars, usize::from(slot)).1 == 0 {
         return None;
     }
     let face = super::plain::face_of(cx.g, &*cx.d, prog, slot);
@@ -343,7 +373,7 @@ fn granted_in_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// Appends the abilities granted to the card in `slot`, in `seat`'s
-/// graveyard, that work from there and are ready now (CR 113.6, 602.2,
+/// graveyard or hand, that work from there and are ready now (CR 113.6, 602.2,
 /// 613.1f), as `class::ACTIVATE` codes in index order; `Ok(false)` when
 /// `sink` is full.
 fn walk_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -353,7 +383,7 @@ fn walk_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
-    let Some((face, own)) = granted_in_yard(cx, seat, slot) else {
+    let Some((face, own)) = granted_at(cx, seat, slot) else {
         return Ok(true);
     };
     let prog = cx.env.derive.prog;
@@ -386,9 +416,7 @@ pub(super) fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return Ok(false);
     }
     cx.pull(ViewId::Chars)?;
-    Ok(printed(cx, seat, slot).is_some()
-        || (cx.env.derive.prog.has_graveyard_abilities()
-            && granted_in_yard(cx, seat, slot).is_some()))
+    Ok(printed(cx, seat, slot).is_some() || granted_at(cx, seat, slot).is_some())
 }
 
 /// CR 702.49b: the card whose hand ability is announced (it stays in the hand

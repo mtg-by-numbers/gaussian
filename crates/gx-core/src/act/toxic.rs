@@ -21,23 +21,21 @@ use crate::trigger::layer6;
 use gx_state::event::emit::{DEALT_COMBAT, NOT_BY_EFFECT};
 use gx_state::event::{EmitStore, Event, EventKind as K, counter};
 use gx_state::store::d06_layers::ChEntry;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::store::{self, ObjRef};
-use gx_view::ce::part::{Program, copy_val};
+use gx_view::ce::part::Program;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, PullCx, Source, Work};
 
-/// Printed total toxic value of the source represented by `e` (CR 702.164b).
-pub(super) fn total(prog: &dyn Program, e: &ChEntry) -> u8 {
+/// Printed total toxic value of the source represented by `e` (CR 702.164b), every card's of a merged one
+/// (CR 702.140e).
+pub(super) fn total(prog: &dyn Program, patches: &[Patch], e: &ChEntry) -> u8 {
     if e.flags & ch_flag::LOST_ALL != 0 {
         return 0;
     }
-    let face = copy_val::face(e.copy);
-    if face & copy_val::PROFILE != 0 {
-        return 0;
-    }
-    let card = copy_val::card(e.copy);
-    let printed = chars::printed_face(prog, card, face);
-    prog.face(card, printed).toxic
+    chars::value_faces(prog, patches, e.copy).fold(0, |n, (card, face)| {
+        prog.face(card, face).toxic.saturating_add(n)
+    })
 }
 
 /// Total toxic value of a live source at the damage event (CR 702.164a-b,
@@ -58,7 +56,7 @@ where
     P: Program,
     W: Work + ?Sized,
 {
-    layer6::toxic_total(g, d, p, w, si, total(p, e))
+    layer6::toxic_total(g, d, p, w, si, total(p, g.facts().patches, e))
 }
 
 /// Whether `ce` holds a layer-6 entry: with none, the printed total stands and
@@ -259,7 +257,7 @@ where
     let l6 = has_layer6(d);
     let n = match live {
         Some(si) if l6 => total_now(&*g, d, &pcx.prog, &mut pcx.work, si, e)?,
-        _ => total(&pcx.prog, e),
+        _ => total(&pcx.prog, r.patches, e),
     };
     if n == 0 {
         return Ok(None);
@@ -317,6 +315,7 @@ fn loser_of(to: u32, seats: usize) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gx_view::ce::part::copy_val;
     use gx_view::ce::part::{Face, Part, Static};
 
     struct Stub;
@@ -342,13 +341,13 @@ mod tests {
             copy: copy_val::pack(10, 0, 0),
             ..ChEntry::ZERO
         };
-        assert_eq!(total(&Stub, &e), 3);
+        assert_eq!(total(&Stub, &[], &e), 3);
 
         e.flags = ch_flag::LOST_ALL;
-        assert_eq!(total(&Stub, &e), 0);
+        assert_eq!(total(&Stub, &[], &e), 0);
 
         e.flags = 0;
         e.copy = copy_val::pack(10, copy_val::PROFILE, 0);
-        assert_eq!(total(&Stub, &e), 0);
+        assert_eq!(total(&Stub, &[], &e), 0);
     }
 }

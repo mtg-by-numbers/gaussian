@@ -159,14 +159,15 @@ fn trample_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let prog = cx.env.derive.prog;
     let si = usize::from(u.obj.slot);
-    let (r, (piles, _)) = cx.g.regions_piles();
+    let r = cx.g.regions();
+    let patches = &*r.patches;
     let Some(s) = r.slots.get(si) else {
         return false;
     };
     let v = cx.d.view();
     let copies = chars::copies(v.ce_orders);
     chars::get(&v, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL == 0)
-        && chars::ability_faces(prog, (copies, piles), s, v.chars, si)
+        && chars::ability_faces(prog, (copies, patches), s, v.chars, si)
             .any(|(card, face)| prog.face(card, face).trample_over_planeswalkers)
 }
 

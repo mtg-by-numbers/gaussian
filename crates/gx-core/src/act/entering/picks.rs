@@ -166,9 +166,9 @@ where
         };
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         let ch = d.view();
-        let full = super::late::spare(pcx.prog, rows, at) == Some(0);
+        let full = super::late::spare((pcx.prog, g.regions().patches), rows, at) == Some(0);
         let mine = entering(g, (pcx.prog, &ch), rows.rows(), i - 1);
-        let entry = super::own::create_entry(pcx.prog, &ev);
+        let entry = super::own::create_entry((pcx.prog, g.regions().patches), rows.rows(), &ev);
         let mut offer = Offer::new(link, super::own::create_ctl(&ev), mine, entry.as_ref());
         rows.rows().iter().for_each(|r| offer.staged(r));
         if full || !(0..g.regions().slots.len()).any(|s| offer.takes(g, (pcx.prog, &ch), s)) {
@@ -181,7 +181,7 @@ where
 
 /// The most picks the list of the mark at row `row` takes: each is one row more, and a batch holds
 /// `crate::replace::MAX_ROWS`.
-pub(crate) fn most(prog: &dyn Program, rows: &Rows<'_>, row: usize) -> u8 {
+pub(crate) fn most(prog: super::copying::Texts<'_>, rows: &Rows<'_>, row: usize) -> u8 {
     let left = super::late::spare(prog, rows, row).unwrap_or(0);
     left.min(usize::from(MAX_PICKS)) as u8
 }

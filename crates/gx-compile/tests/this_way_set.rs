@@ -102,7 +102,7 @@ fn a_sacrifice_of_every_match_a_count_reads_is_one_set_move() {
     };
     let got = compile(vec![sac.clone(), tokens(count(ObjSet::Moved(0)))]).expect("compiles");
     let text = format!("{:?}", got.ops);
-    let want = assemble_text("SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #2\nCOUNT_SET r0, s0, #0\nRET")
+    let want = assemble_text("SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #2\nCOUNT_SET r0, s0, #1\nRET")
         .expect("assembles");
     assert_eq!(format!("{:?}", &got.ops[..6]), format!("{:?}", &want[..6]), "{text}");
     let alone = compile(vec![sac, tokens(Value::Fixed(1))]).expect("compiles");
@@ -118,8 +118,9 @@ fn a_destroy_total_folds_the_images_of_what_it_destroyed() {
         vec![Effect::Destroy(creatures()), gain(sum(Prop::ManaValue, 0))],
         &format!(
             "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #257\n\
-             LOAD r0, #0\nFOR_EACH_IN r1, s0, #10\nGET r2, r1, #{}\nADD r0, r0, r2\nNEXT #6\n\
+             LOAD r0, #0\nFOR_EACH_IN r1, s0, #13\nGET r2, r1, #{}\nEQ r2, r2, #1\nJUMP_IF_NOT r2, #12\nGET r2, r1, #{}\nADD r0, r0, r2\nNEXT #6\n\
              GAIN_LIFE ctx.controller, r0",
+            0x8000 | 0x50, // CR 713.8e: a card that stands for its permanent
             0x8000 | 3
         ),
     );
@@ -147,7 +148,7 @@ fn an_exile_count_read_past_a_collected_token_keeps_its_own_register() {
     .expect("assembles");
     assert_eq!(format!("{:?}", &got.ops[..7]), format!("{:?}", &want[..7]), "{:?}", got.ops);
     assert!(
-        format!("{:?}", got.ops).contains(&format!("{:?}", assemble_text("COUNT_SET r0, s1, #0").expect("assembles")[0])),
+        format!("{:?}", got.ops).contains(&format!("{:?}", assemble_text("COUNT_SET r0, s1, #1").expect("assembles")[0])),
         "{:?}",
         got.ops
     );

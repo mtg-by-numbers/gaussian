@@ -1,15 +1,19 @@
 //! `gx-core::exec::choice::forbidden`: what an instruction can't do is no choice (CR 608.2d, 614.17b).
 //!
 //! An instruction that sacrifices, discards or exiles what a player picks names the move only after the pick, so the
-//! op that asks reads on from its own place to a `MOVE_SET` of the same set register: [`leave_out`] takes the objects
-//! that can't make that move off the pick list. "You may sacrifice this" and "you may exile it" are a yes or no
+//! op that asks reads on from its own place to the move of the picks, by a `MOVE_SET` of their register or by a loop
+//! over it: [`leave_out`] takes the objects that can't make that move off the pick list, the same test
+//! ([`object::leave_out_forbidden`]) that devour's list and each cost ask. "You may sacrifice this" and "you may exile it" are a yes or no
 //! (`CHOOSE_MAY`) with the move below it: [`only_a_forbidden_move`] says that a yes could do nothing.
 //!
 //! Cost: one load for each such choice in a program without a card that forbids a move (`Program::has_cant_move`).
 
+use gx_prog::enter::DESIGNATE_EXPLOITED;
 use gx_prog::op::{
-    Arg, Ctx as Slot, FOLLOW_SOURCE_EXILE, FOLLOW_SOURCE_GRAVE, FOLLOW_SUBJECT, Instr, Opcode,
+    Arg, Ctx as Slot, FOLLOW_SOURCE_EXILE, FOLLOW_SOURCE_GRAVE, FOLLOW_SUBJECT, Instr, OpGroup,
+    Opcode,
 };
+use gx_state::event::EventKind;
 use gx_state::event::emit::set_tail;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -25,9 +29,10 @@ use crate::control::choose::object;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
 /// Takes the objects that can't make the move off the pick list of the choice at `frame`: the `MOVE_SET` of set register
-/// `reg` that follows at `pc` in the routine of `f`. Before it only ops that read a value into a scalar register may
-/// stand. After any other op the list stays whole: "choose a creature, put a counter on it, then sacrifice it" is a
-/// legal pick for the counter alone. After the move the register holds what moved, so nothing there reads the pick.
+/// `reg`, or the loop over it that moves each one, that follows at `pc` in the routine of `f`. Before it only ops may
+/// stand that change nothing ([`reads_on`]). After any other op the list stays whole: "choose a creature, put a
+/// counter on it, then sacrifice it" is a legal pick for the counter alone. After the move the register holds what
+/// moved, so nothing there reads the pick.
 pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -44,25 +49,66 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
         return Ok(());
     }
+    // The loop register that holds each pick in turn.
+    let mut each = None;
     for at in pc.. {
         let Some(ins) = posed_instr(cx, f, at) else {
             break;
         };
-        match ins.op {
-            Opcode::MoveSet if Exec::imm(ins.args[0]) == u16::from(reg) => {
-                if let Some(cause) = cause(&ins) {
-                    object::leave_out_forbidden(cx, frame, cause)?;
-                }
-                break;
+        let moves = match ins.op {
+            Opcode::MoveSet => Exec::imm(ins.args[0]) == u16::from(reg),
+            Opcode::Move => each == Some(ins.args[0]),
+            _ => false,
+        };
+        if moves {
+            if let Some(cause) = cause(&ins) {
+                object::leave_out_forbidden(cx, frame, cause)?;
             }
-            // "Its toughness", read of the picks into a scalar register before they move. These write scalar registers
-            // and nothing else. A new op stays off this list until somebody shows that it changes nothing in the game.
-            Opcode::Load | Opcode::ForEachIn | Opcode::Get | Opcode::Add | Opcode::Next => {}
-            _ if gx_state::mutant::on("pick-reads-past-an-effect") => {}
-            _ => break,
+            break;
+        }
+        if ins.op == Opcode::ForEachIn && Exec::imm(ins.args[1]) == u16::from(reg) {
+            each = Some(ins.args[0]);
+        }
+        if !reads_on(&ins) && !gx_state::mutant::on("pick-reads-past-an-effect") {
+            break;
         }
     }
     Ok(())
+}
+
+/// Whether `ins`, between a pick and its move, changes nothing in the game and goes on to the next op: it writes a
+/// scalar register ("its toughness", "if it was a snow land"), walks a set or opens the batch of the move. The mark
+/// of exploit is part of the sacrifice it stands beside (CR 702.110a): nothing is exploited that isn't sacrificed.
+fn reads_on(ins: &Instr) -> bool {
+    // Engine points (CR 614.17b): a pick whose instruction marks, tests or measures it first is not followed to its move.
+    let stops = match ins.op {
+        Opcode::Designate => gx_state::mutant::on("exploit-offers-a-barred-sacrifice"),
+        Opcode::Test => gx_state::mutant::on("tested-pick-offers-a-barred-sacrifice"),
+        Opcode::Max => gx_state::mutant::on("measured-pick-offers-a-barred-sacrifice"),
+        _ => false,
+    };
+    if stops {
+        return false;
+    }
+    let info = ins.op.info();
+    let quiet = info.emits & !EventKind::FrameSet.mask() == 0;
+    match ins.op {
+        Opcode::Designate => Exec::imm(ins.args[1]) == u16::from(DESIGNATE_EXPLOITED),
+        Opcode::Return
+        | Opcode::Jump
+        | Opcode::JumpIf
+        | Opcode::JumpIfNot
+        | Opcode::Call
+        | Opcode::SetOp
+        | Opcode::SetAdd => false,
+        _ => {
+            quiet
+                && matches!(
+                    info.group,
+                    OpGroup::Control | OpGroup::Register | OpGroup::Query
+                )
+        }
+    }
 }
 
 /// The set register that the op at `pc` adds the picks in set register `reg` to: each player picks in turn, and what
@@ -130,6 +176,11 @@ fn is_follow_subject(subject: Arg) -> bool {
     )
 }
 
+/// Whether `ins` goes on with the further cards of a merged permanent (CR 731.3c).
+fn next_card(ins: &Instr) -> bool {
+    ins.op == Opcode::Follow && matches!(ins.args[1], Arg::Reg(_))
+}
+
 /// What the guarded ops of a yes or no were read to do so far.
 #[derive(Default)]
 struct Yes {
@@ -154,7 +205,7 @@ impl Yes {
 
     /// Reads the op at `at`: `None` when a yes does something else than the one move of the source.
     fn read(&mut self, at: u16, ins: &Instr) -> Option<()> {
-        if matches!(ins.op, Opcode::Jump | Opcode::JumpIf) {
+        if matches!(ins.op, Opcode::Jump | Opcode::JumpIf) || next_card(ins) {
             return Some(());
         }
         if self.moved.is_some() {
@@ -314,6 +365,10 @@ fn follow_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(i) = posed_instr(cx, f, p) else {
                 break;
             };
+            if next_card(&i) {
+                p = p.checked_sub(1)?;
+                continue;
+            }
             if i.op != Opcode::SetAdd || i.args[0] != Arg::Imm(set) {
                 break;
             }

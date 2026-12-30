@@ -18,6 +18,7 @@ use super::{FLASHBACK, MADNESS, alt_cast, foretell, given};
 use crate::control::cast::{FLAGS, SEAT, flag};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::trigger::miracle;
 use gx_prog::casting::alt;
 
 /// The face's alternative-cost record and its ordinal among the face's
@@ -307,9 +308,11 @@ pub(in crate::control::cast) fn designate_alt<
         return Ok(());
     }
     let prog = cx.env.derive.prog;
-    let slot = cx.g.regions().slots.get(usize::from(o.slot));
+    let slot = cx.g.regions().slots.get(usize::from(o.slot)).copied();
     let cost = slot.map_or(0, |s| match s.cast_as {
         _ if let Some(cost) = given => cost,
+        // CR 702.94a, 118.9a: for a given miracle, whatever other cost the card prints.
+        MADNESS if miracle::given_cost(cx.g, prog, o.slot).is_some() => 0,
         MADNESS => alt::MADNESS,
         // Engine point (CR 601.3): wrong, a cast by its own permission leaves no mark.
         super::YARD if !gx_state::mutant::on("own-yard-cast-not-marked") => alt::OWN_YARD,

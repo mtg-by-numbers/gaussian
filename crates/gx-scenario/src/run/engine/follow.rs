@@ -1,10 +1,11 @@
 //! `gx-scenario::run::engine::follow`: which of several equal cards a handle
 //! names, once a shuffle permuted their slots (docs/compliance.md#driving; CR 400.7, 701.24).
 
-use super::{Game, Layout, ext};
+use super::{Bound, Game, Layout, ext};
 use crate::dsl::{Arg, Verb};
 use gx_core::control::choose::departed;
-use gx_state::zone;
+use gx_state::event::emit::pile::{COMP_TOKEN, PILE_MELD, comp_card, comp_flags, pile_comp};
+use gx_state::{store, zone};
 
 impl<G: Layout> Game<G> {
     /// The slot that holds the handle's card now, wherever it went. A move
@@ -20,15 +21,29 @@ impl<G: Layout> Game<G> {
         if b.obj.incarnation == ext::AWAITED {
             return None;
         }
+        let merged = self.merged_with(&b);
         let r = self.g.regions();
         let held =
             |i: usize| !zone::bit(r.free, i) && r.slots.get(i).is_some_and(|s| s.card == b.card);
         let at = usize::from(b.obj.slot);
-        if held(at) {
+        if held(at) || merged {
             return Some(at);
         }
         let all: Vec<usize> = (0..r.slots.len()).filter(|&i| held(i)).collect();
         self.unclaimed(h, &all)
+    }
+
+    /// Whether the slot of `b` holds a merged permanent that is the object `b` names or that `b`'s card
+    /// became a part of (CR 731.2b), whichever card is on top of it.
+    fn merged_with(&mut self, b: &Bound) -> bool {
+        let f = self.g.facts();
+        let slot = f.slots.get(usize::from(b.obj.slot));
+        let Some(p) = slot.and_then(|s| f.piles.get(usize::from(s.pile.checked_sub(1)?))) else {
+            return false;
+        };
+        let part = |c: u32| c != 0 && comp_flags(c) & COMP_TOKEN == 0 && comp_card(c) == b.card;
+        store::resolve(f.slots, b.obj).is_some()
+            || p.flags != PILE_MELD && (0..10).any(|k| part(pile_comp(p, k)))
     }
 
     /// The slot a choice names `h` by: its object's, or, at a choice of a source of damage,

@@ -192,8 +192,9 @@ impl Exec<'_> {
         } else {
             gx_view::chars::chosen::Marks::EMPTY
         };
-        let (r, (piles, _)) = g.regions_piles();
-        let at = (&*r.slots, &v, &*piles);
+        let r = g.regions();
+        let patches = &*r.patches;
+        let at = (&*r.slots, &v, patches);
         Ok(
             gx_view::sba_cand::attach::host_fits(prog, at, (x, h), &e, &he, chosen)
                 || gx_state::mutant::on("effect-attach-ignores-enchant"),
@@ -313,11 +314,12 @@ fn host_word<G: EmitStore + Source>(
         return fits.then(|| gx_state::event::emit::player_host(seat).to_u32());
     }
     let h = live_existing(g, to)?;
-    let (r, (piles, _)) = g.regions_piles();
+    let r = g.regions();
+    let patches = &*r.patches;
     let host = ObjRef {
         slot: h as u16,
         incarnation: r.slots.get(h)?.incarnation,
     };
-    crate::act::entering::aura::fits(&r, (v, piles), prog, (usize::MAX, e), h)
+    crate::act::entering::aura::fits(&r, (v, patches), prog, (usize::MAX, e), h)
         .then(|| host.to_u32())
 }

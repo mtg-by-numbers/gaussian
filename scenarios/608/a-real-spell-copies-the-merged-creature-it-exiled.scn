@@ -1,0 +1,47 @@
+# 1515b0c2-1b55-4cd4-ad81-fb6b1f3e8188 exiles a merged creature, and each player other than its controller creates a token that is a copy of it.
+# The spell uses what it was as it last existed (CR 608.2h): the card on top with the abilities of the card under it (707.2, 702.140e). Each
+# token has flying from the lower card.
+scenario a-real-spell-copies-the-merged-creature-it-exiled
+cites 608.2h 702.140e
+source cr-rule 608.2h
+seats 4
+format commander
+tag faces oracle
+def "Sky Dove" oracle 57d8d656-ccbd-4deb-abf1-a7fde4e7d691
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Shared Copy" oracle 1515b0c2-1b55-4cd4-ad81-fb6b1f3e8188
+
+[setup]
+card p1 battlefield "Sky Dove" as @b
+card p1 hand "Tide Lurker" as @u
+card p1 hand "Shared Copy" as @k
+mana p1 {1}{U}{3}{W}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 cast @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+count p1 exile 2
+tokens p1 0
+tokens p2 1
+tokens p3 1
+tokens p4 1
+token @t "2/2"
+has-keyword @t flying

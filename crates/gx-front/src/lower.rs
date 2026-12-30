@@ -642,6 +642,7 @@ fn face_gate(f: &FaceRec, dfc_face: bool) -> Result<(), Vec<Refusal>> {
         || (f.layout == "case" && case::is_case_face(&f.card))
         || (f.layout == "prototype" && proto::is_prototype_face(&f.card))
         || f.layout == "leveler"
+        || f.layout == "mutate"
         || f.layout == "saga"
         || (f.layout == "double_faced_token" && dungeon::is_dungeon(&f.card)))
     {

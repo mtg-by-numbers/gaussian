@@ -1,0 +1,39 @@
+# 195f4bda-a5b9-4ac7-aa32-9ae5e5b0d374 lies face down, and a face-up card is merged over it: the permanent is face up as its top
+# is (CR 731.2e). The card that lies face down under it gives no abilities (708.2a).
+scenario a-real-card-merged-over-a-face-down-creature-turns-it-face-up
+cites 731.2e 708.2a
+source cr-rule 731.2e
+seats 4
+format commander
+tag faces oracle
+def "Hidden Shooter" oracle 195f4bda-a5b9-4ac7-aa32-9ae5e5b0d374
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+
+[setup]
+card p1 battlefield "Hidden Shooter" as @b face-down
+card p1 hand "Web Strider" as @a
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @b
+stats @b 4 5
+not-keyword @b flying
+has-keyword @b reach

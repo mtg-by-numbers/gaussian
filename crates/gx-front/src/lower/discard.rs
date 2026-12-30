@@ -17,8 +17,8 @@
 
 use super::ability::nest::if_still_there;
 use super::filter::{filter, number, player_set};
-use super::lanes::m1_t4::field_mut;
 use super::players::took::{node, obj};
+use super::total_word::field_mut;
 use super::{Refusal, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};

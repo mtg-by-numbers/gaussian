@@ -330,6 +330,9 @@ macro_rules! forward_program {
         fn has_graveyard_abilities(&$s) -> bool {
             $inner.has_graveyard_abilities()
         }
+        fn gives_hand_abilities(&$s) -> bool {
+            $inner.gives_hand_abilities()
+        }
         fn has_graveyard_triggers(&$s) -> bool {
             $inner.has_graveyard_triggers()
         }
@@ -422,6 +425,9 @@ macro_rules! forward_program {
         }
         fn miracle(&$s, card: u16, face: u8) -> bool {
             $inner.miracle(card, face)
+        }
+        fn gives_miracle(&$s, card: u16, face: u8) -> bool {
+            $inner.gives_miracle(card, face)
         }
         fn has_rebound(&$s) -> bool {
             $inner.has_rebound()
@@ -785,12 +791,6 @@ macro_rules! forward_program {
         }
         fn has_prevented_trigger(&$s) -> bool {
             $inner.has_prevented_trigger()
-        }
-        fn has_mutate(&$s) -> bool {
-            $inner.has_mutate()
-        }
-        fn mutate_target(&$s, card: u16) -> Option<&gx_prog::filter::Filter> {
-            $inner.mutate_target(card)
         }
         fn copy_except(&$s, id: u16) -> gx_prog::copy::CopyExcept {
             $inner.copy_except(id)

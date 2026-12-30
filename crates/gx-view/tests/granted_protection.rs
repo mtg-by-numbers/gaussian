@@ -276,7 +276,7 @@ fn protected(d: &Dv, bear: usize, src: usize) -> bool {
         chars::get(&v, bear).expect("bear"),
         chars::get(&v, src).expect("source"),
     );
-    chars::protected_from(&Prog::new(), v.chars_spill, &p, &s, 0, &FilterCx::default())
+    chars::protected_from(&Prog::new(), (v.chars_spill, &[]), &p, &s, 0, &FilterCx::default())
 }
 
 struct Board {
@@ -410,7 +410,7 @@ fn a_granted_mana_value_is_told_from_other_qualities() {
     for (granter, attached) in [(CARD_VEIL, true), (CARD_CHOSEN_TY, false)] {
         let mut b = board();
         let by = |b: &Board, p: &Prog| {
-            chars::protected_by_value(p, b.d.view().chars_spill, &entry(&b.d, b.bear.slot.into()))
+            chars::protected_by_value(p, (b.d.view().chars_spill, &[]), &entry(&b.d, b.bear.slot.into()))
         };
         pull_all(&b.g, &mut b.d, &mut b.w);
         assert!(!by(&b, &value), "nothing granted yet");

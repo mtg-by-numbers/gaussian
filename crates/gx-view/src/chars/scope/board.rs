@@ -331,7 +331,8 @@ pub(in crate::chars) trait Board: Sized {
             0
         };
         self.count_if(types_any, rel, ctl, |w, si| {
-            cx.program_filter(g, e, w, ctl, si) && last(w, si)
+            let asked = super::host::wrongly_printed(self, *w, si);
+            cx.program_filter(g, e, &asked, ctl, si) && last(w, si)
         })
     }
 
@@ -653,18 +654,17 @@ fn stored_tally(f: &Facts<'_>, seat: usize, id: u16) -> i32 {
         .map_or(0, |&t| i32::from(t))
 }
 
-/// Whether the store has a commander of `owner` in slot `si`, phased in and neither a token
-/// nor a copy (CR 903.3, 702.26b).
+/// Whether the store has a commander of `owner` in slot `si`, phased in (CR 903.3,
+/// 702.26b).
 fn stored_commander(f: &Facts<'_>, si: usize, owner: u8) -> bool {
-    use gx_state::event::emit::commander::index_of;
-    let made = status::PHASED_OUT | status::TOKEN | status::COPY;
+    use gx_state::event::emit::commander::of;
     f.slots.get(si).is_some_and(|slot| {
-        slot.status & made == 0
+        slot.status & status::PHASED_OUT == 0
             && slot.owner() == owner
-            && index_of(slot.cmdr).is_some()
+            && of(slot).is_some()
             // Engine point `second-commander-ignored` (wrong, CR 702.124e):
             // only the first designated commander is "your commander".
-            && (index_of(slot.cmdr) == Some(0)
+            && (of(slot) == Some(0)
                 || !gx_state::mutant::on("second-commander-ignored"))
     })
 }

@@ -21,6 +21,9 @@ use super::super::origin_sig::with_origin;
 use super::super::{costs, stage, total};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
 
+/// The pile pool and its free mask (set = free).
+pub(crate) type PatchPool<'a> = (&'a [gx_state::store::d11_copy_faces::Patch], &'a [u32]);
+
 /// Engine point: static convoke grants are ignored (CR 702.51a).
 pub(in crate::control::cast) fn grant_ignored() -> bool {
     gx_state::mutant::on("granted-tap-pay-ignored")
@@ -279,7 +282,7 @@ fn row_grants<B: ?Sized>(
 #[inline(never)]
 pub(crate) fn has_granted_convoke<B: ?Sized>(
     r: &Regions<'_, B>,
-    v: (&View<'_>, &[gx_state::store::d11_copy_faces::Pile]),
+    v: (&View<'_>, PatchPool<'_>),
     prog: &dyn Program,
     (o, from): (ObjRef, Option<u8>),
 ) -> bool {
@@ -303,7 +306,7 @@ fn granting<'p>(
 
 fn grants_on_stack<B: ?Sized>(
     r: &Regions<'_, B>,
-    (v, piles): (&View<'_>, &[gx_state::store::d11_copy_faces::Pile]),
+    (v, (patches, patches_free)): (&View<'_>, PatchPool<'_>),
     prog: &dyn Program,
     o: ObjRef,
     from: Option<u8>,
@@ -332,15 +335,15 @@ fn grants_on_stack<B: ?Sized>(
         };
         grants |= row_grants(r, prog, (si, s, cf, mods, ctl), (o, ss, &e, from));
     }
-    if prog.has_mutate() {
+    if gx_state::event::emit::patch::any_part(patches_free) {
         // CR 702.140e: a merged permanent has the modifiers of every component.
         let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
         let merged = |&si: &u16| {
             let s = r.slots.get(usize::from(si))?;
-            (s.pile != 0 && s.status & status::PHASED_OUT == 0).then_some((s, si))
+            (s.status & status::PHASED_OUT == 0).then_some((s, si))
         };
         for (s, si) in field.iter().filter_map(merged) {
-            let at = (copies, piles);
+            let at = (copies, patches);
             for cf in chars::lower_ability_faces(prog, at, s, v.chars, usize::from(si)) {
                 if let Some((mods, ctl)) = granting(prog, v, (s, si), cf) {
                     grants |= row_grants(r, prog, (si, s, cf, mods, ctl), (o, ss, &e, from));
@@ -362,8 +365,9 @@ pub fn spell_records<G: GameStore>(
         return ([Casting::NONE; MAX_PER_FACE], 0);
     };
     let (c, f, p) = (s.card, s.face, s.status & status::FACE_DOWN == 0);
-    let (r, (piles, _)) = g.regions_piles();
-    let grants = grants_on_stack(&r, (v, piles), prog, o, None);
+    let r = g.regions();
+    let (patches, patches_free) = (&*r.patches, &*r.patches_free);
+    let grants = grants_on_stack(&r, (v, (patches, patches_free)), prog, o, None);
     collect(prog, TapPay::of(prog, (c, f), p, grants))
 }
 
@@ -403,8 +407,15 @@ pub(super) fn frame_info<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let from = cx.read(f.at as usize + super::super::FROM, 1) as u8;
     let grants = {
         let prog = cx.env.derive.prog;
-        let (r, (piles, _)) = cx.g.regions_piles();
-        grants_on_stack(&r, (&cx.d.view(), piles), prog, o, Some(from))
+        let r = cx.g.regions();
+        let (patches, patches_free) = (&*r.patches, &*r.patches_free);
+        grants_on_stack(
+            &r,
+            (&cx.d.view(), (patches, patches_free)),
+            prog,
+            o,
+            Some(from),
+        )
     };
     if !p && grants == 0 {
         return Ok(None);

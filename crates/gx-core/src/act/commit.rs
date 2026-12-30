@@ -169,10 +169,13 @@ where
     let payload = how.0.payload;
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
     let now = rows.rows().get(..cut).unwrap_or(&[]);
+    let waits = cut < rows.n;
     let asked = commit_now::<J, L, G, O>(g, d, log, pcx, now, batch, how)
         .and_then(|()| show::<J, L, G>(g, d, log, pcx, &asks))
         .and_then(|()| wait::<J, L, G>(g, d, log, rows, cut, payload))
-        .and_then(|()| asks.pose::<J, L, G>(g, d, log).map_err(ActError::Frame));
+        .and_then(|()| asks.pose::<J, L, G>(g, d, log, pcx))
+        // A card that was given no miracle asks nothing: the rows that wait go on in their frame.
+        .map(|top| top.or_else(|| waits.then(|| g.regions().control.top)));
     if asked.is_err() {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return asked;
@@ -235,7 +238,8 @@ where
     };
     crate::control::replace::suspend::<J, L, G>(g, d, log, rows, &open, payload)
         .map_err(ActError::Frame)?;
-    asks.pose::<J, L, G>(g, d, log).map_err(ActError::Frame)
+    let top = asks.pose::<J, L, G>(g, d, log, pcx)?;
+    Ok(top.or_else(|| Some(g.regions().control.top)))
 }
 
 /// Reveals the cards that a rule has their players reveal as they draw them (CR 121.2, 701.20a), each once, with

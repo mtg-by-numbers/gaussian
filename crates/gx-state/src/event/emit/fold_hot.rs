@@ -43,6 +43,9 @@ fn fold_cold<G: EmitStore + ?Sized>(
     ev: &Event,
     payload: &[u16],
 ) -> Result<(ObjRef, Touched), EmitError> {
+    if pile::turns_parts(g, kind, ev) {
+        return pile::fold_turn_parts(g, kind, ev, payload);
+    }
     if kind != K::SetFace {
         return g.regions().fold(kind, ev, payload);
     }

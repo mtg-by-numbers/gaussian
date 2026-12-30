@@ -1,0 +1,78 @@
+# Oracle id 81c6c4f0-81ad-463c-a42b-60a73e6d70f3 under p2 in a duel: the one player it could attack owns it, so it need not attack (CR 508.1d). It can't be
+# sacrificed: p2's altar takes another creature alone and p1's spell makes p2 sacrifice that one.
+scenario a-real-creature-its-only-opponent-owns-stays-home-and-pays-for-nothing
+cites 614.17 614.17b
+source cr-rule 614.17
+seats 2
+format duel
+tag static oracle combat control
+def "Stand-in Deimos" oracle 81c6c4f0-81ad-463c-a42b-60a73e6d70f3
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Edict" oracle 058917c1-21ab-488a-9f9c-591c55f3c596
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Deimos" as @x
+card p2 battlefield "Stand-in Altar" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Edict" as @e
+card p1 hand "Stand-in Edict" as @e2
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Swamp" as @s2
+card p1 battlefield "Stand-in Swamp" as @s3
+card p1 battlefield "Stand-in Swamp" as @s4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 pass
+
+[expect]
+controller @x p2
+
+[actions]
+p2 activate @a ability 0
+
+[expect]
+offered choose @b
+not-offered choose @x
+
+[actions]
+p2 choose @b
+p2 pass
+p1 activate @s1 ability 0
+p1 activate @s2 ability 0
+p1 cast @e target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+offered choose @c
+not-offered choose @x
+
+[actions]
+p2 choose @c
+
+[expect]
+zone @c graveyard
+zone @x battlefield
+not-offered activate @a 0
+
+[actions]
+p2 pass
+p1 activate @s3 ability 0
+p1 activate @s4 ability 0
+p1 cast @e2 target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @x battlefield
+zone @e2 graveyard

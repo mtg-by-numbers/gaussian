@@ -1,0 +1,36 @@
+# Oracle id 27831489-b444-4b7b-91db-feb54281bca9 devours artifacts. While oracle id 61703e94-cb57-44d8-b37b-7b14b3cfd86d is out its controller can't sacrifice the
+# token, the one artifact it has: nothing is asked and no counter is earned (CR 614.17b, 702.82a).
+scenario a-real-artifact-token-that-cant-be-sacrificed-is-not-devoured
+cites 614.17b 702.82a
+source cr-rule 614.17b
+seats 4
+format commander
+tag static oracle multiplayer replace enters
+def "Stand-in Goat" oracle 27831489-b444-4b7b-91db-feb54281bca9
+def "Stand-in Quark" oracle 61703e94-cb57-44d8-b37b-7b14b3cfd86d
+def "Stand-in Chip" oracle ba8156cd-2e78-4763-b61d-8bc85b2f3657
+
+[setup]
+card p1 battlefield "Stand-in Quark" as @q
+card p1 battlefield "Stand-in Chip" as @t token
+card p1 hand "Stand-in Goat" as @h
+mana p1 {3}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h battlefield
+zone @t battlefield
+counter @h +1/+1 0
+decision p1 priority

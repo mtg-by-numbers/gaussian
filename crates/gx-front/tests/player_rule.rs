@@ -260,6 +260,46 @@ fn an_untap_limit_is_a_constant_of_some_permanents() {
     assert_eq!(refused(&of(300)), "shape:untap limit");
 }
 
+/// CR 614.17, 701.21a: "you can't sacrifice [permanents]" is a rule over those you control; a ban on paying some
+/// costs alone with them refuses.
+#[test]
+fn a_ban_on_sacrifices_is_over_what_the_player_controls() {
+    use gx_front::ir::filter::{ObjSet, Relation, Zone};
+    use gx_front::ir::rule::Happening;
+    let ban = |who: &str, paying: &str| {
+        let c = format!(
+            r#"{{"Prohibit":{{"Sacrifice":{{"objects":{{"kind":"CardType","args":"Land"}},"paying":{paying}}}}}}}"#
+        );
+        statics(who, &[&player_rule_change(&c)])
+    };
+    let (scope, rules) = lowered(&ban(YOU, "null"));
+    assert_eq!(rules, vec![seat_rule(Rule::CantHappen(Happening::Sacrificed))]);
+    let yours = [
+        IrFilter::Controller(Relation::You),
+        IrFilter::Type(CardType::Land),
+    ];
+    let lands = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: IrFilter::AllOf(yours.to_vec()),
+    };
+    assert_eq!(scope, Scope::Objects(lands));
+    let theirs = lowered(&ban(OPPONENTS, "null")).0;
+    let Scope::Objects(ObjSet::Zone { filter, .. }) = theirs else {
+        panic!("{theirs:?}")
+    };
+    let of = [
+        IrFilter::Controller(Relation::Opponent),
+        IrFilter::Type(CardType::Land),
+    ];
+    assert_eq!(filter, IrFilter::AllOf(of.to_vec()));
+    assert_eq!(refused(&ban(YOU, r#""Mana""#)), "shape:sacrifice ban on a cost");
+    // CR 509.1b: the creatures a player can't block with can't block.
+    let block = r#"{"Prohibit":{"BlockWith":{"kind":"CardType","args":"Artifact"}}}"#;
+    let v = statics(OPPONENTS, &[&player_rule_change(block)]);
+    assert_eq!(changes(&v), vec![seat_rule(Rule::CantBlock)]);
+}
+
 /// CR 305.2, 101.2: "can't play lands" is any land from anywhere; a ban from one zone refuses.
 #[test]
 fn a_ban_on_land_plays_is_of_any_land_from_anywhere() {

@@ -70,6 +70,12 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Ready, StepError> {
     // Changed in place: a `Ready` is too large to be taken out of the result and put back for each cast.
     let mut made = prepare(cx, seat, arg);
+    if let Ok(r) = &mut made {
+        // CR 601.3c: whether the cast needs the card's own flash-for permission, read before the card moves. Only a
+        // cast by priority is asked for its time (CR 608.2g).
+        let top = by_top_rule(r.cast_as, r.burn, r.price);
+        r.flags |= super::flash_for::begin_flag(cx, seat, (r.obj.slot, r.face), top)?;
+    }
     if let Ok(r) = &mut made
         && super::origin::permit::may_be_by(r.from, faces::split(arg).2, in_own_yard(cx, seat, r))
     {
@@ -77,6 +83,11 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how));
     }
     made
+}
+
+/// Whether a cast of these parts is made by a permission over the library's top card that grants no keyword.
+fn by_top_rule(cast_as: u8, burn: u8, price: u16) -> bool {
+    cast_as == super::origin::TOP && burn == 0 && price & super::price::GAINS_HASTE == 0
 }
 
 /// Whether the card that `seat` casts by `r` is in their own graveyard.
@@ -132,10 +143,14 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);
     let (incarnation, obj) = (s.incarnation, slot);
-    let top = cast_as == super::origin::TOP && burn == 0 && price & super::price::GAINS_HASTE == 0;
-    // CR 601.3c: whether the cast needs the card's own flash-for permission,
-    // read before the card moves.
-    let flags = flags | super::flash_for::begin_flag(cx, seat, (slot, face), top)?;
+    // Engine point (CR 608.2g): wrong, a cast during a resolution needs a permission for its time too.
+    let flags = match gx_state::mutant::on("resolving-cast-uses-own-flash") {
+        true => {
+            let top = by_top_rule(cast_as, burn, price);
+            flags | super::flash_for::begin_flag(cx, seat, (slot, face), top)?
+        }
+        false => flags,
+    };
     let obj = ObjRef {
         slot: obj,
         incarnation,

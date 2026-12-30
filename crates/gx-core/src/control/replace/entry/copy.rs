@@ -4,6 +4,7 @@
 
 use gx_prog::static_cond::zone_bit;
 use gx_state::event::emit::RECORD_WORDS;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer as _;
@@ -53,7 +54,7 @@ pub(in crate::control) fn copy_options<
     let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
     let prog = cx.env.derive.prog;
     let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
-        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+        m.event_kind() == Some(EventKind::ZoneMove)
             && gx_state::store::ObjRef::from_u32(m.a).slot == slot
     })?;
     let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
@@ -61,7 +62,7 @@ pub(in crate::control) fn copy_options<
     let mut entry = prog.entry(card, face);
     let chain = answers(cx, f, row, &entry);
     if let Some(v) = chain.last() {
-        entry = crate::act::entering::copying::copied_entry(prog, v);
+        entry = crate::act::entering::copying::copied_entry((prog, cx.g.regions().patches), v);
     }
     let (c, _) = entry.copies()?;
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;
@@ -111,7 +112,7 @@ pub(in crate::control) fn copy_options<
             cand.blocked_by &= (1 << at) - 1;
             cand.blocked_by |= gx_state::facts::arrived::BATTLEFIELD << at;
         }
-        if gx_prog::filter::test(&c.filter, &cand, &fcx) && !chain.had(prog, e.copy) {
+        if gx_prog::filter::test(&c.filter, &cand, &fcx) && !chain.had((prog, r.patches), e.copy) {
             n += 1;
             if !each(h) {
                 break;
@@ -149,10 +150,57 @@ pub(super) fn entering_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let o = Off::at(G::SLOTS);
     let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
     let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
-        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+        m.event_kind() == Some(EventKind::ZoneMove)
             && gx_state::store::ObjRef::from_u32(m.a).slot == slot
     })?;
     crate::act::entering::chapter::move_face(cx.g, prog, &mv)
+}
+
+/// What the text of the object of the staged row `row` of `f` says of how it enters: that of [`entering_face`], and of
+/// a copy of a merged permanent that of each of its cards (CR 702.140e, 707.2, 614.12).
+pub(super) fn entering_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Option<gx_prog::enter::Entry> {
+    use crate::act::entering::{chapter, copying, own};
+    let prog = cx.env.derive.prog;
+    if let Some(v) = enters_as(copied_value(cx, f, row)) {
+        let o = Off::at(G::SLOTS);
+        let made = |id| {
+            (0..row)
+                .map(|i| frame_row(cx, f, &o, i))
+                .find(|r| r.event_kind() == Some(EventKind::PatchAdd) && r.c() == id)
+        };
+        let v = copying::on_store(v, made);
+        return Some(copying::copied_entry((prog, cx.g.regions().patches), v));
+    }
+    let o = Off::at(G::SLOTS);
+    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let is = |r: &Event, k: EventKind| r.event_kind() == Some(k);
+    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
+        is(m, EventKind::ZoneMove) && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+    })?;
+    if mv.cause != gx_state::zone::Cause::Create as u8 {
+        let (card, face) = chapter::move_face(cx.g, prog, &mv)?;
+        return Some(prog.entry(card, face));
+    }
+    // The exceptions made with the token, the last and what that is made on: `Exceptions` reads no other.
+    let id = own::create_patch(&mv);
+    let mut made = [mv; 2];
+    let mut want = u32::from(id);
+    for to in &mut made {
+        let rows = (0..row).map(|i| frame_row(cx, f, &o, i));
+        let Some(r) = rows
+            .filter(|r| is(r, EventKind::PatchAdd))
+            .find(|r| r.c() == want)
+        else {
+            break;
+        };
+        want = gx_state::event::emit::patch::patch_from_row(&r).map_or(0, |p| u32::from(p.parent));
+        *to = r;
+    }
+    own::create_entry((prog, cx.g.regions().patches), &made, &mv)
 }
 
 /// The answers the object of mark `row` of `f` was already given, read from the records staged
@@ -175,7 +223,7 @@ fn answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut chain = Chain::new(printed);
     for i in 0..row {
         let ev = frame_row(cx, f, &o, i);
-        if ev.event_kind() != Some(gx_state::event::EventKind::CeAdd) {
+        if ev.event_kind() != Some(EventKind::CeAdd) {
             continue;
         }
         let mut words = [0u16; RECORD_WORDS];
@@ -250,7 +298,7 @@ pub(super) fn created_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         .rev()
         .map(|i| frame_row(cx, f, &o, i))
         .find(|m| {
-            m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+            m.event_kind() == Some(EventKind::ZoneMove)
                 && gx_state::store::ObjRef::from_u32(m.a).slot as usize == si
         })
         .filter(|m| m.cause == gx_state::zone::Cause::Create as u8)

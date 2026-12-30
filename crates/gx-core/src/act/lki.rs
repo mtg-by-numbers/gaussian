@@ -80,14 +80,12 @@ const MAX_SNAPS: usize = 24;
 /// capacity stall, never a drop.
 const MAX_SNAP_ROWS: usize = gx_state::store::n8::S / 2;
 
-/// Byte offsets of `ChEntry.gen` and `ChEntry.changed` (derived dirty
-/// counters, zeroed in snapshots so LKI bytes are canonical).
-const DIRTY_START: usize = 28;
-const DIRTY_END: usize = 32;
-
-/// Byte offset of `ChEntry.changed`: unused as a dirty mask in an LKI copy, so
-/// it carries the departing object's `cast_flags & kick::MASK` (CR 702.33d) and its [`kept_worn`] bits.
-const CHANGED_OFFSET: usize = core::mem::offset_of!(ChEntry, changed);
+/// Byte offsets of `ChEntry.gen` and `ChEntry.changed`: derived dirty counters, unused as such in an
+/// LKI copy, which holds there how often the permanent had mutated ([`kept_mutated`]), and the
+/// object's `cast_flags & kick::MASK` (CR 702.33d) with its [`kept_worn`] bits. The bytes are canonical.
+const DIRTY_START: usize = core::mem::offset_of!(ChEntry, r#gen);
+const DIRTY_END: usize = DIRTY_START + 4;
+const _: () = assert!(core::mem::offset_of!(ChEntry, changed) == DIRTY_START + 2);
 
 /// The kick bits of slot `s` (`cast_flags & kick::MASK` for a non-ability
 /// object, `0` for a stack ability object; CR 702.33d).
@@ -102,21 +100,42 @@ const WORN_SHIFT: u32 = 10;
 const WORN_KEPT: u8 = worn::EQUIPPED | worn::ENCHANTED | worn::MODIFIED;
 const _: () = assert!(gx_prog::casting::kick::MASK >> WORN_SHIFT == 0);
 
+/// What [`packed`] reads of an object: the view, the program and the piles.
+type Read<'a> = (
+    &'a gx_view::derive::View<'a>,
+    &'a dyn Program,
+    &'a [gx_state::store::d11_copy_faces::Pile],
+);
+
 /// What the `changed` field of the LKI copy of the permanent in slot `s` keeps, before the batch that takes it
-/// away: its kick bits, and whether it is equipped, enchanted, modified (CR 608.2h). What was attached to it may
+/// away: its kick bits, and whether it is equipped, enchanted, modified (CR 608.2h); past those, how often it had
+/// mutated ([`MUTATED_SHIFT`]). What was attached to it may
 /// be gone, or be something else, by the time that is asked.
 fn kept_word<B: ?Sized>(
     r: &emit::Regions<'_, B>,
-    at: (&gx_view::derive::View<'_>, &dyn Program),
+    (v, prog, piles): Read<'_>,
     (si, s, ctl): (usize, &gx_state::store::d01_store_identity_zones::Slot, u8),
-) -> u16 {
-    let kicks = slot_kicks(s);
-    let asked = at.1.side_flags() & gx_prog::side::flag(gx_prog::side::WORN_KEPT) != 0;
+) -> u32 {
+    let kicks = u32::from(slot_kicks(s)) | emit::pile::times_mutated(piles, s) << MUTATED_SHIFT;
+    let asked = prog.side_flags() & gx_prog::side::flag(gx_prog::side::WORN_KEPT) != 0;
     if !asked || s.zone != zone::battlefield(r.n) {
         return kicks;
     }
-    let bits = chars::worn_now(at, (r.slots, r.counter_spill), (si, ctl)) & WORN_KEPT;
-    kicks | u16::from(bits) << WORN_SHIFT
+    let bits = chars::worn_now((v, prog), (r.slots, r.counter_spill), (si, ctl)) & WORN_KEPT;
+    kicks | u32::from(bits) << WORN_SHIFT
+}
+
+/// Where the word of [`kept_word`] holds what the `gen` field of the copy keeps: how often the
+/// permanent had mutated as it left (CR 702.140c, 608.2h).
+const MUTATED_SHIFT: u32 = 16;
+
+/// How often the permanent with the LKI copy `e` had mutated as it left.
+pub(crate) fn kept_mutated(e: &ChEntry) -> u32 {
+    // Engine point (CR 608.2h): wrong, what has left never mutated.
+    if gx_state::mutant::on("left-creature-never-mutated") {
+        return 0;
+    }
+    u32::from(e.r#gen)
 }
 
 /// The [`worn`] bits the LKI copy `e` of a permanent that left keeps (CR 608.2h).
@@ -128,16 +147,13 @@ pub(crate) fn kept_worn(e: &ChEntry) -> u8 {
     (e.changed >> WORN_SHIFT) as u8 & WORN_KEPT
 }
 
-/// Makes a 56-byte `ChEntry` LKI copy canonical: zeroes the derived dirty
-/// counters `gen` and `changed`, then writes `kept` ([`kept_word`], or the
-/// kick bits alone) into `changed` (CR 608.2h, 702.33d).
+/// Makes a 56-byte `ChEntry` LKI copy canonical: writes `kept` ([`kept_word`], or the kick bits
+/// alone) over the derived dirty counters, its low half into `changed`, its high half into `gen`
+/// (CR 608.2h, 702.33d).
 #[inline]
-pub(crate) fn canon_chars(copy: &mut [u8], kept: u16) {
-    if let Some(dirty) = copy.get_mut(DIRTY_START..DIRTY_END) {
-        dirty.fill(0);
-    }
-    if let Some(dst) = copy.get_mut(CHANGED_OFFSET..CHANGED_OFFSET + 2) {
-        dst.copy_from_slice(&kept.to_le_bytes());
+pub(crate) fn canon_chars(copy: &mut [u8], kept: u32) {
+    if let Some(dst) = copy.get_mut(DIRTY_START..DIRTY_END) {
+        dst.copy_from_slice(&kept.rotate_left(16).to_le_bytes());
     }
 }
 
@@ -638,7 +654,7 @@ fn live_host(
 /// for.
 fn packed<'a, B: ?Sized>(
     r: &'a emit::Regions<'_, B>,
-    (v, prog): (&'a gx_view::derive::View<'_>, &dyn Program),
+    (v, prog, piles): Read<'a>,
     ev: &Event,
     ctl: bool,
 ) -> Option<target::Packed<'a>> {
@@ -656,7 +672,7 @@ fn packed<'a, B: ?Sized>(
         raw: v.chars.get(ChEntry::SIZE * at..ChEntry::SIZE * (at + 1))?,
         host: live_host(r.slots, slot),
         ctl: holder,
-        kept: kept_word(r, (v, prog), (at, slot, holder)),
+        kept: kept_word(r, (v, prog, piles), (at, slot, holder)),
         facts: r.facts.get(at).copied().unwrap_or(0),
     })
 }
@@ -669,8 +685,8 @@ pub(super) fn departing<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     ev: &Event,
 ) -> Option<(pending::LkiWords, bool)> {
     let v = d.view();
-    let r = g.regions();
-    let p = packed(&r, (&v, prog), ev, true)?;
+    let (r, (piles, _)) = g.regions_piles();
+    let p = packed(&r, (&v, prog, piles), ev, true)?;
     Some(pack_pending_lki(ev, &p))
 }
 
@@ -720,7 +736,7 @@ where
     let tail = target::target_tail(g);
     {
         let v = d.view();
-        let r = g.regions();
+        let (r, (piles, _)) = g.regions_piles();
         let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
         let pending_any = has_pending(r.pending.len(), r.pending_free);
         let group_any = group::has_any_group(&r, stack, pending_any);
@@ -731,7 +747,7 @@ where
             if !leaves && !member && !(tail.is_some() && is_target_departure(ev)) {
                 continue;
             }
-            let Some(packed) = packed(&r, (&v, pcx.prog), ev, capture_ctl) else {
+            let Some(packed) = packed(&r, (&v, pcx.prog, piles), ev, capture_ctl) else {
                 continue;
             };
             if leaves {

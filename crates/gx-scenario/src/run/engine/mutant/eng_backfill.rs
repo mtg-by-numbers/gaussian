@@ -173,6 +173,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-target-filter-reads-a-count-now"],
     ),
     (
+        M::CountOperandReadsZero,
+        &["508.1c"],
+        &["a-real-gate-reads-the-hand-as-attackers-are-declared"],
+    ),
+    (
         M::TallyOperandReadsZero,
         &["608.2h"],
         &["a-real-end-step-trigger-targets-by-the-life-its-controller-gained"],

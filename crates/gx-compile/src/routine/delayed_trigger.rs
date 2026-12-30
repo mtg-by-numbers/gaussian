@@ -18,6 +18,8 @@
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | it keeps a number (`d.number`) | the number into a register `rN` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| number(rN))` |
 //! | it waits for one turn (`d.waits`) | `DELAY #part, #PROGRAM, #(key \| TURN)`, its row on the condition `ITS_TURN`; the `ADD_TURN` before it gets `#1` for the extra turn (CR 603.7a) |
+//! | it ends with the combat (`d.combat`) | `THIS_COMBAT` beside `PROGRAM`, and no `THIS_TURN` |
+//! | it follows what the damage is dealt to | `DEALT_TO` beside `PROGRAM` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
 //! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` (CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
@@ -48,9 +50,6 @@ fn supported_event(ev: &TriggerEvent) -> bool {
         | TriggerEvent::NthEachTurn(..)
         | TriggerEvent::FromNthEachTurn(..)
         | TriggerEvent::NthOfTurn(..)
-        // CR 506.5: the declaration's alone test is a printed row's; no
-        // delayed record carries it, so a delayed one stays refused.
-        | TriggerEvent::AttacksAlone(..)
         | TriggerEvent::UnlocksThisDoor
         | TriggerEvent::FullyUnlocks(_)
         | TriggerEvent::Mutates(_) => false,
@@ -139,7 +138,8 @@ fn hold_followed(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Re
         return Ok(reg);
     }
     if let Some(cards) = super::follow::both_cards(&ObjSet::One(o), t)? {
-        hold(reg, &cards, t);
+        hold(reg, &[], t);
+        hold_all(reg, &cards, t);
         return Ok(reg);
     }
     let src =
@@ -152,28 +152,38 @@ fn hold_followed(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Re
     Ok(reg)
 }
 
-/// The card(s) the source became, each in its register, dead for one that is not there. An activated
+/// Puts all the cards of a permanent of several into set register `reg` (CR 713.8c, 731.3c).
+fn hold_all(reg: u8, cards: &[String; 2], t: &mut Text<'_>) {
+    super::follow::each_card(cards, t, |card, lines| {
+        lines.push(format!("SET_ADD s{reg}, {card}, #0"));
+    });
+}
+
+/// Holds in `reg` the card(s) the source became, but one that is not there. An activated
 /// ability finds what its cost moved in the public zone it went to, which a replacement may have made
 /// exile in place of the graveyard (CR 400.7j, 614.6).
-fn source_cards(t: &mut Text<'_>) -> Result<Vec<String>, Refusal> {
+fn hold_source_cards(reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     let named = t.became;
     // Wrong compile (scenario mutant, CR 400.7j): only the zone the cost names is looked in.
     let elsewhere = !t.trigger
         && named == Zone::Graveyard
         && !crate::toggle::on("held-cost-card-in-the-graveyard-only");
-    let mut cards = Vec::new();
+    hold(reg, &[], t);
     for zone in [Some(named), elsewhere.then_some(Zone::Exile)]
         .into_iter()
         .flatten()
     {
         t.became = zone;
         match super::follow::both_cards(&ObjSet::One(ObjRef::SourceBecame), t)? {
-            Some(both) => cards.extend(both),
-            None => cards.push(super::follow::source_destination(t)?),
+            Some(all) => hold_all(reg, &all, t),
+            None => {
+                let card = super::follow::source_destination(t)?;
+                t.lines.push(format!("SET_ADD s{reg}, {card}, #0"));
+            }
         }
     }
     t.became = named;
-    Ok(cards)
+    Ok(())
 }
 
 /// The register of the set a delayed trigger holds (CR 603.7c), if it holds one.
@@ -228,8 +238,7 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
                 t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
                 return Ok(Some(reg));
             }
-            let cards = source_cards(t)?;
-            hold(reg, &cards, t);
+            hold_source_cards(reg, t)?;
             Some(reg)
         }
         // CR 400.7j, 603.7c: what the payment made of the object it moved; an
@@ -382,6 +391,35 @@ fn its_turn(d: &DelayedTrigger, t: &mut Text<'_>) -> Result<u16, Refusal> {
     Ok(delayed::TURN)
 }
 
+/// The filter operand of `d`: the program's row, with when the trigger ends (CR 603.7b) and whether what
+/// it follows is dealt the damage (CR 120.3).
+fn filter(d: &DelayedTrigger) -> Result<u16, Refusal> {
+    use gx_ir::dmgtrig::Recipients;
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    if d.combat && (d.next || d.first || d.waits.is_some()) {
+        return Err("engine:delayed trigger duration".into());
+    }
+    let ends = if d.combat { delayed::THIS_COMBAT } else { 0 };
+    let held = Recipients::Players(PlayerSet::One(PlayerRef::Held));
+    let to = matches!(d.subject, Some(Followed::Damaged(_)))
+        || matches!(&d.event, TriggerEvent::Damage(x) if x.recipients == held);
+    Ok(delayed::PROGRAM | ends | if to { delayed::DEALT_TO } else { 0 })
+}
+
+/// The register of the player that `d` keeps, read now (through the copy register, CR 603.7c, 608.2h).
+fn kept_player(d: &DelayedTrigger, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
+    let Some(p) = &d.player else {
+        return Ok(None);
+    };
+    if d.subject.is_some() || t.batched {
+        return Err("engine:held player".into());
+    }
+    let seat = super::value::player(p, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("ADD r{r}, {seat}, #0"));
+    Ok(Some(r))
+}
+
 /// Compiles the making of delayed trigger `d` (CR 603.7a).
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // Asked first: the instruction before this one is the line before it.
@@ -392,19 +430,7 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Err("engine:delayed trigger next occurrence".into());
     }
     let held_reg = held_set(d, c, t)?;
-    // CR 603.7c: the kept player, read now (through the copy register, CR 608.2h).
-    let player_reg = match &d.player {
-        None => None,
-        Some(p) => {
-            if d.subject.is_some() || t.batched {
-                return Err("engine:held player".into());
-            }
-            let seat = super::value::player(p, t)?;
-            let r = t.reg()?;
-            t.lines.push(format!("ADD r{r}, {seat}, #0"));
-            Some(r)
-        }
-    };
+    let player_reg = kept_player(d, t)?;
     let number_reg = match &d.number {
         None if keeps_name(d) => {
             let r = super::choose_type::name_reg(t).filter(|&r| r < 8);
@@ -422,7 +448,8 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     }
     let part = crate::effects::next_part(t)?;
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
-    let mut key = delayed::key(!d.next, d.subject.is_some(), once) | lasts | its_turn;
+    let filter = filter(d)?;
+    let mut key = delayed::key(!d.next && !d.combat, d.subject.is_some(), once) | lasts | its_turn;
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
         if copies && player_reg.is_none() {
@@ -435,14 +462,24 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     if let Some(r) = player_reg {
         key = delayed::with_player(key, r);
     }
-    let made = format!("DELAY #{part}, #{}, #{key}", delayed::PROGRAM);
+    let made = format!("DELAY #{part}, #{filter}, #{key}");
     let link = |r: &str| format!("LINK {r}, #{}", delayed::LINK);
     match d.subject {
         None => {}
-        Some(Followed::Target(i)) => {
+        Some(Followed::Target(i) | Followed::Damaged(i)) => {
             c.targets = c.targets.max(i + 1);
             let src = t.copy(i);
             t.lines.push(link(&format!("r{src}")));
+        }
+        // CR 603.7c, 611.2c: each of the creatures an earlier effect acted on has a trigger of its own.
+        Some(Followed::Affected(k)) => {
+            let set = super::affected::reg(k, c, t)?;
+            return super::created::each_in(set, true, t, |r, lines| {
+                // Wrong compile (scenario mutant): the event is the source's.
+                let wrong = crate::toggle::on("followed-group-is-the-source");
+                lines.push(link(if wrong { "ctx.self" } else { r }));
+                lines.push(made.clone());
+            });
         }
         // CR 603.7c, 603.2c: each token the effect made has a trigger of its own.
         Some(Followed::Created(_)) => {

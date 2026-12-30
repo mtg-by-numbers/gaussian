@@ -281,15 +281,15 @@ fn each_source(
             each_of_face((prog, v), (s, si, in_command), cf, &wants, &mut f)?;
         }
     }
-    if prog.has_mutate() {
+    if gx_state::event::emit::patch::any_part(r.patches_free) {
         // CR 702.140e: a merged permanent has the modifiers of every component.
         let field = zone::segment(r.order, r.zones, r.index, bf);
         let merged = |&si: &u16| {
             let s = r.slots.get(usize::from(si))?;
-            (s.pile != 0 && s.status & status::PHASED_OUT == 0).then_some((s, si))
+            (s.status & status::PHASED_OUT == 0).then_some((s, si))
         };
         for (s, si) in field.iter().filter_map(merged) {
-            let faces = (copies, r.piles);
+            let faces = (copies, r.patches);
             for cf in chars::lower_ability_faces(prog, faces, s, v.chars, usize::from(si)) {
                 each_of_face((prog, v), (s, si, false), cf, &wants, &mut f)?;
             }

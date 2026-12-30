@@ -16,9 +16,9 @@ use super::board::Board;
 use super::trial;
 use crate::ce::part::{
     COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op,
-    Part, layer, zone_bit,
+    Part, copy_val, layer, zone_bit,
 };
-use crate::chars::{Walk, field, has_subtype, sig, sig_of};
+use crate::chars::{Walk, field, has_subtype, sig, sig_of, value_faces};
 use crate::derive;
 use crate::sba_cand::counter;
 use gx_prog::count::{
@@ -454,8 +454,8 @@ impl Walk<'_, '_> {
             let found = self.f.slots.iter().find(|s| {
                 s.owner() == ctl
                     && s.card == id
-                    && gx_state::event::emit::commander::index_of(s.cmdr) == Some(k)
-                    && s.status & (status::PHASED_OUT | status::TOKEN | status::COPY) == 0
+                    && gx_state::event::emit::commander::of(s) == Some(k)
+                    && s.status & status::PHASED_OUT == 0
             });
             let Some(slot) = found else {
                 continue;
@@ -543,6 +543,34 @@ impl Walk<'_, '_> {
         )
     }
 
+    /// Gives the merged permanent `o` the printed size that the counted part of the characteristic-defining entry
+    /// `e` adds to, in the halves that `defined` says it counts: that of the card whose ability it is, whatever the
+    /// top card prints (CR 604.3a, 613.4a, 702.140e). Any other object shows that size already.
+    fn define_from(&mut self, o: usize, e: &CeEntry, defined: (bool, bool)) -> Option<()> {
+        if e.flags & crate::ce::flag::CDA == 0 {
+            return None;
+        }
+        let v = self.walk.get(o)?.copy;
+        // Engine point (CR 613.4a): wrong, it adds to the size of the top card.
+        if copy_val::patch(v) == 0 || gx_state::mutant::on("merged-size-adds-to-the-top") {
+            return None;
+        }
+        let defines = |&(card, face): &(u16, u8)| {
+            let mut rows = self.prog.statics(card, face).iter();
+            rows.any(|s| s.routine == e.routine)
+        };
+        let (card, face) = value_faces(self.prog, self.f.patches, v).find(defines)?;
+        let f = self.prog.face(card, face);
+        let x = self.walk.get_mut(o)?;
+        if defined.0 {
+            x.power = f.power;
+        }
+        if defined.1 {
+            x.toughness = f.toughness;
+        }
+        Some(())
+    }
+
     /// Dynamic counted P/T (`Op::ModPtCount` in 7c, `Op::SetPtCount` in 7a):
     /// multiplies `(p.p, p.t)` by [`Self::pt_count`] and adds to (7c) or sets
     /// (7a) every member in `mem`.
@@ -572,6 +600,9 @@ impl Walk<'_, '_> {
             } else {
                 (dp, dt)
             };
+            if !set {
+                let _ = self.define_from(o, e, (sp != 0, st != 0));
+            }
             if let Some(x) = self.walk.get_mut(o) {
                 if bf_only && field(sig_of(x), sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
                     continue;

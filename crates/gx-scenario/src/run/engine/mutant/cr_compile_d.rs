@@ -28,6 +28,8 @@ group! {
     /// "[This card] can be your commander" is read as no ability: the deck
     /// check refuses a planeswalker commander that has it (wrong, CR 903.3a).
     CanBeCommanderDropped,
+    /// Every creature card is legendary to the deck check, so any may lead a deck (wrong, CR 903.3).
+    EveryCreatureLeads,
     /// A real card's own "any number" or "up to N" copies text is read as no
     /// ability: the deck check holds it to the row's limit (wrong, CR 113.6n).
     DeckCopiesDropped,
@@ -209,6 +211,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CanBeCommanderDropped,
         &["903.3a"],
         &["a-real-planeswalker-that-can-be-your-commander-leads-a-deck"],
+    ),
+    (
+        M::EveryCreatureLeads,
+        &["903.3"],
+        &["a-real-creature-that-is-not-legendary-cannot-lead-a-commander-deck"],
     ),
     (
         M::DeckCopiesDropped,
@@ -487,6 +494,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::lanes::m1p_loyalty",
     ),
     (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
+    (M::EveryCreatureLeads, "gx-compile::layout::identity"),
     (M::DeckCopiesDropped, "gx-compile::layout::identity"),
     (
         M::AdditionalCombatDropped,
@@ -577,6 +585,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LoyaltyMinusAdds => "loyalty-minus-adds",
         M::PrintedLoyaltyIsOne => "printed-loyalty-is-one",
         M::CanBeCommanderDropped => "can-be-commander-dropped",
+        M::EveryCreatureLeads => "creature-kind-is-legendary",
         M::DeckCopiesDropped => "deck-copies-dropped",
         M::TakeInitiativeMakesMonarch => "take-initiative-makes-monarch",
         M::AdditionalCombatDropped => "additional-combat-dropped",

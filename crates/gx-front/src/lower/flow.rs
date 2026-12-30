@@ -713,6 +713,7 @@ fn tests_source(c: &Cond) -> bool {
         | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
+        | Cond::SorceryTime(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)
         | Cond::OpponentCount(..) => false,

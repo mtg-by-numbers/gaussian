@@ -151,14 +151,15 @@ pub(super) fn permanent(prog: &dyn Program, card: u16) -> bool {
 }
 
 /// Whether the other face of `card` is cast for an alternative cost, which a cast without paying
-/// the mana cost (`free`) does not take besides (CR 118.9a): the bestowed spell (702.103a).
+/// the mana cost (`free`) does not take besides (CR 118.9a): the bestowed spell (702.103a), the
+/// mutating one (702.140a).
 pub(in crate::control::cast::origin) fn at_own_cost(
     prog: &dyn Program,
     card: u16,
     free: bool,
 ) -> bool {
     // Engine point (CR 118.9a): wrong, a bestowed spell is cast without paying too.
-    free && prog.layout(card) == layout::BESTOW
+    free && layout::own_cost(prog.layout(card))
         && !gx_state::mutant::on("free-cast-takes-a-second-cost")
 }
 

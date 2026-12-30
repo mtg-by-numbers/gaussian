@@ -306,7 +306,10 @@ pub fn kinds_of(c: &Card) -> gx_prog::card::Kinds {
     use gx_prog::card::Kinds;
     let mut k = pair_kinds(c);
     let has = |t: &str| c.subtypes.iter().any(|s| s == t);
-    if c.supertypes.contains(&Supertype::Legendary) {
+    // Wrong compile (CR 903.3): every creature card is legendary, so any may lead a deck.
+    if c.supertypes.contains(&Supertype::Legendary)
+        || (c.is(CardType::Creature) && crate::toggle::on("creature-kind-is-legendary"))
+    {
         k = k.or(Kinds::LEGENDARY);
     }
     if c.lights != 0 {

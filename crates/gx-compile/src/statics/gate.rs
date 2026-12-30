@@ -34,8 +34,28 @@ use gx_prog::op::spec::facet as f;
 use gx_prog::static_cond as cond;
 
 /// The characteristics a gate filter may read: final after layer 5.
-const CHARS: FieldMask =
-    cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COPY | cf::CHARS_COLORS | cf::CHARS_CONTROLLER;
+const CHARS: FieldMask = EARLY | cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COLORS;
+
+/// Those of them that no effect of layer 4 or later changes: a name, a mana value, who controls it
+/// (CR 613.1a to 613.1c).
+const EARLY: FieldMask = cf::CHARS_COPY | cf::CHARS_CONTROLLER | cf::CHARS_NAME;
+
+/// The characteristics that are final besides [`CHARS`] when `parts` apply: a part of the rules layer
+/// alone applies after every other effect, so it may ask for a size or a keyword (CR 613.11, 613.4, 613.1f).
+fn last(parts: &[PartRow]) -> FieldMask {
+    if parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
+        cf::CHARS_PT | cf::CHARS_ABILITIES
+    } else {
+        0
+    }
+}
+
+/// Whether every characteristic of `reads` is final when each of `parts` applies (CR 613.1, 613.8): any
+/// of them in layer 6, those of [`EARLY`] alone where a part adds card types in layer 4.
+fn settled(parts: &[PartRow], reads: FieldMask) -> bool {
+    let types = |op| matches!(op, Op::AddTypes(_));
+    (parts.iter()).all(|p| late(p.op) || types(p.op) && reads & !EARLY == 0)
+}
 
 /// Whether `op` applies in layer 6 or later (CR 613.1f, 613.4).
 pub(super) fn late(op: Op) -> bool {
@@ -177,13 +197,19 @@ fn counted_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     } else {
         0
     };
+    // CR 301.5, 303.4: what a counted attachment is on, whose types and controller layer 6 finds final.
+    let host = if pf.reads_host() {
+        f::ATTACH | f::CONTROLLER | f::COMBAT | f::PHASING
+    } else {
+        0
+    };
     let mark = if pf.reads_commander() {
         f::DESIGNATION
     } else {
         0
     };
     let sticker = if pf.stickers() != 0 { f::STICKERS } else { 0 };
-    f::TAPPED | f::COUNTERS | worn | mark | sticker
+    f::TAPPED | f::COUNTERS | worn | host | mark | sticker
 }
 
 /// The condition code and argument of a number of cards in exile, in the controller's library or hand, or
@@ -223,9 +249,6 @@ pub(super) fn filter(
     st: &Subtypes,
     what: &str,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    if !parts.iter().all(|p| late(p.op)) {
-        return Err(format!("engine:static {what} layer"));
-    }
     // The layer walk counts every controller's permanents and lets the filter
     // pick them, so a filter that names no controller is "yours" (CR 109.4).
     let yours;
@@ -244,6 +267,11 @@ pub(super) fn filter(
         _ => gx_prog::filter::needs::MARK | crate::filter::fills::GATE,
     };
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
+    // A host is asked in layer 6 or later alone: which one it is can hang on its types (CR 301.5, 303.4).
+    let reads = if counted { pf.chars_reads } else { CHARS };
+    if !settled(parts, reads) {
+        return Err(format!("engine:static {what} layer"));
+    }
     let moves = match what {
         "controls where" => counted_reads(&pf),
         // CR 108.3: who owns a card never changes.
@@ -255,14 +283,8 @@ pub(super) fn filter(
         }
         _ => 0,
     };
-    // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
-    let pt = if parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
-        cf::CHARS_PT
-    } else {
-        0
-    };
     let reads_ok = !pf.reads_abilities_printed()
-        && pf.chars_reads & !(CHARS | pt) == 0
+        && pf.chars_reads & !(CHARS | last(parts)) == 0
         && pf.self_reads & !(f::ZONE | f::CHARS_BASE | moves) == 0
         && !(counted && pf.reads_turn_history())
         && !pf.reads_combat_defender()
@@ -270,7 +292,7 @@ pub(super) fn filter(
         && pf.ctx_reads & !(f::ZONE | f::CONTROLLER | moves & f::ATTACH) == 0
         && !unread_mark(&pf, counted)
         && !pf.reads_chosen()
-        && !(pf.reads_counters() && (pf.reads_host() || !counted && pf.reads_worn()));
+        && !(pf.reads_counters() && !counted && (pf.reads_host() || pf.reads_worn()));
     if !reads_ok {
         let kind = if counted { "" } else { read_kind(&pf) };
         return Err(format!("engine:static {what} reads{kind}"));
@@ -295,7 +317,7 @@ pub(in crate::statics) fn size(
     } else {
         0
     };
-    if pf.chars_reads & !(CHARS | cf::CHARS_NAME) != 0
+    if pf.chars_reads & !CHARS != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::COUNTERS | worn) != 0
         || pf.ctx_reads & !(f::ZONE | f::CONTROLLER | worn & f::ATTACH) != 0
         || pf.reads_host()
@@ -329,7 +351,7 @@ pub(super) fn source_filter(
     let status =
         link_reads(&pf) | f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
     if crate::filter::sites::unwalked(&pf).is_some()
-        || pf.chars_reads & !CHARS != 0
+        || pf.chars_reads & !(CHARS | last(parts)) != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER | status) != 0
         || pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0
         || pf.reads_chosen()

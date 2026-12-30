@@ -120,9 +120,9 @@ pub(crate) fn open_seats<G: EmitStore + Source>(
 /// control", protection; CR 303.4f, 702.16c).
 pub(crate) fn fits<B: ?Sized>(
     r: &gx_state::event::emit::Regions<'_, B>,
-    (v, piles): (
+    (v, patches): (
         &gx_view::derive::View<'_>,
-        &[gx_state::store::d11_copy_faces::Pile],
+        &[gx_state::store::d11_copy_faces::Patch],
     ),
     prog: &dyn Program,
     (si, e): (usize, &gx_state::store::d06_layers::ChEntry),
@@ -146,7 +146,7 @@ pub(crate) fn fits<B: ?Sized>(
     } else {
         chars::chosen::Marks::EMPTY
     };
-    gx_view::sba_cand::attach::host_fits(prog, (r.slots, v, piles), (si, h), e, &he, chosen)
+    gx_view::sba_cand::attach::host_fits(prog, (r.slots, v, patches), (si, h), e, &he, chosen)
 }
 
 /// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` puts an Aura card onto
@@ -309,11 +309,12 @@ where
         e = copy_entry(pcx.prog, v, seat);
     }
     let open = open_seats(g, &v, pcx.prog, (&e, ev.a));
-    let (r, (piles, _)) = g.regions_piles();
+    let r = g.regions();
+    let patches = &*r.patches;
     let bf = zone::battlefield(r.n);
     let any_host = zone::segment(r.order, r.zones, r.index, bf)
         .iter()
-        .any(|&h| fits(&r, (&v, piles), pcx.prog, (si, &e), usize::from(h)))
+        .any(|&h| fits(&r, (&v, patches), pcx.prog, (si, &e), usize::from(h)))
         || (0..r.n as u8).any(|s| seat_fits(pcx.prog, open, &e, s));
     // The wrong engine lets the Aura enter with nothing to enchant.
     if any_host {

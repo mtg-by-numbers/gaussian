@@ -478,11 +478,10 @@ fn put_set_battlefield(
             t.note_returned_set(s);
             t.lines.push(format!("COLLECT_NEXT s{s}"));
             t.lines.push("BATCH_OPEN".into());
-            for o in cards {
-                t.lines
-                    .push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
-                super::entering::with(&enter, &o, &mut t.lines);
-            }
+            super::follow::each_card(&cards, t, |o, lines| {
+                lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
+                super::entering::with(&enter, o, lines);
+            });
             t.lines.push("BATCH_CLOSE".into());
             return Ok(());
         }

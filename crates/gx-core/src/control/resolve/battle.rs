@@ -127,7 +127,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     )
 }
 
-/// A frame choosing a battle's protector only finishes (CR 310.8).
+/// A frame choosing a battle's protector (CR 310.8), or where a mutating spell goes (702.140c), only
+/// finishes.
 pub(super) fn protector<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

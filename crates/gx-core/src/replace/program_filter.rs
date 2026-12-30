@@ -12,8 +12,8 @@
 //! Nothing here allocates.
 
 use super::{
-    Affected, affected, filters::doer_of, filters::zone_class_of, slot_of, source as source_mod,
-    you_of,
+    Affected, Rows, affected, filters::doer_of, filters::zone_class_of, slot_of,
+    source as source_mod, you_of,
 };
 use gx_prog::filter::{self as pf, Candidate, FilterCx};
 use gx_prog::side;
@@ -24,7 +24,7 @@ use gx_state::zone::ZoneClass;
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{NIL, program};
+use gx_view::repl_index::{NIL, ReplIndex, program};
 
 /// Whether `ev`'s affected player or object passes `e`'s program affected filter.
 #[cold]
@@ -96,9 +96,106 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     match affected(ev) {
         Affected::Obj(v) => {
             object_ok(g, prog, ch, (f, &fx), v)
+                || card_under_token(g, ev) && under_ok(g, prog, ch, (f, &fx), v)
                 || super::drawn::is_about_to(ev) && gone_ok(g, prog, (f, &fx), v)
         }
         _ => false,
+    }
+}
+
+/// Whether `ev` moves a merged permanent that is a token and has a card among its components, whose cards no
+/// replacement sends elsewhere yet (CR 731.3e).
+#[inline]
+fn card_under_token<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    use gx_state::event::emit::pile::{self, COMP_TOKEN, comp_flags, pile_comp};
+    if ev.kind != K::ZoneMove as u8 {
+        return false;
+    }
+    let (r, (piles, free)) = g.regions_piles();
+    if !pile::any(piles, free) || ev.gone().is_some() || ev.b & pile::ORIG_DEST != 0 {
+        return false;
+    }
+    let si = store::resolve(r.slots, ObjRef::from_u32(ev.a)).map(usize::from);
+    si.and_then(|si| r.slots.get(si))
+        .filter(|s| s.pile != 0 && s.status & gx_state::zone::status::TOKEN != 0)
+        .and_then(|s| piles.get(usize::from(s.pile) - 1))
+        .is_some_and(|p| {
+            (0..usize::from(p.len)).any(|i| comp_flags(pile_comp(p, i)) & COMP_TOKEN == 0)
+        })
+        // Engine point (CR 731.3e): wrong, a token has no card for such an effect.
+        && !gx_state::mutant::on("card-under-a-token-not-replaced")
+}
+
+/// Whether entry `i`, about to replace the move `ev`, replaces only that of the cards under a merged token
+/// (CR 731.3e). Costs a game without a merged permanent one test a replaced move.
+#[inline(always)]
+pub(super) fn cards_alone<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    i: usize,
+    ev: &Event,
+) -> bool {
+    let (_, (piles, free)) = g.regions_piles();
+    gx_state::event::emit::pile::any(piles, free) && cards_alone_cold(g, prog, (idx, ch), i, ev)
+}
+
+#[cold]
+#[inline(never)]
+fn cards_alone_cold<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    i: usize,
+    ev: &Event,
+) -> bool {
+    card_under_token(g, ev) && !takes_token(g, prog, ch, &idx.entry(i), ev)
+}
+
+/// Whether `e` is about the token itself that `ev` moves, and not only about the cards under it.
+#[cold]
+fn takes_token<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
+    // With a second destination the cards are not asked about ([`card_under_token`]).
+    let alone = ev.with_b(ev.b | gx_state::event::emit::pile::ORIG_DEST);
+    super::zone_redirect::affected_ok(g, prog, ch, e, (&alone, &[]))
+        .unwrap_or_else(|| super::filters::affected_ok(g, prog, ch, e, (&alone, &[])))
+}
+
+/// Whether the cards under the merged token `v` pass `f`, which asks for a card (CR 731.3e).
+#[cold]
+fn under_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (f, fx): (&pf::Filter, &FilterCx),
+    v: u32,
+) -> bool {
+    let r = g.regions();
+    let si = store::resolve(r.slots, ObjRef::from_u32(v)).map(usize::from);
+    let Some((si, entry)) = si.and_then(|si| Some((si, chars::get(ch, si)?))) else {
+        return false;
+    };
+    let mut c = chars::candidate(prog, &entry, v, f, r.slots.get(si));
+    c.sig |= 1 << (pf::sig::STATUS + pf::status::CARD);
+    pf::test(f, &c, fx)
+}
+
+/// The rows as an effect that replaced only the cards of the merged token which `was` moves leaves them: the token
+/// and its components that are tokens go where they went, the cards where the row now says (CR 731.3e).
+#[cold]
+#[inline(never)]
+pub(super) fn cards_apart(was: &Event, rows: &mut Rows<'_>) {
+    use gx_state::event::emit::pile::with_orig_dest;
+    for row in rows.ev.iter_mut().take(rows.n) {
+        if row.kind == was.kind && row.a == was.a && row.c() != was.c() {
+            *row = row.with_b(with_orig_dest(row.b, row.c())).with_c(was.c());
+        }
     }
 }
 
@@ -314,10 +411,11 @@ fn entry_face<G: EmitStore + ?Sized>(
     ch: &View<'_>,
     (e, si): (&ReplEntry, usize),
 ) -> Option<(u16, u8)> {
-    let (r, (piles, _)) = g.regions_piles();
+    let r = g.regions();
+    let patches = &*r.patches;
     let slot = r.slots.get(si)?;
     let copies = chars::copies(ch.ce_orders);
-    gx_view::repl_index::face_of(prog, (copies, piles), (slot, ch.chars, si), e)
+    gx_view::repl_index::face_of(prog, (copies, patches), (slot, ch.chars, si), e)
 }
 
 /// The filter row `k` of entry `e`'s card and its context: "you" the entry's
@@ -405,7 +503,7 @@ fn object_ok<G: EmitStore + ?Sized>(
         c.defender = crate::control::combat::defender_code(&r, ch, si, fx.controller, f);
         c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, v, fx, 0);
     }
-    chars::fill_family(&mut c, f, ch.chars_spill, prog, &entry);
+    chars::fill_family(&mut c, f, (ch.chars_spill, &*r.patches), prog, &entry);
     crate::facts::fill_turn_history_opt(&mut c, f, &r, Some(si));
     // CR 120.3: "dealt damage by this permanent this turn" reads the pair row.
     // Wrong engine (scenario mutant `ReplDamagePairUnfilled`): the pair is never read.

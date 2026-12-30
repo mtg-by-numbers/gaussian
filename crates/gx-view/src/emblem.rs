@@ -86,8 +86,8 @@ pub fn static_zones(zones: u8, slot: &Slot, prog: &dyn Program, n: usize) -> u8 
 
 /// Bit position inside `02-signature`'s 16-bit `status` field (signature bit
 /// `64 + 15 = 79`, pre-approved reserve bit): snapshots whether the object is
-/// a commander (`slot.cmdr` marked, neither token nor copy; CR 903.3, 903.3a,
-/// 707.2) so every LKI capture preserves commander-ness across `Shuffle` and
+/// a commander ([`of`](gx_state::event::emit::commander::of); CR 903.3, 903.3a,
+/// 903.3c, 707.2) so every LKI capture preserves commander-ness across `Shuffle` and
 /// `SeatLeaves` (CR 608.2h, 800.4a).
 pub(crate) const STATUS_COMMANDER: u32 = 15;
 
@@ -140,10 +140,7 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
     if zone_b == zone_bit::BATTLEFIELD {
         b |= 1 << 14;
     }
-    if slot.cmdr & 3 != 0
-        && st & status::CARRIED == 0
-        && gx_state::event::emit::commander::index_of(slot.cmdr).is_some()
-    {
+    if gx_state::event::emit::commander::of(slot).is_some() {
         b |= 1 << STATUS_COMMANDER;
     }
     b

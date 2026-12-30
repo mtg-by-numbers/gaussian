@@ -100,7 +100,7 @@ fn keyword(a: &Value) -> Answer<Effect> {
 
 /// `Operation::KeywordEach` of `Goad` (CR 701.15a): the objects of the set are
 /// goaded until your next turn, by the ability's controller. A multi-target
-/// union (`m1_t4`) lowers to one goad per target arm. The caller is
+/// union (`total_word`) lowers to one goad per target arm. The caller is
 /// `keyword_act::keyword_each`.
 pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let x = at(at(a, "action"), "Goad");

@@ -890,7 +890,10 @@ pub fn write_defs(o: &mut Out, defs: &mut Defs, prog: &dyn Program, names: &[Str
         }
         o.int("types", i64::from(face.types));
         o.int("super", i64::from(face.supertypes));
-        o.int("colours", i64::from(face.colours));
+        o.int(
+            "colours",
+            i64::from(face.colours & !gx_prog::cda::COLOURS_BY_ABILITY),
+        );
         o.int("kw", face.keywords as i64);
         o.int("p", i64::from(face.power));
         o.int("t", i64::from(face.toughness));

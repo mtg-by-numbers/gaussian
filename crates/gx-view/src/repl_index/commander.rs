@@ -8,7 +8,7 @@ use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, qual, routine};
 use crate::derive::DeriveError;
 use gx_state::event::EventKind;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, ZoneClass, status};
+use gx_state::zone::{self, ZoneClass};
 
 /// The zone-move classes of CR 903.9b: to a hand or a library, from the
 /// battlefield or from any other zone.
@@ -68,13 +68,12 @@ pub fn commander_drawable(
 }
 
 /// Whether `slot` is a commander outside the command zone (CR 903.9b): a
-/// card with the owner's commander marker; a token or a copy never has one
-/// (13 "Commander marker", D20).
+/// card with the owner's commander marker, or a merged permanent with one among its cards
+/// ([`of`](gx_state::event::emit::commander::of)); a token or a copy never is one (13 "Commander marker", D20).
 pub fn commander_here(slot: &gx_state::store::d01_store_identity_zones::Slot, n: usize) -> bool {
-    gx_state::event::emit::commander::index_of(slot.cmdr).is_some()
+    gx_state::event::emit::commander::of(slot).is_some()
         && slot.zone != zone::NONE
         && slot.zone != zone::command(n)
-        && slot.status & (status::TOKEN | status::COPY) == 0
 }
 
 /// Adds the 903.9b entry of the commander in slot `si`.

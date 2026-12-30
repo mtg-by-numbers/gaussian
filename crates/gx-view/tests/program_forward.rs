@@ -302,7 +302,6 @@ const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
     filter: gx_prog::filter::Filter::ANY,
 }];
 
-const SAMPLE_MUTATE: gx_prog::filter::Filter = gx_prog::filter::Filter::ANY;
 
 #[rustfmt::skip]
 static SAMPLE_KEPT: [gx_prog::spell::tally::Kept; 1] = [gx_prog::spell::tally::Kept { span: 1, of: 1 }];
@@ -458,6 +457,9 @@ impl Program for NonDefault {
         0b1
     }
     fn has_graveyard_abilities(&self) -> bool {
+        true
+    }
+    fn gives_hand_abilities(&self) -> bool {
         true
     }
     fn has_graveyard_triggers(&self) -> bool {
@@ -673,11 +675,6 @@ impl Program for NonDefault {
     fn enters_prepared(&self, _: u16, _: u8) -> bool {
         true
     }
-    #[rustfmt::skip]
-    fn has_mutate(&self) -> bool { true }
-    fn mutate_target(&self, _: u16) -> Option<&gx_prog::filter::Filter> {
-        Some(&SAMPLE_MUTATE)
-    }
     fn copy_except(&self, _: u16) -> gx_prog::copy::CopyExcept {
         gx_prog::copy::CopyExcept { flags: 4, ..gx_prog::copy::CopyExcept::NONE }
     }
@@ -733,6 +730,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.hand_abilities(1, 0), 0b11);
     assert_eq!(p.printed_abilities(1, 0), 0b1);
     assert!(p.has_graveyard_abilities());
+    assert!(p.gives_hand_abilities());
     assert!(p.has_graveyard_triggers());
     assert_eq!(p.trigger_zone(1, 0, 0), 2);
     assert!(p.has_cda());
@@ -804,8 +802,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
     assert!(!p.has_end_costs());
-    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.reads_counters_put() && p.reads_pairs() && p.keeps_choices() && p.mana_with_prev(1));
-    assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
+    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.reads_arrivals() && p.reads_counters_put() && p.reads_pairs() && p.keeps_choices() && p.mana_with_prev(1));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
     assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);
     assert_eq!(p.history_kept(), &SAMPLE_KEPT[..]);

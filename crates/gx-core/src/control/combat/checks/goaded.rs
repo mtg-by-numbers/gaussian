@@ -13,7 +13,7 @@ use gx_prog::combat::Kind;
 use gx_prog::filter::{self as pf, Filter, FilterCx};
 use gx_state::event::emit::{Regions, ce_scope, dur};
 use gx_state::store::d06_layers::CeRecord;
-use gx_state::store::d11_copy_faces::Pile;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use gx_view::ce::part::{Op, Part, Rel};
@@ -62,7 +62,7 @@ impl Active {
 /// the caller knows that no permanent says "is goaded".
 pub(in crate::control::combat) fn goads<B: ?Sized>(
     r: &Regions<'_, B>,
-    (v, prog, piles): (&View<'_>, &dyn Program, &[Pile]),
+    (v, prog, patches): (&View<'_>, &dyn Program, &[Patch]),
     (obj, who): (ObjRef, u8),
     statics: bool,
 ) -> Goads {
@@ -99,7 +99,7 @@ pub(in crate::control::combat) fn goads<B: ?Sized>(
         }
     }
     if statics && prog.has_combat_checks() {
-        static_goads(r, (v, prog, piles), (obj, who), &mut p);
+        static_goads(r, (v, prog, patches), (obj, who), &mut p);
     }
     p
 }
@@ -138,13 +138,13 @@ fn live_goad<B: ?Sized>(
 #[inline(never)]
 fn static_goads<B: ?Sized>(
     r: &Regions<'_, B>,
-    (v, prog, piles): (&View<'_>, &dyn Program, &[Pile]),
+    (v, prog, patches): (&View<'_>, &dyn Program, &[Patch]),
     (obj, who): (ObjRef, u8),
     p: &mut Goads,
 ) {
     let copies = chars::copies(v.ce_orders);
     for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-        for (row, list) in source_rows(prog, v, (copies, piles), r.slots, si) {
+        for (row, list) in source_rows(prog, v, (copies, patches), r.slots, si) {
             for c in list.iter().filter(|c| c.kind == Kind::GoadedBySource) {
                 let at = (row.slot, row.attached, row.ctl);
                 if !in_scope(c.scope, at, (obj.slot, who))
@@ -190,7 +190,7 @@ pub(crate) fn fill_goaded<B: ?Sized>(
     c: &mut pf::Candidate,
     f: &Filter,
     r: &Regions<'_, B>,
-    (v, prog, piles): (&View<'_>, &dyn Program, &[Pile]),
+    (v, prog, patches): (&View<'_>, &dyn Program, &[Patch]),
     si: usize,
 ) {
     if !f.reads_goaded() {
@@ -203,7 +203,7 @@ pub(crate) fn fill_goaded<B: ?Sized>(
         slot: si as u16,
         incarnation: s.incarnation,
     };
-    let any = goads(r, (v, prog, piles), (obj, e.controller()), true).total > 0;
+    let any = goads(r, (v, prog, patches), (obj, e.controller()), true).total > 0;
     // Engine points (CR 701.15b): every creature is goaded, or none is.
     if (any || gx_state::mutant::on("every-creature-reads-as-goaded"))
         && !gx_state::mutant::on("goaded-reads-as-no")

@@ -1,0 +1,80 @@
+# A card merged over a token: the permanent is no token (CR 731.2d). It is exiled until the next end step: the token leaves
+# with the card and ceases to exist, and the card alone returns (CR 731.3, 111.8).
+scenario a-token-of-a-merged-permanent-does-not-come-back-with-the-card-that-was-on-it
+cites 731.3 731.2d
+source cr-rule 731.3
+seats 4
+format commander
+tag faces oracle
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Brief Exile" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+def "Cat Flag" oracle 9c77eb0a-543a-41db-ba1f-aa0163837ae0
+def "Bright Anthem" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 battlefield "Cat Flag" as @g
+card p1 hand "Bright Anthem" as @f
+card p1 hand "Tide Lurker" as @a
+card p1 hand "Brief Exile" as @s
+await @w "Cat"
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{R}{R}{G}{G}{9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a face 1 target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass-to p1 main1
+
+[expect]
+count p1 battlefield 3
+tokens p1 0
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+count p1 battlefield 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+count p1 battlefield 3
+tokens p1 0
+stats @a 3 3

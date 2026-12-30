@@ -18,30 +18,87 @@ use crate::ce::part::{Face, Program, copy_val, layout};
 use crate::derive::Facts;
 use gx_prog::copy::flag as copy_flag;
 use gx_prog::filter::{OBJECT_SUBTYPE_CELLS, object_subtypes};
-use gx_state::event::emit::patch::PATCH_SIZE;
+use gx_state::event::emit::patch::{self, PATCH_SIZE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
 
-const MAX_PATCH_DEPTH: usize = 16;
+/// How many patches [`RootFirst`] holds at a time. A longer chain, a merged permanent's (CR 702.140e), is read in
+/// more than one piece.
+const PIECE: usize = 16;
 
-/// One patch of a chain: its template (`0` none) and its size, when it sets one.
-type Link = (u16, Option<(i16, i16)>);
+/// One patch of a chain.
+#[derive(Clone, Copy)]
+struct Link {
+    /// Its exception; `0` none.
+    template: u16,
+    /// The size it sets, if it does.
+    size: Option<(i16, i16)>,
+    /// Only the abilities of the exception count (`patch::PATCH_ABILITIES`).
+    abilities: bool,
+    /// The card and face whose abilities it adds (CR 702.140e).
+    part: Option<(u16, u8)>,
+}
+const NO_LINK: Link = Link {
+    template: 0,
+    size: None,
+    abilities: false,
+    part: None,
+};
 
-fn patch_chain(patches: &[Patch], mut patch: u8) -> ([Link; MAX_PATCH_DEPTH], usize) {
-    let (mut chain, mut len) = ([(0u16, None); MAX_PATCH_DEPTH], 0usize);
-    while patch != 0 && len < MAX_PATCH_DEPTH {
-        let Some(p) = patches.get(usize::from(patch - 1)) else {
-            break;
-        };
-        if let Some(dst) = chain.get_mut(len) {
-            let size = (p.flags & PATCH_SIZE != 0).then_some((p.power, p.toughness));
-            *dst = (p.template, size);
-            len += 1;
+impl Link {
+    #[inline]
+    fn of(p: &Patch) -> Self {
+        let part = patch::part_of(p);
+        Self {
+            template: if part.is_some() { 0 } else { p.template },
+            size: (p.flags & PATCH_SIZE != 0).then_some((p.power, p.toughness)),
+            abilities: p.flags & patch::PATCH_ABILITIES != 0,
+            part,
         }
-        patch = p.parent;
     }
-    (chain, len)
+}
+
+/// The links of patch `id`'s chain, the one its holder names first.
+fn leaf_first(patches: &[Patch], id: u8) -> impl Iterator<Item = Link> {
+    patch::chain(patches, id).map(Link::of)
+}
+
+/// The links of a chain from its root on, as they apply (CR 707.3).
+struct RootFirst<'a> {
+    patches: &'a [Patch],
+    id: u8,
+    /// How many links, from the leaf, are not in `piece` yet.
+    ahead: usize,
+    piece: [Link; PIECE],
+    held: usize,
+}
+
+fn root_first(patches: &[Patch], id: u8) -> RootFirst<'_> {
+    RootFirst {
+        patches,
+        id,
+        ahead: patch::chain(patches, id).count(),
+        piece: [NO_LINK; PIECE],
+        held: 0,
+    }
+}
+
+impl Iterator for RootFirst<'_> {
+    type Item = Link;
+
+    fn next(&mut self) -> Option<Link> {
+        if self.held == 0 {
+            let skip = self.ahead.saturating_sub(PIECE);
+            let links = leaf_first(self.patches, self.id).skip(skip);
+            for (dst, l) in self.piece.iter_mut().zip(links.take(self.ahead - skip)) {
+                (*dst, self.held) = (l, self.held + 1);
+            }
+            self.ahead = skip;
+        }
+        self.held = self.held.checked_sub(1)?;
+        self.piece.get(self.held).copied()
+    }
 }
 
 const _: () = assert!(
@@ -54,11 +111,9 @@ const _: () = assert!(
 /// [`gx_prog::copy::SAME_FACES`], [`gx_prog::copy::SAME_FACES_BACK`], or `0` for none (CR 707.8a).
 pub fn face_mark_of(patches: &[Patch], patch: u8) -> u16 {
     use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
-    let (chain, len) = patch_chain(patches, patch);
-    chain
-        .iter()
-        .take(len)
-        .find_map(|&(t, _)| matches!(t, SINGLE_FACED | SAME_FACES | SAME_FACES_BACK).then_some(t))
+    leaf_first(patches, patch)
+        .map(|l| l.template)
+        .find(|&t| matches!(t, SINGLE_FACED | SAME_FACES | SAME_FACES_BACK))
         .unwrap_or(0)
 }
 
@@ -310,12 +365,28 @@ pub(crate) const SETS_SIZE: u8 = 2;
 /// for, as `SETS_*` bits (CR 707.9d): the copied abilities that define one of
 /// them are not the copy's. An exception that only adds a type sets none.
 pub(crate) fn defines(prog: &dyn Program, patches: &[Patch], v: u32) -> u8 {
-    let (chain, len) = patch_chain(patches, copy_val::patch(v));
+    let own = patch::chain(patches, copy_val::patch(v));
+    sets(prog, own.filter(|p| p.flags & patch::PATCH_ABILITIES == 0))
+}
+
+/// [`defines`] of the lower card `nth` of a merged permanent whose copiable value names patch `id` (CR 702.140e):
+/// what the exceptions of the copy that it was give a value for.
+#[cold]
+pub(crate) fn defines_below(prog: &dyn Program, patches: &[Patch], (id, nth): (u8, usize)) -> u8 {
+    // Engine point (CR 707.9d): wrong, the card under the top has every ability that the copied one has.
+    if gx_state::mutant::on("merged-lower-copy-keeps-defining-ability") {
+        return 0;
+    }
+    sets(prog, patch::over(patches, id, nth))
+}
+
+/// The `SETS_*` bits of the exceptions `of`.
+fn sets<'a>(prog: &dyn Program, of: impl Iterator<Item = &'a Patch>) -> u8 {
     let mut bits = 0;
-    for &(tmpl, size) in chain.get(..len).unwrap_or(&[]) {
-        let ex = prog.copy_except(tmpl);
+    for l in of.filter(|p| patch::part_of(p).is_none()).map(Link::of) {
+        let ex = prog.copy_except(l.template);
         bits |= u8::from(ex.flags & copy_flag::SET_COLOURS != 0) * SETS_COLOUR;
-        bits |= u8::from(size.is_some() || ex.flags & copy_flag::SET_PT != 0) * SETS_SIZE;
+        bits |= u8::from(l.size.is_some() || ex.flags & copy_flag::SET_PT != 0) * SETS_SIZE;
     }
     bits
 }
@@ -336,6 +407,35 @@ pub(super) fn shown(prog: &dyn Program, patches: &[Patch], v: u32, f: &mut Face,
     }
 }
 
+/// The colours that an ability of the face `f` gives it, devoid or a text that says them (CR 604.3, 702.114a).
+fn colours_by_ability(f: &Face) -> Option<u8> {
+    let own =
+        f.keywords & super::kw::DEVOID != 0 || f.colours & gx_prog::cda::COLOURS_BY_ABILITY != 0;
+    own.then_some(f.colours)
+}
+
+/// What a card under the top of a merged permanent gives it, its own (`l` is a [`patch::PATCH_PART`]) or the
+/// exceptions of the copy it is (CR 702.140e, 707.9a): keywords, and the colours that an ability of it defines
+/// (CR 604.3a, 613.3). Its other values don't show (CR 731.2a). `at` names it for [`defines_below`].
+#[cold]
+fn below(prog: &dyn Program, patches: &[Patch], l: &Link, f: &mut Face, at: (u8, usize)) {
+    let Some((card, face)) = l.part else {
+        f.keywords |= prog.copy_except(l.template).add_keywords;
+        return;
+    };
+    let of = prog.face(card, printed_face(prog, card, face));
+    f.keywords |= of.keywords;
+    // CR 702.16a: the qualities go with the keyword, those of both cards.
+    f.protection |= of.protection;
+    // Engine point (CR 604.3a, 702.140e): wrong, it is as coloured as the card on top.
+    if !gx_state::mutant::on("merged-lower-colours-unread")
+        && let Some(c) = colours_by_ability(&of)
+        && defines_below(prog, patches, at) & SETS_COLOUR == 0
+    {
+        f.colours = c;
+    }
+}
+
 /// Applies the copy-exception patch chain of `v` root-to-leaf onto `f` (and
 /// `x`'s subtypes when given; CR 707.9b).
 #[cold]
@@ -347,10 +447,8 @@ pub(super) fn apply_patch_face(
     f: &mut Face,
     x: Option<&mut ChEntry>,
 ) {
-    let (chain, len) = patch_chain(patches, copy_val::patch(v));
     // Engine point: the whole chain is left out (CR 707.9).
-    let len = len * usize::from(!gx_state::mutant::on("copy-exceptions-not-applied"));
-    if len == 0 {
+    if copy_val::patch(v) == 0 || gx_state::mutant::on("copy-exceptions-not-applied") {
         return;
     }
     let shared = patches
@@ -364,12 +462,20 @@ pub(super) fn apply_patch_face(
     } else {
         object_subtypes(prog.subtypes(copy_val::card(v), fi))
     };
-    let mut changed = false;
-    for &(tmpl, size) in chain.get(..len).unwrap_or(&[]).iter().rev() {
+    let id = copy_val::patch(v);
+    let lower = |l: &Link| l.part.is_some();
+    let (mut changed, mut nth) = (false, leaf_first(patches, id).filter(lower).count());
+    for l in root_first(patches, id) {
+        let Link { template, size, .. } = l;
+        if l.abilities || l.part.is_some() {
+            nth -= usize::from(l.part.is_some());
+            below(prog, patches, &l, f, (id, nth));
+            continue;
+        }
         // CR 111.3, 707.2: a size set when the token was made, in chain order.
         set_size(f, size);
         // Template 0 is none: every program answers it with no exception.
-        let mut ex = prog.copy_except(tmpl);
+        let mut ex = prog.copy_except(template);
         // Engine point (CR 205.1a): wrong, the copy keeps the types that the exception replaces.
         if gx_state::mutant::on("copy-exception-other-types-kept") {
             ex.flags &= !(copy_flag::SET_TYPES | copy_flag::SET_SUBTYPES);
@@ -384,22 +490,34 @@ pub(super) fn apply_patch_face(
         add_values(&ex, f, shared);
         if x.is_some() {
             changed |= drop_subtypes(prog, &ex, f, &mut cur);
-            for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
-                let kind = prog.subtype_types(id);
-                if !cur.contains(&id)
-                    && (kind == 0 || kind & f.types != 0)
-                    && let Some(free) = cur.iter_mut().find(|c| **c == 0)
-                {
-                    *free = id;
-                    changed = true;
-                }
-            }
+            changed |= put_subtypes(prog, &ex, f, &mut cur);
         }
     }
     if changed && let Some(e) = x {
         e.subtypes = cur;
         e.flags |= super::ch_flag::SUBTYPES;
     }
+}
+
+/// Adds to `cur` the subtypes that the exception `ex` adds and a type in `f` has (CR 205.1b, 707.9a); whether it did.
+fn put_subtypes(
+    prog: &dyn Program,
+    ex: &gx_prog::copy::CopyExcept,
+    f: &Face,
+    cur: &mut [u16; OBJECT_SUBTYPE_CELLS],
+) -> bool {
+    let mut changed = false;
+    for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
+        let kind = prog.subtype_types(id);
+        if !cur.contains(&id)
+            && (kind == 0 || kind & f.types != 0)
+            && let Some(free) = cur.iter_mut().find(|c| **c == 0)
+        {
+            *free = id;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// Gives each object of `set` the abilities that the exceptions of the copy it is give it (CR 707.9a,
@@ -439,9 +557,8 @@ pub(super) fn give_abilities(
             incarnation: slot.incarnation,
         };
         let by = (me.to_u32(), slot.timestamp);
-        let (chain, len) = patch_chain(f.patches, patch);
-        for &(tmpl, _) in chain.get(..len).unwrap_or(&[]).iter().rev() {
-            for g in prog.copy_except(tmpl).given {
+        for l in root_first(f.patches, patch) {
+            for g in prog.copy_except(l.template).given {
                 let (op, routine) = match g {
                     Given::Trigger(r) => (Op::GrantTrigger, r),
                     Given::Activated(r) => (Op::GrantActivated, r),
@@ -572,11 +689,8 @@ fn layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
         }
         return (face, v);
     }
-    let patch = if slot.status & (status::TOKEN | status::COPY) != 0 {
-        copy_val::patch(slot.base)
-    } else {
-        0
-    };
+    // CR 111.4, 707.10, 731.2a: a token's, a copy's or a merged permanent's; a card has none.
+    let patch = copy_val::patch(slot.base);
     let v = copy_val::pack(slot.card, face_mutants(prog, slot), patch);
     let mut face = face_of(prog, v);
     face.mana_value = front_value(prog, f.patches, v, face.mana_value);
@@ -681,19 +795,10 @@ pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Fa
         .piles
         .get(usize::from(slot.pile.saturating_sub(1)))
         .filter(|p| p.refs != 0);
-    if let Some(p) = p.filter(|p| p.flags & PILE_MERGE != 0) {
-        let v = copy_val::pack(
-            pile::comp_card(p.comp_0_top),
-            pile::comp_face(p.comp_0_top),
-            0,
-        );
-        // CR 702.140e: every component's keywords are the permanent's (layer
-        // 0 shows the top's other characteristics, CR 731.2a).
-        let mut face = face_of(prog, v);
-        for (card, fa) in super::lower_faces(prog, f.piles, slot) {
-            face.keywords |= prog.face(card, fa).keywords;
-        }
-        return (face, v);
+    // CR 731.2a: a merged one shows its top component, whose card and face the slot holds; what the
+    // others give stands in the patch of its copiable value.
+    if p.is_some_and(|p| p.flags & PILE_MERGE != 0) {
+        return layer0(f, prog, slot);
     }
     let (v, mut face) = (
         copy_val::pack(slot.card, slot.face, 0),
@@ -873,7 +978,7 @@ pub fn rewrites_abilities(ce_orders: &[u8]) -> bool {
 }
 
 /// The copy value `chars` holds for slot `si`.
-fn copy_value(chars: &[u8], si: usize) -> u32 {
+pub(super) fn copy_value(chars: &[u8], si: usize) -> u32 {
     let at = ChEntry::SIZE * si + core::mem::offset_of!(ChEntry, copy);
     chars
         .get(at..at + 4)
@@ -912,12 +1017,12 @@ pub fn ability_face(
 /// toughness, mana cost and colour are the prototype's; its abilities are
 /// the printed face's (CR 719.5, 719.3b). A bestowed Aura (face 1 of a card
 /// with bestow) has the card's abilities too (CR 702.103b changes only its
-/// types and gives it enchant creature). Every other face is its own. Cost:
+/// types and gives it enchant creature), and so has a mutating creature spell (702.140a). Every other face is its own. Cost:
 /// a test of `face` for the printed face, a layout read otherwise.
 pub fn printed_face(prog: &dyn Program, card: u16, face: u8) -> u8 {
-    if face == 1 && matches!(prog.layout(card), layout::PROTOTYPE | layout::BESTOW) {
-        0
-    } else {
-        face
+    if face != 1 {
+        return face;
     }
+    let l = prog.layout(card);
+    u8::from(l != layout::PROTOTYPE && !layout::own_cost(l))
 }

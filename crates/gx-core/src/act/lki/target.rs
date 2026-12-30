@@ -166,8 +166,8 @@ pub(super) struct Packed<'a> {
     pub(super) raw: &'a [u8],
     pub(super) host: u32,
     pub(super) ctl: u8,
-    /// What the `changed` field of its copy keeps ([`super::kept_word`]).
-    pub(super) kept: u16,
+    /// What the `changed` and `gen` fields of its copy keep ([`super::kept_word`]).
+    pub(super) kept: u32,
     /// The object's pre-batch facts word (D-ARCH1).
     pub(super) facts: u64,
 }

@@ -60,10 +60,9 @@ use crate::lower::{args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{ObjRef, ObjSet};
 
-/// This lane's hooks: each set hook is asked before the shared lowering,
-/// and its `None` leaves today's lowering and refusal.
+/// This lane's hooks: each set hook is asked before the shared lowering, and its `None` leaves today's lowering
+/// and refusal. [`ability`] is asked by name, before a word of targets is spread (`xrun::hook`).
 pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
     triggered: Some(triggered),
     obj_ref: Some(obj_ref),
     set: Some(set),
@@ -102,7 +101,7 @@ fn set(v: &Value) -> Answer<ObjSet> {
 
 /// An ability whose body reads what an earlier move made: lowered from a copy
 /// whose `Result` nodes carry the target; `None` for any other.
-fn ability(a: &Value) -> Answer<Ability> {
+pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     let to = self_leaves(a);
     if !refers(a, to) {
         return None;

@@ -381,7 +381,7 @@ fn rows_of(l: &lower::Lowered, st: &gx_compile::filter::Subtypes) -> Result<Vec<
 
 /// Whether `DELAY`'s filter operand says that the row is the card's own.
 fn is_program(filter: Option<u16>) -> bool {
-    filter == Some(delayed::PROGRAM)
+    filter.is_some_and(delayed::is_program)
 }
 
 /// Every routine of a compiled face, with its name in it.

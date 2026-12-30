@@ -177,6 +177,7 @@ fn you_cast(spells: Filter, body: Body, once: bool) -> Effect {
         number: None,
         first: false,
         waits: None,
+        combat: false,
     }))
 }
 

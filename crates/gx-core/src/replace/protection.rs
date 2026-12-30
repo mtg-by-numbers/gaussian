@@ -83,7 +83,14 @@ pub(super) fn prevents<G: EmitStore + Source + ?Sized>(
         crate::chosen::fill_cx(g, &mut cx);
     }
     match source {
-        Some(s) => chars::protected_from(prog, ch.chars_spill, &prot, &s, ev.a, &cx),
+        Some(s) => chars::protected_from(
+            prog,
+            (ch.chars_spill, g.regions().patches),
+            &prot,
+            &s,
+            ev.a,
+            &cx,
+        ),
         // No source image: only protection from everything (CR 702.16j) holds.
         None => chars::protection(&prot) & chars::PROTECTION_EVERYTHING != 0,
     }

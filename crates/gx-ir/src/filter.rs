@@ -852,6 +852,8 @@ pub enum KeywordFamily {
     Islandwalk,
     /// Hexproof, or hexproof from a quality (CR 702.11d).
     AnyHexproof,
+    /// Mutate (CR 702.140a): the card has the keyword.
+    Mutate,
 }
 
 /// A set of objects (CR 109).

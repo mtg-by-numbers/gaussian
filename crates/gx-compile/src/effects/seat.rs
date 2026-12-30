@@ -201,6 +201,8 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
         // CR 611.2c: asked of a permanent as the legend rule looks at it (`names_object`).
         _ if matches!(r.what(), kind::NO_LEGEND_RULE | kind::TARGETABLE_DESPITE) => true,
         kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA | kind::DECIDES_BLOCKS => true,
+        // CR 601.3e, 611.2a: a permission to cast spells as though they had flash, under no condition.
+        kind::FLASH_FOR => r.n == 0,
         // Hexproof is a row of the turn (`crate::routine::turn_rule`).
         kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
         kind::DAMAGE_FLOOR => gx_prog::player_rule::gate::index(r.n).is_none(),

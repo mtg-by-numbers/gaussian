@@ -220,7 +220,7 @@ impl Exec<'_> {
             let st = (&*r.slots, &*r.counter_spill);
             chars::fill_counters(&mut c, f, st.1, Some(s)); // CR 122.1
             chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
-            chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(s), &e); // CR 702.29b, 702.51a
+            chars::fill_face(&mut c, f, ((v.chars_spill, &*r.patches), prog), Some(s), &e); // CR 702.29b, 702.51a
             crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {

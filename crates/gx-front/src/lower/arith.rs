@@ -162,6 +162,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         }
         // CR 603.7h: the times this ability has resolved this turn, now included.
         "TimesResolvedThisTurn" | "Game" => Ok(of_the_game(v)?),
+        "TimesMutated" => Ok(of_itself(args(v), Expr::TimesMutated)?),
         "TimesActivatedThisTurn" => Ok(Expr::TimesActivated), // CR 602.2, 602.5b
         "ChosenNumber" => Ok(Expr::ChosenNumber),             // CR 607.2d, 608.2d
         "StartingLife" => Ok(Expr::StartingLife(player_ref(args(v)).ok()?)),
@@ -375,6 +376,11 @@ pub(crate) fn named(name: &str) -> Option<Prop> {
         "ColorCount" => Some(Prop::ColorCount),
         _ => None,
     }
+}
+
+/// `n`, which the ability's own source has; `None` for that of another object, which nothing reads.
+fn of_itself(object: &Value, n: Expr) -> Option<Expr> {
+    (kind(object) == Some("Source")).then_some(n)
 }
 
 /// The number `v` reads of the object the effect acts on, as it is or was last (CR

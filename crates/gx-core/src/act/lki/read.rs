@@ -13,6 +13,7 @@ use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
 use gx_view::chars;
@@ -518,70 +519,79 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
     }
 }
 
-/// Whether `l` could have left a `marks::link::PILE_FIRST` row (CR 713.8c): it must have left
-/// the battlefield to a public zone, and unless the slot was freed its card must have
-/// `layout::MELD`. Skips the link-table walk on ordinary cards.
-fn may_have_pile_other<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::ce::part::Program,
-    l: &Lki,
-) -> bool {
-    if l.new_ref == 0 {
-        return false;
-    }
-    let r = g.regions();
-    if l.from != zone::battlefield(r.n) || !zone::kind(l.to, r.n).is_public() {
-        return false;
-    }
-    let si = usize::from(ObjRef::from_u32(l.new_ref).slot);
-    if !zone::bit(r.free, si) {
-        return r
-            .slots
-            .get(si)
-            .is_some_and(|s| prog.layout(s.card) == gx_view::ce::part::layout::MELD);
-    }
-    true
+/// Whether `l` could have left a `marks::link::PILE_FIRST` row (CR 713.8c, 731.3c): it must have left
+/// the battlefield to a public zone.
+fn may_have_pile_other<G: EmitStore + ?Sized>(g: &mut G, l: &Lki) -> bool {
+    let n = g.regions().n;
+    l.new_ref != 0 && l.from == zone::battlefield(n) && zone::kind(l.to, n).is_public()
 }
 
-/// The second card of the melded permanent whose first card became `first` in zone `to`,
-/// while that second card is still live and phased in in `to` (CR 713.8c); `0` for none.
-/// Reads `marks::link::PILE_FIRST` rows written only when a melded permanent leaves to a public zone.
+/// The live rows of `marks::link::PILE_FIRST`: the slot of the card each is on, and its row.
+fn pile_rows<'a>(
+    slots: &'a [Slot],
+    links: &'a [LinkedAbilityRecord],
+    free: &'a [u32],
+) -> impl Iterator<Item = (usize, &'a LinkedAbilityRecord)> {
+    (links.iter().enumerate())
+        .filter(|(i, _)| !zone::bit(free, *i))
+        .filter(|(_, rec)| rec.link == crate::marks::link::PILE_FIRST)
+        .filter_map(|(_, rec)| {
+            let si = gx_state::store::resolve(slots, ObjRef::from_u32(rec.owner))?;
+            Some((usize::from(si), rec))
+        })
+}
+
+/// The next card, by slot from `from` on, of the melded or merged permanent whose first card left with
+/// the tag `first`, while that card is still live and phased in in zone `to` (CR 713.8c, 731.3c); a token
+/// is no card and comes back nowhere (CR 111.8). `0` for none. Reads `marks::link::PILE_FIRST` rows,
+/// written only as such a permanent leaves to a public zone.
 #[cold]
 #[inline(never)]
-fn pile_other_in<G: EmitStore + ?Sized>(g: &mut G, first: u32, to: u8) -> u32 {
+fn pile_other_in<G: EmitStore + ?Sized>(g: &mut G, first: u16, to: u8, from: usize) -> u32 {
+    use zone::status::{PHASED_OUT, TOKEN};
     let r = g.regions();
-    let want = crate::marks::link::tag(first);
-    let words = r.links.len().div_ceil(32).min(r.links_free.len());
-    for (w_idx, &word) in r.links_free.iter().take(words).enumerate() {
-        let mut live = !word;
-        while live != 0 {
-            let b = live.trailing_zeros() as usize;
-            live &= live - 1;
-            let Some(rec) = r.links.get(w_idx * 32 + b) else {
-                break;
-            };
-            if rec.link != crate::marks::link::PILE_FIRST || rec.value != want {
-                continue;
-            }
-            let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.owner)) else {
-                continue;
-            };
-            if r.slots
-                .get(usize::from(si))
-                .is_some_and(|s| s.zone == to && s.status & zone::status::PHASED_OUT == 0)
-            {
-                return rec.owner;
-            }
-        }
+    let here = |si: usize| {
+        (r.slots.get(si)).is_some_and(|s| s.zone == to && s.status & (PHASED_OUT | TOKEN) == 0)
+    };
+    pile_rows(r.slots, r.links, r.links_free)
+        .filter(|(si, rec)| rec.value == first && *si >= from && here(*si))
+        .min_by_key(|(si, _)| *si)
+        .map_or(0, |(_, rec)| rec.owner)
+}
+
+/// Whether the card in slot `si` is one that left the battlefield beside the first card of its permanent, to
+/// a public zone: that permanent is one object that moved, this card none (CR 713.8e, 731.3).
+#[cold]
+#[inline(never)]
+pub(crate) fn beside_first<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u16> {
+    let r = g.regions();
+    pile_rows(r.slots, r.links, r.links_free)
+        .find(|(at, _)| *at == si)
+        .map(|(_, rec)| rec.value)
+}
+
+/// The card behind `card` among those its permanent left as (CR 731.3c), where both are; `card` may name
+/// what a move staged in the same batch will make of it. `0` for none.
+pub(crate) fn pile_next<G: EmitStore + ?Sized>(g: &mut G, card: u32) -> u32 {
+    // Engine point (CR 731.3c): wrong, only two of the cards are found.
+    if gx_state::mutant::on("merged-cards-found-two-at-most") {
+        return 0;
     }
-    0
+    let slot = usize::from(ObjRef::from_u32(card).slot);
+    let r = g.regions();
+    let Some(first) = (pile_rows(r.slots, r.links, r.links_free).find(|(si, _)| *si == slot))
+        .map(|(_, rec)| rec.value)
+    else {
+        return 0;
+    };
+    let to = r.slots.get(slot).map_or(zone::NONE, |s| s.zone);
+    pile_other_in(g, first, to, slot + 1)
 }
 
 /// The objects the resolving ability's source became in zone kind `want` (graveyard or exile;
 /// CR 400.7, 400.7e, 713.8c): `(first, other)`, each `0` when gone or in another zone.
 pub(crate) fn source_became_in<G: EmitStore + ?Sized>(
     g: &mut G,
-    prog: &dyn gx_view::ce::part::Program,
     source: u32,
     want: zone::ZoneKind,
     need_other: bool,
@@ -596,8 +606,8 @@ pub(crate) fn source_became_in<G: EmitStore + ?Sized>(
                 return (0, 0);
             }
             let first = public_new_ref(g, &l);
-            let other = if (need_other || first == 0) && may_have_pile_other(g, prog, &l) {
-                pile_other_in(g, l.new_ref, l.to)
+            let other = if (need_other || first == 0) && may_have_pile_other(g, &l) {
+                pile_other_in(g, crate::marks::link::tag(l.new_ref), l.to, 0)
             } else {
                 0
             };
@@ -624,7 +634,6 @@ pub(crate) fn source_became_in<G: EmitStore + ?Sized>(
 /// second card of a melded permanent when `need_other || first == 0`.
 pub(crate) fn event_subject_became_pair<G: EmitStore + ?Sized>(
     g: &mut G,
-    prog: &dyn gx_view::ce::part::Program,
     need_other: bool,
 ) -> (u32, u32) {
     // A batch with several subjects names no one of them.
@@ -641,8 +650,8 @@ pub(crate) fn event_subject_became_pair<G: EmitStore + ?Sized>(
         return (0, 0);
     };
     let first = public_new_ref(g, &l);
-    let other = if (need_other || first == 0) && may_have_pile_other(g, prog, &l) {
-        pile_other_in(g, l.new_ref, l.to)
+    let other = if (need_other || first == 0) && may_have_pile_other(g, &l) {
+        pile_other_in(g, crate::marks::link::tag(l.new_ref), l.to, 0)
     } else {
         0
     };

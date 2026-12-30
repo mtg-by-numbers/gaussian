@@ -35,6 +35,9 @@ fn step(p: Option<&str>) -> Result<Step, Refusal> {
         Some("EndStepBegins") => Step::End,
         Some("DeclareAttackersStepBegins") => Step::DeclareAttackers,
         Some("CombatEnds") => Step::EndCombat,
+        // Wrong compile (CR 514.3a, 513.1): the end step before it.
+        Some("CleanupStepBegins") if crate::toggle::on("cleanup-step-is-the-end-step") => Step::End,
+        Some("CleanupStepBegins") => Step::Cleanup,
         // The next main phase, marked by the `m1p_delayed` lane (never in parsed card data).
         Some(crate::lower::lanes::m1p_delayed::NEXT_MAIN) => Step::NextMain,
         other => return Err(format!("TurnPoint::{}", other.unwrap_or("?"))),
@@ -939,6 +942,7 @@ fn object_event(name: &str) -> Option<fn(Filter) -> TriggerEvent> {
         "BecomesTapped" => TriggerEvent::BecomesTapped,
         "BecomesUntapped" => TriggerEvent::BecomesUntapped,
         "Transforms" => TriggerEvent::Transforms,
+        "Mutates" => TriggerEvent::Mutates,
         "LeavesBattlefield" => TriggerEvent::Leaves,
         "LeavesWithoutDying" => TriggerEvent::LeavesAlive,
         // CR 603.10b: "when this phases out"; looks back at the permanent.

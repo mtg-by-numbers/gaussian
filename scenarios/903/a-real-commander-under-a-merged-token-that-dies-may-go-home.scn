@@ -1,0 +1,58 @@
+# A commander is merged under a token, so the permanent is a token and yet that commander (CR 903.3c). It is destroyed: the token ceases to exist, the
+# card goes to the graveyard, and its owner may put it into the command zone (CR 903.9a, 731.3).
+scenario a-real-commander-under-a-merged-token-that-dies-may-go-home
+cites 903.3c
+source cr-rule 903.3c
+seats 4
+format commander
+tag faces oracle
+def "Back Bringer" oracle c5054364-2a19-4b70-869b-94d48b7b12c0
+def "Wild Ruin" oracle 7735eeba-693b-47e2-bd51-414379cf1016
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Dark End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+commander p1 "Back Bringer" command as @o
+card p1 hand "Wild Ruin" as @m
+card p1 battlefield "Red Peak" as @r
+card p1 hand "Dark End" as @k
+mana p1 {2}{G}{1}{B}{G}{U}{1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t "3/3"
+
+[actions]
+p1 cast @o face 1 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 cast @k target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @o command
+tokens p1 0

@@ -51,6 +51,7 @@ pub(super) use entry::devour::picked as entry_picked;
 pub(super) use entry::entry_except;
 use entry::entry_run;
 pub(super) use entry::tribute::options as tribute_options;
+pub(crate) use entry::tucked;
 pub(super) use entry::{ahead_chapters, asked_link};
 pub(super) use entry::{copy_choice, copy_options, host_choice, hosts, subject};
 use legal::{chance_cost, check_entry, own_open};
@@ -769,11 +770,8 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Phase1::Done => {
                 // An Aura's host choice (CR 303.4f) waits here with or without
                 // a program entry.
-                if rows
-                    .rows()
-                    .iter()
-                    .any(crate::act::entering::chosen::pending)
-                {
+                let choice = act::entering::chosen::pending;
+                if act::tucks(cx.g, rows) || rows.rows().iter().any(choice) {
                     let frame =
                         suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
                             .map_err(act::ActError::Frame)?;

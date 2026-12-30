@@ -120,7 +120,7 @@ pub use copy::{
     marked_same_faces, marked_single_faced, own_mana_value, printed_face, rewrites_abilities,
     same_faces_token, single_faced_token, two_faced, values_patched,
 };
-pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
+pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines, defines_below};
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
     reads_control_source as dep_reads_control_source, reads_keywords as dep_reads_keywords,
@@ -131,7 +131,9 @@ pub(crate) use dep::{
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::{refmode, trial_count};
-pub use pile_faces::{AbilityFaces, ability_faces, field_faces, lower_ability_faces, lower_faces};
+pub use pile_faces::{
+    AbilityFaces, ability_faces, field_faces, lower_ability_faces, lower_faces, value_faces,
+};
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active, repl_active, rules_active};
@@ -152,7 +154,8 @@ mod pile_faces;
 mod protect;
 pub(crate) use protect::removes;
 pub use protect::{
-    face_entry, is_theirs, protected_by_value, protected_from, protected_from_player, value_entry,
+    Given as ProtectionsGiven, face_entry, is_theirs, protected_by_value, protected_from,
+    protected_from_player, value_entry,
 };
 mod rules;
 pub use rules::{
@@ -775,7 +778,7 @@ pub(super) fn walk_layers<'a>(
                 visit.as_mut(),
             )?;
         }
-        if r.prog.has_mutate() {
+        if r.facts.any_part() {
             let set = r.work.sets.get(..r_words).unwrap_or(&[]);
             granted::components(
                 (r.facts, r.prog),
@@ -877,7 +880,7 @@ fn copy_pass(
         let set = w.sets.get(..w.words).unwrap_or(&[]);
         copy::give_abilities(w.f, w.prog, (w.walk, set), w.grants, w.visit.as_mut())?;
     }
-    if w.prog.has_mutate() {
+    if w.f.any_part() {
         let set = w.sets.get(..w.words).unwrap_or(&[]);
         granted::components((w.f, w.prog), (w.walk, set), w.grants, w.visit.as_mut())?;
     }

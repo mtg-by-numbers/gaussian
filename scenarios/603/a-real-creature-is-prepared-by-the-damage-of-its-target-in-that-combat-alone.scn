@@ -1,0 +1,80 @@
+# CR 603.7c, 603.7b, 511.3. p1 attacks and gives @a deathtouch. Combat damage of @b to a player does nothing for p1's
+# creature; that of @a to a player prepares it. In the second combat of the turn the target is @b: the first combat's
+# trigger is over, so damage of @a no longer prepares it.
+scenario a-real-creature-is-prepared-by-the-damage-of-its-target-in-that-combat-alone
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger combat damage prepare extra oracle multiplayer
+def "Night Cleric" oracle 25877c41-39a4-4cc3-ac4b-8f3dd06d579b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Low Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Night Cleric" as @s
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Plain Cub" as @b
+card p3 battlefield "Low Wall" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 attack @b p2
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a deathtouch
+not-keyword @b deathtouch
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block @w @a
+p1 op ADD_STEP 33410 p1
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 38
+life p3 40
+not-prepared @s
+
+[actions]
+p1 op UNTAP @a
+p1 op UNTAP @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p4
+p1 attack @b p4
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op REMOVE_FROM_COMBAT @b
+p1 pass-to p1 end-combat
+
+[expect]
+life p4 38
+not-prepared @s

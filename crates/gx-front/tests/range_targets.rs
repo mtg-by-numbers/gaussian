@@ -1,5 +1,5 @@
 //! A target word with a lowest and a highest number (`Between(1, m)`, CR 115.1, 115.3,
-//! 601.2c, 603.3d): `lanes::m1_t4_range` keeps the first target required and makes the rest
+//! 601.2c, 603.3d): `total_word` keeps the first target required and makes the rest
 //! optional places of the same word. Hand-written shapes, and every real card the shape
 //! frees, cited by Oracle id (those skip, saying so, when the release is absent).
 

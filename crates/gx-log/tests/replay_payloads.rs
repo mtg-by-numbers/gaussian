@@ -477,6 +477,8 @@ fn target_lki_replays_body() {
     };
     l.refs = 2;
     l.chars_copy.fill(0xCD);
+    // No patch: the fold would hold it for the frame.
+    l.chars_copy[core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, copy) + 3] = 0;
     let img = lki_to_bytes(&l);
     let mut words = [0u16; TRIG_LKI_WORDS + 3];
     assert!(bytes_to_words(&img, &mut words[3..]));

@@ -1151,7 +1151,7 @@ fn resolve_stack_spell_face(
         layout::PROTOTYPE if back || face_matches_stack(prog, card, 1, 0, st) => {
             (1, cast_as::PROTOTYPE)
         }
-        layout::MODAL | layout::BESTOW
+        layout::MODAL | layout::BESTOW | layout::MUTATE
             if back || (has_slash && face_matches_stack(prog, card, 1, 0, st)) =>
         {
             (1, cast_as::NORMAL)

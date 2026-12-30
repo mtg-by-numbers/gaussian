@@ -10,7 +10,8 @@ use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::ability::Repl;
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{
-    CardType, ChosenQuality, Filter, KeywordFamily, ObjRef, PlayerRef, PlayerSet, Prop, Zone,
+    CardType, ChosenQuality, Filter, KeywordFamily, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop,
+    SetProp, Zone,
 };
 use gx_ir::flow::Cond;
 use gx_ir::rule::Activated;
@@ -40,6 +41,7 @@ fn plain(f: &Filter) -> bool {
         Filter::Not(x) => plain(x),
         Filter::Type(_) | Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => true,
         Filter::Compare(Prop::ManaValue, _, v) => matches!(v, IrVal::Fixed(_)),
+        Filter::Parity(Prop::ManaValue, _) => true,
         // CR 607.2, 201.2, 105.1: what the permanent's controller chose for it as it entered.
         Filter::ChosenName
         | Filter::ChosenColour
@@ -48,6 +50,13 @@ fn plain(f: &Filter) -> bool {
         Filter::HasFamily(k) => *k == KeywordFamily::HasX,
         _ => false,
     }
+}
+
+/// Whether `f` is "with the same name as the exiled card": a card exiled with the permanent (CR 201.2a, 607.2a).
+fn named_like_the_exiled(f: &Filter) -> bool {
+    let all = Filter::ExiledWith { link: 0 };
+    matches!(f, Filter::SharesWithSet(SetProp::Name, set)
+        if matches!(&**set, ObjSet::Zone { zone: Zone::Exile, filter, .. } if *filter == all))
 }
 
 /// Whether `f` reads what was chosen for the permanent with the ban.
@@ -138,6 +147,7 @@ fn cast_spell_filter(cast: &Value, allow_any: bool) -> Option<Filter> {
     let from = from_zone(cast.get("from")?)?;
     let spells = filter::filter(cast.get("filter")?).ok()?;
     match from {
+        None if !allow_any && named_like_the_exiled(&spells) => Some(spells),
         None => (plain(&spells) || (allow_any && spells == Filter::Any)).then_some(spells),
         Some(z) if spells == Filter::Any => Some(Filter::CastFrom(z)),
         Some(z) if plain(&spells) => Some(Filter::AllOf(vec![spells, Filter::CastFrom(z)])),
@@ -177,6 +187,18 @@ fn single_rule(who: PlayerSet, change: &Value, allow_any: bool) -> Option<Repl> 
             let spells = filter::filter(st.get("spells")?).ok()?;
             (spells == Filter::Any || plain(&spells)).then(|| {
                 let c = Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::EventSubject)));
+                when(c, Repl::CantCast { who, spells })
+            })
+        }
+        // CR 307.5, 601.3: "only any time they could cast a sorcery".
+        ("SpellTiming", st)
+            if !allow_any
+                && st.obj()?.len() == 2
+                && st.get("timing")?.str() == Some("SorceryOnly") =>
+        {
+            let spells = filter::filter(st.get("spells")?).ok()?;
+            (spells == Filter::Any || plain(&spells)).then(|| {
+                let c = Cond::Not(Box::new(Cond::SorceryTime(PlayerRef::EventSubject)));
                 when(c, Repl::CantCast { who, spells })
             })
         }
@@ -221,7 +243,9 @@ pub(super) fn change(who: PlayerSet, c: &Value) -> Option<Repl> {
         // CR 607.2: a choice belongs to a permanent, and an effect has none that keeps it; the name
         // chosen in the same resolution is one the effect itself keeps.
         .filter(|r| {
-            let own = |f: &Filter| *f == Filter::ChosenName || !reads_choice(f);
+            let own = |f: &Filter| {
+                *f == Filter::ChosenName || !reads_choice(f) && !named_like_the_exiled(f)
+            };
             matches!(r, Repl::CantCast { spells, .. } if own(spells))
         })
         .or_else(|| kept(c).map(|spells| Repl::CantCast { who, spells }))

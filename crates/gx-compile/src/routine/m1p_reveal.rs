@@ -211,6 +211,65 @@ pub(in crate::routine) fn stops(
     Ok(())
 }
 
+/// The count of an exile that goes on until a number of cards is found ([`ExileStop::FoundMany`]).
+struct Many {
+    /// How many cards are still to be found, and the line that leaves before the first card for none.
+    left: u8,
+    none: usize,
+}
+
+impl Many {
+    /// Reads `n` once, as the exile begins (CR 608.2h).
+    fn begin(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<Self, Refusal> {
+        let n = amount(n, c, t)?;
+        let (left, some) = (t.reg()?, t.reg()?);
+        t.lines.push(format!("LOAD r{left}, #0"));
+        t.lines.push(format!("ADD r{left}, r{left}, {n}"));
+        t.lines.push(format!("LOAD r{some}, #1"));
+        t.lines.push(format!("LE r{some}, r{some}, r{left}"));
+        let none = t.pc();
+        t.lines.push(format!("JUMP_IF_NOT r{some}, #0"));
+        Ok(Self { left, none })
+    }
+
+    /// One more is found: the exile goes on at `again` unless it was the last. `yes` is free to write.
+    fn next(it: Option<&Self>, yes: u8, again: impl core::fmt::Display, t: &mut Text<'_>) {
+        // Wrong compile (scenario mutant, CR 107.3c): the first card found ends it.
+        let Some(&Self { left, .. }) =
+            it.filter(|_| !crate::toggle::on("exile-until-many-finds-one"))
+        else {
+            return;
+        };
+        t.lines.push(format!("SUB r{left}, r{left}, #1"));
+        t.lines.push(format!("LE r{yes}, r{left}, #0"));
+        t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
+    }
+
+    /// The instruction after the exile is at `end`.
+    fn end(it: Option<&Self>, end: impl core::fmt::Display, t: &mut Text<'_>) {
+        if let Some(l) = it.and_then(|m| t.lines.get_mut(m.none)) {
+            *l = l.replace("#0", &format!("#{end}"));
+        }
+    }
+}
+
+/// The mana value so far with the number to reach, and the cards still to be found ([`counts`]).
+type Counts = (Option<(u8, u16)>, Option<Many>);
+
+/// What an exile until `stop` counts besides the cards that pass a filter: the register of the mana value so far with
+/// the number to reach, or the cards still to be found.
+fn counts(stop: &ExileStop, c: &mut Compiled, t: &mut Text<'_>) -> Result<Counts, Refusal> {
+    Ok(match stop {
+        ExileStop::Found(_) | ExileStop::Asked => (None, None),
+        ExileStop::FoundMany(_, n) => (None, Some(Many::begin(n, c, t)?)),
+        ExileStop::ManaValue(n) => {
+            let r = t.reg()?;
+            t.lines.push(format!("LOAD r{r}, #0"));
+            (Some((r, *n)), None)
+        }
+    })
+}
+
 /// Asks `seat` whether the card taken is exiled, while there is one and before anyone sees it (CR 608.2d),
 /// and clears `yes` so that the next is asked about too. The line returned, blank so far, leaves the loop.
 fn asks(yes: u8, seat: impl core::fmt::Display, t: &mut Text<'_>) -> usize {
@@ -264,7 +323,9 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
         .map(|(id, all)| set(t).map(|s| (id, s, all)))
         .transpose()?;
     let f = match stop {
-        ExileStop::Found(f) => Some(filter_ref_regs_with(c, f, t, None)?),
+        ExileStop::Found(f) | ExileStop::FoundMany(f, _) => {
+            Some(filter_ref_regs_with(c, f, t, None)?)
+        }
         ExileStop::ManaValue(_) | ExileStop::Asked => None,
     };
     let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
@@ -272,14 +333,7 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
     t.lines.push(format!("LOAD r{i}, #{ONE_ROOT}"));
     t.lines.push(format!("MUL r{i}, r{i}, #{ONE_ROOT}"));
     t.lines.push(format!("ADD r{i}, r{i}, #1"));
-    let sum = match stop {
-        ExileStop::Found(_) | ExileStop::Asked => None,
-        ExileStop::ManaValue(n) => {
-            let r = t.reg()?;
-            t.lines.push(format!("LOAD r{r}, #0"));
-            Some((r, *n))
-        }
-    };
+    let (sum, many) = counts(stop, c, t)?;
     let again = t.pc();
     t.lines.push(format!("TAKE_TOP s{top}, {seat}, r{i}"));
     let head = t.pc();
@@ -304,7 +358,9 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
     if let Some((_, s)) = hit {
         t.lines.push(format!("SET_ADD s{s}, r{o}, #0"));
     }
+    Many::next(many.as_ref(), yes, again, t);
     let end = t.pc();
+    Many::end(many.as_ref(), end, t);
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{top}, #{end}");
     }

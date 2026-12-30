@@ -9,7 +9,7 @@ use super::{Effect, Refusal, Value, args, effects_of, field, kind};
 use crate::lower::filter;
 use crate::lower::flow;
 use crate::lower::keyword_act;
-use crate::lower::lanes::m1_t4::{field_mut, node};
+use crate::lower::total_word::{field_mut, node};
 
 thread_local! {
     /// The index of the top-level effect whose nested body is being lowered.

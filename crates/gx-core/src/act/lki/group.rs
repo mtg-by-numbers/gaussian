@@ -346,7 +346,7 @@ where
         let (mut one, mut n) = ([GroupSnap::ZERO], 0);
         {
             let v = d.view();
-            let r = g.regions();
+            let (r, (piles, _)) = g.regions_piles();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
             let holders = (
                 has_pending(r.pending.len(), r.pending_free),
@@ -354,7 +354,7 @@ where
                 &v,
                 Some(prog),
             );
-            if let Some(p) = super::packed(&r, (&v, prog), ev, true) {
+            if let Some(p) = super::packed(&r, (&v, prog, piles), ev, true) {
                 record_group(&r, stack, holders, ev, &p, &mut one, &mut n);
             }
         }

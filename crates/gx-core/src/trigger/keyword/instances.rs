@@ -7,7 +7,7 @@
 use gx_state::event::counter::KEYWORD_FROM;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::{self, ObjRef};
-use gx_view::ce::part::{Op as CeOp, copy_val, layer};
+use gx_view::ce::part::{Op as CeOp, layer};
 use gx_view::ce::{self, flag};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, Source};
@@ -27,11 +27,10 @@ const CLAMP: u8 = 15;
 #[cold]
 #[inline(never)]
 pub(crate) fn instances(rd: &WardRead<'_>, si: usize, e: &ChEntry, bit: u64) -> u8 {
-    let face = copy_val::face(e.copy);
-    let mut n = u32::from(
-        face & copy_val::PROFILE == 0
-            && rd.prog.face(copy_val::card(e.copy), face).keywords & bit != 0,
-    );
+    // CR 702.140e: a merged permanent has one for each of its cards with it.
+    let mut n = (chars::value_faces(rd.prog, rd.facts.patches, e.copy))
+        .filter(|&(card, face)| rd.prog.face(card, face).keywords & bit != 0)
+        .count() as u32;
     let (stripped, ns) = strip_set(rd);
     let dead = stripped.get(..ns).unwrap_or(&[]);
     let mut kw_from = 0u32;

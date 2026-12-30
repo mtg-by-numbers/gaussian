@@ -13,7 +13,7 @@
 
 use super::raw;
 use crate::json::Value;
-use crate::lower::lanes::m1_t4;
+use crate::lower::total_word;
 use crate::lower::{Refusal, ability};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
@@ -42,7 +42,7 @@ fn with(v: &Value, key: &str, val: Value) -> Value {
 
 /// The target places of the word `v` is, spread by the target lane.
 fn places(v: &Value) -> Option<Vec<u8>> {
-    raw(v, m1_t4::MARK).filter(|_| kind(v) == Some("Union"))?;
+    raw(v, total_word::MARK).filter(|_| kind(v) == Some("Union"))?;
     let Value::Arr(arms) = raw(v, "args")? else {
         return None;
     };

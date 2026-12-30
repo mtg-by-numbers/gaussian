@@ -251,6 +251,7 @@ fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::super::replace::ahead_chapters(cx, g)
         .or_else(|| super::super::replace::tribute_options(cx, g))
         .or_else(|| super::super::replace::counter_options(cx, g))
+        .or_else(|| super::super::replace::tucked::options(cx, g))
 }
 
 /// The lowest and the highest number the entry choice in the frame at `at` offers when it is one of

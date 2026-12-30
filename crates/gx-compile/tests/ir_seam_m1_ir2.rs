@@ -63,15 +63,10 @@ fn routine_effects_refuse() {
     );
 }
 
+/// CR 702.140: how often a permanent has mutated is a number a spell reads.
 #[test]
-fn numbers_refuse() {
-    let cases = [(
-        Value::Expr(Box::new(Expr::TimesMutated)),
-        "engine:times mutated",
-    )];
-    for (v, want) in cases {
-        stub(refusal(gain(v)), want);
-    }
+fn a_count_of_mutations_compiles() {
+    assert_eq!(refusal(gain(Value::Expr(Box::new(Expr::TimesMutated)))), None);
 }
 
 #[test]

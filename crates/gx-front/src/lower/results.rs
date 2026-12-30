@@ -9,6 +9,7 @@
 //! | `MovedBy { player: AbilityController, result: r }`, counted | a discard | `ObjSet::MovedWhere(i, owned by you)` | 701.9a, 109.5 |
 //! | `MovedBy { player: Bound(b), result: r }`, counted | a discard, or a move of hands' or graveyards' cards, also as the one step of a loop over the players | `ObjSet::MovedWhere(i, owned by b)` | 608.2c, 108.3 |
 //! | the same, or of the controller, also in a `Matching { filter, .. }` | a sacrifice | `ObjSet::MovedBefore(i, controlled by b, and the filter)` | 608.2c, 608.2h |
+//! | `Difference { S, One(Recorded { by: null, result: r }) }` | a sacrifice by each player | `ObjSet::Without(S, MovedBefore(i, controlled by you))` | 608.2c, 608.2h |
 //! | the same | a loop in which each player discards any number of cards | as of a discard | 608.2c, 608.2d |
 //! | `DamagedBy(r)`, a test of a zone or of what a replacement of this turn hears | an instruction that deals damage | `ObjSet::MovedWhere(i, in the zone, and the tests)`: those it did deal damage to, which stay where they are | 120.3, 608.2c |
 //! | `DamagedBy(r)` as players, or `CountPlayers` of them | the same | `Expr::Hurt(i, ..)`: a loop asks each player | 120.3, 608.2c |
@@ -36,8 +37,8 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::lanes::Answer;
-use crate::lower::lanes::m1_t4::raw;
 use crate::lower::lanes::m1_thisway::{self, EFFECT, Swap, with};
+use crate::lower::total_word::raw;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Prop, Relation, Zone};
@@ -509,6 +510,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     match kind(n) {
         Some("Stickers") => super::sticker::that_one(ins, j, n),
         Some("Matching") => matched(ins, j, n, e),
+        Some("Difference") => other_than_yours(ins, j, n),
         Some("Transition") => of_those(ins, j, n, e),
         Some("Zone") => within(ins, j, n),
         Some("CreateReplacement") => heard(ins, j, n),
@@ -1092,6 +1094,42 @@ fn passing(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
         (p, By::You) if matches!(p.kind, "Discard" | "Sacrifice") => theirs(looped(&p, e)?, p.at),
         _ => Err(shape("earlier read")),
     }
+}
+
+/// "Another" card than the permanent you sacrificed (CR 608.2c, 608.2h): the set `n` without those you controlled
+/// that the sacrifice moved, so one of yours that another player sacrificed is still among them.
+fn other_than_yours(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let a = args(n);
+    let one = a
+        .get("excluding")
+        .filter(|x| kind(x) == Some("One"))
+        .map(args);
+    let read = one.filter(|x| kind(x) == Some("Recorded") && null(args(x).get("by")));
+    let Some((e, r)) = read.and_then(|x| Some((x, args(x).get("result")?.int()?))) else {
+        return Ok(None);
+    };
+    let Some((at, op)) = mover(ins, j, r, &["Sacrifice"])? else {
+        return Ok(None);
+    };
+    // Of a sacrifice by others alone "the permanent" isn't yours.
+    if op.get("players").and_then(kind) != Some("All") {
+        return Err(shape("earlier read"));
+    }
+    crate::fields::read(e);
+    let you = node("AbilityController", Value::Null);
+    let of = [
+        ("phase", Value::Str("Before".to_owned())),
+        ("player", you),
+        ("result", Value::Int(r)),
+    ];
+    let of = Value::Obj(of.map(|(k, v)| (k.to_owned(), v)).to_vec());
+    // Wrong lowering (scenario mutant): what the others sacrificed is left out too.
+    let how = match crate::toggle::on("another-is-no-sacrifice") {
+        true => ALL,
+        false => HELD,
+    };
+    let those = mark(&node("MovedBy", of), at, how);
+    Ok(Some(with(n, "args", with(a, "excluding", those))))
 }
 
 /// `Transition`, bare or in `Matching { filter, .. }`: the cards each player exiled that pass, or [`destroyed_of`].

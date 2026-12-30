@@ -1,0 +1,117 @@
+# Each opponent of p1 can cast spells only any time they could cast a sorcery (CR 307.5, 601.3): not in p1's turn, not in
+# their own upkeep, not in their main phase while a spell is on the stack, though a permission lets p2 cast spells as though
+# they had flash. The creature cards of p1's hand have flash (CR 702.8a), so p1 casts one in p2's turn, and no sorcery card.
+# p1's own instant is free.
+scenario a-real-creature-keeps-opponents-to-the-time-of-a-sorcery
+cites 307.5 601.3
+source cr-rule 307.5
+seats 4
+format commander
+tag cast prohibition oracle multiplayer
+def "Mage of Hours" oracle 2b6cbd55-5adc-4a34-ac45-8531705a7ee1
+def "Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Two Thoughts" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Loose Orbs" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Far Isle" oracle 24aebda0-315f-4d2f-8bd9-00bbaf5bd76a
+
+[setup]
+autopay
+card p1 battlefield "Mage of Hours" as @g
+card p2 battlefield "Loose Orbs"
+card p1 battlefield "Red Ridge" x 2
+card p1 battlefield "Green Wood" x 2
+card p1 battlefield "Far Isle" x 5
+card p2 battlefield "Red Ridge" x 3
+card p2 battlefield "Green Wood" x 3
+card p3 battlefield "Red Ridge" x 3
+card p1 hand "Spark" as @mine
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Two Thoughts" as @sorc
+card p2 hand "Spark" as @a
+card p2 hand "Spark" as @b
+card p2 hand "Moss Bear" as @theirs
+card p3 hand "Spark" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[expect]
+castable @mine
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main2
+not-castable @a
+not-castable @theirs
+
+[actions]
+p2 pass-to p2 upkeep
+
+[expect]
+decision p2 priority upkeep
+not-castable @b
+not-castable @theirs
+
+[actions]
+p2 pass-to p2 main1
+
+[expect]
+castable @a
+castable @theirs
+
+[actions]
+p2 cast @a target p1
+
+[expect]
+decision p2 priority main1
+stack 1
+not-castable @b
+not-castable @theirs
+
+[actions]
+p2 pass
+
+[expect]
+not-castable @c
+
+[actions]
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+castable @bear
+castable @mine
+not-castable @sorc
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+decision p2 priority main1
+not-castable @b
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 38
+stack 0
+castable @b

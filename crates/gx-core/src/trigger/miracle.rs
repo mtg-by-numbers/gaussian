@@ -11,7 +11,15 @@
 //!
 //! A yes reveals the card and pends one [`MIRACLE`] trigger, whose built-in routine ([`spell`])
 //! offers the cast as madness's does (CR 608.2g: no timing test), for the cost in the same cell
-//! (`Program::madness_cost`). A card that left the hand before that is a new object (CR 400.7):
+//! (`Program::madness_cost`).
+//!
+//! A static ability may give miracle to the cards of a hand (CR 113.10). A card has it once it is in the hand,
+//! so [`Asks::of`] keeps the first card a player draws while something in play gives any, and [`asks`] reads
+//! what that card was given. Each miracle a card has asks its own question and pends its own trigger, whose
+//! amount names the given ability (0 for the printed one): the cost is known after its giver has left
+//! ([`given_cost`]).
+//!
+//! A card that left the hand before that is a new object (CR 400.7):
 //! nothing happens. A card not cast stays in the hand.
 //!
 //! A player rule of a permanent has the same card revealed, or lets the player do so
@@ -23,13 +31,16 @@
 //! ability hears (CR 607.2d); the trigger waits as any does (CR 603.3).
 
 use super::*;
-use crate::control::StepError;
+use crate::act::ActError;
 use crate::exec::cast_flag;
+use crate::replace::ReplError;
 use gx_prog::filter::sig;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx, Mode, Opcode};
-use gx_prog::spell::Spell;
-use gx_view::ce::part::zone_bit;
+use gx_prog::spell::{Pips, Spell};
+use gx_state::store::d04_control_stack::FrameResolve;
+use gx_view::ce::part::{copy_val, zone_bit};
+use gx_view::chars;
 use gx_view::derive::View;
 
 /// The miracle trigger's ability code, from the engine mark registry.
@@ -102,6 +113,107 @@ pub(crate) fn draws(rows: &[Event]) -> bool {
     rows.iter().any(|e| e.kind == K::Draw as u8)
 }
 
+/// Whether a permanent that gives miracle is in play, by the text it has now (CR 113.10, 707.2). One that has
+/// lost the ability counts too: what a card was given is read from the card.
+#[cold]
+#[inline(never)]
+fn given_now<G: EmitStore + Source + ?Sized>(g: &mut G, v: &View<'_>, prog: &dyn Program) -> bool {
+    let r = g.regions();
+    let bf = zone::battlefield(r.n);
+    r.slots.iter().enumerate().any(|(si, s)| {
+        s.zone == bf
+            && chars::get(v, si)
+                .is_some_and(|e| prog.gives_miracle(copy_val::card(e.copy), copy_val::face(e.copy)))
+    })
+}
+
+/// The next miracle after `after` (0: from the start) that the card in `slot` was given (CR 113.10): the lowest routine
+/// of a static ability above it, and each cost once, as two of one cost offer the same cast. Two permanents that are the
+/// same card give one routine twice (CR 113.2c), and the giver of the one asked about last may have left since: the walk
+/// goes by the number alone, never by a place in the list.
+fn given(prog: &dyn Program, v: &View<'_>, slot: u16, after: u16) -> Option<u16> {
+    // Engine point (CR 113.10): wrong, only a printed miracle asks.
+    if gx_state::mutant::on("given-miracle-asks-nothing") {
+        return None;
+    }
+    let (head, n) = chars::grants_at(v.chars, usize::from(slot));
+    let all = || {
+        chars::granted_routines(v.chars_spill, head, n)
+            .filter_map(|r| given_pips(prog, r).map(|p| (r, p)))
+    };
+    // Engine point (CR 113.2c): wrong, the second of two that are the same asks again, without end.
+    let again = after != 0 && gx_state::mutant::on("same-miracle-asks-without-end");
+    all()
+        .filter(|&(r, _)| r > after || again && r == after)
+        .filter(|&(r, p)| !all().any(|(b, q)| b < r && q == p))
+        .map(|(r, _)| r)
+        .min()
+}
+
+/// The cost of the given miracle `routine`.
+fn given_pips(prog: &dyn Program, routine: u16) -> Option<Pips> {
+    let c = prog.granted_static(routine)?.casting?;
+    c.miracle().then_some(c.pips)
+}
+
+/// The cost of the given miracle whose trigger, resolving now, offers the card in `slot` (CR 702.94a, 113.7a);
+/// `None` where the card's own is offered, or none is.
+pub(crate) fn given_cost<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+) -> Option<Pips> {
+    const AT: usize = core::mem::offset_of!(FrameResolve, obj);
+    let r = g.regions();
+    let mut at = r.control.top;
+    while let Some(f) = crate::control::frame_at(r.frames, r.control.used, at) {
+        let obj = r
+            .frames
+            .get(usize::from(at) + AT..)
+            .and_then(|b| b.first_chunk::<4>());
+        if f.kind == crate::control::FrameKind::Resolve
+            && let Some(o) = obj.map(|b| ObjRef::from_u32(u32::from_le_bytes(*b)))
+            && let Some(s) = r.slots.get(usize::from(o.slot))
+            && s.stack_source != 0
+            && s.stack_ability == MIRACLE
+            && ObjRef::from_u32(s.stack_source).slot == slot
+        {
+            return given_pips(prog, s.counters_1 as u16);
+        }
+        at = f.below;
+    }
+    None
+}
+
+/// Who asks `seat` about the drawn card `card`, now in their hand, after `last`: the card's own miracle
+/// `(0, 0)`, each it was given `(0, routine)`, then each permanent whose rule lets them reveal it `(it, 0)`.
+pub(crate) fn asks<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    (seat, card): (u8, u32),
+    last: Option<(u32, u16)>,
+) -> Option<(u32, u16)> {
+    let slot = ObjRef::from_u32(card).slot;
+    if last.is_none() {
+        let s = g.regions().slots.get(usize::from(slot))?;
+        if prog.miracle(s.card, s.face) {
+            return Some((0, 0));
+        }
+    }
+    let (by, via) = last.unwrap_or((0, 0));
+    // Engine point (CR 113.2c): wrong, a card asks for one of its miracles.
+    let more = last.is_none() || !gx_state::mutant::on("one-miracle-asks");
+    if by == 0
+        && more
+        && let Some(r) = given(prog, v, slot, via)
+    {
+        return Some((0, r));
+    }
+    let by = next(g, v, prog, (seat, true), Some(by).filter(|&o| o != 0))?;
+    Some((by, 0))
+}
+
 /// The next permanent after `after`, the first for `None`, whose rule has `seat` reveal the first card they
 /// draw this turn: one that lets them for `may`, else one that has them (CR 121.2, 701.20a). A permanent counts
 /// once, whatever number of such rules it has.
@@ -144,10 +256,8 @@ pub(crate) fn next<G: EmitStore + Source + ?Sized>(
 /// What the draws of one batch bring about: for each seat, the first card it draws this turn as the batch
 /// finds it in the library, 0 for none.
 pub(crate) struct Asks {
-    /// The card, if it asks.
+    /// The card, if it asks, or may: what it is given is known once it is in the hand ([`asks`]).
     asks: [u32; 8],
-    /// Who asks about it first: a permanent, or 0 for the card's own miracle (CR 702.94a).
-    by: [u32; 8],
     /// The card, if a rule has it revealed without asking.
     shown: [u32; 8],
 }
@@ -171,10 +281,10 @@ impl Asks {
         }
         let mut out = Self {
             asks: [0; 8],
-            by: [0; 8],
             shown: [0; 8],
         };
         let mut drew = 0u8;
+        let mut gives = None;
         let mut cut = rows.len();
         for (i, ev) in rows.iter().enumerate() {
             if ev.event_kind() != Some(K::Draw) {
@@ -204,14 +314,16 @@ impl Asks {
             let has = r
                 .slots
                 .get(usize::from(o as u16))
-                .is_some_and(|s| prog.miracle(s.card, s.face));
+                .is_some_and(|s| prog.miracle(s.card, s.face))
+                || *gives.get_or_insert_with(|| given_now(g, v, prog));
             out.first(g, v, prog, (seat, o, has));
         }
         let any = |of: &[u32; 8]| of.iter().any(|&a| a != 0);
         (any(&out.asks) || any(&out.shown)).then_some((out, cut))
     }
 
-    /// Notes what the first card `card` that `seat` draws brings about; `miracle` when it has that.
+    /// Notes what the first card `card` that `seat` draws brings about; `miracle` when it has that or
+    /// may be given it.
     fn first<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -220,26 +332,21 @@ impl Asks {
         (seat, card, miracle): (u8, u32, bool),
     ) {
         let s = usize::from(seat);
-        let may = if miracle {
-            Some(0)
-        } else {
-            next(g, v, prog, (seat, true), None)
-        };
+        let may = miracle || next(g, v, prog, (seat, true), None).is_some();
         let put = |to: &mut [u32; 8], what: u32| {
             if let Some(a) = to.get_mut(s) {
                 *a = what;
             }
         };
-        if let Some(by) = may {
+        if may {
             put(&mut self.asks, card);
-            put(&mut self.by, by);
         }
         if next(g, v, prog, (seat, false), None).is_some() {
             put(&mut self.shown, card);
         }
     }
 
-    /// Whether some card asks: the batch then waits for an answer.
+    /// Whether some card asks, or may: the rows after it then wait in a frame.
     pub(crate) fn waits(&self) -> bool {
         self.asks.iter().any(|&a| a != 0)
     }
@@ -251,13 +358,17 @@ impl Asks {
 
     /// Pushes the questions for the cards that are now in their drawers' hands, the active
     /// seat's on top so that it answers first (CR 101.4). The topmost frame, `None` when no card
-    /// got there.
-    pub(crate) fn pose<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    /// asks.
+    pub(crate) fn pose<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-    ) -> Result<Option<u16>, StepError> {
+        pcx: &mut PullCx<'_>,
+    ) -> Result<Option<u16>, ActError>
+    where
+        G::Derived: Buffer,
+    {
         let (n, active) = {
             let r = g.regions();
             (r.n, usize::from(r.turn_plan.active))
@@ -265,10 +376,13 @@ impl Asks {
         let mut top = None;
         for s in (0..n).rev().map(|k| (active + k) % n) {
             let card = self.asks.get(s).copied().unwrap_or(0);
-            let by = self.by.get(s).copied().unwrap_or(0);
-            if let Some(o) = in_hand(g, s as u8, card) {
-                let at =
-                    crate::control::choose::miracle::pose::<J, L, G>(g, d, log, s as u8, (o, by))?;
+            let Some(o) = in_hand(g, s as u8, card) else {
+                continue;
+            };
+            pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+            if let Some(by) = asks(g, &d.view(), pcx.prog, (s as u8, o), None) {
+                use crate::control::choose::miracle::pose;
+                let at = pose::<J, L, G>(g, d, log, s as u8, (o, by)).map_err(ActError::Frame)?;
                 top = Some(at);
             }
         }
@@ -289,14 +403,15 @@ fn in_hand<G: EmitStore + ?Sized>(g: &mut G, seat: u8, card: u32) -> Option<u32>
     })
 }
 
-/// Pends the [`MIRACLE`] trigger of revealed card `card` for `seat` (CR 702.94a, 603.3).
+/// Pends the [`MIRACLE`] trigger of revealed card `card` for `seat` (CR 702.94a, 603.3): of the miracle it was
+/// given by the static ability `via`, or its own for 0.
 pub(crate) fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     seat: u8,
-    card: u32,
+    (card, via): (u32, u16),
 ) -> Result<(), TrigError> {
     let batch = next_batch(g)?;
-    super::inherent::pend_inherent::<J, L, G>(g, d, log, seat, card, MIRACLE, batch)
+    super::inherent::pend_by::<J, L, G>(g, d, log, (seat, card), (MIRACLE, via), batch)
 }

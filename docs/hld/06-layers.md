@@ -985,7 +985,8 @@ never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its cod
 static index into `CeEntry.reserve`, so `chars` walks the entry's members and reads the
 battlefield's committed entries from the walk, and decides the condition inside
 `Walk::live` against layer-4 types and layer-2 control.
-A layer-4 effect gated on the count is a dependent of every layer-4 provider whose trial
+A count of names or controllers alone, final before layer 4, may gate a layer-4 effect too, and that effect depends on none there.
+A layer-4 effect gated on a count of card types is a dependent of every layer-4 provider whose trial
 application would make the count hold: it waits for them whatever the timestamps (CR 613.8a),
 the condition is final after layer 4 (CR 611.3a), a loop of such waits falls back to timestamp
 order (CR 613.8b), and a multi-part effect whose first part failed the count applies no later part.

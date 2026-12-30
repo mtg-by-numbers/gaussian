@@ -39,6 +39,10 @@ group! {
     /// A typecycling ability draws a card instead of searching, as plain
     /// cycling does (wrong, CR 702.29e).
     TypecyclingDraws,
+    /// The card that gives cards in a hand cycling has it in a hand itself (wrong, CR 113.10, 702.29a).
+    GivenCyclingIsTheGiversToo,
+    /// To discard a card for a cycling cost it was given is not to cycle it (wrong, CR 702.29c).
+    GivenCyclingIsAPlainDiscard,
     /// Bushido lowers only its "blocks" trigger, so a bushido creature that
     /// becomes blocked does not grow (wrong, CR 702.45a).
     BushidoBlocksOnly,
@@ -282,6 +286,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TypecyclingDraws,
         &["702.29e"],
         &["a-real-basic-landcycling-card-searches-for-a-basic-land"],
+    ),
+    (
+        M::GivenCyclingIsTheGiversToo,
+        &["702.29a"],
+        &["a-real-land-card-in-the-hand-is-cycled-for-the-cost-it-was-given"],
+    ),
+    (
+        M::GivenCyclingIsAPlainDiscard,
+        &["702.29c"],
+        &["a-real-card-cycled-by-a-given-ability-is-heard-as-cycled"],
     ),
     (
         M::BushidoBlocksOnly,
@@ -562,6 +576,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BackgroundKindDropped, "gx-compile::layout::identity"),
     (M::GiftToCaster, "gx-front::lower::filter"),
     (M::TypecyclingDraws, "gx-front::lower::cycling"),
+    (M::GivenCyclingIsTheGiversToo, "gx-compile::cycling"),
+    (M::GivenCyclingIsAPlainDiscard, "gx-compile::cycling"),
     (M::BushidoBlocksOnly, "gx-front::lower::mech::kw3::bushido"),
     (M::BushidoOneShort, "gx-front::lower::mech::kw3::bushido"),
     (M::BecomesBlockedEveryAttacker, "gx-compile::layout::blocked"),
@@ -633,6 +649,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::BackgroundKindDropped => "background-kind-dropped",
         M::GiftToCaster => "gift-to-caster",
         M::TypecyclingDraws => "typecycling-draws",
+        M::GivenCyclingIsTheGiversToo => "given-cycling-is-the-givers-too",
+        M::GivenCyclingIsAPlainDiscard => "given-cycling-is-a-plain-discard",
         M::BushidoBlocksOnly => "bushido-blocks-only",
         M::BushidoOneShort => "bushido-one-short",
         M::BecomesBlockedEveryAttacker => "becomes-blocked-every-attacker",

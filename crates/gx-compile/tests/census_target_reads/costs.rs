@@ -174,8 +174,11 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         }
         Library::ExileUntil { player, stop, .. } => {
             player_ref(*player, seen);
-            if let gx_ir::library::ExileStop::Found(f) = stop {
+            if let gx_ir::library::ExileStop::Found(f) | gx_ir::library::ExileStop::FoundMany(f, _) = stop {
                 filter(f, seen);
+            }
+            if let gx_ir::library::ExileStop::FoundMany(_, n) = stop {
+                value(n, seen);
             }
         }
         Library::RevealUntilRest {

@@ -39,10 +39,12 @@ pub struct Castings {
     madness: Vec<Option<Pips>>,
     /// How many `{X}` symbols each card's madness cost has (CR 702.35a, 107.3a).
     madness_x: Vec<u8>,
-    /// Some card has madness.
+    /// Some card has madness, or gives miracle, whose cost the same cast pays.
     any_madness: bool,
     /// Whether each card has miracle (CR 702.94a), whose cost is in the same cell; and whether one does.
     miracle: (Vec<bool>, bool),
+    /// Whether each card gives miracle to others (`Program::gives_miracle`).
+    gives_miracle: Vec<bool>,
     /// The rider on each card's alternative cost (CR 702.109a, 702.152a), and
     /// whether some card has one.
     riders: (Vec<u8>, bool),
@@ -94,11 +96,14 @@ impl Castings {
             any_when_attacked,
             madness: rows.iter().map(|r| r.madness).collect(),
             madness_x: rows.iter().map(|r| r.madness_x).collect(),
-            any_madness: rows.iter().any(|r| r.madness.is_some()),
+            any_madness: rows
+                .iter()
+                .any(|r| r.madness.is_some() || r.gives_miracle()),
             miracle: (
                 rows.iter().map(|r| r.miracle).collect(),
-                rows.iter().any(|r| r.miracle),
+                rows.iter().any(|r| r.miracle || r.gives_miracle()),
             ),
+            gives_miracle: rows.iter().map(Row::gives_miracle).collect(),
             riders: (
                 rows.iter().map(|r| r.casting.rider).collect(),
                 rows.iter().any(|r| r.casting.rider != 0),
@@ -252,6 +257,14 @@ impl Castings {
             .is_some_and(|&m| m)
     }
 
+    /// Whether card id `card` gives miracle to other cards (`Program::gives_miracle`).
+    pub fn gives_miracle(&self, card: u16) -> bool {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.gives_miracle.get(k))
+            .is_some_and(|&m| m)
+    }
+
     /// Whether some card has a dash or blitz rider (`Program::has_alt_riders`).
     pub fn any_rider(&self) -> bool {
         self.riders.1
@@ -297,6 +310,9 @@ macro_rules! madness_methods {
         }
         fn miracle(&$s, card: u16, f: u8) -> bool {
             $s.casting.miracle($s.dfc.row_of(card, f))
+        }
+        fn gives_miracle(&$s, card: u16, f: u8) -> bool {
+            $s.casting.gives_miracle($s.dfc.row_of(card, f))
         }
     };
 }

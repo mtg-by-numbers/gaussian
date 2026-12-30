@@ -13,7 +13,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{DEAD, FLAGS, battle, bestow, done, flag, mark};
+use super::{DEAD, FLAGS, battle, bestow, done, flag, mark, mutate};
 use crate::act::entering::aura;
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, cast};
 
@@ -34,20 +34,14 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         crate::control::replace::ended(cx, o)?;
         return done(cx);
     }
-    let (si, has_run, ability, owner) = {
+    let (si, s) = {
         let r = cx.g.regions();
-        match gx_state::store::resolve(r.slots, o)
-            .and_then(|si| Some((si, r.slots.get(si as usize)?)))
-        {
-            Some((si, s)) => (
-                Some(si as usize),
-                s.targets_at != 0,
-                s.stack_source != 0,
-                s.owner(),
-            ),
-            None => (None, false, false, 0),
-        }
+        let si = gx_state::store::resolve(r.slots, o).map(usize::from);
+        (si, si.and_then(|si| r.slots.get(si)).copied())
     };
+    let has_run = s.is_some_and(|s| s.targets_at != 0);
+    let ability = s.is_some_and(|s| s.stack_source != 0);
+    let owner = s.map_or(0, |s| s.owner());
     // CR 608.2m, 800.4a: the spell of a player who has left goes as their objects did.
     if let Some(ev) = crate::control::leave::held_move(&cx.g.regions_ref(), o) {
         crate::control::step::stage(cx, 0, ev)?;
@@ -55,6 +49,12 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             crate::control::step::Proposed::Suspended => mark(cx, f, flag::LEAVING),
             crate::control::step::Proposed::Done(_) => done(cx),
         };
+    }
+    // CR 702.140c: a mutating creature spell does not enter, it merges with its target.
+    if let Some(si) = si.filter(|_| s.is_some_and(|s| s.face == 1) && !ability && !removed)
+        && let Some(flow) = mutate::merge(cx, f, (si, o))?
+    {
+        return Ok(flow);
     }
     let live = si.is_some();
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
@@ -329,7 +329,8 @@ fn host_takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         incarnation: s.incarnation,
     };
     let host = cast::targets_of(cx.g, o, 1)[0];
-    let (r, (piles, _)) = cx.g.regions_piles();
+    let r = cx.g.regions();
+    let patches = &*r.patches;
     let v = cx.d.view();
     let (Some(h), Some(mut e)) = (
         gx_state::store::resolve(r.slots, ObjRef::from_u32(host)),
@@ -340,7 +341,7 @@ fn host_takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     e.set_controller(s.controller());
     aura::fits(
         &r,
-        (&v, piles),
+        (&v, patches),
         cx.env.derive.prog,
         (si, &e),
         usize::from(h),

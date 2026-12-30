@@ -193,7 +193,7 @@ pub const ZONE: Field = field(5, 3, true);
 pub const OPT: Field = field(8, 8, true);
 /// Bits 16-21: colours of mana spent (W U B R G) and one adamant bit.
 pub const SPENT: Field = field(16, 6, true);
-/// Bits 22-23: reserve, carried with the spell's bits.
+/// Bits 22-23: [`OWN_FLASH`] and a reserve bit, carried with the spell's bits.
 pub const SPENT_RESERVE: Field = field(22, 2, true);
 /// Bits 24-27: seat + 1.
 pub const REF_SEAT: Field = field(24, 4, true);
@@ -326,7 +326,9 @@ pub mod cast_by {
 /// paid ([`COPY_MASK`]), without how it was cast. The escape or foretell cost was an alternative cost all the same.
 #[inline]
 pub fn copied(w: u64) -> u64 {
-    let kept = w & COPY_MASK;
+    // Engine point (CR 707.10): wrong, a copy was cast by the spell's own permission too.
+    let own = OWN_FLASH.mask() * u64::from(crate::mutant::on("copy-was-cast-by-own-flash"));
+    let kept = w & (COPY_MASK | own);
     let to = match get(w, ALT) {
         // Engine point (CR 707.10, 702.138b): wrong, a copy was cast as the spell was.
         _ if crate::mutant::on("copy-was-cast-too") => return kept,
@@ -354,6 +356,9 @@ pub const BUYBACK: Field = field(13, 1, true);
 /// The effect that let this spell be cast exiles it instead of putting it into a graveyard
 /// (bit 14; CR 614.1a). Of the spell alone: the permanent it becomes does not have it (CR 400.7).
 pub const INTO_EXILE: Field = field(14, 1, true);
+/// Cast by its own permission to be cast as though it had flash, when nothing else allowed it (bit 22; CR 601.3, 702.8a):
+/// in [`SPENT_RESERVE`], so carried with the spell's bits and in no copy, which isn't cast (CR 707.10).
+pub const OWN_FLASH: Field = field(22, 1, true);
 /// Monstrous (bit 32).
 pub const MONSTROUS: Field = field(32, 1, false);
 /// Renowned (bit 33).
@@ -407,7 +412,7 @@ pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
 /// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once. Given, with no writer yet
 /// and 0 for "not used" (`01-slot-facts.toml`): 15 to a spell cost option, 47 to the next stored designation.
-pub const FREE: &[Field] = &[field(15, 1, true), field(22, 2, true), field(47, 1, false)];
+pub const FREE: &[Field] = &[field(15, 1, true), field(23, 1, true), field(47, 1, false)];
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). A new fact takes the id after the largest
@@ -519,6 +524,9 @@ pub mod id {
     pub const HELD_WHILE_OUT: u8 = 55;
     /// This spell is exiled instead of being put into a graveyard (stack, flag; CR 614.1a).
     pub const INTO_EXILE: u8 = 56;
+    /// This spell was cast by its own permission as though it had flash, when nothing else allowed it (stack, flag; CR
+    /// 601.3, 702.8a).
+    pub const OWN_FLASH: u8 = 57;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -619,6 +627,7 @@ pub const OBJECT: &[Entry] = &[
     flag(id::SADDLED, SADDLED, At::Battlefield),
     flag(id::HELD_WHILE_OUT, HELD_WHILE_OUT, At::Battlefield),
     flag(id::INTO_EXILE, INTO_EXILE, At::Stack),
+    flag(id::OWN_FLASH, OWN_FLASH, At::Stack),
 ];
 
 /// The object entry of designation `id`.

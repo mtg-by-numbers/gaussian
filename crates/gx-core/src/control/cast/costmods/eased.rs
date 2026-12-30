@@ -259,7 +259,7 @@ fn ways_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         recs: records(prog, card, face),
         who: (seat, slot),
         spell,
-        up_to: prog.up_to_targets(spell.routine),
+        up_to: upto::mask(cx, (spell.targets, spell.routine), seat),
         skip: made.skip,
         left: LOOKS,
         ways: Ways {

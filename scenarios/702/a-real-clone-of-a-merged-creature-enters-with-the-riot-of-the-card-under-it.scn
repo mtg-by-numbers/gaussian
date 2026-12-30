@@ -1,0 +1,56 @@
+# A card is merged over 1003304f-af01-4235-af82-6ef901bd00bf, which has riot, and a creature enters as a copy of the merged creature. It
+# has the abilities of both cards (CR 702.140e, 707.2), so its player chooses between a +1/+1 counter and haste (702.136a).
+scenario a-real-clone-of-a-merged-creature-enters-with-the-riot-of-the-card-under-it
+cites 702.140e 702.136a
+source cr-rule 702.140e
+seats 4
+format commander
+tag faces oracle
+def "Loud Goblin" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Loud Goblin" as @b
+card p1 hand "Gust Bird" as @a
+card p1 hand "Mirror" as @m
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @m battlefield
+counter @m +1/+1 1
+stats @m 4 5
+not-keyword @m haste
+counter @b +1/+1 0

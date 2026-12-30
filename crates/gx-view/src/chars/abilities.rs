@@ -6,7 +6,7 @@
 //!
 //! | Where the ability is from | Read of | CR |
 //! |---|---|---|
-//! | the face the object has, unless it lost all of them; none face down | `Program::printed_abilities`, `Program::ability`, `Program::trigger` | 113.1a, 613.1f, 708.2a |
+//! | the faces the object has ([`value_faces`]), unless it lost all of them; none face down | `Program::printed_abilities`, `Program::ability`, `Program::trigger` | 113.1a, 613.1f, 708.2a |
 //! | a keyword, printed, granted or from a counter | the signature's keyword bits | 113.10, 122.1b |
 //! | an effect that gave it | the grants of layer 6 ([`Given`]) | 113.10, 613.1f |
 //! | the mana ability a basic land prints, unless it lost that type | `act_sets::printed_lost` | 305.6, 205.1a |
@@ -15,13 +15,15 @@
 //! An effect that says something of an object without giving it an ability ("can't be blocked")
 //! leaves no trace here (CR 113.12).
 
+use super::pile_faces::value_faces;
 use super::{ChEntry, ch_flag, granted};
-use crate::ce::part::{Program, copy_val};
+use crate::ce::part::Program;
 use gx_prog::filter::atom::printed;
 use gx_prog::filter::{self as pf, Candidate};
 use gx_prog::spell::{Ability, On, Trigger, this};
 use gx_prog::subtype_kinds::ty;
 use gx_state::facts::chars_spill_kind as k;
+use gx_state::store::d11_copy_faces::Patch;
 
 /// Where the grants of the object stand.
 #[derive(Clone, Copy)]
@@ -51,34 +53,45 @@ pub(super) fn fill(
     f: &pf::Filter,
     prog: &dyn Program,
     e: &ChEntry,
-    given: Given<'_>,
+    (given, patches): (Given<'_>, &[Patch]),
 ) {
     if f.reads_abilities_now() {
-        c.printed |= now(prog, e, given);
+        c.printed |= now(prog, patches, e, given);
     }
     if f.reads_abilities_printed() {
-        c.printed |= cycling(prog, e);
+        c.printed |= cycling(prog, patches, e, given);
     }
     if f.reads_base_size() {
         c.set_base_size(base_size(prog, e, given));
     }
 }
 
-/// [`printed::CYCLING`] when the object of `e` has it: the face it has now prints it, and it did not lose
-/// its abilities (CR 613.1f, 702.29b).
+/// [`printed::CYCLING`] when the object of `e` has it: it was given it (CR 113.10), or a face it has now prints
+/// it and it did not lose its abilities (CR 613.1f, 702.29b).
 #[cold]
 #[inline(never)]
-fn cycling(prog: &dyn Program, e: &ChEntry) -> u8 {
-    let face = copy_val::face(e.copy);
+fn cycling(prog: &dyn Program, patches: &[Patch], e: &ChEntry, given: Given<'_>) -> u8 {
+    let gives = |(kind, r): (u8, u16)| {
+        kind == k::GRANTED_TRIGGER && prog.ability_by_routine(r).is_some_and(|a| a.cycles())
+    };
+    let is_given = prog.gives_hand_abilities()
+        && match given {
+            Given::Pool(spill) => granted::records(spill, e.spill, e.granted).any(gives),
+            Given::Walk(table, slot) => granted::recorded(table, slot).any(gives),
+        };
+    // Engine point (CR 113.10, 702.29b): wrong, only a card that prints it has cycling.
+    if is_given && !gx_state::mutant::on("given-cycling-is-not-had") {
+        return printed::CYCLING;
+    }
     // Engine point (CR 702.29b): no card has it.
-    if face & copy_val::PROFILE != 0
-        || lost_all(e) && !gx_state::mutant::on("cycling-is-never-lost")
+    if lost_all(e) && !gx_state::mutant::on("cycling-is-never-lost")
         || super::subtype::seen_in_a_hand_alone()
     {
         return 0;
     }
-    let card = copy_val::card(e.copy);
-    prog.printed_abilities(card, super::printed_face(prog, card, face)) & printed::CYCLING
+    value_faces(prog, patches, e.copy).fold(0, |m, (card, face)| {
+        m | prog.printed_abilities(card, face) & printed::CYCLING
+    })
 }
 
 /// The base power and toughness of the object of `e` (CR 208.4b): what the walk kept after layer
@@ -118,16 +131,20 @@ pub(super) fn lost_words(e: &ChEntry) -> bool {
 /// The [`printed::NOW`] bits of the object of `e`.
 #[cold]
 #[inline(never)]
-fn now(prog: &dyn Program, e: &ChEntry, given: Given<'_>) -> u8 {
+fn now(prog: &dyn Program, patches: &[Patch], e: &ChEntry, given: Given<'_>) -> u8 {
     let mut m = 0;
-    let face = copy_val::face(e.copy);
     // Wrong engine: an object has only what it prints.
     let printed_only = gx_state::mutant::on("abilities-now-printed-only");
-    if face & copy_val::PROFILE == 0 && !lost_all(e) {
-        let card = copy_val::card(e.copy);
-        let of = (card, super::printed_face(prog, card, face));
-        // CR 305.6: what the face prints for a basic land type goes with the type.
-        m |= of_face(prog, of, crate::act_sets::printed_lost(prog, e, Some(of)));
+    if !lost_all(e) {
+        // CR 702.140e: the cards under a merged card give it theirs.
+        for (i, of) in value_faces(prog, patches, e.copy).enumerate() {
+            // CR 305.6: what the face prints for a basic land type goes with the type.
+            let lost = match i {
+                0 => crate::act_sets::printed_lost(prog, e, Some(of)),
+                _ => 0,
+            };
+            m |= of_face(prog, of, lost);
+        }
     }
     if printed_only {
         return m;

@@ -183,6 +183,9 @@ pub mod prop {
     /// How many creatures the permanent devoured as it entered (CR 702.82b), read once it has left too (CR
     /// 608.2h): the mark its devour keeps.
     pub const DEVOURED: u8 = 61;
+    /// How often the operand, a permanent, has mutated (CR 702.140c, 731.2): the spells merged with
+    /// it. One that is a copy of a merged permanent has not.
+    pub const TIMES_MUTATED: u8 = 62;
     /// How many doors of the permanent are unlocked (CR 709.5c), 0 for one that is no Room; one that has left
     /// the battlefield has none.
     pub const DOORS: u8 = 63;
@@ -197,6 +200,10 @@ pub mod prop {
     /// type bit `code - LKI_TYPE` (02-signature order, 16 codes from here),
     /// else 0 (CR 608.2h).
     pub const LKI_TYPE: u8 = 0x40;
+    /// 0 if the card left the battlefield beside another card of its permanent that is found first, else 1: one
+    /// melded or merged permanent is one object that moved (CR 713.8e, 731.3). With [`MOVED_LKI`]: whether the
+    /// image that the move kept is this card's own, so also for a card that went to a hidden zone.
+    pub const LEADS: u8 = LKI_TYPE + 16;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
     pub const SEAT_PROPS: [u8; 14] = [

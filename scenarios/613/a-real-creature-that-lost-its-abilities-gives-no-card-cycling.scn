@@ -1,0 +1,39 @@
+# A creature gives the creature cards in p1's hand cycling. All creatures lose their abilities: it gives none (CR 613.1f,
+# 113.10). The enchantment that did it leaves, and the cards have cycling again.
+scenario a-real-creature-that-lost-its-abilities-gives-no-card-cycling
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag cycling grant oracle multiplayer
+def "Tomb Bird" oracle e445825a-e70e-4796-99be-4a7c4080b8cc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quiet Down" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+
+[setup]
+card p1 battlefield "Tomb Bird" as @g
+card p2 battlefield "Quiet Down" as @q
+card p1 hand "Moss Bear" as @a
+mana p1 {U}{1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a
+
+[actions]
+p2 op MOVE @q graveyard
+
+[expect]
+offered activate @a
+
+[actions]
+p1 activate @a discard @a
+
+[expect]
+zone @a graveyard
+stack 1

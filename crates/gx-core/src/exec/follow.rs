@@ -29,10 +29,13 @@ impl Exec<'_> {
     /// resolving trigger's event subject (`FOLLOW_SUBJECT`) or ability source
     /// (`FOLLOW_SOURCE_GRAVE`, `FOLLOW_SOURCE_EXILE`) became while that exact
     /// object is in its public zone, else a dead register. The third operand is
-    /// about a melded permanent that left as two cards: a register takes the
+    /// about a melded or merged permanent that left as several cards: a register takes the
     /// second card (`r0` asks for nothing), and an immediate pc is where the
-    /// routine goes on when both cards are still there. When the first card has
+    /// routine goes on when two cards are still there. When the first card has
     /// moved on, the second card takes its place in `dst`.
+    ///
+    /// With a register as the subject, `dst` takes the card behind the one it names and the routine goes
+    /// on at the immediate pc, while there is one (CR 731.3c).
     pub(super) fn follow_step<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -40,20 +43,27 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let [dst, subject, other] = ins.args;
+        if let (Arg::Reg(r), Arg::Imm(head)) = (subject, other) {
+            let held = self.regs.dead & (1 << r) == 0;
+            let card = self.regs.r.get(usize::from(r)).copied().filter(|_| held);
+            let next = card.map_or(0, |c| crate::act::lki::pile_next(g, c));
+            if next != 0 {
+                self.set(dst, next);
+                self.pc = head;
+            }
+            return Ok(());
+        }
         let need_other = other != Arg::Reg(0);
-        let prog = self.work.derive.prog;
         let (first, second) = match subject {
-            FOLLOW_SUBJECT => crate::act::lki::event_subject_became_pair(g, prog, need_other),
+            FOLLOW_SUBJECT => crate::act::lki::event_subject_became_pair(g, need_other),
             FOLLOW_SOURCE_GRAVE => crate::act::lki::source_became_in(
                 g,
-                prog,
                 self.ctx_of(Ctx::Source),
                 zone::ZoneKind::Graveyard,
                 need_other,
             ),
             FOLLOW_SOURCE_EXILE => crate::act::lki::source_became_in(
                 g,
-                prog,
                 self.ctx_of(Ctx::Source),
                 zone::ZoneKind::Exile,
                 need_other,

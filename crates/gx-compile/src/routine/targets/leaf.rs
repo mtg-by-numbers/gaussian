@@ -235,8 +235,11 @@ fn until_reads(l: &Library, seen: &mut Seen) {
         }
         Library::ExileUntil { player, stop, .. } => {
             player_ref(*player, seen);
-            if let ExileStop::Found(f) = stop {
+            if let ExileStop::Found(f) | ExileStop::FoundMany(f, _) = stop {
                 filter(f, seen);
+            }
+            if let ExileStop::FoundMany(_, n) = stop {
+                value(n, seen);
             }
         }
         _ => {}

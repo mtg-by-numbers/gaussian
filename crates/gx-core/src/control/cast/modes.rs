@@ -33,7 +33,7 @@ mod at_x;
 pub(crate) mod chooser;
 pub(crate) mod pick;
 pub(in crate::control) mod several;
-pub(super) use at_x::offered;
+pub(super) use at_x::{hold_at, offered};
 pub(crate) use pick::Picked;
 
 /// The target indices of mode `mode` among `n` targets (CR 700.2c): all of

@@ -1128,7 +1128,9 @@ fn without_one(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
 /// An `ObjectSet`.
 pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::set(v).or_else(|| super::results::set(v)) {
+    if let Some(r) =
+        (super::xrun::set(v).or_else(|| super::lanes::set(v))).or_else(|| super::results::set(v))
+    {
         return r;
     }
     let a = args(v);
@@ -1378,7 +1380,12 @@ pub(super) fn one_still_in(v: &Value) -> Option<(&Value, &str)> {
 /// The set of `One(Query(set))` as [`still_exiled`] reads it: "the exiled card".
 pub(super) fn the_exiled(one: &Value) -> Option<&Value> {
     let one = Some(one).filter(|o| kind(o) == Some("One"))?;
-    let query = Some(args(one)).filter(|q| kind(q) == Some("Query"))?;
+    linked_one(args(one))
+}
+
+/// The set of `query` when it is the one card, or each of the cards, exiled with this ([`is_linked`]).
+pub(super) fn linked_one(query: &Value) -> Option<&Value> {
+    let query = Some(query).filter(|q| kind(q) == Some("Query"))?;
     if args(query).get("index").and_then(Value::int) != Some(0) {
         return None;
     }

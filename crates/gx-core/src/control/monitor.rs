@@ -458,8 +458,8 @@ fn fighting(s: &Slot, creature: bool, active: u8, at: u32, note: &mut impl Note)
     }
 }
 
-/// Whether something could drop a loss (CR 104.3a): a merged object, one whose own
-/// face or the face it copies has a replacement for a seat leaving, or a
+/// Whether something could drop a loss (CR 104.3a): an object with a face, its own, one it
+/// copies or a lower card's of a merged one, that has a replacement for a seat leaving, or a
 /// replacement a resolution made (no rules entry and no other shield is one). The
 /// index of replacements says which seats; this says only that it must be asked.
 /// It reads the card table and the store, not the index.
@@ -468,9 +468,11 @@ fn keeper(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program) -> bool {
         let mut defs = gx_view::repl_index::defs(prog, card, face).iter();
         defs.any(|d| d.kind == EventKind::SeatLeaves)
     };
+    let copies = chars::copies(v.ce_orders);
     let object = |(i, s): (usize, &Slot)| {
         let face = |copy| chars::ability_face(prog, copy, s, v.chars, i);
-        s.pile != 0 || [face(false), face(true)].into_iter().flatten().any(drops)
+        [face(false), face(true)].into_iter().flatten().any(drops)
+            || chars::lower_ability_faces(prog, (copies, r.patches), s, v.chars, i).any(drops)
     };
     let made = |(i, sh): (usize, &Shield)| !zone::bit(r.shields_free, i) && sh.flags & BODY != 0;
     r.shields.iter().enumerate().any(made)
@@ -488,9 +490,11 @@ fn spares_at_zero(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program) -> bool 
         let mut rules = prog.player_rules(card, face).iter();
         rules.any(|x| x.what() == KEEPS_AT_ZERO_LIFE)
     };
+    let copies = chars::copies(v.ce_orders);
     let object = |(i, s): (usize, &Slot)| {
         let face = |copy| chars::ability_face(prog, copy, s, v.chars, i);
         [face(false), face(true)].into_iter().flatten().any(keeps)
+            || chars::lower_ability_faces(prog, (copies, r.patches), s, v.chars, i).any(keeps)
     };
     prog.has_player_rules()
         && r.slots

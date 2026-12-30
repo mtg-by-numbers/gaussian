@@ -92,7 +92,7 @@ fn ok_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     asked: (Asked, Would),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    if prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
+    if has(&asked.1) || prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
         return Ok(true);
     }
     if rules_unread() {
@@ -105,6 +105,20 @@ fn ok_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         first = false;
     })?;
     Ok(hit)
+}
+
+/// Whether the spell has flash by an effect that reaches it off the battlefield (CR 601.3e, 611.3a, 702.8a).
+fn has(would: &Would) -> bool {
+    // Engine point (CR 702.8a): wrong, only the flash a card prints is read.
+    would.is_some_and(|e| gx_view::chars::keywords(&e) & gx_view::chars::kw::FLASH != 0)
+        && !gx_state::mutant::on("given-flash-unread")
+}
+
+/// Whether some effect may give cards flash where they are cast from (CR 702.8a), so that a card has to
+/// be asked for itself ([`has`]).
+pub(super) fn may_be_given(prog: &dyn Program) -> bool {
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    prog.side_flags() & flag(ZONE_SCOPE) != 0
 }
 
 /// Whether a rule an effect gave `seat` for the turn covers the face (CR 601.3e,
@@ -185,7 +199,7 @@ pub(super) fn ok_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let asked = (asked, would(cx, seat, asked));
-    if prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
+    if has(&asked.1) || prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
         return Ok(true);
     }
     let Some(rules) = found.rules(prog) else {

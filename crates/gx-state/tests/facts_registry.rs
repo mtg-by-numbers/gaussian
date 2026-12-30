@@ -63,6 +63,7 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::CASUALTY,
         facts::OFFSPRING,
         facts::BUYBACK,
+        facts::OWN_FLASH,
         facts::MONSTROUS,
         facts::RENOWNED,
         facts::SUSPECTED,
@@ -79,17 +80,18 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::SADDLED,
         facts::HELD_WHILE_OUT,
     ];
+    let carried = mask(facts::OPT) | mask(facts::SPENT_RESERVE);
     let mut seen = 0u64;
     for b in bits {
         assert_eq!(b.width, 1);
         let m = mask(b);
         assert!(
-            m & (mask(facts::OPT) | mask(facts::DESIG)) == m,
-            "{b:?} outside opt and desig"
+            m & (carried | mask(facts::DESIG)) == m,
+            "{b:?} outside opt, reserve_spent and desig"
         );
         assert_eq!(seen & m, 0, "{b:?} overlaps");
         seen |= m;
-        assert_eq!(b.carry, m & mask(facts::OPT) != 0);
+        assert_eq!(b.carry, m & carried != 0);
     }
 }
 
@@ -158,7 +160,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert_eq!(des::SUSPECTED, 14);
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&56));
+    assert_eq!(sorted.last(), Some(&57));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }

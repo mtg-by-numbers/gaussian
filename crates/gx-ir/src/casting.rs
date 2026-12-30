@@ -250,6 +250,12 @@ pub enum Casting {
     /// mana cost and these parts besides, none for a bare permission; it is not exiled after. Under
     /// a [`Casting::If`] it holds only while the condition does.
     OwnFrom(crate::filter::Zone, Box<crate::cost::Cost>),
+    /// CR 601.3, 702.140a: its owner may cast it from their graveyard for its mutate cost, and no other.
+    YardMutate,
+    // given abilities (D-LABEL append)
+    /// CR 601.3, 702.8a, 603.7: it may be cast as though it had flash, for no more mana. Cast when only this let it be, the
+    /// permanent it becomes is sacrificed by its controller at the beginning of the next cleanup step.
+    FlashUntilCleanup,
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).
@@ -257,15 +263,10 @@ pub enum Casting {
 pub enum CombatWindow {
     /// "Only during combat" (CR 506.8c).
     DuringCombat,
-    /// "Only during combat before blockers are declared" (CR 506.8b, 506.8c, 506.8e).
-    DuringCombatBeforeBlockers,
     /// "Only during your turn, before attackers are declared" (CR 506.8a, 506.8d, 506.8e).
     YourTurnBeforeAttackers,
     /// "Only before the combat damage step" (CR 506.8d, 506.8e).
     BeforeCombatDamage,
-    /// "Only during combat after blockers are declared" (CR 506.8f, 506.8c); closed
-    /// for a combat phase whose declare blockers step is skipped. Appended.
-    DuringCombatAfterBlockers,
     // fam-periods
     /// A part of the turn, in the turns named (CR 500.1, 102.1, 506.8).
     During(Period, Turns),
@@ -294,6 +295,11 @@ pub enum Period {
     Main,
     /// The first combat phase of the turn (CR 506.1, 500.8).
     FirstCombat,
+    /// Any combat phase before its blockers are declared (CR 506.8b, 506.8c, 506.8e).
+    CombatBeforeBlockers,
+    /// Any combat phase after its blockers are declared (CR 506.8c, 506.8f); closed
+    /// for one whose declare blockers step is skipped.
+    CombatAfterBlockers,
 }
 
 /// Whose turns a [`Period`] is in (CR 102.1).

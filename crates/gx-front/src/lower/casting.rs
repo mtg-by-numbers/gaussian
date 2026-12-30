@@ -558,6 +558,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         "AdditionalCost" => additional(v),
         "AlternativeCost" => alternative(v),
         "Flash" => flash_for(v),
+        "FlashWithRider" => when::flash_until_cleanup(v),
         "If" => when::conditional(v),
         "Require" => when::require(v),
         _ => return None,

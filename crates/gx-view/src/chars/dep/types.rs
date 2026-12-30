@@ -69,6 +69,14 @@ pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
     mask
 }
 
+/// Whether the `CONTROLS_AT_LEAST` count of entry `e` can move in layer 4. One with a filter beside a
+/// part of this layer asks for names and controllers alone (`gx-compile::statics::gate`), which are
+/// final before it (CR 613.1), so no effect here changes whether `e` exists (CR 613.8a).
+fn counts_types(w: &Walk<'_, '_>, e: &CeEntry) -> bool {
+    let slot = w.f.slots.get(usize::from(e.src as u16));
+    slot.is_none_or(|s| ce::cond::entry_filter(w.f, w.prog, s, e).is_none())
+}
+
 /// Canonical sorted set of non-zero subtype ids present in `to` but not `from`.
 fn wide_diff(from: &[u16], to: &[u16]) -> WideSubtypes {
     let mut diff = [0u16; WIDE];
@@ -468,6 +476,7 @@ pub(super) fn provides(
             && w.present(&ex.ce)
             && !derive::has(w.started, ex.ce.effect as usize)
             && ex.ce.reserve as u8 == static_cond::CONTROLS_AT_LEAST
+            && counts_types(w, &ex.ce)
         {
             cond_x |= 1 << xi;
         }

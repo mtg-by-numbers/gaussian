@@ -450,6 +450,10 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
         (Some("Unearth"), ab @ Ability::Keyword(Keyword::Unearth(_))) => {
             Ok(Change::GrantAbility(Box::new(ab)))
         }
+        // CR 702.94a, 113.10: a static giving miracle to cards of a hand; the cost is the ability's own.
+        (Some("Miracle"), ab @ Ability::Keyword(Keyword::Miracle(_))) => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
         // CR 702.61a, 613.1f: granted split second is a keyword of the spell on the stack.
         (Some("SplitSecond"), Ability::Keyword(k)) => Ok(Change::GrantKeyword(k)),
         // CR 702.147a, 613.1f: granted decayed is a layer-6 keyword bit.

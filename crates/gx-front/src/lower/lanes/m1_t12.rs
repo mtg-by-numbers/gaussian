@@ -28,7 +28,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::m1_thisway::{EFFECT, Swap, body_map_with, modal_map, with};
-use super::m1_t4::{self, raw};
+use crate::lower::total_word::{self, raw};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{announcement, body};
@@ -129,14 +129,14 @@ fn reflexive_run(
         return None;
     }
     let mut spec = t.clone();
-    *m1_t4::field_mut(&mut spec, "count")? = Value::Null;
+    *total_word::field_mut(&mut spec, "count")? = Value::Null;
     if total.is_some() {
-        *m1_t4::field_mut(&mut spec, "constraints")? = Value::Null;
+        *total_word::field_mut(&mut spec, "constraints")? = Value::Null;
     }
     let mut specs = others.to_vec();
     specs.push(spec);
     let (mut ann_copy, mut bd_copy) = (ann.clone(), bd.clone());
-    *m1_t4::field_mut(&mut ann_copy, "targets")? = Value::Arr(specs);
+    *total_word::field_mut(&mut ann_copy, "targets")? = Value::Arr(specs);
     crate::lower::xrun::rewrite(&mut bd_copy, p);
     let since = crate::fields::mark();
     let mut targets = match announcement(Some(&ann_copy)) {
@@ -145,7 +145,7 @@ fn reflexive_run(
     };
     let mut places = vec![None; at];
     places.push(Some(0));
-    if let Err(e) = m1_t4::mark(&mut targets, &places) {
+    if let Err(e) = total_word::mark(&mut targets, &places) {
         return Some(Err(e));
     }
     let mut out = match body(Some(&bd_copy), targets) {
@@ -182,24 +182,24 @@ fn reflexive_read_spread(ann: &Value) -> Option<(Value, usize, u8, u8)> {
     }
     let specs = raw(ann, "targets")?.arr()?;
     let s = specs.iter().position(|t| read_expr(t).is_some())?;
-    let allow = m1_t4::Allow {
+    let allow = total_word::Allow {
         per_player: true,
         fixed: true,
         var: false,
         any_only: true,
         totals: false,
     };
-    let sum = |r: core::ops::Range<usize>| r.map(|i| m1_t4::fixed_places(specs, i, allow)).sum::<usize>();
+    let sum = |r: core::ops::Range<usize>| r.map(|i| total_word::fixed_places(specs, i, allow)).sum::<usize>();
     let (before, after) = (sum(0..s), sum(s + 1..specs.len()));
-    let room = m1_t4::MAX_TARGETS.checked_sub(before + after).filter(|&r| r > 0)?;
+    let room = total_word::MAX_TARGETS.checked_sub(before + after).filter(|&r| r > 0)?;
     let mut ann_copy = ann.clone();
-    let Value::Arr(ts) = m1_t4::field_mut(&mut ann_copy, "targets")? else {
+    let Value::Arr(ts) = total_word::field_mut(&mut ann_copy, "targets")? else {
         return None;
     };
-    let count = m1_t4::field_mut(ts.get_mut(s)?, "count")?;
+    let count = total_word::field_mut(ts.get_mut(s)?, "count")?;
     *count = Value::Obj(vec![(
         "UpTo".into(),
-        m1_t4::node("Constant", Value::Int(room as i64)),
+        total_word::node("Constant", Value::Int(room as i64)),
     )]);
     Some((ann_copy, s, u8::try_from(before).ok()?, u8::try_from(room).ok()?))
 }
@@ -258,15 +258,15 @@ fn own(a: &Value) -> Result<Effect, Refusal> {
         return numbered(a);
     };
     let mut copy = a.clone();
-    if let Some(ann) = m1_t4::field_mut(&mut copy, "announcement") {
+    if let Some(ann) = total_word::field_mut(&mut copy, "announcement") {
         *ann = shift_ann(ann, -first);
-        if let Some(Value::Arr(specs)) = m1_t4::field_mut(ann, "targets") {
-            for slot in specs.iter_mut().filter_map(|t| m1_t4::field_mut(t, "slot")) {
+        if let Some(Value::Arr(specs)) = total_word::field_mut(ann, "targets") {
+            for slot in specs.iter_mut().filter_map(|t| total_word::field_mut(t, "slot")) {
                 *slot = Value::Int(slot.int().unwrap_or(0) - first);
             }
         }
     }
-    if let Some(body) = m1_t4::field_mut(&mut copy, "body") {
+    if let Some(body) = total_word::field_mut(&mut copy, "body") {
         *body = shift(body, -first);
     }
     let since = crate::fields::mark();
@@ -329,7 +329,7 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
     // per-player, totaled, and "any number of target" words spread as a mode's do
     // (`modeword::spread_mode`); a reflexive trigger never announces X (`any_only: true`).
     let spread = ann_in.zip(bd_orig).and_then(|(ann, b)| {
-        crate::lower::modeword::spread_mode(ann, b, Some(m1_t4::MAX_TARGETS), true, true, true)
+        crate::lower::modeword::spread_mode(ann, b, Some(total_word::MAX_TARGETS), true, true, true)
     });
     let (ann, bd) = match &spread {
         Some(ms) => (Some(&ms.ann), bd_orig.map(|_| &ms.body)),
@@ -338,9 +338,9 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
     let since = crate::fields::mark();
     let mut targets = announcement(ann)?;
     if let Some(ms) = &spread {
-        m1_t4::mark(&mut targets, &ms.places)?;
-        m1_t4::apply_opps(&mut targets, &ms.opps);
-        m1_t4::apply_distinct(&mut targets, &ms.distinct, 0);
+        total_word::mark(&mut targets, &ms.places)?;
+        total_word::apply_opps(&mut targets, &ms.opps);
+        total_word::apply_distinct(&mut targets, &ms.distinct, 0);
     }
     let mut body = body(bd, targets)?;
     if let Some(ms) = &spread
@@ -538,7 +538,7 @@ fn carrying(op: &Value, r: i64) -> Value {
         let subject = || Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))]);
         match () {
             () if of("Result") => Some(subject()),
-            () if of("Transition") => Some(m1_t4::node("One", subject())),
+            () if of("Transition") => Some(total_word::node("One", subject())),
             () => None,
         }
     }

@@ -89,9 +89,6 @@ impl Program for Prog {
             effect: Spell { routine, ..Spell::EMPTY },
         })
     }
-    fn has_mutate(&self) -> bool {
-        true
-    }
     fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
         ability(card, i)
     }
@@ -262,8 +259,8 @@ fn a_static_of_a_lower_component_works() {
     assert_eq!((e.name, e.power, e.toughness), (101, 4, 4));
 }
 
-/// CR 702.140e: the activated abilities of every component, the top's first and the others' in pile
-/// order.
+/// CR 702.140e: the activated abilities of every component, the top's first and the others', the last
+/// to join first.
 #[test]
 fn a_merged_permanent_has_every_components_activated_abilities() {
     let mut w = World::new();
@@ -274,7 +271,7 @@ fn a_merged_permanent_has_every_components_activated_abilities() {
     w.merge(a, HIGH, true);
     assert_eq!(w.activated(0, HIGH), [52, 53, 44]);
     w.merge(a, HIGH, false);
-    assert_eq!(w.activated(0, HIGH), [52, 53, 44, 52, 53], "one card twice: each has its own");
+    assert_eq!(w.activated(0, HIGH), [52, 53, 52, 53, 44], "one card twice: each has its own");
 }
 
 /// CR 611.3a, 702.140e: the condition of a static ability of a lower component is that component's

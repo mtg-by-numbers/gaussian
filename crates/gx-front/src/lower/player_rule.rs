@@ -25,6 +25,8 @@
 //! | `PlayerRule::ActivationGrant` of exhaust abilities as though not activated ([`loyalty`]) | `Rule::LoyaltyMay` | 702.177a |
 //! | `PlayerRule::ActivationGrant` of equip abilities at instant speed ([`loyalty`]) | `Rule::LoyaltyMay` | 702.6a |
 //! | `PlayerRule::CantBeCaused` of a sacrifice, a discard or an exile ([`caused`]) | `Rule::CantBeCaused` | 101.2, 614.17 |
+//! | `PlayerRule::Prohibit` `Sacrifice`, of permanents their controller has | `Rule::CantHappen` over them | 701.21a, 614.17 |
+//! | `PlayerRule::Prohibit` `BlockWith`, of creatures their controller has | `Rule::CantBlock` over them | 509.1a, 509.1b |
 //! | `PlayerRule::Prohibit` `Activate` ([`ban::activated`]) | `Rule::CantActivateSome` | 602.5, 605.1a, 606.1 |
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
@@ -679,6 +681,8 @@ pub(super) fn all_events_cant_happen(changes: &[Value]) -> bool {
 /// A whole ability that is a rule the engine asks where the event would be: a ban on casting
 /// ([`ban`], CR 601.3) or a step that is skipped ([`skip`], CR 614.10).
 pub fn replacement(a: &Value) -> Option<Result<Ability, Refusal>> {
+    // CR 207.2: a reminder or a label beside the ability is no part of the rule.
+    let (a, _) = super::grant::unwrap_presentation(a);
     ban::form(a)
         .or_else(|| skip::form(a))
         .map(|r| Ok(Ability::Replacement(r)))
@@ -764,9 +768,63 @@ fn sent_nearest(x: &Value) -> Result<Ability, Refusal> {
     }))
 }
 
+/// What a change `c` says a player can't do with some of their permanents: sacrifice them, to pay for something
+/// and otherwise, or block with them; and which.
+fn kept_from(c: &Value) -> Option<(Rule, &Value)> {
+    use gx_ir::rule::Happening;
+    match only(prohibited(c)?)? {
+        ("Sacrifice", s) => Some((Rule::CantHappen(Happening::Sacrificed), s)),
+        ("BlockWith", f) => Some((Rule::CantBlock, f)),
+        _ => None,
+    }
+}
+
+/// "You can't sacrifice [permanents]", "your opponents can't block with [creatures]" (CR 101.2, 614.17, 509.1b):
+/// nobody else could, for a player sacrifices and blocks with what they control (CR 701.21a, 509.1a), so it is the
+/// rule over those permanents. A ban on paying some costs alone with them refuses.
+fn over_their_own(x: &Value, (rule, of): (Rule, &Value)) -> Result<Ability, Refusal> {
+    use gx_ir::filter::{ObjSet, Zone};
+    super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+    let theirs = match who(x.get("affected").unwrap_or(&Value::Null))? {
+        YOU => Some(Relation::You),
+        PlayerSet::Opponents(PlayerRef::You) => Some(Relation::Opponent),
+        PlayerSet::All => None,
+        _ => return Err(shape("player rule players")),
+    };
+    let of = if rule == Rule::CantBlock {
+        of
+    } else {
+        super::statics::check_keys(of, &["objects", "paying"])?;
+        if !super::null(of.get("paying")) {
+            return Err(shape("sacrifice ban on a cost"));
+        }
+        of.get("objects").unwrap_or(&Value::Null)
+    };
+    let mut all: Vec<_> = theirs.map(Filter::Controller).into_iter().collect();
+    match filter(of)? {
+        Filter::Any => {}
+        Filter::AllOf(more) => all.extend(more),
+        f => all.push(f),
+    }
+    Ok(Ability::Static(StaticAbility {
+        scope: Scope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: if all.is_empty() {
+                Filter::Any
+            } else {
+                Filter::AllOf(all)
+            },
+        }),
+        changes: vec![Change::Rule(Box::new(rule))],
+        cond: None,
+    }))
+}
+
 /// Whether [`ability`] lowers the change `c`.
 fn ours(c: &Value) -> bool {
     shield(c).is_some()
+        || kept_from(c).is_some()
         || nearest(c)
         || owned(c).is_some()
         || permit::owned(c)
@@ -847,6 +905,11 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         && let Some(spells) = shield(one)
     {
         return Some(shielded(x, spells));
+    }
+    if let [one] = changes
+        && let Some(ban) = kept_from(one)
+    {
+        return Some(over_their_own(x, ban));
     }
     if matches!(changes, [one] if nearest(one)) {
         return Some(sent_nearest(x));

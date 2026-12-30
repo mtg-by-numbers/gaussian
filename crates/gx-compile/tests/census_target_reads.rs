@@ -432,7 +432,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
             measure(m, seen);
         }
         Cond::Prime(n) => value(n, seen),
-        Cond::Holds(_, p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
+        Cond::Holds(_, p)
+        | Cond::MaxSpeed(p)
+        | Cond::AttacksEnchanted(p)
+        | Cond::SorceryTime(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
@@ -898,8 +901,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) => {}
         Effect::SeatAbility(x) => player_ref(x.seat, seen),
         Effect::DelayedTrigger(d) => {
-            if let Some(gx_ir::ability::Followed::Target(i)) = d.subject {
-                obj_ref(ObjRef::Target(i), seen);
+            use gx_ir::ability::Followed;
+            match d.subject {
+                Some(Followed::Target(i) | Followed::Damaged(i)) => {
+                    obj_ref(ObjRef::Target(i), seen);
+                }
+                Some(Followed::Affected(k)) => obj_set(&ObjSet::Affected(k), seen),
+                Some(Followed::Created(_)) | None => {}
             }
             if let Some(s) = &d.hold {
                 obj_set(s, seen);

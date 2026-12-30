@@ -122,7 +122,7 @@ fn unleash_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let v = cx.d.view();
     let copies = chars::copies(v.ce_orders);
     let own = asked
-        || chars::ability_faces(prog, (copies, f.piles), slot, v.chars, si)
+        || chars::ability_faces(prog, (copies, f.patches), slot, v.chars, si)
             .any(|(card, face)| prog.entry(card, face).unleash);
     own && !lost_all(cx, u)
 }

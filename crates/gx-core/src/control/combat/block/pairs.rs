@@ -451,7 +451,14 @@ pub(super) fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if a.protection & gx_view::chars::PROTECTION_CHOSEN != 0 {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
-    gx_view::chars::protected_from(prog, v.chars_spill, &ae, &be, b.obj.to_u32(), &fx)
+    gx_view::chars::protected_from(
+        prog,
+        (v.chars_spill, cx.g.regions().patches),
+        &ae,
+        &be,
+        b.obj.to_u32(),
+        &fx,
+    )
 }
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,

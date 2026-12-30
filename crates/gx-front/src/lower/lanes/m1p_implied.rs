@@ -283,8 +283,8 @@ fn merged(kept: &Value, specs: Vec<Value>, player: bool) -> Option<Value> {
 /// The ability `a` with each two words that share one limit ("up to three target creatures or creature
 /// cards in graveyards") made the one word they are (CR 115.1, 601.2c): objects of one kind and those of
 /// another, chosen in any mix, each two spec the next to the other and each with that same count.
-pub(super) fn one_limit(a: &Value) -> Option<Value> {
-    use super::m1_t4::{field_mut, inner};
+pub(in crate::lower) fn one_limit(a: &Value) -> Option<Value> {
+    use crate::lower::total_word::{field_mut, inner};
     let mut out = a.clone();
     let args = field_mut(inner(&mut out)?, "args")?;
     let list = field_mut(field_mut(args, "announcement")?, "targets")?;

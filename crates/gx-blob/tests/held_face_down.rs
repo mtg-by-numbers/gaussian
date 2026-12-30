@@ -154,3 +154,31 @@ fn a_copy_of_a_face_down_spell_does_not_name_the_card() {
         }
     }
 }
+
+/// CR 708.5, 731.2e: a card merged over or under a face-down creature leaves that creature's card for its
+/// controller alone to look at, though it is but a part of the permanent.
+#[test]
+fn a_face_down_card_of_a_merged_permanent_is_not_named() {
+    use gx_state::event::emit::face_change;
+    use gx_state::event::emit::pile::{merge_operand, pack_comp};
+    let merged = |card: u32, over: bool| {
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+        let ev = Event::zone_move(0, 0, bf, Cause::Create);
+        em(&mut g, &mut d, ev.with_b(card | u32::from(OWNER) << 24));
+        let o = g.obj(0).unwrap().to_u32();
+        em(&mut g, &mut d, Event::new(K::TurnFaceDown, 0).with_a(o));
+        let join = Event::new(K::SetFace, 0).with_a(o).with_b(pack_comp(60, 0, OWNER, 0));
+        let join = join.with_c(merge_operand(over, 0, 0));
+        em(&mut g, &mut d, join.with_cause(face_change::MERGE));
+        assert_ne!(g.slots[0].pile, 0);
+        g
+    };
+    for over in [false, true] {
+        let (a, b) = (merged(41, over), merged(42, over));
+        for seat in 0..N as u8 {
+            let same = seat_blob(&a, seat) == seat_blob(&b, seat);
+            assert_eq!(same, seat != OWNER, "seat {seat}, over {over}");
+        }
+    }
+}

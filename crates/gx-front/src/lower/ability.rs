@@ -980,6 +980,8 @@ fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| super::lanes::exiled_tops::ability(a))
         .or_else(|| super::player_rule::named::ability(a))
         .or_else(|| super::player_rule::top::ability(a))
+        .or_else(|| super::lanes::m1_l19::ability(a))
+        .or_else(|| super::xrun::hook(a))
         .or_else(|| super::lanes::ability(a))
         .or_else(|| super::result_set::ability(a))
 }

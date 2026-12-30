@@ -415,10 +415,10 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
             .filter(|s| s.incarnation == r.incarnation && prev.is_none_or(|p| r.slot > p))
             .and_then(|s| {
                 let si = usize::from(r.slot);
-                let own = build::piled_defs(prog, (copies, f.piles), s, v.chars, si);
+                let own = build::piled_defs(prog, (copies, f.patches), s, v.chars, si);
                 let vis = build::visible(prog, &f, v.chars, si, s) && skip_step::enabled(prog);
                 let skips = vis
-                    .then(|| skip_step::piled_defs(prog, (copies, f.piles), s, v.chars, si))
+                    .then(|| skip_step::piled_defs(prog, (copies, f.patches), s, v.chars, si))
                     .into_iter()
                     .flatten();
                 let g = yard_grant::def_for(&grants, v.chars, si, s);
@@ -539,7 +539,7 @@ pub fn of_component(e: ReplEntry, nth: u8) -> ReplEntry {
 /// copied face (CR 707.2), a merged permanent's the component the entry names (CR 702.140e).
 pub fn face_of(
     prog: &dyn Program,
-    (copies, piles): (bool, &[gx_state::store::d11_copy_faces::Pile]),
+    (copies, patches): (bool, &[gx_state::store::d11_copy_faces::Patch]),
     (slot, ch, si): (
         &gx_state::store::d01_store_identity_zones::Slot,
         &[u8],
@@ -547,7 +547,7 @@ pub fn face_of(
     ),
     e: &ReplEntry,
 ) -> Option<(u16, u8)> {
-    crate::chars::ability_faces(prog, (copies, piles), slot, ch, si).nth(e.reserve.into())
+    crate::chars::ability_faces(prog, (copies, patches), slot, ch, si).nth(e.reserve.into())
 }
 
 /// The event kind prevention shields and damage replacements listen on: the
