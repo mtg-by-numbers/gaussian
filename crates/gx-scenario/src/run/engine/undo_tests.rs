@@ -46,6 +46,7 @@ mod entering_attacker;
 mod entering_conditions;
 mod enters_when;
 mod enters_with_more;
+mod entry_becomes;
 mod entry_quality;
 mod event_ban;
 mod excess;
@@ -569,6 +570,34 @@ fn a_question_about_a_counter_kind_is_undone_and_forked() {
     );
 }
 
+/// A chosen permanent that returns to its owner when a third player leaves is taken out of a later
+/// sacrifice or tap offer, and every step undoes, forks, and reloads cleanly (CR 701.21a, 118.3, 118.12, 800.4a).
+#[test]
+fn a_lent_pick_taken_back_on_leave_is_undone_and_forked() {
+    for name in [
+        "701/a-creature-that-goes-back-to-its-owner-is-not-sacrificed-for-the-player-who-chose-it",
+        "701/a-real-offer-of-two-creatures-is-off-when-one-goes-back-to-its-owner",
+        "118/a-real-offer-of-two-creatures-that-both-go-back-to-their-owner-is-not-paid",
+        "118/a-real-offer-to-tap-a-creature-is-off-when-it-goes-back-to-its-owner",
+        "118/a-real-offer-to-tap-a-creature-is-off-when-its-owner-leaves",
+        "118/a-lent-pick-stays-off-after-a-payment-rolls-back",
+        "118/a-lent-pick-is-off-when-its-lender-leaves-during-a-payment",
+        "101/a-set-counted-before-ret-keeps-a-lent-pick-despite-a-later-branch",
+        "118/a-player-whose-lent-sacrifice-goes-back-still-loses-life-under-unless",
+        "118/a-player-whose-chosen-sacrifice-leaves-with-its-owner-still-loses-life-under-unless",
+        "118/a-chooser-who-leaves-after-picking-lent-creatures-does-not-pay-the-offer",
+        "118/a-tap-offer-still-triggers-when-another-player-taps-after-a-lent-pick-goes-back",
+        "118/a-player-still-choosing-two-for-an-offer-cannot-pay-when-one-goes-back",
+        "701/a-player-still-choosing-two-sacrifices-owes-another-when-one-goes-back",
+        "701/a-player-done-choosing-two-sacrifices-does-not-choose-again-when-one-goes-back",
+        "701/a-set-cleared-and-reused-for-a-sacrifice-keeps-a-lent-pick-for-the-first-step",
+        "101/a-lent-creature-returned-to-hand-is-kept-when-its-lender-leaves",
+        "101/a-lent-creature-exiled-is-kept-when-its-lender-leaves",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
 /// Replays a 4-seat scenario to action `k`, decodes the answering seat's copy strictly, applies
 /// action `k`, and diffs the resulting seat copy against the true game after action `k + 1`.
 fn play_on_seat_copy_at(
@@ -718,4 +747,19 @@ fn slot_zero_at_incarnation_sixteen_returns_its_exiled_card_from_a_seats_copy() 
             assert!(w != Ok(String::new()), "exiler #{k} wrong engine: {w:?}");
         }
     }
+}
+
+/// CR 506.4c, 508.7a: every action of an attacked planeswalker or battle leaving combat and
+/// attackers being reselected undoes cleanly and forks identically.
+#[test]
+fn attacked_permanent_leaving_and_reselect_undoes() {
+    each_action_undone_and_forked(
+        "506/a-real-reselect-spell-moves-one-attacker-to-a-stolen-planeswalker-and-leaves-the-other-attacking-nothing",
+    );
+    each_action_undone_and_forked(
+        "506/a-real-reselect-spell-moves-one-attacker-to-a-battle-that-lost-and-regained-its-type",
+    );
+    each_action_undone_and_forked(
+        "509/a-real-exactly-one-attacker-still-allows-voluntarily-double-blocking-a-taxed-menace-attacker",
+    );
 }

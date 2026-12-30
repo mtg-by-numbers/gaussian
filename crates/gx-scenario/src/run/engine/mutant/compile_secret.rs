@@ -41,7 +41,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::VotesAreTheFirstWords, &["701.38b"], &["a-real-secret-vote-draws-for-one-word-and-hurts-a-random-opponent-for-the-other"]),
     (M::VotesForAPlayerAreYours, &["701.38b"], &["a-real-secret-vote-for-another-player-hurts-each-opponent-by-the-votes-they-got", "a-real-secret-vote-for-players-draws-for-each-and-lets-the-others-put-a-permanent"]),
     (M::SecretVoteForOneself, &["701.38b"], &["a-real-secret-vote-for-another-player-hurts-each-opponent-by-the-votes-they-got"]),
-    (M::AnyoneIsChosen, &["608.2d", "119.1", "701.55b"], &["a-real-spirits-highest-number-hurts-one-opponent-who-may-cast-an-exiled-card", "a-real-creature-goes-to-the-player-its-controller-chooses-among-the-lowest", "a-real-artifacts-death-lets-the-opponent-with-the-most-life-face-the-choice", "a-real-pegasus-counts-the-lands-of-the-opponent-chosen-among-those-with-more"]),
+    (M::AnyoneIsChosen, &["509.1b", "608.2d", "119.1", "701.55b"], &["a-real-gate-enters-paying-life-and-bars-most-life-players-blockers", "a-real-spirits-highest-number-hurts-one-opponent-who-may-cast-an-exiled-card", "a-real-creature-goes-to-the-player-its-controller-chooses-among-the-lowest", "a-real-artifacts-death-lets-the-opponent-with-the-most-life-face-the-choice", "a-real-pegasus-counts-the-lands-of-the-opponent-chosen-among-those-with-more"]),
 ];
 
 /// The module each wrong lowering breaks.

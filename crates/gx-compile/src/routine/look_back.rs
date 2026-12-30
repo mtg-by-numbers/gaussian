@@ -57,8 +57,24 @@ fn looks_at(v: &Value) -> Option<(u8, bool)> {
 /// (CR 701.20b): the set still lists them as the objects they were, so a card moved later is
 /// no longer found there, and its size too is taken right after the reveal.
 pub(super) fn reveals(e: &Effect) -> bool {
-    matches!(e, Effect::Library(l) if matches!(**l, Library::RevealMatching { .. }
-        | Library::RevealTops { .. } | Library::RevealAtRandom { .. }))
+    match e {
+        Effect::Library(l) => matches!(
+            **l,
+            Library::RevealMatching { .. }
+                | Library::RevealTops { .. }
+                | Library::RevealAtRandom { .. }
+        ),
+        Effect::ForEachPlayer(x) => matches!(
+            &x.body[..],
+            [Effect::If { cond: gx_ir::flow::Cond::Kept(p), then, otherwise }]
+                if otherwise.is_empty()
+                    && matches!(
+                        &then[..],
+                        [Effect::Library(l)] if matches!(&**l, Library::RevealTops { players: gx_ir::filter::PlayerSet::One(q), .. } if q == p)
+                    )
+        ),
+        _ => false,
+    }
 }
 
 /// Whether effect `e` reveals the one top card of a library: a later "it" is that card, and asks what it

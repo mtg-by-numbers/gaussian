@@ -171,7 +171,8 @@ fn in_exile(of: &Value) -> bool {
     let zone = |z: &Value| {
         let any = z.get("filter").and_then(kind) == Some("Any");
         let scope = z.get("scope").and_then(|s| s.get("Shared"));
-        any && scope.and_then(Value::str) == Some("Exile")
+        any && z.get("kind").and_then(Value::str) == Some("Card")
+            && scope.and_then(Value::str) == Some("Exile")
     };
     kind(of) == Some("InSet") && kind(args(of)) == Some("Zone") && zone(args(args(of)))
 }

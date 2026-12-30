@@ -193,3 +193,42 @@ fn a_keyword_of_a_copy_that_is_a_creature_lowers() {
     assert_eq!(refused(if_copied(CREATURE, 1, &then, &[])), "shape:enter copy");
     assert_eq!(refused(if_copied(CREATURE, 0, &then, &then)), "shape:enter copy");
 }
+
+/// CR 614.1c, 613.2a, 708.11: copiable entry-form choices lower to
+/// `Entry::becomes_choice`, on entry alone or on entry and turn face up.
+#[test]
+fn copiable_entry_becomes_choices_lower() {
+    let pt = |p: i32, t: i32| {
+        format!(
+            r#"{{"kind":"Copiable","args":[{{"kind":"SetBasePowerToughness","args":{{"power":{{"kind":"Constant","args":{p}}},"toughness":{{"kind":"Constant","args":{t}}}}}}}]}}"#
+        )
+    };
+    let flying = r#"{"kind":"Copiable","args":[{"kind":"GrantKeyword","args":{"kind":"Flying"}}]}"#;
+    let choose = effect(&format!(
+        r#"{{"Entry":{{"ChooseChanges":[[{}],[{},{}]]}}}}"#,
+        pt(4, 4),
+        pt(2, 3),
+        flying
+    ));
+    let e = match lower(&[choose]) {
+        Ok(Ability::Enter(e)) => e,
+        other => panic!("not an entry: {other:?}"),
+    };
+    let bc = e.becomes_choice.expect("becomes choice");
+    assert!(!bc.turned_up && !bc.coin && bc.options.len() == 2);
+    assert_eq!(bc.options[0].set_pt, Some((4, 4)));
+    assert_eq!(bc.options[1].set_pt, Some((2, 3)));
+    assert_eq!(bc.options[1].add_keywords, [Keyword::Flying]);
+
+    let turn_up = json(
+        r#"{"kind":"AsEvent","args":{"event":"EntersOrTurnsFaceUp","object":{"kind":"Source"},"actions":{"kind":"List","args":[{"kind":"Term","args":{"family":"EnterOrFaceUpAction","form":"EntersWithPTOfChoice","operands":[{"kind":"Term","args":{"family":"PT","form":"PT","operands":[{"kind":"Integer","args":6},{"kind":"Integer","args":1}]}},{"kind":"Term","args":{"family":"PT","form":"PT","operands":[{"kind":"Integer","args":1},{"kind":"Integer","args":6}]}}]}}]}}}"#,
+    );
+    let e2 = match ability::ability(&turn_up) {
+        Ok(Ability::Enter(e)) => e,
+        other => panic!("not a turn-up entry: {other:?}"),
+    };
+    let bc2 = e2.becomes_choice.expect("turn-up becomes");
+    assert!(bc2.turned_up && !bc2.coin);
+    assert_eq!(bc2.options[0].set_pt, Some((6, 1)));
+    assert_eq!(bc2.options[1].set_pt, Some((1, 6)));
+}

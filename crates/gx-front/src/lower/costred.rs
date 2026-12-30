@@ -273,7 +273,9 @@ pub(super) fn next_spell_x(a: &Value) -> Option<Result<Effect, Refusal>> {
     };
     let t = args(term);
     let said = |k: &str| t.get(k).and_then(Value::str);
-    if (said("family"), said("form")) != (Some("SpellEffect"), Some("DecreaseManaCostX")) {
+    if kind(term) != Some("Term")
+        || (said("family"), said("form")) != (Some("SpellEffect"), Some("DecreaseManaCostX"))
+    {
         return None;
     }
     let [list, x] = t.get("operands")?.arr()? else {

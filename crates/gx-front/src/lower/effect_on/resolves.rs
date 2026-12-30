@@ -117,6 +117,8 @@ fn program(p: &Value) -> Result<Vec<BodyStep>, Refusal> {
     let exiled = kind(first) == Some("Effect")
         && kind(op) == Some("Move")
         && super::exiles(args(op))
+        && field(field(field(args(op), "destination"), "Exile"), "visibility").str()
+            == Some("FaceUp")
         && kind(of) == Some("One")
         && kind(args(of)) == Some("Affected");
     if !exiled || rest.is_empty() {

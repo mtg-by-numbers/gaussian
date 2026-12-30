@@ -295,6 +295,8 @@ struct Turn {
     /// Its place in the path.
     depth: u8,
     picks: Set,
+    /// The mana before it, where it changes nothing else but life ([`Search::idle`]).
+    before: Option<[u16; KINDS]>,
 }
 
 /// A search on its way.
@@ -628,7 +630,7 @@ impl Search<'_, '_> {
             return false;
         }
         let r = at(&self.seat.row, i);
-        let turn = Turn {
+        let mut turn = Turn {
             row: i as u8,
             fee: r.fee,
             add: r.add,
@@ -636,12 +638,29 @@ impl Search<'_, '_> {
             unsure: self.may(&r, &p.s) == May::Unsure,
             depth,
             picks,
+            before: None,
         };
         let mut q = *p;
         self.seat.make(&r, picks, &mut q.s);
         self.follow(&mut q, i, depth);
         self.like.trim(&mut q.s);
+        turn.before = self.idle(p, &q, &turn).then_some(p.units);
         self.pay(&mut q, &turn, (0, None), 0)
+    }
+
+    /// Whether the step `t` from `p` to `q`, but for its mana, only costs mana and maybe life: where it adds the
+    /// mana that it cost, nothing is won, and one mana could be changed for its like once for each life there is.
+    fn idle(&self, p: &Pos, q: &Pos, t: &Turn) -> bool {
+        let first = t.depth == 0 && self.next.first.is_some();
+        t.fee != 0
+            && !t.open
+            && !first
+            && q.s.life <= p.s.life
+            && (q.owe, q.left) == (p.owe, p.left)
+            && State {
+                life: p.s.life,
+                ..q.s
+            } == p.s
     }
 
     /// Pays the fee of `t` from group `g` on, `left` pips of it, with units of kind `from` or later,
@@ -736,7 +755,7 @@ impl Search<'_, '_> {
                 guess => {
                     self.guess = guess.map(|n| n - u8::from(t.open));
                     gain.add(&mut q.units, set);
-                    let paid = self.go(q, t.depth + 1);
+                    let paid = t.before != Some(q.units) && self.go(q, t.depth + 1);
                     self.guess = guess;
                     paid
                 }

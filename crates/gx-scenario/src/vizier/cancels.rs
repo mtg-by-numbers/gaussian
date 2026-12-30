@@ -176,6 +176,7 @@ impl Driver<'_> {
                 self.apply(by, Verb::Choose, vec![Arg::Int(0)])
             }
             _ if self.keep_copy_target(by)? => Ok(()),
+            None if self.keeps_a_copy(by)? => Ok(()),
             _ => self.cancel(by),
         }
     }

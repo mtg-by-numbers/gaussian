@@ -1,0 +1,44 @@
+# CR 118.12, 118.3, 701.26a, 800.4a: 42e4d4d8 offers each opponent to tap an untapped creature they control.
+# p2 chooses @x (owned by p4, controlled by p2). While p3 is asked, p4 concedes and @x leaves the game with p4;
+# p3 declines. Nobody tapped a creature, so @s stays untapped and no token is created.
+scenario a-real-offer-to-tap-a-creature-is-off-when-its-owner-leaves
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag multiplayer leave choice oracle combat tap
+def "Stand-in Sea Beast" oracle 42e4d4d8-e4e0-4cf8-a6d0-887a17513280
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Sea Beast" as @s
+card p4 battlefield "Stand-in Bear" as @x controller p2
+card p3 battlefield "Stand-in Bear" as @c
+card p4 battlefield "Stand-in Bear" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @x
+
+[expect]
+decision p3 choose
+
+[actions]
+p4 concede
+p3 choose done
+
+[expect]
+decision p1 priority
+stack 0
+untapped @s
+count p1 battlefield 1

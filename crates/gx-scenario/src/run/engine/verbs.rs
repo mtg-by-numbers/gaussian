@@ -28,6 +28,10 @@ pub struct CastInfo(
     pub (u8, u8),
     pub u8,
     pub Option<(u8, u8)>,
+    /// The kicker records that objects pay and no mana does, a bit each.
+    pub u8,
+    /// The fewest and the most modes it has when its extra cost is paid, and the same when it is not (CR 702.33d).
+    pub Option<[(u8, u8); 2]>,
 );
 
 /// The casts a zone offers by a play permission: `(paid, free)`, each the face
@@ -518,14 +522,23 @@ impl<G: Layout> Game<G> {
             .take(8)
             .enumerate()
             .fold(0u8, |m, (i, c)| m | (u8::from(c.entwine()) << i));
+        let objects = (rows.iter().filter(|c| c.is_kick()).take(8).enumerate())
+            .filter(|(_, c)| c.alt.kind != 0 && c.pips == [0; 8])
+            .fold(0u8, |m, (i, _)| m | 1 << i);
+        let when = (self.prog.spell(card, 0)).and_then(|sp| self.prog.mode_when(sp.routine));
+        let picks = when.map(|w| [(w.then.min, w.then.max), (w.otherwise.min, w.otherwise.max)]);
         let m0 = self.prog.spell(card, 0).map_or(0, |sp| sp.modes);
         let mut nm = paid[0];
         let mut nothing = None;
         if lay == L::NORMAL {
             nothing = self.first_listed(sl, free)?;
-            nm = self.first_listed(sl, paid)?.or(nothing).unwrap_or(nm);
+            let listed = self.first_listed(sl, paid)?.or(nothing);
+            nm = match listed {
+                None => self.sole_cast(sl)?.unwrap_or(nm),
+                Some(way) => way,
+            };
         }
-        Ok(CastInfo(lay, fl, k, m0, nm, ent, nothing))
+        Ok(CastInfo(lay, fl, k, m0, nm, ent, nothing, objects, picks))
     }
 
     /// The first of `casts`, each a face nibble and a mode, that the pending
@@ -543,14 +556,85 @@ impl<G: Layout> Game<G> {
         Ok(None)
     }
 
+    /// The face nibble and the mode of the one way the pending decision lists to cast the card in `slot`
+    /// face up: face down is a way that is said (CR 708.4).
+    fn sole_cast(&mut self, slot: usize) -> Result<Option<(u8, u8)>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        let codes = self.legal_codes(&dec)?.into_iter();
+        let mut ways = codes
+            .filter(|&c| gx_core::legal::class_of(c) == class::CAST)
+            .map(|c| cast::split(gx_core::legal::arg_of(c)))
+            .filter(|c| usize::from(c.0) == slot && c.2 != cast_as::FACE_DOWN);
+        Ok(match (ways.next(), ways.next()) {
+            (Some((_, face, mode)), None) => Some((face, mode)),
+            _ => None,
+        })
+    }
+
+    /// The operand the pending decision lists for the cast of `h`, a card of several faces, as `face` in
+    /// the mode `mode` a cast from the hand has: itself, or the one of a permission to cast the card from
+    /// where it is, which names the face by its place among the card's options (CR 601.3e, 709.3).
+    fn cast_permitted(&mut self, h: &str, (face, mode): (u8, u8)) -> Result<(u8, u8), Refusal> {
+        use gx_view::ce::part::layout as L;
+        let as_said = (face, mode);
+        let Some(sl) = self.live_slot(h).or_else(|| self.follow(h)) else {
+            return Ok(as_said);
+        };
+        let r = self.g.regions();
+        let Some(s) = r.slots.get(sl) else {
+            return Ok(as_said);
+        };
+        let lay = self.prog.layout(s.card);
+        let at = (s.zone, r.n);
+        if lay == L::NORMAL || self.first_listed(sl, &[as_said])?.is_some() {
+            return Ok(as_said);
+        }
+        let halves = matches!(lay, L::SPLIT | L::ROOM);
+        let i = if halves { face.saturating_sub(1) } else { face };
+        let kind = zone::kind(at.0, at.1);
+        let ways: Vec<(u8, u8)> = match kind {
+            zone::ZoneKind::Graveyard if !halves && face == 0 => {
+                let own = FROM_GRAVEYARD.0.iter().copied();
+                own.filter(|&(_, m)| m != cast_as::TRANSFORMED).collect()
+            }
+            zone::ZoneKind::Graveyard => {
+                let typed = if halves { 5 + i } else { 5 };
+                let given = [(4 + face, 9), (6 + face, 9), (8 + face, 9)];
+                let by_rule = [(10 + 2 * i, 15), (typed, 15), (face, 10)];
+                by_rule.into_iter().chain(given).collect()
+            }
+            zone::ZoneKind::Exile if !halves && face == 0 => FROM_EXILE.0.to_vec(),
+            zone::ZoneKind::Exile => (0..4).map(|price| (8 + 2 * price + i, 12)).collect(),
+            zone::ZoneKind::Library if !halves && face == 0 => FROM_LIBRARY.0.to_vec(),
+            zone::ZoneKind::Library => vec![(4 + i, 13), (10 + 2 * i, 13), (2, 13)],
+            _ => return Ok(as_said),
+        };
+        Ok(self.first_listed(sl, &ways)?.unwrap_or(as_said))
+    }
+
     /// Whether the announce stage's open decision is a hybrid or Phyrexian
-    /// symbol's payment choice: the face has such symbols and the decision
-    /// lists only numbered choices.
-    fn flex_pending(&mut self, card: u16, face: u8) -> Result<bool, Refusal> {
-        if self.prog.flex_pips(card, face).is_empty() {
+    /// symbol's payment choice: the cost paid ([`Self::flex_symbols`]) has such
+    /// symbols and the decision lists only numbered choices.
+    fn flex_pending(&mut self, card: (u16, u8), instead: bool) -> Result<bool, Refusal> {
+        if self.flex_symbols(card, instead).is_empty() {
             return Ok(false);
         }
         Ok(self.listed(code(class::CHOOSE, 0))? || self.listed(code(class::CHOOSE, 1))?)
+    }
+
+    /// The hybrid and Phyrexian symbols of the cost a cast pays: the mana cost's, or those of the
+    /// cost paid `instead` of it (CR 107.4e, 118.9).
+    pub(super) fn flex_symbols(
+        &self,
+        (card, face): (u16, u8),
+        instead: bool,
+    ) -> Vec<gx_prog::spell::FlexPip> {
+        let rows = self.cast_rows(card, face);
+        let other = rows.iter().map(|c| c.symbols.all()).find(|s| !s.is_empty());
+        let other = other.filter(|_| instead);
+        other.unwrap_or(self.prog.flex_pips(card, face)).to_vec()
     }
 
     /// Whether `obj` was cast for an alternative cost, as the core's facts hold it.
@@ -603,6 +687,7 @@ impl<G: Layout> Game<G> {
             (ob_h, fa)
         };
         if let Some((d, card, face, as_, fl, fr, cur, addl)) = ann {
+            let instead = as_ != cast_as::NORMAL || fl & cast::flag::ALT != 0;
             let rs = self.cast_rows(card, face);
             let ha = rs.iter().any(|c| c.alternative());
             let hc = rs.iter().any(|c| c.choice());
@@ -625,13 +710,15 @@ impl<G: Layout> Game<G> {
                     Some(cast::Asked::Mode) => CastPending::Mode,
                     Some(cast::Asked::X) => CastPending::X,
                     Some(cast::Asked::Mana(..)) => CastPending::Mana,
-                    _ if self.flex_pending(card, face)? => CastPending::Flex,
+                    _ if self.flex_pending((card, face), instead)? => CastPending::Flex,
                     _ => CastPending::None,
                 }
             };
         }
-        let dn = matches!(p, CastPending::Mode | CastPending::Target)
-            && self.listed(code(class::DONE, 0))?;
+        let dn = matches!(
+            p,
+            CastPending::Mode | CastPending::Target | CastPending::CostLeg
+        ) && self.listed(code(class::DONE, 0))?;
         let win = p == CastPending::Mana && self.window_open()?;
         let alt = fa || ob_h.is_some_and(|o| self.alt_fact(o));
         Ok((p, dn, win, alt))
@@ -644,6 +731,13 @@ impl CoreEngine {
             Either::N2(g) => g.cast_info(s, h),
             Either::N4(g) => g.cast_info(s, h),
             Either::N8(g) => g.cast_info(s, h),
+        })
+    }
+    pub fn cast_permitted(&mut self, h: &str, fm: (u8, u8)) -> Option<Result<(u8, u8), Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.cast_permitted(h, fm),
+            Either::N4(g) => g.cast_permitted(h, fm),
+            Either::N8(g) => g.cast_permitted(h, fm),
         })
     }
     pub fn cast_probe(

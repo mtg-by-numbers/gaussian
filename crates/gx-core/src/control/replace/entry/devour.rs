@@ -139,10 +139,10 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         u32::from(if amplify { en.amplify } else { en.devour })
     });
     let all = (1u32 << cx.g.regions().n) - 1;
-    // CR 707.2, 702.82a: a copy that devours what it copies still is a copy of it.
+    // CR 707.2, 702.82a: every entering copy keeps its patch when a devoured creature leaves.
     let mut ins = match amplify || objs.is_empty() {
         true => 0,
-        false => copying::keep_patch(&mut *cx.g, rows, mv, cx.env.staging).map_err(e)?,
+        false => copying::keep_patch(&mut *cx.g, rows, cx.env.staging).map_err(e)?,
     };
     let mv = mv + ins;
     for &o in objs {

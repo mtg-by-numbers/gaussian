@@ -140,6 +140,13 @@ impl super::Filter {
             .any(|o| o.kind == kind::SUM_GROUP)
     }
 
+    /// The this-turn tallies its operands read ([`kind::TALLY`], CR 500.4).
+    pub fn tallies(&self) -> impl Iterator<Item = u16> + '_ {
+        (self.ops.iter().take(usize::from(self.ops_n)))
+            .filter(|o| o.kind == kind::TALLY)
+            .map(|o| o.arg as u16)
+    }
+
     /// Whether an operand is the triggering event's amount (CR 603.2): read from the stack
     /// object too, so a pending trigger cannot test it.
     pub fn reads_event_amount(&self) -> bool {

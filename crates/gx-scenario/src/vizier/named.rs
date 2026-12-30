@@ -212,6 +212,17 @@ impl Driver<'_> {
         Ok(copy.is_some())
     }
 
+    /// Whether `by` leaves the targets of a new copy of theirs that the engine asked nothing for, because there is
+    /// nothing else to choose (CR 707.10c). Once for each copy.
+    pub(super) fn keeps_a_copy(&mut self, by: usize) -> Result<bool, Refusal> {
+        let copies = self.eng.copies_on_stack(by as u8);
+        let new = copies
+            .into_iter()
+            .find(|c| !self.auto_choice.copies.contains(c));
+        self.auto_choice.copies.extend(new);
+        Ok(new.is_some() && self.at_priority()?)
+    }
+
     /// The list `named` where the engine asks for the new targets of a copy (CR 707.10c): each
     /// name goes to the target asked about. What the engine passed over on the way had nothing
     /// else to choose, and the copy has to have the very target named there. `false`: no copy is

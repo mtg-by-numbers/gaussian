@@ -1,0 +1,64 @@
+# CR 707.2, 707.9b, 608.2c. As combat begins the player of 9f2d2fda exiles a creature card from their graveyard and makes a token that
+# is a copy of it, a 4/4 black Zombie. It has haste for the turn, and what the card does as it enters happens (a card is drawn).
+scenario a-real-card-exiled-from-the-graveyard-comes-back-as-a-black-zombie-with-haste
+cites 707.9b
+source cr-rule 707.9b
+seats 4
+format commander
+tag oracle triggers
+def "Sand Gift" oracle 9f2d2fda-f098-4375-8fe9-63f929e3928c
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Seer" oracle c6a3a882-a127-4590-93d7-679ef4313efe
+
+[setup]
+card p1 battlefield "Sand Gift" as @g
+card p1 graveyard "Leaf Seer" as @y
+card p1 graveyard "Plain Cub" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @y
+offered choose @c
+
+[actions]
+p1 choose @y
+
+[expect]
+zone @y exile
+zone @c graveyard
+tokens p1 1 creature
+token @t "4/4 Zombie"
+stats @t 4 4
+colour @t B
+subtype @t Zombie
+not-subtype @t Elf
+has-keyword @t haste
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @t haste

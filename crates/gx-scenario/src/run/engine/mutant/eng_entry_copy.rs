@@ -204,7 +204,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DeclinedLosesTapped, &["614.12"], &[STAYS_TAPPED]),
     (M::PrintedStatics, &["707.5"], &[LORD_COPY, LORD_SHAPE]),
     (M::CopyHasNoHaste, &["707.9a"], &[HASTY]),
-    (M::CopyDevoursItsValues, &["707.2"], &[DEVOURED]),
+    (
+        M::CopyDevoursItsValues,
+        &["702.82a", "707.2"],
+        &[
+            DEVOURED,
+            "a-real-token-copy-of-a-merged-creature-devours-what-it-copies",
+            "a-real-first-copy-devours-what-a-second-copy-copies",
+            "a-real-copy-with-devour-keeps-values-when-copied-owner-leaves",
+        ],
+    ),
     (M::NewPatchHidesTheLowerCard, &["702.140e"], &[DEVOURS_LESS, DEVOURS_UNDER]),
     (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
     (M::SpellCopyKeepsPrintedStatics, &["613.1f", "613.1a"], &[SPELL_COPY, SPELL_COPY_ENDS]),

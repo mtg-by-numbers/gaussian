@@ -25,8 +25,8 @@ pub const COST: u16 = operand_x::AT_COST
 /// source's attachment is read (CR 301.5), and the choice it made as it entered (CR 607.2d).
 pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED | needs::CHOSEN;
 /// The blocker side of a blocking restriction: [`COMBAT`], and the
-/// blocker's counters are counted as blockers are declared (CR 122.1).
-pub const COMBAT_BLOCKER: u16 = COMBAT | counters::AT_COMBAT;
+/// blocker's counters are counted as blockers are declared (CR 122.1), and its abilities read (CR 113.10).
+pub const COMBAT_BLOCKER: u16 = COMBAT | counters::AT_COMBAT | family::AT_SCOPE;
 /// A blocking restriction a resolving effect makes: it has no source
 /// permanent to read an attachment from.
 pub const COMBAT_EFFECT: u16 = operand_read::AT_COMBAT;

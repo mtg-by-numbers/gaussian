@@ -12,6 +12,7 @@
 use crate::op::spec::chars_field::{self as cf, FieldMask};
 use crate::op::spec::facet::{self as f, FacetSet};
 
+pub use eval::compare;
 use eval::holds;
 
 /// Which Auras a granted protection does not remove (CR 702.16n, `Program::granted_protection_keeps`).
@@ -262,7 +263,7 @@ impl Atom {
         if atom::row(self.kind).needs & needs::TARGETS != 0 {
             Some(self.value as u8)
         } else if self.kind == atom::COMBAT_HISTORY && self.value & word::WITH == word::TARGET {
-            Some((self.value >> word::TARGET_SHIFT) as u8)
+            Some(((self.value >> word::TARGET_SHIFT) & 3) as u8)
         } else {
             None
         }

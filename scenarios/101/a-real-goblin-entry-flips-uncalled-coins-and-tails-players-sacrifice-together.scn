@@ -1,0 +1,91 @@
+# When a Goblin enters, each player flips an uncalled coin and each player whose coin comes up
+# tails chooses a creature in turn order and sacrifices it simultaneously; a player with none
+# does nothing, and heads sacrifices nothing (CR 705.2, 101.4).
+scenario a-real-goblin-entry-flips-uncalled-coins-and-tails-players-sacrifice-together
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag coin oracle
+def "Stand-in Assassin" oracle faf9bb36-e537-42a8-b9ee-bf2c50b0e5bd
+def "Stand-in Goblin" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Assassin" as @a
+card p1 hand "Stand-in Goblin" as @g
+mana p1 {3}{R}{R}{1}{R}
+card p1 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2a
+card p2 battlefield "Stand-in Bear" as @b2b
+card p3 battlefield "Stand-in Bear" as @b3a
+card p3 battlefield "Stand-in Bear" as @b3b
+tape coin heads
+tape coin tails
+tape coin tails
+tape coin tails
+tape coin heads
+tape coin heads
+tape coin heads
+tape coin heads
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+zone @b2a battlefield
+zone @b3a battlefield
+
+[actions]
+p2 choose @b2a
+
+[expect]
+decision p3 choose
+zone @b2a battlefield
+zone @b3a battlefield
+
+[actions]
+p3 choose @b3a
+
+[expect]
+zone @a battlefield
+zone @b1 battlefield
+zone @b2a graveyard
+zone @b2b battlefield
+zone @b3a graveyard
+zone @b3b battlefield
+decision p1 priority
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+zone @b1 battlefield
+zone @b2b battlefield
+zone @b3b battlefield
+tape-empty
+decision p1 priority

@@ -117,7 +117,6 @@ fn-complexity	gx-view	crates/gx-view/src/chars/count.rs	each
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/control.rs	provides
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/types.rs	apply_wide_subtype
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/types.rs	provides
-fn-complexity	gx-view	crates/gx-view/src/chars/scope.rs	Cx::program_filter
 fn-complexity	gx-view	crates/gx-view/src/chars/seed.rs	counted_reach
 fn-complexity	gx-view	crates/gx-view/src/chars/subtype.rs	apply
 fn-complexity	gx-view	crates/gx-view/src/sba_cand/seat.rs	seat_masks
@@ -125,7 +124,6 @@ fn-length	gx-bench	crates/gx-bench/src/bin/gx-bench.rs	main
 fn-length	gx-bench	crates/gx-bench/src/real.rs	RealBook::of
 fn-length	gx-bench	crates/gx-bench/src/real/poc.rs	poc_shape
 fn-length	gx-client	crates/gx-client/src/bin/gx-play.rs	run
-fn-length	gx-compile	crates/gx-compile/src/filter.rs	literal
 fn-length	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
 fn-length	gx-compile	crates/gx-compile/src/layout/abilities.rs	ability_row
 fn-length	gx-compile	crates/gx-compile/src/mech.rs	keyword
@@ -196,7 +194,6 @@ fn-length	gx-train	crates/gx-train/src/bin/gx-train.rs	run
 fn-length	gx-view	crates/gx-view/src/chars.rs	Walk::apply_entry
 fn-length	gx-view	crates/gx-view/src/chars/count.rs	each
 fn-length	gx-view	crates/gx-view/src/sba_cand.rs	refresh_objects
-fn-length	gx-view	crates/gx-view/src/trig_index.rs	event_entry
 fn-length	gx-web	crates/gx-web/src/ask.rs	pending
 fn-length	gx-web	crates/gx-web/src/lobby.rs	answer
 fn-nesting	gx-bench	crates/gx-bench/src/search_sim.rs	Sim::new_with

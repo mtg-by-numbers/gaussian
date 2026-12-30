@@ -16,82 +16,24 @@ use gx_prog::spell::On;
 /// refused, `engine:event group without a batch of objects`.
 pub fn carries_group(on: &On) -> bool {
     match on {
-        On::Enter
-        | On::Die
-        | On::Leave
-        | On::LeaveAlive
-        | On::ToExile(_)
-        | On::LeaveToHand
-        | On::ToGraveyard
-        | On::Attacks
-        | On::EntersAttacking
-        | On::Blocks
-        | On::Tapped
-        | On::Untapped
-        | On::Cast
-        | On::CopiesSpell
-        | On::Discard
-        | On::Mills
-        | On::ManifestDread
-        | On::Transforms
-        | On::Mutates
-        | On::TurnedFaceUp
-        | On::Plotted
-        | On::Countered
-        | On::PhasesOut
-        | On::PhasesIn
-        | On::BecomesMonstrous
-        | On::Connives
-        | On::Explores
-        | On::Exploits
-        | On::Exerts
-        | On::Fights
-        | On::Crewed
-        | On::Sacrifice
-        | On::LeaveGraveyard
-        | On::Damage
-        | On::BecomesTarget
-        | On::BlockersDeclared
-        | On::Unblocked
-        | On::Unattached
-        | On::Attached
-        | On::ObjectActs(_)
-        | On::Activated(_)
-        | On::Designated(_)
-        | On::ControlChange
-        | On::CreatesToken
-        | On::PlaysLand
-        | On::PlaysLandFrom(_)
-        | On::Counter(_) => true,
-        On::Step(_)
-        | On::Draw
-        | On::GainLife
-        | On::LoseLife
-        | On::RingTempts
-        | On::CommitsCrime
-        | On::Expend(_)
-        | On::Dilemma
-        | On::Scries
-        | On::Surveils
-        | On::Proliferates
-        | On::Acts(_)
-        | On::CompletesDungeon
-        | On::Shuffles
-        | On::WinsFlip
-        | On::RollsDie
-        | On::Amasses
-        | On::GetsEnergy
-        | On::Room
-        | On::OpeningHand(_)
-        | On::Unlock
-        | On::FullyUnlock
-        | On::ExertAttack
-        | On::ClassLevel
-        | On::DayNightChanges
-        | On::PlayerLoses
-        | On::DamagePrevented
-        | On::PlayerBecomesTarget
-        | On::State
-        | On::Chapter => false,
+        On::Enter | On::Die | On::Leave | On::LeaveAlive | On::ToExile(_) => true,
+        On::LeaveToHand | On::LeaveToCommand | On::ToHand(_) | On::ToLibrary(_) => true,
+        On::ToGraveyard | On::Attacks | On::EntersAttacking | On::Blocks => true,
+        On::Tapped | On::Untapped => true,
+        On::Cast | On::CopiesSpell | On::Discard | On::Mills | On::ManifestDread => true,
+        On::Transforms | On::Mutates | On::TurnedFaceUp | On::Plotted | On::Countered => true,
+        On::PhasesOut | On::PhasesIn | On::BecomesMonstrous | On::Connives => true,
+        On::Explores | On::Exploits | On::Exerts | On::Fights | On::Crewed => true,
+        On::Sacrifice | On::LeaveGraveyard | On::Damage | On::BecomesTarget => true,
+        On::BlockersDeclared | On::Unblocked | On::Unattached | On::Attached => true,
+        On::ObjectActs(_) | On::Activated(_) | On::Designated(_) | On::ControlChange => true,
+        On::CreatesToken | On::PlaysLand | On::PlaysLandFrom(_) | On::Counter(_) => true,
+        On::Step(_) | On::Draw | On::GainLife | On::LoseLife | On::RingTempts => false,
+        On::CommitsCrime | On::Expend(_) | On::Dilemma | On::Scries | On::Surveils => false,
+        On::Proliferates | On::Acts(_) | On::CompletesDungeon | On::Shuffles => false,
+        On::WinsFlip | On::RollsDie | On::Amasses | On::GetsEnergy | On::Room => false,
+        On::OpeningHand(_) | On::Unlock | On::FullyUnlock | On::ExertAttack => false,
+        On::ClassLevel | On::DayNightChanges | On::PlayerLoses | On::DamagePrevented => false,
+        On::PlayerBecomesTarget | On::State | On::Chapter => false,
     }
 }

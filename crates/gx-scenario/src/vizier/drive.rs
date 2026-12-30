@@ -113,6 +113,24 @@ pub(super) fn word_arg(w: &str) -> Arg {
     Arg::Word(word)
 }
 
+/// The words of an activation: the X it announces comes before its targets (CR 107.3a, 602.2b).
+fn activation(src: &Arg, index: u8, x: Option<u32>) -> Vec<Arg> {
+    let mut args = vec![
+        src.clone(),
+        Arg::Word("ability".into()),
+        Arg::Int(i64::from(index)),
+    ];
+    if let Some(x) = x {
+        args.extend([Arg::Word("x".into()), Arg::Int(i64::from(x))]);
+    }
+    args
+}
+
+/// The colour `producing` names for one mana: those of several are answered one by one as the ability asks.
+fn only<'a>(producing: &'a Option<String>, more: &[String]) -> Option<&'a str> {
+    producing.as_deref().filter(|_| more.is_empty())
+}
+
 impl Driver<'_> {
     /// `ability printed N [producing COLOUR]`: N counts the printed lines of
     /// the face from 1 (CR 113.1), and names the activated ability on that
@@ -121,11 +139,14 @@ impl Driver<'_> {
     /// that line producing that mana type (CR 106.1, 605.1a).
     pub(super) fn printed(
         &mut self,
-        source: &str,
+        (source, granted): (&str, Option<&str>),
         n: u32,
         producing: Option<&str>,
     ) -> Result<u8, Refusal> {
-        let at = format!("${source} ability printed {n}");
+        let at = match granted {
+            Some(from) => format!("${source} ability {n} granted by ${from}"),
+            None => format!("${source} ability printed {n}"),
+        };
         let Arg::Handle(h) = self.handle(source)? else {
             return Err(Refusal::fault("a handle"));
         };
@@ -142,7 +163,16 @@ impl Driver<'_> {
             ),
             None => None,
         };
-        match self.eng.printed_ability(&h, i, want) {
+        let named = match granted {
+            Some(from) => {
+                let Arg::Handle(g) = self.handle(from)? else {
+                    return Err(Refusal::fault("a handle"));
+                };
+                self.eng.given_ability((&h, &g), i, want)
+            }
+            None => self.eng.printed_ability(&h, i, want),
+        };
+        match named {
             Printed::Activated(k) => Ok(k),
             Printed::Other => Err(Refusal::unsupported("action:ability-kind", at)),
             Printed::Past(k) => Ok(k),
@@ -250,6 +280,7 @@ impl Driver<'_> {
                 | Act::ChooseWord { .. }
                 | Act::ChooseWords { .. }
                 | Act::ChooseDivision { .. }
+                | Act::ChooseDungeon { .. }
         );
         let Some(b) = resume.filter(|_| chose) else {
             return Ok(());
@@ -280,6 +311,85 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// "Sacrifice any number of" is an X that the case says by naming them (CR 107.1c, 602.2b).
+    fn x_by_objects(
+        &mut self,
+        src: &Arg,
+        index: u8,
+        (source, costs): (&str, &[(&'static str, String)]),
+    ) -> Option<u32> {
+        let objects = costs.iter().filter(|(_, o)| o != source).count() as u32;
+        let Arg::Handle(h) = src else {
+            return None;
+        };
+        (objects > 0 && self.eng.cost_counts_x(h, index)).then_some(objects)
+    }
+
+    /// "Pay half your life": the case says the number and the engine counts it (CR 107.1a). Takes the X out of
+    /// `args` then, and gives it with the life and the counters there are before the cost is paid.
+    fn computed_x(
+        &mut self,
+        by: usize,
+        src: &Arg,
+        x: Option<u32>,
+        args: &mut Vec<Arg>,
+    ) -> Result<Option<(u32, u32, u32)>, Refusal> {
+        let Some(n) = x.filter(|_| !self.announces_x(by, args)) else {
+            return Ok(None);
+        };
+        args.drain(3..5);
+        Ok(Some((n, self.life_of(by)?, self.counters_of_source(src)?)))
+    }
+
+    /// Refuses the number `n` of [`Self::computed_x`] unless it is the life paid, the counters removed or how many
+    /// objects were given up, with the source or without. A card discarded may have its mana value counted instead.
+    fn comes_to(
+        &mut self,
+        by: usize,
+        src: &Arg,
+        (n, life, counters): (u32, u32, u32),
+        (source, costs): (&str, &[(&'static str, String)]),
+    ) -> Result<(), Refusal> {
+        let gone = costs.iter().filter(|(kind, _)| *kind != "discard");
+        let own = gone.clone().filter(|(_, o)| o == source).count() as u32;
+        let given = gone.count() as u32 - own;
+        let paid = life.saturating_sub(self.life_of(by)?);
+        let removed = counters.saturating_sub(self.counters_of_source(src)?);
+        let objects = given > 0 && [given, given + own].contains(&n);
+        if n > 0 && (n == paid || n == removed || objects) {
+            return Ok(());
+        }
+        Err(Refusal::illegal("a number the cost does not come to"))
+    }
+
+    /// What the mana ability activated at `at` triggered is over before an action that needs it (CR 603.3b).
+    fn triggers_of_mana(&mut self, at: usize, before: usize) -> Result<(), Refusal> {
+        if self.stack_count()? <= before {
+            return Ok(());
+        }
+        if self.next_waits_for_triggers(at) {
+            self.resolve(Some(at), before)?;
+        }
+        self.settle_on(at, before)
+    }
+
+    /// Whether the triggers of the mana ability activated at `at` are over before the case goes on: unless what it
+    /// does next is to spend the mana, or to make more, or to pass, which is how it resolves them itself.
+    fn next_waits_for_triggers(&self, at: usize) -> bool {
+        let mut later = self.case.actions.iter().skip(at + 1);
+        let next = later.find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        next.is_some_and(|a| {
+            !matches!(
+                a,
+                Act::Activate { .. }
+                    | Act::Cast { .. }
+                    | Act::BeginCast { .. }
+                    | Act::Payment { .. }
+                    | Act::Pass(_)
+            )
+        })
+    }
+
     fn prepare_act(&mut self, a: &Act) -> Result<Option<usize>, Refusal> {
         self.eng.rebind_handles();
         if let Act::Activate { by, .. } = a {
@@ -292,13 +402,21 @@ impl Driver<'_> {
         }
         if !directive && !matches!(a, Act::Payment { .. }) {
             self.auto_declined = false;
+            self.amount_paid = false;
         }
         let resume = if directive {
             None
         } else {
             self.resume_to.take()
         };
-        if !directive && !matches!(a, Act::Choose { .. } | Act::ChooseMany { .. }) {
+        // A player who leaves takes nothing back: what was settled before is still answered.
+        let settles = !directive && !matches!(a, Act::Concede(_));
+        if settles
+            && !matches!(
+                a,
+                Act::Choose { .. } | Act::ChooseMany { .. } | Act::Cancel(_)
+            )
+        {
             self.copies.clear();
             self.snapshot_auto_choice()?;
         }
@@ -311,7 +429,7 @@ impl Driver<'_> {
             self.snapshot_shields();
         }
         self.reuse_token_names(a);
-        if !directive && !super::sole::answers(a) {
+        if settles && !super::sole::answers(a) {
             self.snapshot_offers();
         }
         self.answer_unscripted_before(a)?;
@@ -359,12 +477,14 @@ impl Driver<'_> {
         self.pay_before_answer(at, a)?;
         let held = self.holds_choice_payment(at, a);
         self.note_no_target(at, a)?;
+        self.answer_what_is_asked(at, a)?;
         let res = match a {
             _ if self.answer_form(a)? => Ok(()),
             Act::Pass(p) => self.pass(*p),
             Act::Checkpoint => return self.checkpoint(),
             // A replay skips the assertions inside it ([`Self::assert_replay`]).
             Act::AssertReplay => return Ok(()),
+            Act::EndEffect(by) => self.end_effect(at, *by),
             Act::Concede(p) => {
                 self.conceded[*p] = true;
                 self.apply(*p, Verb::Concede, Vec::new())
@@ -384,6 +504,7 @@ impl Driver<'_> {
             Act::ChooseNumber { by, of, n } => self.choose_number_for(*by, of, *n),
             Act::ChooseWord { by, of, word } => self.choose_word(at, *by, (of, word)),
             Act::ChooseDivision { by, shares } => self.choose_division(*by, shares),
+            Act::ChooseDungeon { by, name } => self.choose_dungeon(*by, name),
             Act::ChooseWords { by, words } => words
                 .iter()
                 .try_for_each(|w| self.choose_word(at, *by, ("", w))),
@@ -470,6 +591,7 @@ impl Driver<'_> {
             by,
             source,
             ability,
+            granted,
             creating,
             targets,
             groups,
@@ -477,6 +599,7 @@ impl Driver<'_> {
             divisions,
             costs,
             producing,
+            more,
             x,
             colour,
             hold,
@@ -495,44 +618,39 @@ impl Driver<'_> {
         self.mana_floor = None;
         let before = self.stack_count()?;
         self.depth = before;
-        let index = self.printed(source, *ability, producing.as_deref())?;
+        let one = only(producing, more);
+        let index = self.printed((source, granted.as_deref()), *ability, one)?;
         let src = self.handle(source)?;
         let index = self.mode_index(&src, *ability, modes, index);
+        let (each, x) = &self.each_mana((producing, more), modes, (&src, index), *x);
         let mana = matches!(&src, Arg::Handle(h) if self.eng.is_mana_ability(h, index));
         let prep = self.begin_activation_pay(at, *by, mana)?;
         let made = mana.then(|| self.pool_of(*by)).transpose()?;
         // CR 605.3b: a mana ability never uses the stack, so it preserves held
         // stack items and leaves any trigger it caused for the case's passes.
         let res_to = (!*hold && !mana).then_some(0);
-        let mut args = vec![
-            src.clone(),
-            Arg::Word("ability".into()),
-            Arg::Int(i64::from(index)),
-        ];
-        // CR 107.3a, 602.2b: the X an activation announces comes before its targets.
-        if let Some(x) = x {
-            args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
-        }
+        let x = x.or_else(|| self.x_by_objects(&src, index, (source.as_str(), costs.as_slice())));
+        let mut args = activation(&src, index, x);
         let complete = !targets.is_empty() && modes.is_empty();
         let apart = !modes.is_empty() || !divisions.is_empty();
         let late = self.activation_targets(targets, groups, apart, &mut args)?;
-        let block = Held::new(
-            *by,
-            (modes, late, divisions),
-            (self.cost_handles(costs)?, &src),
-        );
+        let named = self.cost_handles(costs)?;
+        let from = self.zones_named(&named)?;
+        let block = Held::new(*by, (each, late, divisions), (named, &src)).taken_from(from);
         let held = self.hold_activation(prep.as_ref(), mana, (at, *by), (source, index))?;
+        let paid = self.computed_x(*by, &src, x, &mut args)?;
         let res = self
             .apply_activate(at, *by, (&src, block), args, prep.is_none())
             .map_err(|e| self.classify_activate_skew(*by, &src, index, e));
         self.settle_held(*by, held, res)?;
+        if let Some(paid) = paid {
+            self.comes_to(*by, &src, paid, (source.as_str(), costs.as_slice()))?;
+        }
+        self.made_each((producing, more), *by, made.as_ref())?;
         if self.cost_stage_pending()? {
             // CR 602.2b: the cost is still open; a `payment cancel` next backs out of it.
-            return if self.next_cancels(at, *by) {
-                Ok(())
-            } else {
-                Err(Refusal::illegal("incomplete cost payment"))
-            };
+            let cancels = self.next_cancels(at, *by).then_some(());
+            return cancels.ok_or_else(|| Refusal::illegal("incomplete cost payment"));
         }
         // With modes or divisions the targets come later in the engine's own order.
         if complete || modes.is_empty() {
@@ -543,11 +661,47 @@ impl Driver<'_> {
         }
         let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
+        if mana && !*hold && no_prep {
+            self.triggers_of_mana(at, before)?;
+        }
         let bind = creating
             .as_deref()
             .zip(before_stack)
             .map(|(a, b)| (a, b, *hold));
         self.activated((at, *by, source), made, res_to.is_some() && no_prep, bind)
+    }
+
+    /// Whether the activation `args`, which says an X, is one with an X to say (CR 107.3a): with it
+    /// left out, a fresh game asks for it or refuses.
+    #[cold]
+    #[inline(never)]
+    fn announces_x(&self, by: usize, args: &[Arg]) -> bool {
+        let taken = |args: Vec<Arg>| {
+            let mut probe = self.probe()?;
+            probe.eng.set_autopay(false);
+            probe.apply(by, Verb::Activate, args).ok()
+        };
+        taken(args.to_vec()).is_some() || taken([&args[..3], &args[5..]].concat()).is_none()
+    }
+
+    /// How many counters are on the permanent `src`.
+    fn counters_of_source(&mut self, src: &Arg) -> Result<u32, Refusal> {
+        let Arg::Handle(h) = src else {
+            return Ok(0);
+        };
+        let read = self.read()?;
+        let on = (read.zones.iter())
+            .filter(|z| z.0 == crate::dsl::Zone::Battlefield)
+            .flat_map(|z| &z.2)
+            .find(|o| o.handles.contains(h));
+        Ok(on.map_or(0, |o| o.counters.iter().map(|c| c.1).sum()))
+    }
+
+    pub(super) fn life_of(&mut self, by: usize) -> Result<u32, Refusal> {
+        let r = self.read()?;
+        Ok(r.seats
+            .get(by)
+            .map_or(0, |s| u32::try_from(s.life).unwrap_or(0)))
     }
 
     /// `index`, or the mana ability of the one mode named: "{W}{W}, {W}{U}, or {U}{U}" is one
@@ -568,9 +722,16 @@ impl Driver<'_> {
     fn targets_complete(&mut self, at: usize, by: usize) -> Result<(), Refusal> {
         let asked = matches!(self.read()?.decision, Some((s, _)) if usize::from(s) == by)
             && (self.pending_choice()?).is_some_and(|p| p.topic == "target" && !p.done);
-        if asked && !self.picks_follow(at, by) {
+        if self.picks_follow(at, by) {
+            return Ok(());
+        }
+        if asked {
             return Err(Refusal::illegal("too few targets"));
         }
+        // "Up to one target" that the list leaves out has none.
+        while matches!(self.read()?.decision, Some((s, _)) if usize::from(s) == by)
+            && self.close_target_stage(by)?
+        {}
         Ok(())
     }
 
@@ -612,7 +773,10 @@ impl Driver<'_> {
     }
 
     /// The handles of the objects a cost names.
-    fn cost_handles(&mut self, costs: &[(&'static str, String)]) -> Result<Vec<String>, Refusal> {
+    pub(super) fn cost_handles(
+        &mut self,
+        costs: &[(&'static str, String)],
+    ) -> Result<Vec<String>, Refusal> {
         let mut out = Vec::with_capacity(costs.len());
         for (_, o) in costs {
             let Arg::Handle(h) = self.handle(o)? else {
@@ -630,29 +794,30 @@ impl Driver<'_> {
             by,
             source,
             ability,
+            granted,
             targets,
             costs,
             producing,
+            more,
             ..
         } = a
         else {
             return Ok(());
         };
         let before = self.pool_of(*by)?;
-        let index = self.printed(source, *ability, producing.as_deref())?;
+        let one = only(producing, more);
+        let index = self.printed((source, granted.as_deref()), *ability, one)?;
         let src = self.handle(source)?;
-        let mut args = vec![
-            src.clone(),
-            Arg::Word("ability".into()),
-            Arg::Int(i64::from(index)),
-        ];
+        let (each, x) = self.each_mana((producing, more), &[], (&src, index), None);
+        let mut args = activation(&src, index, x);
         args.extend(self.target_args(targets)?);
         let held = Held::new(
             *by,
-            (&[], Vec::new(), &[]),
+            (&each, Vec::new(), &[]),
             (self.cost_handles(costs)?, &src),
         );
         self.apply_activate(at, *by, (&src, held), args, false)?;
+        self.made_each((producing, more), *by, Some(&before))?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
@@ -787,6 +952,15 @@ impl Driver<'_> {
                     if let Some(end) = self.on_the_way_to_attack(by, usize::from(p), k)? {
                         return Ok(end);
                     }
+                }
+                // Nobody could block, so nobody was asked, and what that caused asks now (CR 509.1).
+                Some((_, "choose" | "trigger-order")) if r.step == "blockers" => {
+                    return Ok(Reached::Passed);
+                }
+                Some((p, "blockers"))
+                    if let Some(end) = self.past_block(by, usize::from(p), r.active) =>
+                {
+                    return end;
                 }
                 Some((_, k)) => {
                     return Err(Refusal::unsupported(

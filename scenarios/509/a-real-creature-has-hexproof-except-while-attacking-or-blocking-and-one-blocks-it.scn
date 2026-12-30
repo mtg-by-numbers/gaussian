@@ -1,0 +1,75 @@
+# A real creature (Oracle id 9aa2f27b) loses hexproof while blocking and while attacking (including during combat damage,
+# ruling of 2014-02-01), and has hexproof outside combat (CR 611.3a, 509.1b). Attacking a planeswalker when its controller
+# controls only one creature lets that lone creature block it.
+scenario a-real-creature-has-hexproof-except-while-attacking-or-blocking-and-one-blocks-it
+cites 509.1b 611.3a
+source cr-rule 509.1b
+seats 2
+format duel
+tag combat oracle block keyword
+def "Stand-in Kraken" oracle 9aa2f27b-4c00-44c1-8bc4-014350f05b6d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @kraken
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Walker" as @w counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[expect]
+has-keyword @kraken hexproof
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @b p1
+p2 pass
+p1 pass
+p1 block @kraken @b
+
+[expect]
+not-keyword @kraken hexproof
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+has-keyword @kraken hexproof
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @kraken @w
+
+[expect]
+not-keyword @kraken hexproof
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers
+offered block @a @kraken
+
+[actions]
+p2 block @a @kraken
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority damage
+not-keyword @kraken hexproof
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+has-keyword @kraken hexproof

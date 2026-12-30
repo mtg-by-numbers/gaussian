@@ -107,13 +107,16 @@ impl Driver<'_> {
                     by: b,
                     source,
                     ability,
+                    granted,
                     producing,
                     ..
                 } if *b == by => {
                     let Ok(crate::dsl::Arg::Handle(h)) = self.handle(source) else {
                         continue;
                     };
-                    let Ok(index) = self.printed(source, *ability, producing.as_deref()) else {
+                    let Ok(index) =
+                        self.printed((source, granted.as_deref()), *ability, producing.as_deref())
+                    else {
                         continue;
                     };
                     self.eng.printed_ability_pips(&h, index).flatten()

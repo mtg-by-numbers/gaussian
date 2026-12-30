@@ -16,6 +16,8 @@ group! {
     BarredPutOffered,
     /// A separate choose-then-put instruction narrows away cards that cannot enter instead of letting them be chosen (wrong, CR 608.2c, 101.3, 609.3).
     UnmarkedPickNarrowed,
+    /// A creature that can't have counters put on it is still offered for a counter pick (wrong, CR 608.2d, 101.2, 614.17b).
+    CantHaveCountersOffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BarredTurnUpOffered, "barred-turn-up-offered"),
     (M::BarredPutOffered, "barred-put-offered"),
     (M::UnmarkedPickNarrowed, "unmarked-pick-narrowed"),
+    (M::CantHaveCountersOffered, "cant-have-counters-offered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -60,6 +63,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "no-option-to-return-a-card-that-cannot-enter-to-the-battlefield",
             "no-question-to-return-face-down-land-when-permanents-cannot-enter",
             "mandatory-split-pick-keeps-barred-card-out-of-hand",
+            "no-question-to-put-a-revealed-card-with-a-counter-that-cannot-enter",
+            "no-question-to-put-a-looked-at-card-attacking-that-cannot-enter",
+            "no-question-to-return-a-graveyard-creature-attacking-that-cannot-enter",
+            "no-question-to-put-an-attached-graveyard-creature-that-cannot-enter",
+            "no-question-to-put-a-graveyard-card-with-a-counter-that-cannot-enter",
+            "a-graveyard-bird-that-cannot-enter-is-left-out-beside-one-in-hand",
+            "a-copy-of-a-reveal-with-counter-spell-offers-no-barred-creature",
         ],
     ),
     (
@@ -70,6 +80,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "choosing-barred-mana-value-graveyard-cards-is-still-legal",
         ],
     ),
+    (
+        M::CantHaveCountersOffered,
+        &["614.17b"],
+        &["a-real-upkeep-counters-offer-skips-creature-that-cant-have-counters"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -79,4 +94,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BarredTurnUpOffered, "gx-core::control::special"),
     (M::BarredPutOffered, "gx-core::exec::library"),
     (M::UnmarkedPickNarrowed, "gx-core::exec::choice"),
+    (M::CantHaveCountersOffered, "gx-core::control::choose"),
 ];

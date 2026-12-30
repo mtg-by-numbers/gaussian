@@ -194,8 +194,9 @@ impl Exec<'_> {
     {
         let op = |at: u16| Instr::decode(*routine.ops.get(usize::from(at))?).ok();
         let (mut at, mut out) = (pc.saturating_add(1), 0);
+        let mut done = routine.ops.len() as u16;
         for i in 0..n {
-            let mut next = at;
+            let mut next = done;
             if i + 1 < n {
                 at = at.saturating_add(u16::from(i > 0));
                 let jump = op(at).filter(|j| matches!(j.op, Opcode::JumpIf | Opcode::JumpIfNot));
@@ -203,13 +204,45 @@ impl Exec<'_> {
                     break;
                 };
                 (at, next) = (at.saturating_add(1), over);
+                if i == 0
+                    && let Some(j) = next.checked_sub(1).and_then(op)
+                    && j.op == Opcode::Jump
+                {
+                    done = Self::imm(j.args[0]);
+                }
             }
-            if op(at).is_some_and(|ins| self.barred_put(g, d, routine, &ins, at) == Some(true)) {
+            if self.option_barred(g, d, routine, (at, next)) {
                 out |= 1 << i;
             }
             at = next;
         }
         out
+    }
+
+    /// Whether the option arm `at..next` begins with a barred counter put or consists only of
+    /// barred battlefield puts and their riders.
+    fn option_barred<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (at, next): (u16, u16),
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let first = routine
+            .ops
+            .get(usize::from(at))
+            .and_then(|&w| Instr::decode(w).ok());
+        if first.is_some_and(|ins| self.barred_put(g, d, routine, &ins, at) == Some(true)) {
+            return true;
+        }
+        let (regs, back) = (self.regs, self.pc);
+        self.pc = at;
+        let yes = self.only_barred_puts(g, d, routine, next).is_some();
+        (self.regs, self.pc) = (regs, back);
+        yes
     }
 
     /// Whether `ins` puts counters on an object or player that can't have them, or puts a live card
@@ -455,7 +488,7 @@ impl Exec<'_> {
             },
             Opcode::CountCounters => self.count_counters(g, routine, ins, pc).ok()?,
             Opcode::GetTally => self.get_tally(g, routine, ins, pc).ok()?,
-            Opcode::ForEachObj | Opcode::Count | Opcode::Get => {
+            Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::Count | Opcode::Get => {
                 self.each_step(g, d, routine, ins, pc).ok()?
             }
             Opcode::ForEachIn => self.for_each_in(g, ins, pc).ok()?,
@@ -475,7 +508,7 @@ impl Exec<'_> {
 }
 
 /// Whether an op writes only registers, or the mark of a yes, and so may stand before the first thing a yes does.
-fn only_reads(op: Opcode) -> bool {
+pub(super) fn only_reads(op: Opcode) -> bool {
     matches!(
         op,
         Opcode::OnceMark
@@ -497,6 +530,7 @@ fn only_reads(op: Opcode) -> bool {
             | Opcode::CountCounters
             | Opcode::GetTally
             | Opcode::ForEachObj
+            | Opcode::ForEachSeat
             | Opcode::ForEachIn
             | Opcode::Follow
             | Opcode::Count
@@ -514,7 +548,12 @@ fn is_enter_rider(ins: &Instr, enter_obj: Option<Arg>) -> bool {
         }
         Opcode::AddEffect => enter_obj == Some(ins.args[1]),
         Opcode::CollectNext => true,
-        Opcode::EnterAttacking => matches!(ins.args[2], Arg::Imm(_)),
+        Opcode::Designate => {
+            enter_obj == Some(ins.args[0])
+                && Exec::imm(ins.args[1]) as u8 == gx_prog::enter::DESIGNATE_ENTERS_WHEN
+        }
+        Opcode::EnterAttacking => enter_obj.is_some() || matches!(ins.args[2], Arg::Imm(_)),
+        Opcode::Reselect => enter_obj.is_some(),
         _ => false,
     }
 }

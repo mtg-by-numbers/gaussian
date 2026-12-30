@@ -55,7 +55,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LimitCountsAnySpell,
         &["101.2"],
-        &["a-real-creature-lets-each-player-cast-one-spell-that-is-not-of-its-type"],
+        &[
+            "a-real-creature-lets-each-player-cast-one-spell-that-is-not-of-its-type",
+            "a-real-nonartifact-spell-limit-allows-artifacts-and-one-nonartifact",
+        ],
     ),
     (
         M::ListedSubtypesAlone,

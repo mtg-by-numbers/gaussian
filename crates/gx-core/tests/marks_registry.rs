@@ -916,6 +916,7 @@ const PUTS_COUNTERS: &[(&str, usize, usize)] = &[
     ("control/activate/costs/counters.rs", 2, 1),
     ("control/activate/costs/event.rs", 1, 1),
     ("control/activate/costs/loyalty.rs", 2, 0),
+    ("control/choose/object.rs", 1, 0),
     ("control/resolve/levels.rs", 1, 0),
     ("control/step/lore.rs", 1, 1),
     ("exec/counters.rs", 1, 0),

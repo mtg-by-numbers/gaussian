@@ -176,14 +176,13 @@ fn a_move_from_a_library_to_a_graveyard_tests_the_zone_it_left() {
     assert_ne!(any_row.triggers[0].filter, lib_row.triggers[0].filter);
 }
 
-/// A move into a library has no event word (its bucket is the engine's, the
-/// program's `On` has none), and a move out of a library to anywhere but a
-/// graveyard has none either: each refuses by the side it names.
+/// A move into a library from one named zone has no event word (only "from anywhere" has, CR 603.6c), and a
+/// move out of a library to anywhere but a graveyard has none either: each refuses by the side it names.
 #[test]
 fn library_moves_the_engine_has_no_event_for_refuse_by_name() {
     let st = Subtypes::default();
     let into = TriggerEvent::Batch(Box::new(TriggerEvent::ZoneChange {
-        from: None,
+        from: Some(Zone::Graveyard),
         to: Zone::Library,
         objects: Filter::Any,
     }));

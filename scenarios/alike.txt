@@ -67,6 +67,7 @@ JudgeKeptSourceIsUsed TapPaidGivenUpForMana JudgeKeptSourceIsUsed: the judge is 
 JudgeLifeLostIsThereToPay TapPayPipsKeptInDoubt JudgeLifeLostIsThereToPay: the judge says yes with life a mana ability has lost; TapPayPipsKeptInDoubt: the judge says it does not know, and the first pip stands
 KindTypesLost TokenCreatedExiled KindTypesLost: token card types wiped; TokenCreatedExiled: created token put in exile
 LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played land on the stack; SpecialActionUsesStack: harness moves the entered land to the stack
+LeaveToCommandHearsToCommandOnly LeaveToCommandNoLookBack LeaveToCommandHearsToCommandOnly: the trigger listens for cards put into the command zone, which a permanent that goes there from the battlefield is not reported as; LeaveToCommandNoLookBack: it listens for the right move but reads the board after it, where the source is gone too
 LeaverRecordsEndAtNextTurn NextTurnEndsAtLeave LeaverRecordsEndAtNextTurn: a departed seat's until-your-next-turn effects end at the next turn choice; NextTurnEndsAtLeave: they end as the seat leaves
 LoreStepAddsNothing LoreStepPutsPlusOne LoreStepAddsNothing: lore step adds no counter; LoreStepPutsPlusOne: lore step adds a plus counter
 LossDeferred SbaCheckNeedsStack LossDeferred: harness puts the departed-seat mask back after each action; SbaCheckNeedsStack: engine checks state-based actions before priority only with an object on the stack
@@ -96,6 +97,7 @@ SourcesMandatory ZeroNoAck SourcesMandatory: no done while a mana source is list
 StormCountsItself StormReadsTallyAtResolution StormCountsItself: the count includes the storm spell itself; StormReadsTallyAtResolution: the count is read as the trigger resolves, so a response is in it
 SuspendLastCounterIgnored SuspendUpkeepIgnored SuspendLastCounterIgnored: last counter removed, no cast trigger; SuspendUpkeepIgnored: upkeep never removes a time counter
 TargetZonesWidened TypeWordNamesGraveyard TargetZonesWidened: type word targets also find hand and exile; TypeWordNamesGraveyard: battlefield-only type word also names graveyards
+ToHandHearsLeaveOnly ToHandNoLookBack ToHandHearsLeaveOnly: the trigger listens for permanents that leave the battlefield, so a card from a graveyard is not heard; ToHandNoLookBack: it listens for the right move but looks for the card where it is afterwards, in the hand
 TokenFilterReadsSpell TokenIsACard TokenFilterReadsSpell: token atom matches spells on the stack; TokenIsACard: token atom matches nothing
 ToxicInstancesDropped ToxicPoisonToController ToxicInstancesDropped: toxic keyword removed from the card table; ToxicPoisonToController: poison goes to the controller
 UncounterableConditionUnasked UncounterableWhateverTheCondition UncounterableConditionUnasked: the engine doesn't ask the condition as a spell would be countered; UncounterableWhateverTheCondition: the compile drops the condition

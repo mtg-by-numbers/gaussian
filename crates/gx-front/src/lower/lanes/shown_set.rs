@@ -347,6 +347,7 @@ fn others_choose(v: &Value, r: i64) -> bool {
 /// The body's instructions with each source renamed and its readers marked; `lead` effects
 /// come before the body's own.
 pub(super) fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let lead = lead + crate::lower::players::word::lead(ins);
     let mut out = ins.to_vec();
     let mut changed = false;
     // Two moves that are one leave the list shorter.

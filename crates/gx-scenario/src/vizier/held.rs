@@ -9,9 +9,10 @@
 
 use super::Driver;
 use super::drive::PASSES;
-use crate::dsl::{Arg, Verb};
+use crate::dsl::{Arg, Verb, Zone};
 use crate::run::engine::{Options, PaymentPending, PendingChoice};
 use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::COLOURS;
 
 /// The answers of one activation that are still to be asked.
 #[derive(Default)]
@@ -25,6 +26,8 @@ pub(super) struct Held {
     shares: Vec<u32>,
     /// The objects the cost takes, by handle.
     costs: Vec<String>,
+    /// Where each of them was.
+    from: Vec<Option<Zone>>,
     /// Whether the case named any object for the cost.
     named: bool,
     /// The handle of what is activated.
@@ -48,7 +51,25 @@ impl Held {
                 Arg::Handle(h) => h.clone(),
                 _ => String::new(),
             },
+            from: Vec::new(),
         }
+    }
+
+    /// The objects `costs` that a cast of `by`'s names and that are asked for once its mana is paid.
+    pub(super) fn cast_costs(by: usize, costs: Vec<String>) -> Self {
+        let named = !costs.is_empty();
+        Self {
+            by,
+            costs,
+            named,
+            ..Self::default()
+        }
+    }
+
+    /// With the zones the objects of the cost are in before anything is paid.
+    pub(super) fn taken_from(mut self, from: Vec<Option<Zone>>) -> Self {
+        self.from = from;
+        self
     }
 
     pub(super) fn named(&self) -> bool {
@@ -109,13 +130,21 @@ impl Driver<'_> {
                 return Ok(());
             };
             let by = held.by;
+            let others = held.costs.iter().filter(|h| **h != held.source).count();
             if self.pay_state()? != PaymentPending::None
                 || !matches!(self.read()?.decision, Some((s, "choose")) if usize::from(s) == by)
             {
                 return Ok(());
             }
             let Some(p) = self.pending_choice()? else {
-                return Ok(());
+                // "And any number of others": how many the case names (CR 107.1c, 602.2b).
+                let many = vec![Arg::Int(others as i64)];
+                let tried = (self.probe()).map(|mut p| p.apply(by, Verb::Choose, many.clone()));
+                if others == 0 || !matches!(tried, Some(Ok(()))) {
+                    return Ok(());
+                }
+                self.apply(by, Verb::Choose, many)?;
+                continue;
             };
             let Some(answer) = self.held_answer(&p)? else {
                 return Ok(());
@@ -157,7 +186,12 @@ impl Driver<'_> {
                 .iter()
                 .position(|s| s.is_some_and(|s| super::ordinals::offers(p, s)));
             return Ok(match (at, self.held.as_mut()) {
-                (Some(i), Some(held)) => Some(vec![vec![Arg::Handle(held.costs.remove(i))]]),
+                (Some(i), Some(held)) => {
+                    if i < held.from.len() {
+                        held.from.remove(i);
+                    }
+                    Some(vec![vec![Arg::Handle(held.costs.remove(i))]])
+                }
                 _ => None,
             });
         }
@@ -191,6 +225,48 @@ impl Driver<'_> {
             held.modes.remove(0);
         }
         Ok(vec![one(modes[0].saturating_sub(1))])
+    }
+
+    /// What is held for the mana an activation says it makes, the colour of each (CR 106.1b): the
+    /// colours as the modes that answer its colour asks, and the X they count where the case gives
+    /// none and the ability has one (CR 107.3a).
+    pub(super) fn each_mana(
+        &mut self,
+        (first, more): (&Option<String>, &[String]),
+        modes: &[u32],
+        (src, index): (&Arg, u8),
+        x: Option<u32>,
+    ) -> (Vec<u32>, Option<u32>) {
+        if more.is_empty() {
+            return (modes.to_vec(), x);
+        }
+        let of = |c: &String| COLOURS.iter().position(|k| k == c).map(|i| i as u32 + 1);
+        let each: Vec<u32> = first.iter().chain(more).filter_map(of).collect();
+        let counts = matches!(src, Arg::Handle(h) if self.eng.announces_x(h, index));
+        let x = x.or(counts.then_some(each.len() as u32));
+        (each, x)
+    }
+
+    /// The mana made is what the case says, no more, no less and of no other colour (CR 106.1b).
+    pub(super) fn made_each(
+        &mut self,
+        (first, more): (&Option<String>, &[String]),
+        by: usize,
+        before: Option<&[u32; 6]>,
+    ) -> Result<(), Refusal> {
+        let Some(before) = before.filter(|_| !more.is_empty()) else {
+            return Ok(());
+        };
+        let now = self.pool_of(by)?;
+        let same = COLOURS.iter().enumerate().all(|(i, k)| {
+            let said = first.iter().chain(more).filter(|c| *c == k).count();
+            now[i].saturating_sub(before[i]) as usize == said
+        });
+        if same {
+            Ok(())
+        } else {
+            Err(Refusal::illegal("the ability makes other mana"))
+        }
     }
 
     /// How many colours the ability under way asks: a fresh game driven to
@@ -234,6 +310,13 @@ impl Driver<'_> {
             .collect()
     }
 
+    /// The zones of the objects `handles`.
+    pub(super) fn zones_named(&mut self, handles: &[String]) -> Result<Vec<Option<Zone>>, Refusal> {
+        let read = self.read()?;
+        let of = |h: &String| super::choice::zone_of(&read, h).map(|z| z.0);
+        Ok(handles.iter().map(of).collect())
+    }
+
     /// Once the activation is paid: what it held and nobody asked is illegal
     /// (CR 601.2h, 602.2b).
     pub(super) fn close_held(&mut self) -> Result<(), Refusal> {
@@ -241,8 +324,11 @@ impl Driver<'_> {
         let Some(held) = self.held.take() else {
             return Ok(());
         };
-        // "Sacrifice this" is paid with no question (CR 601.2h).
-        let left = held.costs.iter().any(|h| *h != held.source);
+        // "Sacrifice this" is paid with no question (CR 601.2h), and so is what leaves nothing to choose: the object
+        // is no longer where it was.
+        let now = self.zones_named(&held.costs)?;
+        let there = |i: usize| held.from.get(i).is_none_or(|z| *z == now[i]);
+        let left = (held.costs.iter().enumerate()).any(|(i, h)| *h != held.source && there(i));
         if self.counting.is_none() && left {
             return Err(Refusal::illegal("the cost takes no such object"));
         }
@@ -250,6 +336,10 @@ impl Driver<'_> {
         let more = held.targets.iter().any(|t| names_an_object(t));
         if self.counting.is_none() && more {
             return Err(Refusal::illegal("too many targets"));
+        }
+        if held.named && self.singleton_self_cost(held.by, &held.source)? {
+            let own = Arg::Handle(held.source.clone());
+            self.apply(held.by, Verb::Choose, vec![own])?;
         }
         self.close_cost_stage(held.by, !held.named)
     }

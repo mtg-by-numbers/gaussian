@@ -560,7 +560,7 @@ impl<'w> Exec<'w> {
                 }
             }
             Opcode::Drawn => self.drawn_op(ins),
-            Opcode::Shuffle => self.shuffle_op(g, chance, routine, ins, pc)?,
+            Opcode::Shuffle => self.shuffle_op(g, d, chance, routine, ins, pc)?,
             // ---------------- mana (CR 106.4)
             Opcode::AddMana => self.add_mana(g, d, routine, ins, pc)?,
             // ---------------- status (CR 701.26)

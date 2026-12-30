@@ -188,7 +188,11 @@ pub(crate) fn shape(why: &str) -> Refusal {
     format!("shape:{why}")
 }
 
-fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<Card, Refusal> {
+fn characteristics(
+    c: &Value,
+    printed_pt: &str,
+    cda_size: cda::Sized,
+) -> Result<(Card, bool), Refusal> {
     let ch = c.get("characteristics").unwrap_or(&Value::Null);
     let mut card = Card::default();
     for t in ch.get("card_types").and_then(Value::arr).unwrap_or(&[]) {
@@ -215,6 +219,7 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
     // keeps N too (CR 208.2a, 604.3), as a creature printed so does.
     let vehicle =
         card.subtypes.iter().any(|s| s == "Vehicle") && !crate::toggle::on("vehicle-size-dropped");
+    let mut var_pt = false;
     if card.is(CardType::Creature) || (vehicle && matches!(printed_pt, "Known" | "Variable")) {
         let sides = ch.get("power_toughness").and_then(Value::arr);
         match printed_pt {
@@ -233,6 +238,14 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
             "Variable" if sides.and_then(|s| cda_size.base(s)).is_some() => {
                 card.pt = sides.and_then(|s| cda_size.base(s));
             }
+            // CR 208.2b, 614.12: a `*/*` with no CDA is 0/0 off the battlefield when an
+            // entry replacement defines its size (`lower_face_in` verifies one lowers).
+            "Variable"
+                if cda_size == cda::Sized::No && sides.is_some_and(cda::plain_star_sides) =>
+            {
+                card.pt = Some((0, 0));
+                var_pt = true;
+            }
             other => return Err(format!("PrintedPowerToughness::{other}")),
         }
     }
@@ -245,7 +258,7 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
     {
         card.pt = station_box(c);
     }
-    Ok(card)
+    Ok((card, var_pt))
 }
 
 /// The lit numbers of the Attraction `card` (CR 718.1), number `n` at bit `n - 1`. One whose lights the data does not
@@ -364,7 +377,7 @@ fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
 /// [`lower_face`] with the face's kicker costs known to the flow family, its
 /// card types known to the statics lowering (CR 205.2).
 fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
-    let mut card = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))?;
+    let (mut card, var_pt) = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     let self_types = card.types.clone();
@@ -403,7 +416,16 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
                 Ok((mech::kw3::bestow::layout(&card), Vec::new(), None))
             }
         });
-    let (layout, levels, case) = lowered?;
+    let has_becomes = card
+        .abilities
+        .iter()
+        .any(|a| matches!(a, Ability::Enter(e) if e.becomes_choice.is_some()));
+    let (layout, levels, case) = match lowered {
+        Ok(v) if !var_pt || has_becomes => v,
+        Ok(_) => return Err("PrintedPowerToughness::Variable".into()),
+        Err(_) if var_pt && !has_becomes => return Err("PrintedPowerToughness::Variable".into()),
+        Err(e) => return Err(e),
+    };
     players::chosen::check_face(abs)?;
     if one_shot
         && !card

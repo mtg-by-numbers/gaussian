@@ -19,6 +19,8 @@ pub enum Special {
     Foretell,
     /// Exile from hand face up for its plot cost (plot).
     Plot,
+    /// Pay for the end of an effect that lasts until then (CR 116.2c); no printed line names it.
+    EndEffect,
     /// Pay a Room's locked first half to unlock it (CR 116.2m, 709.5e).
     UnlockLeft,
     /// Pay a Room's locked second half to unlock it (CR 116.2m, 709.5e).
@@ -218,14 +220,22 @@ pub(super) fn by_text(text: &str, lines: Vec<Line>, triggers: usize) -> Vec<Line
             continue;
         }
         printed.extend(core::iter::repeat_n(false, quoted.saturating_sub(1)));
-        printed.push(activated_line(plain));
+        // Two permissions in one sentence are two abilities: to look at a card, and to cast it (CR 401.5).
+        if plain.contains(" any time, and you may ") {
+            printed.push(false);
+        }
+        printed.extend(core::iter::repeat_n(activated_line(plain), numbers(plain)));
     }
     let mut rows = lines.iter().map(|l| &l.rows).filter(|r| !r.is_empty());
     let activated = printed.iter().filter(|a| **a).count();
     // Fewer lines than the card kept counts only where one printed line gave
     // two triggered abilities: elsewhere one line may hold two abilities.
     let joined = triggers > text.lines().filter(|l| triggers_on(l)).count();
-    if printed.len() == lines.len()
+    // As many lines as the card kept, with no quoted ability among them, are still not its lines when it
+    // took two statics for one and one ability for two.
+    let kept = lines.iter().map(|l| !l.rows.is_empty());
+    let same = printed.iter().copied().eq(kept);
+    if printed.len() == lines.len() && (same || quotes(text) > 0)
         || (printed.len() < lines.len() && !joined)
         || activated != rows.clone().count()
         || lines.iter().any(|l| l.special.is_some())
@@ -246,16 +256,42 @@ pub(super) fn by_text(text: &str, lines: Vec<Line>, triggers: usize) -> Vec<Line
 /// two abilities for one ("enters tapped and doesn't untap", "enters or
 /// attacks"), and a later ability then has a lower number. A number that
 /// already names an ability keeps it. Nothing changes unless the text has
-/// exactly one activated paragraph for each activated ability.
-pub(super) fn fill_by_paragraph(text: &str, mut lines: Vec<Line>) -> Vec<Line> {
-    let mut rows: Vec<&core::ops::Range<usize>> = Vec::new();
-    for l in lines.iter().filter(|l| !l.rows.is_empty()) {
-        if rows.last() != Some(&&l.rows) {
-            rows.push(&l.rows);
+/// exactly one activated paragraph for each activated ability. A number past the
+/// paragraphs is that of an ability the object was given.
+pub(super) fn fill_by_paragraph(text: &str, lines: Vec<Line>) -> Vec<Line> {
+    // A keyword special action has a paragraph too (CR 116.2), unless the card kept it another way.
+    let filled = paragraphs(text, &lines, true).or_else(|| paragraphs(text, &lines, false));
+    let Some(filled) = filled else {
+        return lines;
+    };
+    let mut lines = lines;
+    while lines.len() > filled.len()
+        && (lines.last()).is_some_and(|l| l.rows.is_empty() && l.special.is_none())
+    {
+        lines.pop();
+    }
+    for (line, named) in lines.iter_mut().zip(filled) {
+        if let Some(l) = named
+            && line.rows.is_empty()
+            && line.special.is_none()
+        {
+            *line = l;
+        }
+    }
+    lines
+}
+
+/// What each paragraph of `text` names of what `lines` hold, `None` for a paragraph with nothing to
+/// activate; `None` when the two do not have as many. `specials`: count the keyword special actions.
+fn paragraphs(text: &str, lines: &[Line], specials: bool) -> Option<Vec<Option<Line>>> {
+    let mut rows: Vec<&Line> = Vec::new();
+    for l in lines {
+        if (!l.rows.is_empty() || (specials && l.special.is_some())) && rows.last() != Some(&l) {
+            rows.push(l);
         }
     }
     let mut rows = rows.into_iter().cloned();
-    let mut filled: Vec<Option<core::ops::Range<usize>>> = Vec::new();
+    let mut filled: Vec<Option<Line>> = Vec::new();
     for l in text.lines() {
         let (plain, quoted) = unquoted(l);
         let plain = plain.trim();
@@ -264,29 +300,31 @@ pub(super) fn fill_by_paragraph(text: &str, mut lines: Vec<Line>) -> Vec<Line> {
             continue;
         }
         filled.extend(core::iter::repeat_n(None, quoted.saturating_sub(1)));
-        // Reconfigure is attach, then unattach (CR 702.151a).
-        let numbers = 1 + usize::from(plain.starts_with("Reconfigure "));
-        for _ in 0..numbers {
-            let row = activated_line(plain).then(|| rows.next());
-            match row {
-                Some(None) => return lines,
-                Some(Some(r)) => filled.push(Some(r)),
-                None => filled.push(None),
-            }
+        for _ in 0..numbers(plain) {
+            let named = activated_line(plain) || (specials && special_line(plain));
+            filled.push(if named { Some(rows.next()?) } else { None });
         }
     }
-    if rows.next().is_some() {
-        return lines;
-    }
-    for (line, row) in lines.iter_mut().zip(filled) {
-        if let Some(r) = row
-            && line.rows.is_empty()
-            && line.special.is_none()
-        {
-            line.rows = r;
-        }
-    }
-    lines
+    rows.next().is_none().then_some(filled)
+}
+
+/// Whether the printed line `plain` is a keyword special action's (CR 116.2b, 116.2f, 116.2h, 116.2k).
+fn special_line(plain: &str) -> bool {
+    const WORDS: [&str; 6] = [
+        "Morph",
+        "Megamorph",
+        "Disguise",
+        "Suspend",
+        "Foretell",
+        "Plot",
+    ];
+    let first = plain.split([' ', '\u{2014}']).next();
+    first.is_some_and(|w| w != plain && WORDS.contains(&w))
+}
+
+/// How many abilities the line `plain` is: reconfigure is attach, then unattach (CR 702.151a).
+fn numbers(plain: &str) -> usize {
+    1 + usize::from(plain.starts_with("Reconfigure "))
 }
 
 /// Whether `a` is a triggered ability.
@@ -305,7 +343,7 @@ fn triggers_on(l: &str) -> bool {
 
 /// Whether the printed line `plain` (no reminder, no quote) is an activated
 /// ability: it prints a colon, or is a keyword that is one and prints none
-/// (CR 702.6a, 702.29a, 702.29e, 702.67a, 702.122a, 702.151a).
+/// (CR 702.6a, 702.29a, 702.29e, 702.67a, 702.84a, 702.122a, 702.151a, 702.171a, 702.184a).
 fn activated_line(plain: &str) -> bool {
     plain.contains(':')
         || ACTIVATED_WORDS.iter().any(|w| plain.starts_with(w))
@@ -320,7 +358,16 @@ const ACTIVATED_WORDS: &[&str] = &[
     "Reconfigure ",
     "Basic landcycling ",
     "Crew ",
+    "Saddle ",
+    "Unearth ",
+    "Unearth\u{2014}",
+    "Station",
 ];
+
+/// How many abilities `text` quotes.
+pub(super) fn quotes(text: &str) -> usize {
+    text.lines().map(|l| unquoted(l).1).sum()
+}
 
 /// `line` without its quoted abilities and its reminder text, and how many
 /// quoted abilities it has.
@@ -339,6 +386,22 @@ fn unquoted(line: &str) -> (String, usize) {
         }
     }
     (out, count)
+}
+
+/// How many ways there are to pay the part of `cost` that is paid in one way of several (CR 601.2b), each counted
+/// as an ability of its own; `None` without one, or where every way is mana ("{3} or {B}") or every way is objects
+/// that the case names ("sacrifice an artifact or discard a card").
+fn ways_apart(cost: &gx_front::ir::cost::Cost) -> Option<usize> {
+    use gx_front::ir::cost::{Cost, CostPart};
+    let mana = |c: &Cost| (c.parts.iter()).all(|p| matches!(p, CostPart::Mana(_) | CostPart::Tap));
+    let named = |p: &CostPart| matches!(p, CostPart::Sacrifice { .. } | CostPart::Discard { .. });
+    let objects = |c: &Cost| c.parts.iter().all(named);
+    cost.parts.iter().find_map(|p| match p {
+        CostPart::OneOf(ways) if !ways.iter().all(mana) && !ways.iter().all(objects) => {
+            Some(ways.len())
+        }
+        _ => None,
+    })
 }
 
 /// The `lines` printed lines that ability `a` (compiled to rows `r`) fills.
@@ -363,6 +426,16 @@ fn line_copies(
                 special,
             },
         ];
+    }
+    if let Ability::Activated { cost, .. } | Ability::Keyword(Keyword::EquipWhere { cost, .. }) = a
+        && ways_apart(cost) == Some(r.len())
+    {
+        return (r.clone())
+            .map(|i| Line {
+                rows: i..i + 1,
+                special,
+            })
+            .collect();
     }
     vec![
         Line {
@@ -639,6 +712,10 @@ pub(in crate::run::engine) struct Asks {
     pub(in crate::run::engine) words: &'static [&'static str],
     /// It offers a number of cards ("may draw up to three cards"); "draws up to four cards" has the player say one.
     pub(in crate::run::engine) offers: bool,
+    /// It adds mana of one of two colours for each of something, a colour asked for each mana.
+    pub(in crate::run::engine) either_each: bool,
+    /// It offers to forage (CR 701.61a).
+    pub(in crate::run::engine) forages: bool,
 }
 
 /// Reads [`Asks`] from `text`.
@@ -646,12 +723,29 @@ pub(super) fn asks(text: &str) -> Asks {
     Asks {
         words: listed(text),
         offers: text.contains("may draw up to"),
+        either_each: either_each(text),
+        forages: text.contains("you may forage"),
     }
+}
+
+/// [`Asks::either_each`] of `text`.
+fn either_each(text: &str) -> bool {
+    text.split(['.', '\n']).any(|s| {
+        s.split_once(" for each ")
+            .and_then(|(adds, _)| adds.split_once("dd {"))
+            .is_some_and(|(_, m)| m.len() == "B} or {G}".len() && m.contains("} or {"))
+    })
 }
 
 /// [`Asks::words`] of `text`.
 fn listed(text: &str) -> &'static [&'static str] {
-    const LISTS: [(&str, &[&str]); 4] = [
+    const LISTS: [(&str, &[&str]); 7] = [
+        (
+            "votes for blue, black, red, or green",
+            &["blue", "black", "red", "green"],
+        ),
+        ("hoose a card type", &gx_front::lower::chosen::CARD_TYPES),
+        ("hoose creature or land.", &["Creature", "Land"]),
         ("hoose odd or even", &gx_front::lower::chosen::PARITY),
         (
             "hoose a basic land type",
@@ -687,6 +781,13 @@ mod tests {
         assert!(listed(two).is_empty());
         assert!(asks("Each player may draw up to two cards.").offers);
         assert!(!asks("That player draws up to three cards.").offers);
+        assert_eq!(
+            listed("Choose creature or land. Reveal it."),
+            ["Creature", "Land"]
+        );
+        assert!(asks("Destroy each. Add {B} or {G} for each permanent destroyed.").either_each);
+        assert!(!asks("{T}: Add {B} or {G}. Draw a card for each Elf.").either_each);
+        assert!(!asks("Add {G} for each Elf.").either_each);
     }
 
     #[test]

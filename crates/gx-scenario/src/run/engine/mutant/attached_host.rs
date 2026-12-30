@@ -31,6 +31,8 @@ group! {
     /// A trigger's "if enchanted Equipment is attached to a creature" is never tested:
     /// it fires for an Equipment on nothing (wrong, CR 603.4, 303.4).
     HostConditionDropped,
+    /// Attached to the event's player matches any attached permanent (wrong, CR 303.4, 603.2).
+    AttachedToPlayerIsAny,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -100,6 +102,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["an-aura-on-an-unattached-equipment-does-not-trigger"],
     ),
+    (
+        M::AttachedToPlayerIsAny,
+        &["608.2h"],
+        &[
+            "a-real-curse-upkeep-draws-for-each-curse-on-enchanted-player",
+            "a-real-aura-counts-only-the-curses-on-the-player-it-enchants",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -117,6 +127,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HostOfTargetIsTarget, "gx-compile::filter"),
     (M::HostOfHostIsHost, "gx-compile::filter"),
     (M::HostConditionDropped, "gx-compile::routine::flow"),
+    (M::AttachedToPlayerIsAny, "gx-compile::filter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`; an
@@ -131,6 +142,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::HostOfTargetIsTarget => Some("host-of-target-is-target"),
         M::HostOfHostIsHost => Some("host-of-host-is-host"),
         M::HostConditionDropped => Some("host-condition-dropped"),
+        M::AttachedToPlayerIsAny => Some("attached-to-player-is-any"),
         M::PrintedTypesForHost | M::HostControllerSwapped => None,
     }
 }

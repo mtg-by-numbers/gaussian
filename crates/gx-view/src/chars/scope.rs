@@ -177,14 +177,15 @@ impl Cx<'_, '_> {
             c.worn |= super::last_attack::bit(links, obj, of, (w.controller(), you));
         }
         c.worn |= self.dealt(f, obj);
+        let attached = if f.reads_attached() {
+            host_of(facts, e.src)
+        } else {
+            0
+        };
         let mut cx = FilterCx {
             controller: you,
             source: e.src,
-            attached: if f.reads_attached() {
-                host_of(facts, e.src)
-            } else {
-                0
-            },
+            attached,
             source_card: 0,
             // CR 201.5, 611.3a: "creatures named this", the source's own name.
             source_name: if f.reads_source_name()
@@ -210,31 +211,52 @@ impl Cx<'_, '_> {
         // CR 607.2: the source's own choice, which only a chosen-type or
         // chosen-colour atom reads.
         if f.reads_chosen() {
-            let m = match self.chosen.get() {
-                Some((src, m)) if src == e.src => m,
-                _ => {
-                    let m = super::chosen::marks(facts, e.src);
-                    self.chosen.set(Some((e.src, m)));
-                    m
-                }
-            };
-            super::chosen::set_cx(&mut cx, m);
-            // CR 205.3m, 613.1d: `filter_subtypes` marks an object with every
-            // creature type via `ALL_CREATURE_SUBTYPE`. Clear that marker when
-            // the chosen id is not a creature subtype (or under the engine
-            // mutant that hides all-creature-types from static chosen-type
-            // scopes).
-            if (cx.chosen_type != 0 && !self.prog.is_creature_subtype(cx.chosen_type))
-                || gx_state::mutant::on("static-chosen-type-all-types-unseen")
-            {
-                for cell in &mut c.subtypes {
-                    if *cell == pf::ALL_CREATURE_SUBTYPE {
-                        *cell = 0;
-                    }
+            self.apply_chosen(e.src, &mut c, &mut cx);
+        }
+        pf::test(f, &c, &cx)
+            && (!f.holds(pf::atom::CONTROLLER_HAS) || self.controller_has(f, w.controller()))
+    }
+
+    /// Fills `cx`'s chosen-value fields from `src` and clears `ALL_CREATURE_SUBTYPE` when needed.
+    fn apply_chosen(&self, src: u32, c: &mut pf::Candidate, cx: &mut FilterCx) {
+        let m = match self.chosen.get() {
+            Some((s, m)) if s == src => m,
+            _ => {
+                let m = super::chosen::marks(self.f, src);
+                self.chosen.set(Some((src, m)));
+                m
+            }
+        };
+        super::chosen::set_cx(cx, m);
+        // CR 205.3m, 613.1d: `filter_subtypes` marks an object with every
+        // creature type via `ALL_CREATURE_SUBTYPE`. Clear that marker when
+        // the chosen id is not a creature subtype (or under the engine
+        // mutant that hides all-creature-types from static chosen-type
+        // scopes).
+        if (cx.chosen_type != 0 && !self.prog.is_creature_subtype(cx.chosen_type))
+            || gx_state::mutant::on("static-chosen-type-all-types-unseen")
+        {
+            for cell in &mut c.subtypes {
+                if *cell == pf::ALL_CREATURE_SUBTYPE {
+                    *cell = 0;
                 }
             }
         }
-        pf::test(f, &c, &cx)
+    }
+
+    /// Whether `seat` satisfies every [`pf::atom::CONTROLLER_HAS`] atom in `f` (CR 109.4, 611.3a).
+    #[cold]
+    #[inline(never)]
+    fn controller_has(&self, f: &pf::Filter, seat: u8) -> bool {
+        let bf = zone::segment(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            zone::battlefield(self.f.n),
+        );
+        controller_has(self.prog, f, seat, bf, self.f.slots, |si| {
+            self.entries.get(si)
+        })
     }
 
     /// The [`pf::atom::worn`] bit of the damage the object `obj` has dealt, or of the stickers on it, where `f` asks
@@ -608,6 +630,66 @@ fn word_mask(k: usize, (lo, hi): (usize, usize)) -> u32 {
     let start = lo.saturating_sub(base);
     let end = (hi - base).min(32);
     (u32::MAX << start) & (u32::MAX >> (32 - end))
+}
+
+/// Whether `seat` satisfies every [`pf::atom::CONTROLLER_HAS`] atom in `f` (CR 109.4, 611.3a),
+/// counting non-phased battlefield slots whose `entry` is controlled by `seat` and matches the
+/// packed card type or subtype.
+#[cold]
+#[inline(never)]
+pub fn controller_has(
+    prog: &dyn Program,
+    f: &pf::Filter,
+    seat: u8,
+    bf: &[u16],
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    mut entry: impl FnMut(usize) -> Option<ChEntry>,
+) -> bool {
+    if gx_state::mutant::on("controller-has-ignored") {
+        return true;
+    }
+    for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
+        if a.kind != pf::atom::CONTROLLER_HAS {
+            continue;
+        }
+        let threshold = i16::from(a.value as u8 & 0x7f);
+        let is_sub = a.value & 0x80 != 0;
+        let code = usize::from((a.value as u16) >> 8);
+        let mut n = 0u32;
+        for &raw in bf {
+            let si = usize::from(raw);
+            let phased = slots
+                .get(si)
+                .is_some_and(|s| s.status & status::PHASED_OUT != 0);
+            let Some(e) = (!phased).then(|| entry(si)).flatten() else {
+                continue;
+            };
+            if e.controller() == seat && entry_matches_has(prog, f, &e, is_sub, code) {
+                n += 1;
+            }
+        }
+        if !pf::compare(a.cmp, n.min(i16::MAX as u32) as i16, threshold) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether battlefield `ChEntry` `e` matches the type or subtype packed in `CONTROLLER_HAS`.
+fn entry_matches_has(
+    prog: &dyn Program,
+    f: &pf::Filter,
+    e: &ChEntry,
+    is_sub: bool,
+    code: usize,
+) -> bool {
+    if !is_sub {
+        return super::types(e) & (1u16 << code) != 0;
+    }
+    let sub_id = f.subs.get(code).copied().unwrap_or(0);
+    sub_id != 0
+        && (super::subtype::of(prog, e).contains(&sub_id)
+            || (e.flags & ch_flag::ALL_CREATURE_TYPES != 0 && prog.is_creature_subtype(sub_id)))
 }
 
 /// What the object `src` is attached to, 0 for nothing. A player host has no slot to resolve; the

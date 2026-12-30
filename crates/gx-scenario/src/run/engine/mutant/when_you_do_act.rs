@@ -63,6 +63,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-token-made-with-two-of-other-kinds-triggers-once",
             "a-real-token-replaced-by-another-triggers-nothing",
+            "a-real-two-token-spell-replaced-by-other-tokens-triggers-nothing",
+            "a-real-two-token-entry-replaced-by-other-tokens-triggers-nothing",
+            "a-real-copy-of-a-two-token-spell-replaced-triggers-nothing",
         ],
     ),
 ];

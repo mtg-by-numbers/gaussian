@@ -211,13 +211,7 @@ fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Rewrote) -> Option<()> {
             };
             one
         };
-        let to = field_mut(field_mut(one, "recipients")?, "args")?;
-        // The picks are on the battlefield, so that is where the text must look for them.
-        let zone = to.get("args").and_then(|z| z.get("scope"));
-        let place = zone.and_then(|s| s.get("Shared")).and_then(Value::str);
-        let mut all = to.get("args").and_then(|z| z.get("filter")).cloned();
-        let tests = all.as_ref().and_then(|f| f.get("args")).cloned();
-        let (Some(Value::Arr(mut tests)), Some("Battlefield")) = (tests, place) else {
+        let Some((to, mut all, mut tests)) = battlefield_all_of(one) else {
             continue;
         };
         let n = tests.len();
@@ -225,7 +219,7 @@ fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Rewrote) -> Option<()> {
         if tests.len() + 1 != n {
             continue;
         }
-        *field_mut(all.as_mut()?, "args")? = Value::Arr(tests);
+        *field_mut(&mut all, "args")? = Value::Arr(tests);
         let each = node("Bound", Value::Int(0));
         *to = node("One", each.clone());
         let mut act = i.clone();
@@ -237,7 +231,7 @@ fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Rewrote) -> Option<()> {
         let filter = if crate::toggle::on("each-tapped-of-any-kind") {
             object(vec![("kind", Value::Str("Any".into()))])
         } else {
-            all?
+            all
         };
         let test = object(vec![("object", each), ("filter", filter)]);
         let branch = object(vec![
@@ -249,6 +243,30 @@ fn of_tapped(x: &mut Value, p: i64, rewrote: &mut Rewrote) -> Option<()> {
         rewrote.push((k, &TAPPED));
     }
     Some(())
+}
+
+/// Extracts the mutable `recipients.args` `Zone`, its `AllOf` filter, and that filter's test list
+/// when `one` targets permanents on the battlefield.
+fn battlefield_all_of(one: &mut Value) -> Option<(&mut Value, Value, Vec<Value>)> {
+    if one.get("recipients")?.get("kind")?.str() != Some("Objects") {
+        return None;
+    }
+    let to = field_mut(field_mut(one, "recipients")?, "args")?;
+    let z = to.get("args")?;
+    if to.get("kind")?.str() != Some("Zone")
+        || z.get("kind")?.str() != Some("Permanent")
+        || z.get("scope")?.get("Shared")?.str() != Some("Battlefield")
+    {
+        return None;
+    }
+    let all = z.get("filter")?.clone();
+    if all.get("kind")?.str() != Some("AllOf") {
+        return None;
+    }
+    let Value::Arr(tests) = all.get("args")?.clone() else {
+        return None;
+    };
+    Some((to, all, tests))
 }
 
 /// The member of `v` at `path` ("0" is the first item of a list), which credits no read (`crate::fields`).

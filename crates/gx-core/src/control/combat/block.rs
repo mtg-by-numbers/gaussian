@@ -520,6 +520,7 @@ pub(super) fn add_solver_edge<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     (j, a): (usize, &super::Unit),
     mine: &pairs::Blockers,
     active: &checks::Active,
+    blocks: &mut Option<Blocks>,
 ) {
     let dup = b.status & gx_state::zone::status::BLOCKING != 0
         && prob
@@ -527,7 +528,16 @@ pub(super) fn add_solver_edge<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             .is_some_and(|r| pairs::blocks_pair(cx, b.obj.to_u32(), r));
     if !dup && pairs::pair_may_block(cx, a, b, mine, active) {
         let lure = active.lure_req(cx, a, b);
-        let free = pairs::added_cost(cx, active, b, a).free();
-        prob.set_edge(i, j, free, lure);
+        let due = pairs::added_cost(cx, active, b, a);
+        let free = due.free();
+        let ok = free
+            || (!refused_out(cx, mine.seat)
+                && blocks.as_mut().is_none_or(|bl| {
+                    super::afford::can_afford_block(cx, mine.seat, bl, (&[0; 8], &due.pips))
+                        .unwrap_or(false)
+                }));
+        if ok {
+            prob.set_edge(i, j, free, lure);
+        }
     }
 }

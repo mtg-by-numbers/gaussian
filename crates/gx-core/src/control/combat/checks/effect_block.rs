@@ -233,6 +233,12 @@ impl Active {
             }
             return;
         }
+        if c.kind == Kind::CantBeBlockedBy && c.pips[0] == 2 {
+            let mut row = effect_row(slot, u16::MAX, rec, part, Summary::of(c));
+            row.ctl = rec.regs[0] as u8;
+            self.push_row(row);
+            return;
+        }
         let mut sum = Summary::of(c);
         if gx_state::mutant::on("blocked-by-effect-on-everyone") {
             sum.scope = Scope::AllCreatures;

@@ -614,12 +614,29 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         t: (&Pips, u128),
     ) -> bool {
         if self.met.as_ref().is_none_or(|m| !m.wants()) {
-            return false;
+            return self.open(t);
         }
         self.supply();
         let t = as_mana(t);
         let of = self.full.as_ref().zip(self.met.as_mut());
         of.is_some_and(|(pot, met)| ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
+    }
+
+    /// Whether the count ended early over the mana abilities that cost mana, so that its no to the total `t` is
+    /// none (CR 601.2g, 605.3a).
+    fn open(&self, (t, admit): (&Pips, u128)) -> bool {
+        // Engine point (wrong): what the count did not find to its end cannot be paid.
+        self.feeds()
+            && !gx_state::mutant::on("listing-early-end-is-a-no")
+            && self
+                .full
+                .as_ref()
+                .is_some_and(|pot| mana::told(pot, t, admit) == mana::Told::Open)
+    }
+
+    /// Whether some mana ability of the walk costs mana.
+    fn feeds(&self) -> bool {
+        self.full.as_ref().is_some_and(|s| s.coupled.len != 0)
     }
 
     /// Whether the total `t` could be reached at all with `helpers` objects that help to pay
@@ -772,7 +789,7 @@ pub(super) fn judged<
     (t, admit, told): (&Pips, u128, bool),
 ) -> bool {
     // Helpers were counted for a cast that something helps to pay, and for no other.
-    (cx.env.helpers != u32::MAX || memo.met.as_ref().is_some_and(|m| m.wants()))
+    (cx.env.helpers != u32::MAX || memo.feeds() || memo.met.as_ref().is_some_and(|m| m.wants()))
         && judged_slow(cx, memo, seat, (slot, card, face, grants), (t, admit, told))
 }
 

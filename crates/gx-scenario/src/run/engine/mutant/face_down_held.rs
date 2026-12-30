@@ -47,11 +47,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MatchingPlayersIgnored,
-        &["406.3", "608.2h"],
+        &["101.4", "406.3", "608.2h"],
         &[
             "a-hidden-card-taken-from-each-poisoned-opponent-is-shown-to-one-player",
             "a-real-spell-has-only-the-poisoned-opponents-lose-life",
             "a-real-creature-lets-each-other-player-draw-as-one-casts-a-noncreature-spell",
+            "a-real-goblin-entry-flips-uncalled-coins-and-tails-players-sacrifice-together",
+            "a-real-spell-damages-white-creatures-and-each-player-controlling-one-once",
+            "a-real-spell-damages-nobody-when-no-white-creatures-exist",
         ],
     ),
     (

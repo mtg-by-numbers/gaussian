@@ -14,15 +14,64 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::rule::Rule;
 use gx_prog::combat::{Check, Scope as CheckScope};
 
+/// The bound player binding inside a `Rule::BlockedBy` filter's `Controller(Bound(k))`, if any.
+fn blocked_bound(r: &Rule) -> Option<u8> {
+    fn find(f: &gx_ir::filter::Filter) -> Option<u8> {
+        use gx_ir::filter::{Filter, Relation};
+        match f {
+            Filter::Controller(Relation::Bound(k)) => Some(*k),
+            Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().find_map(find),
+            Filter::Not(x) => find(x),
+            _ => None,
+        }
+    }
+    match r {
+        Rule::BlockedBy(f) => find(f),
+        _ => None,
+    }
+}
+
+/// Replaces `Controller(Bound(k))` with `Controller(You)` so `c.by` evaluates relative to `row.ctl`.
+fn bound_as_you(f: &gx_ir::filter::Filter, k: u8) -> gx_ir::filter::Filter {
+    use gx_ir::filter::{Filter, Relation};
+    match f {
+        Filter::Controller(Relation::Bound(b)) if *b == k => Filter::Controller(Relation::You),
+        Filter::AllOf(xs) => Filter::AllOf(xs.iter().map(|x| bound_as_you(x, k)).collect()),
+        Filter::AnyOf(xs) => Filter::AnyOf(xs.iter().map(|x| bound_as_you(x, k)).collect()),
+        Filter::Not(x) => Filter::Not(Box::new(bound_as_you(x, k))),
+        _ => f.clone(),
+    }
+}
+
+/// Compiles a `Rule::BlockedBy` check on `on`, loading a bound seat from `rec.regs[0]` when present.
+fn blocked_by_check(
+    r: &Rule,
+    by: &gx_ir::filter::Filter,
+    on: &Recipient,
+    st: &Subtypes,
+    from_regs: &mut bool,
+) -> Result<gx_prog::combat::Check, Refusal> {
+    if let Recipient::Live(s) = on {
+        return crate::combat::blocked_by_live(by, s, st);
+    }
+    if let Some(k) = blocked_bound(r) {
+        *from_regs = true;
+        let mut check = crate::combat::blocked_by_effect(&bound_as_you(by, k), st)?;
+        check.pips[0] = 2;
+        return Ok(check);
+    }
+    crate::combat::blocked_by_effect(by, st)
+}
+
 /// Whether `r` loads its runtime seat or attacker `ObjRef` into
 /// [`ATTACK_PLAYER_REG`] before `ADD_EFFECT` (CR 508.1d, 509.1c).
-const fn uses_reg(r: &Rule) -> bool {
+fn uses_reg(r: &Rule) -> bool {
     matches!(
         r,
         Rule::MustAttackPlayer(_)
             | Rule::CantAttackYou { .. }
             | Rule::MustBlockObject(ObjRef::Target(_) | ObjRef::EventSubject)
-    )
+    ) || blocked_bound(r).is_some()
 }
 
 /// Number of combat-requirement rules in `x` that load [`ATTACK_PLAYER_REG`].
@@ -86,6 +135,12 @@ pub(super) fn emit_reg(
                 c.regs = c.regs.max(reg + 1);
             }
             Rule::MustBlockObject(ObjRef::EventSubject) => return Ok(true),
+            r if let Some(k) = blocked_bound(r) => {
+                reg_free(c, t)?;
+                let op = crate::routine::player(&PlayerRef::Bound(k), t)?;
+                t.lines.push(format!("LOAD r{reg}, {op}"));
+                c.regs = c.regs.max(reg + 1);
+            }
             _ => {}
         }
     }
@@ -229,10 +284,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
             return Err("engine:no combat damage set".to_owned());
         }
         // CR 611.2c: a change of the rules reads a live set as the blockers are declared.
-        Rule::BlockedBy(by) => match &x.on {
-            Recipient::Live(s) => crate::combat::blocked_by_live(by, s, st)?,
-            _ => crate::combat::blocked_by_effect(by, st)?,
-        },
+        Rule::BlockedBy(by) => blocked_by_check(r, by, &x.on, st, &mut from_regs)?,
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
         Rule::CantBeTargeted(by) => bars_target(by, x, one, st)?,
         // Whose creatures is in the record, or everyone's, read as attackers are declared, as they are then (CR
@@ -262,19 +314,26 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
             crate::combat::block_object_effect(true)
         }
         Rule::MustBlockObject(_) => return Err("engine:must block object".to_owned()),
-        Rule::Company { .. } => return Err("engine:company by effect".to_owned()),
-        Rule::BlocksDespite(_) => return Err("engine:blocks as though by effect".to_owned()),
-        Rule::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
-        Rule::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
         Rule::CantBlockMatching(gx_ir::filter::Filter::SameObject(ObjRef::Source)) if one => {
             crate::combat::cant_block_source_effect()
         }
-        Rule::CantBlockMatching(_) => return Err("engine:cant block by effect".to_owned()),
-        _ => return Err(crate::rule::refusal(r, "effect")),
+        _ => return Err(unbuilt_part(r)),
     };
     let mut p = EffectPart::new(Op::Rule(0), from_regs);
     p.block = Some(Box::new(of_an_effect(check)?));
     Ok(p)
+}
+
+/// Refusal reason for a blocking or combat rule that has no effect-made form yet.
+fn unbuilt_part(r: &Rule) -> String {
+    match r {
+        Rule::Company { .. } => "engine:company by effect".to_owned(),
+        Rule::BlocksDespite(_) => "engine:blocks as though by effect".to_owned(),
+        Rule::MaxBlockers(_) => "engine:max blockers not built".to_owned(),
+        Rule::MinBlockers(_) | Rule::BlockedOnlyByAll => "engine:min blockers not built".to_owned(),
+        Rule::CantBlockMatching(_) => "engine:cant block by effect".to_owned(),
+        _ => crate::rule::refusal(r, "effect"),
+    }
 }
 
 impl Rows {

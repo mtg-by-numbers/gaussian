@@ -18,6 +18,12 @@ group! {
     AskedAtTheFullPrice,
     /// The judge's no at the least X answers for a higher one that costs less (wrong, CR 202.3e, 601.2f).
     AskedAtTheLeastX,
+    /// What is given up for the mana of an ability still pays that ability's own cost (wrong, CR 118.3, 601.2g).
+    GivenUpSourceStillTaps,
+    /// What the count did not find to its end cannot be paid (wrong, CR 601.2g, 605.3a).
+    EarlyEndIsANo,
+    /// A cast is given up as it begins where the judge does not know (wrong, CR 601.2g).
+    DoubtGivesTheCastUp,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +40,12 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::AskedAtTheFullPrice, "listing-asks-at-the-full-price-only"),
     (M::AskedAtTheLeastX, "listing-asks-at-the-least-x"),
+    (
+        M::GivenUpSourceStillTaps,
+        "listing-given-up-source-still-taps",
+    ),
+    (M::EarlyEndIsANo, "listing-early-end-is-a-no"),
+    (M::DoubtGivesTheCastUp, "announced-search-unasked"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -87,6 +99,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3"],
         &["a-real-spell-only-a-higher-x-makes-payable-is-paid-by-creatures-tapped-for-mana"],
     ),
+    (
+        M::GivenUpSourceStillTaps,
+        &["118.3"],
+        &["a-real-creature-given-up-for-its-own-fee-does-not-tap-for-three"],
+    ),
+    (
+        M::EarlyEndIsANo,
+        &["601.2g"],
+        &["a-real-spell-is-listed-for-six-mana-through-two-artifacts-that-cost-one"],
+    ),
+    (
+        M::DoubtGivesTheCastUp,
+        &["601.2g"],
+        &["a-real-spell-begun-while-no-life-can-be-paid-goes-on-the-stack"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -100,4 +127,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AskedBeforeTheCardMoves, "gx-core::control::cast::twice"),
     (M::AskedAtTheFullPrice, "gx-core::control::cast::twice"),
     (M::AskedAtTheLeastX, "gx-core::control::cast::costmods::eased"),
+    (M::GivenUpSourceStillTaps, "gx-core::control::cast::twice"),
+    (M::EarlyEndIsANo, "gx-core::control::cast::list_help"),
+    (M::DoubtGivesTheCastUp, "gx-core::control::cast::kick"),
 ];

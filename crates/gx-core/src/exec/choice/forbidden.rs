@@ -26,7 +26,8 @@ use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::Cause;
 use gx_view::derive::ViewId;
 
-use super::super::sets::set_op;
+use super::super::effect::{LIVE_SCOPE, SET_SHIFT};
+use super::super::sets::{cast_flag, set_op};
 use super::super::{Exec, Regs};
 use super::library::{posed_filter, posed_instr};
 use crate::control::choose::object;
@@ -46,8 +47,12 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     regs: &Regs,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    let (cant_move, cant_enter) = (prog.has_cant_move(), prog.has_cant_enter());
-    if !cant_move && !cant_enter {
+    let (cant_move, cant_enter, has_repl) = (
+        prog.has_cant_move(),
+        prog.has_cant_enter(),
+        prog.has_repl_defs(),
+    );
+    if !cant_move && !cant_enter && !has_repl {
         return Ok(());
     }
     if cant_move {
@@ -55,6 +60,9 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     if cant_enter {
         leave_out_enter(cx, f, frame, (last, pc), regs)?;
+    }
+    if has_repl {
+        leave_out_counters(cx, f, frame, pc, reg)?;
     }
     Ok(())
 }
@@ -170,10 +178,10 @@ fn reads_on(ins: &Instr) -> bool {
         return false;
     }
     let info = ins.op.info();
-    let quiet = info.emits & !EventKind::FrameSet.mask() == 0;
     match ins.op {
         Opcode::Designate => Exec::imm(ins.args[1]) == u16::from(DESIGNATE_EXPLOITED),
-        Opcode::Return
+        Opcode::Ret
+        | Opcode::Return
         | Opcode::Jump
         | Opcode::JumpIf
         | Opcode::JumpIfNot
@@ -181,7 +189,7 @@ fn reads_on(ins: &Instr) -> bool {
         | Opcode::SetOp
         | Opcode::SetAdd => false,
         _ => {
-            quiet
+            quiet(ins)
                 && matches!(
                     info.group,
                     OpGroup::Control | OpGroup::Register | OpGroup::Query
@@ -189,6 +197,280 @@ fn reads_on(ins: &Instr) -> bool {
         }
     }
 }
+
+/// Whether `ins` writes nothing but registers.
+fn quiet(ins: &Instr) -> bool {
+    ins.op.info().emits & !EventKind::FrameSet.mask() == 0
+}
+
+/// What one op does to set register `all` during [`set_use_later`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SetStep {
+    /// Routine ends, `all` is overwritten, or another game-changing op consumes `all`.
+    Stop,
+    /// `MOVE_SET` of `all`: its cause is the set's next use.
+    MoveSet,
+    /// `FOR_EACH_IN` over `all`: inspect the loop body.
+    ForEachIn,
+    /// Does not end the routine, overwrite `all`, or perform a game-changing act on `all`.
+    Pass,
+}
+
+/// The locked set register an `ADD_EFFECT` reads, if any (`exec::effect::guard::set_reg`).
+fn add_effect_set(ins: &Instr) -> Option<u16> {
+    let a = Exec::imm(ins.args[0]);
+    if a & LIVE_SCOPE != 0 {
+        return None;
+    }
+    ((a >> SET_SHIFT) & 0xF).checked_sub(1)
+}
+
+/// Whether `ins` overwrites or non-quietly consumes set register `all` (stopping [`set_use_later`]).
+fn stops_set_scan(ins: &Instr, all: u16) -> bool {
+    let s0 = || Exec::imm(ins.args[0]) == all;
+    match ins.op {
+        Opcode::SetOp if s0() => !matches!(
+            Exec::imm(ins.args[2]),
+            set_op::UNION | set_op::DIFFERENCE | set_op::INTERSECTION
+        ),
+        Opcode::ChooseObj | Opcode::ChooseHand => {
+            u8::try_from(all).is_ok_and(|r| ins.args[0] == Arg::Reg(r))
+        }
+        Opcode::ChooseObjs | Opcode::Search | Opcode::Scry | Opcode::Surveil | Opcode::Manifest => {
+            all == 0
+        }
+        Opcode::TakeTop
+        | Opcode::CollectNext
+        | Opcode::LinkedSet
+        | Opcode::RunWord
+        | Opcode::CopyCard
+        | Opcode::CopyOfCard
+        | Opcode::Hideaway
+        | Opcode::LookArrange
+        | Opcode::DieExile
+        | Opcode::ReturnEndStep => s0(),
+        Opcode::Cast => {
+            s0() || (Exec::imm(ins.args[1]) & cast_flag::ANY != 0
+                && Exec::imm(ins.args[0]).checked_add(1) == Some(all))
+        }
+        Opcode::FightEach => s0() || Exec::imm(ins.args[1]) == all,
+        Opcode::AddEffect => add_effect_set(ins) == Some(all),
+        _ => false,
+    }
+}
+
+/// Classifies how `ins` interacts with set register `all` during [`set_use_later`].
+/// Every `Opcode` variant is audited in the compile-time exhaustive check below so a new op
+/// cannot be forgotten silently.
+fn set_step(ins: &Instr, all: u16) -> SetStep {
+    match ins.op {
+        // Engine point (CR 101.4, 608.2c): wrong, scanning past `RET` matches a later branch's sacrifice.
+        Opcode::Ret if !gx_state::mutant::on("set-use-reads-past-ret") => SetStep::Stop,
+        Opcode::Return => SetStep::Stop,
+        Opcode::MoveSet if Exec::imm(ins.args[0]) == all => SetStep::MoveSet,
+        Opcode::ForEachIn if Exec::imm(ins.args[1]) == all => SetStep::ForEachIn,
+        _ if stops_set_scan(ins, all) => SetStep::Stop,
+        _ => SetStep::Pass,
+    }
+}
+
+// Compile-time exhaustive audit of every `Opcode` variant against `set_step`: adding a new
+// opcode fails to compile until it is classified here, and any op with a `Slot::Set` operand
+// must be in the explicit set-handling arms rather than the non-set `Pass` arm.
+const _: () = {
+    use gx_prog::op::{OpInfo, Slot as OpSlot};
+    let mut rest: &[OpInfo] = &gx_prog::op::ROWS;
+    while let [row, tail @ ..] = rest {
+        let handles_set = match row.code {
+            // Routine exits.
+            Opcode::Ret | Opcode::Return => false,
+            // Recognized uses / overwrites / non-quiet consumers of a set register (`set_step`).
+            Opcode::MoveSet
+            | Opcode::ForEachIn
+            | Opcode::SetOp
+            | Opcode::ChooseObj
+            | Opcode::ChooseHand
+            | Opcode::ChooseObjs
+            | Opcode::Search
+            | Opcode::Scry
+            | Opcode::Surveil
+            | Opcode::Manifest
+            | Opcode::TakeTop
+            | Opcode::CollectNext
+            | Opcode::LinkedSet
+            | Opcode::RunWord
+            | Opcode::CopyCard
+            | Opcode::CopyOfCard
+            | Opcode::Hideaway
+            | Opcode::LookArrange
+            | Opcode::DieExile
+            | Opcode::ReturnEndStep
+            | Opcode::Cast
+            | Opcode::FightEach
+            | Opcode::AddEffect => true,
+            // Quiet readers / in-place updaters of a set register (intentionally `SetStep::Pass`).
+            Opcode::SetAdd | Opcode::CountSet | Opcode::InSet | Opcode::KeywordsOf => true,
+            // Ops that neither exit the routine nor touch any set register.
+            Opcode::Jump
+            | Opcode::JumpIf
+            | Opcode::JumpIfNot
+            | Opcode::Call
+            | Opcode::Test
+            | Opcode::ForEachObj
+            | Opcode::ForEachSeat
+            | Opcode::Next
+            | Opcode::BatchOpen
+            | Opcode::BatchClose
+            | Opcode::Load
+            | Opcode::EventLoad
+            | Opcode::EventStore
+            | Opcode::Add
+            | Opcode::Sub
+            | Opcode::Mul
+            | Opcode::Div
+            | Opcode::DivUp
+            | Opcode::Min
+            | Opcode::Max
+            | Opcode::Eq
+            | Opcode::Ne
+            | Opcode::Lt
+            | Opcode::Le
+            | Opcode::Get
+            | Opcode::Count
+            | Opcode::CountCounters
+            | Opcode::HasSubtype
+            | Opcode::NameShares
+            | Opcode::NameDiffers
+            | Opcode::NamesDistinct
+            | Opcode::BasePt
+            | Opcode::WasSorceryTiming
+            | Opcode::TargetCount
+            | Opcode::TargetsAny
+            | Opcode::TargetsOnly
+            | Opcode::Follow
+            | Opcode::GetTally
+            | Opcode::CountDistinct
+            | Opcode::Target
+            | Opcode::ChooseMay
+            | Opcode::ChooseSeat
+            | Opcode::ChooseNumber
+            | Opcode::ChooseValue
+            | Opcode::ChooseRandom
+            | Opcode::Mode
+            | Opcode::Move
+            | Opcode::PutOntoBattlefield
+            | Opcode::Destroy
+            | Opcode::Sacrifice
+            | Opcode::Discard
+            | Opcode::Mill
+            | Opcode::Exile
+            | Opcode::Counter
+            | Opcode::Draw
+            | Opcode::Shuffle
+            | Opcode::Reveal
+            | Opcode::LookAt
+            | Opcode::CreateToken
+            | Opcode::CreateTokenCopy
+            | Opcode::CreateEmblem
+            | Opcode::CopyStackObject
+            | Opcode::Meld
+            | Opcode::PutAttached
+            | Opcode::Drawn
+            | Opcode::CreateTokenCopyTapped
+            | Opcode::ChangeTargets
+            | Opcode::CreateTokenCopyExcept
+            | Opcode::CreateTokenSized
+            | Opcode::CopyStackObjectSame
+            | Opcode::CopyStackObjectTo
+            | Opcode::Tap
+            | Opcode::Untap
+            | Opcode::PhaseOut
+            | Opcode::PhaseAll
+            | Opcode::TurnFaceUp
+            | Opcode::SetFace
+            | Opcode::AttachTo
+            | Opcode::Unattach
+            | Opcode::ExchangeControl
+            | Opcode::Designate
+            | Opcode::Undesignate
+            | Opcode::PhaseIn
+            | Opcode::AddCounters
+            | Opcode::RemoveCounters
+            | Opcode::MoveCounters
+            | Opcode::GainLife
+            | Opcode::LoseLife
+            | Opcode::SetLife
+            | Opcode::ExchangeLife
+            | Opcode::PayLife
+            | Opcode::DealDamage
+            | Opcode::RemoveDamage
+            | Opcode::AddMana
+            | Opcode::PayCost
+            | Opcode::PoolCount
+            | Opcode::DealDamageUnpreventable
+            | Opcode::Delay
+            | Opcode::Reflex
+            | Opcode::Link
+            | Opcode::Note
+            | Opcode::Flip
+            | Opcode::Roll
+            | Opcode::Unearth
+            | Opcode::Shield
+            | Opcode::DealDamageExcess
+            | Opcode::Hidden
+            | Opcode::AddTurn
+            | Opcode::AddStep
+            | Opcode::SkipNext
+            | Opcode::EndTurn
+            | Opcode::EndCombat
+            | Opcode::EnterAttacking
+            | Opcode::RemoveFromCombat
+            | Opcode::LoseGame
+            | Opcode::WinGame
+            | Opcode::DrawGame
+            | Opcode::Restart
+            | Opcode::EnterBlocking
+            | Opcode::Reselect
+            | Opcode::BecomeBlocked
+            | Opcode::TargetShare
+            | Opcode::CopyValue
+            | Opcode::Regenerate
+            | Opcode::DestroyNoRegen
+            | Opcode::ImpulseExile
+            | Opcode::AddCombat
+            | Opcode::Fight
+            | Opcode::ChooseFromHand
+            | Opcode::Foretell
+            | Opcode::Plot
+            | Opcode::Venture
+            | Opcode::GrantRule
+            | Opcode::OnceTaken
+            | Opcode::OnceMark
+            | Opcode::Airbend
+            | Opcode::OrderCopies
+            | Opcode::MayPlay
+            | Opcode::SoleTarget
+            | Opcode::CopyStackObjectFor
+            | Opcode::Resolved
+            | Opcode::AttackNextTurn
+            | Opcode::RunShare
+            | Opcode::MustChangeTarget
+            | Opcode::HideAnswer
+            | Opcode::RevealAnswers
+            | Opcode::Permit
+            | Opcode::CopyStackObjectExcept
+            | Opcode::OpenAttraction
+            | Opcode::ChooseSticker
+            | Opcode::PutSticker
+            | Opcode::CountStickers => false,
+        };
+        assert!(
+            !row.has(OpSlot::Set) || handles_set,
+            "Slot::Set opcode must be classified in set_step"
+        );
+        rest = tail;
+    }
+};
 
 /// The set register that the op at `pc` adds the picks in set register `reg` to: each player picks in turn, and what
 /// all of them picked goes at once (CR 101.4).
@@ -207,24 +489,90 @@ fn joined<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (own == u16::from(reg) && how == set_op::UNION).then_some(all)
 }
 
+/// Whether what set register `reg` of the `Resolve` frame `f` holds, or what is being picked for it, is sacrificed
+/// (CR 701.21a) or tapped by its own controller as an offer (CR 118.3, 118.12, 701.26a) later in its routine before
+/// being overwritten or used another way.
+pub(crate) fn own_pick_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    reg: u8,
+) -> bool {
+    let all = joined(cx, f, f.pc, reg).unwrap_or(reg.into());
+    matches!(
+        set_use_later(cx, f, f.pc, all),
+        Some(SetUse::Move(Cause::Sacrifice) | SetUse::TapOwn)
+    )
+}
+
+/// The first game-changing use of set register `all` along the current path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SetUse {
+    Move(Cause),
+    TapOwn,
+}
+
 /// The cause of the move that everything in set register `all` makes later: the `MOVE_SET` of it, or the loop over it
-/// that moves each one, whichever reads it first.
+/// that moves each one, whichever reads it first. A loop over it that changes nothing is passed; a return or an
+/// overwrite of `all` ends the search so an unrelated earlier set is never matched to a later use of the register.
 fn moved_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     pc: u16,
     all: u16,
 ) -> Option<Cause> {
+    match set_use_later(cx, f, pc, all) {
+        Some(SetUse::Move(c)) => Some(c),
+        _ => None,
+    }
+}
+
+/// What a `ForEachIn` loop at `at` does to each member of its set: `Some(Some(u))` for a direct
+/// move or controller tap, `Some(None)` when the loop is quiet and scanning may continue, or `None`
+/// when the loop has another effect and scanning must stop.
+fn loop_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    at: u16,
+    ins: &Instr,
+) -> Option<Option<SetUse>> {
+    let next = posed_instr(cx, f, at.checked_add(1)?)?;
+    if next.op == Opcode::Move && next.args[0] == ins.args[0] {
+        return cause(&next).map(|c| Some(SetUse::Move(c)));
+    }
+    if next.op == Opcode::Tap
+        && next.args[0] == ins.args[0]
+        && next.args[1] == Arg::Imm(gx_prog::op::TAPPED_BY_ITS_CONTROLLER)
+    {
+        return Some(Some(SetUse::TapOwn));
+    }
+    // A loop that only looks at each, or takes some out, comes before the act.
+    for q in at.checked_add(1)?..Exec::imm(ins.args[2]) {
+        if !quiet(&posed_instr(cx, f, q)?) {
+            return None;
+        }
+    }
+    Some(None)
+}
+
+/// Finds the first [`SetUse`] of set register `all` from `pc`, stopping at `Ret`/`Return`, an overwrite or
+/// non-quiet consumer of `all`, or any non-quiet loop over `all`.
+fn set_use_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    all: u16,
+) -> Option<SetUse> {
     for at in pc.. {
         let ins = posed_instr(cx, f, at)?;
-        match ins.op {
-            Opcode::MoveSet if Exec::imm(ins.args[0]) == all => return cause(&ins),
-            Opcode::ForEachIn if Exec::imm(ins.args[1]) == all => {
-                let next = posed_instr(cx, f, at.checked_add(1)?)?;
-                let same = next.op == Opcode::Move && next.args[0] == ins.args[0];
-                return same.then(|| cause(&next)).flatten();
+        match set_step(&ins, all) {
+            SetStep::Stop => return None,
+            SetStep::MoveSet => return cause(&ins).map(SetUse::Move),
+            SetStep::ForEachIn => {
+                if let Some(u) = loop_use(cx, f, at, &ins)? {
+                    return Some(u);
+                }
             }
-            _ => {}
+            SetStep::Pass => {}
         }
     }
     None
@@ -306,6 +654,102 @@ fn leave_out_enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let seat = resolve_put_seat(cx, f, seat_arg, regs);
     object::leave_out_cant_enter(cx, frame, seat, flags, keep_if_empty)
+}
+
+/// Narrowing for a pick whose picked objects receive counters (`ADD_COUNTERS`), directly or
+/// through a joined simultaneous set (`together::gather`, CR 608.2d, 101.2, 614.17b).
+fn leave_out_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    frame: u16,
+    pc: u16,
+    reg: u8,
+) -> Result<(), StepError> {
+    if let Some(all) = joined_counters(cx, f, pc, reg) {
+        if let Some(id) = counters_later(cx, f, pc, all) {
+            object::leave_out_cant_counters(cx, frame, id)?;
+        }
+        return Ok(());
+    }
+    let start = skip_count_guard(cx, f, pc, reg);
+    let mut each = None;
+    for at in start.. {
+        let Some(ins) = posed_instr(cx, f, at) else {
+            break;
+        };
+        if ins.op == Opcode::AddCounters && each == Some(ins.args[0]) {
+            if let Some(id) = counter_kind(&ins) {
+                object::leave_out_cant_counters(cx, frame, id)?;
+            }
+            break;
+        }
+        if ins.op == Opcode::ForEachIn && Exec::imm(ins.args[1]) == u16::from(reg) {
+            each = Some(ins.args[0]);
+        }
+        if !reads_on(&ins) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Skips an optional `COUNT_SET rN, s{reg}, #0; JUMP_IF_NOT rN, #...` guard right after a pick.
+fn skip_count_guard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    reg: u8,
+) -> u16 {
+    let Some(c) = posed_instr(cx, f, pc)
+        .filter(|i| i.op == Opcode::CountSet && Exec::imm(i.args[1]) == u16::from(reg))
+    else {
+        return pc;
+    };
+    let Some(p1) = pc.checked_add(1) else {
+        return pc;
+    };
+    let guarded =
+        posed_instr(cx, f, p1).is_some_and(|i| i.op == Opcode::JumpIfNot && i.args[0] == c.args[0]);
+    if guarded { p1.saturating_add(1) } else { pc }
+}
+
+/// The joined set register `all` when `reg` joins `all` directly or after a `COUNT_SET`/`JUMP_IF_NOT`.
+fn joined_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    reg: u8,
+) -> Option<u16> {
+    joined(cx, f, pc, reg).or_else(|| {
+        let at = skip_count_guard(cx, f, pc, reg);
+        (at != pc).then(|| joined(cx, f, at, reg)).flatten()
+    })
+}
+
+/// The fixed counter kind put on every member of set register `all` later in `f`.
+fn counters_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    pc: u16,
+    all: u16,
+) -> Option<u8> {
+    for at in pc.. {
+        let ins = posed_instr(cx, f, at)?;
+        if ins.op == Opcode::ForEachIn && Exec::imm(ins.args[1]) == all {
+            let next = posed_instr(cx, f, at.checked_add(1)?)?;
+            if next.op == Opcode::AddCounters && next.args[0] == ins.args[0] {
+                return counter_kind(&next);
+            }
+        }
+    }
+    None
+}
+
+/// The fixed counter kind id of an `ADD_COUNTERS` instruction, if not dynamic or zero.
+fn counter_kind(ins: &Instr) -> Option<u8> {
+    let raw = Exec::imm(ins.args[1]);
+    let id = (raw & 0xff) as u8;
+    (gx_prog::op::counter_in(raw).is_none() && id != 0).then_some(id)
 }
 
 /// The cause a `MOVE` or `MOVE_SET` names.
@@ -561,4 +1005,118 @@ fn set_all_cant_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     any.then_some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn instr(op: Opcode, args: [Arg; 3]) -> Instr {
+        Instr { op, args }
+    }
+
+    #[test]
+    fn set_step_handles_every_opcode_and_distinguishes_replace_from_update() {
+        use gx_prog::op::Slot as OpSlot;
+        let z = [Arg::Imm(0); 3];
+        assert_eq!(set_step(&instr(Opcode::Ret, z), 0), SetStep::Stop);
+        assert_eq!(set_step(&instr(Opcode::Return, z), 0), SetStep::Stop);
+        for (how, want) in [
+            (set_op::CLEAR, SetStep::Stop),
+            (set_op::COPY, SetStep::Stop),
+            (set_op::HOSTS, SetStep::Stop),
+            (set_op::UNION, SetStep::Pass),
+            (set_op::DIFFERENCE, SetStep::Pass),
+            (set_op::INTERSECTION, SetStep::Pass),
+        ] {
+            let op = instr(Opcode::SetOp, [Arg::Imm(0), Arg::Imm(1), Arg::Imm(how)]);
+            assert_eq!(set_step(&op, 0), want);
+            assert_eq!(set_step(&op, 1), SetStep::Pass);
+        }
+        for op in [Opcode::ChooseObj, Opcode::ChooseHand] {
+            let i = instr(op, [Arg::Reg(0), Arg::Imm(0), Arg::Reg(1)]);
+            assert_eq!(set_step(&i, 0), SetStep::Stop);
+            assert_eq!(set_step(&i, 1), SetStep::Pass);
+        }
+        for op in [
+            Opcode::ChooseObjs,
+            Opcode::Search,
+            Opcode::Scry,
+            Opcode::Surveil,
+            Opcode::Manifest,
+        ] {
+            assert_eq!(set_step(&instr(op, z), 0), SetStep::Stop);
+            assert_eq!(set_step(&instr(op, z), 1), SetStep::Pass);
+        }
+        for op in [
+            Opcode::TakeTop,
+            Opcode::CollectNext,
+            Opcode::LinkedSet,
+            Opcode::RunWord,
+            Opcode::CopyCard,
+            Opcode::CopyOfCard,
+            Opcode::Hideaway,
+            Opcode::LookArrange,
+            Opcode::DieExile,
+            Opcode::ReturnEndStep,
+        ] {
+            let i = instr(op, [Arg::Imm(2), Arg::Imm(0), Arg::Imm(0)]);
+            assert_eq!(set_step(&i, 2), SetStep::Stop, "{op:?}");
+            assert_eq!(set_step(&i, 0), SetStep::Pass, "{op:?}");
+        }
+        let cast_any = instr(
+            Opcode::Cast,
+            [Arg::Imm(1), Arg::Imm(cast_flag::ANY), Arg::Imm(0)],
+        );
+        assert_eq!(set_step(&cast_any, 1), SetStep::Stop);
+        assert_eq!(set_step(&cast_any, 2), SetStep::Stop);
+        assert_eq!(set_step(&cast_any, 0), SetStep::Pass);
+        let fight = instr(Opcode::FightEach, [Arg::Imm(1), Arg::Imm(3), Arg::Imm(0)]);
+        assert_eq!(set_step(&fight, 1), SetStep::Stop);
+        assert_eq!(set_step(&fight, 3), SetStep::Stop);
+        assert_eq!(set_step(&fight, 2), SetStep::Pass);
+        let locked = instr(
+            Opcode::AddEffect,
+            [Arg::Imm(3u16 << SET_SHIFT), Arg::Imm(0), Arg::Imm(0)],
+        );
+        assert_eq!(set_step(&locked, 2), SetStep::Stop);
+        assert_eq!(set_step(&locked, 0), SetStep::Pass);
+        let live = instr(
+            Opcode::AddEffect,
+            [
+                Arg::Imm(LIVE_SCOPE | (3u16 << SET_SHIFT)),
+                Arg::Imm(0),
+                Arg::Imm(0),
+            ],
+        );
+        assert_eq!(set_step(&live, 2), SetStep::Pass);
+        // Every Slot::Set opcode in TABLE is either explicitly stopped/recognized or a quiet reader/updater.
+        for row in &gx_prog::op::TABLE {
+            if !row.has(OpSlot::Set) {
+                continue;
+            }
+            let args = row.slots.map(|s| {
+                if s == OpSlot::Set {
+                    Arg::Imm(2)
+                } else {
+                    Arg::Imm(0)
+                }
+            });
+            let got = set_step(&instr(row.code, args), 2);
+            let quiet_set = matches!(
+                row.code,
+                Opcode::SetAdd | Opcode::CountSet | Opcode::InSet | Opcode::KeywordsOf
+            );
+            if quiet_set {
+                assert_eq!(got, SetStep::Pass, "{:?}", row.code);
+            } else {
+                assert_ne!(
+                    got,
+                    SetStep::Pass,
+                    "{:?} must not be silently passed",
+                    row.code
+                );
+            }
+        }
+    }
 }

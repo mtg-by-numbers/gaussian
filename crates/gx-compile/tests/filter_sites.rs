@@ -412,6 +412,8 @@ fn listed(f: &Filter) {
         | F::WordPlace(_)
         | F::Alike { .. }
         | F::Player(_)
+        | F::AttachedToPlayer(_)
+        | F::ControllerHas { .. }
         | F::FaceDown => {}
     }
 }
@@ -890,5 +892,29 @@ fn only_a_spell_is_asked_if_it_was_kicked() {
         TriggerEvent::Leaves(paid.clone()),
     ] {
         assert_eq!(row(&gone), Err(KICKED_SITE.to_owned()));
+    }
+}
+
+/// CR 109.4, 611.3a: `CONTROLLER_HAS` is evaluated out-of-line only in target legality
+/// (`fills::TARGET`) and static scopes (`fills::SCOPE`), so every other filter site refuses it.
+#[test]
+fn controller_has_compiles_at_target_and_scope_and_refuses_elsewhere() {
+    use gx_ir::filter::CardType;
+    use gx_ir::value::Cmp;
+    use gx_prog::filter::{atom, needs};
+    let st = Subtypes::default();
+    let f = Filter::ControllerHas {
+        cmp: Cmp::Ge,
+        count: 1,
+        filter: Box::new(Filter::Type(CardType::Land)),
+    };
+    let refused = Err("engine:filter controller has".to_owned());
+    for row in SITES {
+        let got = compile_with(&f, row.site, &st, row.fills)
+            .map(|pf| pf.holds(atom::CONTROLLER_HAS));
+        let ok = row.fills == fills::TARGET
+            || row.fills | needs::MARK == fills::SCOPE | needs::MARK;
+        let want = if ok { Ok(true) } else { refused.clone() };
+        assert_eq!(got, want, "{}", row.name);
     }
 }

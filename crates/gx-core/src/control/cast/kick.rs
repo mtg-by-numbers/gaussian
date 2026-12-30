@@ -532,7 +532,29 @@ impl Pay {
                 return Ok(true);
             }
         }
-        Ok(false)
+        Ok(self.listed_by_search(cx, seat, extra))
+    }
+
+    /// Whether the payment search pays the cost with `extra` more where the judge does not know (CR 601.2g, 119.4):
+    /// the listing asked it there too.
+    #[cold]
+    #[inline(never)]
+    fn listed_by_search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        extra: Pips,
+    ) -> bool {
+        // Engine point (wrong): the judge's doubt gives the cast up.
+        if question::ask::knows_of_no_discard() || gx_state::mutant::on("announced-search-unasked")
+        {
+            return false;
+        }
+        let total = checked_add_times(&self.prior, &extra, 1).map(|kicks| self.total(kicks));
+        let no = total.filter(|_| self.by_x.is_none()).is_some_and(|t| {
+            question::ask::refuses(cx, (self.f, seat), (t, self.admit)).is_some_and(|no| no(t))
+        });
+        !no && self.searched(cx, seat, &extra) == Some(true)
     }
 
     #[cold]

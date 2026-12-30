@@ -12,9 +12,9 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_OTHER_BIT, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
-    ability_giver, ability_group, ability_other,
-    bytes_to_words, lki_to_bytes, members_of, pend, pending_to_bytes, stack_word, trig_put,
+    COMBAT_NO_TARGET, GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_OTHER_BIT, NO_LKI, TRIG_LKI_WORDS,
+    TRIG_RECORD_WORDS, ability_giver, ability_group, ability_other, bytes_to_words, combat_flag,
+    lki_to_bytes, members_of, pend, pending_to_bytes, stack_word, trig_put, with_protector,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
 use gx_state::facts;
@@ -101,6 +101,59 @@ fn only_a_move_rewrites_the_defending_player() {
     assert_eq!(row(&g, a), 3, "gone, and still seat 2");
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert!(*g == snap, "byte-equal after rollback");
+}
+
+/// CR 506.4c: when an attacked planeswalker or battle leaves combat (by `RemoveFromCombat` or
+/// `ZoneMove`), every attacker naming it attacks nothing (`COMBAT_NO_TARGET`), keeping its
+/// `declared_target` and `defending`. Reselecting one attacker back onto the permanent leaves the
+/// other attacking nothing. Journalled: undo restores every byte.
+#[test]
+fn attacked_permanent_leaving_clears_attackers_target_and_undoes() {
+    for (is_battle, by_move) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut g, mut d) = game(3);
+        let [a, b, perm] = [0, 1, 2].map(|i| g.obj(i).unwrap());
+        g.slots[2].set_controller(2);
+        if is_battle {
+            g.slots[2].cmdr = with_protector(0, Some(2));
+        }
+        em(&mut g, &mut d, attack(a, perm.to_u32(), 2)).unwrap();
+        em(&mut g, &mut d, attack(b, perm.to_u32(), 2)).unwrap();
+        let snap = *g;
+        let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+        let ev = if by_move {
+            Event::zone_move(1, 2, pack_dest(zone::graveyard(2), Pos::Top), Cause::Destroy)
+                .with_a(perm.to_u32())
+        } else {
+            Event::new(K::RemoveFromCombat, 1).with_a(perm.to_u32())
+        };
+        em(&mut g, &mut d, ev).unwrap();
+        for o in [a, b] {
+            let c = g.combatants.iter().find(|c| c.obj == o.to_u32()).unwrap();
+            assert_eq!(c.target, COMBAT_NO_TARGET, "is_battle={is_battle} by_move={by_move}");
+            assert_eq!(c.declared_target, perm.to_u32());
+            assert_eq!(c.defending, 3);
+            assert_eq!(c.flags & combat_flag::REMOVED_PW != 0, !is_battle);
+        }
+        if !by_move {
+            g.slots[2].set_controller(3);
+            if is_battle {
+                g.slots[2].cmdr = with_protector(0, Some(3));
+            }
+            let to = Event::new(K::ReselectAttack, 1)
+                .with_a(a.to_u32())
+                .with_b(perm.to_u32())
+                .with_c(4);
+            em(&mut g, &mut d, to).unwrap();
+            let ca = g.combatants.iter().find(|c| c.obj == a.to_u32()).unwrap();
+            let cb = g.combatants.iter().find(|c| c.obj == b.to_u32()).unwrap();
+            assert_eq!((ca.target, ca.defending, ca.flags & combat_flag::REMOVED_PW), (perm.to_u32(), 4, 0));
+            assert_eq!((cb.target, cb.defending), (COMBAT_NO_TARGET, 3));
+            g.slots[2].set_controller(2);
+            g.slots[2].cmdr = if is_battle { with_protector(0, Some(2)) } else { 0 };
+        }
+        rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+        assert!(*g == snap, "byte-equal after rollback");
+    }
 }
 
 /// The staged record of a trigger of `source`, naming event seat `seat` and defending seat `def`

@@ -401,6 +401,20 @@ impl Active {
         (n[0], if two { n[1] } else { 0 })
     }
 
+    /// Count of the checks that exactly one creature must block attacker `a` if able (CR 509.1c).
+    pub(super) fn once_req(&self, a: &Unit) -> u16 {
+        // Engine point (CR 509.1c): the wrong engine reads no such check.
+        if !self.block_reqs || gx_state::mutant::on("blocked-by-exactly-one-unread") {
+            return 0;
+        }
+        let asks = |r: &&Row| {
+            r.check.kind == Kind::BeBlockedRequire
+                && r.check.pips[be_blocked::WHAT] == be_blocked::EXACTLY_ONE
+                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+        };
+        self.rows.iter().take(self.n).filter(asks).count() as u16
+    }
+
     /// Count of [`Kind::AttackHostController`] checks matching `u`, by the player each names (CR 508.1d): one
     /// that asks what a player is counts for each who is so.
     pub(super) fn attack_target_reqs<
@@ -598,6 +612,10 @@ pub(in crate::control) fn passes_in<B: ?Sized>(
     crate::facts::fill_turn_history(&mut c, f, r, si);
     let spill = &*r.counter_spill;
     chars::fill_counters(&mut c, f, spill, r.slots.get(si));
+    // Engine point (CR 113.10): wrong, no creature is read to have an ability.
+    if !gx_state::mutant::on("combat-check-abilities-unread") {
+        chars::fill_family(&mut c, f, (v.chars_spill, &*r.patches), prog, &e);
+    }
     // Engine point (CR 303.4, 509.1b): what is attached to the creature is not looked at.
     if !gx_state::mutant::on("combat-check-attachments-unread") {
         chars::fill_worn(&mut c, f, (v, prog), (r.slots, spill), (si, fcx.controller));

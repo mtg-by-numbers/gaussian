@@ -181,6 +181,159 @@ fn ignored(
     out
 }
 
+type Found = BTreeMap<String, (bool, Vec<String>)>;
+
+/// A `Subtypes` table with every lowered card's name registered.
+fn subtypes(cards: &[lower::Lowered]) -> Subtypes {
+    let st = Subtypes::default();
+    st.set_card_names(
+        (cards.iter().enumerate()).map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
+    );
+    st
+}
+
+/// The worker count for parallel card passes.
+fn workers() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get().min(8))
+}
+
+/// Picks the first compiling card (in `faces` order) and its first position for every place.
+fn first_per_place(
+    rel: &ogram::Release,
+    cards: &[lower::Lowered],
+    faces: &[Vec<FaceRec>],
+) -> (usize, Vec<(usize, Vec<Position>)>) {
+    let (next, compiled) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let merged = Mutex::new(BTreeMap::<String, (usize, Position)>::new());
+    std::thread::scope(|sc| {
+        for _ in 0..workers() {
+            sc.spawn(|| {
+                let schema = Schema::new(&rel.schema).expect("the schema");
+                let st = subtypes(cards);
+                let mut best: BTreeMap<String, (usize, Position)> = BTreeMap::new();
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(recs) = faces.get(idx) else { break };
+                    let mut recs = recs.clone();
+                    recs.sort_by_key(|r| r.face_index);
+                    if program(&schema, &recs, &st).is_none() {
+                        continue;
+                    }
+                    compiled.fetch_add(1, Ordering::Relaxed);
+                    for p in positions(&schema, &mut recs) {
+                        match best.entry(p.place.clone()) {
+                            std::collections::btree_map::Entry::Vacant(e) => {
+                                e.insert((idx, p));
+                            }
+                            std::collections::btree_map::Entry::Occupied(mut e)
+                                if idx < e.get().0 =>
+                            {
+                                e.insert((idx, p));
+                            }
+                            std::collections::btree_map::Entry::Occupied(_) => {}
+                        }
+                    }
+                }
+                let mut all = merged.lock().expect("no panic under the lock");
+                for (place, cand) in best {
+                    match all.entry(place) {
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(cand);
+                        }
+                        std::collections::btree_map::Entry::Occupied(mut e)
+                            if cand.0 < e.get().0 =>
+                        {
+                            e.insert(cand);
+                        }
+                        std::collections::btree_map::Entry::Occupied(_) => {}
+                    }
+                }
+            });
+        }
+    });
+    let mut by_card: BTreeMap<usize, Vec<Position>> = BTreeMap::new();
+    for (_, (idx, p)) in merged.into_inner().expect("no panic under the lock") {
+        by_card.entry(idx).or_default().push(p);
+    }
+    (compiled.into_inner(), by_card.into_iter().collect())
+}
+
+/// Checks every selected `(card_idx, positions)` entry in parallel.
+fn check_selected(
+    rel: &ogram::Release,
+    cards: &[lower::Lowered],
+    faces: &[Vec<FaceRec>],
+    work: &[(usize, Vec<Position>)],
+) -> (usize, Found) {
+    let (next, tried) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let found = Mutex::new(Found::new());
+    std::thread::scope(|sc| {
+        for _ in 0..workers() {
+            sc.spawn(|| {
+                let schema = Schema::new(&rel.schema).expect("the schema");
+                let st = subtypes(cards);
+                while let Some((idx, todo)) = work.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let mut recs = faces[*idx].clone();
+                    recs.sort_by_key(|r| r.face_index);
+                    tried.fetch_add(todo.len(), Ordering::Relaxed);
+                    record(&found, ignored(&schema, &mut recs, &st, todo));
+                }
+            });
+        }
+    });
+    (tried.into_inner(), finalize(found))
+}
+
+/// Checks every position of every compiling card in parallel (`GX_UNKNOWN_KIND=all`).
+fn check_all(
+    rel: &ogram::Release,
+    cards: &[lower::Lowered],
+    faces: &[Vec<FaceRec>],
+) -> (usize, usize, Found) {
+    let (next, tried, compiled) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+    let found = Mutex::new(Found::new());
+    std::thread::scope(|sc| {
+        for _ in 0..workers() {
+            sc.spawn(|| {
+                let schema = Schema::new(&rel.schema).expect("the schema");
+                let st = subtypes(cards);
+                while let Some(recs) = faces.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let mut recs = recs.clone();
+                    recs.sort_by_key(|r| r.face_index);
+                    if program(&schema, &recs, &st).is_none() {
+                        continue;
+                    }
+                    compiled.fetch_add(1, Ordering::Relaxed);
+                    let todo = positions(&schema, &mut recs);
+                    tried.fetch_add(todo.len(), Ordering::Relaxed);
+                    record(&found, ignored(&schema, &mut recs, &st, &todo));
+                }
+            });
+        }
+    });
+    (compiled.into_inner(), tried.into_inner(), finalize(found))
+}
+
+fn record(found: &Mutex<Found>, hits: Vec<(String, bool, String)>) {
+    if hits.is_empty() {
+        return;
+    }
+    let mut found = found.lock().expect("no panic under the lock");
+    for (place, same, at) in hits {
+        let f = found.entry(place).or_insert((true, Vec::new()));
+        f.0 &= same;
+        f.1.push(at);
+    }
+}
+
+fn finalize(found: Mutex<Found>) -> Found {
+    let mut found = found.into_inner().expect("no panic under the lock");
+    for (_, ids) in found.values_mut() {
+        ids.sort();
+    }
+    found
+}
+
 #[test]
 fn an_unknown_kind_is_refused_wherever_it_stands() {
     let Some(dir) = ogram::default_dir() else {
@@ -199,47 +352,16 @@ fn an_unknown_kind_is_refused_wherever_it_stands() {
     })
     .expect("the faces decode");
     let faces: Vec<Vec<FaceRec>> = faces.into_values().collect();
-    let (next, tried, compiled) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
-    let (seen, found) = (
-        Mutex::new(BTreeSet::<String>::new()),
-        Mutex::new(BTreeMap::<String, (bool, Vec<String>)>::new()),
-    );
     // A change may make the front end panic: that is a refusal here, and not worth a trace.
     std::panic::set_hook(Box::new(|_| {}));
-    std::thread::scope(|sc| {
-        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) {
-            sc.spawn(|| {
-                let schema = Schema::new(&rel.schema).expect("the schema");
-                let st = Subtypes::default();
-                st.set_card_names(
-                    (cards.iter().enumerate()).map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
-                );
-                while let Some(recs) = faces.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let mut recs = recs.clone();
-                    recs.sort_by_key(|r| r.face_index);
-                    if program(&schema, &recs, &st).is_none() {
-                        continue;
-                    }
-                    compiled.fetch_add(1, Ordering::Relaxed);
-                    let mut todo = positions(&schema, &mut recs);
-                    if !all {
-                        let mut seen = seen.lock().expect("no panic under the lock");
-                        todo.retain(|p| seen.insert(p.place.clone()));
-                    }
-                    tried.fetch_add(todo.len(), Ordering::Relaxed);
-                    for (place, same, at) in ignored(&schema, &mut recs, &st, &todo) {
-                        let mut found = found.lock().expect("no panic under the lock");
-                        let f = found.entry(place).or_insert((true, Vec::new()));
-                        f.0 &= same;
-                        f.1.push(at);
-                    }
-                }
-            });
-        }
-    });
+    let (compiled, tried, found) = if all {
+        check_all(&rel, &cards, &faces)
+    } else {
+        let (compiled, work) = first_per_place(&rel, &cards, &faces);
+        let (tried, found) = check_selected(&rel, &cards, &faces, &work);
+        (compiled, tried, found)
+    };
     let _ = std::panic::take_hook();
-    let (tried, compiled) = (tried.into_inner(), compiled.into_inner());
-    let found = found.into_inner().expect("no panic under the lock");
     println!("unknown kind: {compiled} cards compile, {tried} positions tried");
     for (place, (same, ids)) in &found {
         let what = if *same { "ignored" } else { "read as another" };

@@ -8,7 +8,7 @@
 
 use gx_state::event::{
     Event, EventKind, Purpose,
-    emit::{leave_cause, seen},
+    emit::{act_kind, leave_cause, seen},
 };
 use gx_state::journal::{FullLog, FullLogError, FullMark};
 use gx_state::store::ObjRef;
@@ -50,6 +50,10 @@ enum LibWhat {
     Bottom,
     /// A scry's or surveil's order (CR 701.22a, 701.25a).
     Order,
+    /// A scry that looked at a card, after the rows of its order (CR 701.22d).
+    Scried,
+    /// A surveil, after the rows of its order (CR 701.25d).
+    Surveiled,
 }
 
 /// One library row: the log row it came from, its batch, its card and its seat.
@@ -150,6 +154,11 @@ impl Counts {
             .map(|c| c.0)
             .collect();
         let mut epoch = 0;
+        // The orders since the last scry or surveil.
+        let mut order = 0;
+        let just_put = |r: &LibRow, (last, cards): &(LibRow, Vec<u16>)| {
+            cards.len() == 1 && r.batch.wrapping_sub(last.batch) <= 1
+        };
         // The last row of the list being put back, and its cards so far.
         let mut list: Option<(LibRow, Vec<u16>)> = None;
         for r in &self.lib_rows {
@@ -175,7 +184,19 @@ impl Counts {
                 }
                 LibWhat::Put | LibWhat::Gone => inside.retain(|&s| s != r.slot),
                 LibWhat::Bottom if here && inside.len() < 2 => {}
-                LibWhat::Shuffle | LibWhat::Bottom | LibWhat::Order => epoch += u32::from(here),
+                // "Shuffle it into its owner's library" is one change for a card that was there (CR 701.24a).
+                LibWhat::Shuffle if here && list.as_ref().is_some_and(|l| just_put(r, l)) => {}
+                LibWhat::Order => {
+                    order += u32::from(here);
+                    epoch += u32::from(here);
+                }
+                // One scry is one step, whether its cards were kept, or went to the top and the bottom.
+                LibWhat::Scried => {
+                    epoch = epoch + u32::from(here) - order;
+                    order = 0;
+                }
+                LibWhat::Surveiled => order = 0,
+                LibWhat::Shuffle | LibWhat::Bottom => epoch += u32::from(here),
             }
         }
         epoch
@@ -211,6 +232,21 @@ impl Counts {
             )
     }
 
+    /// Whether the card in `slot` was put into a library at or after the log's row `since`.
+    pub fn put_since(&self, slot: usize, since: u64) -> bool {
+        let put = |r: &LibRow| r.what == LibWhat::Put && r.at >= since;
+        (self.lib_rows.iter()).any(|r| put(r) && usize::from(r.slot) == slot)
+    }
+
+    /// How many cards were put into `seat`'s library at or after the log's row `since` and shuffled there.
+    pub fn shuffled_in(&self, seat: usize, since: u64) -> usize {
+        let of = |r: &&LibRow| usize::from(r.seat) == seat && r.at >= since;
+        let rows = || self.lib_rows.iter().filter(of);
+        let last = rows().rfind(|r| r.what == LibWhat::Shuffle).map(|r| r.at);
+        let put = |r: &&LibRow| r.what == LibWhat::Put && last.is_some_and(|at| r.at < at);
+        rows().filter(put).count()
+    }
+
     /// Whether the card in `slot` last moved out of a library.
     pub fn left_library(&self, slot: usize) -> bool {
         let mut rows = self.lib_rows.iter().rev();
@@ -218,29 +254,45 @@ impl Counts {
             .is_some_and(|r| r.what == LibWhat::Gone)
     }
 
+    /// The mana of [`Self::mana_made`], one group for each ability, and whether an answer chose any of it.
+    fn mana_groups(&self, seat: usize) -> Vec<(Vec<(u16, u32)>, bool)> {
+        let mut made: Vec<(Vec<(u16, u32)>, bool)> = Vec::new();
+        let mut last: Option<&ManaRow> = None;
+        let of_seat = |r: &&ManaRow| usize::from(r.seat) == seat;
+        for r in self.mana_rows.iter().filter(of_seat) {
+            let (key, n) = (r.key, u32::from(r.n));
+            // One ability adds its mana one row right after the other, or asks in between.
+            let next = last.is_some_and(|l| l.at + 1 == r.at);
+            let asked = !next && last.is_some_and(|l| self.asks_only(l.at + 1..r.at));
+            match made.last_mut() {
+                Some((group, _)) if next => match group.last_mut() {
+                    Some(m) if m.0 == key => m.1 += n,
+                    _ => group.push((key, n)),
+                },
+                Some((group, chosen)) if asked => {
+                    *chosen = true;
+                    match group.last_mut() {
+                        Some(m) if m.0 == key => m.1 += n,
+                        _ => group.push((key, n)),
+                    }
+                }
+                _ => made.push((vec![(key, n)], false)),
+            }
+            last = Some(r);
+        }
+        made
+    }
+
     /// What was added to `seat`'s pool, `(key, units)`, oldest first: one entry for what one
     /// ability or effect made of one key (CR 106.4).
     pub fn mana_made(&self, seat: usize) -> Vec<(u16, u32)> {
-        use gx_state::event::mana;
-        let mut out: Vec<(u16, u32)> = Vec::new();
-        let mut last: Option<&ManaRow> = None;
-        for r in self
-            .mana_rows
-            .iter()
-            .filter(|r| usize::from(r.seat) == seat)
-        {
-            let (key, n) = (r.key, u32::from(r.n));
-            // One ability adds its mana one row right after the other, or asks in between.
-            let same = last.is_some_and(|l| l.at + 1 == r.at || self.asks_only(l.at + 1..r.at));
-            match out.last_mut() {
-                Some(m) if same && m.0 == key => m.1 += n,
-                // A card prints its colourless mana first; the compiled ability holds it last.
-                Some(&mut m) if same && mana::ty(key) == 5 && mana::ty(m.0) != 5 => {
-                    out.insert(out.len() - 1, (key, n));
-                }
-                _ => out.push((key, n)),
+        let mut out = Vec::new();
+        for (mut group, chosen) in self.mana_groups(seat) {
+            let several = group.iter().any(|m| m.0 != group[0].0);
+            if !chosen && several {
+                in_card_order(&mut group);
             }
-            last = Some(r);
+            out.extend(group);
         }
         out
     }
@@ -295,6 +347,10 @@ impl Counts {
             (LibWhat::Bottom, ev.seat(), 0)
         } else if ev.kind == EventKind::LibraryOrder as u8 {
             (LibWhat::Order, ev.seat(), 0)
+        } else if ev.kind == EventKind::Act as u8 && ev.cause == act_kind::SCRIED && ev.b != 0 {
+            (LibWhat::Scried, ev.seat(), 0)
+        } else if ev.kind == EventKind::Act as u8 && ev.cause == act_kind::SURVEILED {
+            (LibWhat::Surveiled, ev.seat(), 0)
         } else if ev.kind == EventKind::Draw as u8 {
             (LibWhat::Gone, u8::MAX, obj)
         } else if ev.kind != EventKind::ZoneMove as u8 {
@@ -577,6 +633,20 @@ impl FullLog for Counts {
             }
         }
         Ok(())
+    }
+}
+
+/// Puts the mana of one ability as a card prints it: the colourless first and two colours the
+/// short way round the colour wheel. The compiled ability holds the colours from white.
+fn in_card_order(group: &mut [(u16, u32)]) {
+    use gx_state::event::mana;
+    let is_colour = |m: &(u16, u32)| mana::ty(m.0) != 5;
+    group.sort_by_key(is_colour);
+    let from = group.iter().position(is_colour).unwrap_or(group.len());
+    if let [a, b] = &mut group[from..]
+        && mana::ty(b.0).saturating_sub(mana::ty(a.0)) > 2
+    {
+        core::mem::swap(a, b);
     }
 }
 

@@ -1,0 +1,39 @@
+# CR 508.6, 603.3d, 702.121a. dc25bdde attacks one opponent while the only creature card in its controller's
+# graveyard has mana value 3: the return trigger has no legal target and leaves the stack, while melee still
+# gives +1/+1.
+scenario a-real-caller-with-no-cheap-card-in-graveyard-still-gets-melee
+cites 508.6
+source cr-rule 508.6
+seats 4
+format commander
+tag combat trigger oracle multiplayer graveyard
+def "Grave Caller" oracle dc25bdde-1c73-4c61-99d8-b772aae278cd
+def "Three Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 battlefield "Grave Caller" as @c
+card p1 graveyard "Three Runner" as @three
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three graveyard
+stats @c 2 3
+stack 0

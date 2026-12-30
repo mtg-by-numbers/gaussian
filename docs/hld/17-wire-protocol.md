@@ -246,11 +246,21 @@ the public spectator) is told its own number for an object (`view::Numbers`):
 - The engine works on several objects in slot order, which would tell their slots apart. So hidden objects of a view are
   listed by number among their places, and so are events in a row on hidden objects of one owner. Attacks and blocks
   declared together, and permanents tapped, damaged, taken over or the like at once, come by number when one of them is
-  hidden or is another player's with a drawn number, as do the options on objects, what was picked and the blockers of an attacker.
-  Open (#7947): a reader's own card with a drawn number keeps the place of its slot. If one of two equal cards was exiled face
-  down out of its library and the other shuffled into it, that place says which of them it drew.
+  hidden or has a drawn number (own cards included), as do the options on objects (including `trigger_order` options and
+  their `n` row numbers on the wire; native bots receive engine action codes in the same `told_order`, while a search
+  seat's searched decisions still see the engine's order), what was picked and the blockers of an attacker.
+  For `declare_attackers`, when at least two attackers are offered and any of them is hidden or has a drawn number (own
+  or stolen), the session offers options in told order, buffers single-step picks, and applies the complete set to
+  `gx-core` in engine slot order (`session::attack`), so the attack cursor is not touched; while picks are buffered, the
+  `decision` carries `"given":[{"src":<obj>,"target":<seat|obj>},...]` in told numbers so a reconnecting or second
+  client sees what has already been declared, and like `session::divide`, a game resumed from a record mid-declaration
+  restarts that declaration from its start.
+  A `trigger_order` option's `src` and a `PushAbility` event's `with` follow the object's incarnation (`resolve`), or
+  LKI with the departed object's told number when the source has left its zone, never reading an unrelated occupant of
+  the slot. A freed slot reused after a seat leaves (or after holding a drawn object) gets a fresh drawn number.
   `view::told_as` says it of each kind. So do objects that came to a zone at once, in the events and in the view's list.
-  A graveyard is listed in its own order (CR 404.2).
+  A graveyard keeps its order across separate events (CR 404.2), while cards put into a graveyard at once in one batch
+  come in told-number order when any of them is hidden or has a drawn number.
 - `attacker_row` is such a place too: the rows of the attackers are dealt out by their numbers. A client finds the
   attacker by the option's `attacker`, not by counting `attack` events.
 - An option's `id` and `n` hold the number in the slot's place. The session finds the posed option with that id for that

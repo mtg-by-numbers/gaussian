@@ -68,6 +68,9 @@ pub enum Quality {
     /// The ability's source dealt them damage this turn (CR 120.3a), combat damage only when true
     /// (CR 510.2).
     DamagedBySource(bool),
+    /// A possible defending player (CR 506.2, 508.1b): any opponent of the active player still in
+    /// the game during the combat phase.
+    PossibleDefender,
 }
 
 impl Quality {

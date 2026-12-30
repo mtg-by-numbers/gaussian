@@ -9,6 +9,8 @@ group! {
     DefenderIsController,
     /// A creature that attacks a planeswalker attacks a player (wrong, CR 508.1b).
     PlaneswalkerIsPlayer,
+    /// Each opponent's count reads creatures attacking any opponent (wrong, CR 608.2c).
+    BoundDefenderIsAnyOpponent,
 }
 
 /// No wrong reading is rule-wide: each is claim-scoped to its scenarios.
@@ -30,12 +32,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.1b"],
         &["a-real-leader-counts-the-creatures-of-each-attacked-player"],
     ),
+    (
+        M::BoundDefenderIsAnyOpponent,
+        &["508.3d"],
+        &["a-real-enchantment-has-each-opponent-lose-life-for-those-attacking-them"],
+    ),
 ];
 
 /// The module each wrong reading breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DefenderIsController, "gx-compile::routine::value"),
     (M::PlaneswalkerIsPlayer, "gx-front::lower::filter"),
+    (M::BoundDefenderIsAnyOpponent, "gx-front::lower::filter"),
 ];
 
 /// The toggle name a wrong reading turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -43,5 +51,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DefenderIsController => "each-defender-is-the-controller",
         M::PlaneswalkerIsPlayer => "attacking-a-player-is-attacking",
+        M::BoundDefenderIsAnyOpponent => "attacking-bound-player-is-any-opponent",
     }
 }

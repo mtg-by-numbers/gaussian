@@ -199,15 +199,18 @@ fn may_by(
         return super::created::lines(steps, c, t);
     }
     // A mana ability refuses a `MayBy` in `layout` (CR 605.1a).
-    // CR 608.2d: nobody is asked to pick from a kept set that is empty.
-    let none = match steps {
-        [Effect::Pick(_), ..] => may::possible(steps, false, c, t)?,
+    // CR 608.2b, 608.2d: nobody is asked to pick from an empty kept set, or to act on a target
+    // that is no longer legal.
+    let guard_mark = t.next;
+    let first = match steps {
+        [Effect::Pick(_), ..] => may::possible(steps, false, c, t)?.map(|x| x.0),
         _ => None,
     };
-    let none = none.map(|(can, mark)| {
+    let targets = may::required::of_steps(steps, t);
+    let none = may::required::emit_live(&targets, first, t)?.map(|can| {
         let at = t.pc() + 2;
         t.lines.push(format!("JUMP_IF {can}, #{at}"));
-        t.release(mark, c);
+        t.release(guard_mark, c);
         hole(t)
     });
     let mark = t.next;
@@ -444,9 +447,13 @@ fn try_may_pick(
         } => super::attach::choose_host(first, true, c, t),
         // CR 608.2d: "you may attach" is the pick, of none too.
         Effect::KeywordAct(a) => return super::attach::may(a, rest, c, t),
+        // CR 608.2d: "you may put a card ... onto the battlefield" lowered as `May([Pick(1), Put])`
+        // is one up-to-one pick list with `ENTER`, no yes or no before it.
+        Effect::Pick(x) => return may_pick_put(x, rest, c, t),
         // CR 608.2d: one card of the hand to a zone, then more steps: the pick
         // list is the question, and what follows runs only when a card moved.
         Effect::ChooseCards(x) if x.n == 1 && x.player == PlayerRef::You && !rest.is_empty() => {
+            reserve_for_rest(rest, t);
             let mut x = x.clone();
             x.upto = true;
             super::line(&Effect::ChooseCards(x), c, t)
@@ -483,6 +490,36 @@ fn try_may_pick(
         _ => return None,
     };
     Some(run.and_then(|()| may_pick_rest(rest, c, t)))
+}
+
+/// Folds `May([Pick(1), put])` into one up-to-one pick list with `ENTER` when `put` puts the
+/// picked card directly onto the battlefield under `You` or its owner (CR 608.2d).
+fn may_pick_put(
+    x: &gx_ir::effect::Pick,
+    rest: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if rest.len() != 1
+        || x.by != PlayerRef::You
+        || x.up_to
+        || x.pile
+        || x.votes
+        || x.at_random
+        || x.each.is_some()
+        || !x.also.is_empty()
+        || x.rest.is_some()
+        || x.n != Some(Value::Fixed(1))
+    {
+        return None;
+    }
+    let mut up = x.clone();
+    up.up_to = true;
+    if !super::pick::put_of_kept(&up, &rest[0]) {
+        return None;
+    }
+    let pair = [Effect::Pick(Box::new(up)), rest[0].clone()];
+    Some(super::created::lines(&pair, c, t))
 }
 
 /// Drops members of set register `set` that are not currently on the
@@ -653,12 +690,7 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if t.this_way.read() {
         t.this_way.quiet = true;
     }
-    let step_mark = t.next;
-    let res: Result<(), Refusal> = (0..rest.len()).try_for_each(|i| {
-        super::reflexive::step(rest, i, c, t)?;
-        t.release(step_mark, c);
-        Ok(())
-    });
+    let res = super::created::lines(rest, c, t);
     t.this_way.quiet = was_quiet;
     res?;
     t.found_live |= found_before;
@@ -674,6 +706,17 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     };
     fill(t, jump, to);
     Ok(())
+}
+
+/// Reserves `s0` ahead of a pick whose moved set `rest` reads when a step of
+/// `rest` collects created objects into `s0` (CR 608.2c).
+fn reserve_for_rest(rest: &[Effect], t: &mut Text<'_>) {
+    if t.this_way.read()
+        && (0..rest.len()).any(|i| super::created::collects(rest, i))
+        && !super::sacrifice::names_set(t, 0)
+    {
+        t.lines.push("SET_OP s0, s0, #0".into());
+    }
 }
 
 /// Folds `Effect::May` wrapping a single payment (optionally followed by its

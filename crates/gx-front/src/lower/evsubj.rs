@@ -63,6 +63,8 @@ std::thread_local! {
     /// Whether the event of the trigger being lowered is a player's attack on a
     /// player, whose event player is the attacker (CR 508.3e; [`naming_attacker`]).
     static ATTACKER_NAMED: Cell<bool> = const { Cell::new(false) };
+    /// Whether the event of the trigger being lowered is an attack on players, all of it one event ([`naming_attacker`]).
+    static BATCH_ATTACK_PLAYERS: Cell<bool> = const { Cell::new(false) };
     /// Whose step the trigger being lowered waits for the beginning of: `Some(true)` its controller's,
     /// `Some(false)` each player's (CR 603.2b; [`naming_attacker`]).
     static STEP_OF: Cell<Option<bool>> = const { Cell::new(None) };
@@ -365,6 +367,11 @@ pub fn enchanted_attacked() -> bool {
     ENCHANTED_ATTACKED.with(Cell::get)
 }
 
+/// Whether we are lowering the body of a `Batch` `Attack` (`per: Whole`) trigger over players.
+pub(super) fn batch_attack_players() -> bool {
+    BATCH_ATTACK_PLAYERS.with(Cell::get)
+}
+
 /// Runs `f`, the lowering of the body of a trigger on the `EventSpec` `ev`, with
 /// the attacking player as its event's player when `ev` is "whenever a player
 /// attacks [a player]" (CR 508.3e): a batch of one attacked player whose attack
@@ -387,7 +394,14 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
         _ => None,
     });
     let step = STEP_OF.with(|c| c.replace(step));
+    let whole_players = ev.get("Batch").is_some_and(|b| {
+        b.get("per").and_then(Value::str) == Some("Whole")
+            && b.get("event")
+                .and_then(|e| e.get("Attack")?.get("defenders")?.get("Players"))
+                .is_some_and(|p| kind(p) == Some("All"))
+    });
     let before = ATTACKER_NAMED.with(|c| c.replace(named));
+    let before_batch = BATCH_ATTACK_PLAYERS.with(|c| c.replace(whole_players));
     let own = OWN_EVENT.with(|c| c.replace(c.get() || entry_of_source(ev)));
     let (source, any) = attack_of(ev);
     let source = SOURCE_ATTACKS.with(|c| c.replace(source));
@@ -396,6 +410,7 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     SOURCE_ATTACKS.with(|c| c.set(source));
     ANY_ATTACKS.with(|c| c.set(any));
     OWN_EVENT.with(|c| c.set(own));
+    BATCH_ATTACK_PLAYERS.with(|c| c.set(before_batch));
     ATTACKER_NAMED.with(|c| c.set(before));
     STEP_OF.with(|c| c.set(step));
     out

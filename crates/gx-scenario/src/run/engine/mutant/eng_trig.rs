@@ -51,6 +51,8 @@ group! {
     MiracleRevealWithoutTrigger,
     /// A card in a hand that was given miracle asks nothing as it is drawn (wrong, CR 113.10, 702.94a).
     GivenMiracleAsksNothing,
+    /// Only the top card of a permanent is checked for giving miracle, missing lower cards of a merged permanent (wrong, CR 702.140e, 702.94a).
+    GivenMiracleTopCardOnly,
     /// A card with miracle asks for one of them and not for each (wrong, CR 113.2c, 702.94a).
     OneMiracleAsks,
     /// The second of two miracles that a card was given by the same ability asks again after each answer (wrong, CR
@@ -109,6 +111,7 @@ pub const POINTS: &[(M, &str)] = &[
         "miracle-reveal-without-trigger",
     ),
     (M::GivenMiracleAsksNothing, "given-miracle-asks-nothing"),
+    (M::GivenMiracleTopCardOnly, "given-miracle-top-card-only"),
     (M::OneMiracleAsks, "one-miracle-asks"),
     (
         M::SameMiracleAsksWithoutEnd,
@@ -215,6 +218,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-dragon-gives-a-sorcery-card-miracle-on-another-players-turn",
             "a-real-given-miracle-is-asked-about-before-the-second-draw-that-replaced-one",
+        ],
+    ),
+    (
+        M::GivenMiracleTopCardOnly,
+        &["702.140e", "702.94a"],
+        &[
+            "a-real-merged-permanent-whose-lower-card-gives-miracle-asks",
+            "a-real-copy-of-a-merged-miracle-giver-asks-after-the-original-dies",
+            "two-real-merged-permanents-with-lower-miracle-givers-each-ask",
         ],
     ),
     (
@@ -340,6 +352,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::choose::miracle",
     ),
     (M::GivenMiracleAsksNothing, "gx-core::trigger::miracle"),
+    (M::GivenMiracleTopCardOnly, "gx-core::trigger::miracle"),
     (M::OneMiracleAsks, "gx-core::trigger::miracle"),
     (M::SameMiracleAsksWithoutEnd, "gx-core::trigger::miracle"),
     (M::MiraclesOfOneCostAskOnce, "gx-core::trigger::miracle"),

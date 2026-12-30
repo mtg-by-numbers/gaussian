@@ -275,6 +275,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
                 c.value |= (id << gx_prog::enter::copy::TEMPLATE) as i16;
             }
         }
+        link_becomes(&mut r.enter, &mut t, &mut seen)?;
         let this = this_of_triggers(r, card);
         let e = &r.effects;
         patch(
@@ -317,4 +318,21 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
         }
     }
     Ok(t)
+}
+
+/// Links copiable entry-choice templates (`Rows::becomes` and `turned_up`; CR 614.1c, 708.11).
+fn link_becomes(
+    enter: &mut gx_compile::enter::Rows,
+    t: &mut CopyExcepts,
+    seen: &mut BTreeMap<CopyExcept, u16>,
+) -> Result<(), String> {
+    for (i, ex) in enter.becomes.drain(..).enumerate() {
+        if let Some(slot) = enter.becomes_ids.get_mut(i) {
+            *slot = t.id(seen, ex)?;
+        }
+    }
+    if let Some(up) = enter.turned_up.as_deref_mut() {
+        link_becomes(up, t, seen)?;
+    }
+    Ok(())
 }

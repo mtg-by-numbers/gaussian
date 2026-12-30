@@ -52,15 +52,11 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// Whether the object in `slot` has no activated ability and nothing
-    /// attached that might give it one we do not compile (CR 113.10a).
+    /// Whether the object in `slot` has no activated ability (CR 113.10a).
     fn textless(&mut self, slot: usize) -> bool {
         let at = self.ability_face(slot);
         let v = gx_view::derive::Buffer::view(&*self.d);
         gx_view::act_sets::ability_at(&self.prog, &v, at, slot, 0).is_none()
-            && gx_state::event::emit::attached_to(self.g.regions().slots, slot)
-                .next()
-                .is_none()
     }
 
     pub(super) fn fill_object_extras(

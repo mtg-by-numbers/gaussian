@@ -9,6 +9,7 @@ use super::{fill, hole, try_may_pick};
 
 mod needs;
 mod pick;
+pub(super) mod required;
 pub(super) mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
@@ -247,8 +248,8 @@ fn bare(e: &Effect) -> &Effect {
 }
 
 /// The register that says whether the first step of a "you may" can be done, and the first register to free:
-/// something to attach and to attach it to ([`attachable`]), what [`possible`] asks, and every target it can't do
-/// without still a legal one (CR 608.2b, 608.2d: [`required`]). `None` when nothing of it can fail.
+/// something to attach and to attach it to ([`attachable`]), what [`possible`] asks, and every target the body
+/// can't do without still a legal one (CR 608.2b, 608.2d: [`required::of_steps`]). `None` when nothing of it can fail.
 fn can_begin(
     steps: &[Effect],
     read: bool,
@@ -257,67 +258,14 @@ fn can_begin(
 ) -> Result<Option<(String, u8)>, Refusal> {
     let mark = t.next;
     let first = match attachable(steps, c, t)? {
-        Some(x) => Some(x),
-        None => possible(steps, read, c, t)?,
+        Some(x) => Some(x.0),
+        None => possible(steps, read, c, t)?.map(|x| x.0),
     };
-    let targets = match steps {
-        // What follows and could still be done keeps the question; a gift carries what follows it.
-        [e, rest @ ..] if read || hangs_on(e, rest) || matches!(e, Effect::GainControlThen(..)) => {
-            required(e, t)
-        }
-        _ => Vec::new(),
+    let targets = required::of_steps(steps, t);
+    let Some(reg) = required::emit_live(&targets, first, t)? else {
+        return Ok(None);
     };
-    let Some((&one, others)) = targets.split_first() else {
-        return Ok(first);
-    };
-    // The register of a target that isn't legal is dead, and so is what is worked out from it.
-    let d = t.reg()?;
-    t.lines.push(format!("EQ r{d}, r{one}, r{one}"));
-    for i in others {
-        t.lines.push(format!("MIN r{d}, r{d}, r{i}"));
-        t.lines.push(format!("EQ r{d}, r{d}, r{d}"));
-    }
-    if let Some((can, _)) = first {
-        t.lines.push(format!("MUL r{d}, r{d}, {can}"));
-    }
-    Ok(Some((format!("r{d}"), mark)))
-}
-
-/// The targets, by index, that `e` does something to or with and can't be done without. None for an ability with
-/// one target, which doesn't resolve without it (CR 608.2b), and none of the "up to" ones, which [`live_guard`] asks
-/// about.
-fn required(e: &Effect, t: &Text<'_>) -> Vec<u8> {
-    use gx_ir::filter::PlayerRef;
-    if t.targets.len() < 2 || crate::toggle::on("may-without-target-asks") {
-        return Vec::new();
-    }
-    let object = |o: &ObjRef| match o {
-        ObjRef::Target(i) => Some(*i),
-        _ => None,
-    };
-    let player = |p: &PlayerRef| match p {
-        PlayerRef::Target(i) => Some(*i),
-        _ => None,
-    };
-    let set = |s: &ObjSet| match s {
-        ObjSet::One(o) => object(o),
-        _ => None,
-    };
-    let all = match e {
-        Effect::GainControlThen(to, on, _) => [player(to), object(on)],
-        Effect::ExchangeControl(a, b) | Effect::Attach { what: a, to: b } => [object(a), object(b)],
-        Effect::Destroy(s) | Effect::DestroyNoRegen(s) | Effect::Tap(s) | Effect::Untap(s) => {
-            [set(s), None]
-        }
-        e => [moves(e).and_then(set), None],
-    };
-    let mut all: Vec<u8> = all
-        .into_iter()
-        .flatten()
-        .filter(|i| !up_to(*i, t))
-        .collect();
-    all.dedup();
-    all
+    Ok(Some((reg, mark)))
 }
 
 /// Whether `e` is a discard, move, look at the top card or reveal from the top of one library whose result
@@ -731,11 +679,14 @@ pub(super) fn possible(
             let n = gx_ir::value::Value::Count(Box::new(x.from.clone()));
             crate::routine::amount(&n, c, t)?
         }
-        // A permanent that has left, or a player who has or isn't a legal target now, is no choice.
+        // A permanent that has left, or a player who has or isn't a legal target now, is no choice
+        // when every step after it hangs on it.
         [
             Effect::GainControlThen(to, on @ (ObjRef::Target(_) | ObjRef::Source), _),
-            ..,
-        ] if !crate::toggle::on("may-without-target-asks") => {
+            rest @ ..,
+        ] if rest.iter().all(required::hangs_on_earlier)
+            && !crate::toggle::on("may-without-target-asks") =>
+        {
             let there = crate::routine::seam::gain_control::there(*on);
             let f = crate::routine::filter_ref(c, &there, t)?;
             let who = crate::routine::player(to, t)?;

@@ -1,0 +1,55 @@
+# p1's real creature (Oracle id 9aa2f27b) can't be blocked unless all creatures that the defending player controls block it (CR
+# 509.1b). With two creatures able to block, the first block has to be followed by the second. It has no hexproof while it
+# attacks (CR 611.3a).
+scenario a-real-creature-cannot-be-blocked-unless-every-creature-of-the-defender-blocks-it
+cites 509.1b
+source cr-rule 509.1b
+seats 2
+format duel
+tag combat oracle block
+def "Stand-in Kraken" oracle 9aa2f27b-4c00-44c1-8bc4-014350f05b6d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @kraken
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @kraken p2
+p1 attack @bear p2
+
+[expect]
+not-keyword @kraken hexproof
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers
+offered block @a @kraken
+offered block @a @bear
+done-offered
+
+[actions]
+p2 block @a @kraken
+
+[expect]
+decision p2 blockers
+offered block @b @kraken
+not-offered block @b @bear
+done-not-offered
+
+[actions]
+p2 block @b @kraken
+
+[expect]
+decision p1 priority blockers

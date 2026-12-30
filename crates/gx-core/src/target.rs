@@ -434,13 +434,55 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     }
     crate::facts::fill_damage_pair(&mut c, fl, &regions, fx, v);
     c.worn |= aims | shared;
-    Ok(if MASK {
-        filter::x_mask_from(&spec.filter, &c, fx, base) | of_source
-    } else if of_source != 0 || filter::test(&spec.filter, &c, fx) {
+    seat_bits::<MASK, J, L, G, C>(cx, &spec.filter, &c, (fx, base, of_source), (lc, by, q))
+}
+
+/// Evaluates `seat_checks` and the final filter test (or X mask) for an object target.
+#[inline]
+fn seat_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &gx_prog::filter::Filter,
+    c: &Candidate,
+    (fx, base, of_source): (&FilterCx, u16, u64),
+    (lc, by, q): (u8, u8, u32),
+) -> Result<u64, StepError> {
+    if !seat_checks(cx, f, lc, (by, fx.source, q))? {
+        return Ok(0);
+    }
+    if MASK {
+        return Ok(filter::x_mask_from(f, c, fx, base) | of_source);
+    }
+    Ok(if of_source != 0 || filter::test(f, c, fx) {
         !0
     } else {
         0
     })
+}
+
+/// Out-of-line controller checks (`SEAT_QUALITY`, `CONTROLLER_HAS`) for an object target.
+#[inline]
+fn seat_checks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &gx_prog::filter::Filter,
+    lc: u8,
+    (by, source, q): (u8, u32, u32),
+) -> Result<bool, StepError> {
+    if f.holds(gx_prog::filter::atom::SEAT_QUALITY)
+        && !quality::holds(cx, f, lc, (by, source, q), None, false)?
+    {
+        return Ok(false);
+    }
+    if f.holds(gx_prog::filter::atom::CONTROLLER_HAS) {
+        let r = cx.g.regions();
+        let v = cx.d.view();
+        let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+        if !chars::controller_has(cx.env.derive.prog, f, lc, bf, r.slots, |si| {
+            chars::get(&v, si)
+        }) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Whether protection, shroud or hexproof on battlefield permanent `si` bars targeting by `q`.

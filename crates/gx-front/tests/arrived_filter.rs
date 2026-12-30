@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_front::fields;
 use gx_front::json::{Value, parse};
 use gx_front::lower::filter::filter;
-use gx_ir::filter::{Arrival, CardType, Filter, Zone};
+use gx_ir::filter::{Arrival, CardType, CombatHistory, Filter, Zone};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -58,7 +58,20 @@ fn the_event_form_lowers_and_its_neighbours_refuse() {
         ("CycledOrDiscarded", Arrival::Discarded),
     ] {
         assert_eq!(of(event, "ThisTurn"), Ok(Filter::ArrivedThisTurn(from)), "{event}");
-        assert!(of(event, "ThisCombat").is_err(), "{event}");
+        assert!(of(event, "ThisGame").is_err(), "{event}");
+        if event == "PutIntoGraveyard" {
+            assert_eq!(
+                of(event, "ThisCombat"),
+                Ok(Filter::CombatHistory(CombatHistory {
+                    did: CombatHistory::PUT_IN_YARD,
+                    this_combat: true,
+                    with: None,
+                })),
+                "{event}",
+            );
+        } else {
+            assert!(of(event, "ThisCombat").is_err(), "{event}");
+        }
     }
 }
 

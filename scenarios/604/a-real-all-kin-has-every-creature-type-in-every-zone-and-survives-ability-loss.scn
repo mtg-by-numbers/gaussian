@@ -1,0 +1,82 @@
+# Four seats. 7bf0e628-06b5-4e12-a526-a2bce08844f2 is every creature type in every zone
+# (CR 604.3a, 205.3m, ruling 2006-09-25). Losing all abilities in layer 6 (98799336) leaves
+# all creature types intact (CR 613.1d, 613.1f), copying it (42226b87) copies them (CR 707.2),
+# copying it with a Frog-only exception (142b2f24) drops them (CR 707.9d), becoming a Frog
+# in layer 4 (5bc66b2d) replaces them (ruling 2006-09-25), and it fills a party role (CR 700.8).
+scenario a-real-all-kin-has-every-creature-type-in-every-zone-and-survives-ability-loss
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag cda subtype copy party oracle
+def "All Kin" oracle 7bf0e628-06b5-4e12-a526-a2bce08844f2
+def "Blank Slate" oracle 98799336-a61e-4e35-ac30-51edb81301f6
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Frog Echo" oracle 142b2f24-49f6-4ef8-9731-9ae2e513f796
+def "Pond Curse" oracle 5bc66b2d-a93c-449d-a090-b61e1613aa15
+def "Party Boss" oracle 883ad210-917b-40e6-8682-31d6eb3ed12a
+
+[setup]
+card p1 battlefield "All Kin" as @bf
+card p1 hand "All Kin" as @hand
+card p1 graveyard "All Kin" as @gy
+card p1 library "All Kin" as @lib
+card p1 battlefield "Party Boss" as @boss
+card p1 hand "Blank Slate" as @blank
+card p1 hand "Mirror" as @clone
+card p1 hand "Frog Echo" as @frog
+card p1 hand "Pond Curse" as @curse
+mana p1 {1}{U}{3}{U}{1}{G}{U}{1}{U}{U}{3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @bf Goblin
+subtype @bf Dragon
+subtype @bf Wizard
+subtype @hand Goblin
+subtype @gy Dragon
+subtype @lib Cleric
+not-subtype @bf Forest
+
+[actions]
+p1 cast @blank target @bf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @bf Goblin
+subtype @bf Dragon
+subtype @bf Wizard
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bf
+p1 choose @clone
+
+[expect]
+zone @bf graveyard
+subtype @clone Goblin
+subtype @clone Dragon
+
+[actions]
+p1 cast @curse target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @clone Frog
+not-subtype @clone Goblin
+not-subtype @clone Wizard

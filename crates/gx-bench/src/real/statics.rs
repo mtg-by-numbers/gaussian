@@ -113,7 +113,7 @@ pub struct Statics {
 }
 
 /// The `gx-view` part of one compiled part row of a static of the card of `g`.
-fn part_of(r: &PartRow, g: Grants) -> Part {
+fn part_of(r: &PartRow, g: Grants, static_cda: bool) -> Part {
     let (layer, op, arg, p, t) = layer_op::of(r.op, g);
     Part {
         ext: r.ext,
@@ -123,7 +123,7 @@ fn part_of(r: &PartRow, g: Grants) -> Part {
         p,
         t,
         from_regs: false,
-        cda: layer_op::is_cda(r.op),
+        cda: static_cda || layer_op::is_cda(r.op),
         filter: layer_op::filter(r.scope),
     }
 }
@@ -211,7 +211,8 @@ impl Statics {
 
     /// Adds static `s` as `routine`, the next id: every table stays sorted by it (D-M2).
     fn push(&mut self, routine: u16, s: &StaticRow, g: Grants) -> Result<(), String> {
-        self.parts.extend(s.parts.iter().map(|p| part_of(p, g)));
+        self.parts
+            .extend(s.parts.iter().map(|p| part_of(p, g, s.cda)));
         self.first
             .push(u32::try_from(self.parts.len()).map_err(|e| e.to_string())?);
         self.conds.push((s.cond, s.arg));

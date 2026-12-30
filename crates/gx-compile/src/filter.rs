@@ -16,10 +16,11 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::filter::{
-    CardType, ChosenQuality, Colour, ColourAmong, CombatHistory, Filter, ObjRef, Prop, Relation,
-    Supertype, TurnFact, Zone,
+    CardType, ChosenQuality, Colour, ColourAmong, CombatHistory, Filter, ObjRef, PlayerRef, Prop,
+    Relation, Supertype, TurnFact, Zone,
 };
 use gx_ir::keyword::Keyword;
+use gx_ir::players::Quality;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{
     self as pf, Atom, Clause, MAX_ATOMS, MAX_CLAUSES, Operand, atom, cmp, defender, needs, patch,
@@ -364,6 +365,71 @@ fn attached_to_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     }
 }
 
+/// Dispatches object-identity, attachment, blocking, and `ControllerHas` literals.
+fn attached_or_controller_has(
+    f: &Filter,
+    neg: bool,
+    site: Site,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    match f {
+        Filter::SameObject(o) => same_object_lit(*o, neg, site),
+        Filter::WordPlace(k) => same_object_lit(ObjRef::Target(*k), neg, site),
+        Filter::AttachedTo(o) => attached_to_lit(*o, neg, site),
+        Filter::AttachedToPlayer(p) => attached_to_player_lit(*p, neg),
+        Filter::AttachedToMatching(inner) => host::attached_to_matching(inner, neg),
+        Filter::BlockedBy(o) => blocked_by_lit(*o, neg),
+        Filter::BlockingObject(o) => blocking_lit(*o, neg),
+        Filter::ControllerHas { cmp, count, filter } => {
+            controller_has_lit(*cmp, *count, filter, neg, table, sx)
+        }
+        _ => Err("compile:filter literal".into()),
+    }
+}
+
+/// Compiles `Filter::AttachedToPlayer(p)` (CR 303.4, 603.2): permanent attached to a player.
+fn attached_to_player_lit(p: PlayerRef, neg: bool) -> Result<Lit, Refusal> {
+    let PlayerRef::EventSubject = p else {
+        return Err("engine:filter attached to player".into());
+    };
+    let kind = if crate::toggle::on("attached-to-player-is-any") {
+        atom::ATTACHED_ANY
+    } else {
+        atom::ATTACHED_TO_PLAYER
+    };
+    Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1))
+}
+
+/// Compiles `Filter::ControllerHas { cmp, count, filter }` (CR 109.4, 611.3a):
+/// `value` packs count in bits 0..=6, kind bit in bit 7 (0 = card type bit, 1 = subtype index),
+/// and type or subtype index in bits 8..=15.
+fn controller_has_lit(
+    c: Cmp,
+    count: u8,
+    filter: &Filter,
+    neg: bool,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    if count > 127 {
+        return Err("engine:filter controller has".into());
+    }
+    let op = turned(c, neg);
+    let val = match filter {
+        Filter::Type(t) => i16::from(count) | ((type_bit(*t) as i16) << 8),
+        Filter::Subtype(s) => {
+            let id = table.id(s)?;
+            let mut sets = sx.sets.borrow_mut();
+            let idx = sets.len();
+            sets.push(vec![id]);
+            i16::from(count) | 0x80 | ((idx as i16) << 8)
+        }
+        _ => return Err("engine:filter controller has".into()),
+    };
+    Ok(Lit::Atom(atom::CONTROLLER_HAS, op, val))
+}
+
 /// Compiles `Filter::BlockingObject(o)` (CR 509.1g, 603.2): a creature blocking the
 /// ability's source, a target, or the object the event names.
 fn blocking_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
@@ -499,13 +565,15 @@ const fn colours_bit(f: &Filter) -> u32 {
         }
 }
 
-/// Compiles what a creature did in combat (CR 508.1, 509.1g, 509.1h).
+/// Compiles what a creature did in combat (CR 508.1, 509.1g, 509.1h, 702.154c) or a card's
+/// arrival in a graveyard during this combat (CR 404.1, 506.1).
 fn combat_history_lit(f: CombatHistory, neg: bool) -> Result<Lit, Refusal> {
     use atom::combat_history as v;
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    let combat_only = CombatHistory::ENLISTED | CombatHistory::PUT_IN_YARD;
     let (value, target) = match f.with {
         // CR 509.1g: the turn's mark says it. Wrong toggle: only a creature that is blocking now.
-        None if !f.this_combat && f.did & CombatHistory::ATTACKED == 0 => {
+        None if !f.this_combat && f.did & (CombatHistory::ATTACKED | combat_only) == 0 => {
             if crate::toggle::on("blocked-this-turn-is-blocking") {
                 return Ok(sig_lit(sig::STATUS + status::BLOCKING, neg));
             }
@@ -523,11 +591,20 @@ fn combat_history_lit(f: CombatHistory, neg: bool) -> Result<Lit, Refusal> {
         }
         Some(_) => return Err("engine:filter combat history with".into()),
     };
-    if f.with.is_some() && f.did & CombatHistory::ATTACKED != 0 {
+    if f.with.is_some() && f.did & (CombatHistory::ATTACKED | combat_only) != 0 {
         return Err("engine:filter combat history with".into());
     }
+    let mut bits = i16::from(
+        f.did & (CombatHistory::ATTACKED | CombatHistory::BLOCKED | CombatHistory::WAS_BLOCKED),
+    );
+    if f.did & CombatHistory::ENLISTED != 0 {
+        bits |= v::ENLISTED;
+    }
+    if f.did & CombatHistory::PUT_IN_YARD != 0 {
+        bits |= v::PUT_IN_YARD;
+    }
     let combat = if f.this_combat { v::THIS_COMBAT } else { 0 };
-    let value = i16::from(f.did) | combat | value | i16::from(target) << v::TARGET_SHIFT;
+    let value = bits | combat | value | i16::from(target) << v::TARGET_SHIFT;
     Ok(Lit::Atom(atom::COMBAT_HISTORY, op, value))
 }
 
@@ -700,6 +777,20 @@ fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
         Filter::Warped => return Err("engine:cast for its warp cost site".into()),
         Filter::SingleTarget => stack::single(neg),
         Filter::OneSameTarget => stack::fact(stack::only(), neg),
+        // CR 115.1, 506.2: a creature whose controller is a possible defending player.
+        Filter::Player(q)
+            if matches!(**q, Quality::PossibleDefender)
+                && matches!(
+                    site,
+                    Site::SpellTarget | Site::AbilityTarget | Site::TriggerTarget
+                ) =>
+        {
+            Lit::Atom(
+                atom::SEAT_QUALITY,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                atom::seat_quality::POSSIBLE_DEFENDER,
+            )
+        }
         // CR 115.1: only the filter of a target that is a player (`layout::quality`).
         Filter::Player(_) => return Err("engine:player quality site".into()),
         _ => return Err("compile:filter literal".into()),
@@ -762,81 +853,23 @@ pub(super) fn literal(
         Filter::ExiledWith { .. } | Filter::CreatedWith => crate::routine::linked::lit(f, neg),
         // CR 508.7a, 506.4: the creature was declared against the controller.
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
-        // Handled by `turn_history_lit` and `state_lit` above, or no one literal.
-        Filter::Any
-        | Filter::AllOf(_)
-        | Filter::AnyOf(_)
-        | Filter::Not(_)
-        | Filter::AbilityOf(_)
-        | Filter::Unblocked
-        | Filter::HadToAttack
-        | Filter::Blocked
-        | Filter::Goaded
-        | Filter::Alone
-        | Filter::PowerVsToughness(_)
-        | Filter::TotalSize(..)
-        | Filter::BaseSize(..)
-        | Filter::EnteredThisTurn
-        | Filter::Designated(_)
-        | Filter::IsAttached
-        | Filter::WasCast
-        | Filter::HasFamily(_)
-        | Filter::Tapped
-        | Filter::Token
-        | Filter::Attacking
-        | Filter::Blocking
-        | Filter::Transformed
-        | Filter::FaceDown
-        | Filter::Card
-        | Filter::Permanent
-        | Filter::Spell
-        | Filter::Commander
-        | Filter::ChosenType
-        | Filter::ChosenColour
-        | Filter::ChosenName
-        | Filter::ChosenQuality(_)
-        | Filter::WasDealtDamageThisTurn
-        | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn
-        | Filter::ActivatedThisTurn
-        | Filter::Nameless
-        | Filter::WasDealtDamageBy(_)
-        | Filter::DealtDamageTo(_)
-        | Filter::Crewed(..)
-        | Filter::CrewedBy(..)
-        | Filter::DealtDamageToControllerBySource
-        | Filter::ConvokedSource
-        | Filter::DealtDamageToPlayer { .. }
-        | Filter::CountersPut { .. }
-        | Filter::Paired { .. }
-        | Filter::EnteredFrom(_)
-        | Filter::ManaWasSpent
-        | Filter::HasDealtDamage { .. }
-        | Filter::ThisTurn(_)
-        | Filter::CombatHistory(_)
-        | Filter::Stickered(_)
-        | Filter::AttackedLastTurn { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
-        // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
-        // source's meld partner, so the compiler names no card id: the engine reads
-        // the partner through `Program::meld_pair` (`FilterCx::meld_name`). At any
-        // other site the name has no atom (#3940).
-        // CR 201.4: a name in a granted ability is the card named; the program's
-        // name table (`Subtypes::card_name`) gives its id, and a name it lacks refuses.
-        Filter::Named(n) => named_lit(table, n, neg, sx.partner)?,
-        Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
-        Filter::Controller(r) | Filter::Owner(r) => relation_lit(owned(f), *r, neg)?,
-        Filter::Parity(p, odd) => parity(*p, *odd != neg)?,
-        Filter::Compare(p, c, v) => compare_lit((*p, turned(*c, neg)), v, site, table, sx)?,
-        Filter::Subtype(s) => subtype_lit(table.id(s)?, neg)?,
-        Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
-        Filter::WordPlace(k) => same_object_lit(ObjRef::Target(*k), neg, site)?,
-        Filter::AttachedTo(o) => attached_to_lit(*o, neg, site)?,
-        // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
-        Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
-        Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
-        Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
+        Filter::Named(_)
+        | Filter::Keyword(_)
+        | Filter::Controller(_)
+        | Filter::Owner(_)
+        | Filter::Parity(..)
+        | Filter::Compare(..)
+        | Filter::Subtype(_) => basic_lit(f, neg, site, table, sx)?,
+        Filter::SameObject(_)
+        | Filter::WordPlace(_)
+        | Filter::AttachedTo(_)
+        | Filter::AttachedToPlayer(_)
+        | Filter::AttachedToMatching(_)
+        | Filter::BlockedBy(_)
+        | Filter::BlockingObject(_)
+        | Filter::ControllerHas { .. } => attached_or_controller_has(f, neg, site, table, sx)?,
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
@@ -857,7 +890,28 @@ pub(super) fn literal(
         | Filter::Player(_)
         | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
+        // Handled by `turn_history_lit`, `state_lit`, or `how_it_entered` above, or no one literal.
+        _ => return Err("compile:filter literal".into()),
     })
+}
+
+/// Compiles basic name, keyword, controller/owner, parity, compare, and subtype literals.
+fn basic_lit(
+    f: &Filter,
+    neg: bool,
+    site: Site,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    match f {
+        Filter::Named(n) => named_lit(table, n, neg, sx.partner),
+        Filter::Keyword(k) => Ok(sig_lit(keyword_at(k.clone())?, neg)),
+        Filter::Controller(r) | Filter::Owner(r) => relation_lit(owned(f), *r, neg),
+        Filter::Parity(p, odd) => parity(*p, *odd != neg),
+        Filter::Compare(p, c, v) => compare_lit((*p, turned(*c, neg)), v, site, table, sx),
+        Filter::Subtype(s) => subtype_lit(table.id(s)?, neg),
+        _ => Err("compile:filter literal".into()),
+    }
 }
 
 /// The property `p` compared by `op` with `v` ([`compared_with`]).
@@ -1016,6 +1070,13 @@ fn of_a_target(pf: &pf::Filter, fills: u16) -> Result<(), Refusal> {
     // share the context's cell with the event's object.
     if pf.alike().is_some() && (!target || pf.reads_event_ref()) {
         return Err("engine:filter targets alike".into());
+    }
+    // CR 109.4, 611.3a: controller-count filter atoms are tested in target legality and static scopes.
+    if pf.holds(atom::CONTROLLER_HAS)
+        && fills != fills::TARGET
+        && fills | needs::MARK != fills::SCOPE | needs::MARK
+    {
+        return Err("engine:filter controller has".into());
     }
     if target {
         return Ok(());
@@ -1246,18 +1307,8 @@ fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::
             .get_mut(n)
             .ok_or_else(|| "compile:filter clauses".to_owned())?;
         *slot = c;
-        for (kind, cmp, mut value) in a {
-            if kind == atom::SUBTYPE_IN {
-                let ids = sx
-                    .sets
-                    .borrow()
-                    .get(value as usize)
-                    .cloned()
-                    .unwrap_or_default();
-                value = out
-                    .push_subs(&ids)
-                    .ok_or_else(|| "compile:filter subtypes".to_owned())?;
-            }
+        for (kind, cmp, value) in a {
+            let value = place_subs(kind, value, sx, &mut out)?;
             if let Some(x) = atoms
                 .iter_mut()
                 .find(|x| (x.kind, x.cmp, x.value) == (kind, cmp, value))
@@ -1297,4 +1348,34 @@ fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::
     out.n = n as u8;
     out.atoms_n = atoms.len() as u8;
     Ok(out.with_reads())
+}
+
+/// Resolves any subtype-set index carried by `SUBTYPE_IN` or `CONTROLLER_HAS` into `out.subs`.
+fn place_subs(
+    kind: u8,
+    value: i16,
+    sx: &Scratch<'_>,
+    out: &mut pf::Filter,
+) -> Result<i16, Refusal> {
+    if kind == atom::SUBTYPE_IN {
+        let ids = sx
+            .sets
+            .borrow()
+            .get(value as usize)
+            .cloned()
+            .unwrap_or_default();
+        return out
+            .push_subs(&ids)
+            .ok_or_else(|| "compile:filter subtypes".to_owned());
+    }
+    if kind == atom::CONTROLLER_HAS && value & 0x80 != 0 {
+        let idx = ((value as u16) >> 8) as usize;
+        let ids = sx.sets.borrow().get(idx).cloned().unwrap_or_default();
+        let run = out
+            .push_subs(&ids)
+            .ok_or_else(|| "compile:filter subtypes".to_owned())?;
+        let start = (run as u16) & 0xff;
+        return Ok((value & 0xff) | ((start as i16) << 8));
+    }
+    Ok(value)
 }

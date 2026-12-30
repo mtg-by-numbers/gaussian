@@ -1,0 +1,37 @@
+# Nothing gives the golem up, so no life can be paid: the land makes no mana, and two mana do not pay for the spell.
+scenario a-real-spell-is-not-listed-while-no-life-can-be-paid
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Creature Drum" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+def "Stand-in Dearer Spells" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Stand-in Fixed Life Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+def "Stand-in Life Land" oracle 026f4a4b-eedd-44e1-9d37-ca4fb8d6db98
+def "Stand-in Merfolk Or Two" oracle dcf07f38-422f-46c3-aee9-50540b9c9115
+
+[setup]
+card p1 battlefield "Stand-in Fixed Life Golem" as @golem
+card p1 battlefield "Stand-in Creature Drum" as @drum
+card p1 battlefield "Stand-in Life Land" as @land
+card p1 battlefield "Stand-in Blue Land" as @m
+card p1 battlefield "Stand-in Dearer Spells"
+card p1 hand "Stand-in Merfolk Or Two" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s
+
+[actions]
+p1 activate @m
+
+[expect]
+pool p1 1
+not-castable @s

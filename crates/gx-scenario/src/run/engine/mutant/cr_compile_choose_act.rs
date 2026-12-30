@@ -67,6 +67,10 @@ group! {
     /// Who gives up a permanent of each of two kinds may pick the only one of the second for the first
     /// (wrong, CR 609.3).
     KindsGivenUpMayBeOne,
+    /// What is attached to the card just put onto the battlefield is attached to nothing (wrong, CR 701.3a).
+    EquipmentLooseByThePut,
+    /// The token copy of the exiled card is without the exceptions (wrong, CR 707.9b).
+    ExiledCardCopiedPlainly,
     /// "The rest" is only of the objects of the kinds chosen among (wrong, CR 608.2c).
     RestOfTheKindsAlone,
 }
@@ -84,6 +88,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::KindsGivenUpMayBeOne,
         &["609.1"],
         &["a-real-player-gives-up-an-artifact-and-a-land-not-one-artifact-land-for-both"],
+    ),
+    (
+        M::EquipmentLooseByThePut,
+        &["609.1"],
+        &["a-real-creature-put-from-the-hand-takes-the-equipment-of-the-dead-one"],
+    ),
+    (
+        M::ExiledCardCopiedPlainly,
+        &["707.9b"],
+        &["a-real-copy-of-the-exiled-card-attacks-with-the-horse-and-is-gone-after-combat"],
     ),
     (
         M::KindsOfCardsShared,
@@ -253,6 +267,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KindsChosenApart, "gx-front::lower::lanes::pick_set"),
     (M::KindsOfCardsShared, "gx-front::lower::lanes::pick_set"),
     (M::KindsGivenUpMayBeOne, "gx-compile::routine::pick"),
+    (M::EquipmentLooseByThePut, "gx-front::lower::attach"),
+    (M::ExiledCardCopiedPlainly, "gx-front::lower::lanes::m1p_copytok"),
     (M::RestOfTheKindsAlone, "gx-compile::routine::pick"),
 ];
 
@@ -281,6 +297,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::KindsChosenApart => "kinds-chosen-apart",
         M::KindsOfCardsShared => "kinds-of-cards-shared",
         M::KindsGivenUpMayBeOne => "kinds-given-up-may-be-one",
+        M::EquipmentLooseByThePut => "equipment-loose-by-the-put",
+        M::ExiledCardCopiedPlainly => "exiled-card-copied-plainly",
         M::RestOfTheKindsAlone => "rest-of-the-kinds-alone",
     }
 }

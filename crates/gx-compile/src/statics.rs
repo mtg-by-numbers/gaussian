@@ -322,6 +322,10 @@ pub struct StaticRow {
     /// Whether this static works from its owner's graveyard instead of the
     /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
     pub yard: bool,
+    /// Whether this static's layer parts are characteristic-defining (CR 604.3,
+    /// 613.3): applied before non-CDA effects in their layer and suppressed by
+    /// copy exceptions that define the same characteristic (CR 707.9d).
+    pub cda: bool,
     /// The watches its `TURN_HISTORY` conditions count, those that are no fixed tally: `arg`, or a leaf of
     /// the tree, holds the local id until the program's link lists it.
     pub watches: Vec<gx_prog::spell::tally::Watch>,
@@ -467,6 +471,9 @@ fn blocker_check(
         Rule::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
         Rule::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
         Rule::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
+        Rule::BlockedOnlyByAll => {
+            crate::combat::min_blockers(gx_prog::combat::ANY_NUMBER, &s.scope, st)
+        }
         Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
         Rule::BlockExtraEach(n) => crate::combat::block_extra_each(n, &s.scope, st),
         Rule::AssignAsUnblocked { may } => crate::combat::as_unblocked(*may, &s.scope, st),

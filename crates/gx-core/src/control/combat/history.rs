@@ -202,7 +202,7 @@ pub(crate) fn fill<B: ?Sized>(
         word::SOURCE => cx.source,
         word::EVENT_OBJECT => cx.event_object,
         _ => {
-            let i = (value >> word::TARGET_SHIFT) as usize;
+            let i = ((value >> word::TARGET_SHIFT) & 3) as usize;
             cx.targets.get(i).copied().unwrap_or(0)
         }
     };
@@ -237,19 +237,59 @@ pub(crate) fn fill<B: ?Sized>(
 }
 
 /// Engine point (CR 506.1): wrong, any combat of the turn is this one.
-fn any_combat() -> bool {
+pub(crate) fn any_combat() -> bool {
     gx_state::mutant::on("this-combat-is-this-turn")
 }
 
-/// Whether `cand` attacked or blocked, as `value` asks, in the combat phase that is on.
+/// Whether `cand` attacked, blocked, enlisted, or was put into a graveyard, as `value` asks,
+/// in the combat phase that is on.
 fn alone<B: ?Sized>(value: i16, r: &Regions<'_, B>, cand: u32) -> bool {
+    let in_combat = super::declared::in_combat_phase(r.turn_plan.cursor);
+    if value & word::ENLISTED != 0 && enlisted_this_combat(r, cand, in_combat) {
+        return true;
+    }
     let now = phase(r);
     let row = used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))
         .find(|l| l.link == link::COMBAT_PHASES && l.owner == cand);
     let [attacked, blocked] = row.map_or([0, 0], |l| l.value.to_le_bytes());
     let on = |p: u8| p != 0 && (p == now || any_combat());
-    value & word::ATTACKED != 0 && on(attacked) || value & word::BLOCKED != 0 && on(blocked)
+    if value & word::PUT_IN_YARD != 0
+        && !gx_state::mutant::on("put-in-yard-this-combat-unread")
+        && (in_combat || any_combat())
+        && on(attacked)
+        && in_yard(r, cand)
+    {
+        return true;
+    }
+    // On a card in a graveyard the low byte holds its arrival phase (`PUT_IN_YARD`), not an attack.
+    value & word::ATTACKED != 0 && on(attacked) && !in_yard(r, cand)
+        || value & word::BLOCKED != 0 && on(blocked)
+}
+
+/// Whether `cand` enlisted a creature in the combat phase that is on (CR 702.154c).
+fn enlisted_this_combat<B: ?Sized>(r: &Regions<'_, B>, cand: u32, in_combat: bool) -> bool {
+    // Engine point (CR 702.154c): wrong, no creature counts as having enlisted.
+    if gx_state::mutant::on("enlisted-this-combat-unread") {
+        return false;
+    }
+    // Engine point (CR 702.154c): wrong, any creature counts as having enlisted.
+    if gx_state::mutant::on("enlisted-this-combat-is-any-attacker") {
+        return true;
+    }
+    (in_combat || any_combat())
+        && used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .any(|l| l.link == link::ENLISTED_BY && l.value == tag(cand))
+}
+
+/// Whether `cand` is a live card in a graveyard (CR 404.1).
+fn in_yard<B: ?Sized>(r: &Regions<'_, B>, cand: u32) -> bool {
+    use gx_state::store::{ObjRef, resolve};
+    use gx_state::zone::{ZoneKind, kind};
+    resolve(r.slots, ObjRef::from_u32(cand))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| kind(s.zone, r.n) == ZoneKind::Graveyard)
 }
 
 #[cfg(test)]

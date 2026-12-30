@@ -39,18 +39,31 @@ pub(super) fn from_zone(ev: &gx_ir::ability::TriggerEvent, rest: Filter) -> Filt
     }
 }
 
-/// The event of a move into exile out of `from`, or out of the zones `objects` names (CR 406.1, 603.10a).
-pub(super) fn exiled(from: Option<Zone>, objects: &Filter) -> Result<On, super::Refusal> {
+/// The event of a move into exile, a hand, or a library out of `from`, or out of the zones `objects`
+/// names (CR 406.1, 603.6c, 603.10a). A move into exile may leave any zone other than exile; a move into
+/// a hand compiles here when it leaves a graveyard (battlefield-to-hand is [`On::LeaveToHand`]); a move
+/// into a library compiles here when it is from anywhere (`ALL`).
+pub(super) fn into_zone(
+    from: Option<Zone>,
+    to: Zone,
+    objects: &Filter,
+) -> Result<On, super::Refusal> {
     use gx_prog::static_cond::zone_bit;
     let zones = match from {
         Some(z) => bit(z),
         None => named(objects).unwrap_or(zone_bit::ALL),
     };
-    // A card in exile that is exiled is not put there (CR 406.1).
-    if zones != zone_bit::ALL && zones & zone_bit::EXILE != 0 {
-        return Err("engine:zone change trigger".into());
+    match to {
+        // A card in exile that is exiled is not put there (CR 406.1).
+        Zone::Exile if zones == zone_bit::ALL || zones & zone_bit::EXILE == 0 => {
+            Ok(On::ToExile(zones))
+        }
+        // CR 603.10a: a card put into a hand from a graveyard looks back to the graveyard.
+        Zone::Hand if zones == zone_bit::GRAVEYARD => Ok(On::ToHand(zones)),
+        // CR 603.6c: a card put into a library from anywhere does not look back.
+        Zone::Library if zones == zone_bit::ALL => Ok(On::ToLibrary(zones)),
+        _ => Err("engine:zone change trigger".into()),
     }
-    Ok(On::ToExile(zones))
 }
 
 /// The zones `f` holds an object to, or `None` for any.
@@ -86,9 +99,9 @@ pub(super) fn asks_attacking(f: &gx_prog::filter::Filter) -> bool {
         .any(|c| c.mask & ATTACKING != 0)
 }
 
-/// Refuses "when this enters, if it's attacking" (CR 508.4, 603.4): a creature put onto the battlefield
-/// attacking joins the attack one event after it entered, so the trigger, which asks as it enters, would
-/// find it not attacking.
+/// Refuses "when this enters, if it's attacking" outside an entry from a hand (CR 508.4, 603.4):
+/// entries from a hand (ninjutsu, put-attacking) join combat in the entry batch (`gx-core::act::joins`)
+/// before `On::Enter` triggers are matched; other zones stay refused.
 pub(super) fn entered(
     (ev, this): (&gx_ir::ability::TriggerEvent, u8),
     cond: gx_prog::spell::Cond,
@@ -98,9 +111,10 @@ pub(super) fn entered(
     let enters = matches!(
         ev,
         T::ZoneChange {
+            from,
             to: Zone::Battlefield,
             ..
-        }
+        } if *from != Some(Zone::Hand)
     );
     let own = enters && this & RELATION_MASK == SOURCE;
     let asks = cond.kind == gx_prog::spell::cond::SOURCE && asks_attacking(&cond.filter);
@@ -108,4 +122,42 @@ pub(super) fn entered(
         return Err("engine:attacking as it enters".into());
     }
     Ok(cond)
+}
+
+/// Refuses "whenever a card is put into a library from anywhere" whose effect is on more than its own source. The
+/// source that is put there with the others would trigger (CR 603.10a), and [`On::ToLibrary`] doesn't look back; when all
+/// it does is put counters on itself, nothing of that shows.
+pub(super) fn left_with_others(
+    ev: &gx_ir::ability::TriggerEvent,
+    body: &gx_ir::effect::Body,
+) -> Result<(), super::Refusal> {
+    use gx_ir::ability::TriggerEvent as T;
+    use gx_ir::effect::Effect;
+    use gx_ir::filter::{ObjRef, ObjSet};
+    let ev = if let T::Batch(inner) = ev {
+        &**inner
+    } else {
+        ev
+    };
+    let into = matches!(
+        ev,
+        T::ZoneChange {
+            from: None,
+            to: Zone::Library,
+            ..
+        }
+    );
+    let own = |e: &Effect| {
+        matches!(
+            e,
+            Effect::AddCounters {
+                on: ObjSet::One(ObjRef::Source),
+                ..
+            }
+        )
+    };
+    if into && !body.effects.iter().all(own) {
+        return Err("engine:put into a library with its source (CR 603.10a)".into());
+    }
+    Ok(())
 }

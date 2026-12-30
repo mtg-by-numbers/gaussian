@@ -46,6 +46,7 @@ pub(in crate::exec) use library::posed_instr;
 pub(crate) use library::posed_source;
 mod barred;
 mod forbidden;
+pub(crate) use forbidden::own_pick_later;
 mod gone;
 mod name;
 mod objs;
@@ -143,7 +144,7 @@ impl Exec<'_> {
                     || self.skip_barred_put(g, d, routine, a, pc)
                     || self.skip_impossible_fight(g, d, routine, a, pc)
                     || self.skip_stopped(g, d, routine, a, pc)
-                    || self.skip_barred_search(g, d, routine, a, pc)?
+                    || self.skip_barred_search(g, d, routine, a, seat, pc)?
                 {
                     return Ok(());
                 }

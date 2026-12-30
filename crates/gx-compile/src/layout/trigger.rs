@@ -356,6 +356,7 @@ fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
 /// gives control of the spell cast.
 fn refuse_shapes(ev: &TriggerEvent, body: &Body) -> Result<(), Refusal> {
     crate::effects::spell_control::of_event(ev, body)?;
+    library::left_with_others(ev, body)?;
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }

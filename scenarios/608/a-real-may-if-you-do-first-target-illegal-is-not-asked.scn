@@ -1,0 +1,65 @@
+# CR 608.2b, 608.2d (#8067): 2a4b77f0 offers to put a creature card of a graveyard on the library and, if
+# that was done, deals damage to a creature; both are targets. When target 0
+# (graveyard card) is exiled in answer, target 1 is still legal so the spell resolves, but the
+# optional action cannot be done and is not asked. A second copy with both targets legal still asks.
+scenario a-real-may-if-you-do-first-target-illegal-is-not-asked
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag spell target optional oracle multiplayer
+def "Grave Shot" oracle 2a4b77f0-81ac-48a6-961b-bd63e99f74cf
+def "Grave Exile" oracle 7681ea90-be9d-4a43-845e-ba051b438429
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grave Shot" as @gs1
+card p1 hand "Grave Shot" as @gs2
+card p1 graveyard "Ash Bear" as @gy1
+card p1 graveyard "Ash Bear" as @gy2
+card p2 battlefield "Ash Bear" as @b2
+card p2 hand "Grave Exile" as @ex
+mana p1 {1}{B}{B}{1}{B}{B}
+mana p2 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gs1
+p1 choose target @gy1
+p1 choose target @b2
+p1 pass
+p2 cast @ex target @gy1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gy1 exile
+zone @b2 battlefield
+decision p1 priority
+
+[actions]
+p1 cast @gs2
+p1 choose target @gy2
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @gy2 graveyard
+zone @b2 battlefield
+decision p1 priority

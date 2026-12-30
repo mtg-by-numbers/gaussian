@@ -69,7 +69,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
-        PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
+        PlayerRef::DefendingPlayerOf(o) => return defending(*o, false, t),
         PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
             return host_owner(t);
         }
@@ -317,12 +317,22 @@ fn when(
     Ok(yes)
 }
 
+/// Like [`player`], but keeps a defending player who has left the game (CR 800.4i) for
+/// reading last-known seat counters.
+pub(crate) fn player_lki(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match p {
+        PlayerRef::DefendingPlayerOf(o) => defending(*o, true, t),
+        _ => player(p, t),
+    }
+}
+
 /// The operand of "defending player" of `o` (CR 506.2, 508.5). The source's
 /// own seat comes from the live combat row or, once it has left combat, the
 /// attack trigger's saved seat; the event's attacker is read from the event
 /// group the same way. A dead register (nobody) makes the effect do nothing,
 /// never fall back to the controller (CR 608.2b).
-fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn defending(o: ObjRef, lki: bool, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let prop_code = u16::from(prop::DEFENDING) | (u16::from(lki) << 8);
     let event = match o {
         // CR 508.5a: each attacker of a loop has its own.
         ObjRef::Bound(b) => {
@@ -335,7 +345,7 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         }
         ObjRef::EventOther => {
             let (o, r) = (super::guards::resolve_obj(o, t)?, t.reg()?);
-            t.lines.push(format!("GET r{r}, {o}, #{}", prop::DEFENDING));
+            t.lines.push(format!("GET r{r}, {o}, #{prop_code}"));
             return Ok(format!("r{r}"));
         }
         ObjRef::Source => false,
@@ -350,8 +360,7 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     }
     if !event {
         let r = t.reg()?;
-        t.lines
-            .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
+        t.lines.push(format!("GET r{r}, ctx.self, #{prop_code}"));
         return Ok(format!("r{r}"));
     }
     event_subject_seat(prop::DEFENDING, t)

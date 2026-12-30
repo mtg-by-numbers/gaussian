@@ -244,7 +244,7 @@ fn exception_sets(
 /// Whether a part of `st` defines a characteristic that `sets` names (CR 604.3,
 /// 707.9d): the copy does not have that ability.
 fn defines_set(prog: &dyn Program, st: &part::Static, sets: u8) -> bool {
-    use crate::chars::{SETS_COLOUR, SETS_SIZE};
+    use crate::chars::{SETS_COLOUR, SETS_CREATURE_TYPES, SETS_SIZE};
     if gx_state::mutant::on("copy-exception-keeps-defining-ability") {
         return false;
     }
@@ -252,7 +252,8 @@ fn defines_set(prog: &dyn Program, st: &part::Static, sets: u8) -> bool {
         .filter_map(|i| part_of(prog, st.routine, i))
         .any(|p| {
             p.cda
-                && ((p.layer == layer::L5 && sets & SETS_COLOUR != 0)
+                && ((p.layer == layer::L4 && sets & SETS_CREATURE_TYPES != 0)
+                    || (p.layer == layer::L5 && sets & SETS_COLOUR != 0)
                     || (p.layer == layer::L7A && sets & SETS_SIZE != 0))
         })
 }

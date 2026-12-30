@@ -94,6 +94,8 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
             true
         }
         Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
+        // CR 508.7, 608.2d: whom one attacks is chosen after the other.
+        Effect::ReselectAttack(..) => false,
         // CR 608.2c: "for each of them that ...": the test is read before the step changes anything.
         Effect::If {
             then, otherwise, ..
@@ -239,6 +241,10 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     if once && kinds.iter().any(|k| !*k) {
         return Err("engine:each object body".into());
     }
+    // CR 608.2b, 608.2c: the targets one after another, each that was chosen and is still legal.
+    if !once && let ObjSet::Union(arms) = &x.set {
+        return in_order(x, arms, c, t);
+    }
     // The word's loop holds the pick in its own register and has the batch open: no draw in it. So
     // does one card an earlier instruction left in a register, if there is one (CR 608.2c).
     let (one, found) = match &x.set {
@@ -307,6 +313,25 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     }
     flow::fill(t, head, format!("FOR_EACH_IN r{r}, s{set}, #{end}"));
     t.release(mark, c);
+    Ok(())
+}
+
+/// The passes of `x` over the targets `arms`, in their order: no two of them are one step.
+fn in_order(
+    x: &ForEachObj,
+    arms: &[ObjSet],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    for arm in arms {
+        let ObjSet::One(ObjRef::Target(i)) = arm else {
+            return Err("compile:one object as a set".into());
+        };
+        let none = flow::hole(t);
+        pass(x, *i, None, c, t)?;
+        let end = t.pc();
+        flow::fill(t, none, format!("JUMP_IF_NOT r{i}, #{end}"));
+    }
     Ok(())
 }
 

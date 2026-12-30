@@ -14,6 +14,7 @@ use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{facet, verify};
 use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_view::derive::Program;
@@ -37,10 +38,7 @@ fn pays(kind: &str, leg: u8) -> bool {
     match kind {
         "sacrifice" => matches!(leg, leg::SACRIFICE | spell_legs::BEHOLD | leg::TAP_UNTAPPED),
         "discard" => leg == leg::DISCARD,
-        "exile" => matches!(
-            leg,
-            spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_GY_X
-        ),
+        "exile" => matches!(gx_prog::part::of(leg).to, gx_prog::part::To::Exile),
         _ => false,
     }
 }
@@ -49,7 +47,19 @@ fn pays(kind: &str, leg: u8) -> bool {
 /// cost parts, which lies over it (CR 601.2h).
 pub(super) fn paying(frames: &[u8], used: u16, at: u16) -> Option<FrameRef> {
     let f = frame_at(frames, used, at)?;
-    several::paid_by(frames, used, f).or(Some(f))
+    let paid = several::paid_by(frames, used, f).or_else(|| cast_by_power(frames, used, f));
+    paid.or(Some(f))
+}
+
+/// The cast one part of whose cost taps the creatures picked in the list `f` for their total power
+/// (CR 702.194a).
+fn cast_by_power(frames: &[u8], used: u16, f: FrameRef) -> Option<FrameRef> {
+    let dest = usize::from(f.at) + core::mem::offset_of!(FrameChoose, dest);
+    let dest = [*frames.get(dest)?, *frames.get(dest + 1)?];
+    (f.kind == FrameKind::Choose)
+        .then(|| frame_at(frames, used, u16::from_le_bytes(dest)))
+        .flatten()
+        .filter(|c| c.kind == FrameKind::Cast && c.pc == cast::stage::COSTS)
 }
 
 /// Whether `a` carries any `sacrifice`, `discard`, `exile` or `cost-mana` arg.
@@ -212,6 +222,17 @@ impl<G: Layout> Game<G> {
         res
     }
 
+    /// What is paid comes after the targets: "one or two target creatures" is closed with one (CR 601.2c).
+    fn close_targets(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let open = self.pending()?.is_some_and(|d| d.topic == Topic::Target)
+            && self.listed(code(class::DONE, 0))?;
+        if open {
+            self.answer(a, Answer::done())
+        } else {
+            Ok(0)
+        }
+    }
+
     fn drive_cast_costs(
         &mut self,
         a: &Action,
@@ -236,6 +257,9 @@ impl<G: Layout> Game<G> {
             n += self.answer(a, ans)?;
         }
         let mut paid = costs.is_empty();
+        if !paid {
+            n += self.close_targets(a)?;
+        }
         if !paid && self.cast_cost_leg_pending()?.is_some() {
             n += self.pay_cast_costs(a, costs)?;
             paid = true;
@@ -473,7 +497,12 @@ impl<G: Layout> Game<G> {
             .filter(|c| c.flags & cflag::ADDITIONAL != 0)
             .chain(cast::nth_way(recs, cast::way_of(addl)))
             .find(|c| c.alt.kind != 0);
-        Ok(kick.map(|(_, c)| c).or(add).map(|c| c.alt.kind))
+        // What asks here and is no part of the card's own is an escape it was given (CR 113.10, 702.138a).
+        let given = spell_legs::EXILE_FROM_GRAVEYARD;
+        Ok(kick
+            .map(|(_, c)| c)
+            .or(add)
+            .map_or(Some(given), |c| Some(c.alt.kind)))
     }
 
     fn pay_cast_costs(&mut self, a: &Action, costs: &[CostPick<'_>]) -> Result<u32, Refusal> {

@@ -521,6 +521,8 @@ pub(super) fn force_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
 pub(super) fn drop_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
     use gx_prog::spell::On;
     (t.on == On::PhasesOut && gx_state::mutant::on("phases-out-no-look-back"))
+        || (matches!(t.on, On::ToHand(_)) && gx_state::mutant::on("to-hand-no-look-back"))
+        || (t.on == On::LeaveToCommand && gx_state::mutant::on("leave-to-command-no-look-back"))
         || (t.on == On::ControlChange
             && t.seat & gx_prog::spell::seat::TO_MASK == gx_prog::spell::seat::TO_YOU)
 }

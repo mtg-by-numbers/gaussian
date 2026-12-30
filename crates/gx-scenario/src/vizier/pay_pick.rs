@@ -187,7 +187,8 @@ pub(super) fn chooser(a: &Act) -> Option<usize> {
         | Act::ChooseNumber { by, .. }
         | Act::ChooseWord { by, .. }
         | Act::ChooseWords { by, .. }
-        | Act::ChooseDivision { by, .. } => Some(*by),
+        | Act::ChooseDivision { by, .. }
+        | Act::ChooseDungeon { by, .. } => Some(*by),
         _ => None,
     }
 }

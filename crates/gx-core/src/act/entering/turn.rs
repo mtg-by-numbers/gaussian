@@ -172,10 +172,17 @@ where
     while i < rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
         if ev.kind == K::TurnFaceUp as u8 {
-            i = match up_entry(g, d, pcx, &ev)? {
-                Some((si, e)) => put((g, d, pcx), rows, (i + 1, si, &ev, &e))?,
-                None => i + 1,
-            };
+            if let Some((si, e)) = up_entry(g, d, pcx, &ev)? {
+                let mut at = i + 1;
+                for link in chosen::links(&e) {
+                    insert(rows, at, chosen::mark_row(ev.batch, ev.a, link))?;
+                    at += 1;
+                    choosing = true;
+                }
+                i = put((g, d, pcx), rows, (at, si, &ev, &e))?;
+            } else {
+                i += 1;
+            }
             continue;
         }
         let Some((si, card, face, e)) = is_flip(&ev).then(|| entry_for(g, pcx.prog, &ev)).flatten()

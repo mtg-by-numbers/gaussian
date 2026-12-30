@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
+use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_view::ce::part::Program;
 
@@ -131,7 +132,7 @@ pub fn replay<P: Program>(
                     .ok_or_else(|| format!("entry {k}: no decision posed"))?;
                 let a = crate::session::Answer { tag, ids: vec![id] };
                 let seat = p.decision.answerer;
-                s.answer_codes(seat, &a)
+                s.answer_recorded(seat, &a)
             }
             Entry::Leave(seat) => s.concede(seat),
         }
@@ -658,8 +659,19 @@ impl FullLog for Collect {
     }
     fn folded(&mut self, ev: &Event, slots: &[Slot], left: u8) {
         let of = |v: u32| slots.get(usize::from(v as u16)).copied();
+        let of_ref = |v: u32| {
+            (v != 0)
+                .then(|| gx_state::store::resolve(slots, ObjRef::from_u32(v)))
+                .flatten()
+                .and_then(|s| slots.get(usize::from(s)).copied())
+        };
         if let Some(row) = self.rows.last_mut().filter(|_| view::is_sent(ev)) {
-            (row.objs, row.left) = ([of(ev.a), of(ev.b)], left);
+            let b = if ev.event_kind() == Some(EventKind::PushAbility) {
+                of_ref(ev.b)
+            } else {
+                of(ev.b)
+            };
+            (row.objs, row.left) = ([of(ev.a), b], left);
         }
         // What happens at once is seen once it all has: a card exiled face down is
         // never seen face up. Only a reveal and a look show a card by themselves.

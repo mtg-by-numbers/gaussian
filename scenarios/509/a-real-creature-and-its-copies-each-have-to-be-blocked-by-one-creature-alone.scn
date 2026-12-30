@@ -1,0 +1,68 @@
+# p1's real creature (Oracle id 692fdca7) attacks p2, who has two creatures: two copies of it attack with it. Each of the three
+# must be blocked by exactly one creature if able (CR 509.1c). So both creatures of p2 have to block, each another
+# attacker. The copies are exiled at the beginning of the next end step.
+scenario a-real-creature-and-its-copies-each-have-to-be-blocked-by-one-creature-alone
+cites 509.1c
+source cr-rule 509.1c
+seats 2
+format duel
+tag combat oracle block token
+def "Stand-in Pride" oracle 692fdca7-0eff-4d2d-b744-213b6f6e18fb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pride" as @pride
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @pride p2
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+token @t1 "3/3"
+token @t2 "3/3"
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers
+offered block @a @pride
+offered block @a @t1
+done-not-offered
+
+[actions]
+p2 block @a @pride
+
+[expect]
+not-offered block @b @pride
+offered block @b @t1
+offered block @b @t2
+done-not-offered
+
+[actions]
+p2 block @b @t1
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 0 creature

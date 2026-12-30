@@ -1,0 +1,52 @@
+# CR 101.4, 608.2d, 800.4a: 6ff1e793 has each player return a creature they control to its owner's hand.
+# p2 chooses @x (owned by p3, lent by p4). While p3 chooses, p4 concedes and @x returns to p3.
+# Returning to hand is not a sacrifice: @x stays in the set and is returned to p3's hand.
+scenario a-lent-creature-returned-to-hand-is-kept-when-its-lender-leaves
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag multiplayer leave choice oracle
+def "Stand-in Return" oracle 6ff1e793-1569-4887-b6bb-d9855c5e8a26
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Aura" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 hand "Stand-in Return" as @s
+mana p1 {U}
+card p1 battlefield "Stand-in Bear" as @a
+card p3 battlefield "Stand-in Bear" as @x controller p3
+card p4 battlefield "Stand-in Aura" attached @x controller p2
+card p2 battlefield "Stand-in Bear" as @y
+card p3 battlefield "Stand-in Bear" as @c
+card p4 battlefield "Stand-in Bear" x 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p2 choose @x
+
+[expect]
+controller @x p2
+decision p3 choose
+
+[actions]
+p4 concede
+p3 choose @c
+
+[expect]
+decision p1 priority
+zone @a hand
+zone @x hand
+zone @c hand
+zone @y battlefield

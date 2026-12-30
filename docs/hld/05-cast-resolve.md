@@ -1230,7 +1230,13 @@ is where:
 - the walk met a mana ability that taps other permanents, whatever the play takes;
 - the play's own life and what the mana abilities could take are together more than the seat has;
 - creatures help to pay and a mana ability costs mana: that mana could be a creature's own, for
-  abilities only (CR 106.6).
+  abilities only (CR 106.6);
+- a mana ability costs mana and another one's cost takes a permanent: what is given up for the first one's
+  mana cannot use that ability any more (`cast::twice::fed`).
+
+A no of the count is asked about too where it ended early over the mana abilities that cost mana
+(`mana::Told::Open`), for a cast as for an activation. A step of a cast before the mana window that finds no
+way by the count and is not told by the judge asks the packed search, as the listing did (`cast::kick`).
 
 A mana ability that another permanent's effect gives ends when that permanent leaves (CR 604.2, 611.3b).
 `judge::Use::needs` names the giver, so the judge uses the ability before it gives the giver up. It is told

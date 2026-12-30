@@ -1,0 +1,99 @@
+# Four seats. ed47dd31-f7cd-4ecb-960f-470cb8f4ed3c is 0/0 off the battlefield (CR 208.2b).
+# As it enters or is turned face up, it becomes 5/1 or 1/5 without first being 0/0
+# (CR 614.1c, 708.11, ruling 2007-02-01). Cast face down via morph (CR 702.37), it enters
+# 2/2 without asking, then chooses as it turns face up for {2}{U}. An existing creature
+# copying it takes the chosen size without asking; a creature entering as a copy asks again.
+scenario a-real-morph-shifter-chooses-size-on-entry-and-turn-up
+cites 614.1c 708.11
+source cr-rule 614.1c
+seats 4
+format commander
+tag entry morph face-down copy size oracle
+def "Morph Shifter" oracle ed47dd31-f7cd-4ecb-960f-470cb8f4ed3c
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Copy Wave" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Morph Shifter" as @a
+card p1 hand "Morph Shifter" as @b
+card p1 graveyard "Morph Shifter" as @gy
+card p1 library "Morph Shifter" as @lib
+card p1 hand "Mirror" as @clone
+card p1 hand "Copy Wave" as @wave
+card p1 battlefield "Moss Bear" as @bear
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @a 0 0
+stats @gy 0 0
+stats @lib 0 0
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @a battlefield
+face-up @a
+stats @a 5 1
+
+[actions]
+p1 cast @b as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+face-down @b
+stats @b 2 2
+playable @b up
+
+[actions]
+p1 play @b up
+p1 choose 1
+
+[expect]
+zone @b battlefield
+face-up @b
+stats @b 1 5
+
+[actions]
+p1 cast @wave target @bear target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear 5 1
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose 1
+
+[expect]
+zone @clone battlefield
+stats @clone 1 5

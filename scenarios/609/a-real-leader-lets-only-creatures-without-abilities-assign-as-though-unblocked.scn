@@ -1,0 +1,74 @@
+# p1's real creature (Oracle id d760f2f0) lets each creature of theirs with no abilities assign its combat damage as though it
+# weren't blocked (CR 510.1c, 609.4, 113.10). A blocked creature without abilities is asked, and p1 has it damage the player. A
+# creature with flying is blocked too: it is not asked, nor is the leader. The leader's trigger returns a creature card with no
+# abilities and no other.
+scenario a-real-leader-lets-only-creatures-without-abilities-assign-as-though-unblocked
+cites 609.4 113.1a
+source cr-rule 609.4
+seats 2
+format duel
+tag combat oracle damage
+def "Stand-in Den" oracle d760f2f0-6653-47c4-bd7b-aab2f398ddf2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hawk" oracle a8d31e2f-7b2e-4135-8074-9e6ef778bd80
+
+[setup]
+card p1 battlefield "Stand-in Den" as @den
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Hawk" as @hawk
+card p1 graveyard "Stand-in Bear" as @plain
+card p1 graveyard "Stand-in Hawk" as @flyer
+card p2 battlefield "Stand-in Hawk" as @h
+card p2 battlefield "Stand-in Bear" as @w1
+card p2 battlefield "Stand-in Bear" as @w2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @den p2
+p1 attack @bear p2
+p1 attack @hawk p2
+
+[expect]
+offered target @plain
+not-offered target @flyer
+
+[actions]
+p1 choose target @plain
+p1 pass
+p2 pass
+
+[expect]
+zone @plain hand
+
+[actions]
+p1 pass
+p2 pass
+p2 block @h @hawk
+p2 block @w1 @bear
+p2 block @w2 @den
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 17
+zone @w1 battlefield
+zone @w2 graveyard

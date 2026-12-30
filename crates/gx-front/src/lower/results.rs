@@ -1017,6 +1017,7 @@ fn of_zone(v: &Value) -> Result<ObjSet, Refusal> {
     let a = args(v);
     let scope = a.get("scope").unwrap_or(&Value::Null);
     let (zone, _) = crate::lower::filter::scope(scope)?;
+    let _ = crate::lower::filter::object_kind(a.get("kind").unwrap_or(&Value::Null))?;
     let mut all = Vec::new();
     // Wrong lowering (scenario mutant): what was moved is read, wherever it went.
     if !crate::toggle::on("earlier-died-anywhere") {
