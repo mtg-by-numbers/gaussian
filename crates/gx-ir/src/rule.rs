@@ -6,13 +6,13 @@
 //! attack requirement ("attacks each combat if able", "attacks enchanted
 //! creature's controller each combat if able", CR 508.1d), a blocking
 //! requirement ("must be blocked if able", "all creatures [matching filter]
-//! able to block it do so", CR 509.1c), or a mana tax on declaring one
+//! able to block it do so", CR 509.1c), or a cost of declaring one
 //! (CR 508.1g-508.1h, 509.1d). The affected set is the change's own, as for
 //! any other [`crate::change::Change`].
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::cost::ManaCost;
+use crate::cost::Cost;
 use crate::effect::Counter;
 use crate::filter::{Filter, ObjRef, PlayerRef};
 use crate::keyword::Keyword;
@@ -31,7 +31,8 @@ pub enum AsThough {
     HasShadow,
 }
 
-/// What of a player a [`Rule::CantAttackYou`] keeps creatures from attacking (CR 508.1b, 508.1c).
+/// What of a player a [`Rule::CantAttackYou`] keeps creatures from attacking (CR 508.1b, 508.1c), or a
+/// [`Rule::DeclareCost`] is about (CR 508.1h).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Attacked {
     /// That player.
@@ -40,6 +41,8 @@ pub enum Attacked {
     PlayerOrPlaneswalkers,
     /// Each permanent they control, a planeswalker or a battle, and not that player (CR 310.9).
     Permanents,
+    /// Each planeswalker they control, and not that player.
+    Planeswalkers,
 }
 
 impl Attacked {
@@ -49,8 +52,20 @@ impl Attacked {
             Self::Player => 0,
             Self::PlayerOrPlaneswalkers => 1,
             Self::Permanents => 4,
+            Self::Planeswalkers => 8,
         }
     }
+}
+
+/// What a [`Rule::DeclareCost`] asks its cost for (CR 508.1g, 508.1h, 509.1d).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Declared {
+    /// That the creature attacks: anyone, or what is named of the controller of the rule's source.
+    Attack(Option<Attacked>),
+    /// That it blocks a creature that passes the filter.
+    Block(Filter),
+    /// That a creature blocks it: the player who controls the blocker pays, once for each.
+    BeBlocked,
 }
 
 /// One rule-changing effect.
@@ -62,18 +77,15 @@ pub enum Rule {
     CantBlock,
     /// The objects can't be blocked (CR 509.1b).
     CantBeBlocked,
-    /// Creatures can't attack the source's controller, or also a planeswalker
-    /// that player controls when `walkers`, unless their controller pays
-    /// `cost` for each (CR 508.1g, 508.1h).
-    AttackTax {
-        /// The mana cost each attacking creature's controller pays.
-        cost: ManaCost,
-        /// Whether the tax covers planeswalkers that player controls too.
-        walkers: bool,
+    /// The objects can't attack, block or be blocked unless the player who declares it pays `cost` for each
+    /// of them (CR 508.1g, 508.1h, 509.1d). A number in the cost is read as the total is determined, and
+    /// [`ObjRef::Bound`] in it is the creature that is declared.
+    DeclareCost {
+        /// What is paid for.
+        act: Declared,
+        /// What is paid.
+        cost: Cost,
     },
-    /// Creatures can't block unless their controller pays `cost` for each
-    /// (CR 509.1d).
-    BlockTax(ManaCost),
     /// The objects attack each combat if able (CR 508.1d).
     MustAttack,
     /// The objects attack in one combat phase if able, the one that ends the effect
@@ -267,6 +279,8 @@ pub enum Rule {
     /// Unspent mana the player would lose becomes mana of this colour instead, colourless for none
     /// (CR 106.4, 500.5, 614.1a).
     ManaBecomes(Option<crate::filter::Colour>),
+    /// The player loses 1 life for each unspent mana they lose (CR 106.4, 119.3).
+    ManaCostsLife,
     /// The player gains the life that the ability of rad counters would have them lose (CR 122.1i, 729.1).
     RadiationGainsLife,
     /// The player looks at that many more cards each time they surveil (CR 701.25b).
@@ -284,6 +298,15 @@ pub enum Rule {
         /// Only an attack on the rule's controller or a planeswalker of theirs does.
         you: bool,
     },
+    /// The player may plot the top card of their library when it passes the filter (CR 116.2k, 702.170a); with none,
+    /// that card has plot, for a cost equal to its mana cost (CR 702.170a, 202.1).
+    PlotsTop(Option<Filter>),
+    /// While voting the player has one more vote, which they may cast (`true`) or must (CR 701.38d).
+    AdditionalVote(bool),
+    /// The player can't search a library, their own or another (CR 101.2, 701.23a).
+    CantSearch,
+    /// The player can't become the monarch (CR 101.2, 726.1).
+    CantBecomeMonarch,
     /// The spells and abilities that a player controls, those of the filter if there is one, can't cause
     /// the player to do this (CR 101.2, 614.17). What the player pays is caused by what it is paid for.
     CantBeCaused(Act, crate::flow::CausedBy, Option<Filter>),
@@ -370,16 +393,9 @@ fn hash_of<T: core::hash::Hash>(x: &T) -> i32 {
     (sink.0 ^ (sink.0 >> 32)) as i32
 }
 
-fn tax_key(
-    variant: u64,
-    cost: crate::cost::ManaCost,
-    walkers: bool,
-) -> (u8, i32, i32, Option<Keyword>) {
-    let mut v = variant | ((walkers as u64) << 7) | (u64::from(cost.generic) << 8);
-    for (i, &p) in cost.pips.iter().enumerate() {
-        v |= u64::from(p) << (16 + 8 * i);
-    }
-    (4, v as i32, (v >> 32) as i32, None)
+/// Two answers in one number: `low` in bit 0, `high` in bit 1.
+fn two(high: bool, low: bool) -> i32 {
+    i32::from(high) << 1 | i32::from(low)
 }
 
 impl Rule {
@@ -393,8 +409,7 @@ impl Rule {
             Self::MinBlockers(n) => return (27, i32::from(*n), 0, None),
             Self::BlockExtra(n) => return (29, i32::from(*n), 0, None),
             Self::NoCombatDamage => return (30, 0, 0, None),
-            Self::AttackTax { cost, walkers } => return tax_key(3, *cost, *walkers),
-            Self::BlockTax(cost) => return tax_key(4, *cost, false),
+            Self::DeclareCost { .. } => return (4, hash_of(self), 0, None),
             Self::CantAttack => (0, 0),
             Self::CantBlock => (1, 0),
             Self::CantBeBlocked => (2, 0),
@@ -459,10 +474,12 @@ impl Rule {
             Self::ManaBecomes(c) => (54, hash_of(c)),
             Self::RadiationGainsLife => (55, 0),
             Self::SurveilMore(n) => (56, i32::from(*n)),
-            Self::RevealFirstDraw { own_turn, may } => {
-                (57, i32::from(*own_turn) << 1 | i32::from(*may))
-            }
+            Self::ManaCostsLife => (61, 0),
+            Self::RevealFirstDraw { own_turn, may } => (57, two(*own_turn, *may)),
             Self::AttacksWithOne { you } => (58, i32::from(*you)),
+            Self::PlotsTop(f) => (60, hash_of(f)),
+            Self::AdditionalVote(may) => (64, i32::from(*may)),
+            Self::CantSearch | Self::CantBecomeMonarch => (62, hash_of(self)),
         };
         (4, a, b, None)
     }

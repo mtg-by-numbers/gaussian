@@ -1,0 +1,44 @@
+# CR 601.3b: a half of a split card that is a sorcery is cast from the top of the library in the turn of p2 too.
+scenario a-real-djinn-casts-a-half-from-the-top-in-another-players-turn
+cites 601.3b
+source cr-rule 601.3b
+seats 4
+format commander
+tag cast library permission oracle multiplayer
+def "Sky Djinn" oracle da339200-ed26-42e4-b24f-b96bc4daef7c
+def "Twin Page" oracle d476f4b3-db63-4756-ab76-4b35f63c2825
+
+[setup]
+card p1 battlefield "Sky Djinn" as @d
+card p1 library "Twin Page" as @t
+card p1 hand "Twin Page" as @h
+mana p1 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @t top-left
+not-castable-face @h 0 half
+
+[actions]
+p1 cast @t as top-left
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @t graveyard

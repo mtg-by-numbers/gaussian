@@ -186,6 +186,9 @@ pub mod prop {
     /// How many doors of the permanent are unlocked (CR 709.5c), 0 for one that is no Room; one that has left
     /// the battlefield has none.
     pub const DOORS: u8 = 63;
+    /// How many votes beyond the first the seat the operand names has in one vote (CR 701.38d): all of them, or
+    /// with 1 in the high byte those that it has to cast.
+    pub const MORE_VOTES: u8 = 64;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

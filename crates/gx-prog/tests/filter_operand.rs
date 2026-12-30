@@ -95,6 +95,25 @@ fn needs_name_the_operand_inputs() {
     );
 }
 
+/// A property of an earlier target (CR 115.3, 601.2c): register `1 + place` names the target, 0 the
+/// source. The filter needs the targets then, and says which place it reads.
+#[test]
+fn an_operand_can_name_an_earlier_target() {
+    let of = |reg| Operand {
+        kind: kind::PROP_OF,
+        prop: atom::POWER,
+        reg,
+        ..Operand::NONE
+    };
+    let read = |reg| filter(&[power_atom(cmp::LE | cmp::OPND0, 0)], &[of(reg)]);
+    assert_eq!((of(0).of_target(), of(3).of_target()), (None, Some(2)));
+    assert_eq!(read(0).needs & needs::TARGETS, 0);
+    assert_eq!(read(3).needs & needs::TARGETS, needs::TARGETS);
+    assert_eq!((read(0).target_places(), read(3).target_places()), (0, 0b100));
+    let both = filter(&[power_atom(cmp::LE | cmp::OPND0, 0), target_ref(cmp::NE, 0)], &[of(2)]);
+    assert_eq!(both.target_places(), 0b11);
+}
+
 fn target_ref(code: u8, i: i16) -> Atom {
     Atom {
         kind: atom::TARGET_REF,

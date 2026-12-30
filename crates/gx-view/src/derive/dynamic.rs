@@ -261,6 +261,7 @@ fn link_read(f: &Facts<'_>, prog: &dyn Program, codes: u16, si: usize) -> bool {
             && (prog.reads_counters_put()
                 && !gx_state::mutant::on("static-counters-put-not-rewalked")
                 || prog.reads_pairs() && !gx_state::mutant::on("static-pair-not-rewalked")
+                || prog.keeps_choices() && !gx_state::mutant::on("kept-choice-not-rewalked")
                 || prog.side_flags() & side::flag(side::HAS_DEALT) != 0
                     && !gx_state::mutant::on("has-dealt-not-rewalked"))
             && (f.slots.get(si)).is_none_or(|s| s.zone == gx_state::zone::battlefield(f.n))
@@ -321,7 +322,7 @@ pub(crate) fn dirty(
 }
 
 /// Whether `SEAT_LIFE` is recorded and some seat's `LIFE` or `DESIGNATION` facet is
-/// dirty, or `DURING_YOUR_TURN` is recorded and the active
+/// dirty, or `SEAT_POOL` is and some seat's `POOL` facet is, or `DURING_YOUR_TURN` is recorded and the active
 /// player changed, or `LINKED_CREATURE_CARD` is and a row was written (CR
 /// 611.3a, 119.1, 102.1, 607.2a): `chars` does not stamp those, so
 /// `refresh_closure` must still re-walk `chars`.
@@ -343,11 +344,13 @@ fn life_dirty(
     }
     let tally = codes & dyn_code::TURN_HISTORY != 0;
     let seat_counters = codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0;
-    (life || tally || seat_counters)
+    let pool = codes & dyn_code::SEAT_POOL != 0;
+    (life || tally || seat_counters || pool)
         && (0..live_seats(f)).any(|s| {
             let d = dr.dirty_seat(s);
             (life && d & (facet::LIFE | facet::DESIGNATION) != 0)
                 || (tally && d & TALLIES != 0)
+                || (pool && d & facet::POOL != 0)
                 || (seat_counters && d & (facet::SEAT_COUNTERS | facet::SEAT_STATUS) != 0)
         })
 }

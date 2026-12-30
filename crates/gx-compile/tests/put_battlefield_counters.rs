@@ -78,7 +78,7 @@ fn zone_set_union_named_keyword_and_source_became() {
     let st = Subtypes::default();
     let gy = ObjSet::Zone { zone: Zone::Graveyard, players: Some(PlayerSet::One(PlayerRef::You)), filter: Filter::Type(CardType::Creature) };
     let lands = Value::Count(Box::new(ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: Filter::Type(CardType::Land) }));
-    let plain_id = u16::from(ids::of(Counter::Plain(0)).unwrap()) | flag::ENTERING;
+    let plain_id = u16::from(ids::of(Counter::Plain(0), &Subtypes::default()).unwrap()) | flag::ENTERING;
     let zops = decode(&compile(&body_of(vec![], vec![put(gy.clone(), PlayerRef::You, true, Counter::Plain(0), lands)]), &st).unwrap().ops);
     assert!(zops.iter().any(|i| i.op == Opcode::Count));
     assert!(zops.iter().any(|i| i.op == Opcode::BatchOpen));
@@ -87,7 +87,7 @@ fn zone_set_union_named_keyword_and_source_became() {
     assert!(zops.iter().any(|i| i.op == Opcode::AddCounters && i.args[1] == Arg::Imm(plain_id)));
     assert!(zops.iter().any(|i| i.op == Opcode::BatchClose));
 
-    let kw_id = u16::from(ids::of(Counter::Keyword(0)).unwrap()) | flag::ENTERING;
+    let kw_id = u16::from(ids::of(Counter::Keyword(0), &Subtypes::default()).unwrap()) | flag::ENTERING;
     let kops = decode(&compile(&body_of(vec![], vec![put(gy, PlayerRef::You, false, Counter::Keyword(0), Value::Fixed(1))]), &st).unwrap().ops);
     assert!(kops.iter().any(|i| i.op == Opcode::AddCounters && i.args[1] == Arg::Imm(kw_id)));
 

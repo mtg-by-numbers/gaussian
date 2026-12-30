@@ -103,8 +103,8 @@ pub(in crate::lower) fn count_one(c: &Value) -> Result<u8, Refusal> {
     }
 }
 
-fn source_only(sel: &Value) -> bool {
-    matches!(sel.arr(), Some([s]) if kind(field(s, "objects")) == Some("One")
+fn source_only(sel: &[Value]) -> bool {
+    matches!(sel, [s] if kind(field(s, "objects")) == Some("One")
         && kind(args(field(s, "objects"))) == Some("Source"))
 }
 
@@ -288,8 +288,14 @@ fn revealed(a: &Value) -> Result<CostPart, Refusal> {
         return Ok(CostPart::Behold(Filter::SameObject(ObjRef::Source)));
     }
     match reveal(a)? {
-        // CR 107.3a: how many are shown is the X of the text, and no cost says so.
-        CostPart::RevealCards { count: None, .. } => Err("CostPart::Reveal".to_owned()),
+        // CR 107.3a, 601.2b: how many are shown is the X of the text ([`one_x`]).
+        CostPart::RevealCards {
+            count: None,
+            filter,
+        } => Ok(CostPart::times_x(CostPart::RevealCards {
+            count: Some(1),
+            filter,
+        })),
         one => Ok(one),
     }
 }
@@ -321,7 +327,7 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         // untap leg does; "untap this" in words has no such limit (#6229).
         "ChangeTapState"
             if matches!(a.get("tapped"), Some(Value::Bool(false)))
-                && source_only(field(a, "selections")) =>
+                && source_only(field(a, "selections").arr().unwrap_or(&[])) =>
         {
             if !matches!(a.get("symbol"), Some(Value::Bool(true))) {
                 return Err(shape("untap cost"));
@@ -345,7 +351,9 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         // CR 107.14: `{E}` symbols, a fixed count of one to 255.
         "Energy" => match number(a)? {
             gx_ir::value::Value::Fixed(n) if (1..=255).contains(&n) => CostPart::PayEnergy(n as u8),
-            _ => return Err(shape("energy cost amount")),
+            gx_ir::value::Value::Fixed(_) => return Err(shape("energy cost amount")),
+            gx_ir::value::Value::X => CostPart::times_x(CostPart::PayEnergy(1)),
+            v => CostPart::PayEnergyValue(v),
         },
         // CR 701.59a, 701.61a, 701.68a: evidence, forage and blight as parts of a cost.
         "Keyword" => crate::lower::keyword_act::cost_part(a)?,
@@ -431,6 +439,27 @@ fn moved(a: &Value) -> Result<CostPart, Refusal> {
     let [sel] = field(a, "selections").arr().unwrap_or(&[]) else {
         return Err(shape("cost move selections"));
     };
+    selection(a, sel)
+}
+
+/// The parts of `Move` cost `p` that takes the source and a second set at once ("exile this and two others", CR
+/// 118.3): one for each. `None` for any other part. What reads the objects of a cost counts its parts as
+/// they are written, so nothing may follow it (`last`).
+fn moved_together(p: &Value, last: bool) -> Option<Result<Vec<CostPart>, Refusal>> {
+    let a = p.get("Move")?;
+    let [own, more] = field(a, "selections").arr()? else {
+        return None;
+    };
+    let source = source_only(field(a, "selections").arr().and_then(|s| s.get(..1))?);
+    if !(last && source) {
+        return None;
+    }
+    crate::fields::read(a);
+    Some(selection(a, own).and_then(|own| Ok(vec![own, selection(a, more)?])))
+}
+
+/// The selection `sel` of the `Move` cost `a`.
+fn selection(a: &Value, sel: &Value) -> Result<CostPart, Refusal> {
     let (objects, choose) = (field(sel, "objects"), field(sel, "choose"));
     // CR 118.3: with no number chosen the cost moves every object of the set: all of one player's
     // graveyard is read, and a set that is one object.
@@ -450,14 +479,22 @@ fn moved(a: &Value) -> Result<CostPart, Refusal> {
     let to = moved_to(field(a, "destination"))?;
     // CR 107.3a: X cards are exiled; X moved elsewhere is `moved_count`'s refusal.
     let x = to == Destination::Exile && kind(field(choose, "Exactly")) == Some("AnnouncedX");
+    // CR 601.2b: "one or more" cards are exiled.
+    let some = to == Destination::Exile
+        && choose.get("AtLeast").and_then(crate::lower::constant) == Some(1);
     let part = CostPart::Move {
         set: set(objects)?,
-        count: if any || x { 1 } else { moved_count(choose)? },
+        count: if any || x || some {
+            1
+        } else {
+            moved_count(choose)?
+        },
         to,
     };
     match (x, any) {
         (true, _) => Ok(CostPart::times_x(part)),
         (_, true) => own_number(0, part),
+        _ if some => own_number(1, part),
         _ => Ok(part),
     }
 }
@@ -559,10 +596,26 @@ fn beheld(what: &Value) -> Result<Filter, Refusal> {
 
 /// A `Cost`.
 pub fn cost(c: &Value) -> Result<Cost, Refusal> {
-    let parts = field(c, "parts").arr().unwrap_or(&[]);
-    Ok(Cost {
-        parts: parts.iter().map(cost_part).collect::<Result<_, _>>()?,
-    })
+    let written = field(c, "parts").arr().unwrap_or(&[]);
+    let mut parts = Vec::new();
+    for (i, p) in written.iter().enumerate() {
+        match moved_together(p, i + 1 == written.len()) {
+            Some(both) => parts.extend(both?),
+            None => parts.push(cost_part(p)?),
+        }
+    }
+    one_x(c, &parts)?;
+    Ok(Cost { parts })
+}
+
+/// "Reveal X cards" is written as any number of them, and the text says X for that number: a cost with another X
+/// or another such number is refused (CR 107.3a).
+fn one_x(c: &Value, parts: &[CostPart]) -> Result<(), Refusal> {
+    let shows = |p: &CostPart| matches!(p, CostPart::Announced { part, .. } if matches!(**part, CostPart::RevealCards { .. }));
+    if parts.iter().any(shows) && crate::lower::lanes::paid_cast::numbers(c, true) != (1, 0) {
+        return Err("CostPart::Reveal".to_owned());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

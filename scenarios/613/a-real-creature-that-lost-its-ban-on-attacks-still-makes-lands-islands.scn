@@ -1,0 +1,67 @@
+# p1's creature (Oracle id 131a7475) loses its abilities to one of p2's (Oracle id f712aed5) as combat
+# begins. All lands are still Islands, for that applied first, and creatures with neither flying nor
+# islandwalk may attack. p3 has a Swamp, so p3 can't block the creature with islandwalk and can block the
+# other.
+scenario a-real-creature-that-lost-its-ban-on-attacks-still-makes-lands-islands
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle keyword combat multiplayer
+def "Tide Colossus" oracle 131a7475-0b9e-46eb-9ade-fef1b9820184
+def "Ford Wader" oracle 568c4d02-501e-44ce-871c-adf9e4b9d8d6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Reef Prankster" oracle f712aed5-d6e0-45d3-ae20-518b765ce9da
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Tide Colossus" as @l
+card p1 battlefield "Ford Wader" as @w
+card p1 battlefield "Moss Bear" as @b
+card p2 hand "Reef Prankster" as @q
+card p3 battlefield "Black Mire" as @land
+card p3 battlefield "Moss Bear" as @k
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @q
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+not-offered attack @l p2
+offered attack @b p2
+offered attack @w p3
+
+[actions]
+p1 attack @w p3
+p1 attack @b p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 blockers
+offered block @k @b
+not-offered block @k @w

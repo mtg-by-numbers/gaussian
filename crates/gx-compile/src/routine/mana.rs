@@ -15,6 +15,7 @@
 //! and `mana_only` (`real.rs`, `Subtypes::mana_only`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
+mod among;
 pub(crate) mod class;
 mod classed;
 mod different;
@@ -285,6 +286,7 @@ pub(super) fn is_line(e: &Effect) -> bool {
             | Effect::AddManaCounted { .. }
             | Effect::AddManaCountedEach { .. }
             | Effect::AddManaDifferent(_)
+            | Effect::AddManaEachColour(_)
             | Effect::AddManaDifferentMore(_)
             | Effect::AddManaPersists(..)
             | Effect::AddManaOnly(..)
@@ -306,6 +308,7 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             count,
         } => counted(*m, *per, count, 0, c, t)?,
         Effect::AddManaCountedEach { colours, count } => each::line(colours, count, 0, c, t)?,
+        Effect::AddManaEachColour(set) => among::line(set, c, t)?,
         Effect::AddManaDifferent(n) => different::line(*n, 0, c, t)?,
         Effect::AddManaDifferentMore(x) => different_more(x, c, t)?,
         Effect::AddManaPersists(inner, d) => persist::line(inner, *d, c, t)?,

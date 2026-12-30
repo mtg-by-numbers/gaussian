@@ -1,0 +1,36 @@
+# A player who loses unspent mana loses that much life, whoever controls the permanent that says so,
+# and once though two of them do (CR 106.4, 119.3). A player whose mana is kept loses none.
+scenario lost-mana-costs-each-player-life-once
+cites 106.4
+source cr-rule 106.4
+seats 4
+format duel
+tag cast mana
+def "Stand-in Burner" creature 4/4 player-rule lost-mana-costs-life
+def "Stand-in Keeper" creature 1/1 player-rule retain-mana white
+
+[setup]
+card p1 battlefield "Stand-in Burner" as @b
+card p2 battlefield "Stand-in Burner" as @b2
+card p3 battlefield "Stand-in Keeper" as @o
+mana p1 {G}{G}{G}
+mana p2 {U}
+mana p3 {W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+life p1 17
+life p2 19
+life p3 20
+life p4 20
+pool p1 0
+pool p2 0
+pool p3 2

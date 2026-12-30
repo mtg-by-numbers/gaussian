@@ -64,8 +64,15 @@ group! {
     NoCommanderHasNoColour,
     /// The colour that the source of an ability chose is white (wrong, CR 607.2d).
     SourceColourIsWhite,
+    /// An effect that keeps permanents from being targets keeps none (wrong, CR 115.1).
+    TargetBanOfAnEffectUnread,
+    /// "Your" in such an effect is the permanent's controller, not the spell's (wrong, CR 109.5).
+    TargetBanIsItsObjects,
 }
 
+const OF_ITS_OWN: &str =
+    "a-real-creature-of-another-player-cannot-be-the-target-of-its-own-controllers-spells-this-turn";
+const FROM_TWO_COLOURS: &str = "a-real-spell-keeps-its-controllers-permanents-from-blue-and-black-spells-of-opponents-this-turn";
 const RETURNED: &str = "a-real-returned-creature-is-exiled-instead-of-leaving-and-its-copy-is-not";
 const OWN_RETURN: &str = "a-real-card-returned-by-its-own-ability-is-exiled-until-it-loses-the-ability";
 const TAKEN_LAND: &str = "a-real-artifact-takes-a-land-that-is-exiled-instead-of-leaving-or-as-its-controller-leaves";
@@ -146,6 +153,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GrantedHexproofTypeUnread, "granted-hexproof-type-unread"),
     (M::GivenReplacementDropped, "given-replacement-dropped"),
     (M::NoCommanderHasNoColour, "no-commander-has-no-colour"),
+    (M::TargetBanOfAnEffectUnread, "target-ban-of-an-effect-unread"),
+    (M::TargetBanIsItsObjects, "target-ban-of-an-effect-is-its-objects"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -258,6 +267,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::LeavesExiledAsItDies, &["614.6"], &[RETURNED, OWN_RETURN, TAKEN_LAND]),
     (M::SourceColourIsWhite, &["607.2d"], &["a-real-aura-sacrificed-gives-another-creature-protection-from-the-colour-it-chose"]),
     (M::NoCommanderHasNoColour, &["702.16b"], &["a-real-equipment-protects-from-the-colours-outside-its-controllers-commanders-identity"]),
+    (M::TargetBanOfAnEffectUnread, &["611.2c"], &[OF_ITS_OWN, FROM_TWO_COLOURS]),
+    (M::TargetBanIsItsObjects, &["611.2c"], &[OF_ITS_OWN]),
 ];
 
 /// The module each mutation breaks.
@@ -291,6 +302,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeavesExiledAsItDies, "gx-compile::routine::m1p_zonerepl"),
     (M::NoCommanderHasNoColour, "gx-view::chars::chosen"),
     (M::SourceColourIsWhite, "gx-front::lower::effects"),
+    (M::TargetBanOfAnEffectUnread, "gx-core::target::ban"),
+    (M::TargetBanIsItsObjects, "gx-core::target::ban"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -314,7 +327,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::KeywordsOfPermanentsAlone
         | M::GrantedHexproofTypeUnread
         | M::GivenReplacementDropped
-        | M::NoCommanderHasNoColour => None,
+        | M::NoCommanderHasNoColour
+        | M::TargetBanOfAnEffectUnread
+        | M::TargetBanIsItsObjects => None,
         M::SourceColourIsWhite => Some("source-colour-is-white"),
         M::LeavesExiledAsItDies => Some("leaves-exiled-as-it-dies"),
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),

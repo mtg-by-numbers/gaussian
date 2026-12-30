@@ -247,7 +247,7 @@ fn leaf(f: Fact) -> C {
         Poison => C::OpponentCountersAtLeast(Counter::Poison, 3),
         SourceTapped => of(IrFilter::Tapped),
         SourceCounter => of(IrFilter::Counters {
-            kind: 7,
+            kind: gx_ir::effect::Counter::Shield,
             cmp: gx_ir::value::Cmp::Ge,
             value: gx_ir::value::Value::Fixed(1),
         }),

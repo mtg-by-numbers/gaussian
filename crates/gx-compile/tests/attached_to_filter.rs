@@ -183,7 +183,7 @@ fn attached_to_matching_refuses_what_the_host_bits_cannot_say() {
     }
     let ir = Filter::AttachedToMatching(Box::new(creature()));
     assert_eq!(
-        compile_with(&ir, Site::Other, &st, fills::COST).unwrap_err(),
+        compile_with(&ir, Site::Other, &st, fills::COMBAT).unwrap_err(),
         "engine:counter filter site"
     );
 }

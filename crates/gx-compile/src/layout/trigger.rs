@@ -3,7 +3,7 @@
 //!
 //! Design: [11-copy-faces.md](../../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::{PlayerDeed, TriggerEvent};
+use gx_ir::ability::{PlayerDeed, StickerKind, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
@@ -187,10 +187,10 @@ pub(super) fn trigger_row_with(
     let (ev, pair_other) = blocked::peel(ev);
     crate::discard::unbatched(ev, nth.is_some())?;
     let body = &*statetrig::body((ev, batch || once || nth.is_some()), body, st)?;
-    let counters = counters::marks(ev, batch, nth)?;
+    let counters = counters::marks(ev, batch, nth, st)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
-    let (on, seat, objects) = event_parts(ev, batch)?;
+    let (on, seat, objects) = event_parts(ev, batch, st)?;
     let seat = parts::player_row(&on, blocked::once(ev, pair_other, seat))?;
     refuse_shapes(ev, body)?;
     let (modes, mode_targets, (mode_pick, mut mode_when)) =
@@ -209,8 +209,8 @@ pub(super) fn trigger_row_with(
     check_event_reads(ev, &c, (&on, seat), (batch, held || row, in_place))?;
     // The group of a held delayed trigger is its held members (`gx-core::trigger::held`), no batch.
     let group = (c.reads_group || reads) && !held && !row;
-    let (on, counters) = counters::grouped(ev, on, (group, counters))?;
-    this |= event_bits(ev, batch, counters::limit(ev, nth, once), group) | gives_cascade(ev, body);
+    let (on, counters) = counters::grouped(ev, on, (group, counters), st)?;
+    this |= event_bits(ev, batch, counters::limit(ev, nth, once), group, st);
     // CR 107.3e: the row's amount is the X of the spell cast; a cycle row's always is ([`routine::cast_x`]).
     this |= (u8::from(c.reads_cast_x) * this::SPELL_X) | atkwith::named(ev, &c, &targets);
     let count = ((nth, once, counters, own_attack(ev)), (which, batch));
@@ -219,7 +219,7 @@ pub(super) fn trigger_row_with(
     let got = blocked::pair_cond(ev, pair_other, blocked::cond(ev, (got, marks))?, st)?;
     let (cond, once) = targeting::cond((ev, body), got, st)?;
     let (cond, members) = once_cond((library::entered((ev, this), cond)?, members), once_ix)?;
-    let mut this = manatrig::finish(this | once, cond, (for_mana, ev))?;
+    let mut this = manatrig::finish(this | once | gives_cascade(ev, body), cond, (for_mana, ev))?;
     group_tests(batch, &cond, &members)?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     this |= manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
@@ -481,7 +481,7 @@ fn names_another(ev: &TriggerEvent) -> bool {
 }
 
 /// The `this` bits of an event row: batch, group read, and the event kind's own (CR 603.2).
-fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u8 {
+fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool, st: &Subtypes) -> u8 {
     let flags = (u8::from(batch) * this::BATCH) | (u8::from(group) * this::GROUP);
     flags
         | match ev {
@@ -497,7 +497,7 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
                 crate::discard::this_bits(ev)
             }
             TriggerEvent::CountersPut { .. } | TriggerEvent::EachCounterPut { .. } => {
-                counters::put_bits(ev, batch || group, nth)
+                counters::put_bits(ev, batch || group, nth, st)
             }
             TriggerEvent::LastCounterRemoved { .. } => counters::last_bits(nth),
             // Checked by `event_parts`, which refuses a kind with no code.
@@ -560,7 +560,11 @@ fn turned(ev: &TriggerEvent) -> On {
 
 /// The row's event, seat relation and object filter for one trigger event
 /// (CR 603.2), batch and per-turn wrappers already taken off; `batch`: there was a batch.
-pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Filter), Refusal> {
+pub(super) fn event_parts<'a>(
+    ev: &'a TriggerEvent,
+    batch: bool,
+    st: &Subtypes,
+) -> Result<(On, u8, &'a Filter), Refusal> {
     use TriggerEvent as T;
     Ok(match ev {
         T::ZoneChange { from, to, objects } => {
@@ -597,7 +601,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
         T::BecomesAttached { .. } | T::BecomesUnattached(_) | T::ActsOn { .. } => pair_parts(ev)?,
         T::BecomesRenowned(_) | T::Evolves(_) | T::BecomesMonstrous(_) => became(ev)?,
-        T::Visited(_) => became(ev)?,
+        T::Visited(_) | T::Stickered { .. } => became(ev)?,
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
         T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
             keyword_parts(ev)?
@@ -628,7 +632,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         | T::EachCounterPut { .. }
         | T::NthCounterPut { .. }
         | T::LastCounterRemoved { .. }
-        | T::CountersRemoved { .. } => counters::parts(ev, batch)?,
+        | T::CountersRemoved { .. } => counters::parts(ev, batch, st)?,
         // CR 717.2a: the level is the row's `trigger_min` (`class::compile_class` checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
         // CR 732.1: any seat's game changes it; the row reads no object.
@@ -694,6 +698,16 @@ fn became(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         TriggerEvent::Evolves(f) => (On::ObjectActs(acts_on::EVOLVED), f),
         // CR 702.159a: its visit ability, or one that hears a visit.
         TriggerEvent::Visited(f) => (On::ObjectActs(acts_on::VISITED), f),
+        // CR 123.3: one act of any sticker, and one of its kind.
+        TriggerEvent::Stickered { kind, on } => {
+            let act = match kind {
+                None => acts_on::STICKERED,
+                Some(StickerKind::Name) => acts_on::NAME_STICKERED,
+                Some(StickerKind::Art) => acts_on::ART_STICKERED,
+                Some(StickerKind::Ability) => acts_on::ABILITY_STICKERED,
+            };
+            (On::ObjectActs(act), on)
+        }
         TriggerEvent::BecomesMonstrous(f) => (On::BecomesMonstrous, f),
         _ => unreachable!(),
     };
@@ -949,7 +963,7 @@ fn subject_state(
     }
     // CR 201.2a, 205.3m: read where the event's object still is one of the game, and is seen.
     let compares = filter.reads_source_ref() || filter.shared_sets().next().is_some();
-    if compares && !matches!(on, On::Enter | On::Cast) {
+    if compares && !matches!(on, On::Enter | On::Cast | On::PlaysLand) {
         return Err("engine:trigger subject shares with".into());
     }
     // CR 508.4: a creature joins the attack one row after it entered; any other way to ask it is refused.
@@ -1034,7 +1048,7 @@ mod tests {
         };
         let creature = Filter::Type(CardType::Creature);
         let counted = Filter::Counters {
-            kind: 19,
+            kind: gx_ir::effect::Counter::Wish,
             cmp: gx_ir::value::Cmp::Ge,
             value: gx_ir::value::Value::Fixed(1),
         };

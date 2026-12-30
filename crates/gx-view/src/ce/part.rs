@@ -470,6 +470,11 @@ pub trait Program {
     fn has_plot(&self) -> bool {
         false
     }
+    /// Whether some card has a rule about plot and the top card of a library
+    /// ([`gx_prog::player_rule::kind::PLOTS_TOP`]). False by default.
+    fn plots_from_top(&self) -> bool {
+        false
+    }
     /// Card `card`'s plot cost (CR 702.170a). None by default.
     fn plot_cost(&self, _card: u16) -> Option<gx_prog::spell::Pips> {
         None
@@ -588,6 +593,11 @@ pub trait Program {
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         &[]
     }
+    /// The rare counter names the program's cards use (`gx_ir::effect::RARE_COUNTERS` indexes): name `k` of them has
+    /// the counter-pool id `RARE_PLACES[k]` (CR 122.1). Empty by default.
+    fn rare_counters(&self) -> &[u8] {
+        &[]
+    }
     /// The questions the program's cards ask about where mana came from ("mana from a Treasure was spent"), at
     /// most [`gx_prog::mana_rider::SOURCES`]: question `k` is what the source must be. Empty by default.
     fn mana_sources(&self) -> &[gx_prog::filter::Filter] {
@@ -680,8 +690,8 @@ pub trait Program {
         any_text(self, |ops| gx_prog::op::while_source(ops) != 0)
             || (0..).map_while(|i| self.permit(i)).any(held)
     }
-    /// Whether some delayed triggered ability reads its source (CR 603.7d, 608.2h), a given ability
-    /// included; asked once, for [`Self::rare`].
+    /// Whether some delayed triggered ability, or some text that follows damage or a draw an effect changed
+    /// (CR 615.5), reads its source (CR 603.7d, 608.2h), a given ability included; asked once, for [`Self::rare`].
     fn has_delayed_source(&self) -> bool {
         let reads = |r: u16, ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
             gx_prog::delayed::made_by(ops)
@@ -689,16 +699,25 @@ pub trait Program {
                 .filter_map(|p| self.trigger_by_routine(u16::try_from(p.arg).ok()?))
                 .any(|t| gx_prog::delayed::reads_source(&t.effect))
         };
+        let text = |s: &gx_prog::repl::body::Step| {
+            s.act == gx_prog::repl::body::act::RUN
+                && self
+                    .trigger_by_routine(s.what)
+                    .is_some_and(|t| gx_prog::delayed::reads_source(&t.effect))
+        };
         self.card_masks().is_some()
-            && self.some_routine(&mut |r| {
-                self.spell_by_routine(r).is_some_and(|s| reads(r, s.ops))
-                    || self
-                        .ability_by_routine(r)
-                        .is_some_and(|a| reads(r, a.effect.ops))
-                    || self
-                        .trigger_by_routine(r)
-                        .is_some_and(|t| reads(r, t.effect.ops))
-            })
+            && ((0..=u8::MAX)
+                .map_while(|k| self.repl_body(k))
+                .any(|b| b.steps.iter().any(text))
+                || self.some_routine(&mut |r| {
+                    self.spell_by_routine(r).is_some_and(|s| reads(r, s.ops))
+                        || self
+                            .ability_by_routine(r)
+                            .is_some_and(|a| reads(r, a.effect.ops))
+                        || self
+                            .trigger_by_routine(r)
+                            .is_some_and(|t| reads(r, t.effect.ops))
+                }))
     }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.
@@ -720,6 +739,11 @@ pub trait Program {
     /// The place, from 1, of creature subtype `id` among the program's at most 127
     /// creature types, 0 for none: the class byte of `mana::OF_TYPE` mana (CR 106.6).
     fn creature_rank(&self, _id: u16) -> u8 {
+        0
+    }
+    /// The bits of the class byte of `mana::OF_TYPE` mana, beside the rank, that say which questions of
+    /// [`Self::mana_sources`] its source passed (CR 106.3), 0 for none.
+    fn typed_mana_asks(&self) -> u8 {
         0
     }
     /// Whether any mana is limited to the type its source chose (`mana::OF_TYPE`).

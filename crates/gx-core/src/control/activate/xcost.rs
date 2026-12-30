@@ -27,7 +27,7 @@
 //!
 //! Cost: an ability without the leg pays one scan of its legs.
 
-use gx_prog::part::Takes;
+use gx_prog::part::{self, Takes};
 use gx_prog::spell::{self, Ability, GENERIC, Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
 use gx_state::event::EventKind as K;
@@ -107,6 +107,8 @@ fn of_x(l: &Leg, kind: u8, x: u8) -> Leg {
         leg::SACRIFICE => gx_state::mutant::on("x-sacrifice-takes-one"),
         leg::REMOVE_COUNTERS_SELF => gx_state::mutant::on("x-counters-takes-one"),
         spell_legs::EXILE_FROM_GRAVEYARD => gx_state::mutant::on("x-exile-takes-one"),
+        part::REVEAL => gx_state::mutant::on("x-reveal-shows-one"),
+        part::PAY_ENERGY => gx_state::mutant::on("x-energy-pays-one"),
         _ => false,
     };
     let x = u16::from(if one { x.min(1) } else { x });

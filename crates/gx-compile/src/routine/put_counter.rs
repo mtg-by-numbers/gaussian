@@ -168,7 +168,7 @@ pub(super) fn line_with(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let enter = super::entering::take(t);
-    let id = counter::of(kind)?;
+    let id = counter::of(kind, t.st)?;
     let enter_id = u16::from(id) | flag::ENTERING;
     let n = amount(count, c, t)?;
     let tap = if tapped { flag::TAPPED } else { 0 };

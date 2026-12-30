@@ -1,0 +1,33 @@
+# The ward of ed43f1f9-ef96-47bc-8a54-e59154319f9d costs a card discarded at random, and the hand is empty:
+# nothing is asked and the spell is countered.
+scenario a-real-ward-that-costs-a-random-card-counters-a-spell-of-an-empty-hand
+cites 702.21a 118.3
+source cr-rule 702.21a
+seats 4
+format duel
+tag ward cost keyword oracle multiplayer
+def "Stand-in Prince" oracle ed43f1f9-ef96-47bc-8a54-e59154319f9d
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Prince" as @m
+card p2 hand "Stand-in Red" as @s
+mana p2 {R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+zone @s graveyard
+zone @m battlefield

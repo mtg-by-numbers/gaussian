@@ -9,21 +9,30 @@
 //!   without a name.
 //! - `PUT_STICKER obj, rS, rP`: its owner pays the ticket cost and the sticker is on `obj` (CR 123.3c), one batch.
 //!
+//! - `COUNT_STICKERS rD, obj, #measure` ([`Measure`]): a number of the stickers on `obj`, now or as it last was (CR
+//!   608.2h); with `Measure::Vowels` of the sticker in `rD`, as `CHOOSE_STICKER` leaves it, of a sheet of the seat
+//!   `obj`, 0 when there is none; with a total, of the stickers on every permanent the seat `obj` controls, an
+//!   overridden power and toughness too (CR 123.8).
+//!
+//! In a program that hears it, a put is also an `Act` of the object, and one of the kind of sticker (CR 123.3).
+//!
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md), "Stickers and tickets".
 //!
 //! Cost: only a routine that names an op pays: a pass over the command zone and one over the 64 rows.
 
 use gx_prog::op::{Arg, Opcode};
-use gx_prog::sticker::{Kind, kind};
+use gx_prog::sticker::{Kind, Measure, kind};
+use gx_state::event::emit::act_kind;
 use gx_state::event::emit::sticker::{PER_SHEET, is_public, operand, rows};
 use gx_state::event::{EmitStore, Event, EventKind as K, counter};
 use gx_state::store::resolve;
 use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
 use gx_state::zone;
-use gx_view::derive::{Buffer, Program, Source};
+use gx_view::derive::{Buffer, Program, Source, View};
 
 use super::route::At;
 use super::{Exec, ExecError};
+use crate::act::acts_on;
 use crate::control::choose::kind as asks;
 
 /// Bit 6 of `ExecError::Choose.kind`: the question is which sticker, its `max` the kinds asked for.
@@ -94,6 +103,13 @@ fn tickets_unasked() -> bool {
     gx_state::mutant::on("sticker-without-its-tickets")
 }
 
+/// The ops of this file.
+pub(super) const OPS: [Opcode; 3] = [
+    Opcode::ChooseSticker,
+    Opcode::PutSticker,
+    Opcode::CountStickers,
+];
+
 /// The object `o` names in a zone where it keeps stickers, with its slot (CR 123.5).
 fn holder<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<(usize, Slot)> {
     let r = g.regions();
@@ -102,8 +118,31 @@ fn holder<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<(usize, Slot)> {
     is_public(s.zone, r.n).then_some((si, s))
 }
 
+/// `measure` of the stickers on every permanent that `seat` controls.
+fn controlled<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    (seat, measure): (u8, Measure),
+) -> u32 {
+    let r = g.regions();
+    let theirs = |o: u32| {
+        let si = usize::from(resolve(r.slots, ObjRef::from_u32(o))?);
+        let there = r.slots.get(si).is_some_and(|s| {
+            s.zone == zone::battlefield(r.n) && s.status & zone::status::PHASED_OUT == 0
+        });
+        // Engine point (CR 123.8): wrong, the stickers on everybody's permanents are added.
+        let all = gx_state::mutant::on("sticker-total-of-everyone");
+        gx_view::chars::get(v, si).filter(|e| there && (all || e.controller() == seat))
+    };
+    rows(r.stickers, r.stickers_free)
+        .filter(|(_, x)| theirs(x.obj).is_some())
+        .filter_map(|(_, x)| Some(measure.adds(prog.sticker_sheet(x.sticker)?, x.sticker_kind)))
+        .sum()
+}
+
 impl Exec<'_> {
-    /// `CHOOSE_STICKER` and `PUT_STICKER` (module doc).
+    /// The ops of this file (module doc).
     pub(super) fn sticker_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -115,6 +154,7 @@ impl Exec<'_> {
     {
         match at.ins.op {
             Opcode::ChooseSticker => self.choose_sticker_step(g, d, at),
+            Opcode::CountStickers => self.count_stickers_step(g, d, at),
             _ => self.put_sticker_step(g, at),
         }
     }
@@ -247,6 +287,97 @@ impl Exec<'_> {
             .with_a(o)
             .with_b(place)
             .with_c(operand(card, number));
-        self.stage(put, pc)
+        self.stage(put, pc)?;
+        if !acts_on::heard(prog) {
+            return Ok(());
+        }
+        let of = kind(number);
+        let own = match of {
+            // Engine point (CR 123.1): wrong, a sticker of any kind is heard as a name sticker.
+            _ if gx_state::mutant::on("every-sticker-is-a-name") => Some(act_kind::NAME_STICKERED),
+            Kind::Name => Some(act_kind::NAME_STICKERED),
+            Kind::Art => Some(act_kind::ART_STICKERED),
+            Kind::Ability => Some(act_kind::ABILITY_STICKERED),
+            Kind::Size => None,
+        };
+        for act in [Some(act_kind::STICKERED), own].into_iter().flatten() {
+            self.stage(acts_on::event(act, seat, (o, of as u32)), pc)?;
+        }
+        Ok(())
+    }
+
+    /// `COUNT_STICKERS` (module doc).
+    fn count_stickers_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (op, pc) = (at.ins.op, at.pc);
+        let [dst, who, what] = at.ins.args;
+        let measure = match what {
+            Arg::Imm(w) => Measure::of(w),
+            _ => None,
+        };
+        let measure = measure.ok_or(ExecError::Operand { pc, op })?;
+        let sticker = match measure {
+            Measure::Vowels => self.val(at.routine, dst, pc, op)?,
+            _ => None,
+        };
+        let who = self.val(at.routine, who, pc, op)?;
+        self.kill(dst);
+        let Some(who) = who else {
+            return Ok(());
+        };
+        let prog = self.work.derive.prog;
+        let n = match measure {
+            Measure::Vowels => {
+                let (seat, per) = (Self::seat(g, who, pc, op)?, u32::from(PER_SHEET));
+                let card =
+                    sticker.and_then(|s| Some((sheet(g, prog, seat, (s / per) as usize)?, s)));
+                let on = |(c, s): (u16, u32)| {
+                    Some(measure.adds(prog.sticker_sheet(c)?, (s % per) as u8))
+                };
+                // Engine point (CR 123.6): wrong, only the vowels of the first name sticker of a sheet are read.
+                let first = gx_state::mutant::on("sticker-vowels-of-the-first");
+                let card = card.map(|(c, s)| (c, if first { s - s % per } else { s }));
+                card.and_then(on).unwrap_or(0)
+            }
+            Measure::Power | Measure::Toughness => {
+                let seat = Self::seat(g, who, pc, op)?;
+                self.pull_chars(g, d, pc)?;
+                controlled(g, &d.view(), prog, (seat, measure))
+            }
+            _ => self.worn(g, who, measure),
+        };
+        self.set(dst, n);
+        Ok(())
+    }
+
+    /// `measure` of the stickers on the object `o`, now or as it last was (CR 608.2h).
+    fn worn<G: EmitStore + ?Sized>(&self, g: &mut G, o: u32, measure: Measure) -> u32 {
+        let prog = self.work.derive.prog;
+        let of = |(card, n): (u16, u8)| {
+            let n = prog.sticker_sheet(card).map_or(0, |x| measure.adds(x, n));
+            // Engine point (CR 123.6): wrong, a letter that is twice on a sticker counts once.
+            match gx_state::mutant::on("sticker-letter-counts-once") {
+                true => n.min(1),
+                false => n,
+            }
+        };
+        if self.here(g, o).is_none() {
+            let held = crate::act::held_lki_stickers(g, self.group, o);
+            return held.map_or(0, |held| {
+                held.map(|w| of((w as u16, (w >> 16) as u8))).sum()
+            });
+        }
+        let r = g.regions();
+        rows(r.stickers, r.stickers_free)
+            .filter(|(_, x)| x.obj == o)
+            .map(|(_, x)| of((x.sticker, x.sticker_kind)))
+            .sum()
     }
 }

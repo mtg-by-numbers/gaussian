@@ -203,9 +203,11 @@ fn stage_steps<G: GameStore>(
     rows: &mut Rows<'_>,
     next: bool,
 ) -> Result<bool, StepError> {
+    use gx_view::derive::Buffer;
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
         .map_err(super::derive_error)?;
-    designations::handover(g, &lv, rows)?;
+    let crownless = designations::cant_be_monarch(pcx.prog, g, &d.view());
+    designations::handover(g, &lv, crownless, rows)?;
     // 800.4a, 615.1, 400.7: shields on a leaver or its objects end in the
     // first batch, before they cease (07 "Shield lifetime", #427).
     shield_ends(g, Ends::Leavers(lv.mask), |ev| rows.push(ev))?;

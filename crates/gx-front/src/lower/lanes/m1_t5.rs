@@ -173,7 +173,7 @@ fn has_share(v: &Value) -> bool {
 }
 
 /// Whether `v` names any target or share node (`Targets`, `Target`, `DistributedShare`).
-fn names_target_or_share(v: &Value) -> bool {
+pub(super) fn names_target_or_share(v: &Value) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(names_target_or_share),
         Value::Obj(m) => {

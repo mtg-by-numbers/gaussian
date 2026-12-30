@@ -139,6 +139,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::ATTACKING_SEAT
             | atom::ATTACKING_SEAT_OR_WALKER
             | atom::ATTACKING_EVENT_PLAYER
+            | atom::ATTACKING_CHOSEN_PLAYER
             | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
             atom::UNBLOCKED => "unblocked attackers",
             atom::HAD_TO_ATTACK => "attackers that had to attack",
@@ -274,7 +275,7 @@ pub const SITES: &[Row] = &[
         name: "cost",
         site: Site::Cost,
         fills: fills::COST,
-        facts: &[X, Attached, SourceCard, Defender, Chosen],
+        facts: &[X, Counters, Attached, SourceCard, Defender, Chosen],
     },
     // A blocking check builds its candidate and context from the declaration
     // alone: no choice, no attacked player.

@@ -1,0 +1,48 @@
+# The creature says that its player may search. One who can't search can't choose to, so nobody is asked and nothing is shuffled
+# (ruling of 2008-10-01). Without the artifact the question is asked.
+scenario a-real-artifact-has-no-player-asked-whether-to-search
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer search artifact library trigger
+engine-only "the permanent is put onto the battlefield by an op: what its ability asks is the fact, and casting it adds nothing"
+def "Shut Books" oracle 5794b58e-f3b6-4637-b288-283b3a72a718
+def "Small Scout" oracle 1eb4c001-1115-4b99-bbbf-703eb551a381
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Shut Books" as @l
+card p1 hand "Small Scout" as @s
+card p1 hand "Small Scout" as @t
+card p1 library "Card Wood" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @s battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events Shuffle 0
+zone @k library
+
+[actions]
+p1 op DESTROY @l
+p1 op MOVE @t battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes

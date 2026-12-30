@@ -24,6 +24,16 @@ group! {
     PhasedInStickersLate,
     /// A card with a name sticker in the command zone or a graveyard has the name it is printed with (CR 123.6c).
     CardNameWithoutStickers,
+    /// An object that left has no sticker for an ability that reads it as it last was (CR 608.2h).
+    OwnSourceStickersLost,
+    /// A sticker of any kind is heard as a name sticker (CR 123.1).
+    EveryStickerIsAName,
+    /// The total size of the stickers takes in those on the permanents of all players (CR 109.5).
+    StickerTotalOfEveryone,
+    /// The vowels are those of the first name on the sheet, not of the sticker that was put (CR 123.6).
+    StickerVowelsOfTheFirst,
+    /// A letter that is on a sticker more than once counts once (CR 123.6).
+    StickerLetterCountsOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -38,6 +48,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NameStickerAlwaysLast, "name-sticker-always-last"),
     (M::PhasedInStickersLate, "sticker-phased-in-is-quiet"),
     (M::CardNameWithoutStickers, "card-name-without-its-stickers"),
+    (M::OwnSourceStickersLost, "departed-object-keeps-no-stickers"),
+    (M::EveryStickerIsAName, "every-sticker-is-a-name"),
+    (M::StickerTotalOfEveryone, "sticker-total-of-everyone"),
+    (M::StickerVowelsOfTheFirst, "sticker-vowels-of-the-first"),
+    (M::StickerLetterCountsOnce, "sticker-letter-counts-once"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -101,6 +116,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["123.6c"],
         &["a-real-stickered-captain-is-not-the-card-that-was-named"],
     ),
+    (M::OwnSourceStickersLost, &["608.2h"], &["a-real-blaze-that-is-gone-counts-the-stickers-it-had"]),
+    (M::EveryStickerIsAName, &["123.1"], &["a-real-spell-comes-back-for-its-own-kind-of-sticker"]),
+    (M::StickerTotalOfEveryone, &["123.8a"], &["a-real-alien-has-the-total-size-of-the-stickers"]),
+    (M::StickerVowelsOfTheFirst, &["123.6e"], &["a-real-bird-gains-life-for-the-vowels-of-its-word"]),
+    (M::StickerLetterCountsOnce, &["123.6d"], &["a-real-blaze-counts-the-letter-in-its-stickers"]),
 ];
 
 /// The module each engine point breaks.
@@ -115,4 +135,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NameStickerAlwaysLast, "gx-view::ce::sticker"),
     (M::PhasedInStickersLate, "gx-view::ce::sticker"),
     (M::CardNameWithoutStickers, "gx-view::ce::sticker"),
+    (M::OwnSourceStickersLost, "gx-state::event::emit::triggers::spill::attached"),
+    (M::EveryStickerIsAName, "gx-core::exec::sticker"),
+    (M::StickerTotalOfEveryone, "gx-core::exec::sticker"),
+    (M::StickerVowelsOfTheFirst, "gx-core::exec::sticker"),
+    (M::StickerLetterCountsOnce, "gx-core::exec::sticker"),
 ];

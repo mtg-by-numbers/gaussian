@@ -1,0 +1,63 @@
+# CR 601.3b, 114.4, 614.1a: the emblem lets p1 cast instant and sorcery cards from their graveyard. One cast so is exiled as it
+# resolves; one cast from the hand goes to the graveyard, and can then be cast from there. A creature card stays.
+scenario a-real-walkers-emblem-casts-from-the-graveyard-and-exiles
+cites 601.3b 614.1a
+source cr-rule 601.3b
+seats 4
+format commander
+tag cast graveyard emblem permission oracle multiplayer
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Walker" oracle a56c5ca5-70eb-4d5f-8116-2acbe5f5a3cb
+def "Red Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Red Walker" as @w counter loyalty 8
+card p1 graveyard "Red Spark" as @g
+card p1 graveyard "Small Bear" as @b
+card p2 graveyard "Red Spark" as @o
+card p1 hand "Red Spark" as @h
+mana p1 {R}{R}{R}{G}
+mana p2 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @g grave-limited
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @g grave-limited
+not-castable-as @b grave-limited
+
+[actions]
+p1 cast @g as grave-limited target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @h target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g exile
+zone @h graveyard
+castable-as @h grave-limited
+
+[actions]
+p1 pass
+
+[expect]
+not-castable-as @o grave-limited

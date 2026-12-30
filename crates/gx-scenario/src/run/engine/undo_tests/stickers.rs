@@ -4,7 +4,7 @@
 
 use super::*;
 
-const GAMES: [&str; 7] = [
+const GAMES: [&str; 13] = [
     "123/a-real-stickered-bear-keeps-its-stickers-in-the-graveyard-and-back",
     "123/a-real-melded-permanent-has-the-stickers-of-its-cards",
     "123/a-real-wall-offers-no-sticker-that-is-on-a-permanent",
@@ -12,6 +12,12 @@ const GAMES: [&str; 7] = [
     "123/a-real-sticker-gives-persist-and-stays-on-the-creature",
     "123/a-real-vampire-puts-a-sticker-on-a-card-in-the-graveyard",
     "123/a-real-charm-gives-tickets-and-then-a-sticker",
+    "608/a-real-blaze-that-is-gone-counts-the-stickers-it-had",
+    "123/a-real-spell-comes-back-for-its-own-kind-of-sticker",
+    "123/a-real-alien-has-the-total-size-of-the-stickers",
+    "123/a-real-aura-counts-its-long-names",
+    "123/a-real-wizard-looks-at-as-many-cards-as-vowels",
+    "123/a-real-wolf-has-targets-for-the-vowels-of-its-word",
 ];
 
 /// Each row names an object that is there, and the slots with the bit are those the rows name.

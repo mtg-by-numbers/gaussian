@@ -303,6 +303,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          (gx-view has no gx-core edge)",
     ),
     (
+        "gx-prog/src/chosen.rs",
+        "0x7FC8",
+        "the views read what a permanent chose under a copy effect (GIVEN_CHOICE)",
+    ),
+    (
         "gx-prog/src/spell.rs",
         "0x7F4E",
         "the views read whose copy an ability is of (MADE_UNLINKED)",
@@ -728,7 +733,7 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 15] = [
+const CHOSEN_SWEPT: [u16; 16] = [
     link::CHOSEN_PLAYER,
     link::CHOSEN_NAME,
     link::CHOSEN_NUMBER,
@@ -744,6 +749,7 @@ const CHOSEN_SWEPT: [u16; 15] = [
     link::AMPLIFY,
     link::TRIBUTE,
     link::MADE_UNLINKED,
+    link::GIVEN_CHOICE,
 ];
 
 /// Engine ids not freed by the turn sweep's object rule, each with the reason

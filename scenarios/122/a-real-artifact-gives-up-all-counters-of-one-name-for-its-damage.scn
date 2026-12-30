@@ -1,0 +1,50 @@
+# The cost of a real artifact (Oracle id 12436f2f) removes all its counters of one name, not the others, and
+# its damage is as many as were removed. At the end step none are left and nothing is dealt.
+scenario a-real-artifact-gives-up-all-counters-of-one-name-for-its-damage
+cites 122.6 118.3
+source cr-rule 122.6
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Sore Idol" oracle 12436f2f-eaed-4b46-8570-81316ce15962
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Sore Idol" as @x counter pain 2 counter charge 4
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x target @b
+
+[expect]
+counter @x pain 0
+counter @x charge 4
+tapped @x
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+zone @c battlefield
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40

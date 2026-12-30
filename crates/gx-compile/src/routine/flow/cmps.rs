@@ -125,7 +125,7 @@ fn monarchs(k: &C) -> Option<(i16, bool)> {
     let who = |w: &gx_ir::players::Who| {
         let d = one_holder(&w.cond, PlayerRef::Bound(w.binding))?;
         Some(match w.seats {
-            Seats::All | Seats::AllFromYou => monarch::of(monarch::ANY, d as u8),
+            Seats::All | Seats::AllFromYou | Seats::Voters => monarch::of(monarch::ANY, d as u8),
             Seats::Opponents => monarch::of(monarch::OPPONENT, d as u8),
         })
     };
@@ -292,7 +292,7 @@ pub(super) fn early(
     if !on.is_some_and(gx_prog::spell::On::moves_subject) {
         return refuse(k);
     }
-    let id = crate::routine::counter::of(*kind)?;
+    let id = crate::routine::counter::of(*kind, st)?;
     let n = i16::from(*n).min(i16::from(u8::MAX));
     Ok(Some(gx_prog::spell::Cond {
         kind: gx_prog::spell::cond::SUBJECT_COUNTERS,

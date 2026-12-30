@@ -538,6 +538,9 @@ impl Filter {
             if code & flag != 0 {
                 let computed = i < self.ops_n && o.is_computed();
                 n |= if computed { needs::OPERANDS } else { needs::X };
+                if computed && o.of_target().is_some() {
+                    n |= needs::TARGETS;
+                }
             }
             (rest, i) = (tail, i + 1);
         }
@@ -597,6 +600,10 @@ impl Filter {
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
             let (ch, o, c) = atom::row(a.kind).reads;
             (chars, own, ctx) = (chars | ch, own | o, ctx | c);
+        }
+        // CR 113.10, 613.1f: a keyword word is one the object has now, printed or given.
+        if self.asked_words() != 0 {
+            chars |= cf::CHARS_ABILITIES;
         }
         self.needs = self.atom_needs();
         self.chars_reads = chars;

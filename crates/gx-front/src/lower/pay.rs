@@ -73,6 +73,11 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     Some(pay(a))
 }
 
+/// The cost `c` of an instruction or a rule, with a number that is counted as it is paid (CR 118.12, 508.1h).
+pub(super) fn cost(c: &Value) -> Result<Cost, Refusal> {
+    counted::cost(c).unwrap_or_else(|| super::ability::cost(c))
+}
+
 /// One `PayCost` (CR 118.12): the payer's payment, optional or not. A
 /// payer other than the ability's controller ("unless its controller
 /// pays") lowers to [`Effect::PayBy`]; a payer the player lowering does not
@@ -93,12 +98,9 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
         _ => return Err(shape("pay mandatory")),
     };
     let c = field(a, "cost");
-    let cost = match chosen_x(c)
-        .or_else(|| any_energy(c))
-        .or_else(|| counted::cost(c))
-    {
+    let cost = match chosen_x(c).or_else(|| any_energy(c)) {
         Some(cost) => cost?,
-        None => super::ability::cost(c)?,
+        None => cost(c)?,
     };
     if cost.parts.is_empty() {
         return Err(shape("pay empty cost"));

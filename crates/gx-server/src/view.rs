@@ -786,6 +786,13 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
             {
                 o.int("permit", i64::from(n));
             }
+            // The same plot for the cost a rule gives the card (CR 702.170a).
+            let kind = gx_core::control::land::split(gx_core::legal::arg_of(code)).1;
+            if matches!(act, Action::Plot { .. })
+                && u32::from(kind) == gx_core::control::land::action::GIVEN_PLOT
+            {
+                o.int("permit", 1);
+            }
         }
         Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
             src(o, f, slot);

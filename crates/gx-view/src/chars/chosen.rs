@@ -89,8 +89,8 @@ impl<'a> From<&Facts<'a>> for Choices<'a> {
 
 impl Choices<'_> {
     /// The choice the abilities `obj` has now are linked to (CR 607.2): its
-    /// marks, none while a copy effect gives it another card's abilities
-    /// ([`Choices::unlinked`]), of the kinds a filter reads ([`table::FILTER`]).
+    /// marks, or while a copy effect gives it another card's abilities
+    /// ([`Choices::unlinked`]) what those chose ([`Choices::given`]), of the kinds a filter reads ([`table::FILTER`]).
     /// One pass over the live link rows, and one over the live `ce` records for
     /// an object that chose.
     pub fn marks(&self, obj: u32) -> Marks {
@@ -99,24 +99,46 @@ impl Choices<'_> {
 
     /// [`Choices::marks`] of the kinds `want`.
     pub fn linked(&self, obj: u32, want: Kinds) -> Marks {
-        let m = self.kept(obj, want);
-        if m != Marks::EMPTY && self.unlinked(obj) {
-            return Marks::EMPTY;
+        let (m, given) = self.rows(obj, want);
+        if m == Marks::EMPTY && !given || !self.unlinked(obj) {
+            return m;
         }
-        m
+        self.copied(obj).map_or(m, |by| self.given(obj, by, want))
+    }
+
+    /// The marks of the kinds `want` that `obj` keeps for the abilities the copy effect of the number `by`
+    /// gives it (CR 607.5): what those chose, while that effect lasts.
+    pub fn given(&self, obj: u32, by: u16, want: Kinds) -> Marks {
+        (live_links(self.links_free, self.links.len()).filter_map(|i| self.links.get(i)))
+            .filter(|r| r.owner == obj && r.link == table::given::LINK)
+            .map(|r| table::given::read(r.value))
+            // Engine point (CR 607.5): wrong, the choice made under another effect counts.
+            .filter(|&(k, _, n)| {
+                want & table::one(k) != 0
+                    && (n == by || gx_state::mutant::on("given-choice-of-another-copy"))
+            })
+            .fold(Marks::EMPTY, |m, (k, v, _)| m.with(k, v))
     }
 
     /// The marks of the kinds `want` the links pool holds for `obj`, whatever
     /// abilities it has now: one pass over the live rows, which ends once every
     /// kind of `want` is found, and none when no row is live.
-    pub fn kept(&self, obj: u32, mut want: Kinds) -> Marks {
-        let mut m = Marks::EMPTY;
+    pub fn kept(&self, obj: u32, want: Kinds) -> Marks {
+        self.rows(obj, want).0
+    }
+
+    /// [`Choices::kept`], and whether a row of [`Choices::given`] was met on the way.
+    fn rows(&self, obj: u32, mut want: Kinds) -> (Marks, bool) {
+        let (mut m, mut given) = (Marks::EMPTY, false);
         if !has_live_links(self.links_free, self.links.len()) {
-            return m;
+            return (m, given);
         }
         for rec in live_links(self.links_free, self.links.len()).filter_map(|i| self.links.get(i)) {
-            if rec.owner == obj
-                && let Some(k) = table::of_link(rec.link)
+            if rec.owner != obj {
+                continue;
+            }
+            given |= rec.link == table::given::LINK;
+            if let Some(k) = table::of_link(rec.link)
                 && want & table::one(k) != 0
             {
                 // The first live row of each kind wins.
@@ -127,7 +149,7 @@ impl Choices<'_> {
                 }
             }
         }
-        m
+        (m, given)
     }
 
     /// Whether a copy effect newer than the one `obj` entered with, if any, gives

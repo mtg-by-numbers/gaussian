@@ -1,0 +1,68 @@
+# The first word with three votes gives each creature of an opponent -2/-2, no creature of its controller. Two against two: each
+# opponent has to discard two.
+scenario a-real-council-shrinks-the-creatures-of-opponents-and-on-a-tie-takes-two-cards-of-each
+cites 701.38b
+source cr-rule 701.38b
+seats 4
+format commander
+tag oracle multiplayer vote discard
+def "Ill Wind" oracle 4db04e23-e1da-4c41-9dba-5502dfff73fb
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Ill Wind" as @s
+card p1 hand "Ill Wind" as @t
+card p1 battlefield "Plain Ox" as @o1
+card p2 battlefield "Plain Ox" as @o2
+card p2 hand "Plain Ox" as @h1
+card p2 hand "Plain Ox" as @h2
+card p2 hand "Plain Ox" as @h3
+card p3 hand "Plain Ox" as @k1
+mana p1 {4}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 0
+p3 choose 1
+p4 choose 0
+
+[expect]
+zone @o1 battlefield
+stats @o1 2 2
+zone @o2 graveyard
+count p2 hand 3
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 1
+p3 choose 1
+p4 choose 0
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @h1
+p2 choose @h2
+
+[expect]
+zone @o1 battlefield
+zone @h3 hand
+count p2 hand 1
+count p3 hand 0

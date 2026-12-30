@@ -10,6 +10,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::zone;
+use gx_view::ce::part::Program;
 
 use super::target::Packed;
 use super::{MAX_SNAPS, canon_chars};
@@ -239,6 +240,25 @@ pub(super) fn record_pending(
     Ok(())
 }
 
+/// What some ability of the game asks of an object that left, which is kept only then (CR 608.2h).
+#[derive(Clone, Copy)]
+pub(super) struct Asks {
+    /// What fought it (`rare::FOUGHT`).
+    pub(super) fought: bool,
+    /// The stickers on it ([`Program::counts_stickers`]).
+    pub(super) stickers: bool,
+}
+
+impl Asks {
+    /// What the abilities of `prog` ask.
+    pub(super) fn of(prog: &dyn Program) -> Self {
+        Self {
+            fought: prog.rare() & gx_prog::rare::FOUGHT != 0,
+            stickers: prog.has_stickers() && prog.counts_stickers(),
+        }
+    }
+}
+
 /// Emits `PendingLki` for every captured pending-trigger row inside the
 /// batch's undo guard, before the batch's `ZoneMove` rows run.
 pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -246,7 +266,7 @@ pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore +
     d: &mut G::Derived,
     log: &mut L,
     pending: PendingSnaps<'_>,
-    (fought, batch): (bool, u16),
+    (asks, batch): (Asks, u16),
 ) -> Result<(), ActError> {
     for ps in pending.rows {
         let Some(img) = pending.images.get(usize::from(ps.image)) else {
@@ -261,7 +281,12 @@ pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore +
                     } else {
                         0
                     }
-                    | if fought { pending_lki::FOUGHT } else { 0 },
+                    | if asks.fought { pending_lki::FOUGHT } else { 0 }
+                    | if asks.stickers {
+                        pending_lki::STICKERS
+                    } else {
+                        0
+                    },
             );
         let n = TRIG_LKI_WORDS + if img.facts { gx_state::facts::WORDS } else { 0 };
         let words = img.lki_words.get(..n).unwrap_or(&img.lki_words);

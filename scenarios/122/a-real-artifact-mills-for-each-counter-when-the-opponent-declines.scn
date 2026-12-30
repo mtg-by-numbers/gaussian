@@ -1,0 +1,46 @@
+# The target opponent of a real artifact (Oracle id 7798a4d9) does not let its player draw: that player mills a
+# card for each counter, and the opponent loses life equal to the mana values of those cards.
+scenario a-real-artifact-mills-for-each-counter-when-the-opponent-declines
+cites 122.6 701.22a
+source cr-rule 122.6
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Seeing Orb" oracle 7798a4d9-1c1d-48e6-b9a2-ecd6aec1efa7
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Wild Volley" oracle fc1eb1c9-b22b-41a1-8b13-94a0e758db0f
+
+[setup]
+card p1 battlefield "Seeing Orb" as @x counter influence 1 counter charge 5
+card p1 library "Ash Bear" as @one
+card p1 library "Stand-in Kill" as @two
+card p1 library "Wild Volley" as @three
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @one
+p3 choose no
+
+[expect]
+counter @x influence 2
+zone @one graveyard
+zone @two graveyard
+zone @three library
+count p1 hand 0
+life p3 35
+life p2 40

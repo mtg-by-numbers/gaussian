@@ -29,6 +29,7 @@ fn all_damage() -> MadeReplacement {
         amount: None,
         whole: false,
         chosen: None,
+        then: None,
     }
 }
 
@@ -211,8 +212,11 @@ fn an_edit_is_the_code_of_a_printed_one() {
     assert_eq!(r.created[0].routine, routine::code(routine::MULTIPLY, 2));
     let r = edit(DamageHow::Plus(2), false, None).expect("compiles");
     assert_eq!(r.created[0].routine, routine::code(routine::ADD, 2));
+    for (how, half) in [(DamageHow::PreventHalfUp, routine::HALF_UP), (DamageHow::PreventHalfDown, routine::HALF_DOWN)] {
+        let r = edit(how, true, None).expect("compiles");
+        assert_eq!(r.created[0].routine, routine::code(routine::PREVENT, half));
+    }
     let why = Some("engine:replacement rewrite of some of the damage");
-    assert_eq!(edit(DamageHow::PreventHalfUp, true, None).err().as_deref(), why);
     assert_eq!(edit(DamageHow::Times(2), false, Some(Value::Fixed(2))).err().as_deref(), why);
     assert_eq!(edit(DamageHow::Plus(0), false, None).err().as_deref(), Some("engine:damage changed by 0"));
 }
@@ -294,4 +298,29 @@ fn a_draw_to_come_is_replaced_by_a_routine() {
     assert_eq!(step.act, gx_prog::repl::body::act::RUN);
     assert_eq!((usize::from(step.what), r.triggers.len()), (0, 1));
     assert!(made(vec![life(PlayerRef::Target(0))]).is_err());
+}
+
+/// CR 101.2, 104.2b, 104.3a, 119.8, 611.2a: "you can't lose life" and "you can't lose the game" are a row
+/// each, and "your opponents can't win" is one that names the opponent it is made for.
+#[test]
+fn what_cannot_happen_to_a_player_is_a_row_for_each_change() {
+    use gx_ir::change::Change;
+    use gx_ir::statics::{Scope, StaticAbility};
+    use gx_compile::replace::{class, kind};
+    let ban = |who: PlayerSet, changes: Vec<Change>| {
+        let ability = Ability::Static(StaticAbility { scope: Scope::Players(who), changes, cond: None });
+        let (seat, until) = (PlayerRef::You, Duration::EndOfTurn);
+        let given = gx_ir::effect::SeatAbility { seat, ability, until, next_spell: false };
+        let r = compile_effect(Effect::SeatAbility(Box::new(given))).expect("compiles");
+        let row = |d: &gx_compile::replace::ReplDef| (d.kind, d.qualifier, d.class, d.affected);
+        r.created.iter().map(row).collect::<Vec<_>>()
+    };
+    let own = ban(PlayerSet::One(PlayerRef::You), vec![Change::NoLifeLoss, Change::ProhibitGameEnd { win: false }]);
+    let cant = class::CANT;
+    assert_eq!(own, [
+        (kind::LOSE_LIFE, qual::ANY, cant, filter::YOU),
+        (kind::SEAT_LEAVES, qual::LOST, cant, filter::YOU)
+    ]);
+    let theirs = ban(PlayerSet::Opponents(PlayerRef::You), vec![Change::ProhibitGameEnd { win: true }]);
+    assert_eq!(theirs, [(kind::GAME_OVER, qual::WON, cant, filter::YOU)]);
 }

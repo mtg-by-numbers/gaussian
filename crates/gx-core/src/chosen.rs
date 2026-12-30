@@ -226,6 +226,13 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     kept.get(kind::WORD).map(|i| i as u8)
 }
 
+/// The word chosen for the abilities the permanent in `slot` has now ([`Choices::linked`], CR 607.2d, 607.5).
+pub(crate) fn word_now<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
+    let obj = obj_of(g, slot)?;
+    let now = choices(&g.regions()).linked(obj, table::one(kind::WORD));
+    now.get(kind::WORD).map(|i| i as u8)
+}
+
 /// The player the permanent in `slot` had chosen as it entered (a seat;
 /// CR 614.12, 607.2), or `None` when it chose none.
 pub fn chosen_player<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
@@ -352,10 +359,9 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     if !own || gx_state::mutant::on("ability-reads-source-as-it-is-now") {
         return borrowed(&from, from.linked(source, want));
     }
-    let m = if made(&from, stack_obj).is_some() {
-        Marks::EMPTY
-    } else {
-        from.kept(source, want)
+    let m = match made(&from, stack_obj) {
+        Some(by) => from.given(source, by, want),
+        None => from.kept(source, want),
     };
     borrowed(&from, m)
 }
@@ -589,4 +595,5 @@ pub fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
         || rec.link == AMPLIFY_LINK
         || rec.link == TRIBUTE_LINK
         || rec.link == MADE_UNLINKED
+        || rec.link == gx_prog::chosen::given::LINK
 }

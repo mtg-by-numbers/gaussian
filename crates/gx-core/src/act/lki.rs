@@ -42,8 +42,8 @@ use group::{GroupSnap, MAX_GROUP_SNAPS};
 
 mod pending;
 use pending::{
-    PendingImage, PendingSnaps, PendingStage, emit_pending_snaps, has_pending, pack_pending_lki,
-    pending_awaiting,
+    Asks, PendingImage, PendingSnaps, PendingStage, emit_pending_snaps, has_pending,
+    pack_pending_lki, pending_awaiting,
 };
 
 mod rest;
@@ -811,15 +811,9 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
 where
     G::Derived: Buffer,
 {
-    let fought = prog.rare() & gx_prog::rare::FOUGHT != 0;
-    rest::emit_stack::<J, L, G>(
-        g,
-        d,
-        log,
-        (snaps.stack, snaps.stack_images),
-        (fought, batch),
-    )?;
-    emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, (fought, batch))?;
+    let asks = Asks::of(prog);
+    rest::emit_stack::<J, L, G>(g, d, log, (snaps.stack, snaps.stack_images), (asks, batch))?;
+    emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, (asks, batch))?;
     if snaps.more_sources {
         rest::emit_sources::<J, L, G>(g, d, log, rows, (prog, batch))?;
     }

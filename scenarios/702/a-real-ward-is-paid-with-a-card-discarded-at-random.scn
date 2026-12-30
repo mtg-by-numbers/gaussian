@@ -1,0 +1,43 @@
+# The ward of ed43f1f9-ef96-47bc-8a54-e59154319f9d costs a card discarded at random: the spell's controller
+# is asked whether, not which. One of the two cards of their hand goes and the spell stays.
+scenario a-real-ward-is-paid-with-a-card-discarded-at-random
+cites 702.21a
+source cr-rule 702.21a
+seats 4
+format duel
+tag ward cost keyword chance oracle multiplayer
+def "Stand-in Prince" oracle ed43f1f9-ef96-47bc-8a54-e59154319f9d
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape pick 2 1
+card p1 battlefield "Stand-in Prince" as @m
+card p2 hand "Stand-in Red" as @s
+card p2 hand "Stand-in Bear" as @a
+card p2 hand "Stand-in Bear" as @b
+mana p2 {R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+stack 1
+zone @a hand
+zone @b graveyard

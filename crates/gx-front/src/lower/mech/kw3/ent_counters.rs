@@ -9,7 +9,6 @@
 //! `vanishing`, not here.
 
 use crate::json::Value;
-use crate::lower::counter::counter_id;
 use crate::lower::{Refusal, args, kind, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
@@ -76,7 +75,7 @@ fn fading(n: i32, fade: Counter) -> Vec<Ability> {
     let can = Cond::Is(
         ObjRef::Source,
         Filter::Counters {
-            kind: counter_id(fade),
+            kind: fade,
             cmp: Cmp::Ge,
             value: Num::Fixed(need),
         },

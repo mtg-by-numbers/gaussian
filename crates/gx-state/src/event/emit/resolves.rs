@@ -36,6 +36,14 @@ fn free_row(len: usize, words: &[u32], ev: &Event) -> bool {
     k < len && free(words, k)
 }
 
+/// The row of a `ShieldAdd`: a free one, but for the last-known row of its source, which one in use takes.
+fn shield_row(len: usize, words: &[u32], ev: &Event) -> bool {
+    match ev.cause & super::shields::shield_add::SOURCE {
+        0 => free_row(len, words, ev),
+        _ => used_row(len, words, ev),
+    }
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     /// `SetFace`'s operand: the object it turns, a meld's object made right
     /// before it, or none for the game's day and night (CR 732.1).
@@ -98,7 +106,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::DeclareBlocker => live(ev.a) && live(ev.b),
             K::CopyStack => self.copy_resolves(ev),
             K::CeEnd => used_row(self.ce.len(), self.ce_free, ev),
-            K::ShieldAdd => free_row(self.shields.len(), self.shields_free, ev),
+            K::ShieldAdd => shield_row(self.shields.len(), self.shields_free, ev),
             K::ShieldUse | K::ShieldEnd => used_row(self.shields.len(), self.shields_free, ev),
             K::DelayedEnd => used_row(self.delayed.len(), self.delayed_free, ev),
             K::TriggerPut => {

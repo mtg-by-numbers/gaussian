@@ -77,6 +77,9 @@ pub(in crate::chars) trait Board: Sized {
                 let seat = f.seats.get(usize::from(ctl));
                 seat.is_some_and(|s| s.life >= i32::from(n))
             }
+            static_cond::UNSPENT_AT_LEAST => {
+                crate::derive::unspent(f, usize::from(ctl)) >= u32::from(n)
+            }
             static_cond::YARD_AT_LEAST => self.yard_holds(q.arg, ctl),
             static_cond::YARD_TYPES_AT_LEAST => self.yard_types_holds(n, ctl),
             static_cond::YARD_SUBTYPE_AT_LEAST => self.yard_subtype_holds(q.arg, ctl),

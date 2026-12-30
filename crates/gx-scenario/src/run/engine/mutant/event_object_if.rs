@@ -25,12 +25,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-equipment-asks-what-its-bearer-was-when-it-died",
             "a-real-dies-trigger-asks-which-counters-the-creature-had",
+            "a-real-soldier-hears-a-spell-of-the-kind-of-the-card-it-exiled",
+            "a-real-bat-hurts-each-player-who-plays-a-land-while-a-land-is-exiled",
+            "a-real-ladder-counts-one-of-two-spells-of-one-mana-and-then-one-of-two",
         ],
     ),
     (
         M::SubjectIfNotRetested,
         &["608.2h"],
-        &["a-real-enters-trigger-finds-no-counter-left-as-it-resolves"],
+        &[
+            "a-real-enters-trigger-finds-no-counter-left-as-it-resolves",
+            "a-real-soldier-makes-nothing-once-the-card-it-exiled-has-left-exile",
+            "a-real-ladder-counts-one-of-two-spells-of-one-mana-and-then-one-of-two",
+        ],
     ),
     (
         M::SubjectIfNotRetested,

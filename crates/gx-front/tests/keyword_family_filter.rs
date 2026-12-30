@@ -56,6 +56,18 @@ fn mapped_families_lower_and_read_every_field() {
     }
 }
 
+/// "With islandwalk" is a word, and every other landwalk keeps its refusal, named.
+#[test]
+fn of_the_landwalks_islandwalk_alone_is_asked_for() {
+    let walk = |land: &str| {
+        let land = format!(r#"{{"kind":"Subtype","args":"{land}"}}"#);
+        json(&format!(r#"{{"kind":"HasKeyword","args":{{"kind":"Landwalk","args":{land}}}}}"#))
+    };
+    let island = filter(&walk("Island")).expect("islandwalk lowers");
+    assert_eq!(island, Filter::HasFamily(KeywordFamily::Islandwalk));
+    assert_eq!(filter(&walk("Swamp")).expect_err("refused"), "Keyword::Landwalk");
+}
+
 /// The negation lowers around the leaf.
 #[test]
 fn a_negated_family_lowers() {

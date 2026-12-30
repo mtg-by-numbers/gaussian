@@ -19,7 +19,9 @@
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`.
 
-use gx_prog::op::Ctx;
+use gx_prog::chosen::given;
+use gx_prog::op::{Ctx, Opcode};
+use gx_state::event::emit::LINK_APPEND;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -34,6 +36,7 @@ use gx_view::chars::chosen::Choices;
 use gx_view::chars::pairs::Cells;
 use gx_view::derive::{Buffer, Source};
 
+use super::super::obj_ops::live_existing;
 use super::super::{Exec, ExecError};
 use super::At;
 
@@ -120,6 +123,79 @@ impl Exec<'_> {
             crate::chosen::choices(&r),
             (self.stack_obj, source.copied().unwrap_or(0)),
         )
+    }
+
+    /// `DESIGNATE obj, DESIGNATE_KEEP_CHOICE | kind << 8, v` (CR 607.2d): the permanent `obj` keeps `v` as
+    /// what it chose, in the row an entering permanent's choice has, so the last one stands. One that has
+    /// left the battlefield keeps nothing (CR 400.7).
+    ///
+    /// An ability that a later copy effect gave keeps it for the abilities of that effect alone, in a row of its
+    /// own ([`given`]; CR 607.5). The rows of ended effects go then.
+    pub(in crate::exec) fn keep_choice<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        (kind, v): (u8, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = Opcode::Designate;
+        let bad = ExecError::Operand { pc, op };
+        let row = gx_prog::chosen::row(kind).ok_or(bad)?;
+        let v = u16::try_from(v).map_err(|_| bad)?;
+        let Some(si) = live_existing(g, obj) else {
+            return Ok(());
+        };
+        let r = g.regions();
+        if r.slots
+            .get(si)
+            .is_none_or(|s| s.zone != zone::battlefield(r.n))
+        {
+            return Ok(());
+        }
+        let of = self.origin(g);
+        // Engine point (CR 607.5): wrong, a copied ability's choice is the permanent's own.
+        if of & COPIED != 0 && !gx_state::mutant::on("given-choice-is-its-own") {
+            let row = given::pack(kind, v, of as u16).ok_or(ExecError::Unsupported(op))?;
+            return self.keep_given(g, obj, row, pc);
+        }
+        // Engine point (CR 607.2d): wrong, the first choice stands.
+        if gx_state::mutant::on("kept-choice-first-stands")
+            && crate::chosen::choices(&g.regions())
+                .linked(obj, gx_prog::chosen::one(kind))
+                .get(kind)
+                .is_some()
+        {
+            return Ok(());
+        }
+        let b = u32::from(row.link) | u32::from(v) << 16;
+        self.stage(Event::new(K::LinkSet, 0).with_a(obj).with_b(b), pc)
+    }
+
+    /// Stages the row `new` of [`given`] on `obj`, in place of the one of the same kind and effect and of those
+    /// whose effect has ended (CR 607.2d, 607.5).
+    fn keep_given<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        new: u16,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (kind, _, by) = given::read(new);
+        for i in 0..g.regions().links.len() {
+            let r = g.regions();
+            let old = r.links.get(i).is_some_and(|l| {
+                let (k, _, n) = given::read(l.value);
+                l.owner == obj
+                    && l.link == given::LINK
+                    && (k == kind && n == by || !crate::exec::effect::copied::lasts(&r, n))
+            });
+            if old && !crate::exec::effect::free(r.links_free, i) {
+                self.stage(Event::new(K::LinkClear, 0).with_c(i as u32), pc)?;
+            }
+        }
+        let b = u32::from(given::LINK) | u32::from(new) << 16;
+        let row = Event::new(K::LinkSet, 0).with_a(obj).with_b(b);
+        self.stage(row.with_cause(LINK_APPEND), pc)
     }
 
     /// Stages the row `id` that says the live object `obj` comes from `origin`; nothing for 0. A copied pair

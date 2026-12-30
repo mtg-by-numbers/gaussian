@@ -1,0 +1,53 @@
+# In p1's upkeep a creature (Oracle id 7ba550a5) exiles the top two cards of p1's library. One is a land
+# and one is not, so p1 gets a Dinosaur and a Treasure, and may play both cards this turn.
+scenario a-real-creature-exiles-a-land-and-a-nonland-card-and-makes-both-tokens
+cites 305.1
+source cr-rule 305.1
+seats 4
+format commander
+tag oracle permission exile cast multiplayer
+def "Hoarding Wyrm" oracle 7ba550a5-81fc-42c2-8df8-ad455d938605
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Hoarding Wyrm" as @d
+card p1 library "Red Peak" as @land
+card p1 library "Quick Aid" as @x
+card p1 battlefield "White Field" x 2
+autopay
+turn p4 main1
+priority p4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @x exile
+tokens p1 2
+tokens p1 1 creature
+castable-impulse @x
+not-playable @land
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+castable-impulse @x
+playable @land
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield

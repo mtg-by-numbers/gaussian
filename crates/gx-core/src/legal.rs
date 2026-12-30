@@ -273,7 +273,9 @@ pub mod operand {
                     crate::control::land::action::TURN_FACE_UP => Action::TurnFaceUp { slot },
                     crate::control::land::action::SUSPEND => Action::Suspend { slot },
                     crate::control::land::action::FORETELL => Action::Foretell { slot },
-                    crate::control::land::action::PLOT => Action::Plot { slot },
+                    // For its own plot cost, or the one a rule gives it: the byte tells them apart.
+                    crate::control::land::action::PLOT
+                    | crate::control::land::action::GIVEN_PLOT => Action::Plot { slot },
                     crate::control::land::action::END_EFFECT => Action::EndEffect { slot },
                     _ => Action::Other,
                 }

@@ -1,0 +1,54 @@
+# The creature whose ability starts the vote lets its player vote again, for the other word this time (ruling of 2022-04-29). Both votes
+# come before the next player's, who knows of them.
+scenario a-real-creature-lets-its-player-vote-twice-in-the-vote-of-its-own-ability
+cites 701.38d
+source cr-rule 701.38d
+seats 4
+format commander
+tag oracle multiplayer vote static trigger
+def "Old Sphinx" oracle f4e0b557-4f80-4b7c-bfcc-6d4c468faf2e
+
+[setup]
+card p1 hand "Old Sphinx" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose 1
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p2 choose
+tokens p1 0
+
+[actions]
+p2 choose 0
+p3 choose 0
+p4 choose 0
+
+[expect]
+decision p1 priority
+tokens p1 5

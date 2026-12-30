@@ -649,7 +649,11 @@ ops! {
         chars [] emits [FrameSet];
     // CR 123.3, 123.3c: the sticker on the object, its ticket cost paid.
     PutSticker = 0xE1 "PUT_STICKER" Overflow [Obj Val Val] reads [ZONE ORDER SEAT_COUNTERS] chars []
-        emits [RemoveCounters StickerPut];
+        emits [RemoveCounters StickerPut Act];
+    // CR 123.4: a number of stickers by `sticker::measure`: of an object, now or as it last was; of the sticker in `dst`
+    // on a sheet of the seat; or of what the seat controls.
+    CountStickers = 0xE2 "COUNT_STICKERS" Overflow [Dst Obj Index] reads [ZONE ORDER STICKERS] chars [CHARS_CONTROLLER]
+        emits [];
 }
 
 const NO_ROW: u8 = 0xFF;

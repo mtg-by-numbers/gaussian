@@ -199,6 +199,7 @@ impl super::Filter {
                         | super::atom::BLOCKING_TARGET
                         | super::atom::BLOCKING_EVENT_OBJECT
                         | super::atom::ATTACKING_EVENT_PLAYER
+                        | super::atom::ATTACKING_CHOSEN_PLAYER
                         | super::atom::CONVOKED_SOURCE
                 )
             })
@@ -238,6 +239,7 @@ impl super::Filter {
                     | super::atom::BLOCKING_TARGET
                     | super::atom::BLOCKING_EVENT_OBJECT
                     | super::atom::ATTACKING_EVENT_PLAYER
+                    | super::atom::ATTACKING_CHOSEN_PLAYER
                     | super::atom::CONVOKED_SOURCE
             ) || a.kind == super::atom::FACT && a.value == super::atom::fact::ALONE
         })

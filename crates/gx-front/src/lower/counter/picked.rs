@@ -117,7 +117,7 @@ pub(in crate::lower) fn missing(op: &Value) -> Option<Result<Vec<Effect>, Refusa
             return Err(copies());
         };
         let counted = Filter::Counters {
-            kind: super::ANY,
+            kind: Counter::EachKind,
             cmp: Cmp::Ge,
             value: Num::Fixed(1),
         };

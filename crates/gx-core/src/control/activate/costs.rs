@@ -81,6 +81,7 @@ mod requires;
 mod sacrifice_all;
 pub(in crate::control) mod several;
 pub(super) mod tap;
+mod together;
 mod untap;
 mod yard;
 pub(in crate::control) use event::{Whose, cant_give, gives_watched};
@@ -644,6 +645,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         cx.set(at + PART, 1, 0)?;
         return Ok(Paid::Done);
     };
+    // CR 603.2c, 603.10a: the parts that one action pays move together.
+    if let Some(legs) = together::action(ab, usize::from(i)) {
+        return together::run(cx, f, src, ab, (legs, i));
+    }
     let (part, k) = begin_picks(cx, f, l, part)?;
     // The leg index moves on inside its nibble: past 15 is a failure (328-F4).
     let Some(nx) = i.checked_add(1).filter(|&x| usize::from(x) <= NIBBLE) else {

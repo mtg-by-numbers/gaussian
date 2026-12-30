@@ -412,6 +412,10 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
     }
+    // CR 613.8a: the walk orders no part by the words that another part gives or takes.
+    if pf.asked_words() != 0 && !rules_only {
+        return Err(atom("keyword word"));
+    }
     Ok(Scope {
         prog: Some(pf),
         ..Scope::SET
@@ -483,6 +487,7 @@ fn blocker_rules_only(s: &StaticAbility) -> bool {
                     if matches!(
                         crate::rule::kind(x),
                         RuleKind::Blocker
+                            | RuleKind::Tax
                             | RuleKind::Lure
                             | RuleKind::CombatReq
                             | RuleKind::AttackWhere
@@ -625,7 +630,7 @@ fn rule_part(
 ) -> Result<Option<PartRow>, Refusal> {
     let alone = || s.cond.as_ref().is_some_and(crate::combat::alone_cond);
     let check = match crate::rule::kind(x) {
-        RuleKind::Tax => crate::combat::check(x, sc, tax_flags)?,
+        RuleKind::Tax => crate::combat::check(x, &s.scope, tax_flags, st)?,
         RuleKind::Lure | RuleKind::CombatReq | RuleKind::AttackWhere => {
             crate::combat::combat_req(x, &s.scope, req_flags, st)?
         }
@@ -721,14 +726,11 @@ fn cond_arg(
         Some(StaticCond::Storied) => (cond::TEN_PERMANENTS, (STORY, 0)),
         Some(StaticCond::EnduringStory) => (cond::HAS_DESIGNATION, (STORY, 0)),
         // CR 702.131d: the controller's designation, read in the layer walk.
-        Some(StaticCond::CitysBlessing) => {
-            // Wrong compile (scenario mutant): the static always applies.
-            if crate::toggle::on("blessing-static-gate-dropped") {
-                FREE
-            } else {
-                (cond::CITYS_BLESSING, (0, 0))
-            }
+        // Wrong compile (scenario mutant): the static always applies.
+        Some(StaticCond::CitysBlessing) if crate::toggle::on("blessing-static-gate-dropped") => {
+            FREE
         }
+        Some(StaticCond::CitysBlessing) => (cond::CITYS_BLESSING, (0, 0)),
         // A tax reads these two off its checks' flags; with layer parts the code stays too (CR 611.3a).
         Some(StaticCond::SourceAttackingAlone | StaticCond::HostAttackingAlone) => FREE,
         Some(StaticCond::SourceUntapped | StaticCond::SourceAttacking) if by_flags => FREE,
@@ -782,6 +784,7 @@ fn cond_arg(
             | StaticCond::LinkedAtLeast { .. }
             | StaticCond::LinkedTypes { n: 1.., .. }
             | StaticCond::LibraryAtLeast(_)
+            | StaticCond::UnspentAtLeast(_)
             | StaticCond::HandAtLeast(_)
             | StaticCond::MostCardsInHand),
         ) => gate::cards_cond(c)?,
@@ -834,10 +837,10 @@ pub fn row(
 }
 
 /// CR 614.12: an entering permanent is tested against a "loses all abilities"
-/// scope (including CR 305.7 basic-land type replacement) before it has
-/// counters, so that scope may not count them.
+/// scope (including CR 305.7 basic-land type replacement) with the counters it
+/// enters with, but nothing is attached to it to read (CR 700.9).
 fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
-    if sc.prog.is_some_and(|f| f.reads_counters())
+    if sc.prog.is_some_and(|f| f.reads_worn() || f.reads_host())
         && parts
             .iter()
             .any(|p| matches!(p.op, Op::RemoveAll | Op::SetSubtypes(_)))

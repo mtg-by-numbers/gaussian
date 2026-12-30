@@ -23,15 +23,18 @@ use gx_ir::statics::Scope;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::player_rule::{ban, kept, kind, ward};
 
-/// The ability of `x` in two: the events that it says can't happen to the players ("can't gain life", CR
-/// 101.2, 119.7), and what else it says. The engine asks no static for the first, so
+/// The ability of `x` in two: the events that it says can't happen to the players ("can't gain life", "can't
+/// lose the game", CR 101.2, 104.3a, 119.7), and what else it says. The engine asks no static for the first, so
 /// `crate::routine::made::event_ban` makes its rows; the second is a part of the effect record.
 pub(crate) fn split(x: &SeatAbility) -> (Option<SeatAbility>, Option<SeatAbility>) {
     use gx_ir::change::Change;
     let event = |c: &Change| {
         matches!(
             c,
-            Change::NoLifeGain | Change::NoLifeLoss | Change::NoDraws(0)
+            Change::NoLifeGain
+                | Change::NoLifeLoss
+                | Change::NoDraws(0)
+                | Change::ProhibitGameEnd { .. }
         )
     };
     let Ability::Static(s) = &x.ability else {
@@ -188,7 +191,13 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
     let rules = &face.player_rules;
     // A use each turn is written on the permanent that has the rule (CR 514.2), which an effect is not.
     let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
-        _ if matches!(r.what(), kind::CANT_CAST | kind::CANT_ACTIVATE) => true,
+        _ if matches!(
+            r.what(),
+            kind::CANT_CAST | kind::CANT_ACTIVATE | kind::CANT_SEARCH | kind::CANT_BECOME_MONARCH
+        ) =>
+        {
+            true
+        }
         // CR 611.2c: asked of a permanent as the legend rule looks at it (`names_object`).
         _ if matches!(r.what(), kind::NO_LEGEND_RULE | kind::TARGETABLE_DESPITE) => true,
         kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA | kind::DECIDES_BLOCKS => true,

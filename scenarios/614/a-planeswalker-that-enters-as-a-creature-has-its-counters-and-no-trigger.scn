@@ -1,0 +1,40 @@
+# A real enchantment (Oracle id 82e5642a) is there as a real planeswalker (Oracle id 781162c4) enters: it has its loyalty counters, is
+# a creature of that size, so an opponent's creature (Oracle id 4bba3663) makes it enter tapped, and
+# its own ability about entering makes nothing (ruling of 2023-05-12; CR 616.1f).
+scenario a-planeswalker-that-enters-as-a-creature-has-its-counters-and-no-trigger
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Dim Sparks" oracle 82e5642a-0803-432c-85d3-091fca75c82f
+def "Shard Walker" oracle 781162c4-9c0f-436c-b9a5-214e60e009e4
+def "Slow Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+
+[setup]
+card p1 battlefield "Dim Sparks" as @r
+card p1 hand "Shard Walker" as @w
+card p2 battlefield "Slow Noble" as @n
+mana p1 {W}{U}{U}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+tapped @w
+counter @w loyalty 3
+power @w 3
+toughness @w 3
+stack 0
+count p1 battlefield 2

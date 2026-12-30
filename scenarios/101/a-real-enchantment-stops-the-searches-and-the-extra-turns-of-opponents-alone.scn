@@ -1,0 +1,86 @@
+# Its controller searches and takes an extra turn. An opponent finds nothing, and skips the turn that would be the extra one.
+scenario a-real-enchantment-stops-the-searches-and-the-extra-turns-of-opponents-alone
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer search enchantment turn multiplayer
+def "Tight Grip" oracle b66c6e3a-daed-43a3-95d6-4f9d6223bbf1
+def "Card Tutor" oracle 8539f295-5d58-4436-a73a-b9277c4c7795
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Two Way Land" oracle 74b7fe23-5d3a-4092-8d78-7c0eba8f6f73
+def "Long Day" oracle 89aa65d9-2502-40b0-90b6-b25a8e9f6155
+
+[setup]
+autopay
+card p1 battlefield "Tight Grip" as @l
+card p1 hand "Card Tutor" as @s
+card p2 hand "Card Tutor" as @t
+card p1 library "Card Wood" as @k
+card p2 library "Plain Ox" as @top
+card p2 library "Card Wood" as @j
+card p1 hand "Long Day" as @x
+card p2 hand "Long Day" as @y
+card p2 battlefield "Two Way Land" as @w1
+card p2 battlefield "Two Way Land" as @w2
+card p2 battlefield "Two Way Land" as @w3
+card p2 battlefield "Two Way Land" as @w4
+card p2 battlefield "Two Way Land" as @w5
+card p2 battlefield "Two Way Land" as @w6
+card p2 battlefield "Two Way Land" as @w7
+mana p1 {1}{G}{3}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 8 7 6 5 4 3 2 1
+tape shuffle p2 9 8 7 6 5 4 3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @k
+
+[actions]
+p1 choose @k
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+p1 pass-to p2 main1
+
+[expect]
+zone @k battlefield
+
+[actions]
+p2 cast @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+zone @j library
+
+[actions]
+p2 cast @y
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 upkeep
+
+[expect]
+zone @y graveyard

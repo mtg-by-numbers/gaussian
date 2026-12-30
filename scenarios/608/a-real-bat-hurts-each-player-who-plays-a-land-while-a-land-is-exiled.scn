@@ -1,0 +1,60 @@
+# Another player plays a land and takes the damage; the creature spell of that player is not heard.
+scenario a-real-bat-hurts-each-player-who-plays-a-land-while-a-land-is-exiled
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer trigger land exile damage
+def "Angry Bat" oracle fa450433-85b0-4f95-bd4e-f141ba036bee
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Angry Bat" as @s
+card p2 graveyard "Card Wood" as @g
+card p2 hand "Card Wood" as @w
+card p2 hand "Plain Ox" as @o
+mana p1 {1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+autopay
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @g
+p1 pass-to p2 main1
+p2 play @w
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 38
+life p1 40
+
+[actions]
+p2 op ADD_MANA p2 598528
+p2 op ADD_MANA p2 598528
+p2 cast @o
+
+[expect]
+stack 1
+decision p2 priority main1

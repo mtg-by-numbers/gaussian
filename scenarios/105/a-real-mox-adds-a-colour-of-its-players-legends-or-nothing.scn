@@ -1,0 +1,53 @@
+# 7a43bd27-fdd8-41f0-9bc4-92568f3408f1 adds one mana of a colour of its player's legendary
+# creatures and planeswalkers: white or blue with 0c107664-a9fc-4684-8a1b-fa750401a6dd, not the
+# green of a creature that is no legend, nor the red of an opponent's legend. With no legend left
+# it can still be tapped, and adds nothing (rulings of 2018-04-27; CR 106.5).
+scenario a-real-mox-adds-a-colour-of-its-players-legends-or-nothing
+cites 105.2
+source cr-rule 105.2
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Mox" oracle 7a43bd27-fdd8-41f0-9bc4-92568f3408f1
+def "Stand-in Healer" oracle 0c107664-a9fc-4684-8a1b-fa750401a6dd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shaman" oracle 02d529df-6299-4e8f-9794-70c8061efdc4
+def "Stand-in Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+def "Stand-in Sprite" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Mox" as @m
+card p1 battlefield "Stand-in Healer" as @h
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Shaman" as @s
+card p1 hand "Stand-in Ox" as @w
+card p1 hand "Stand-in Sprite" as @u
+card p1 hand "Stand-in Dart" as @r
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @w
+offered cast @u
+not-offered cast @r
+
+[actions]
+p1 op EXILE @h
+
+[expect]
+not-offered cast @w
+not-offered cast @u
+not-offered activate @m 4
+offered activate @m 5
+
+[actions]
+p1 activate @m ability 5
+
+[expect]
+tapped @m
+pool p1 0

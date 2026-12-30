@@ -18,7 +18,6 @@ use gx_core::legal::{self, class, class_of, code};
 use gx_front::ir::effect::Counter;
 use gx_front::json;
 use gx_front::lower;
-use gx_front::lower::counter::counter_id;
 use gx_front::ogram::FaceRec;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -391,6 +390,7 @@ impl World {
 /// and `gx-view` (CR 122.1a, 613.4c).
 #[test]
 fn pt_counter_codes_agree_across_crates() {
+    let st = Subtypes::default();
     for &(name, id, dp, dt) in view_ctr::PT_COUNTERS {
         assert_eq!(
             lower::counter::pt_code(i64::from(dp), i64::from(dt)),
@@ -398,13 +398,12 @@ fn pt_counter_codes_agree_across_crates() {
             "{name}"
         );
         let c = Counter::Pt(id);
-        assert_eq!(counter_id(c), id, "{name}");
-        assert_eq!(gx_compile::routine::counter::of(c), Ok(id), "{name}");
+        assert_eq!(gx_compile::routine::counter::of(c, &st), Ok(id), "{name}");
         assert_eq!(view_ctr::pt_delta(id), Some((dp, dt)), "{name}");
     }
     assert_eq!(lower::counter::pt_code(3, 3), None);
-    assert!(gx_compile::routine::counter::of(Counter::Pt(0x00)).is_err());
-    assert!(gx_compile::routine::counter::of(Counter::Pt(0x7F)).is_err());
+    assert!(gx_compile::routine::counter::of(Counter::Pt(0x00), &Subtypes::default()).is_err());
+    assert!(gx_compile::routine::counter::of(Counter::Pt(0x7F), &Subtypes::default()).is_err());
 }
 
 /// CR 122.1a, 602.5b, 605.1a, 704.5f: the lowered + compiled `0/5` Defender

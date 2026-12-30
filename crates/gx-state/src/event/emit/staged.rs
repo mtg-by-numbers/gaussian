@@ -178,6 +178,9 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
             Some(TRIG_LKI_WORDS + facts_words(ev.cause & delayed_add::FACTS != 0))
         }
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
+        K::ShieldAdd if ev.cause & super::shields::shield_add::SOURCE != 0 => {
+            Some(TRIG_LKI_WORDS + facts_words(ev.cause & super::shields::shield_add::FACTS != 0))
+        }
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::PatchAdd => Some(super::patch::PATCH_WORDS),
         K::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),

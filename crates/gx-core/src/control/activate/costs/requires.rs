@@ -607,6 +607,8 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ///   `l.n & 0xFF` or more together (CR 404.1).
 /// - `REQUIRES_POWERS` with [`spell_legs::DIFF_NAMES`] or
 ///   [`spell_legs::DIFF_COLOURS`]: [`different`].
+/// - `REQUIRES_POWERS` or `REQUIRES_YARD` with [`spell_legs::AMONG`]: [`among`], also of the
+///   cards exiled with the source ([`with_source`]).
 ///
 /// The passing slots are collected into a fixed set first; nothing allocates.
 #[cold]
@@ -617,8 +619,14 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     l: &Leg,
 ) -> bool {
-    let set = super::fit_set(cx, l, (seat, slot, false, None, None));
+    let set = match l.filter.exiled_with().filter(|_| spell_legs::among(l)) {
+        Some(link) => with_source(cx, slot, link),
+        None => super::fit_set(cx, l, (seat, slot, false, None, None)),
+    };
     let v = cx.d.view();
+    if spell_legs::among(l) {
+        return among(&v, &set, l.n);
+    }
     let power = |si: usize| i64::from(gx_view::chars::power(&v, si).unwrap_or(0));
     match l.kind {
         spell_legs::REQUIRES_POWER_SUM => {
@@ -714,10 +722,7 @@ fn different(
         return super::members(set, 0).count() >= want;
     }
     if n & spell_legs::DIFF_COLOURS != 0 {
-        let colours = super::members(set, 0).fold(0u8, |m, si| {
-            m | gx_view::chars::get(v, si).map_or(0, |e| gx_view::chars::colours(&e))
-        });
-        return (colours & 0x1F).count_ones() as usize >= want;
+        return colours(v, set).count_ones() as usize >= want;
     }
     let name = |si: usize| gx_view::chars::get(v, si).map_or(0, |e| e.name);
     let first = |a: usize| {
@@ -726,6 +731,58 @@ fn different(
                 .any(|b| b != a && shares(name(b), name(a)) && stays(name(b), name(a), b < a))
     };
     super::members(set, 0).filter(|&a| first(a)).count() >= want
+}
+
+/// The cards in exile that the permanent in `slot` exiled under `link` (CR 607.2a).
+fn with_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    link: u16,
+) -> super::super::super::combat::SlotSet {
+    let r = cx.g.regions();
+    let mut set = [0u32; SLOT_WORDS];
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return set;
+    };
+    let incarnation = s.incarnation;
+    let source = gx_state::store::ObjRef { slot, incarnation }.to_u32();
+    // CR 607.5: an ability gained with the one it is linked to reads the cards that one exiled.
+    let origin = crate::exec::origin(crate::chosen::choices(&r), (0, source));
+    let by = gx_view::ce::linked::Asker {
+        source,
+        link,
+        origin,
+    };
+    for &si in zone::segment(r.order, r.zones, r.index, zone::exile(r.n)) {
+        // Engine point (wrong): every card in exile, whoever exiled it.
+        let there = gx_state::mutant::on("mana-among-every-exiled-card")
+            || crate::exec::exiled_by(crate::facts::pair_cells(&r), by, si);
+        if let Some(w) = set.get_mut(usize::from(si) / 32).filter(|_| there) {
+            *w |= 1 << (si % 32);
+        }
+    }
+    set
+}
+
+/// The colours of the slots of `set`, together (CR 105.2): bits 0 to 4 are W U B R G.
+fn colours(v: &gx_view::derive::View<'_>, set: &super::super::super::combat::SlotSet) -> u8 {
+    let one = |si| gx_view::chars::get(v, si).map_or(0, |e| gx_view::chars::colours(&e));
+    super::members(set, 0).fold(0, |m, si| m | one(si)) & 0x1F
+}
+
+/// Whether one of the colours in `n` is among the slots of `set` ([`spell_legs::AMONG`]), or with
+/// [`spell_legs::AMONG_NONE`] none is (CR 106.1, 106.5).
+fn among(
+    v: &gx_view::derive::View<'_>,
+    set: &super::super::super::combat::SlotSet,
+    n: u16,
+) -> bool {
+    let mut there = colours(v, set);
+    // Engine point (wrong): with one colour there, any will do.
+    if gx_state::mutant::on("mana-among-takes-any-colour") && there != 0 {
+        there = 0x1F;
+    }
+    (u16::from(there) & n & 0x1F != 0) != (n & spell_legs::AMONG_NONE != 0)
 }
 
 /// How many cards in exile `seat` owns, face down ones too (CR 406.1, 108.3).

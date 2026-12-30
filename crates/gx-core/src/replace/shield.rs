@@ -163,21 +163,33 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     use_shield_as(g, rows, at, e, chosen_amount, false)
 }
 
+/// Whether prevention `e` leaves damage row `ev` as it is (CR 609.7b): half of 1, rounded down, or
+/// all but more than is dealt. One whose text follows it says no amount, so it is no such one.
+#[inline(always)]
+pub(super) fn prevents_none(e: &ReplEntry, ev: &Event) -> bool {
+    // Engine point (CR 609.7b): wrong, it is used up all the same.
+    ev.event_kind() == Some(K::DamageDealt)
+        && routine::form(e.routine) == routine::PREVENT
+        && !gx_state::mutant::on("next-time-ends-with-none-prevented")
+        && super::values::amount_after(K::DamageDealt, e.routine, amount(ev)) == Some(amount(ev))
+}
+
 /// Stages the use of a made row "the next time" that changed damage or draw row `at`, or replaced it by a text, without
 /// spending an amount: it ends with that draw, or that damage, all of one source's at once (CR
-/// 614.1a).
+/// 614.1a). `gone` is the row itself when it is no longer there: all of its damage was prevented.
 #[inline(always)]
 pub(super) fn end_once<G: Source + ?Sized>(
     g: &G,
     rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
+    gone: Option<Event>,
 ) -> Result<(), ReplError> {
     // Engine point (CR 614.1a, wrong): the row stays after its first use.
     if e.shield == NIL || gx_state::mutant::on("made-next-time-stays") {
         return Ok(());
     }
-    ended(g, rows, at, e)
+    ended(g, rows, at, e, gone)
 }
 
 #[cold]
@@ -187,8 +199,9 @@ fn ended<G: Source + ?Sized>(
     rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
+    gone: Option<Event>,
 ) -> Result<(), ReplError> {
-    let Some(ev) = rows.ev.get(at).copied() else {
+    let Some(ev) = gone.or_else(|| rows.ev.get(at).copied()) else {
         return Ok(());
     };
     let once = match ev.event_kind() {
@@ -205,7 +218,11 @@ fn ended<G: Source + ?Sized>(
         .with_a(source(&ev).unwrap_or(0))
         .with_c(u32::from(e.shield))
         .with_b(1);
-    rows.insert_child(at, row)
+    if gone.is_some() {
+        rows.insert_row(at, row, super::EMPTY)
+    } else {
+        rows.insert_child(at, row)
+    }
 }
 
 /// The amount shield entry `e` takes from row `at` (CR 615.7). A redirect

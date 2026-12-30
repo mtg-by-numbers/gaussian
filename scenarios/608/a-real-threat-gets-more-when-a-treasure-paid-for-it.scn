@@ -1,0 +1,61 @@
+# A real sorcery (Oracle id f25b97f9-8ca2-40f7-9d55-47fa8bb2054e) gives the creature it takes +2/+0
+# when mana from a Treasure was spent on it, once for two such mana.
+scenario a-real-threat-gets-more-when-a-treasure-paid-for-it
+cites 608.2h 605.3b
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Evidence Stand-in" oracle f25b97f9-8ca2-40f7-9d55-47fa8bb2054e
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gem Cache" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+def "Plain Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+mana p1 {R}{R}
+card p1 hand "Gem Cache" as @g1
+card p1 hand "Gem Cache" as @g2
+card p1 hand "Evidence Stand-in" as @h
+card p1 battlefield "Plain Mountain" as @f
+card p2 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t1 "Treasure"
+
+[actions]
+p1 cast @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t2 "Treasure"
+
+[actions]
+p1 activate @t1 ability 0
+p1 activate @t2 ability 0
+p1 activate @f
+p1 cast @h target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear 4 2
+controller @bear p1

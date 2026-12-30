@@ -102,7 +102,10 @@ fn when(w: &EntersWhen, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     }
     let mut counters = Vec::new();
     for (k, n) in &w.counters {
-        counters.push((u16::from(super::counter::of(*k)?), super::amount(n, c, t)?));
+        counters.push((
+            u16::from(super::counter::of(*k, t.st)?),
+            super::amount(n, c, t)?,
+        ));
     }
     let tapped = if w.tapped { ENTERS_WHEN_TAPPED } else { 0 };
     let f = super::filter_ref(c, &w.test, t)?;
@@ -127,7 +130,7 @@ pub(super) fn leave(
         }
         // The number is what it is before the put: what enters is not among the counted (CR 608.2h).
         if let Some((kind, n)) = counters(e) {
-            let id = u16::from(super::counter::of(kind)?) | flag::ENTERING;
+            let id = u16::from(super::counter::of(kind, t.st)?) | flag::ENTERING;
             let n = super::amount(n, c, t)?;
             c.regs = c.regs.max(t.next);
             t.entering.push(Enters::Counters(id, n));

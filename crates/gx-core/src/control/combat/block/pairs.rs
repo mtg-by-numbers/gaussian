@@ -11,7 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone::status;
 
 use super::super::afford::{Blocks, can_afford_block};
-use super::super::checks::{self, Active, Blocking, company};
+use super::super::checks::{self, Active, Due, company};
 use super::super::solver::BlockProblem;
 use super::super::{SlotSet, Unit, kw, ty};
 use super::evasion_points::{
@@ -155,7 +155,7 @@ fn paid_company<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(a) = attacker_unit(cx, row, mine.seat) else {
                 continue;
             };
-            let more = added_cost(cx, active, &b, &a);
+            let more = added_cost(cx, active, &b, &a).pips;
             if !can_afford_block(cx, mine.seat, blocks, (cost, &more))? {
                 continue;
             }
@@ -198,7 +198,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let Some(a) = attacker_unit(cx, row, mine.seat) else {
             return Ok(false);
         };
-        let cost = added_cost(cx, active, u, &a);
+        let cost = added_cost(cx, active, u, &a).pips;
         if !checks::is_zero(&cost) && super::refused_out(cx, mine.seat) {
             return Ok(false);
         }
@@ -238,7 +238,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             let Some(a) = attacker_unit(cx, row, mine.seat) else {
                 return Ok(false);
             };
-            let cost = added_cost(cx, active, u, &a);
+            let cost = added_cost(cx, active, u, &a).pips;
             return paid_company(
                 cx,
                 (prob, base_m),
@@ -257,10 +257,9 @@ pub(super) fn added_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     active: &Active,
     b: &Unit,
     a: &Unit,
-) -> Pips {
+) -> Due {
     let n = super::super::n_pairs(cx.g);
-    let held = Blocking::of(cx, b, n);
-    active.block_cost(b, a, held)
+    active.block_cost(cx, (b, a), n)
 }
 
 /// `need` other blockers in `mine` can block `a` on top of what `blocks` cost and `first` (CR
@@ -285,7 +284,7 @@ pub(in crate::control::combat) fn partners_affordable<
         let Some(b2) = other_partner(cx, a, (row, skip_slot), slot, mine, active) else {
             continue;
         };
-        let cost = added_cost(cx, active, &b2, a);
+        let cost = added_cost(cx, active, &b2, a).pips;
         // A partner that is offered no more can't join it either (`pair_allowed`).
         if !checks::is_zero(&cost) && super::refused_out(cx, mine.seat) {
             continue;

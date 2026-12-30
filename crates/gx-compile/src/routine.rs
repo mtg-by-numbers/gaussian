@@ -133,7 +133,7 @@ pub(crate) mod sacrifice;
 mod sacrifice_any;
 mod seam;
 mod shield;
-mod sticker;
+pub(crate) mod sticker;
 mod target_sum;
 pub(crate) mod targets;
 pub use carries::carries_group;

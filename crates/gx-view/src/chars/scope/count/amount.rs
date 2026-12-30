@@ -10,7 +10,9 @@ use crate::chars::scope::board::Board;
 use crate::chars::values::Values;
 use crate::chars::{ChEntry, field, has_subtype, party, shared, sig, sig_of};
 use crate::derive;
-use gx_prog::count::{COUNT_OPPONENTS, amount, amount_each, amount_of, counts_filter, of_it};
+use gx_prog::count::{
+    COUNT_OPPONENTS, amount, amount_each, amount_of, counts_filter, counts_unspent, of_it,
+};
 use gx_prog::filter::values;
 use gx_prog::subtype_kinds::ty::CREATURE;
 use gx_state::store::d06_layers::CeEntry;
@@ -43,6 +45,7 @@ impl Walk<'_, '_> {
             }
             amount::ON_HOST => self.on_host(arg, e),
             // One for each object the part changes: [`Self::amount_of_it`].
+            _ if counts_unspent(arg) => derive::unspent(self.f, usize::from(ctl)) as i32,
             _ if counts_filter(arg) => self.filtered_size(arg, ctl, e),
             _ if amount_each(arg) => 0,
             what => self.linked(what, arg as u8, e),

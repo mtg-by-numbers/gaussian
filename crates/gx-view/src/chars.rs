@@ -138,7 +138,7 @@ pub use level::{casting_active, cda_active, level_of, record_active, repl_active
 mod granted;
 pub use granted::{
     Kept, hexproofs as granted_hexproofs, high_water as granted_high_water,
-    keywords_of::Found as KeywordsFound, landwalks as granted_landwalks,
+    keywords_of::Found as KeywordsFound, landwalks as granted_landwalks, landwalks_now,
     protections as granted_protections, protections_chosen as granted_protections_chosen,
     routines as granted_routines,
 };

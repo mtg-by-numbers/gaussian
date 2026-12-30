@@ -240,6 +240,39 @@ pub const fn numbers(c: u8) -> (u8, u8) {
     (c / (HIGHEST + 1), c & HIGHEST)
 }
 
+/// The row [`given::LINK`] of a choice kept for the abilities a copy effect gives (CR 607.5).
+pub mod given {
+    /// The link id (`gx-core::marks::link::GIVEN_CHOICE`).
+    pub const LINK: u16 = 0x7FC8;
+    /// The low bits that hold the choice; the kind is in as many above it, and the number of the
+    /// effect in the rest.
+    const BITS: u32 = 4;
+
+    /// The value of the row for the choice `v` of kind `k` under the effect `by`; `None` for one that
+    /// does not fit.
+    pub fn pack(k: u8, v: u16, by: u16) -> Option<u16> {
+        let fits = k >> BITS == 0 && v >> BITS == 0 && by >> (2 * BITS) == 0;
+        fits.then_some(by << (2 * BITS) | u16::from(k) << BITS | v)
+    }
+
+    /// The kind, the choice and the number of the effect in the value `row`.
+    pub fn read(row: u16) -> (u8, u16, u16) {
+        ((row >> BITS & 15) as u8, row & 15, row >> (2 * BITS))
+    }
+}
+
+/// Whether `ops` hold a `DESIGNATE` that has a permanent keep a choice (CR 607.2d;
+/// [`DESIGNATE_KEEP_CHOICE`](crate::enter::DESIGNATE_KEEP_CHOICE)).
+pub fn keeps(ops: &[crate::op::d02_ir_program_filters::Op]) -> bool {
+    ops.iter().any(|w| {
+        w.opcode == crate::op::Opcode::Designate as u8
+            && crate::op::Instr::decode(*w).is_ok_and(|i| {
+                matches!(i.args[1], crate::op::Arg::Imm(id)
+                    if id as u8 == crate::enter::DESIGNATE_KEEP_CHOICE)
+            })
+    })
+}
+
 /// The row of kind `k`; `None` for [`kind::NONE`] and a number past the last.
 #[inline]
 pub fn row(k: u8) -> Option<Row> {

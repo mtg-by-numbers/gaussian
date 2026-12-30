@@ -46,7 +46,7 @@ use gx_view::derive::{Buffer, Source, ViewId};
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
 pub(crate) mod arrival;
-mod copied;
+pub(in crate::exec) mod copied;
 mod designated;
 mod full_records;
 mod full_sets;
@@ -64,7 +64,7 @@ const SET_SHIFT: u16 = 8;
 const LIVE_SCOPE: u16 = 1 << 12;
 
 /// Whether bit `i` of a free mask is set (free).
-fn free(words: &[u32], i: usize) -> bool {
+pub(in crate::exec) fn free(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 
@@ -260,17 +260,15 @@ impl Exec<'_> {
             return Ok(());
         }
         let recipient = departed.unwrap_or(recipient);
+        let Some((source, chosen_flag)) = self.row_source(g, Self::imm(c)) else {
+            return Ok(());
+        };
         if !plain && form > 0 && gx_state::mutant::on("body-shield-index-ignored") {
             return Ok(());
         }
         let mut sh = Shield {
             recipient,
-            source: self
-                .ctx
-                .slots
-                .get(Ctx::Source as usize)
-                .copied()
-                .unwrap_or(0),
+            source,
             remaining,
             source_filter: if plain { 0 } else { form },
             rider: if plain {
@@ -283,13 +281,22 @@ impl Exec<'_> {
                 .slots
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
-            flags,
+            flags: flags | chosen_flag,
         };
+        self.shield_maker(g, &mut sh);
         // Engine point (CR 611.2a, wrong): it ends with the turn.
         if !gx_state::mutant::on("made-row-ends-with-turn") {
             sh.set_expires(ends);
         }
         self.stage_shield(&*g, &sh, pc)
+    }
+
+    /// The body row `sh` keeps the last-known row of the object that made it when that has left already and the text
+    /// that follows the row reads it (CR 608.2h, 615.5; `emit::shield_lki`).
+    fn shield_maker<G: EmitStore + Source + ?Sized>(&self, g: &mut G, sh: &mut Shield) {
+        let text = crate::act::delayed_source::text_of(self.work.derive.prog, sh);
+        let row = text.and_then(|t| self.source_row(g, t, sh.source).checked_add(1));
+        sh.source = row.map_or(sh.source, u32::from);
     }
 
     /// Runs `REGENERATE obj` (CR 701.19a, 614.8): stages a `ShieldAdd` for a

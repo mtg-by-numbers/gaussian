@@ -146,6 +146,16 @@ pub const REVEALS_DRAWN: u8 = 38;
 /// `seat` the player. Written only in a program that hears one (`gx_prog::side::ACTS_ON`), for a permission whose
 /// rule says so. Appended.
 pub const PERMISSION_USED: u8 = 47;
+/// A sticker was put on an object (CR 123.3): `a` the object, `b` the kind of sticker (0 name, 1 art, 2 ability, 3 a
+/// power and toughness) and `seat` its owner, who put it. After its `StickerPut` in the batch, and only in a program
+/// that hears it (`gx_prog::side::ACTS_ON`). Appended.
+pub const STICKERED: u8 = 43;
+/// That sticker was a name sticker: a row beside [`STICKERED`]. Appended.
+pub const NAME_STICKERED: u8 = 44;
+/// It was an art sticker: as [`NAME_STICKERED`]. Appended.
+pub const ART_STICKERED: u8 = 45;
+/// It was an ability sticker: as [`NAME_STICKERED`]. Appended.
+pub const ABILITY_STICKERED: u8 = 46;
 
 /// Whether `k` is an act that a program records with the one `DESIGNATE` id for the acts of a player:
 /// the kinds from 23 to [`ROLLED`] and from [`ROLLED_TO_VISIT`] to [`CLAIMED`] that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
@@ -154,10 +164,10 @@ pub fn recorded(k: u8) -> bool {
     told && ALL.iter().any(|&(id, _)| id == k)
 }
 
-/// Whether the amount of act `k` is its event's `b`: a scry's or surveil's cards (CR 701.22d, 701.25d), or
-/// what [`recorded`] acts keep there.
+/// Whether the amount of act `k` is its event's `b`: a scry's or surveil's cards (CR 701.22d, 701.25d), the
+/// kind of a sticker (CR 123.1), or what [`recorded`] acts keep there.
 pub fn counts(k: u8) -> bool {
-    matches!(k, SCRIED | SURVEILED) || recorded(k)
+    matches!(k, SCRIED | SURVEILED | STICKERED..=ABILITY_STICKERED) || recorded(k)
 }
 
 /// Which prevention a [`DAMAGE_PREVENTED`] row is about, for its `c`. Two rows of one batch
@@ -231,4 +241,8 @@ pub const ALL: &[(u8, &str)] = &[
     (OPENED, "OPENED"),
     (CLAIMED, "CLAIMED"),
     (PERMISSION_USED, "PERMISSION_USED"),
+    (STICKERED, "STICKERED"),
+    (NAME_STICKERED, "NAME_STICKERED"),
+    (ART_STICKERED, "ART_STICKERED"),
+    (ABILITY_STICKERED, "ABILITY_STICKERED"),
 ];

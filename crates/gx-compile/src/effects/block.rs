@@ -156,6 +156,21 @@ fn creatures(x: &Continuous, one: bool, err: &str) -> Result<CheckScope, Refusal
     .ok_or_else(|| err.to_owned())
 }
 
+/// The check of what the effect `x` keeps from being the target of `by`: of the `one` object of its record, or
+/// of the live set it describes (CR 115.1, 611.2c).
+fn bars_target(
+    by: &gx_ir::filter::Filter,
+    x: &Continuous,
+    one: bool,
+    st: &Subtypes,
+) -> Result<gx_prog::combat::Check, Refusal> {
+    match &x.on {
+        Recipient::Live(s) => crate::combat::untargetable(by, Some(s), st),
+        _ if one => crate::combat::untargetable(by, None, st),
+        _ => Err("engine:target ban set of an effect".to_owned()),
+    }
+}
+
 /// The part of effect `x` for its rule `r` (CR 611.2c).
 pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<EffectPart, Refusal> {
     if let Some(op) = crate::rule::effect_op(r) {
@@ -200,6 +215,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
             _ => crate::combat::blocked_by_effect(by, st)?,
         },
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
+        Rule::CantBeTargeted(by) => bars_target(by, x, one, st)?,
         // Whose creatures is in the record, or everyone's, read as attackers are declared, as they are then (CR
         // 611.2c, 508.1c); every other word about them refuses.
         Rule::CantAttackYou { owner: false, .. } if let Some(whose) = banned(x) => {

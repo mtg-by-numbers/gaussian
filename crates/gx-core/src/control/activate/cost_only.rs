@@ -82,15 +82,19 @@ pub(crate) fn energy_most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     super::costs::energy_most(cx, seat, ab.costs)
 }
 
-/// Whether `seat` can pay `ab`'s `LIFE_VALUE` legs for `units` units of the
-/// amount a payment read (CR 119.4, 118.12).
-pub(crate) fn life_value_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether `seat` has the life and the energy that `ab` takes for `units` units of the
+/// amount a payment read (CR 107.14, 118.3, 118.12, 119.4).
+pub(crate) fn units_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     ab: &Ability<'_>,
     units: u32,
 ) -> bool {
-    super::costs::life::value_payable(cx, seat, ab.costs, units)
+    let most = super::costs::energy_most(cx, seat, ab.costs);
+    // Engine point (CR 118.3): wrong, a payment of more energy than there is is offered.
+    let short = most.is_some_and(|m| m < units);
+    (!short || gx_state::mutant::on("energy-value-offered-short"))
+        && super::costs::life::value_payable(cx, seat, ab.costs, units)
 }
 
 /// [`ready`] for a cost with hybrid or Phyrexian symbols: some assignment of
@@ -196,8 +200,10 @@ pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if key == crate::control::special::foretell::COST_KEY_FORETELL {
         return crate::control::special::foretell::cost_ability(cx, f);
     }
-    if key == crate::control::special::plot::COST_KEY_PLOT {
-        return crate::control::special::plot::cost_ability(cx, f);
+    if key == crate::control::special::plot::COST_KEY_PLOT
+        || key == crate::control::special::plot::COST_KEY_GIVEN_PLOT
+    {
+        return crate::control::special::plot::cost_ability(cx, f, key);
     }
     if key == crate::control::special::room::COST_KEY_DOOR.0
         || key == crate::control::special::room::COST_KEY_DOOR.1

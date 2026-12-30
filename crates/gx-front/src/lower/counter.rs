@@ -233,6 +233,7 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         // CR 122.1b: a keyword counter, by its index.
         _ => plain(name)
             .or_else(|| keyword(name))
+            .or_else(|| rare(name))
             .ok_or_else(|| format!("CounterName::{name}")),
     }
 }
@@ -248,64 +249,17 @@ pub fn object_kind(k: &Value) -> Result<Counter, Refusal> {
     }
 }
 
-/// The kind byte of a counters atom that counts every kind (`gx_prog::filter::atom::ANY_COUNTER`).
-pub(super) const ANY: u8 = 0xff;
-
-/// The counter-pool id of a counter kind (CR 122.1), as the compiler's
-/// `routine::counter::of` names it; `gx-compile` tests the two agree.
-pub const fn counter_id(c: Counter) -> u8 {
-    match c {
-        Counter::PlusOne => 1,
-        Counter::MinusOne => 2,
-        Counter::Loyalty => 3,
-        Counter::Defense => 4,
-        Counter::Stun => 5,
-        Counter::Page => 6,
-        Counter::Shield => 7,
-        Counter::Finality => 8,
-        Counter::Hone => 9,
-        Counter::Lore => 10,
-        Counter::Level => 11,
-        Counter::Charge => 12,
-        Counter::Gold => 13,
-        Counter::Soul => 14,
-        Counter::Incubation => 15,
-        Counter::Fellowship => 16,
-        Counter::Divinity => 17,
-        Counter::Revival => 18,
-        Counter::Wish => 19,
-        Counter::Bait => 20,
-        Counter::Stash => 21,
-        Counter::Time => 22,
-        // `kind` makes only a `Plain` that has an id.
-        Counter::Plain(i) => match gx_ir::effect::plain_counter_id(i) {
-            Some(id) => id,
-            None => ANY,
-        },
-        // CR 122.1a, 613.4c: non-±1/±1 power/toughness counters carry their pool id.
-        Counter::Pt(code) => code,
-        // `filter` refuses a keyword or player counter before it asks for an id.
-        Counter::Keyword(_)
-        | Counter::Poison
-        | Counter::Energy
-        | Counter::Rad
-        | Counter::Experience
-        | Counter::Ticket
-        | Counter::EachKind => ANY,
-    }
-}
-
 /// "With [a number of] counters on it", the arguments of `ObjectFilter::Counters` (CR 122.1):
-/// a kind the engine has an id for, or `null`, which counts every counter on the object
+/// a kind, or `null`, which counts every counter on the object
 /// (loyalty and defense counters are counters, CR 306.5b, 310.4b).
 pub(super) fn filter(a: &Value) -> Result<Filter, Refusal> {
     let kind = match field(a, "kind") {
-        Value::Null => ANY,
-        // CR 122.1b: no counters atom names a keyword or player counter's id yet.
+        Value::Null => Counter::EachKind,
+        // CR 122.1b: no board shows a filter over a keyword counter yet; a player's is on no object.
         k => match kind(k)? {
             Counter::Keyword(_) => return Err(shape("keyword counter filter")),
             c if c.on_player() => return Err(shape("keyword counter filter")),
-            c => counter_id(c),
+            c => c,
         },
     };
     let cmp = comparison(field(a, "comparison"))
@@ -329,11 +283,11 @@ pub(super) fn some(f: &Value) -> bool {
         && matches!(
             filter(args(f)),
             Ok(Filter::Counters {
-                kind: ANY,
+                kind: Counter::EachKind,
                 cmp: Cmp::Gt,
                 value: Num::Fixed(0)
             } | Filter::Counters {
-                kind: ANY,
+                kind: Counter::EachKind,
                 cmp: Cmp::Ge,
                 value: Num::Fixed(1)
             })
@@ -349,6 +303,13 @@ pub(in crate::lower) fn plain(name: &str) -> Option<Counter> {
         .position(|n| *n == base)?;
     let i = u8::try_from(i).ok()?;
     gx_ir::effect::plain_counter_id(i).map(|_| Counter::Plain(i))
+}
+
+/// The [`Counter::Rare`] the parser's counter name `name` is, if few cards use it (CR 122.1;
+/// `gx_ir::effect::RARE_COUNTERS`).
+fn rare(name: &str) -> Option<Counter> {
+    let i = gx_ir::effect::RARE_COUNTERS.binary_search(&name.strip_suffix("Counter")?);
+    u8::try_from(i.ok()?).ok().map(Counter::Rare)
 }
 
 /// The [`Counter::Keyword`] the parser's counter name `name` is, if it is a

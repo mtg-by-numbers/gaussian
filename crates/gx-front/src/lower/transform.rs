@@ -59,7 +59,7 @@ pub fn state(v: &Value) -> Option<Filter> {
             Filter::Zone(Zone::Exile),
             Filter::HasFamily(KeywordFamily::Suspend),
             Filter::Counters {
-                kind: super::counter::counter_id(Counter::Time),
+                kind: Counter::Time,
                 cmp: Cmp::Ge,
                 value: Num::Fixed(1),
             },

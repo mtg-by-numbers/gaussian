@@ -7,10 +7,12 @@
 //! after the damage is replaced (`gx-core::replace::body`).
 
 use super::{ProgFilters, ReplDef, flags, routine};
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Subtypes};
 use crate::routine::counter;
 use crate::routine::m1p::dmgrepl_any;
-use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody, DamageClass};
+use gx_ir::shield::{
+    BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody, DamageClass, ShieldTextOf,
+};
 use gx_prog::repl::body::{BODY, BODY_TOKENS, Body, STEPS, Step, act, number as code, on, when};
 
 /// Pushes the row of `b` onto `out`: one for the objects and the players together, or one each
@@ -65,7 +67,7 @@ pub(super) fn number(
         return Err("engine:replacement body steps".into());
     }
     for (to, s) in body.steps.iter_mut().zip(steps) {
-        *to = step(s, rider, &mut pf.run)?;
+        *to = step(s, rider, &mut pf.run, pf.st)?;
     }
     let tokens = body.steps.iter().filter(|s| s.act == act::TOKENS).count();
     if tokens > 1 {
@@ -104,6 +106,41 @@ pub(super) fn behind_move(
     Ok(())
 }
 
+/// The routine of a made row about damage that has the text `then` followed (CR 614.1a, 615.5): the one step of a
+/// new body row behind a shield, or, where the damage is `dealt` as it is, the step after that one.
+pub(crate) fn beside_damage(
+    then: &gx_ir::shield::ShieldText,
+    dealt: bool,
+    pf: &mut ProgFilters<'_>,
+) -> Result<u16, Refusal> {
+    let on = match then.about {
+        ShieldTextOf::Target(_) if dealt => return Err("engine:text beside damage".into()),
+        ShieldTextOf::Target(_) => on::KEPT,
+        ShieldTextOf::DamageSource => on::DAMAGE_SOURCE,
+    };
+    let text = Step {
+        act: act::RUN,
+        on,
+        times: 1,
+        prevented: !dealt,
+        what: u16::from(pf.run.take().ok_or("engine:replacement body routine")?),
+        ..Step::NONE
+    };
+    let mut body = Body::of(!dealt);
+    if dealt {
+        let stays = Step {
+            act: act::SET,
+            times: 1,
+            ..Step::NONE
+        };
+        body.steps = [stays, text];
+        return push(body, BODY, pf);
+    }
+    body.steps[0] = text;
+    let k = routine::arg(push(body, BODY, pf)?) & 0xFF;
+    Ok(gx_prog::repl::body::shield(k as u8))
+}
+
 /// The routine of a new body row that has the routine of the given trigger `k` run in place of a draw
 /// (CR 614.11).
 pub(super) fn run(k: u8, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
@@ -130,10 +167,10 @@ fn push(body: Body, first: u16, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal
 
 /// The row of one step; `rider` is the next rider index of the face's tokens, `run` the row of the text that
 /// is followed.
-fn step(s: &BodyStep, rider: usize, run: &mut Option<u8>) -> Result<Step, Refusal> {
+fn step(s: &BodyStep, rider: usize, run: &mut Option<u8>, st: &Subtypes) -> Result<Step, Refusal> {
     let (act, on, what) = match &s.act {
-        BodyAct::Put(k, on) => (act::PUT, *on, u16::from(counter::of(*k)?)),
-        BodyAct::Remove(k, on) => (act::REMOVE, *on, u16::from(counter::of(*k)?)),
+        BodyAct::Put(k, on) => (act::PUT, *on, u16::from(counter::of(*k, st)?)),
+        BodyAct::Remove(k, on) => (act::REMOVE, *on, u16::from(counter::of(*k, st)?)),
         BodyAct::Mill(on) => (act::MILL, *on, 0),
         BodyAct::ExileTop(on) => (act::EXILE_TOP, *on, 0),
         BodyAct::Tokens(_) => {
@@ -151,8 +188,8 @@ fn step(s: &BodyStep, rider: usize, run: &mut Option<u8>) -> Result<Step, Refusa
         BodyAct::Set => (act::SET, BodyOn::You, 0),
         BodyAct::ShuffleIn => (act::SHUFFLE_IN, BodyOn::Affected, 0),
         BodyAct::Heal => (act::HEAL, BodyOn::Affected, 0),
-        BodyAct::More(n) => (act::MORE, whose(*n), read(*n)?),
-        BodyAct::PreventSome(n) => (act::PREVENT, whose(*n), read(*n)?),
+        BodyAct::More(n) => (act::MORE, whose(*n), read(*n, st)?),
+        BodyAct::PreventSome(n) => (act::PREVENT, whose(*n), read(*n, st)?),
     };
     let on = match on {
         BodyOn::You => on::YOU,
@@ -175,9 +212,9 @@ fn of(s: &BodyStep, act: u8, on: u8, what: u16) -> Step {
 }
 
 /// The code of the number `n` (`gx_prog::repl::body::number`).
-fn read(n: BodyNumber) -> Result<u16, Refusal> {
+fn read(n: BodyNumber, st: &Subtypes) -> Result<u16, Refusal> {
     Ok(match n {
-        BodyNumber::Counters(k) => u16::from(counter::of(k)?),
+        BodyNumber::Counters(k) => u16::from(counter::of(k, st)?),
         BodyNumber::Power => code::POWER,
         BodyNumber::Creatures => code::CREATURES,
     })

@@ -1,0 +1,88 @@
+# p2 becomes the monarch. A creature of p1 enters whose ability would crown p1, and another deals combat damage to p2, but p1 can't become
+# the monarch this turn: p2 stays it (ruling of 2020-11-10). In a later turn p1 can.
+scenario a-real-creature-crowns-an-opponent-who-keeps-the-crown-from-its-controller-that-turn
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer monarch trigger combat multiplayer
+def "Lone Hero" oracle b48da54c-002f-4afb-9fdf-2a3e1cf77383
+def "Loyal Captain" oracle d29d3b44-06dd-45dd-bbb2-506a6fce6a8d
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Lone Hero" as @a
+card p1 battlefield "Plain Ox" as @o
+card p1 hand "Loyal Captain" as @k
+mana p1 {R}{G}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+not-designated p2 monarch
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p2
+
+[actions]
+p1 op MOVE @k battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+monarch p2
+not-designated p1 monarch
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @o p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+monarch p2
+not-designated p1 monarch
+
+[actions]
+p1 pass-to p2 upkeep
+p1 op DESIGNATE p1 monarch 1
+
+[expect]
+monarch p1

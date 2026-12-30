@@ -536,7 +536,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if s != usize::from(seat)
             && live & (1 << s) != 0
             && active.may_attack(cx, u, checks::Defending::Player(s as u8))
-            && checks::is_zero(&active.attack_cost(u, checks::Defending::Player(s as u8)))
+            && (active.attack_cost(cx, u, checks::Defending::Player(s as u8))).free()
         {
             p.best = p.best.max(p.obeyed(s as u32));
         }
@@ -547,14 +547,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         for slot in super::members(walkers, 0) {
             if let Some(w) = super::unit(cx, slot)
                 && Active::of_walker(&w).is_none_or(|d| active.may_attack(cx, u, d))
-                && checks::is_zero(&active.attack_cost(
-                    u,
-                    checks::Defending::Permanent {
-                        seat: w.controller,
-                        walker: true,
-                        ctl: w.controller,
-                    },
-                ))
+                && free_to(cx, active, u, &w)
             {
                 p.best = p.base;
                 break;
@@ -563,6 +556,21 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     best_objects(cx, u, walkers, active, &mut p);
     p
+}
+
+/// Whether an attack of `u` on the planeswalker `w` has no cost (CR 508.1d).
+fn free_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    u: &Unit,
+    w: &Unit,
+) -> bool {
+    let at = checks::Defending::Permanent {
+        seat: w.controller,
+        walker: true,
+        ctl: w.controller,
+    };
+    active.attack_cost(cx, u, at).free()
 }
 
 /// CR 508.1d: an object an effect names obeys that requirement when it is a
@@ -579,14 +587,7 @@ fn best_objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if super::members(walkers, 0).any(|w| w == slot)
             && let Some(w) = super::unit(cx, slot)
             && Active::of_walker(&w).is_none_or(|d| active.may_attack(cx, u, d))
-            && checks::is_zero(&active.attack_cost(
-                u,
-                checks::Defending::Permanent {
-                    seat: w.controller,
-                    walker: true,
-                    ctl: w.controller,
-                },
-            ))
+            && free_to(cx, active, u, &w)
         {
             p.best = p.best.max(p.obeyed(TARGET_OBJ + slot as u32));
         }

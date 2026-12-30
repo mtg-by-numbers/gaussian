@@ -51,7 +51,9 @@ pub enum Step {
 }
 
 mod trigger_event;
-pub use trigger_event::{Alone, ObjectDeed, PlayedFrom, PlayerDeed, TriggerEvent, WholeAttack};
+pub use trigger_event::{
+    Alone, ObjectDeed, PlayedFrom, PlayerDeed, StickerKind, TriggerEvent, WholeAttack,
+};
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
 /// it holds.
@@ -291,6 +293,16 @@ pub enum ActCond {
     },
     /// The activator has completed a dungeon in this game (CR 602.5, 309.7).
     DungeonCompleted,
+    /// "One mana of any colour among" the objects passing `filter`: the activator's permanents, the cards
+    /// of their graveyard, or the cards in exile linked to the source (CR 105.2, 106.1). The compiler gives one
+    /// ability for each colour, offered while it is there, and one that adds nothing while none is (CR
+    /// 106.5). `filter` names neither a controller, an owner nor a zone.
+    ColourAmong {
+        /// The battlefield, a graveyard or exile.
+        zone: Zone,
+        /// What each object must be.
+        filter: Filter,
+    },
     /// Only as an instant: when the activator has priority, which nobody has who pays a cost (CR 602.5e,
     /// 605.3a).
     AsInstant,

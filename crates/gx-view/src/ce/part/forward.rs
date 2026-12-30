@@ -372,6 +372,9 @@ macro_rules! forward_program {
         fn has_plot(&$s) -> bool {
             $inner.has_plot()
         }
+        fn plots_from_top(&$s) -> bool {
+            $inner.plots_from_top()
+        }
         fn plot_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
             $inner.plot_cost(card)
         }
@@ -449,6 +452,9 @@ macro_rules! forward_program {
         }
         fn mana_riders(&$s) -> &[gx_prog::mana_rider::Row] {
             $inner.mana_riders()
+        }
+        fn rare_counters(&$s) -> &[u8] {
+            $inner.rare_counters()
         }
         fn mana_sources(&$s) -> &[gx_prog::filter::Filter] {
             $inner.mana_sources()
@@ -552,6 +558,9 @@ macro_rules! forward_program {
         fn creature_rank(&$s, id: u16) -> u8 {
             $inner.creature_rank(id)
         }
+        fn typed_mana_asks(&$s) -> u8 {
+            $inner.typed_mana_asks()
+        }
         fn chosen_type_mana(&$s) -> bool {
             $inner.chosen_type_mana()
         }
@@ -599,6 +608,9 @@ macro_rules! forward_program {
         }
         fn gives_wide_rule(&$s) -> bool {
             $inner.gives_wide_rule()
+        }
+        fn effects_bar_targets(&$s) -> bool {
+            $inner.effects_bar_targets()
         }
         fn gives_replacement(&$s) -> bool {
             $inner.gives_replacement()
@@ -701,6 +713,9 @@ macro_rules! forward_program {
         }
         fn has_stickers(&$s) -> bool {
             $inner.has_stickers()
+        }
+        fn counts_stickers(&$s) -> bool {
+            $inner.counts_stickers()
         }
         fn sticker_sheet(&$s, card: u16) -> Option<&gx_prog::sticker::Sheet> {
             $inner.sticker_sheet(card)
@@ -809,6 +824,9 @@ macro_rules! forward_program {
         }
         fn reads_pairs(&$s) -> bool {
             $inner.reads_pairs()
+        }
+        fn keeps_choices(&$s) -> bool {
+            $inner.keeps_choices()
         }
         fn reads_arrivals(&$s) -> bool {
             $inner.reads_arrivals()

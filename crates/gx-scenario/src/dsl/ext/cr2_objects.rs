@@ -45,10 +45,11 @@ fn playable_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         // `foretell`: foretelling the card from hand (CR 116.2h, 702.143a).
         c.i += 1;
         out.push(Arg::Word("foretell".into()));
-    } else if c.peek_word() == Some("plot") {
-        // `plot`: plotting the card from hand (CR 116.2k, 702.170a).
+    } else if let Some(w @ ("plot" | "given-plot")) = c.peek_word() {
+        // `plot`: plotting the card for its plot cost (CR 116.2k, 702.170a); `given-plot`: for the one a rule
+        // gives it.
         c.i += 1;
-        out.push(Arg::Word("plot".into()));
+        out.push(Arg::Word(w.into()));
     } else if let Some(w @ ("unlock-left" | "unlock-right" | "end-effect")) = c.peek_word() {
         // `end-effect`: paying for the end of an effect on the object (CR 116.2c).
         // `unlock-left`, `unlock-right`: paying a Room's locked half (CR 116.2m, 709.5e).

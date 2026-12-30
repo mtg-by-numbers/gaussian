@@ -24,6 +24,8 @@ pub struct Only {
     /// A prohibition (CR 118.12): it can't be spent on what the other places name, and pays
     /// anything else, every cost an instruction makes too.
     pub not: bool,
+    /// A spell it is spent on can't be countered (CR 101.2, 106.6).
+    pub uncounterable: bool,
 }
 
 /// The sources of the abilities that mana may be spent to activate (CR 106.6).

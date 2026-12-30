@@ -293,12 +293,19 @@ impl Statics {
             .any(|(_, r)| gx_prog::player_rule::bans(r))
     }
 
-    /// Whether some given static says that a player can't play lands (CR 101.2, 305.2), or that the legend
-    /// rule doesn't apply to some permanents (CR 704.5j).
+    /// Whether some given static says that a player can't play lands (CR 101.2, 305.2), search libraries (CR 701.23a)
+    /// or become the monarch (CR 726.2), or that the legend rule doesn't apply to some permanents (CR 704.5j).
     pub fn any_given_wide_rule(&self) -> bool {
         use gx_prog::player_rule::{PlayerRule, kind};
-        let wide =
-            |r: &PlayerRule| matches!(r.what(), kind::CANT_PLAY_LANDS | kind::NO_LEGEND_RULE);
+        let wide = |r: &PlayerRule| {
+            matches!(
+                r.what(),
+                kind::CANT_PLAY_LANDS
+                    | kind::NO_LEGEND_RULE
+                    | kind::CANT_SEARCH
+                    | kind::CANT_BECOME_MONARCH
+            )
+        };
         self.rules.iter().any(|(_, r)| r.iter().any(wide))
     }
 

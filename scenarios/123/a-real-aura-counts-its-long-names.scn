@@ -1,0 +1,84 @@
+# The word has eight letters or more: the creature fights, and gets +0/+2. A short word later adds nothing, and the Aura
+# without a word from its own ability starts no fight.
+scenario a-real-aura-counts-its-long-names
+cites 123.6
+source cr-rule 123.6
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle 4413cb03-d6e9-4e6c-b5fe-9240ca0ebd13
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Fight" oracle 5f589a11-1601-4a17-92d6-58e9dd9b00f2
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 battlefield "Stand-in Wall" as @w1
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p2 battlefield "Stand-in Bear" as @x
+card p1 hand "Stand-in Fight" as @a
+card p1 hand "Stand-in Fight" as @d
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+tickets p1 20
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose 0
+p1 choose 0
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 2 4
+zone @x graveyard
+zone @b battlefield
+
+[actions]
+p1 activate @w1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @a
+p1 choose 1
+p1 choose 0
+
+[expect]
+stickers @a 2
+stats @b 2 4
+
+[actions]
+p1 cast @d target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+stack 0
+stats @c 2 2

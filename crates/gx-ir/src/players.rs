@@ -19,6 +19,9 @@ pub enum Seats {
     Opponents,
     /// Every player still in the game, "starting with you" (CR 701.38a).
     AllFromYou,
+    /// As [`Self::AllFromYou`], and each player votes: the body is one vote, done again for each further vote
+    /// the player must or may cast (CR 701.38d).
+    Voters,
 }
 
 /// The players of some seats of whom a condition is true (CR 102.1, 603.4, 608.2h): "an

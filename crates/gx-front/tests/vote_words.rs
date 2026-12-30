@@ -57,7 +57,7 @@ fn each_player_from_you_adds_one_to_the_number_of_a_word() {
     let Effect::ForEachPlayer(x) = &e[2] else {
         panic!("a loop: {e:?}");
     };
-    assert_eq!(x.seats, Seats::AllFromYou);
+    assert_eq!(x.seats, Seats::Voters);
     let [Effect::ChooseAmongBy(PlayerRef::Bound(0), lists)] = &x.body[..] else {
         panic!("the voter chooses: {:?}", x.body);
     };

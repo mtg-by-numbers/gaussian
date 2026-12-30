@@ -542,7 +542,14 @@ fn slot_walk<const REDACT: bool, B: MarkOps>(
 fn pools_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, known: u8) {
     for_each_used(r.shields, r.shields_free, |_, v| {
         h.w(pos(r, v.recipient));
-        h.w(pos(r, v.source));
+        // The object that made it, or the chosen source that the row has in its place.
+        h.w(pos(
+            r,
+            match gx_state::event::emit::maker(r.lki, v) {
+                0 => v.source,
+                it => it,
+            },
+        ));
         h.w(u64::from(v.remaining) << 32 | u64::from(v.source_filter) << 16 | u64::from(v.rider));
         h.w(u64::from(v.bits_controller) << 8 | u64::from(v.flags));
     });

@@ -83,9 +83,15 @@ macro_rules! items {
         fn gives_cast_ban(&self) -> bool {
             false
         }
-        /// Whether some [`granted_static`](Self::granted_static) says that a player can't play lands
-        /// (CR 101.2, 305.2), or that the legend rule doesn't apply to some permanents (CR 704.5j).
+        /// Whether some [`granted_static`](Self::granted_static) says that a player can't play lands, search
+        /// libraries or become the monarch (CR 101.2, 305.2, 701.23a, 726.2), or that the legend rule doesn't
+        /// apply to some permanents (CR 704.5j).
         fn gives_wide_rule(&self) -> bool {
+            false
+        }
+        /// Whether some effect says that a permanent can't be the target of something
+        /// ([`gx_prog::combat::Kind::CantBeTargeted`]; CR 115.1, 611.2a).
+        fn effects_bar_targets(&self) -> bool {
             false
         }
         /// Whether some [`granted_static`](Self::granted_static) gives a replacement effect (CR 113.10, 614.1a).

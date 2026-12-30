@@ -155,6 +155,8 @@ fn announced_leg(many: Many, part: &CostPart, st: &Subtypes) -> Result<spell::Le
         (CostPart::Sacrifice { .. }, _) => return Err("engine:cost sacrifice X".into()),
         (CostPart::Move { .. }, EXILE_FROM_GRAVEYARD) => EXILE_GY_X,
         (_, spell::leg::TAP_UNTAPPED) => TAP_UNTAPPED_X,
+        (_, gx_prog::part::REVEAL) => gx_prog::part::REVEAL_X,
+        (_, gx_prog::spell_legs::PAY_ENERGY) => gx_prog::part::PAY_ENERGY_X,
         (_, spell::leg::REMOVE_COUNTERS_SELF) => REMOVE_COUNTERS_SELF_X,
         _ if many == Many::X && !matches!(part, CostPart::RemoveCounters { .. }) => {
             return Err(part_reason(part).into());
@@ -171,8 +173,12 @@ fn announced_leg(many: Many, part: &CostPart, st: &Subtypes) -> Result<spell::Le
         let n = l.n & 0xFF00 | u16::from(least);
         return Ok(spell::Leg { kind, n, ..l });
     }
-    sole(many)?;
-    Ok(spell::Leg { kind, ..l })
+    // CR 601.2b: "one or more" is no 0; only the exile of cards has room for it.
+    let n = match many {
+        Many::Least(least) if kind == EXILE_GY_X => l.n | u16::from(least) << 8,
+        _ => sole(many).map(|()| l.n)?,
+    };
+    Ok(spell::Leg { kind, n, ..l })
 }
 
 /// The refusal of a number the payment cannot announce.
@@ -423,14 +429,14 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         // bits 8 to 15.
         CostPart::PutCountersOnSource { kind, count } => spell::Leg {
             kind: leg::ADD_COUNTERS_SELF,
-            n: u16::from(*count) | u16::from(counter_id(*kind)?) << 8,
+            n: u16::from(*count) | u16::from(counter_id(*kind, st)?) << 8,
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::RemoveCounters {
             from: ObjSet::One(ObjRef::Source),
             counter,
             count: Value::Fixed(n),
-        } => remove_self_leg(*counter, *n)?,
+        } => remove_self_leg(*counter, *n, st)?,
         // CR 118.3: how many come off each is the payer's choice, a decision no leg has.
         CostPart::RemoveCounters {
             from: ObjSet::Zone { .. },
@@ -456,13 +462,17 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
 /// A cost of counters removed from the source (CR 118.3, 602.2b, 122.6): the
 /// count in bits 0 to 7 of the leg's `n` and the kind in bits 8 to 15; no kind
 /// named is counters of any kind (CR 122.1), one or two: the engine asks for so many kinds.
-fn remove_self_leg(counter: Option<gx_ir::effect::Counter>, n: i32) -> Result<spell::Leg, Refusal> {
+fn remove_self_leg(
+    counter: Option<gx_ir::effect::Counter>,
+    n: i32,
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
     let count = u8::try_from(n)
         .ok()
         .filter(|&n| n >= 1)
         .ok_or_else(|| "compile:counter count".to_owned())?;
     let kind = match counter {
-        Some(c) => counter_id(c)?,
+        Some(c) => counter_id(c, st)?,
         None if count <= 2 => gx_prog::filter::atom::ANY_COUNTER,
         None => return Err("engine:cost remove counters any kind".into()),
     };
@@ -497,7 +507,9 @@ fn kw_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             filter: f,
             counter,
             count,
-        } if counter_id(*counter)? == routine::counter::MINUS_ONE => put_minus_leg(f, *count, st),
+        } if counter_id(*counter, st)? == routine::counter::MINUS_ONE => {
+            put_minus_leg(f, *count, st)
+        }
         CostPart::RemoveCountersFrom {
             filter: f,
             counter,
@@ -553,7 +565,7 @@ fn remove_from_leg(
     st: &Subtypes,
 ) -> Result<spell::Leg, Refusal> {
     let kind = match counter {
-        Some(c) => counter_id(c)?,
+        Some(c) => counter_id(c, st)?,
         None if count == 1 => gx_prog::filter::atom::ANY_COUNTER,
         None => return Err("engine:cost remove counters any kind".into()),
     };
@@ -666,7 +678,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::DiscardHand => "engine:cost part discard hand",
         CostPart::RevealHand => "engine:cost part reveal hand",
         CostPart::PayLife(_) => "engine:cost part life",
-        CostPart::PayEnergy(_) => "engine:cost part energy",
+        CostPart::PayEnergy(_) | CostPart::PayEnergyValue(_) => "engine:cost part energy",
         CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore => {
             "engine:cost part energy any amount"
         }
@@ -742,8 +754,8 @@ pub(crate) fn is_half_life(v: &Value) -> bool {
 
 /// The counter id a [`gx_ir::effect::Counter`] names (CR 122.1), as an
 /// activation cost's counter word reads it.
-fn counter_id(c: gx_ir::effect::Counter) -> Result<u8, Refusal> {
-    routine::counter::of(c)
+fn counter_id(c: gx_ir::effect::Counter, st: &Subtypes) -> Result<u8, Refusal> {
+    routine::counter::of(c, st)
 }
 
 /// The legs a mana cost's announced parts add (CR 602.2b, 601.2b): one
@@ -798,14 +810,11 @@ pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
     super::super::paid::second_off_stack(legs, mana)?;
     // CR 107.3a: a tap of X announces too, so neither has one.
     let announces = |l: &spell::Leg| {
-        matches!(
-            l.kind,
-            spell::leg::X_MANA
-                | gx_prog::spell_legs::TAP_UNTAPPED_X
-                | gx_prog::spell_legs::SACRIFICE_X
-                | gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X
-                | gx_prog::spell_legs::EXILE_GY_X
-        )
+        l.part().announced()
+            || matches!(
+                l.kind,
+                spell::leg::X_MANA | gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X
+            )
     };
     // CR 107.3a: the one X of the ability is the number removed or one announced, never both.
     let counters = |l: &spell::Leg| l.kind == gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X;

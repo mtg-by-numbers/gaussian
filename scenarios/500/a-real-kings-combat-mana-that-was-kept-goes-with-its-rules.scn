@@ -1,0 +1,65 @@
+# The {R}{R}{R}{R} of 7472af8e-2e93-43b2-bc32-a3741f6d7502 lasts until combat ends (CR 500.5).
+# f92aaa00-6ece-4033-b3df-b2fc2c4718d9 keeps red mana, so nothing is lost as combat ends and
+# nobody is asked, though 7472af8e-2e93-43b2-bc32-a3741f6d7502 and
+# 579225b5-50e2-4891-8871-0bf6dbc07e33 differ. From then on it is mana like any other: with all
+# three gone it is lost with the step.
+scenario a-real-kings-combat-mana-that-was-kept-goes-with-its-rules
+cites 500.5
+source cr-rule 500.5
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in King" oracle 7472af8e-2e93-43b2-bc32-a3741f6d7502
+def "Stand-in Locus" oracle 579225b5-50e2-4891-8871-0bf6dbc07e33
+def "Stand-in Ember" oracle f92aaa00-6ece-4033-b3df-b2fc2c4718d9
+
+[setup]
+card p1 battlefield "Stand-in King" as @k
+card p1 battlefield "Stand-in Locus" as @o
+card p1 battlefield "Stand-in Ember" as @e
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 4
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+pool p1 4
+
+[actions]
+p1 pass-to p2 begin-combat
+
+[expect]
+pool p1 4
+
+[actions]
+p1 op EXILE @e
+p1 op EXILE @k
+p1 op EXILE @o
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p1 0

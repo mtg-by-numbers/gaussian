@@ -247,7 +247,10 @@ fn pick(
         t.release(mark, c);
     }
     let d = t.reg()?;
-    let e = t.reg()?;
+    // A vote for a word takes one from the answer before each later test, and no register for the test: the
+    // numbers of the words need them.
+    let less = first == 0 && imm >> gx_prog::op::OPTION_VOTES != 0;
+    let e = if less { d } else { t.reg()? };
     let mark = t.next;
     t.lines.push(format!("CHOOSE_VALUE r{d}, #{imm}, {seat}"));
     let (saved_look, saved_found) = (t.look_used, t.found_live);
@@ -259,8 +262,10 @@ fn pick(
         (t.look_used, t.found_live) = (saved_look, saved_found);
         let last = i + 1 == lists.len();
         let skip = (!last).then(|| {
-            if i + first > 0 {
-                t.lines.push(format!("EQ r{e}, r{d}, #{}", i + first));
+            match i + first {
+                0 => {}
+                _ if less => t.lines.push(format!("SUB r{d}, r{d}, #1")),
+                k => t.lines.push(format!("EQ r{e}, r{d}, #{k}")),
             }
             hole(t)
         });
@@ -279,7 +284,7 @@ fn pick(
             fill(
                 t,
                 at,
-                if i + first > 0 {
+                if i + first > 0 && !less {
                     format!("JUMP_IF_NOT r{e}, #{next}")
                 } else {
                     format!("JUMP_IF r{d}, #{next}")

@@ -11,6 +11,7 @@
 //! | `Rule::NoMaxHandSize` | [`kind::HAND_SIZE`] | 402.2 | built |
 //! | `Rule::HandSizeBy(n)` | [`kind::HAND_SIZE`], `n` | 402.2 | built |
 //! | `Rule::HandSizeIs(v)` | [`kind::HAND_SIZE_IS`], `n`, or [`kind::HAND_SIZE_LESS`] a count | 402.2, 613.11 | built (0 to 31; a condition too; any other number refuses `engine:hand size number`) |
+//! | `Rule::CantSearch`, `Rule::CantBecomeMonarch` | [`kind::CANT_SEARCH`], [`kind::CANT_BECOME_MONARCH`] | 101.2, 701.23a, 726.4 | built (a condition refuses `engine:player rule scope`) |
 //! | `Rule::KeepsAtZeroLife` | [`kind::KEEPS_AT_ZERO_LIFE`] | 704.5a, 101.2 | built (a condition refuses `engine:player rule scope`) |
 //! | `Rule::CantActivateSome(which, f)` | [`kind::CANT_ACTIVATE`], the sources in the filter | 602.5 | built (during combat too) |
 //! | `Rule::LoyaltyMay(l, f)` | [`kind::LOYALTY_GRANT`], `n` a [`loyalty`], the permanents in the filter | 606.3, 702.6a | built (a condition too) |
@@ -32,7 +33,8 @@
 //! | `Rule::Shroud`, `Rule::PlayerProtection(f)` | [`kind::HEXPROOF`], `n` a [`ward`](gx_prog::player_rule::ward) and `f` the filter | 702.18a, 702.16a | built |
 //! | `Rule::MayStayTapped`, of the permanent itself | [`kind::KEEP_TAPPED`] | 502.3 | built (a condition refuses `engine:player rule scope`) |
 //! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
-//! | `Rule::ManaBecomes(c)` | [`kind::RETAIN_MANA`], `n` the mana type over [`retain::BECOMES`] | 500.5, 106.4, 614.1a | built for colourless; a colour refuses `engine:unspent mana becomes a colour`: with a second type about, the player chooses which rule applies (616.1), and nothing asks |
+//! | `Rule::ManaBecomes(c)` | [`kind::RETAIN_MANA`], `n` the mana type over [`retain::BECOMES`] | 500.5, 106.4, 614.1a | built |
+//! | `Rule::ManaCostsLife` | [`kind::RETAIN_MANA`], `n` [`retain::COSTS_LIFE`] | 106.4, 119.3 | built |
 //! | `Rule::RevealFirstDraw` | [`kind::REVEAL_FIRST_DRAW`], `n` the bits of [`first_draw`] | 121.2, 701.20a | built (a condition refuses `engine:player rule scope`) |
 //! | `Rule::AttacksWithOne { you }` | [`kind::ATTACKS_WITH_ONE`], `n` 1 if `you` | 508.1d | built (a condition refuses `engine:player rule scope`) |
 //! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
@@ -57,7 +59,7 @@ use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::{DESPITE_PLAYERS, MAX_PER_FACE};
 use gx_prog::player_rule::{
-    PlayerRule, first_draw, from_exile, gate, kind, loyalty, retain, taps_as, ward, whom,
+    PlayerRule, first_draw, from_exile, gate, kind, loyalty, plots, retain, taps_as, ward, whom,
 };
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
@@ -77,6 +79,7 @@ fn enters_rule(c: &Change) -> PlayerRule {
         finality,
         exiled,
         heard,
+        flash,
     } = c
     else {
         return PlayerRule::NONE;
@@ -87,16 +90,19 @@ fn enters_rule(c: &Change) -> PlayerRule {
         bit(*tapped, enters::TAPPED)
             | bit(*finality, enters::FINALITY)
             | bit(*exiled, enters::INTO_EXILE)
-            | bit(*heard, enters::HEARD),
+            | bit(*heard, enters::HEARD)
+            | bit(*flash, enters::FLASH),
     )
 }
 
 /// The rule `x` that changes what happens to the player: what their unspent mana becomes (CR 500.5, 106.4),
 /// what radiation does (CR 122.1i), how much they see as they surveil (CR 701.25b), whether the first card
-/// they draw is revealed (CR 121.2), whether they have to attack with a creature (CR 508.1d).
+/// they draw is revealed (CR 121.2), whether they have to attack with a creature (CR 508.1d),
+/// how often they vote (CR 701.38d), what they can't do (CR 101.2).
 fn changed(x: &Rule) -> Result<PlayerRule, Refusal> {
     Ok(match x {
-        Rule::ManaBecomes(Some(_)) => return Err("engine:unspent mana becomes a colour".into()),
+        Rule::ManaBecomes(Some(c)) => of_kind(kind::RETAIN_MANA, retain::BECOMES + *c as u8),
+        Rule::ManaCostsLife => of_kind(kind::RETAIN_MANA, retain::COSTS_LIFE),
         // The type after the five colours: colourless.
         Rule::ManaBecomes(_) => of_kind(kind::RETAIN_MANA, retain::BECOMES + 5),
         Rule::SurveilMore(n) => of_kind(kind::SURVEIL_MORE, *n),
@@ -105,7 +111,21 @@ fn changed(x: &Rule) -> Result<PlayerRule, Refusal> {
             (u8::from(*own_turn) * first_draw::OWN_TURN) | (u8::from(*may) * first_draw::MAY),
         ),
         Rule::AttacksWithOne { you } => of_kind(kind::ATTACKS_WITH_ONE, u8::from(*you)),
+        Rule::AdditionalVote(may) => of_kind(kind::ADDITIONAL_VOTE, u8::from(*may)),
+        Rule::CantSearch => of_kind(kind::CANT_SEARCH, 0),
+        Rule::CantBecomeMonarch => of_kind(kind::CANT_BECOME_MONARCH, 0),
         _ => of_kind(kind::RADIATION_GAINS, 0),
+    })
+}
+
+/// The top card of the library has plot, or with a filter may be plotted when it passes (CR 702.170a).
+fn plots_top(f: Option<&gx_ir::filter::Filter>, st: &Subtypes) -> Result<PlayerRule, Refusal> {
+    let Some(f) = f else {
+        return Ok(of_kind(kind::PLOTS_TOP, plots::HAS));
+    };
+    Ok(PlayerRule {
+        filter: crate::filter::compile(f, Site::Other, st)?,
+        ..of_kind(kind::PLOTS_TOP, plots::MAY)
     })
 }
 
@@ -123,10 +143,15 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             Rule::DespiteHexproof => of_kind(kind::TARGETABLE_DESPITE, DESPITE_PLAYERS),
             Rule::KeepsAtZeroLife => of_kind(kind::KEEPS_AT_ZERO_LIFE, 0),
             Rule::ManaBecomes(_)
+            | Rule::ManaCostsLife
             | Rule::RadiationGainsLife
             | Rule::SurveilMore(1..)
             | Rule::RevealFirstDraw { .. }
-            | Rule::AttacksWithOne { .. } => changed(x)?,
+            | Rule::AttacksWithOne { .. }
+            | Rule::AdditionalVote(_)
+            | Rule::CantSearch
+            | Rule::CantBecomeMonarch => changed(x)?,
+            Rule::PlotsTop(f) => plots_top(f.as_ref(), st)?,
             // The amount shares its byte with the condition (`gate`).
             Rule::DamageFloor(n) if *n < 32 => of_kind(kind::DAMAGE_FLOOR, *n),
             Rule::UntapLimit(n, f) if (1..32).contains(n) => PlayerRule {
@@ -308,7 +333,7 @@ fn unusable_rule(
 
 /// `f`, of a spell or ability on the stack, as a filter of the spell or of the ability's source (CR
 /// 113.7): that is the object the engine tests.
-fn of_source(f: &gx_ir::filter::Filter) -> Result<gx_ir::filter::Filter, Refusal> {
+pub(crate) fn of_source(f: &gx_ir::filter::Filter) -> Result<gx_ir::filter::Filter, Refusal> {
     use gx_ir::filter::Filter;
     Ok(match f {
         Filter::AbilityOf(x) => {
@@ -1128,6 +1153,7 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
             | kind::KEEPS_AT_ZERO_LIFE
             | kind::EXTRA_LANDS
             | kind::CANT_PLAY_LANDS
+            | kind::CANT_SEARCH
             | kind::UNTAP_LIMIT
             | kind::FLASH_FOR
             | kind::HEXPROOF
@@ -1208,5 +1234,24 @@ pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Resul
     if out.len() > MAX_PER_FACE {
         return Err("engine:player rules".to_owned());
     }
+    flash_alone(out)?;
     Ok(true)
+}
+
+/// Refuses a face where "as though it had flash" would reach more than its own permission: what goes with a spell cast
+/// by a permission is read for the face (CR 601.3e).
+fn flash_alone(rules: &[PlayerRule]) -> Result<(), Refusal> {
+    use gx_prog::player_rule::enters;
+    let goes = |r: &&PlayerRule| r.what() == kind::PLAY_LIMITED_ENTERS;
+    let permits = |r: &&PlayerRule| matches!(r.what(), kind::PLAY_FROM_TOP | kind::PLAY_LIMITED);
+    let flash = rules.iter().filter(goes).any(|r| r.n & enters::FLASH != 0);
+    if flash
+        && (
+            rules.iter().filter(goes).count(),
+            rules.iter().filter(permits).count(),
+        ) != (1, 1)
+    {
+        return Err("engine:flash beside another play permission".to_owned());
+    }
+    Ok(())
 }

@@ -154,7 +154,7 @@ fn add_counters(
     if **e != Expr::CountersOn(Some(k), *o) {
         return counter::add_counters(on, k, count, alone, c, t);
     }
-    let id = counter::of(k)?;
+    let id = counter::of(k, t.st)?;
     let src = guards::resolve_obj(*o, t)?;
     let d = t.reg()?;
     t.lines.push(format!("COUNT_COUNTERS r{d}, {src}, #{id}"));
@@ -236,13 +236,11 @@ pub(super) fn pre_count(t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         let id = match k {
             None => 0,
-            Some(k) => counter::of(match k {
-                // Mutant: the other kind of the `±1/±1` pair is counted.
-                Counter::PlusOne if crate::toggle::on("counters-on-reads-other-kind") => {
-                    Counter::MinusOne
-                }
-                k => k,
-            })?,
+            // Mutant: the other kind of the `±1/±1` pair is counted.
+            Some(Counter::PlusOne) if crate::toggle::on("counters-on-reads-other-kind") => {
+                counter::of(Counter::MinusOne, t.st)?
+            }
+            Some(k) => counter::of(k, t.st)?,
         };
         let d = t.reg()?;
         t.lines.push(format!("COUNT_COUNTERS r{d}, r{i}, #{id}"));
@@ -329,7 +327,7 @@ pub(super) fn of_dealer(n: &Value, s: u8, t: &mut Text<'_>) -> Result<Option<Str
         Expr::CountersOn(Some(k), ObjRef::Target(i))
             if *i == s && !t.lines.iter().any(|l| counter_test::moves(l)) =>
         {
-            let (id, d) = (counter::of(*k)?, t.reg()?);
+            let (id, d) = (counter::of(*k, t.st)?, t.reg()?);
             t.lines.push(format!("COUNT_COUNTERS r{d}, r{s}, #{id}"));
             Ok(Some(format!("r{d}")))
         }
@@ -369,7 +367,7 @@ pub(super) fn read(
                 }
                 k => k,
             };
-            let id = counter::of(k)?;
+            let id = counter::of(k, t.st)?;
             let d = t.reg()?;
             t.lines.push(format!("COUNT_COUNTERS r{d}, r{i}, #{id}"));
             Ok(format!("r{d}"))
@@ -391,7 +389,7 @@ pub(super) fn read(
             {
                 return Ok("#0".into());
             }
-            let id = counter::of(k)?;
+            let id = counter::of(k, t.st)?;
             let d = t.reg()?;
             t.lines
                 .push(format!("COUNT_COUNTERS r{d}, ctx.self, #{id}"));
@@ -410,7 +408,7 @@ fn spell_enters_with(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let id = counter::of(counter)?;
+    let id = counter::of(counter, t.st)?;
     let Some(k) = gx_prog::enter::ENTERS_WITH.iter().find(|k| k.counter == id) else {
         return Err("engine:counter a spell enters with".into());
     };

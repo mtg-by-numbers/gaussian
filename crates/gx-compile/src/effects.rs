@@ -590,6 +590,7 @@ fn has_part(e: &Effect) -> bool {
         )
         || when_spent(e).is_some()
         || in_place_of_an_event(e).is_some()
+        || matches!(e, Effect::MakeReplacement(x) if x.then.is_some())
         || seat::given(e).is_some()
         || crate::routine::exchange::part(e).is_some()
 }
@@ -619,6 +620,13 @@ fn lone_part(
     if let Some(k) =
         in_place_of_an_event(e).and_then(|r| crate::replace::drawn::routine_row(r, st, granted))
     {
+        return Some(k.map(|k| EffectPart::new(Op::GrantTrigger(k), false)));
+    }
+    if let Effect::MakeReplacement(x) = e
+        && let Some(then) = &x.then
+    {
+        use crate::routine::reflexive::{in_place, row};
+        let k = in_place(|| row(&then.text, None, st, granted));
         return Some(k.map(|k| EffectPart::new(Op::GrantTrigger(k), false)));
     }
     crate::routine::exchange::part(e)
@@ -861,7 +869,7 @@ pub(crate) fn entering(
         return Err("engine:entering effect registers".into());
     }
     let line = (t.lines.len() > had).then(|| t.lines.pop()).flatten();
-    Ok((live::dur_code(x.duration)?, line))
+    Ok((live::dur_code(x.duration, t.st)?, line))
 }
 
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR

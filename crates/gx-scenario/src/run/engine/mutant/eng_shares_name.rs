@@ -8,6 +8,9 @@
 
 group! {
     EngSharesName;
+    /// The power or mana value of an earlier target is read as 0 where a later one is compared with it
+    /// (wrong, CR 601.2c, 115.3).
+    TargetPropZero,
     /// The context holds no name for any earlier target, so a name filter
     /// matches no other object (wrong, CR 201.2a).
     SharesNameUnread,
@@ -83,6 +86,7 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::TargetPropZero, "target-prop-reads-zero"),
     (M::SharesNameUnread, "shares-name-unread"),
     (M::SharesSigUnread, "shares-sig-unread"),
     (M::DepartedTargetUnread, "departed-target-shares-nothing"),
@@ -116,6 +120,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::TargetPropZero,
+        &["601.2c"],
+        &[
+            "a-real-swap-takes-a-creature-no-stronger-than-the-one-it-gives",
+            "a-real-trade-does-not-offer-a-permanent-nothing-can-be-had-for",
+        ],
+    ),
     (
         M::SharesNameUnread,
         &["609.1"],
@@ -319,6 +331,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::TargetPropZero, "gx-core::filter_cx::targets"),
     (M::SharesNameUnread, "gx-core::filter_cx::targets::fill_names"),
     (M::SharesSigUnread, "gx-core::filter_cx::targets::fill_names"),
     (M::DepartedTargetUnread, "gx-core::filter_cx::targets::fill_names"),

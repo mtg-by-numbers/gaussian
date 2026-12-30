@@ -387,6 +387,9 @@ pub enum CostPart {
     },
     /// The X the rest of the cost announces is this at least: "X can't be 0" (CR 107.3a, 601.2b, 602.2b).
     LeastX(u8),
+    /// Pay energy for each unit of the number, read once as the payment is made ("an amount of {E} equal to its mana
+    /// value", CR 107.14, 608.2c). A payment made as something resolves only.
+    PayEnergyValue(Value),
 }
 
 /// The number of a [`CostPart::Announced`].

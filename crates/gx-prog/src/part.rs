@@ -173,6 +173,13 @@ impl Part {
         matches!(self.takes, Takes::Pick) && !matches!(self.does, Does::Tap)
     }
 
+    /// Whether an ability's X is announced for it (CR 107.3a, 602.2b): it is paid as [`Part::plain`] of that X.
+    #[inline]
+    #[must_use]
+    pub const fn announced(self) -> bool {
+        matches!(self.takes, Takes::PickX) && !self.has(flag::SPELL)
+    }
+
     /// Whether it taps what the payer picks.
     #[inline]
     #[must_use]
@@ -266,7 +273,7 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 74;
+pub const COUNT: usize = 76;
 
 use flag::{ANYONE, CAST, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
 use from::{FIELD, HAND, YARD};
@@ -347,6 +354,8 @@ parts! {
     HELPED = 71: Nothing Nobody 0, Stays, KEEPS_X | CAST;
     REMOVE_COUNTERS_SELF_X = 72: Take Source FIELD, Stays, KEEPS_X, as REMOVE_COUNTERS_SELF;
     BEHOLD_EXILE = 73: Give Pick FIELD | HAND, Exile, CAST;
+    REVEAL_X = 74: Show PickX HAND, Stays, KEEPS_X, as REVEAL;
+    PAY_ENERGY_X = 75: Energy PickX 0, Stays, KEEPS_X, as PAY_ENERGY;
 }
 
 /// The entry of kind `k`; [`NONE`] for a number that names none.

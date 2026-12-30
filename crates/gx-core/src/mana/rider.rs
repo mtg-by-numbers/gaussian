@@ -12,6 +12,7 @@ pub use gx_prog::mana_rider::{
 };
 
 use gx_prog::filter::{ObjectSubtypes, object_subtypes};
+use gx_prog::mana_only::FIRST;
 use gx_prog::mana_rider::{self as table, gives};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, cast_as, ce_flag, dur, record_to_words};
@@ -31,7 +32,7 @@ pub const GRANT_EOT: u16 = 1 << 0;
 /// `MANA_RIDER` link bit 1: grant haste while on the battlefield.
 pub const GRANT_INDEF: u16 = 1 << 1;
 
-/// Records any rider mana spent on spell `o` from `cells`/`take` (CR 106.6, 601.2h).
+/// Records any mana spent that does something to its spell, on spell `o` from `cells`/`take` (CR 106.6, 601.2h).
 #[inline]
 pub(crate) fn record_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -39,8 +40,10 @@ pub(crate) fn record_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cells: &[u32; mana::CELLS],
     take: &[u16; mana::CELLS],
 ) -> Result<(), StepError> {
-    let any = cells.iter().zip(take).any(|(&c, &n)| {
-        n > 0 && is_rider(mana::class(mana::key_of(c))) && !persists(mana::class(mana::key_of(c)))
+    // The rows of the two tables of what mana does or pays: classes `FIRST` to 125 of the riders.
+    // The class byte of mana of a chosen creature type is no row: the slow part leaves it out.
+    let any = (cells.iter().zip(take)).any(|(&c, &n)| {
+        n > 0 && (FIRST..table::PERSIST_COMBAT_CLASS).contains(&mana::class(mana::key_of(c)))
     });
     if any {
         record_spent_slow(cx, o, cells, take)?;
@@ -81,6 +84,25 @@ pub(crate) fn gains_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// Whether some mana of the program makes a spell it is spent on one that can't be countered (CR 101.2).
 pub(crate) fn shields(prog: &dyn gx_view::ce::part::Program) -> bool {
     (prog.mana_riders().iter()).any(|r| r.gives == gives::CANT_BE_COUNTERED)
+        || (prog.mana_only().iter()).any(|r| r.gives == gives::CANT_BE_COUNTERED)
+}
+
+/// Whether mana that may pay for some spells alone was spent, and makes such a spell one that can't be countered
+/// (CR 101.2, 106.6; `gx_prog::mana_only::Row::gives`).
+fn only_shields(
+    prog: &dyn gx_view::ce::part::Program,
+    cells: &[u32; mana::CELLS],
+    take: &[u16; mana::CELLS],
+) -> bool {
+    let rows = prog.mana_only();
+    let row = |key| {
+        // The class byte of mana of a chosen creature type is that type, and no row.
+        let typed = mana::of_type(mana::attr(key));
+        let k = mana::class(key).checked_sub(FIRST).filter(|_| !typed)?;
+        rows.get(usize::from(k))
+    };
+    let mut spent = cells.iter().zip(take).filter(|(_, n)| **n > 0);
+    spent.any(|(&c, _)| row(mana::key_of(c)).is_some_and(|r| r.gives == gives::CANT_BE_COUNTERED))
 }
 
 /// The units spent of each row of the table in `cells` taking `take`.
@@ -88,7 +110,7 @@ fn units_by_row(cells: &[u32; mana::CELLS], take: &[u16; mana::CELLS]) -> [u16; 
     let mut spent = [0u16; table::ROWS];
     for (&c, &n) in cells.iter().zip(take) {
         if let Some(r) = (n > 0)
-            .then(|| row_of(mana::class(mana::key_of(c))))
+            .then(|| row_of(super::typed::kind(mana::key_of(c))))
             .flatten()
             && let Some(x) = spent.get_mut(usize::from(r))
         {
@@ -108,6 +130,12 @@ fn record_spent_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<(), StepError> {
     if gx_state::mutant::on("mana-rider-ignored") {
         return Ok(());
+    }
+    // Engine point (CR 106.6): wrong, mana limited to some spells gives them nothing.
+    if only_shields(cx.env.derive.prog, cells, take)
+        && !gx_state::mutant::on("mana-row-gives-nothing")
+    {
+        mark(cx, o, (link::SPELL_UNCOUNTERABLE, 1))?;
     }
     let rows = cx.env.derive.prog.mana_riders();
     let spent = units_by_row(cells, take);

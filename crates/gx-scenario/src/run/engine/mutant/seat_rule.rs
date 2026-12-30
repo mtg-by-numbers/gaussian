@@ -77,6 +77,14 @@ group! {
     UnspentManaDoesNotChange,
     /// Mana that becomes another type may be spent on anything (CR 106.6).
     ChangedManaLosesItsRestriction,
+    /// Of two types that unspent mana may become the first stands, and nobody is asked (CR 616.1).
+    UnspentManaTypeNotAsked,
+    /// Lost mana costs no life under the rule that it does (CR 119.3).
+    LostManaCostsNoLife,
+    /// Mana with a restriction or a rider is no unspent mana for those who count it (CR 106.4).
+    UnspentManaCountsPlainOnly,
+    /// Mana that lasts until combat ends keeps that mark where two rules differ and a third keeps its colour (CR 500.5).
+    KeptManaKeepsItsMark,
     /// A rule about the spells a player casts holds for a copy too (CR 707.10).
     CopiedSpellCountsAsCast,
     /// Damage that doesn't cause a loss of life takes the life (CR 120.3a).
@@ -150,6 +158,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlayerAuraFlagOff, "player-aura-flag-off"),
 (M::UnspentManaDoesNotChange, "unspent-mana-does-not-change"),
 (M::ChangedManaLosesItsRestriction, "changed-mana-loses-its-restriction"),
+(M::UnspentManaTypeNotAsked, "unspent-mana-type-not-asked"),
+(M::LostManaCostsNoLife, "lost-mana-costs-no-life"),
+(M::UnspentManaCountsPlainOnly, "unspent-mana-counts-plain-only"),
+(M::KeptManaKeepsItsMark, "mana-kept-by-colour-keeps-its-mark"),
 (M::CopiedSpellCountsAsCast, "copied-spell-counts-as-cast"),
 (M::HarmlessDamageTakesLife, "harmless-damage-takes-life"),
 (M::LimitedPermitExilesNothing, "limited-permit-exiles-nothing"),
@@ -454,6 +466,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
 (M::UnspentManaDoesNotChange, &["500.5"], &["a-real-artifact-keeps-unspent-mana-as-colourless-from-step-to-step", "a-real-idol-keeps-mana-and-a-hand-of-any-size"]),
 (M::ChangedManaLosesItsRestriction, &["106.6"], &["a-real-restriction-stays-with-unspent-mana-that-changes"]),
+(M::UnspentManaTypeNotAsked, &["616.1"], &["a-real-player-chooses-which-type-unspent-mana-becomes"]),
+(M::LostManaCostsNoLife, &["106.4"], &["lost-mana-costs-each-player-life-once"]),
+(M::UnspentManaCountsPlainOnly, &["106.4"], &["a-real-king-counts-restricted-mana-and-keeps-its-restriction"]),
+(M::KeptManaKeepsItsMark, &["500.5", "616.1"], &["a-real-kings-combat-mana-that-was-kept-goes-with-its-rules", "a-real-kings-combat-mana-that-was-kept-is-asked-for-later"]),
 (M::CopiedSpellCountsAsCast, &["101.2"], &["a-real-copy-of-a-spell-that-cant-be-countered-was-not-cast-and-is-countered"]),
 (M::HarmlessDamageTakesLife, &["120.3b", "118.3b"], &["a-real-monarchs-life-stays-what-it-was-through-damage", "a-real-monarch-pays-and-loses-life-though-damage-takes-none"]),
 (M::LimitedPermitExilesNothing, &["406.1", "701.6a"], &["a-real-mage-casts-one-spell-from-the-graveyard-in-each-own-turn", "a-real-countered-spell-that-a-mage-cast-from-the-graveyard-is-exiled"]),
@@ -527,6 +543,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlayerAuraFlagOff, "gx-view::sba_cand"),
 (M::UnspentManaDoesNotChange, "gx-core::control::step"),
 (M::ChangedManaLosesItsRestriction, "gx-core::control::step"),
+(M::UnspentManaTypeNotAsked, "gx-core::control::step"),
+(M::LostManaCostsNoLife, "gx-core::control::step"),
+(M::UnspentManaCountsPlainOnly, "gx-view::derive"),
+(M::KeptManaKeepsItsMark, "gx-core::control::step"),
 (M::CopiedSpellCountsAsCast, "gx-core::control::player_rules"),
 (M::HarmlessDamageTakesLife, "gx-core::replace"),
 (M::LimitedPermitExilesNothing, "gx-core::control::cast::price"),

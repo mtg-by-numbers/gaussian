@@ -527,7 +527,7 @@ pub(super) fn add_solver_edge<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             .is_some_and(|r| pairs::blocks_pair(cx, b.obj.to_u32(), r));
     if !dup && pairs::pair_may_block(cx, a, b, mine, active) {
         let lure = active.lure_req(cx, a, b);
-        let free = checks::is_zero(&pairs::added_cost(cx, active, b, a));
+        let free = pairs::added_cost(cx, active, b, a).free();
         prob.set_edge(i, j, free, lure);
     }
 }

@@ -316,7 +316,6 @@ impl Walk<'_, '_> {
     ) -> i32 {
         let extra = Extra::of(arg, ext, self.f, e);
         let prog = self.prog;
-        let basics = prog.basic_land_subtypes();
         let mask = core::cell::Cell::new(0u32);
         let every =
             gx_state::mutant::on("static-distinct-counts-permanents") || distinct_counts_objects();
@@ -334,16 +333,10 @@ impl Walk<'_, '_> {
             {
                 return false;
             }
-            let bits = if what == DISTINCT_LAND_TYPES {
-                basics
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &id)| has_subtype(prog, w, id))
-                    .take(if first { 1 } else { 5 })
-                    .fold(0u32, |m, (k, _)| m | 1 << k)
-            } else {
-                field(sig_of(w), sig::COLOURS, 8) as u32 & 0x1F
-            };
+            let mut bits = super::super::count::values(prog, what, w);
+            if first && what == DISTINCT_LAND_TYPES {
+                bits &= bits.wrapping_neg();
+            }
             mask.set(mask.get() | bits);
             every
         });
@@ -509,7 +502,11 @@ impl Walk<'_, '_> {
     /// The number a counted P/T part multiplies.
     fn pt_number(&self, p: &Part, ctl: u8, e: &CeEntry) -> i32 {
         if p.ext & EXT_FLAGS != 0 && p.ext & EXT_COUNTERS != 0 {
-            self.source_counters(p.arg as u8, e)
+            // CR 123.6d: the stickers of a kind on it are counted as its counters are.
+            match gx_prog::count::stickers_of(p.arg) {
+                Some(m) => crate::ce::sticker::counted((self.f, self.prog), e.src, m) as i32,
+                None => self.source_counters(p.arg as u8, e),
+            }
         } else if p.ext & EXT_FORM != 0 {
             let arg = p.arg & !(u64::MAX << COUNT_TYPES_NOT_SHIFT);
             let ext = p.ext & !EXT_FORM;

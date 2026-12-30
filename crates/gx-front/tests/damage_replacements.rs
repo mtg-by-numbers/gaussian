@@ -620,7 +620,7 @@ fn prevention_while_it_has_a_counter_lowers_with_the_test_on_its_recipients() {
             objects: Filter::AllOf(vec![
                 Filter::SameObject(ObjRef::Source),
                 Filter::Counters {
-                    kind: 1,
+                    kind: gx_ir::effect::Counter::PlusOne,
                     cmp: gx_ir::value::Cmp::Gt,
                     value: gx_ir::value::Value::Fixed(0),
                 },

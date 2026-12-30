@@ -126,6 +126,13 @@ impl Bill<'_> {
         }
         Some((at, Ask::Paid))
     }
+    /// How many objects are picked at pick `k` and still there: sacrifices are one action, paid
+    /// after the last pick (CR 602.2b, 603.2c).
+    pub fn waiting(&self, k: u8) -> u32 {
+        let Mode::Own(o) = self.mode else { return 0 };
+        let mut picks = o.picks().take(usize::from(k) + 1);
+        if picks.all(|p| matches!(p, Part::Sac(_))) { k.into() } else { 0 }
+    }
     /// The answers to pick `k`.
     pub fn own_moves(&self, at: At, k: u8) -> Vec<(Move, At, Ask)> {
         let Mode::Own(o) = self.mode else {

@@ -5,7 +5,8 @@
 //! a constant: one type, or one choice of type made once for all the units
 //! (`Once`), is the existing `AddMana` or `AddManaChoice` with the product
 //! as its amount (CR 106.1, 106.4). A choice made for each unit
-//! (`EachUnit`) needs one choice per unit and is refused `shape:mana each unit`;
+//! (`EachUnit`) is the choice among the bundles its units make where those are few, else refused
+//! `shape:mana each unit`;
 //! a count of objects is `AddManaCounted` (read on resolution, CR 106.4; one choice of the five colours
 //! for the whole count is its `Mana::Any`; a pick for each unit of a count is `AddManaCountedEach`,
 //! one loop in a routine that keeps its registers, so the compile refuses it in a mana ability); any other non-`Fixed` `filter::number` expression lowers the same way and unsupported shapes are refused at compile time.
@@ -29,17 +30,23 @@
 //! (CR 106.7) to a choice of types whose activated ability is gated by `ActCond::CouldProduce` of
 //! the permanents read; only an activated ability of one such mana body lowers ([`could::CouldGuard`]).
 //!
+//! [`among::colours`] lowers "one mana of any colour among" some objects the same way (`ActCond::ColourAmong`),
+//! and "for each colour among" them to `Effect::AddManaEachColour`.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{number, player_set};
+use super::tokens::SYNTHETIC_BINDING;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use commander::{command_casts, shares_commander_type};
 use gx_ir::effect::{Body, Counter, Effect, Mana};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::mana::{Gives, ManaMore, Mark, RiderUntil, SpentOn};
+use gx_ir::players::Seats;
 use gx_ir::value::Value as Num;
 
+mod among;
 mod commander;
 mod could;
 mod different;
@@ -62,6 +69,8 @@ enum Prod {
     Choice(Vec<Mana>, u8),
     /// `n` independent choices of 1 mana of any of the five colours (CR 106.1).
     EachUnit(u8),
+    /// The bundles a choice for each unit among a few types makes ([`each_unit`], CR 106.1).
+    Bundles(Vec<Vec<(Mana, u8)>>),
     /// One type, `per` units for each of a counted number (CR 106.4).
     Counted(Mana, u8, Num),
     /// One unit for each of a counted number, each of a type picked among
@@ -203,6 +212,33 @@ fn counted(r: &Value, c: Num, times: u8) -> Result<Prod, Refusal> {
     }
 }
 
+/// The most bundles that a choice for each unit is split into: a face has no more abilities.
+const BUNDLES: usize = 8;
+
+/// "`n` mana in any combination of" `types` (CR 106.1): the bundles of `n` units, the first types first, each an arm
+/// of the choice; `None` for more than [`BUNDLES`].
+fn each_unit(types: &[Mana], n: u8) -> Option<Prod> {
+    let mut arms: Vec<Vec<(Mana, u8)>> = vec![Vec::new()];
+    for (i, &m) in types.iter().enumerate() {
+        let last = i + 1 == types.len();
+        let mut next = Vec::new();
+        for arm in arms {
+            let left = n - arm.iter().map(|a| a.1).sum::<u8>();
+            let least = if last { left } else { 0 };
+            for k in (least..=left).rev() {
+                let mut one = arm.clone();
+                one.extend((k > 0).then_some((m, k)));
+                next.push(one);
+            }
+        }
+        arms = next;
+        if arms.len() > BUNDLES {
+            return None;
+        }
+    }
+    Some(Prod::Bundles(arms))
+}
+
 /// A `Repeat` (CR 106.1): its production made `count` times, the choice of a
 /// type, if any, made once. Any non-constant expression `filter::number` lowers
 /// compiles as a counted production read on resolution (CR 106.4, 605.3b).
@@ -236,7 +272,10 @@ fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
         if *colours == FIVE && total == n && n <= 10 {
             return Ok(Prod::EachUnit(n));
         }
-        return Err(shape("mana each unit"));
+        // Each unit one of a few types: a choice among the bundles those make.
+        return each_unit(colours, n)
+            .filter(|_| total == n && !colours.contains(&Mana::Chosen))
+            .ok_or_else(|| shape("mana each unit"));
     }
     Ok(p)
 }
@@ -251,6 +290,9 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             amount,
             identity: false,
         },
+        Prod::Bundles(arms) => {
+            Effect::ChooseAmong(arms.into_iter().map(|a| vec![Effect::AddMana(a)]).collect())
+        }
         Prod::EachUnit(n) => Effect::AddManaMore(Box::new(ManaMore {
             mana: vec![(Mana::Any, 1); usize::from(n)],
             only: None,
@@ -437,6 +479,12 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
     match player_set(field(a, "players"))? {
         PlayerSet::One(PlayerRef::You) => made(a),
         PlayerSet::One(who) => for_player(a, who),
+        // CR 106.4: each player gets the mana, in their own pool.
+        PlayerSet::All => {
+            let each = for_player(a, PlayerRef::Bound(SYNTHETIC_BINDING))?;
+            let one = super::tokens::by_makers(Some(Seats::All), vec![each]);
+            one.into_iter().next().ok_or_else(|| shape("add mana"))
+        }
         _ => Err(shape("add mana")),
     }
 }
@@ -474,6 +522,7 @@ fn made(a: &Value) -> Result<Effect, Refusal> {
         if let Some(r) = production(m)
             .or_else(|| different::colours(m))
             .or_else(|| could::could_produce(m))
+            .or_else(|| among::colours(m))
             .or_else(|| super::cmdr::mana(m))
         {
             return r;
@@ -496,7 +545,7 @@ fn made(a: &Value) -> Result<Effect, Refusal> {
 pub(super) fn mana_of(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
     match prod(m, 1)? {
         Prod::Choice(colours, n) if colours == FIVE => Ok(vec![(Mana::Any, n)]),
-        Prod::Choice(..) => Err(shape("mana restricted choice")),
+        Prod::Choice(..) | Prod::Bundles(_) => Err(shape("mana restricted choice")),
         Prod::EachUnit(n) => Ok(vec![(Mana::Any, 1); usize::from(n)]),
         Prod::Counted(..) | Prod::CountedEach(..) => Err(shape("mana counted restriction")),
         Prod::Fixed(v) => Ok(v),

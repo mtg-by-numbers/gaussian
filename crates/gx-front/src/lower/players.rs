@@ -351,7 +351,12 @@ pub(crate) fn plain_loop(a: &Value) -> Option<(Seats, u8)> {
 fn in_order(seats: Seats, a: &Value) -> Result<(Seats, u8), Refusal> {
     let seats = match a.get("starting_with") {
         None | Some(Value::Null) => seats,
-        Some(x) if kind(x) == Some("AbilityController") && seats == Seats::All => Seats::AllFromYou,
+        Some(x) if kind(x) == Some("AbilityController") && seats == Seats::All => {
+            match a.get(vote::VOTERS) {
+                Some(_) => Seats::Voters,
+                None => Seats::AllFromYou,
+            }
+        }
         _ => return Err(shape("for each starting player")),
     };
     if matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))) {
@@ -585,7 +590,8 @@ pub(super) fn each_owner(
 
 /// The operations [`kept`] takes: each acts for one player of the set and changes nothing the
 /// others' part of it reads.
-const BY_KEPT: [&str; 8] = [
+const BY_KEPT: [&str; 9] = [
+    "CreateContinuousEffect",
     "CreateTokens",
     "DealDamage",
     "Discard",
@@ -603,6 +609,8 @@ const BY_KEPT: [&str; 8] = [
 fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let set = match raw(a, "recipients") {
         Some(to) if name == "DealDamage" && raw_kind(to) == Some("Players") => raw(to, "args")?,
+        // A rule about the players for a time ("they can't gain life").
+        _ if name == "CreateContinuousEffect" => raw(raw(a, "affected")?, "Players")?,
         _ => raw(a, "players")?,
     };
     let n = binding_of(set)?;

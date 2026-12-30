@@ -2,6 +2,8 @@
 //! header and `[setup]` lines (docs/hld/16-scenarios.md, "Grammar"): the
 //! store, the seats, the cards and the turn.
 
+use gx_view::derive::Program;
+
 use super::*;
 
 impl<G: Layout> Game<G> {
@@ -67,6 +69,7 @@ impl<G: Layout> Game<G> {
                 .chain(obj::PT_COUNTERS.iter().map(|&(k, id, _, _)| (k.into(), id)))
                 .chain(program::keyword_counters(mutation))
                 .chain(plain_counters())
+                .chain(rare_counters(&prog))
                 .collect(),
             staged: vec![Event::ZERO; G::SLOTS / 2].into_boxed_slice(),
             payload: vec![0u16; 1024].into_boxed_slice(),
@@ -523,6 +526,13 @@ impl<G: Layout> Game<G> {
         r.header.seat_fields[3] = seat;
         self.touched(None, None, facet::TURN | facet::CONTROL | facet::TURN_PLAN);
     }
+}
+
+/// The scenario names of the rare counter names the program's cards use (`Program::rare_counters`).
+fn rare_counters(prog: &Prog) -> impl Iterator<Item = (String, u8)> {
+    use gx_front::ir::effect::{RARE_COUNTERS, RARE_PLACES};
+    let names = prog.rare_counters().iter().zip(RARE_PLACES);
+    names.filter_map(|(&i, id)| Some((RARE_COUNTERS.get(usize::from(i))?.to_lowercase(), id)))
 }
 
 /// The scenario names of the counters with no rules meaning of their own

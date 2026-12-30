@@ -303,6 +303,7 @@ impl Part {
             }
             0 => dyn_code::TURN_HISTORY,
             amount::LIFE | amount::LESS_MOST_LIFE => dyn_code::SEAT_LIFE,
+            _ if gx_prog::count::counts_unspent(self.arg) => dyn_code::SEAT_POOL,
             w if amount_linked(w) => dyn_code::LINKED_CREATURE_CARD,
             // A counted size follows cards, permanents and the players in the game by itself
             // (`chars::seed::unread::counts_moved`).

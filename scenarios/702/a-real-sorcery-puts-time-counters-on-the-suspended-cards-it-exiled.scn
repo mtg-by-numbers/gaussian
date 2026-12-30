@@ -1,0 +1,59 @@
+# p1's sorcery (Oracle id 724d933c) exiles the top three cards of p1's library, and p1 may play them this
+# turn. The two with suspend (Oracle ids 338c06ec, 15e4938d) get four time counters each, and the third
+# none. p1 casts one of the two from exile for its mana cost. The other is suspended, and loses a counter
+# in p1's next upkeep.
+scenario a-real-sorcery-puts-time-counters-on-the-suspended-cards-it-exiled
+cites 702.62a 702.62b
+source cr-rule 702.62a
+seats 4
+format commander
+tag oracle permission exile cast multiplayer
+def "Slow Marvel" oracle 724d933c-6e5f-458c-9b39-83b4662693ea
+def "Late Grief" oracle 338c06ec-47b5-47e7-9fe1-39ff381b36a5
+def "Late Turn" oracle 15e4938d-1cd3-4670-9de5-2dc10abe4c19
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Slow Marvel" as @s
+card p1 library "Late Grief" as @a
+card p1 library "Late Turn" as @w
+card p1 library "Moss Bear" as @b
+mana p1 {2}{R}{5}{B}{1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @a time 4
+now-counter @w time 4
+now-counter @b time 0
+castable-impulse @a
+castable-impulse @b
+not-castable-impulse @w
+
+[actions]
+p1 cast @a as impulse target p2
+
+[expect]
+zone @a stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+
+[expect]
+decision p1 priority
+not-castable-impulse @b

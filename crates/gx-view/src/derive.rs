@@ -207,6 +207,18 @@ pub fn start_life(facts: &[SeatFacts], seat: usize) -> Option<i32> {
     facts.get(seat).map(|f| i32::from(f.start_life))
 }
 
+/// The unspent mana of seat `seat`, of every type and whatever it may be spent on (CR 106.4).
+pub fn unspent(f: &Facts<'_>, seat: usize) -> u32 {
+    use gx_state::event::mana;
+    // Engine point (CR 106.4): wrong, only plain mana counts.
+    let plain = gx_state::mutant::on("unspent-mana-counts-plain-only");
+    f.seats.get(seat).map_or(0, |s| {
+        let cells = (0..mana::CELLS).map(|i| mana::cell(&s.mana_pool, i));
+        let counts = cells.filter(|&c| !plain || mana::class(mana::key_of(c)) == 0);
+        counts.map(|c| u32::from(mana::count(c))).sum()
+    })
+}
+
 /// The store fields the built views read, borrowed from one store.
 pub struct Facts<'a> {
     /// Seat count N of the layout (zone ids are sized by it).

@@ -28,7 +28,6 @@
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::counter::counter_id;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, ActCond, Limits, Repl};
@@ -126,9 +125,8 @@ fn band(
         ),
         (false, false) => return Err(shape("counter stages maximum")),
     };
-    let kind = counter_id(counter);
     let at = |cmp, n: i16| Filter::Counters {
-        kind,
+        kind: counter,
         cmp,
         value: Num::Fixed(i32::from(n)),
     };

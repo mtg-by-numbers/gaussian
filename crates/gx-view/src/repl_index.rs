@@ -48,7 +48,7 @@ use gx_state::zone::ZoneClass;
 
 mod build;
 pub(crate) use build::{OWED, refresh};
-pub use build::{body_source, may_hear, shield_prevents};
+pub use build::{body_source, body_text, may_hear, shield_prevents};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use build::{form_counts, reset_form_counts};

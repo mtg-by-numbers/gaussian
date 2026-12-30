@@ -357,7 +357,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     let filter = mod_filter(&spells, targeting, st)?;
     let per_counter = match m.scale {
         Scale::Fixed => 0,
-        Scale::PerSourceCounter(k) => counter::of(k)
+        Scale::PerSourceCounter(k) => counter::of(k, st)
             .ok()
             .filter(|&id| id != 0)
             .ok_or_else(|| "engine:cost modifier counter".to_owned())?,

@@ -15,6 +15,7 @@
 //!
 //! | `Effect::LoseGame(One(You))` | `LOSE_GAME ctx.controller` | 104.3e |
 //! | `Effect::LoseGame(One(EventSubject))`, "that player loses the game" | `LOSE_GAME ctx.event_a` | 104.3e, 603.2 |
+//! | `Effect::LoseGame(One(EnchantedBy(Source)))` | `GET r, ctx.self, ENCHANTED_PLAYER`; `LOSE_GAME r` | 104.3e, 303.4 |
 //! | `Effect::LoseGame(One(Target(i)))` | `LOSE_GAME ctx.target[i]` | 104.3e, 115.1 |
 //! | `Effect::WinGame(One(You))` | `WIN_GAME ctx.controller` | 104.2b |
 //! | `Effect::ModesUnchosen { this_turn }` | none: [`mode_history`] | 700.2b, 603.3c |
@@ -82,7 +83,10 @@ pub(crate) fn owns(e: &Effect) -> bool {
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::LoseGame(PlayerSet::One(
-            p @ (PlayerRef::You | PlayerRef::EventSubject | PlayerRef::Target(_)),
+            p @ (PlayerRef::You
+            | PlayerRef::EventSubject
+            | PlayerRef::Target(_)
+            | PlayerRef::EnchantedBy(ObjRef::Source)),
         )) => {
             // Scoped wrong compile (CR 603.2): "that player" is the controller.
             let you = crate::toggle::on("that-player-loses-as-you");

@@ -64,6 +64,28 @@ fn the_spells_are_any_filter() {
     assert_eq!(lower(&both), Ok(spells(of_type)));
 }
 
+/// CR 101.2, 106.6: "and that spell can't be countered" beside a limit is part of it; anything else there, or a mark on
+/// some of those spells alone, is refused.
+#[test]
+fn a_limit_may_make_its_spell_uncounterable() {
+    let legendary = cast(r#"{"kind":"Supertype","args":"Legendary"}"#);
+    let gives = |form: &str, of: &str| {
+        let term = format!(
+            r#"{{"kind":"Term","args":{{"family":"SpellEffect","form":"{form}","operands":[]}}}}"#
+        );
+        format!(r#"{{"All":[{legendary},{{"SpentGives":{{"effects":[{term}],"spells":{of}}}}}]}}"#)
+    };
+    let any = r#"{"kind":"Any"}"#;
+    let want = Only {
+        uncounterable: true,
+        ..spells(Filter::Supertype(Supertype::Legendary))
+    };
+    assert_eq!(lower(&gives("CantBeCountered", any)), Ok(want));
+    for (form, of) in [("CantBeCountered", CREATURE), ("Other", any)] {
+        assert_eq!(lower(&gives(form, of)), Err("shape:mana when spent".into()), "{form}");
+    }
+}
+
 /// CR 109.2, 109.2c: `permanents_only` is whether the sources are those on the battlefield.
 #[test]
 fn the_sources_of_abilities_have_their_zone() {

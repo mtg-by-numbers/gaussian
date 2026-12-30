@@ -1,0 +1,72 @@
+# A real enchantment (Oracle id fc1eb1c9) puts a counter on each of four nonenchantment permanents of others, and at
+# the end step one of those with a counter is destroyed at random, wherever the counter came from.
+scenario a-real-enchantment-aims-at-four-permanents-and-destroys-one-at-random
+cites 122.6 701.8a
+source cr-rule 122.6
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Wild Volley" oracle fc1eb1c9-b22b-41a1-8b13-94a0e758db0f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wet Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Heavy Band" oracle 3aa83ed2-f48b-4ce6-a614-2c54ddf50538
+
+[setup]
+card p1 hand "Wild Volley" as @x
+card p1 battlefield "Wet Land" as @own
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Wet Land" as @b
+card p3 battlefield "Ash Bear" as @c
+card p4 battlefield "Wet Land" as @d
+card p4 battlefield "Wet Land" as @e
+card p2 battlefield "Wild Volley" as @n
+card p3 battlefield "Heavy Band" as @r counter aim 2
+mana p1 {5}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+not-offered choose @own
+not-offered choose @n
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose @c
+p1 choose @d
+
+[expect]
+counter @a aim 1
+counter @d aim 1
+counter @e aim 0
+
+[actions]
+p1 pass-to p1 end
+tape pick 4 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @r battlefield
+zone @e battlefield
+zone @own battlefield
+count p1 graveyard 0

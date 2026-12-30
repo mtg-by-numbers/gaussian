@@ -55,6 +55,10 @@ group! {
     GivenCascadeUnheard,
     /// Mana for "a spell that has freerunning" and the like pays for none (wrong, CR 106.6).
     ManaReadsNoKeywordWord,
+    /// "With islandwalk" is true of no creature (wrong, CR 702.14a).
+    LandwalkWordUnread,
+    /// "With islandwalk" is true of a creature with any landwalk (wrong, CR 702.14a).
+    AnyLandwalkIsIslandwalk,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -92,6 +96,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GivenWordsUnread, "given-words-unread"),
     (M::GivenCascadeUnheard, "given-cascade-unheard"),
     (M::ManaReadsNoKeywordWord, "mana-reads-no-keyword-word"),
+    (M::LandwalkWordUnread, "landwalk-word-unread"),
+    (M::AnyLandwalkIsIslandwalk, "any-landwalk-is-islandwalk"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenario.
@@ -161,9 +167,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::AnyHexproofMissesHexproofFrom, &["702.11d"], &["a-real-creature-is-bigger-for-each-listed-keyword-its-allies-have", "a-real-scout-finds-a-creature-card-with-hexproof-from-a-colour"]),
     (M::WordsOutlastLostAbilities, &["702.43a", "702.87a", "702.32a", "702.23a"], &["a-real-golem-counts-up-each-creature-that-has-modular-now", "a-real-guide-puts-level-counters-on-creatures-that-have-level-up", "a-real-artifact-puts-fade-counters-on-permanents-that-have-fading", "a-creature-that-prints-rampage-is-given-none-by-a-real-spell-until-it-has-lost-it"]),
+    (M::WordsOutlastLostAbilities, &["702.14a"], &["a-real-creature-destroys-none-that-lost-islandwalk-in-response"]),
     (M::WordsOutlastLostAbilities, &["702.124n"], &["a-creature-that-lost-partner-is-no-bigger-for-it"]),
     (M::GivenWordsUnread, &["702.23a"], &["a-creature-is-given-rampage-once-by-two-real-spells"]),
     (M::GivenCascadeUnheard, &["702.85a"], &["a-spell-given-cascade-by-a-real-enchantment-is-one-with-cascade", "the-next-creature-spell-that-a-real-creature-gives-cascade-is-one-with-cascade"]),
+    (M::LandwalkWordUnread, &["702.14a"], &["a-real-creature-lets-only-fliers-and-islandwalkers-attack", "a-real-creature-destroys-only-one-that-has-islandwalk-now"]),
+    (M::AnyLandwalkIsIslandwalk, &["702.14a"], &["a-real-creature-lets-only-fliers-and-islandwalkers-attack", "a-real-creature-destroys-only-one-that-has-islandwalk-now"]),
     (M::ManaReadsNoKeywordWord, &["106.6"], &["mana-of-a-real-land-is-spent-on-a-spell-with-freerunning-or-an-assassin"]),
 ];
 

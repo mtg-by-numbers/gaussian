@@ -182,7 +182,7 @@ pub(super) struct Typed {
 
 impl Typed {
     /// Reads the table once built: a program with such mana ranks its creature
-    /// types, at most 127, and keeps at most 26 restricted-mana subtypes beside
+    /// types, at most 127, and keeps at most 23 restricted-mana subtypes beside
     /// it, else `compile:chosen mana types`.
     pub(super) fn build(p: &ScenarioProgram) -> Result<Self, String> {
         let typed = |ops: &[Op], consts: &[u32]| {
@@ -202,15 +202,15 @@ impl Typed {
         }
         out.on = true;
         if p.mana_only.len() > gx_core::mana::typed::FIXED_MAX {
-            return Err("compile:chosen mana types: more than 26 restrictions".into());
+            return Err("compile:chosen mana types: more than 23 restrictions".into());
         }
         out.ranks = vec![0; usize::from(p.ids.end())];
         let mut n = 0u8;
         for id in 1..p.ids.end() {
             if p.ids.is_creature_subtype(id) {
                 n += 1;
-                if n > mana::MAX_RANK {
-                    return Err("compile:chosen mana types: more than 127 creature types".into());
+                if n >= mana::MAX_RANK {
+                    return Err("compile:chosen mana types: more than 126 creature types".into());
                 }
                 out.ranks[usize::from(id)] = n;
             }

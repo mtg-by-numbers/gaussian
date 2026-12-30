@@ -1,0 +1,66 @@
+# Two creatures block an attacker with an Aura (Oracle id d6efff61-2087-4f48-a8a8-6c465190dad9): the defending player pays {3} for each, {6} in all (CR 509.1d).
+scenario two-real-blockers-of-one-attacker-pay-its-aura-s-cost-each
+cites 509.1d 509.1e 509.1f
+source cr-rule 509.1d
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Steep Wings" oracle d6efff61-2087-4f48-a8a8-6c465190dad9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Steep Wings" as @x attached @a
+card p2 battlefield "Stand-in Bear" as @d1
+card p2 battlefield "Stand-in Bear" as @d2
+card p2 battlefield "Green Stone" as @s1
+card p2 battlefield "Green Stone" as @s2
+card p2 battlefield "Green Stone" as @s3
+card p2 battlefield "Green Stone" as @s4
+card p2 battlefield "Green Stone" as @s5
+card p2 battlefield "Green Stone" as @s6
+card p2 battlefield "Green Stone" as @s7
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 attack @a p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p2 block @d1 @a
+p2 block @d2 @a
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 activate @s1
+p2 activate @s2
+p2 activate @s3
+p2 activate @s4
+p2 activate @s5
+p2 activate @s6
+p2 choose done
+
+[expect]
+blocking @d1
+blocking @d2
+blocked @a
+untapped @s7
+pool p2 0

@@ -50,6 +50,14 @@ impl Row {
         self.any_filter_at_all(Filter::reads_pair)
     }
 
+    /// Whether a routine of this face has its source keep a choice (`Program::keeps_choices`, CR 607.2d).
+    pub fn keeps_choices(&self) -> bool {
+        core::iter::once(&self.ops)
+            .chain(self.abilities.iter().map(|a| &a.ops))
+            .chain(self.triggers.iter().map(|t| &t.ops))
+            .any(|ops| gx_prog::chosen::keeps(ops))
+    }
+
     /// Whether any filter of this face asks what attacked in a player's last turn
     /// (`gx_prog::side::LAST_ATTACKS`, CR 508.1).
     pub fn reads_last_attacks(&self) -> bool {

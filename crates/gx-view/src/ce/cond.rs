@@ -122,11 +122,11 @@ pub fn cond_of_itself(prog: &dyn Program, (card, face, idx): (u16, u8, u8)) -> b
 /// The wake bits ([`head::dyn_code`]) of condition `code` with filter `filter`. A source or
 /// host test that reads a this-turn history flag of the object is decided again when a seat's
 /// tally facets move, as a scope over the same flags is (`ce::history`; CR 611.3a, 400.7).
-fn wake(code: u8, filter: Option<&gx_prog::filter::Filter>) -> u16 {
+fn wake(prog: &dyn Program, code: u8, filter: Option<&gx_prog::filter::Filter>) -> u16 {
     let history = matches!(
         code,
         static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES
-    ) && filter.is_some_and(super::history::reads_history)
+    ) && filter.is_some_and(|f| super::history::reads_history(prog, f))
         && !gx_state::mutant::on("static-gate-history-not-rewalked");
     head::dyn_code::bit(code)
         | if history {
@@ -141,12 +141,12 @@ fn wake(code: u8, filter: Option<&gx_prog::filter::Filter>) -> u16 {
 pub(super) fn wake_of(prog: &dyn Program, code: u8, (card, face, idx): (u16, u8, u8)) -> u16 {
     match code {
         static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => {
-            wake(code, prog.static_cond_filter(card, face, idx))
+            wake(prog, code, prog.static_cond_filter(card, face, idx))
         }
         static_cond::COMPOUND => prog.static_cond_tree(card, face, idx).map_or(0, |c| {
-            c.leaves
-                .iter()
-                .fold(c.group_wake(), |m, l| m | wake(l.code, l.filter.as_ref()))
+            c.leaves.iter().fold(c.group_wake(), |m, l| {
+                m | wake(prog, l.code, l.filter.as_ref())
+            })
         }),
         _ => head::dyn_code::bit(code),
     }
@@ -495,6 +495,7 @@ mod table_tests {
             sc::HAS_DESIGNATION | sc::DUNGEONS_DONE => {
                 (0, d::SEAT_LIFE, true, false, 2, false, true, true, true)
             }
+            sc::UNSPENT_AT_LEAST => (0, d::SEAT_POOL, true, false, 2, false, true, true, true),
             sc::MAX_SPEED => (0, d::SEAT_LIFE, true, false, 1, false, true, true, true),
             sc::START_YOUR_ENGINES => (z::ALL, 0, false, false, 0, false, false, false, false),
             sc::OPPONENT_SEAT_COUNTERS => (

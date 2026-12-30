@@ -1,0 +1,59 @@
+# ed0cf504-c365-4486-92bc-c329b83b99d0 attacks: any player may exile three cards from their graveyard. The
+# second player does. The third has two cards there and is not asked. The creature assigns no combat damage
+# this turn.
+scenario a-real-attacker-deals-no-damage-once-a-player-exiles-three-cards
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag trigger combat graveyard choice oracle multiplayer
+def "Stand-in Wurm" oracle ed0cf504-c365-4486-92bc-c329b83b99d0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Wurm" as @s
+card p2 graveyard "Stand-in Bear" as @a
+card p2 graveyard "Stand-in Bear" as @b
+card p2 graveyard "Stand-in Bear" as @c
+card p3 graveyard "Stand-in Bear" as @d
+card p3 graveyard "Stand-in Bear" as @e
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+p2 choose @a
+p2 choose @b
+p2 choose @c
+
+[expect]
+zone @a exile
+zone @b exile
+zone @c exile
+zone @d graveyard
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 20
+zone @s battlefield

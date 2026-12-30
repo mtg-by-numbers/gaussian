@@ -8,7 +8,7 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::routine::{EXILE_RIDER, PREVENT, arg, code, form};
+use super::routine::{EXILE_RIDER, PREVENT, SHIELD_GAIN, arg, code, form};
 
 /// The first argument of a [`PREVENT`] that names a body row; row `k` is `BODY | k`.
 pub const BODY: u16 = 0xE00;
@@ -50,10 +50,32 @@ pub const fn is_moved(id: u16) -> bool {
     form(id) == EXILE_RIDER && arg(id) & !0xFF == MOVED
 }
 
+/// The routine id of a shield whose use is followed by body row `k`, a text, in place of a gain of life.
+#[must_use]
+pub const fn shield(k: u8) -> u16 {
+    code(SHIELD_GAIN, BODY | k as u16)
+}
+
+/// The body row that follows a use of the shield with routine `id` ([`shield`]), if one does.
+#[must_use]
+pub const fn shield_row(id: u16) -> Option<u8> {
+    if form(id) == SHIELD_GAIN && arg(id) & !0xFF == BODY {
+        Some((arg(id) & 0xFF) as u8)
+    } else {
+        None
+    }
+}
+
 /// `id`, which names a body row, with row `k` in its place.
 #[must_use]
 pub const fn renumbered(id: u16, k: u8) -> u16 {
-    if is_moved(id) { moved(k) } else { routine(k) }
+    if is_moved(id) {
+        moved(k)
+    } else if shield_row(id).is_some() {
+        shield(k)
+    } else {
+        routine(k)
+    }
 }
 
 /// The most steps a [`Body`] has.
@@ -192,13 +214,18 @@ pub mod on {
     pub const SOURCE: u8 = 2;
     /// The controller of the source of the damage, the last one of a source that is gone.
     pub const DEALER: u8 = 3;
+    /// Of a text behind a shield ([`shield`](super::shield)): the source of the damage, which it is followed for
+    /// apart.
+    pub const DAMAGE_SOURCE: u8 = 4;
+    /// Of a text behind a shield: what the shield row keeps.
+    pub const KEPT: u8 = 5;
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::routine::{
         ALL, ALL_BUT, ALL_EXILE_TOP, ALL_GAIN_LIFE, ALL_MILL, ALL_PUT_COUNTERS, ALL_PUT_THAT_MANY,
-        ALL_REMOVE_COUNTER, ALL_REMOVE_THAT_MANY, HALF_UP, OPP_MILL, TOKENS, TOKENS_END,
+        ALL_REMOVE_COUNTER, ALL_REMOVE_THAT_MANY, HALF_DOWN, HALF_UP, OPP_MILL, TOKENS, TOKENS_END,
     };
     use super::*;
 
@@ -209,6 +236,7 @@ mod tests {
             ALL_REMOVE_COUNTER,
             ALL_PUT_COUNTERS,
             HALF_UP,
+            HALF_DOWN,
             ALL_GAIN_LIFE,
             ALL_EXILE_TOP,
             ALL_REMOVE_THAT_MANY,
@@ -230,6 +258,9 @@ mod tests {
             assert_eq!(row(code(EXILE_RIDER, u16::from(k))), None);
             assert_eq!(renumbered(moved(k), 1), moved(1));
             assert_eq!(renumbered(routine(k), 1), routine(1));
+            assert_eq!((row(shield(k)), shield_row(shield(k))), (None, Some(k)));
+            assert_eq!(shield_row(routine(k)), None);
+            assert_eq!(renumbered(shield(k), 1), shield(1));
         }
         for f in (0..16).filter(|&f| f != PREVENT) {
             assert_eq!(row(code(f, BODY)), None);

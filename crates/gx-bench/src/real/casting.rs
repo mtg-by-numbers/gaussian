@@ -22,6 +22,8 @@ pub struct Castings {
     foretell: (Vec<Option<Pips>>, bool),
     /// Each card's plot cost (CR 702.170a), and whether some card has one.
     plot: (Vec<Option<Pips>>, bool),
+    /// Whether some card has a rule about plot and the top card of a library (CR 702.170a).
+    plots_top: bool,
     /// Each card's morph, megamorph or disguise turn-up cost and disguise flag
     /// (CR 702.37e, 702.168a, 702.168b), and whether some card has one.
     morph: (Vec<Option<(Pips, bool)>>, bool),
@@ -67,11 +69,17 @@ impl Castings {
         let suspend: Vec<_> = rows.iter().map(|r| r.mech.suspend).collect();
         let foretell: Vec<_> = rows.iter().map(|r| r.mech.foretell).collect();
         let plot: Vec<_> = rows.iter().map(|r| r.mech.plot).collect();
+        let of_top = |r: &Row| {
+            let what = gx_prog::player_rule::kind::PLOTS_TOP;
+            r.player_rules.iter().any(|p| p.what() == what)
+        };
+        let plots_top = rows.iter().any(of_top);
         let morph: Vec<_> = rows.iter().map(|r| r.mech.morph).collect();
         Self {
             morph: (morph.clone(), morph.iter().any(Option::is_some)),
             foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
-            plot: (plot.clone(), plot.iter().any(Option::is_some)),
+            plot: (plot.clone(), plots_top || plot.iter().any(Option::is_some)),
+            plots_top,
             suspend: (
                 suspend.clone(),
                 suspend.iter().any(Option::is_some) || rows.iter().any(Row::gives_suspend),
@@ -118,7 +126,13 @@ impl Castings {
             .flatten()
     }
 
-    /// Whether some card has plot (`Program::has_plot`).
+    /// Whether some card has a rule about plot and the top card of a library
+    /// (`Program::plots_from_top`).
+    pub fn plots_from_top(&self) -> bool {
+        self.plots_top
+    }
+
+    /// Whether some card has plot, or gives it (`Program::has_plot`).
     pub fn any_plot(&self) -> bool {
         self.plot.1
     }

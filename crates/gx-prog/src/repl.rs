@@ -181,6 +181,8 @@ pub mod routine {
     pub const ALL_PUT_THAT_MANY: u16 = 0xFF8;
     /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
     pub const HALF_UP: u16 = 0xFFC;
+    /// A [`PREVENT`] of half the damage, rounded down (CR 615.1).
+    pub const HALF_DOWN: u16 = 0xFF7;
     /// A [`PREVENT`] of all but `n` of the damage: `ALL_BUT | n`, `n` in `1..=0xFF` (CR 615.1).
     pub const ALL_BUT: u16 = 0x100;
     /// The number routine id `id` leaves when it is a [`PREVENT`] of [`ALL_BUT`] so many.

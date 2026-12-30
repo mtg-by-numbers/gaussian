@@ -12,7 +12,7 @@
 use gx_prog::combat::{Check, Kind, Scope, be_blocked, cond_of, flags};
 use gx_prog::filter::{self as pf, Filter, FilterCx, needs};
 use gx_prog::spell::Pips;
-use gx_state::event::emit::{Regions, combat_flag, combat_role};
+use gx_state::event::emit::Regions;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -26,6 +26,7 @@ pub(super) mod alone;
 mod attack_where;
 mod by_kind;
 pub(super) mod company;
+mod costs;
 mod effect_block;
 mod effect_reqs;
 mod enlist;
@@ -34,6 +35,8 @@ mod extra;
 mod goaded;
 use crate::control::{Ctx, FrameKind, GameStore};
 pub(super) use attack_where::{Defending, defending};
+pub(super) use costs::{Due, declared_attack_cost, declared_block_cost};
+pub(crate) use effect_block::SLOT as EFFECT_SLOT;
 pub use effect_block::assigns_none;
 use effect_block::check_of;
 use effect_reqs::effect_req;
@@ -50,6 +53,8 @@ struct Summary {
     scope: Scope,
     flags: u8,
     pips: Pips,
+    /// A cost that asks of the creatures more than its scope does, or that counts on them (`costs`).
+    asks: bool,
 }
 
 impl Summary {
@@ -58,6 +63,7 @@ impl Summary {
         scope: Scope::SelfOnly,
         flags: 0,
         pips: [0; 8],
+        asks: false,
     };
 
     const fn of(c: &Check) -> Self {
@@ -66,6 +72,7 @@ impl Summary {
             scope: c.scope,
             flags: c.flags,
             pips: c.pips,
+            asks: false,
         }
     }
 }
@@ -86,51 +93,6 @@ struct Row {
     /// The source permanent's status at this declaration step: a tax that is
     /// "as long as this is untapped" reads it (CR 110.5, 611.3a).
     tapped: bool,
-}
-
-/// What a creature blocks already. A cost to block is the creature's, so each effect counts once for
-/// it, however many attackers it blocks (CR 509.1d).
-#[derive(Clone, Copy)]
-pub(super) struct Blocking {
-    any: bool,
-    /// The controllers of the attackers it blocks, a bit each.
-    ctls: u8,
-}
-
-impl Blocking {
-    pub(super) const NOTHING: Self = Self {
-        any: false,
-        ctls: 0,
-    };
-
-    /// What the creature `b` blocks by the first `n` block pairs.
-    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        cx: &mut Ctx<'_, '_, J, L, G, C>,
-        b: &Unit,
-        n: usize,
-    ) -> Self {
-        let mut out = Self::NOTHING;
-        // Engine point (CR 509.1d): wrong, the cost is paid for each attacker it blocks.
-        if b.status & status::BLOCKING == 0 || gx_state::mutant::on("block-cost-per-attacker") {
-            return out;
-        }
-        for p in 0..n {
-            let Some(pr) = super::pair(cx.g, p) else {
-                break;
-            };
-            let row = super::row(cx.g, usize::from(pr.blocker));
-            if row.is_none_or(|r| r.obj != b.obj.to_u32()) {
-                continue;
-            }
-            out.any = true;
-            let slot = super::row(cx.g, usize::from(pr.attacker))
-                .map(|r| usize::from(ObjRef::from_u32(r.obj).slot));
-            if let Some(a) = slot.and_then(|s| super::unit(cx, s)) {
-                out.ctls |= 1u8.checked_shl(u32::from(a.controller)).unwrap_or(0);
-            }
-        }
-        out
-    }
 }
 
 /// Active combat checks collected from the battlefield for one declaration step.
@@ -285,14 +247,15 @@ impl Active {
             if !row.active(cx.g) || (c != 0 && !row.stands(cx, c)) {
                 continue;
             }
+            let row = costs::totalled(cx, row);
             if let Some(dst) = self.rows.get_mut(k) {
                 *dst = row;
             }
             k += 1;
             match row.check.kind {
-                Kind::AttackCost if !is_zero(&row.check.pips) => self.attack_costs = true,
+                Kind::AttackCost => self.attack_costs = true,
                 Kind::AttackHostController if row.host_ctl != u8::MAX => self.attack_reqs = true,
-                Kind::BlockCost if !is_zero(&row.check.pips) => self.block_costs = true,
+                Kind::BlockCost => self.block_costs = true,
                 Kind::BlockRequire | Kind::BeBlockedRequire | Kind::LureRequire => {
                     self.block_reqs = true;
                 }
@@ -386,61 +349,6 @@ impl Active {
         } else {
             max.saturating_sub(u16::try_from(have).unwrap_or(u16::MAX))
         }
-    }
-
-    /// Total mana cost for creature `u` to attack `d` (CR 508.1g-508.1h).
-    pub(super) fn attack_cost(&self, u: &Unit, d: Defending) -> Pips {
-        if !self.attack_costs {
-            return [0; 8];
-        }
-        let mut total = [0u8; 8];
-        for row in self.rows.iter().take(self.n) {
-            if row.check.kind != Kind::AttackCost {
-                continue;
-            }
-            let hit = match row.check.scope {
-                Scope::AttackingYou => d == Defending::Player(row.ctl),
-                // CR 508.1h: the seat itself, or a planeswalker it controls.
-                // Engine point (CR 508.1g): wrong, an attack on its planeswalker is free.
-                Scope::AttackingYouOrYours => match d {
-                    Defending::Player(s) => s == row.ctl,
-                    Defending::Permanent { seat, walker, .. } => {
-                        !gx_state::mutant::on("tax-ignores-walkers") && walker && seat == row.ctl
-                    }
-                },
-                other => matches_creature(other, row.slot, row.attached, row.ctl, u),
-            };
-            if hit {
-                add_pips(&mut total, &row.check.pips);
-            }
-        }
-        total
-    }
-
-    /// The mana it costs blocker `b` to block attacker `a` on top of what it blocks already
-    /// (CR 509.1d).
-    pub(super) fn block_cost(&self, b: &Unit, a: &Unit, held: Blocking) -> Pips {
-        if !self.block_costs {
-            return [0; 8];
-        }
-        let mut total = [0u8; 8];
-        for row in self.rows.iter().take(self.n) {
-            if row.check.kind != Kind::BlockCost {
-                continue;
-            }
-            let hit = match row.check.scope {
-                Scope::BlockingThis => a.obj.slot == row.slot,
-                Scope::BlockingYours => {
-                    let paid = held.ctls.checked_shr(u32::from(row.ctl)).unwrap_or(0) & 1 != 0;
-                    a.controller == row.ctl && !paid
-                }
-                other => !held.any && matches_creature(other, row.slot, row.attached, row.ctl, b),
-            };
-            if hit {
-                add_pips(&mut total, &row.check.pips);
-            }
-        }
-        total
     }
 
     /// Count of "blocks each combat if able" checks matching `b` (CR 509.1c).
@@ -794,7 +702,9 @@ fn in_scope(scope: Scope, (slot, attached, ctl): (u16, u16, u8), (si, who): (u16
         Scope::ThatPlayers => u16::from(who) == attached,
         Scope::AttackingYou
         | Scope::AttackingYouOrYours
+        | Scope::AttackingYours
         | Scope::BlockingThis
+        | Scope::BlockingAttached
         | Scope::BlockingYours => false,
     }
 }
@@ -810,82 +720,4 @@ pub(super) fn add_pips(a: &mut Pips, b: &Pips) {
 #[inline]
 pub(super) fn is_zero(p: &Pips) -> bool {
     *p == [0; 8]
-}
-
-/// Sum of attack costs over every declared attacker in the combatant table (CR 508.1h).
-pub(super) fn declared_attack_cost<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    active: &Active,
-) -> Pips {
-    if !active.has_attack_costs() {
-        return [0; 8];
-    }
-    let n = cx.seats();
-    let mut total = [0u8; 8];
-    for i in 0..super::n_rows(cx.g) {
-        let Some(c) = super::row(cx.g, i) else {
-            continue;
-        };
-        if c.flags & combat_flag::ENTERED != 0 || !super::is(cx.g, &c, combat_role::ATTACKER) {
-            continue;
-        }
-        let slot = ObjRef::from_u32(c.obj).slot as usize;
-        let Some(u) = super::unit(cx, slot) else {
-            continue;
-        };
-        let Some(d) = defending(cx, n, c.target) else {
-            continue;
-        };
-        let cost = active.attack_cost(&u, d);
-        add_pips(&mut total, &cost);
-    }
-    total
-}
-
-/// Sum of block costs over every declared block pair of `seat` (CR 509.1d).
-pub(super) fn declared_block_cost<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    active: &Active,
-    seat: u8,
-) -> Pips {
-    if !active.has_block_costs() {
-        return [0; 8];
-    }
-    let mut total = [0u8; 8];
-    for p in 0..super::n_pairs(cx.g) {
-        let Some(pr) = super::pair(cx.g, p) else {
-            continue;
-        };
-        let Some(br) = super::row(cx.g, usize::from(pr.blocker)) else {
-            continue;
-        };
-        if br.flags & combat_flag::ENTERED != 0 || !super::is(cx.g, &br, combat_role::BLOCKER) {
-            continue;
-        }
-        let Some(ar) = super::row(cx.g, usize::from(pr.attacker)) else {
-            continue;
-        };
-        let b_slot = ObjRef::from_u32(br.obj).slot as usize;
-        let a_slot = ObjRef::from_u32(ar.obj).slot as usize;
-        let (Some(b), Some(a)) = (super::unit(cx, b_slot), super::unit(cx, a_slot)) else {
-            continue;
-        };
-        if b.controller != seat {
-            continue;
-        }
-        let held = Blocking::of(cx, &b, p);
-        let cost = active.block_cost(&b, &a, held);
-        add_pips(&mut total, &cost);
-    }
-    total
 }

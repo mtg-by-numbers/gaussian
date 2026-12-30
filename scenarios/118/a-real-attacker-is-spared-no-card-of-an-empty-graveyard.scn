@@ -1,0 +1,62 @@
+# 1aa6b31b-cd30-4741-abc6-2ef72e445630 attacks: any player may exile a card from their graveyard. The
+# attacker's own player has a card and declines. The second has none and is not asked. The third exiles one
+# of two. The creature assigns no combat damage.
+scenario a-real-attacker-is-spared-no-card-of-an-empty-graveyard
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag trigger combat graveyard choice oracle multiplayer
+def "Stand-in Rat" oracle 1aa6b31b-cd30-4741-abc6-2ef72e445630
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Rat" as @s
+card p1 graveyard "Stand-in Bear" as @a
+card p3 graveyard "Stand-in Bear" as @b
+card p3 graveyard "Stand-in Bear" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+not-offered choose @b
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+offered choose @b
+offered choose @c
+not-offered choose @a
+
+[actions]
+p3 choose @b
+
+[expect]
+zone @a graveyard
+zone @b exile
+zone @c graveyard
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 20

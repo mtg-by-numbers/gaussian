@@ -275,7 +275,11 @@ pub(crate) fn evaluation(a: &Value) -> Result<(), Refusal> {
         Some("Snapshot") => Ok(()),
         Some("LiveObjects") if live_designated(a.get("affected").unwrap_or(&Value::Null)) => Ok(()),
         Some("LiveObjects") if live_rules(a) => Ok(()),
-        _ => Err(format!("EffectEvaluation::{}", tag(e))),
+        _ => Err(match a.get("affected").and_then(|on| on.get("Players")) {
+            // No set of objects: a rule about a player that no reader took.
+            Some(_) => shape("rule about a player"),
+            None => format!("EffectEvaluation::{}", tag(e)),
+        }),
     }
 }
 
@@ -663,6 +667,21 @@ fn changes_of(a: &Value, duration: Duration) -> Result<Vec<Change>, Refusal> {
         .concat();
     if changes.is_empty() {
         return Err(shape("effect with no change"));
+    }
+    // CR 613.4b: a base power and a base toughness that are worked out apart are one size, set at once.
+    if let [
+        Change::SetBasePtExpr {
+            power: power @ Some(_),
+            toughness: None,
+        },
+        Change::SetBasePtExpr {
+            power: None,
+            toughness: toughness @ Some(_),
+        },
+    ] = &changes[..]
+    {
+        let (power, toughness) = (power.clone(), toughness.clone());
+        return Ok(vec![Change::SetBasePtExpr { power, toughness }]);
     }
     Ok(changes)
 }

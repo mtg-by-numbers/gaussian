@@ -461,12 +461,16 @@ fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(
             }
             _ => {
                 let l = crate::routine::pay_leg(part, st)?;
-                // A leg over the source, a random pick or a choice was never played.
+                // A leg over the source or a choice was never played.
                 if !matches!(
                     l.kind,
-                    leg::LIFE | leg::DISCARD | leg::SACRIFICE | spell_legs::COLLECT_EVIDENCE
-                ) || matches!(part, CostPart::Discard { random: true, .. })
-                    || l.n == 0
+                    leg::LIFE
+                        | leg::DISCARD
+                        | leg::DISCARD_RANDOM
+                        | leg::SACRIFICE
+                        | spell_legs::BLIGHT
+                        | spell_legs::COLLECT_EVIDENCE
+                ) || l.n == 0
                     || l.filter.reads_x()
                 {
                     return Err("engine:ward cost".into());

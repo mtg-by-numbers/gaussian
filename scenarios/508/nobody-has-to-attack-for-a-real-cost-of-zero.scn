@@ -1,0 +1,48 @@
+# Each creature attacks each combat if able, and the other one has to. A creature without a counter (Oracle id 496e0fbb-cb01-41d6-9c56-23e3ae2bb4f7) can't attack unless its
+# controller pays {0}, and a player isn't required to pay a cost, not even that one (CR 118.5, 508.1d). It may attack for it.
+scenario nobody-has-to-attack-for-a-real-cost-of-zero
+cites 508.1d 508.1h
+source cr-rule 508.1d
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Counting Myr" oracle 496e0fbb-cb01-41d6-9c56-23e3ae2bb4f7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "War Drum" oracle 1accf98a-0905-4a9d-9ab3-72e9f853f4ab
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Counting Myr" as @a
+card p3 battlefield "War Drum" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @b p2
+
+[actions]
+p1 attack @b p2
+
+[expect]
+done-offered
+offered attack @a p2
+
+[actions]
+p1 attack @a p2
+
+[expect]
+attacking @b
+attacking @a
+tapped @a
+pool p1 0

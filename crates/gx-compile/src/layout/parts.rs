@@ -293,8 +293,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::MaxPerTurn(_) => Err("engine:max-per-turn count".into()),
         // CR 602.5b, 102.2: the test read for each opponent.
         ActCond::Opponent(c) => act_mode::opponent(c, st),
-        // CR 106.7: the leg needs the body's type; `could_produce` makes it.
-        ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
+        // CR 106.7: the leg needs the type the body adds: [`condition`].
+        ActCond::CouldProduce(_) | ActCond::ColourAmong { .. } => act_mode::leg(cond),
         c @ (ActCond::YourTurn
         | ActCond::YourUpkeep
         | ActCond::CombatWindow(_)
@@ -368,14 +368,20 @@ pub(super) fn check_mana_counts(mana: bool, c: &routine::Compiled) -> Result<(),
     Ok(())
 }
 
-/// The activation leg of `ActCond::CouldProduce(f)` on an ability whose body
-/// adds one mana of one type (CR 106.7).
-pub(super) fn could_produce(
-    f: &gx_ir::filter::Filter,
+/// Pushes the legs of the activation condition `cond` onto `legs`. Where it is what a choice of types depends
+/// on (CR 106.1, 106.7), the leg asks for the type that `body` adds, one of those the choice was split into.
+pub(super) fn condition(
+    cond: &ActCond,
     body: &gx_ir::effect::Body,
+    legs: &mut Vec<spell::Leg>,
     st: &Subtypes,
-) -> Result<spell::Leg, Refusal> {
-    could::leg(f, body, st)
+) -> Result<(), Refusal> {
+    legs.push(match cond {
+        ActCond::CouldProduce(f) => could::leg(f, body, st)?,
+        ActCond::ColourAmong { zone, filter } => could::among((*zone, filter), body, st)?,
+        _ => return act_mode::push(cond, legs, st),
+    });
+    Ok(())
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].

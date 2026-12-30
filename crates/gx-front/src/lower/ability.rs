@@ -693,6 +693,7 @@ fn may_have_put(v: &Value, op: &Value, may: bool) -> bool {
 fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     super::lanes::hand_discard::triple(ins, i, base)
         .or_else(|| super::dice::run(ins, i))
+        .or_else(|| super::sticker::run(ins, i))
         .or_else(|| super::lanes::coin_flip::run(ins, i))
         .or_else(|| super::lanes::picked_discard::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run(ins, i))
@@ -713,7 +714,8 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
         return Err(shape("empty body"));
     }
     let counted = super::library::zones::body(ins);
-    let mut effects = match counted.or_else(|| super::players::took::body(ins)) {
+    let whole = counted.or_else(|| super::players::took::body(ins));
+    let mut effects = match whole.or_else(|| super::choose_value::kept(ins)) {
         Some(r) => r?,
         None => {
             use super::result_set::kept::{results, unnamed};
@@ -982,8 +984,16 @@ fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| super::result_set::ability(a))
 }
 
-/// One `Ability`, through any presentation wrapper (CR 207.2c).
+/// One `Ability`, through any presentation wrapper (CR 207.2c). What no reader takes is asked again of the
+/// one of permissions, whose form no reader pairs with the exile before it.
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
+    read(a).or_else(|why| {
+        let unpaired = || super::player_rule::named::unpaired(a).filter(Result::is_ok);
+        crate::fields::attempt(unpaired).unwrap_or(Err(why))
+    })
+}
+
+fn read(a: &Value) -> Result<Ability, Refusal> {
     if let Some(why) = super::lanes::blocking::refused(a) {
         return Err(why);
     }
@@ -1089,12 +1099,12 @@ fn activated(x: &Value) -> Result<Ability, Refusal> {
     let body = super::lanes::paid_cast::with_cost(field(x, "cost"), || {
         super::modal::trigger(x).unwrap_or_else(|| chosen_body(x))
     })?;
-    if let Some(f) = scope.take() {
+    if let Some(reads) = scope.take() {
         if limits.cond.is_some() {
             return Err(shape("mana could produce"));
         }
         if !crate::toggle::on("could-produce-gate-dropped") {
-            limits.cond = Some(gx_ir::ability::ActCond::CouldProduce(f));
+            limits.cond = Some(reads);
         }
     }
     mana_beside_control(&body)?;

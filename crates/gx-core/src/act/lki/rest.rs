@@ -16,7 +16,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 use super::pending::{
-    PendingImage, PendingStage, emit_pending_snaps, has_pending, pack_pending_lki,
+    Asks, PendingImage, PendingStage, emit_pending_snaps, has_pending, pack_pending_lki,
     pending_awaiting, record_pending,
 };
 use super::target::Packed;
@@ -65,7 +65,7 @@ pub(super) fn emit_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     d: &mut G::Derived,
     log: &mut L,
     (stack, images): (&[Snap], &[PendingImage]),
-    (fought, batch): (bool, u16),
+    (asks, batch): (Asks, u16),
 ) -> Result<(), ActError> {
     for snap in stack {
         let Some(img) = images.get(usize::from(snap.image)) else {
@@ -85,7 +85,16 @@ pub(super) fn emit_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
                     } else {
                         0
                     }
-                    | if fought { source_lki_cause::FOUGHT } else { 0 },
+                    | if asks.fought {
+                        source_lki_cause::FOUGHT
+                    } else {
+                        0
+                    }
+                    | if asks.stickers {
+                        source_lki_cause::STICKERS
+                    } else {
+                        0
+                    },
             );
         let n = gx_state::event::emit::TRIG_LKI_WORDS
             + if img.facts { gx_state::facts::WORDS } else { 0 };
@@ -113,7 +122,7 @@ where
     if gx_state::mutant::on("wide-departure-forgets-a-source") {
         return Ok(());
     }
-    let fought = prog.rare() & gx_prog::rare::FOUGHT != 0;
+    let asks = Asks::of(prog);
     for ev in rows.iter().filter(|ev| departs(ev)) {
         let (mut stacked, mut pending) = (StackStage::NEW, PendingStage::NEW);
         {
@@ -127,8 +136,8 @@ where
             let at = (ev, &p);
             record_source(&r, stack, pending_any, prog, at, &mut stacked, &mut pending)?;
         }
-        emit_stack::<J, L, G>(g, d, log, stacked.view(), (fought, batch))?;
-        emit_pending_snaps::<J, L, G>(g, d, log, pending.view(), (fought, batch))?;
+        emit_stack::<J, L, G>(g, d, log, stacked.view(), (asks, batch))?;
+        emit_pending_snaps::<J, L, G>(g, d, log, pending.view(), (asks, batch))?;
     }
     Ok(())
 }

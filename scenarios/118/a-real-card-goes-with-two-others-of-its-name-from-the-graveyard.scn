@@ -1,0 +1,42 @@
+# 474f0675-4088-4f77-8081-f9ed7d492837 in the graveyard with two others of its name: all three are exiled
+# together as the cost. A card of another name can't stand in for one.
+scenario a-real-card-goes-with-two-others-of-its-name-from-the-graveyard
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format duel
+tag activate cost graveyard search oracle multiplayer
+def "Stand-in Call" oracle 474f0675-4088-4f77-8081-f9ed7d492837
+def "Stand-in Elder" oracle 6591f243-f94c-4a83-bb16-1fb838d9eb14
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 graveyard "Stand-in Call" as @a
+card p1 graveyard "Stand-in Call" as @b
+card p1 graveyard "Stand-in Call" as @c
+card p1 graveyard "Stand-in Red" as @z
+card p1 hand "Stand-in Elder" as @e
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+offered choose @b
+not-offered choose @a
+not-offered choose @z
+
+[actions]
+p1 choose @b
+p1 choose @c
+
+[expect]
+zone @a exile
+zone @b exile
+zone @c exile
+zone @z graveyard

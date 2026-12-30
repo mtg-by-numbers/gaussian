@@ -314,6 +314,7 @@ const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     pips: [0; 8],
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..gx_prog::combat::Check::NONE
 }];
 
 const SAMPLE_PLAYER_RULES: [gx_prog::player_rule::PlayerRule; 1] =
@@ -484,6 +485,9 @@ impl Program for NonDefault {
         Some([0, 1, 0, 0, 0, 0, 0, 3])
     }
     fn has_plot(&self) -> bool {
+        true
+    }
+    fn plots_from_top(&self) -> bool {
         true
     }
     fn plot_cost(&self, _: u16) -> Option<gx_prog::spell::Pips> {
@@ -685,6 +689,7 @@ impl Program for NonDefault {
     #[rustfmt::skip]
     fn reads_counters_put(&self) -> bool { true }
     fn reads_pairs(&self) -> bool { true }
+    fn keeps_choices(&self) -> bool { true }
     #[rustfmt::skip]
     fn mana_with_prev(&self, _: u16) -> bool { true }
 }
@@ -732,6 +737,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_zone(1, 0, 0), 2);
     assert!(p.has_cda());
     assert!(p.has_casting() && p.has_suspend() && p.has_foretell() && p.has_plot());
+    assert!(p.plots_from_top());
     assert_eq!(p.suspend(0), Some((4, [2, 1, 0, 0, 0, 0, 0, 0])));
     assert_eq!(p.foretell_cost(0), Some([0, 1, 0, 0, 0, 0, 0, 3]));
     assert_eq!(p.plot_cost(0), Some([0, 0, 0, 1, 0, 0, 0, 2]));
@@ -798,7 +804,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
     assert!(!p.has_end_costs());
-    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.reads_counters_put() && p.reads_pairs() && p.mana_with_prev(1));
+    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.reads_counters_put() && p.reads_pairs() && p.keeps_choices() && p.mana_with_prev(1));
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
     assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);

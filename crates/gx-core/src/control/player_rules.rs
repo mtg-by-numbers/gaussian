@@ -45,7 +45,7 @@ pub(in crate::control) const GRANTED_FACE: u8 = u8::MAX;
 pub(crate) struct Found {
     /// The slot of the permanent, or of the source of the effect that gives the rules.
     pub(crate) slot: u16,
-    /// Whether the seat controls that permanent; an effect's rules are the seat's own.
+    /// Whether the seat controls that permanent, or is the player whom the effect gave the rules.
     own: bool,
     /// The card and face whose rules count ([`rules_of`]).
     at: (u16, u8),
@@ -108,6 +108,18 @@ pub(crate) fn each_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
     f: impl FnMut(&PlayerRule),
 ) {
     each_where(prog, g, v, seat, |k| k == kind, f);
+}
+
+/// Whether a rule of `kind` is about `seat` now: what it can't do (CR 101.2).
+pub(crate) fn binds<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    (seat, kind): (u8, u8),
+) -> bool {
+    let mut any = false;
+    each_of(prog, g, v, (seat, kind), |_| any = true);
+    any
 }
 
 /// [`each_of`] for every kind that `want` takes. A rule under a condition comes only while that holds
@@ -328,7 +340,7 @@ pub(crate) fn walk<G: EmitStore + ?Sized>(
     });
 }
 
-/// Calls `each` for every effect that gives `seat` a rule ([`seat_records`]), then for every
+/// Calls `each` for every effect that gives `seat` a rule ([`seat_records`]), or anyone when `wide`, then for every
 /// permanent and then every emblem (CR 114.4) that `seat` controls, or that anyone does when `wide`, in zone order,
 /// with where it was found and its list (never empty): phased in, the seat the layer-2 controller, its
 /// abilities not all lost (CR 613.1f, 702.26b).
@@ -344,17 +356,7 @@ fn walk_of<G: EmitStore + ?Sized>(
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
     if can_give(prog) {
-        seat_records(prog, (r.ce, r.ce_free), seat)
-            .filter(|(_, _, g)| !g.player_rules.is_empty())
-            .for_each(|(c, routine, g)| {
-                let at = Found {
-                    slot: ObjRef::from_u32(c.src).slot,
-                    own: true,
-                    at: (routine, GRANTED_FACE),
-                    since: c.ts,
-                };
-                each(at, g.player_rules);
-            });
+        walk_effects(prog, g, (seat, wide), &mut each);
     }
     if field.is_empty() && command.is_empty() {
         return;
@@ -404,6 +406,37 @@ fn walk_of<G: EmitStore + ?Sized>(
     }
     if prog.has_mutate() {
         walk_merged((prog, r.piles, v), r.slots, field, (seat, wide), each);
+    }
+}
+
+/// [`walk_of`] for the effects that give a player a rule ([`seat_records`]).
+fn walk_effects<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    (seat, wide): (u8, bool),
+    each: &mut impl FnMut(Found, &[PlayerRule]),
+) {
+    let r = g.regions_ref();
+    // CR 611.2c: "players can't" of an effect is a rule its player has about every player. A walk of no
+    // seat ([`names_walk`]) meets no effect: none is the rule of a permanent's controller (CR 109.5).
+    // Engine point (CR 109.5, 611.2a): wrong, it meets each seat's as its source's controller's.
+    let one = usize::from(seat) < r.n || gx_state::mutant::on("no-seat-walks-effects");
+    let all = match wide && one {
+        true => 0..r.n as u8,
+        false => seat..seat.saturating_add(1),
+    };
+    for s in all {
+        seat_records(prog, (r.ce, r.ce_free), s)
+            .filter(|(_, _, g)| !g.player_rules.is_empty())
+            .for_each(|(c, routine, g)| {
+                let at = Found {
+                    slot: ObjRef::from_u32(c.src).slot,
+                    own: s == seat,
+                    at: (routine, GRANTED_FACE),
+                    since: c.ts,
+                };
+                each(at, g.player_rules);
+            });
     }
 }
 
@@ -919,8 +952,9 @@ fn passes_over(r: &PlayerRule, players: bool) -> bool {
 }
 
 /// Whether some [`player_rule::kind::CANT_BE_TARGETED`] rule names the object in slot `si`, a card in a
-/// graveyard when `yard`, and passes what would target it: `by` is given the filter of that and the
-/// permanent with the rule as its [`gx_prog::filter::FilterCx`] (CR 115.1, 109.5). The caller has pulled
+/// graveyard when `yard`, and passes what would target it, or some live effect says it of a permanent
+/// ([`crate::target::ban::by_effect`]): `by` is given the filter of that and the permanent with the rule,
+/// or the effect, as its [`gx_prog::filter::FilterCx`] (CR 115.1, 109.5). The caller has pulled
 /// `chars` and asked `rare::TARGET_BAN`.
 pub(crate) fn guards_target<G: EmitStore + ?Sized>(
     prog: &dyn Program,
@@ -930,7 +964,7 @@ pub(crate) fn guards_target<G: EmitStore + ?Sized>(
     by: impl Fn(&gx_prog::filter::Filter, &gx_prog::filter::FilterCx) -> bool,
 ) -> bool {
     use player_rule::{guard, kind};
-    names_walk(
+    let printed = names_walk(
         prog,
         g,
         v,
@@ -942,7 +976,8 @@ pub(crate) fn guards_target<G: EmitStore + ?Sized>(
                     .repl_cond(card, face, guard::index(r.n))
                     .is_some_and(|(c, _)| by(&c.filter, cx))
         },
-    )
+    );
+    printed || !yard && crate::target::ban::by_effect(prog, g, v, si, &by)
 }
 
 /// Whether a [`player_rule::kind::CANT_ACTIVATE`] rule keeps `seat` from activating `ab`, no mana ability,

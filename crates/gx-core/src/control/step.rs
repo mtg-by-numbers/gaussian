@@ -58,7 +58,7 @@ pub(crate) use attraction::settled as visit_settled;
 pub(crate) mod draws;
 mod ends;
 mod lore;
-mod pool;
+pub(in crate::control) mod pool;
 pub(in crate::control) mod untap;
 
 pub use draw::{discard_row, max_hand};
@@ -220,6 +220,7 @@ const REPEAT: usize = offset_of!(FrameStep, repeat);
 const FLAGS: usize = offset_of!(FrameStep, flags);
 const STEP_NO: usize = offset_of!(FrameStep, step_no);
 const PREV: usize = offset_of!(FrameStep, prev);
+/// In [`pc::END`], which seat was asked what its unspent mana becomes and what it said (`pool::settle`).
 const SBA: usize = offset_of!(FrameStep, sba);
 const ACTIVE: usize = offset_of!(SeatHeader, active);
 
@@ -712,7 +713,9 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let b = cx.batch()?;
-    pool::empty_pools(cx, b, step)?;
+    if !pool::empty_pools(cx, (f.at, b), step)? {
+        return Ok(());
+    }
     cx.emit_with(&Event::new(K::StepEnd, b).with_c(step as u32), &[])?;
     let fl = cx.read(at + FLAGS, 1) as u8;
     if super::turn_end::repeat_cleanup(cx, step, fl)? {

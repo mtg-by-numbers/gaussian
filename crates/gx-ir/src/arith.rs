@@ -348,6 +348,8 @@ pub enum Expr {
     // small causes, appended (D-LABEL append)
     /// A player's speed, 0 to 4; 0 for a player who has none (CR 702.179b, 702.179f).
     Speed(PlayerRef),
+    /// A player's unspent mana, of every type (CR 106.4).
+    Unspent(PlayerRef),
     // numbers, appended (D-LABEL append)
     /// The number of times this ability has been activated this turn (CR 602.2, 602.5b), as it
     /// resolves: counted as it is activated, so one that was countered or waits on the stack is
@@ -392,6 +394,24 @@ pub enum Expr {
     /// (CR 105.1, 607.2d), also once the source left (CR 608.2h). A comparison with it is false when it chose
     /// none.
     ChosenColour,
+    /// A number of the name stickers on an object, as they are now or as they last were (CR 123.6, 608.2h).
+    NameStickers(NameStickers, ObjRef),
+    /// The total power, or the total toughness, on the stickers of a power and toughness that are on the permanents
+    /// the player controls (CR 123.8), an overridden one too.
+    StickerTotal(Prop, PlayerRef),
+}
+
+/// What [`Expr::NameStickers`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NameStickers {
+    /// The stickers.
+    All,
+    /// Those with that many letters or more.
+    Longer(u8),
+    /// Those with that many letters or fewer.
+    Shorter(u8),
+    /// How often that capital letter is on them.
+    Letter(u8),
 }
 
 /// The turns [`Expr::Earlier`] looks back on.

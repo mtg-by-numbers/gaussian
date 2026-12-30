@@ -115,11 +115,11 @@ fn split_dynamic(set: &ObjSet) -> (ObjSet, Option<PlayerRef>, Option<LiveExclude
 ///
 /// "While it has a counter" also carries the counter's id in the high byte
 /// (`ce::dur::WHILE_COUNTER`, CR 611.2b, 122.1).
-pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
+pub(super) fn dur_code(d: gx_ir::continuous::Duration, st: &Subtypes) -> Result<u16, Refusal> {
     use gx_ir::continuous::Duration as D;
     Ok(match d {
         D::WhileAffectedHasCounter(k) => {
-            super::WHILE_COUNTER | u16::from(crate::routine::counter::of(k)?) << 8
+            super::WHILE_COUNTER | u16::from(crate::routine::counter::of(k, st)?) << 8
         }
         D::EndOfTurn => super::END_OF_TURN,
         D::Indefinite => super::INDEFINITE,
@@ -169,7 +169,7 @@ pub(super) fn duration(
     t: &mut crate::routine::Text<'_>,
 ) -> Result<u16, Refusal> {
     let gx_ir::continuous::Duration::DuringNextTurnOf(p) = d else {
-        return dur_code(d);
+        return dur_code(d, t.st);
     };
     if let PlayerRef::ControllerOf(o) = p {
         return match on == Some(o) {
@@ -272,11 +272,17 @@ pub(super) fn scope(
             Kind::BlockRequire
                 | Kind::AssignAsUnblocked
                 | Kind::CantBeBlockedBy
+                | Kind::CantBeTargeted
                 | Kind::CantAttackYou
                 | Kind::AttackHostController
         )
     });
-    let unfiltered = kinds().any(|k| !matches!(k, Kind::CantBeBlockedBy | Kind::CantAttackYou));
+    let unfiltered = kinds().any(|k| {
+        !matches!(
+            k,
+            Kind::CantBeBlockedBy | Kind::CantAttackYou | Kind::CantBeTargeted
+        )
+    });
     if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) || bad_block {
         return Err("engine:live effect changes".to_owned());
     }

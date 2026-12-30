@@ -313,10 +313,16 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
             let l = target::held_target_lki(g, obj)?;
             Some(chars::from_bytes(&l.chars_copy))
         })
-        .or_else(|| {
-            let about = crate::control::replace::replaced(g)? == obj;
-            about.then(|| gone(g, obj)).flatten()
-        })
+        .or_else(|| about_row(g, obj).map(|l| chars::from_bytes(&l.chars_copy)))
+}
+
+/// The row of the departed object `obj` that the text is about which is followed in place of its event or
+/// behind its damage (CR 608.2h, 614.6, 615.5).
+#[cold]
+#[inline(never)]
+pub(crate) fn about_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki> {
+    let about = crate::control::replace::replaced(g)? == obj;
+    about.then(|| gone_row(g, obj)).flatten()
 }
 
 /// The permanent `obj` as it last existed, while anything on the stack or waiting refers to it: whose keyword action
@@ -324,6 +330,11 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
 #[cold]
 #[inline(never)]
 pub(crate) fn gone<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<ChEntry> {
+    gone_row(g, obj).map(|l| chars::from_bytes(&l.chars_copy))
+}
+
+/// The row of [`gone`].
+fn gone_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki> {
     // Engine point (CR 701.44c): wrong, what left is nobody's.
     if gx_state::mutant::on("gone-permanent-acts-for-nobody") {
         return None;
@@ -332,7 +343,7 @@ pub(crate) fn gone<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<ChEntry
     let free = r.lki_free;
     let row = r.lki.iter().enumerate();
     row.filter(|(k, l)| l.old == obj && !gx_state::zone::bit(free, *k))
-        .map(|(_, l)| chars::from_bytes(&l.chars_copy))
+        .map(|(_, l)| *l)
         .next()
 }
 
@@ -917,6 +928,18 @@ fn held_counters_row<G: EmitStore + ?Sized>(
     top_source_lki_row(g, obj)
         .or_else(|| top_subject_lki_row(g, obj))
         .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))
+}
+
+/// The stickers the departed object `obj` had as it left, each the card id of its sheet and its number above it
+/// (CR 123.4, 608.2h); from the row [`held_lki_counters`] reads, `None` when none is held.
+pub(crate) fn held_lki_stickers<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<impl Iterator<Item = u32> + use<'_, G>> {
+    let l = held_counters_row(g, group, obj).filter(|_| obj != 0)?;
+    let spill: &[_] = g.regions().lki_spill;
+    Some(gx_state::event::emit::lki_row_stickers(&l, spill))
 }
 
 /// The counters of every kind the departed object `obj` had as it left, one cell

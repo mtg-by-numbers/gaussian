@@ -1,0 +1,83 @@
+# The last ability of a planeswalker (ebc9ff52) has its player cast up to three spells from among the face-up cards that their
+# opponents own in exile, for nothing (CR 608.2d, 608.2g). No land, no face-down card and none of their own; after three it is over.
+scenario a-real-walker-casts-up-to-three-face-up-cards-the-opponents-own-from-exile
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag planeswalker loyalty exile cast free oracle multiplayer
+def "Stand-in Walker" oracle ebc9ff52-c914-4c48-9d35-0e4cd07741cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 7
+card p1 exile "Stand-in Bear" as @own
+card p2 exile "Stand-in Bear" as @a
+card p3 exile "Stand-in Bolt" as @b
+card p4 exile "Stand-in Bear" as @c
+card p2 exile "Stand-in Bear" as @d
+card p2 exile "Stand-in Peak" as @land
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @land
+not-offered choose @own
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose p3
+
+[expect]
+zone @b stack
+decision p1 choose
+offered choose @c
+offered choose @d
+
+[actions]
+p1 choose @c
+
+[expect]
+decision p1 priority
+stack 3
+zone @a stack
+zone @c stack
+zone @d exile
+zone @w graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+controller @a p1
+controller @c p1

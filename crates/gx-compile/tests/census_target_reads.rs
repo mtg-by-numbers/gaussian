@@ -351,6 +351,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p)
             | Expr::PartySize(p)
+            | Expr::Unspent(p)
             | Expr::OpponentsAttacked(p)
             | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
             Expr::DungeonsCompleted(p) | Expr::Speed(p) | Expr::Secret(Answer::Of(p)) => player_ref(*p, seen),
@@ -380,7 +381,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::DealtBy { .. }
             | Expr::WatchedBy { .. }
             | Expr::Earlier(..) => {}
-            Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
+            Expr::StartingLife(p) | Expr::CommanderCasts(p) | Expr::StickerTotal(_, p) => player_ref(*p, seen),
             Expr::DealtTo { to, by, .. } => {
                 obj_ref(*to, seen);
                 by.iter().for_each(|p| player_ref(*p, seen));
@@ -390,7 +391,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             Expr::Of(_, o)
             | Expr::CountersOn(_, o)
-            | Expr::CrewedBy(o) | Expr::Devoured(o)
+            | Expr::CrewedBy(o) | Expr::Devoured(o) | Expr::NameStickers(_, o)
             | Expr::ManaSpent(o, _)
             | Expr::ManaSpentFrom(o, _)
             | Expr::ManaSpentColours(o)
@@ -591,6 +592,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::AddManaMore(_)
         | Effect::AddManaDifferent(_)
         | Effect::AddManaDifferentMore(_) => {}
+        Effect::AddManaEachColour(set) => obj_set(set, seen),
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }
@@ -806,9 +808,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
             | gx_ir::effect::KeywordAct::OpenAttraction(p)
             | gx_ir::effect::KeywordAct::RollToVisit(p)
+            | gx_ir::effect::KeywordAct::KeepChosen(gx_ir::effect::KeptChoice::Player(p))
             | gx_ir::effect::KeywordAct::SkipNext { player: p, .. }
             | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::KeepChosen(_)
             | gx_ir::effect::KeywordAct::TimeTravel
             | gx_ir::effect::KeywordAct::CastKeptCard
             | gx_ir::effect::KeywordAct::Exploit

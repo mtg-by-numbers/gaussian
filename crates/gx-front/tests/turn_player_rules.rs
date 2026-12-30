@@ -323,3 +323,41 @@ fn the_next_spell_takes_flash_and_the_next_card_played_refuses() {
     let played = next("NextCardPlayedThisCanCanBePlayedAsThoughItHadFlash");
     assert!(played.is_err_and(|e| e.contains("next card played with flash")));
 }
+
+/// "You can't lose life this turn and you can't lose the game this turn, and your opponents can't win the
+/// game this turn" (CR 101.2, 104.2b, 104.3a, 119.8, 611.2a): each is a change of a static about the player.
+/// A loss for a reason is another rule (CR 704.5a).
+#[test]
+fn what_cannot_happen_to_a_player_for_a_turn_is_an_ability_of_events() {
+    let changes = |players: &str, list: &[&str]| {
+        let list: Vec<_> = list
+            .iter()
+            .map(|a| format!(r#"{{"kind": "PlayerRule", "args": {{"Prohibit": {a}}}}}"#))
+            .collect();
+        let json = format!(
+            r#"{{"affected": {{"Players": {players}}}, "changes": [{}], "duration": "EndOfTurn",
+                "evaluation": "LiveObjects", "source": {{"kind": "Source"}}}}"#,
+            list.join(", ")
+        );
+        let of = |e: &Effect| match e {
+            Effect::SeatAbility(x) => match (x.seat, &x.ability) {
+                (PlayerRef::You, Ability::Static(s)) => s.changes.clone(),
+                other => panic!("not the player's static: {other:?}"),
+            },
+            other => panic!("not an ability: {other:?}"),
+        };
+        effect_of(&json).map(|e| e.iter().flat_map(of).collect::<Vec<_>>())
+    };
+    let you = r#"{"kind": "One", "args": {"kind": "AbilityController"}}"#;
+    let others = r#"{"kind": "OpponentsOf", "args": {"kind": "AbilityController"}}"#;
+    let lose = r#"{"LoseGame": {"reason": null}}"#;
+    assert_eq!(
+        changes(you, &[r#""LoseLife""#, lose]),
+        Ok(vec![Change::NoLifeLoss, Change::ProhibitGameEnd { win: false }])
+    );
+    assert_eq!(
+        changes(others, &[r#""WinGame""#]),
+        Ok(vec![Change::ProhibitGameEnd { win: true }])
+    );
+    assert!(changes(you, &[r#"{"LoseGame": {"reason": "Poison"}}"#]).is_err());
+}

@@ -172,6 +172,16 @@ impl Leg {
             legs::REQUIRES_OPPONENT if has(legs::OPP_POISON) => Touch::of(f::SEAT_COUNTERS),
             legs::REQUIRES_OPPONENT if !has(legs::OPP_MORE) => self.of_mode(),
             legs::COULD_PRODUCE => count.but(f::ZONE).and(Touch::of(PRODUCES)),
+            legs::REQUIRES_POWERS | legs::REQUIRES_YARD if has(legs::AMONG) => {
+                let exile = if self.filter.exiled_with().is_some() {
+                    z::EXILE
+                } else {
+                    0
+                };
+                count
+                    .and(Touch::at(exile))
+                    .and(Touch::of_chars(cf::CHARS_COLORS))
+            }
             legs::REQUIRES_POWERS if has(legs::DIFF_NAMES | legs::DIFF_COLOURS) => count,
             legs::REQUIRES_POWERS | legs::REQUIRES_POWER_SUM => {
                 count.and(Touch::of_chars(cf::CHARS_PT))

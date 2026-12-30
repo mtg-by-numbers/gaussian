@@ -106,12 +106,14 @@ fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// with: [`FLASH_FOR`] when it is a sorcery-timed spell without flash, the
 /// window is shut, no other permission allows it ([`super::flash::ok`]) and
 /// its face has a flash-for record (CR 601.3c, 702.8a); else 0. Read before
-/// the card moves (CR 601.2a). A record with a condition was listed only while
+/// the card moves (CR 601.2a). `top` says that it is
+/// cast by a permission over the library's top card that grants no keyword. A record with a condition was listed only while
 /// it held, and is not read again.
 pub(super) fn begin_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face): (u16, u8),
+    top: bool,
 ) -> Result<u8, StepError> {
     if !cx.env.has_casting {
         return Ok(0);
@@ -132,7 +134,10 @@ pub(super) fn begin_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let open = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
         && stack_empty(cx.g)
         && main_phase(cx.g);
-    if open || super::flash::ok(cx, seat, (slot, card, face))? {
+    if open
+        || super::flash::ok(cx, seat, (slot, card, face))?
+        || top && super::origin::top_permit::grant::flash(cx, seat, (slot, card, face))?
+    {
         return Ok(0);
     }
     Ok(FLASH_FOR)

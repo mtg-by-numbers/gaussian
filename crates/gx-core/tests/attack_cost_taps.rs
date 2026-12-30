@@ -77,6 +77,7 @@ const CHK_TOLL_3: [Check; 1] = [Check {
     pips: generic_pips(3),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 
 /// The same tax at {1}.
@@ -87,6 +88,7 @@ const CHK_TOLL_1: [Check; 1] = [Check {
     pips: generic_pips(1),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 
 /// The program: two mana sources, two plain attackers and two attack taxes.

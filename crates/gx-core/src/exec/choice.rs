@@ -44,6 +44,7 @@ pub(crate) mod counter_kind;
 mod library;
 pub(in crate::exec) use library::posed_instr;
 pub(crate) use library::posed_source;
+mod barred;
 mod forbidden;
 mod gone;
 mod name;
@@ -137,6 +138,7 @@ impl Exec<'_> {
                     || self.skip_barred_put(g, d, routine, a, pc)
                     || self.skip_impossible_fight(g, d, routine, a, pc)
                     || self.skip_stopped(g, d, routine, a, pc)
+                    || self.skip_barred_search(g, d, routine, a, pc)?
                 {
                     return Ok(());
                 }

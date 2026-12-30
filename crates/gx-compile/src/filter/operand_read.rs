@@ -16,7 +16,7 @@
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::value::Value;
-use gx_prog::filter::{Operand, mana_spent, needs, operand::kind};
+use gx_prog::filter::{MAX_TARGET_REFS, Operand, mana_spent, needs, operand::kind};
 
 use super::{Refusal, Site, Subtypes, operand::NUMBER, prop_atom};
 use crate::count::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD};
@@ -56,10 +56,29 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
     if o.kind == kind::CHOSEN && site != Site::TriggerSubject {
         return Err("engine:chosen value site".into());
     }
+    // CR 115.3: only a later target is chosen with an earlier one known.
+    if o.of_target().is_some()
+        && !matches!(
+            site,
+            Site::SpellTarget | Site::AbilityTarget | Site::TriggerTarget
+        )
+    {
+        return Err(NUMBER.into());
+    }
     if matches!(o.kind, kind::SUM_GROUP | kind::EVENT_AMOUNT) && site != Site::TriggerTarget {
         return Err(NUMBER.into());
     }
     Ok((o, k))
+}
+
+/// The number `v` as attackers or blockers are declared (CR 508.1h, 509.1d): one that is read of the game then, with
+/// nothing added to it.
+pub(crate) fn declared(v: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
+    match compile(v, Site::Combat, st)? {
+        // What was spent for a spell is noted only where a filter asks for it.
+        (o, 0) if o.kind != kind::MANA_SPENT => Ok(o),
+        _ => Err(NUMBER.into()),
+    }
 }
 
 /// `v` as a constant and the computed value it adds to: `Add(Fixed(k), x)` or
@@ -98,6 +117,10 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             .map(|(a, e)| with_ext(read(kind::COUNT, 0, 0, a), e))
             .ok_or_else(|| NUMBER.into()),
         Value::Expr(e) => match &**e {
+            // CR 305.6: the basic land types among permanents.
+            Expr::Distinct(..) => crate::count::distinct_on_field(x, st)
+                .map(|(a, e)| with_ext(read(kind::COUNT, 0, 0, a), e))
+                .ok_or_else(|| NUMBER.into()),
             // Two counts of one quality in the battlefield and graveyards.
             Expr::Add(Value::Count(_), Value::Count(_)) => crate::count::packed(x, st)
                 .map(|(a, e)| with_ext(read(kind::COUNT, 0, 0, a), e))
@@ -105,6 +128,10 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             // CR 113.7a, 608.2h: a characteristic of the source, as it is
             // now or as it last existed.
             Expr::Of(p, ObjRef::Source) => Ok(read(kind::PROP_OF, prop_atom(*p)?, 0, 0)),
+            // CR 115.3, 601.2c: a characteristic of an earlier target of the same spell or ability.
+            Expr::Of(p, ObjRef::Target(i)) if usize::from(*i) < MAX_TARGET_REFS => {
+                Ok(read(kind::PROP_OF, prop_atom(*p)?, 1 + *i, 0))
+            }
             // CR 608.2f: the greatest value over battlefield permanents.
             Expr::Most(p, set) => most(*p, set, st),
             // CR 603.2c, 608.2h: the total over the trigger's event group.
@@ -139,7 +166,7 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             // CR 122.1, 608.2h: counters of a kind (or any kind) on the source.
             Expr::CountersOn(c, ObjRef::Source) => {
                 let id = match c {
-                    Some(k) => crate::routine::counter::of(*k)?,
+                    Some(k) => crate::routine::counter::of(*k, st)?,
                     None => gx_prog::filter::atom::ANY_COUNTER,
                 };
                 Ok(read(kind::COUNTERS_OF, 0, 0, u64::from(id)))

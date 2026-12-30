@@ -187,6 +187,9 @@ pub const SHIELD_BODY_COUNTED: u16 = 1 << 11;
 /// In the `form` of a body row: what it keeps is a damage source that was chosen, which may stand for an object
 /// that is gone (CR 609.7a).
 pub const SHIELD_BODY_CHOSEN: u16 = 1 << 14;
+/// In the `form` of a body row: what it keeps is what the text that follows it is about, not whom it protects
+/// (CR 615.5, 800.4a).
+pub const SHIELD_BODY_FOR_TEXT: u16 = 1 << 15;
 /// Where the `form` of a body row holds the code of what ends it, two bits: the shield row's own
 /// `expires` code (07-shield.toml; CR 611.2a).
 const SHIELD_BODY_ENDS: u32 = 12;
@@ -207,6 +210,27 @@ pub const fn with_body_chosen(form: u16) -> Option<u16> {
         return None;
     }
     Some(form | SHIELD_BODY_CHOSEN)
+}
+
+/// The first of the three registers that [`with_body_chosen_reg`] names.
+const SHIELD_BODY_REG: u8 = REGS as u8 - 3;
+
+/// `form` of a body row that keeps the chosen damage source in register `reg` in place of its maker, beside the
+/// object that it keeps (CR 609.7a); `None` for any other form, and for a register below the last three.
+pub const fn with_body_chosen_reg(form: u16, reg: u8) -> Option<u16> {
+    if form & 0xFF >= SHIELD_PLAIN || reg < SHIELD_BODY_REG || reg as u16 >= REGS {
+        return None;
+    }
+    Some(form & !(3 << 8) | ((reg - SHIELD_BODY_REG + 1) as u16) << 8)
+}
+
+/// The register that [`with_body_chosen_reg`] put into `form`.
+pub const fn body_chosen_reg(form: u16) -> Option<u8> {
+    let k = (form >> 8 & 3) as u8;
+    if form & 0xFF >= SHIELD_PLAIN || k == 0 {
+        return None;
+    }
+    Some(SHIELD_BODY_REG + k - 1)
 }
 
 /// The code of what ends the body row of `form`; `None` where [`with_body_ends`] writes none. In a
@@ -317,7 +341,12 @@ pub fn copies_spell(ops: &[d02_ir_program_filters::Op]) -> bool {
     ops.iter().any(of)
 }
 
-/// Whether `ops` link exiled cards to their source or read them (`Program::links_cards`, CR 607.2a). The
+/// Whether `ops` count stickers (`Program::counts_stickers`, CR 123.4).
+pub fn counts_stickers(ops: &[d02_ir_program_filters::Op]) -> bool {
+    ops.iter().any(|op| op.is(Opcode::CountStickers))
+}
+
+/// Whether `ops` have their source keep a choice, link exiled cards to it or read them (`Program::links_cards`, CR 607.2a). The
 /// link that the `DELAY` after it takes back ([`crate::delayed::LINK`]) is none.
 pub fn links_cards(ops: &[d02_ir_program_filters::Op]) -> bool {
     let kept = |op: &d02_ir_program_filters::Op| {
@@ -325,6 +354,7 @@ pub fn links_cards(ops: &[d02_ir_program_filters::Op]) -> bool {
         op.is(Opcode::Link) && to != Ok(Arg::Imm(u16::from(crate::delayed::LINK)))
     };
     (ops.iter()).any(|op| op.is(Opcode::LinkedSet) || op.is(Opcode::Hideaway) || kept(op))
+        || crate::chosen::keeps(ops)
 }
 
 /// Whether `ops` make a shield of a source of damage a player chooses (CR 609.7a).

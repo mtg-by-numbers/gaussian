@@ -12,7 +12,7 @@
 //!
 //! Design: [10-combat.md](../../../docs/hld/10-combat.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::Filter;
+use crate::filter::{Filter, Operand};
 use crate::spell::Pips;
 
 /// Most combat checks one face holds.
@@ -100,6 +100,9 @@ pub enum Kind {
     /// nearest on the side its source chose, and that player's planeswalkers (CR 508.1c, 802.3a): the word 0 is
     /// left, the next in turn order, and 1 right. With nothing chosen the check bars nothing.
     AttackNearest = 21,
+    /// No combat check but a rule of a resolving effect (`Program::effect_block`): a permanent in scope that
+    /// passes [`Check::who`] can't be the target of what passes [`Check::by`] (CR 115.1, 101.2).
+    CantBeTargeted = 22,
 }
 
 /// The pip bytes of a [`Kind::Despite`] check: which ability it passes over.
@@ -180,6 +183,10 @@ pub enum Scope {
     /// Any creature attacking the source's controller or a planeswalker that
     /// player controls (CR 508.1h).
     AttackingYouOrYours = 8,
+    /// Any creature attacking a planeswalker the source's controller controls (CR 508.1h).
+    AttackingYours = 10,
+    /// Any creature blocking the creature the source is attached to (CR 509.1d).
+    BlockingAttached = 11,
     /// Creatures controlled by the player an effect names, whom its record holds (CR 611.2a, 109.4).
     ThatPlayers = 9,
 }
@@ -196,15 +203,23 @@ pub struct Check {
     /// Mana cost in [`Pips`] order (for [`Kind::AttackCost`] and [`Kind::BlockCost`]); for every
     /// other kind the first byte is its number and the last its condition ([`Check::cond`]).
     pub pips: Pips,
+    /// The generic mana a cost has beside [`Self::pips`] for each one of the number [`Self::times`], which is
+    /// read as the total cost is determined (CR 508.1h, 509.1d): of the source, or with [`flags::OF_IT`] of the
+    /// creature that is declared.
+    pub each: u8,
+    /// The number of [`Self::each`]; [`Operand::NONE`] for a cost that counts nothing.
+    pub times: Operand,
     /// Which attackers of the scope a [`Kind::CantBeBlockedBy`] check covers,
     /// tested on their current characteristics with the source's controller
-    /// as "you" (CR 109.5, 509.1b): [`Filter::ANY`] for all of them.
+    /// as "you" (CR 109.5, 509.1b): [`Filter::ANY`] for all of them. Of a cost, which creatures that attack or
+    /// block have it.
     pub who: Filter,
     /// Blocker filter (tested with the source's controller as "you" and the
     /// source as `ctx.self`, CR 109.5): for [`Kind::CantBeBlockedBy`], which
     /// blockers may not block (`Filter::ANY` = can't be blocked, CR 509.1b);
     /// for [`Kind::LureRequire`], which blockers are required to block
-    /// (`Filter::ANY` = all creatures able to block, CR 509.1c).
+    /// (`Filter::ANY` = all creatures able to block, CR 509.1c); for [`Kind::BlockCost`], which attackers
+    /// a block costs for (CR 509.1d).
     pub by: Filter,
 }
 
@@ -240,6 +255,9 @@ pub mod flags {
     /// A [`super::Kind::CantAttackYou`] check covers each permanent its controller controls, a planeswalker or
     /// a battle, and not that player (CR 310.9, 508.1b, 508.1c).
     pub const PERMANENTS: u8 = 128;
+    /// A cost, which has no other use for this bit, reads its number of the creature that is declared and not of
+    /// its source: "for each counter on that creature" (CR 508.1h).
+    pub const OF_IT: u8 = PERMANENTS;
 }
 
 impl Check {
@@ -249,6 +267,8 @@ impl Check {
         scope: Scope::SelfOnly,
         flags: 0,
         pips: [0; 8],
+        each: 0,
+        times: Operand::NONE,
         who: Filter::ANY,
         by: Filter::ANY,
     };

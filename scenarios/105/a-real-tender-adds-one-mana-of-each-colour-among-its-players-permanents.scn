@@ -1,0 +1,42 @@
+# 0c23fefe-9891-4dd8-9bb1-eebdb3274e31 adds one mana of each colour among its player's permanents
+# (CR 105.2): with a white and black creature {W}{B}{G}, and with a second one no more than that.
+# A land has no colour, and a blue creature of an opponent does not count (rulings of 2025-11-17).
+# It never adds colourless mana.
+scenario a-real-tender-adds-one-mana-of-each-colour-among-its-players-permanents
+cites 105.2
+source cr-rule 105.2
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Tender" oracle 0c23fefe-9891-4dd8-9bb1-eebdb3274e31
+def "Stand-in Drinker" oracle 06b1fd96-a3ad-4ebd-9ea4-b3cfb4c9c43d
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Sprite" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Stand-in Tender" as @t
+card p1 battlefield "Stand-in Drinker" as @d
+card p1 battlefield "Stand-in Drinker" as @e
+card p1 battlefield "Stand-in Grove" as @l tapped
+card p2 battlefield "Stand-in Sprite" as @s
+card p1 hand "Stand-in Drinker" as @c
+card p1 hand "Stand-in Sprite" as @u
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @c
+not-offered cast @u
+
+[actions]
+p1 activate @t
+
+[expect]
+pool p1 3
+offered cast @c
+not-offered cast @u
+stack 0

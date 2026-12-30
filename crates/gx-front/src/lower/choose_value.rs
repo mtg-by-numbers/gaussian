@@ -22,9 +22,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
+use super::players::chosen::keep;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, KeptChoice};
 use gx_ir::enter::{CardNames, Choose};
 use gx_ir::filter::{CardType, PlayerRef, Supertype};
 
@@ -249,6 +250,33 @@ fn number(a: &Value) -> Result<Effect, Refusal> {
         }
         _ => Err(shape("choice of a number")),
     }
+}
+
+/// The effects of the body `ins` of an ability when it is the choice of a direction or a card name and no
+/// more: nothing is left to read it but the other abilities of the source, which keeps it
+/// (CR 607.2d). A player is `players::chosen`'s.
+pub(super) fn kept(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
+    let [inst] = ins else { return None };
+    let o = (kind(inst) == Some("Effect")).then(|| at(args(inst), "operation"))?;
+    if kind(o) != Some("ChooseValue") {
+        return None;
+    }
+    let word = match at(args(o), "kind").str() {
+        Some("Direction") => true,
+        Some("CardName") => false,
+        _ => return None,
+    };
+    Some(value(args(o)).and_then(|c| match (c, player(args(o))?) {
+        ((Choose::Word(n), None), PlayerRef::You) if word => {
+            let each = (0..n).map(|i| vec![keep(KeptChoice::Word(i))]);
+            Ok(vec![Effect::ChooseAmong(each.collect())])
+        }
+        ((Choose::CardName(of), None), who) => Ok(vec![
+            Effect::ChooseCardName(who, of),
+            keep(KeptChoice::Name),
+        ]),
+        _ => Err(shape("choice of a value")),
+    }))
 }
 
 /// A `ChooseValue` as the ability resolves, of a value the resolving object keeps; `None` for

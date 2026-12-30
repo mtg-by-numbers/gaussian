@@ -45,6 +45,7 @@ gx_tests(
         "finish_decks_095",
         "attack_unblocked",
         "predefined_tokens",
+        "token_keywords",
         "put_then_change_cards",
         "flush_pool",
         "annihilator",

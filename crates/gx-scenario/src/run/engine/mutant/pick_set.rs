@@ -12,6 +12,8 @@ group! {
     PickAtRandomTakesFirst,
     /// An object already picked can be drawn again (wrong, CR 608.2h).
     PickAtRandomRepeats,
+    /// What is destroyed at random can be an indestructible one (wrong, rulings of 2018-04-27).
+    ChanceDestroysIndestructible,
     /// Fewer than an exact number may be picked, and "up to" asks for all of
     /// them (wrong, CR 608.2d).
     PickUpToSwapped,
@@ -44,6 +46,7 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::PickUpToSwapped => Some("pick-up-to-swapped"),
+        M::ChanceDestroysIndestructible => Some("chance-destroys-indestructible"),
         M::FaceDownPileIsShown => Some("piles-show-the-face-down-one"),
         M::FaceDownPileIsTold => Some("face-down-pile-is-told"),
         M::EachPickEntersUnderYou => Some("each-pick-enters-under-you"),
@@ -74,6 +77,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PickAtRandomRepeats,
         &["608.2h"],
         &["a-real-spell-returns-two-cards-drawn-at-random"],
+    ),
+    (
+        M::ChanceDestroysIndestructible,
+        &["608.2h"],
+        &["a-real-enchantment-destroys-one-at-random-of-those-that-can-be"],
     ),
     (
         M::PickUpToSwapped,
@@ -133,6 +141,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickAtRandomRepeats, "gx-core::exec::choice"),
     (M::SeatAtRandomTakesFirst, "gx-core::exec::choice"),
     (M::PickUpToSwapped, "gx-compile::routine::pick"),
+    (M::ChanceDestroysIndestructible, "gx-front::lower::lanes::pick_set"),
     (M::PickRuleIgnored, "gx-core::control::choose::rule"),
     (M::FaceDownPileIsShown, "gx-front::lower::lanes::pick_set"),
     (M::FaceDownPileIsTold, "gx-compile::routine::pile"),

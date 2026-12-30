@@ -202,6 +202,8 @@ pub(super) fn cards_cond(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
             (cond::LINKED_CREATURE_CARD, (least, link))
         }
         // CR 611.3a, 401.3: the number of cards in a library is known to all.
+        // CR 611.3a, 106.4: read from the pool in the walk.
+        StaticCond::UnspentAtLeast(n) => (cond::UNSPENT_AT_LEAST, (0, n)),
         StaticCond::LibraryAtLeast(n) => (cond::LIBRARY_AT_LEAST, (0, n)),
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
         StaticCond::HandAtLeast(n) => (cond::HAND_AT_LEAST, (0, n)),
@@ -238,7 +240,8 @@ pub(super) fn filter(
     let fills = match what {
         "controls where" => crate::filter::fills::GATE | sticker_mark(filter),
         "exile where" => crate::filter::fills::EXILE_GATE,
-        _ => gx_prog::filter::needs::MARK,
+        // CR 122.1: the walk counts the counters of the host as they stand.
+        _ => gx_prog::filter::needs::MARK | crate::filter::fills::GATE,
     };
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
     let moves = match what {
@@ -247,7 +250,9 @@ pub(super) fn filter(
         "exile where" => f::OWNER,
         // CR 110.5, 506.4: the host's own status, which the walk reads again as it moves (`gx-view`
         // `ce::cond::reads_status`).
-        "host matches" => history_reads(&pf) | link_reads(&pf) | f::TAPPED | f::COMBAT,
+        "host matches" => {
+            history_reads(&pf) | link_reads(&pf) | f::TAPPED | f::COMBAT | f::COUNTERS
+        }
         _ => 0,
     };
     // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
@@ -265,7 +270,7 @@ pub(super) fn filter(
         && pf.ctx_reads & !(f::ZONE | f::CONTROLLER | moves & f::ATTACH) == 0
         && !unread_mark(&pf, counted)
         && !pf.reads_chosen()
-        && !(pf.reads_counters() && (!counted || pf.reads_host()));
+        && !(pf.reads_counters() && (pf.reads_host() || !counted && pf.reads_worn()));
     if !reads_ok {
         let kind = if counted { "" } else { read_kind(&pf) };
         return Err(format!("engine:static {what} reads{kind}"));

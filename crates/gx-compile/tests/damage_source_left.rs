@@ -90,7 +90,7 @@ fn atoms() -> Vec<(&'static str, Filter, bool)> {
         ("all of", Filter::AllOf(vec![Filter::Type(CardType::Creature), you.clone()]), true),
         ("any of", Filter::AnyOf(vec![Filter::Colour(Colour::R), Filter::Colour(Colour::G)]), true),
         // What only a slot gives: refused, never read as zero.
-        ("counters", Filter::Counters { kind: 1, cmp: Cmp::Ge, value: Value::Fixed(1) }, true),
+        ("counters", Filter::Counters { kind: gx_ir::effect::Counter::PlusOne, cmp: Cmp::Ge, value: Value::Fixed(1) }, true),
         ("attached to", Filter::AttachedTo(ObjRef::Source), false),
         ("entered this turn", Filter::EnteredThisTurn, true),
         ("dealt damage this turn", Filter::DealtDamageThisTurn, false),

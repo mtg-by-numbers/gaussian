@@ -24,7 +24,7 @@ use super::{
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
-use gx_state::event::emit::shield_flag;
+use gx_state::event::emit::{chosen_source, shield_flag};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::store::ObjRef;
@@ -660,8 +660,7 @@ pub fn shield_prevents(prog: &dyn Program, sh: &gx_state::store::d07_replacement
     })
 }
 
-/// The damage source the text of the live body row `sh` names, which it keeps as its recipient (CR 609.7a);
-/// `None` for a row whose text names none.
+/// The damage source the text of the live body row `sh` names ([`chosen_source`], CR 609.7a); `None` for a row whose text names none.
 pub fn body_source(
     prog: &dyn Program,
     sh: &gx_state::store::d07_replacement::Shield,
@@ -669,7 +668,17 @@ pub fn body_source(
     let def = (sh.flags & shield_flag::BODY != 0)
         .then(|| shield_def_of(prog, sh))
         .flatten()?;
-    (def.source == super::filter::SHIELD_SOURCE).then_some(sh.recipient)
+    (def.source == super::filter::SHIELD_SOURCE).then(|| chosen_source(sh))
+}
+
+/// The routine of the text that the live body row `sh` has followed ([`act::RUN`]); `None` for a row without one.
+pub fn body_text(prog: &dyn Program, sh: &gx_state::store::d07_replacement::Shield) -> Option<u16> {
+    use gx_prog::repl::body::{act, row, shield_row};
+    let def = (sh.flags & shield_flag::BODY != 0)
+        .then(|| shield_def_of(prog, sh))
+        .flatten()?;
+    let b = prog.repl_body(row(def.routine).or_else(|| shield_row(def.routine))?)?;
+    b.steps.iter().find(|s| s.act == act::RUN).map(|s| s.what)
 }
 
 /// Adds the live shield rows in row order (CR 615.7), then writes the kind
@@ -697,6 +706,7 @@ fn finish(
             }
         }
     }
+    let all = b.n;
     let (lay, kinds, zq, cant_kinds, grants) = (b.lay, b.kinds, b.zq, b.cant_kinds, b.grants);
     let buf = b.buf;
     if let Some(x) = buf.get_mut(lay.kinds()..lay.kinds() + 16) {
@@ -704,7 +714,7 @@ fn finish(
     }
     put_u16(buf, lay.zq(), zq);
     let mask = if kinds & EventKind::SeatLeaves.mask() != 0 {
-        cant_lose_mask(buf, lay, facts, ch, k)
+        cant_lose_mask(buf, lay, facts, ch, all)
     } else {
         0
     };
@@ -761,10 +771,10 @@ fn entry_controller(facts: &Facts<'_>, ch: &[u8], source: u32) -> Option<u8> {
     })
 }
 
-/// The can't-lose mask over entries `0..n` (the live slot entries): bit `k`
+/// The can't-lose mask over entries `0..n` (the live slot entries, then the shield rows): bit `k`
 /// set when an entry drops a `SeatLeaves` loss for seat `k` (CR 104.3a).
 /// The affected filter `ANY` names every seat, `YOU` the source's
-/// controller, `OPPONENT` every other seat.
+/// controller, or the seat that an effect's row names (CR 611.2a), `OPPONENT` every other seat.
 fn cant_lose_mask(buf: &[u8], lay: Layout, facts: &Facts<'_>, ch: &[u8], n: usize) -> u8 {
     let seats = facts.n;
     let all = if seats >= 8 { 0xFF } else { (1u8 << seats) - 1 };
@@ -777,7 +787,8 @@ fn cant_lose_mask(buf: &[u8], lay: Layout, facts: &Facts<'_>, ch: &[u8], n: usiz
         if !loss_drop(&e) {
             continue;
         }
-        let Some(controller) = entry_controller(facts, ch, e.source) else {
+        let seat = u8::try_from(e.source).ok();
+        let Some(controller) = seat.or_else(|| entry_controller(facts, ch, e.source)) else {
             continue;
         };
         mask |= match e.affected_filter {

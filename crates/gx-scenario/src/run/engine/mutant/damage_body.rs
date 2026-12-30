@@ -36,6 +36,23 @@ group! {
     ActNumberUnread,
     /// A permanent that left explores or connives with nobody as who controlled it (wrong, CR 701.44c, 701.50c).
     GoneActsForNobody,
+    /// A prevention ends when the player its text is about leaves the game (wrong, CR 800.4a).
+    ShieldEndsWithItsTexts,
+    /// What made a prevention is not remembered for the text that follows it (wrong, CR 608.2h).
+    TextSourceForgotten,
+    /// Half of the damage is prevented rounded up (wrong, CR 616.1).
+    HalfPreventedRoundedUp,
+    /// A prevention of the next time ends with damage of which it prevented none (wrong, CR 609.7b).
+    NextTimeEndsWithNonePrevented,
+    /// A prevention for one chosen source meets the damage of every source (wrong, CR 609.7a).
+    ChosenSourceUnread,
+    /// The text of a prevention of the next time counts the damage of one recipient alone (wrong, CR 615.8).
+    NextTimeCountsTheFirst,
+    /// A trigger made by the text that follows prevented damage is about nothing (wrong, CR 603.12).
+    TextTriggerAboutNothing,
+    /// A trigger made by the text that follows prevented damage knows a source that left before as the card
+    /// it became, its owner's (wrong, CR 608.2h).
+    TextTriggerForgetsSource,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -55,6 +72,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ActAnyAction, "keyword-action-of-any-kind"),
     (M::ActNumberUnread, "keyword-action-number-unread"),
     (M::GoneActsForNobody, "gone-permanent-acts-for-nobody"),
+    (M::ShieldEndsWithItsTexts, "shield-ends-with-whom-its-text-is-about"),
+    (M::TextSourceForgotten, "shield-text-source-forgotten"),
+    (M::HalfPreventedRoundedUp, "prevent-half-rounded-up"),
+    (M::NextTimeEndsWithNonePrevented, "next-time-ends-with-none-prevented"),
+    (M::ChosenSourceUnread, "shield-source-kept-apart-unread"),
+    (M::NextTimeCountsTheFirst, "next-time-text-counts-the-first"),
+    (M::TextTriggerAboutNothing, "trigger-of-a-text-about-nothing"),
+    (M::TextTriggerForgetsSource, "trigger-of-a-text-forgets-the-source"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -107,7 +132,91 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BodyPerSource,
         &["615.5"],
-        &["two-players-real-instants-make-tokens-one-after-the-other"],
+        &[
+            "two-players-real-instants-make-tokens-one-after-the-other",
+            "a-real-instant-asks-once-for-all-the-damage-of-one-time",
+        ],
+    ),
+    (
+        M::BodyDropped,
+        &["615.5"],
+        &[
+            "a-real-instant-asks-each-time-whether-it-deals-the-damage-it-prevented",
+            "a-real-instant-deals-its-own-target-the-damage-it-prevented",
+            "a-real-instant-puts-a-counter-for-each-damage-of-the-next-it-prevents",
+            "a-real-instant-of-x-puts-as-many-counters-as-it-prevents",
+            "a-real-instant-prevents-the-next-time-of-one-source-and-deals-it-back",
+            "a-real-ward-gains-life-for-all-it-prevents-of-a-black-source",
+        ],
+    ),
+    (
+        M::BodyDropped,
+        &["614.6"],
+        &["a-real-eye-has-the-source-deal-its-damage-and-deals-as-much-to-its-controller"],
+    ),
+    (
+        M::BodyDropped,
+        &["615.13"],
+        &["a-real-vow-gains-life-each-time-for-a-red-source-and-none-for-a-colourless-one"],
+    ),
+    (
+        M::TextTriggerAboutNothing,
+        &["615.13"],
+        &[
+            "a-real-instant-deals-back-and-draws-when-it-prevents",
+            "a-real-instant-deals-back-to-the-controller-of-a-source-that-left",
+            "a-real-instant-draws-for-the-combat-damage-of-the-chosen-attacker-only",
+        ],
+    ),
+    (
+        M::HalfPreventedRoundedUp,
+        &["616.1", "609.7a"],
+        &[
+            "two-real-orbs-each-prevent-half-of-what-is-left-rounded-down",
+            "a-real-orb-prevents-half-of-an-odd-damage-rounded-down-once",
+        ],
+    ),
+    (
+        M::TextTriggerForgetsSource,
+        &["608.2h"],
+        &["a-real-spell-deals-the-damage-to-who-last-controlled-the-gone-source"],
+    ),
+    (
+        M::NextTimeEndsWithNonePrevented,
+        &["609.7b"],
+        &["a-real-orb-that-prevents-none-of-one-damage-waits-for-the-next"],
+    ),
+    (
+        M::NextTimeCountsTheFirst,
+        &["615.5"],
+        &["a-real-ward-gains-life-for-all-it-prevents-of-a-black-source"],
+    ),
+    (
+        M::ChosenSourceUnread,
+        &["609.7a", "614.9"],
+        &[
+            "a-real-shoal-has-its-player-choose-the-damage-that-is-dealt-to-its-target",
+            "a-real-shoal-cast-for-an-exiled-card-moves-as-much-as-its-value",
+            "a-real-path-moves-two-damage-of-one-source-over-two-times",
+            "a-real-path-moves-two-of-the-combat-damage-of-the-chosen-creature",
+            "a-real-grace-prevents-three-of-the-chosen-source-and-gains-three",
+            "a-real-coat-has-a-creature-dealt-the-next-damage-of-the-chosen-source",
+            "a-real-star-has-a-creature-an-opponent-picks-dealt-the-damage",
+        ],
+    ),
+    (
+        M::TextSourceForgotten,
+        &["608.2h"],
+        &[
+            "the-damage-of-a-real-spells-text-has-its-controller",
+            "the-damage-of-a-real-spells-text-is-still-a-white-sources",
+            "the-texts-of-three-real-spells-that-left-deal-damage-of-their-controller",
+        ],
+    ),
+    (
+        M::ShieldEndsWithItsTexts,
+        &["615.5"],
+        &["a-real-prevention-lasts-when-the-player-its-text-is-about-leaves"],
     ),
     (
         M::ChosenPerSource,
@@ -193,4 +302,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ActAnyAction, "gx-core::replace::qual"),
     (M::ActNumberUnread, "gx-core::replace::body"),
     (M::GoneActsForNobody, "gx-core::act::lki"),
+    (M::ShieldEndsWithItsTexts, "gx-core::control::leave::shields"),
+    (M::TextSourceForgotten, "gx-core::act::delayed_source"),
+    (M::HalfPreventedRoundedUp, "gx-core::replace::values"),
+    (M::NextTimeEndsWithNonePrevented, "gx-core::replace::shield"),
+    (M::ChosenSourceUnread, "gx-state::event::emit"),
+    (M::NextTimeCountsTheFirst, "gx-core::replace::body"),
+    (M::TextTriggerAboutNothing, "gx-core::exec::delay"),
+    (M::TextTriggerForgetsSource, "gx-core::trigger::link"),
 ];

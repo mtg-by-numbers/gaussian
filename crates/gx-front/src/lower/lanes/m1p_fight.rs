@@ -9,7 +9,7 @@
 //!
 //! `Keyword { action: LoseGame, actor: One(AbilityController) }` ("you lose
 //! the game") lowers to [`Effect::LoseGame`] of the controller (CR 104.3e);
-//! the event's player ("that player", CR 603.2) and a target player lower
+//! the event's player ("that player", CR 603.2), a target player and the enchanted player (CR 303.4) lower
 //! the same way, and any
 //! other actor refuses `shape:lose game actor`. "You win the game" by the
 //! controller lowers to [`Effect::WinGame`] (CR 104.2b); any other actor
@@ -45,8 +45,8 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if action.str() == Some("LoseGame") {
         let one = a.get("actor").filter(|v| kind(v) == Some("One")).map(args);
         // CR 603.2: "that player", the one the triggering event names; CR 115.1:
-        // "target player".
-        if matches!(one.and_then(kind), Some("EventSubject" | "Target")) {
+        // "target player"; CR 303.4: "enchanted player".
+        if matches!(one.and_then(kind), Some("EventSubject" | "Target" | "EnchantedBy")) {
             return Some(player_ref(one?).map(|p| Effect::LoseGame(PlayerSet::One(p))));
         }
         if !by_controller(a) {

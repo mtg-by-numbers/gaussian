@@ -360,12 +360,14 @@ fn made_row<'p, G: EmitStore + ?Sized>(
     e: &ReplEntry,
     k: u16,
 ) -> Option<(&'p pf::Filter, FilterCx)> {
-    let sh = *g.regions().shields.get(usize::from(e.shield))?;
+    let r = g.regions();
+    let sh = *r.shields.get(usize::from(e.shield))?;
+    let maker = gx_state::event::emit::maker(r.lki, &sh);
     let key = side::key(sh.rider, 0, u8::try_from(k).ok()?);
     let f = prog.side_filter(side::SHIELD_ROW, key)?;
     let fx = FilterCx {
         controller: sh.controller(),
-        source: sh.source,
+        source: maker,
         ..FilterCx::default()
     };
     Some((f, fx))

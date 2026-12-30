@@ -1,0 +1,44 @@
+# An enchantment makes a token for each mana from a Cave spent to cast it, so mana from a Cave is told apart from other
+# mana. One Cave and two Plains pay {2}{W}: each of them is found for the payment, and one token comes.
+scenario a-real-cave-and-two-plains-are-found-for-a-spell-that-asks-for-caves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana payment cast oracle multiplayer
+def "Evidence Stand-in" oracle c2022f95-2c26-4a2a-b83b-60efa937cdde
+def "Plain Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Deep Hole" oracle 632e2979-d88a-482e-9bb8-57b683c5310f
+
+[setup]
+autopay
+card p1 hand "Evidence Stand-in" as @h
+card p1 battlefield "Deep Hole" as @a
+card p1 battlefield "Plain Plains" as @b
+card p1 battlefield "Plain Plains" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable @h
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a
+tapped @b
+tapped @c
+tokens p1 1

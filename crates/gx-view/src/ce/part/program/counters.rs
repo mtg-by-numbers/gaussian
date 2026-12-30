@@ -83,7 +83,10 @@ macro_rules! items {
                     self.has_player_rules() && (wide() || self.gives_wide_rule()),
                     r::WIDE_RULE,
                 )
-                | flag(self.has_player_rules() && guard(), r::TARGET_BAN)
+                | flag(
+                    self.has_player_rules() && guard() || self.effects_bar_targets(),
+                    r::TARGET_BAN,
+                )
                 | flag(self.has_player_rules() && from_exile(), r::PLAY_EXILE)
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
                 | flag(self.reads_counters_put(), r::COUNTERS_PUT)
@@ -146,6 +149,11 @@ macro_rules! items {
         fn has_stickers(&self) -> bool {
             false
         }
+        /// Whether some spell or ability counts stickers (CR 123.4): those of an object that leaves are
+        /// kept only then (CR 608.2h). False by default.
+        fn counts_stickers(&self) -> bool {
+            false
+        }
         /// The sheet that card `card` is, whose static `n` is what its sticker `n + 6` does to its
         /// object. `None` by default.
         fn sticker_sheet(&self, card: u16) -> Option<&gx_prog::sticker::Sheet> {
@@ -162,6 +170,12 @@ macro_rules! items {
         fn name_of(&self, words: &[u16]) -> u32 {
             let _ = words;
             0
+        }
+        /// Whether some permanent keeps a choice made as its ability resolves (CR 607.2d;
+        /// `gx_prog::enter::DESIGNATE_KEEP_CHOICE`), so what it chose can change while it stays.
+        /// False by default.
+        fn keeps_choices(&self) -> bool {
+            false
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.

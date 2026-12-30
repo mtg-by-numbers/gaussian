@@ -26,7 +26,7 @@ pub(super) fn added(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let (id, obj) = (super::counter::of(k)?, super::resolve_obj(o, t)?);
+    let (id, obj) = (super::counter::of(k, t.st)?, super::resolve_obj(o, t)?);
     let (before, after) = (t.reg()?, t.reg()?);
     t.lines
         .push(format!("COUNT_COUNTERS r{before}, {obj}, #{id}"));

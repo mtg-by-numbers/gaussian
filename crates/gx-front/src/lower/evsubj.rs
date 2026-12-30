@@ -192,6 +192,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::AttacksUnblocked(_)
         | TriggerEvent::BecomesMonstrous(_)
         | TriggerEvent::Visited(_)
+        | TriggerEvent::Stickered { .. }
         | TriggerEvent::Connives(_)
         | TriggerEvent::Explores(_)
         | TriggerEvent::Fights(_)
@@ -386,7 +387,9 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     });
     let step = STEP_OF.with(|c| c.replace(step));
     let before = ATTACKER_NAMED.with(|c| c.replace(named));
+    let own = OWN_EVENT.with(|c| c.replace(c.get() || entry_of_source(ev)));
     let out = f();
+    OWN_EVENT.with(|c| c.set(own));
     ATTACKER_NAMED.with(|c| c.set(before));
     STEP_OF.with(|c| c.set(step));
     out
@@ -413,6 +416,14 @@ pub(super) fn of_object<T>(o: ObjRef, f: impl FnOnce() -> T) -> T {
 /// Whether the filter being lowered is asked only of what the active player controls ([`active_players`]).
 pub(super) fn of_active_player() -> bool {
     ACTIVE.with(Cell::get)
+}
+
+/// Whether the `EventSpec` `ev` is the source's own entry from some zones, so that "it" in its condition is the
+/// source (CR 603.2).
+fn entry_of_source(ev: &Value) -> bool {
+    ev.get("ZoneChangeFromElsewhere")
+        .and_then(|z| z.get("objects"))
+        .is_some_and(|o| kind(o) == Some("SameObject") && kind(args(o)) == Some("Source"))
 }
 
 /// Whether "that player" of the body being lowered is the attacking player

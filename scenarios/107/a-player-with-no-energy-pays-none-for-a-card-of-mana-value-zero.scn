@@ -1,0 +1,42 @@
+# 4306a9e5-6845-4fd4-96ad-8888147612aa asks for energy equal to the card's mana value. f0b4331b keeps its
+# player from getting any energy. The card has mana value 0, so its player can pay none, and it comes back.
+scenario a-player-with-no-energy-pays-none-for-a-card-of-mana-value-zero
+cites 107.14
+source cr-rule 107.14
+seats 4
+format duel
+tag cost energy graveyard oracle multiplayer
+def "Stand-in Joke" oracle 4306a9e5-6845-4fd4-96ad-8888147612aa
+def "Stand-in Ban" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+def "Stand-in Thopter" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 hand "Stand-in Joke" as @s
+card p2 battlefield "Stand-in Ban" as @q
+card p1 graveyard "Stand-in Thopter" as @x
+mana p1 {W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 0
+offered choose 1
+offered choose 0
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @x battlefield
+energy p1 0

@@ -12,7 +12,6 @@ AlternativeCostXBannedAsZero EscapePricedAsPlainCast AlternativeCostXBannedAsZer
 ArtifactSpellDies PermanentSpellsFizzle ArtifactSpellDies: a resolving noncreature artifact spell goes to the graveyard; PermanentSpellsFizzle: the card table reads artifact and enchantment cards as instants
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AscendBlessingDropsAtNine BlessingOneSeat AscendBlessingDropsAtNine: blessing removed once the permanent count falls below ten; BlessingOneSeat: the blessing has one holder, a new holder takes it from the last
-AttackOfferIgnoresTheTotal RestrictedManaPaysTax AttackOfferIgnoresTheTotal: the attack offer reads no locked total cost; RestrictedManaPaysTax: mana barred from spells pays the attack tax
 AttackWatchReadsDefendingSeat AttacksWithOncePerCombat AttackWatchReadsDefendingSeat: an attack watcher tests the seat attacked, not the attacker's controller; AttacksWithOncePerCombat: the watcher triggers once a combat, not once an attacker
 BackFaceReadsFront TransformedShowsFrontFace BackFaceReadsFront: a double-faced card's back face reads as its front, whatever its status; TransformedShowsFrontFace: a permanent with the transformed status shows its front face
 BattleCryInstancesRedundant OnlyFirstInstanceTriggers BattleCryInstancesRedundant: program build keeps only the first trigger row; OnlyFirstInstanceTriggers: trigger index skips every trigger after the first

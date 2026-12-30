@@ -80,7 +80,7 @@ fn run(list: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
                 counter: kind,
                 count: Value::Share(j),
             } => {
-                let id = counter::of(*kind)?;
+                let id = counter::of(*kind, t.st)?;
                 let target = resolve_obj(ObjRef::Target(*i), t)?;
                 // Wrong compile (scenario mutant): puts 1 counter on each chosen target
                 // instead of its announced share (CR 601.2d, 122.1).

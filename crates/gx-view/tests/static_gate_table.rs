@@ -125,6 +125,7 @@ const fn expected_negatable(code: u8) -> bool {
             | sc::HAND_AT_LEAST
             | sc::EXILE_AT_LEAST
             | sc::LIBRARY_AT_LEAST
+            | sc::UNSPENT_AT_LEAST
             | sc::YARD_SUBTYPE_AT_LEAST
             | sc::DEVOTION_AT_LEAST
     )

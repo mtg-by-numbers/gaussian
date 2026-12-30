@@ -17,7 +17,7 @@ use gx_state::zone;
 use gx_view::derive::Buffer;
 
 use super::super::{ExecError, Regs};
-use crate::control::choose::library::zones;
+use crate::control::choose::library::{self as lib, zones};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 // ---------------------------------------------------------------- library
@@ -86,12 +86,12 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     };
     let names = head & crate::exec::library::HEAD_NAMES != 0;
     let looks = cards.is_some() || within.is_some();
-    // CR 701.23a: a search of several zones names them in its header.
-    let area = zones::Area::of(head, (seat, owner));
-    if !looks && owner == seat && area.is_none_or(|a| has_library(&a, seat)) {
-        searched(cx, seat, (f, last))?;
-    }
+    let (area, none) = searchable(cx, (f, last), (seat, owner), head, looks)?;
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    if none {
+        crate::control::resolve::put_set(cx, f.at, reg, None)?;
+        return Ok(Flow::Continue);
+    }
     let spec = crate::control::choose::Spec {
         kind: if pair.is_some() || names {
             kind | crate::control::choose::library::PAIR
@@ -111,7 +111,6 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         pair_marks(cx, (f, last), (frame, seat), (n, area)).map_err(|_| exec_error(e, last))?;
     } else if let Some((filter, x)) = filter {
         if names {
-            use crate::control::choose::library as lib;
             lib::pair_head(cx, frame, lib::NAMES)?;
         }
         let fcx = filter_cx(cx, &filter, (source, ctl, x), f);
@@ -125,6 +124,51 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// The zones that a search with the header `head` names (CR 701.23a), `None` for the library alone, and whether
+/// `seat` can search none of them (CR 101.2). A search of their own library is heard here.
+fn searchable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (FrameRef, u16),
+    (seat, owner): (u8, u8),
+    head: u32,
+    looks: bool,
+) -> Result<(Option<zones::Area>, bool), StepError> {
+    use crate::exec::zones_head::{LIBRARY, ZONES};
+    if looks {
+        return Ok((zones::Area::of(head, (seat, owner)), false));
+    }
+    let barred = barred(cx, seat)?;
+    // CR 101.2: a player who can't search libraries searches the other zones the text names.
+    // Engine point (CR 101.2): wrong, they search no zone at all.
+    let without = match (barred, gx_state::mutant::on("barred-search-of-every-zone")) {
+        (false, _) => 0,
+        (true, false) => LIBRARY,
+        (true, true) => ZONES,
+    };
+    let area = zones::Area::of(head & !without, (seat, owner));
+    let none = barred && area.is_none();
+    if !none && owner == seat && area.is_none_or(|a| has_library(&a, seat)) {
+        searched(cx, seat, at)?;
+    }
+    Ok((area, none))
+}
+
+/// Whether `seat` can't search a library now (CR 101.2, 701.23a). What it would search isn't searched, nothing is
+/// found, and what the text says after it is done, a shuffle too (CR 101.3).
+fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    // Engine point (CR 101.2): wrong, a player who can't search finds a card.
+    if gx_state::mutant::on("barred-search-finds") {
+        return Ok(false);
+    }
+    let mut any = false;
+    let kind = gx_prog::player_rule::kind::CANT_SEARCH;
+    crate::control::player_rules::each(cx, seat, kind, |_| any = true)?;
+    Ok(any)
 }
 
 /// Whether the zones a search names hold the library of `seat` (CR 701.23a).
@@ -228,7 +272,6 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (frame, seat): (u16, u8),
     (n, area): (u8, Option<zones::Area>),
 ) -> Result<(), StepError> {
-    use crate::control::choose::library as lib;
     let within = area.map_or(lib::own(seat), |a| a.zones);
     lib::pair_head(cx, frame, n)?;
     let shared = n & lib::SHARED != 0;

@@ -1,0 +1,62 @@
+# p1's creature (Oracle id 7edd536c) destroys target creature with islandwalk. One that prints it is a
+# target, and one with swampwalk isn't, nor one with neither. Once an artifact (Oracle id ff77074f) gave
+# p4's creature islandwalk, that one is a target too, and is destroyed.
+scenario a-real-creature-destroys-only-one-that-has-islandwalk-now
+cites 702.14a
+source cr-rule 702.14a
+seats 4
+format commander
+tag oracle keyword target multiplayer
+def "Reef Knife" oracle 7edd536c-c043-4189-aa57-83d22eed3103
+def "Ford Wader" oracle 568c4d02-501e-44ce-871c-adf9e4b9d8d6
+def "Marsh Wader" oracle 411484ac-a87d-49e8-a7ef-0cd055a872b6
+def "Soft Shoes" oracle ff77074f-48ef-4c01-8ede-4e9be3e483f4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Reef Knife" as @a
+card p2 battlefield "Ford Wader" as @w
+card p3 battlefield "Marsh Wader" as @m
+card p1 battlefield "Soft Shoes" as @s
+card p4 battlefield "Moss Bear" as @g
+card p4 battlefield "Moss Bear" as @b
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @a
+
+[actions]
+p1 activate @a
+
+[expect]
+decision p1 choose
+offered target @w
+offered target @g
+not-offered target @m
+not-offered target @b
+not-offered target @a
+
+[actions]
+p1 choose target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g graveyard
+zone @b battlefield
+zone @w battlefield

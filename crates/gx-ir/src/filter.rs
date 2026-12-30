@@ -418,11 +418,10 @@ pub enum Filter {
     /// Attacking that player (CR 508.1b).
     AttackingPlayer(Relation),
     // M1L-25 (seam M1-IR2)
-    /// The object has `cmp value` counters of kind `kind`, a counter-pool id
-    /// (CR 122.1).
+    /// The object has `cmp value` counters of kind `kind` (CR 122.1).
     Counters {
-        /// The counter-pool id.
-        kind: u8,
+        /// The kind; [`Counter::EachKind`](crate::effect::Counter::EachKind) counts every counter on the object.
+        kind: crate::effect::Counter,
         /// The comparison.
         cmp: Cmp,
         /// The threshold.
@@ -849,6 +848,8 @@ pub enum KeywordFamily {
     Freerunning,
     /// Rampage (CR 702.23a).
     Rampage,
+    /// Islandwalk (CR 702.14a), and no other landwalk.
+    Islandwalk,
     /// Hexproof, or hexproof from a quality (CR 702.11d).
     AnyHexproof,
 }

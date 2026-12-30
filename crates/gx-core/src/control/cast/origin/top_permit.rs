@@ -428,6 +428,38 @@ fn passes_at<G: EmitStore + ?Sized>(
     passes_as(prog, g, seat, cand, src)
 }
 
+/// What the [`kind::PLOTS_TOP`] rules of `seat` say of the card in `slot`, on top of its library: the bits of
+/// [`plots`](gx_prog::player_rule::plots) that hold (CR 116.2k, 702.170a).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn plots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<u8, StepError> {
+    use gx_prog::player_rule::plots::MAY;
+    let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
+    let card = card.ok_or(StepError::OutOfRange)?;
+    cx.pull(ViewId::Chars)?;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let entry = chars::get(&v, usize::from(slot));
+    let mut says = 0;
+    let _ = each_walk(
+        prog,
+        cx.g,
+        &v,
+        seat,
+        |r| r.kind == kind::PLOTS_TOP,
+        |g, src| {
+            if src.n != MAY || passes_at(prog, g, seat, (slot, card, 0), entry, src) {
+                says |= src.n;
+            }
+            ControlFlow::<()>::Continue(())
+        },
+    );
+    Ok(says)
+}
+
 /// Whether the spell `cand` of `seat` passes `src`'s permission filter, with
 /// the choices and counters of the permanent that grants it (CR 601.3, 607.2).
 fn passes_as<G: EmitStore + ?Sized>(
@@ -647,7 +679,8 @@ pub(super) fn offer<
         && each_turn::push(cx, seat, at, sink, memo, kinds)
 }
 
-/// Whether a `PLAY_FROM_TOP` rule of `seat`'s covers `(slot, card)`, and whether one that grants a keyword does.
+/// Whether a `PLAY_FROM_TOP` rule of `seat`'s covers `(slot, card)`, whether one that grants a keyword does, and
+/// whether one that lets the spell be cast as though it had flash does.
 fn top_match<
     J: Journal,
     L: FullLog + ?Sized,
@@ -660,10 +693,10 @@ fn top_match<
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card): (u16, u16),
-) -> (bool, bool) {
+) -> (bool, bool, bool) {
     let prog = cx.env.derive.prog;
     let entry = entry_as(cx, seat, (slot, 0));
-    let (mut hit, mut grants) = (false, false);
+    let (mut hit, mut grants, mut flash) = (false, false, false);
     let _ = each_listed(
         cx,
         memo,
@@ -673,15 +706,16 @@ fn top_match<
             if passes(prog, g, seat, card, entry, s) {
                 hit |= s.n & permit::GRANT_HASTE == 0;
                 grants |= s.n & permit::GRANT_HASTE != 0;
+                flash |= each_turn::flashes(prog, s);
             }
-            if hit && grants {
+            if hit && grants && flash {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
             }
         },
     );
-    (hit, grants)
+    (hit, grants, flash)
 }
 
 /// The casts of the rules that are not once each turn ([`each_turn`]).
@@ -710,7 +744,7 @@ fn push<
         let Some(spell) = prog.spell(card, 0) else {
             return true;
         };
-        let (hit, grants) = top_match(cx, memo, seat, (slot, card));
+        let (hit, grants, flash) = top_match(cx, memo, seat, (slot, card));
         // The wrong engine offers the card whatever the filter says.
         let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
         if !(hit || grants) || prog.face(card, 0).no_cost {
@@ -719,10 +753,12 @@ fn push<
         // The printed hybrid and Phyrexian symbols are paid as the cost's own (CR 107.4e).
         let own = !gx_state::mutant::on("permit-top-skips-flex");
         let ok = castable(cx, seat, (slot, card, 0), &spell, memo, own);
+        // CR 601.3e: a rule with flash opens the time of its own cast alone.
+        let hit =
+            hit && (ok || flash && castable(cx, seat, (slot, card, 0), &quick(spell), memo, own));
         // CR 611.2c: a rule that grants a keyword is cast in its own mode.
-        return !ok
-            || (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
-                && (!grants || sink.push(code(class::CAST, operand(slot, grant::FACE, TOP))));
+        return (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
+            && (!(ok && grants) || sink.push(code(class::CAST, operand(slot, grant::FACE, TOP))));
     }
     if z == Some(zone::hand(n)) && kinds.has(Kinds::FREE_HAND) {
         let Some(mut spell) = prog.spell(card, 0) else {
@@ -773,6 +809,12 @@ fn push<
         }
     }
     true
+}
+
+/// `spell` cast as though it had flash (CR 601.3e, 702.8a).
+fn quick(mut spell: gx_prog::spell::Spell<'_>) -> gx_prog::spell::Spell<'_> {
+    spell.timing = gx_prog::spell::Timing::Instant;
+    spell
 }
 
 /// Whether the card may be cast now as the face `at` names by the permission, the printed cast's

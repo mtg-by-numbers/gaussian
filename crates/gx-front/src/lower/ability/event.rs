@@ -852,6 +852,8 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         "TapsPermanent" => taps_permanent(players()?, objects()?)?,
         // CR 701.52a: who rolls visits what they control.
         "VisitsAttraction" => crate::lower::attraction::visited(players()?, objects()?)?,
+        // CR 123.3: a player puts a sticker on what they own.
+        e if e.ends_with("Sticker") => crate::lower::sticker::put_event(e, a)?,
         // CR 708.7: "whenever you turn a permanent face up".
         "TurnsFaceUp" if objects()? == Filter::Any => TriggerEvent::TurnsFaceUp {
             players: players()?,

@@ -819,6 +819,18 @@ pub(super) fn ability(f: Filter) -> Filter {
     and(Filter::StackAbility(StackAbility::Any), f)
 }
 
+/// What `v` says the source's controller chose as it entered (CR 607.2).
+fn chosen(v: &Value) -> Result<Filter, Refusal> {
+    Ok(match args(v).str() {
+        Some("CreatureType") => Filter::ChosenType,
+        Some("Color") => Filter::ChosenColour,
+        Some("CardName") => Filter::ChosenName,
+        Some("CardType") => Filter::ChosenQuality(ChosenQuality::CardType),
+        Some("LandType") => Filter::ChosenQuality(ChosenQuality::LandType),
+        _ => return refuse("ObjectFilter", v),
+    })
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     let a = args(v);
@@ -843,6 +855,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Color") => Filter::Colour(colour(s()).ok_or_else(|| format!("Color::{}", s()))?),
         Some("Name") => super::meld::named(a)?,
         Some("Colorless") => Filter::Colourless,
+        Some("HasKeyword") if kind(a) == Some("Landwalk") => super::family_filter::landwalk(a)?,
         Some("HasKeyword") => kind(a)
             .and_then(Keyword::of)
             .map(Filter::Keyword)
@@ -887,14 +900,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("IsCard") => Filter::Card,
         Some("HasBasicLandType") => basic_land_type(),
         // CR 607.2: what the source's controller chose as it entered.
-        Some("Chosen") => match a.str() {
-            Some("CreatureType") => Filter::ChosenType,
-            Some("Color") => Filter::ChosenColour,
-            Some("CardName") => Filter::ChosenName,
-            Some("CardType") => Filter::ChosenQuality(ChosenQuality::CardType),
-            Some("LandType") => Filter::ChosenQuality(ChosenQuality::LandType),
-            _ => return refuse("ObjectFilter", v),
-        },
+        Some("Chosen") => chosen(v)?,
         // CR 123.4: a stickered object, or one with a sticker of a kind.
         Some("State") if let Some(f) = super::sticker::state(a) => f,
         // CR 702.185a: a spell cast for its warp cost.
@@ -1517,7 +1523,10 @@ fn attacking(a: &Value) -> Result<Filter, Refusal> {
             Filter::AttackingPlayer(r)
         }),
         // CR 603.2, 508.3e: "attacking that player", the one the event names.
-        Some(r @ Relation::EventSubject) if !walkers => Ok(Filter::AttackingPlayer(r)),
+        // CR 607.2d: the attacked player is the one that the permanent keeps.
+        Some(r @ (Relation::EventSubject | Relation::ChosenPlayer)) if !walkers => {
+            Ok(Filter::AttackingPlayer(r))
+        }
         _ => Err(shape("attacking defender")),
     }
 }

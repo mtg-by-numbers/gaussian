@@ -614,6 +614,14 @@ impl Row {
             || self.triggers.iter().any(|t| has(&t.ops))
     }
 
+    /// Whether any routine of this face counts stickers (`Program::counts_stickers`, CR 123.4).
+    pub fn counts_stickers(&self) -> bool {
+        let has = gx_prog::op::counts_stickers;
+        has(&self.ops)
+            || self.abilities.iter().any(|a| has(&a.ops))
+            || self.triggers.iter().any(|t| has(&t.ops))
+    }
+
     /// Whether any routine of this face gives a card in exile suspend (`Program::has_suspend`,
     /// CR 702.62a): `MAY_PLAY` with that flag.
     pub fn gives_suspend(&self) -> bool {
@@ -856,7 +864,7 @@ fn compile_rows(
         ..Row::default()
     };
     // CR 607.2a: the exiles of a face that reads a link write it.
-    let _link = routine::linked::face(c)?;
+    let _link = routine::linked::face(c, st)?;
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     (row.dungeon, row.dungeon_named) = crate::dungeon::face(c)?;
     // Routine ids leave room for four checks; a face holds no more

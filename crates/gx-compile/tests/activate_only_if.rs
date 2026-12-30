@@ -315,7 +315,7 @@ fn a_host_condition_and_a_host_tap_compile_to_their_legs() {
 #[test]
 fn a_source_test_of_counters_combat_or_a_missing_keyword_compiles() {
     let counters = Filter::Counters {
-        kind: 20,
+        kind: gx_ir::effect::Counter::Bait,
         cmp: Cmp::Ge,
         value: Value::Fixed(3),
     };

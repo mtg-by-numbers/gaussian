@@ -65,8 +65,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 123.3, 123.3a, 123.3b, 123.3c, 123.3d | Putting a sticker, tickets | `gx-core::exec::sticker`: `CHOOSE_STICKER`, `PUT_STICKER`. No effect moves a sticker (123.3d) | `op` | n/a; gx partial: 123.3d no scenario; `scenarios/123/a-real-wall-offers-a-sticker-only-with-the-tickets-for-it.scn` |
 | 123.5, 123.5a, 123.5b | Stickers go with the object to a public zone | `gx-state::event::emit::sticker` | `event` | n/a; gx partial: 123.5b no scenario; `scenarios/123/a-real-stickered-bear-keeps-its-stickers-in-the-graveyard-and-back.scn` |
 | 123.5c | The owner chooses which card keeps the stickers | the first card keeps them | `event` | n/a; gx not-impl: no choice is asked |
-| 123.6, 123.6a, 123.6b, 123.6c | Name stickers | `gx-view::ce::sticker` (layer 3), `gx-prog::sticker::joined` | `view` | n/a; gx partial: 123.6c no scenario; `scenarios/123/a-real-word-goes-where-its-place-says.scn` |
-| 123.6d, 123.6e, 123.8a | Letters, vowels and sizes of stickers | none yet: refused by name | `op` | n/a; gx not-impl |
+| 123.6, 123.6a, 123.6b, 123.6c | Name stickers | `gx-view::ce::sticker` (layer 3), `gx-prog::sticker::joined` | `view` | n/a; gx partial: 123.6a no scenario; `scenarios/123/a-real-word-goes-where-its-place-says.scn` |
+| 123.6d, 123.6e, 123.8a | Letters, vowels and sizes of stickers | `gx-core::exec::sticker`: `COUNT_STICKERS`; a static by `gx-prog::count::stickers_arg` | `op` | n/a; gx tested; `scenarios/123/a-real-blaze-counts-the-letter-in-its-stickers.scn` |
 | 123.7, 123.7a, 123.8, 123.9 | Ability, size and art stickers | `gx-view::ce::sticker` (layers 6 and 7b) | `view` | n/a; gx partial: 123.7a no scenario; `scenarios/123/a-real-sticker-gives-persist-and-stays-on-the-creature.scn` |
 
 ## How the reference engines do it

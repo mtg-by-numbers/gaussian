@@ -3,7 +3,7 @@
 mod names;
 pub use names::{
     KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTER_END, PLAIN_COUNTER_HIGH, PLAIN_COUNTERS,
-    plain_counter_id,
+    RARE_COUNTERS, RARE_PLACES, plain_counter_id,
 };
 
 /// A counter kind (CR 122.1).
@@ -91,6 +91,9 @@ pub enum Counter {
     Experience,
     /// A ticket (CR 107.17): a player counter that pays for stickers.
     Ticket,
+    /// A counter with no rules meaning of its own (CR 122.1) that few cards use, named by its index in
+    /// [`RARE_COUNTERS`]. Each program gives the ones its cards name a number.
+    Rare(u8),
 }
 
 impl Counter {

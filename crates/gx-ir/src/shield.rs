@@ -124,6 +124,9 @@ pub enum DamageHow {
     PreventAllBut(u8),
     /// It can't be prevented (CR 615.12): no replacement, but settled before any of them.
     CantBePrevented,
+    // numbers (appended)
+    /// Half of it is prevented, rounded down; the rest is dealt (CR 615.1).
+    PreventHalfDown,
 }
 
 /// A static change of damage of one class, over any source filter and
@@ -201,6 +204,27 @@ pub struct MadeReplacement {
     /// The damage sources its controller chooses the one source of the event among as the effect is made
     /// (CR 609.7a); `event` then names it as the pick just made. `None` when nothing is chosen.
     pub chosen: Option<crate::filter::Filter>,
+    /// What its controller does right after damage was prevented this way, beside `change`, which is then a
+    /// prevention alone (CR 615.5); `None` when the change says all of it.
+    pub then: Option<Box<ShieldText>>,
+}
+
+/// The text that follows damage a [`MadeReplacement`] prevented, whose amount is its event's (CR 615.5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShieldText {
+    /// What is done.
+    pub text: crate::effect::Body,
+    /// The object or player that the text calls [`ObjRef::EventOther`](crate::filter::ObjRef::EventOther).
+    pub about: ShieldTextOf,
+}
+
+/// Whom a [`ShieldText`] is about, and how often it is followed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ShieldTextOf {
+    /// The target of this number, as the effect was made: once for all the damage of one time.
+    Target(u8),
+    /// The source of the damage: once for each source.
+    DamageSource,
 }
 
 /// A replacement worded as a permanent's own is ("if you would draw a card, ... instead"), made by

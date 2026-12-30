@@ -659,6 +659,14 @@ pub mod acts_on {
     pub const EVOLVED: u8 = 25;
     /// It, an Attraction, is visited (CR 701.52a, 702.159a): an act on no other object.
     pub const VISITED: u8 = 40;
+    /// Its owner puts a sticker on it (CR 123.3): an act on no other object, as the next three.
+    pub const STICKERED: u8 = 43;
+    /// A name sticker.
+    pub const NAME_STICKERED: u8 = 44;
+    /// An art sticker.
+    pub const ART_STICKERED: u8 = 45;
+    /// An ability sticker.
+    pub const ABILITY_STICKERED: u8 = 46;
 }
 
 /// Sorts of activated abilities (`Program::ability_sort`), 0 for one nothing names, and the word of

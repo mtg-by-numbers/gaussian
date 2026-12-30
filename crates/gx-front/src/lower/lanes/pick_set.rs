@@ -1210,6 +1210,22 @@ fn steps_from(
     picked(by, (field(step, "count"), at_random, rule), (reads, Vec::new()), rest, base)
 }
 
+/// The `sets` one is taken from at random to be destroyed: "destroy one of them at random" takes one that is not
+/// indestructible (CR 702.12b, rulings of 2018-04-27 and 2022-10-07). "Choose one at random. Destroy it" takes any
+/// (ruling of 2018-01-19), and one of several targets, `from`, is taken from all that are still legal (rulings of
+/// 2008-05-01 and 2009-10-01).
+fn destructible(sets: Vec<ObjSet>, from: &Value, rest: &[Value]) -> Result<Vec<ObjSet>, Refusal> {
+    let op = rest.first().map(|x| field(args(x), "operation"));
+    let any = op.and_then(kind) != Some("Destroy") || super::m1_t5::names_target_or_share(from);
+    // Wrong lowering (scenario mutant `ChanceDestroysIndestructible`, CR 702.12b).
+    if any || crate::toggle::on("chance-destroys-indestructible") {
+        return Ok(sets);
+    }
+    let not = Filter::Not(Box::new(Filter::Keyword(gx_ir::keyword::Keyword::Indestructible)));
+    let can_be = |s| narrowed(s, |f| Some(Filter::AllOf(vec![f, not.clone()])));
+    sets.into_iter().map(can_be).collect::<Option<_>>().ok_or_else(|| shape("pick set"))
+}
+
 /// The pick and the instructions of `rest`, each read of it marked. `sets`: what each pick kept as
 /// one set is out of, the first in place of `reads.from` unless `reads.also` counts the others.
 fn picked(
@@ -1235,6 +1251,9 @@ fn picked(
     if reads.enters {
         let enter = |s| narrowed(s, |f| Some(restrict_to_permanent(f)));
         sets = sets.into_iter().map(enter).collect::<Option<_>>().ok_or_else(|| shape("pick set"))?;
+    }
+    if at_random && reads.prepared {
+        sets = destructible(sets, reads.from, rest)?;
     }
     if sets.len() > 1 && holds(&marked, reads.id + IDS) {
         return Err(shape("pick read"));

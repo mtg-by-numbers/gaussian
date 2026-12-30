@@ -148,6 +148,10 @@ fn no_counter_id_names_a_register() {
         let id = gx_ir::effect::plain_counter_id(i as u8).expect("an id");
         assert_eq!(counter_in(u16::from(id)), None);
     }
+    for id in gx_ir::effect::RARE_PLACES {
+        assert_eq!(counter_in(u16::from(id)), None);
+        assert!((0..last).all(|i| gx_ir::effect::plain_counter_id(i as u8) != Some(id)));
+    }
     assert_eq!(counter_in(u16::from(gx_prog::filter::atom::ANY_COUNTER)), None);
     assert_eq!(counter_in(COUNTER_IN + 7), Some(7));
 }

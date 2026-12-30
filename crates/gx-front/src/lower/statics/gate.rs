@@ -7,7 +7,6 @@
 //! `gx-compile::statics::gate`.
 
 use super::super::act_cond::cards;
-use super::super::counter::ANY;
 use super::super::filter::{and, filter};
 use super::super::players::who::measure_of;
 use super::super::{Refusal, args, kind, shape};
@@ -57,6 +56,8 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
     Ok(match e {
         // CR 119.1: "you have at least `n` life".
         Expr::Life(PlayerRef::You) => StaticCond::LifeAtLeast(n),
+        // CR 106.4: "you have `n` or more unspent mana".
+        Expr::Unspent(PlayerRef::You) => StaticCond::UnspentAtLeast(n),
         // CR 309.7: "you've completed a dungeon".
         Expr::DungeonsCompleted(PlayerRef::You) => StaticCond::DungeonsCompleted(n),
         // CR 700.5: the controller's devotion to the colours of the mask.
@@ -244,7 +245,7 @@ pub(super) fn doors(c: &Value) -> Option<Result<StaticCond, Refusal>> {
 /// for a counter, so what the condition reads of a permanent is said by it.
 fn counters_among(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
     let one = Filter::Counters {
-        kind: ANY,
+        kind: gx_ir::effect::Counter::EachKind,
         cmp: Cmp::Ge,
         value: Num::Fixed(1),
     };

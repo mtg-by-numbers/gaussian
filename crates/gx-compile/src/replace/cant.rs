@@ -5,7 +5,7 @@
 use super::{
     DIE, ENTER, LEAVE_EXILE, ProgFilters, ReplDef, TO_GRAVEYARD, class, filter, kind, qual, routine,
 };
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::CausedBy;
@@ -111,7 +111,7 @@ pub(crate) fn seat_event(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bo
 
 /// The kind, the qualifier and the argument of the rows that keep `h` from happening to `objects`; `None`
 /// under a wrong compile that leaves the ban out.
-fn event(h: Happening, objects: &Filter) -> Result<Option<(u8, u8, u16)>, Refusal> {
+fn event(h: Happening, objects: &Filter, st: &Subtypes) -> Result<Option<(u8, u8, u16)>, Refusal> {
     Ok(Some(match h {
         // Such a row would pass a player too, who gets counters as well.
         Happening::ReceiveCounters(_) if *objects == Filter::Any => {
@@ -119,7 +119,9 @@ fn event(h: Happening, objects: &Filter) -> Result<Option<(u8, u8, u16)>, Refusa
         }
         // Wrong compile (scenario mutant `CounterBanAnyKind`): the kind is not read.
         Happening::ReceiveCounters(_) if crate::toggle::on("counter-ban-any-kind") => put(0),
-        Happening::ReceiveCounters(k) => put(k.map_or(Ok(0), crate::routine::counter::of)?),
+        Happening::ReceiveCounters(k) => {
+            put(k.map_or(Ok(0), |k| crate::routine::counter::of(k, st))?)
+        }
         // Wrong compile (scenario mutant `UntapBanDropped`): the permanent untaps.
         Happening::Untap if crate::toggle::on("untap-ban-dropped") => return Ok(None),
         Happening::Untap => (kind::UNTAP, qual::ANY, 0),
@@ -173,7 +175,7 @@ pub(crate) fn object_events(
     };
     let from = out.len();
     for h in events {
-        let Some(on) = event(h, &objects)? else {
+        let Some(on) = event(h, &objects, pf.st)? else {
             continue;
         };
         // "Permanents can't phase in" is of every permanent, whose status no filter reads there.

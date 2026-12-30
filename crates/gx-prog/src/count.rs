@@ -15,6 +15,7 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::host_ref::share;
+use crate::sticker::Measure;
 
 /// Bits 16..18 of a count `arg`: the counted objects are the effect
 /// controller's (CR 109.5).
@@ -125,7 +126,7 @@ pub mod amount {
     pub const OF_IT: u8 = 15;
 }
 
-/// The amounts of [`amount::OF_IT`]; 6 and up are free. [`FILTERED`](of_it::FILTERED) is no amount of
+/// The amounts of [`amount::OF_IT`]; 7 and up are free. [`FILTERED`](of_it::FILTERED) is no amount of
 /// the object, but one number for them all.
 pub mod of_it {
     /// Its creature types, ten at most (CR 205.3m, 702.73a).
@@ -145,6 +146,8 @@ pub mod of_it {
     /// the word are the property ([`share`](crate::filter::host_ref::share)), bit 40 says "you control".
     /// [`SHARING_TYPE`] is the creature types of everybody's.
     pub const SHARING: u8 = 5;
+    /// The unspent mana of the effect's controller (CR 106.4): one number for all the objects, as [`FILTERED`] is.
+    pub const UNSPENT: u8 = 6;
     /// Bits 32..40 of a [`FILTERED`] word: each permanent adds 1.
     pub const EACH_ONE: u8 = 0;
     /// Each adds its mana value (CR 202.3).
@@ -182,7 +185,13 @@ pub const fn sharing_of(arg: u64) -> (u8, bool) {
 /// Whether the word `arg` names one number for each object the part changes, not one for them all.
 #[must_use]
 pub const fn amount_each(arg: u64) -> bool {
-    amount_of(arg) >= amount::COUNTERS_ON_IT && !counts_filter(arg)
+    amount_of(arg) >= amount::COUNTERS_ON_IT && !counts_filter(arg) && !counts_unspent(arg)
+}
+
+/// Whether the word `arg` is the controller's unspent mana ([`of_it::UNSPENT`]).
+#[must_use]
+pub const fn counts_unspent(arg: u64) -> bool {
+    amount_of(arg) == amount::OF_IT && arg as u8 == of_it::UNSPENT
 }
 
 /// Whether the word `arg` counts by the filter beside the static ([`of_it::FILTERED`]).
@@ -363,7 +372,8 @@ pub const EXT_TOKEN: u16 = 1 << 14;
 /// counters of the kind in `arg` bits 0..8 on the effect's source (CR 122.1,
 /// 604.3; "for each charge counter on it"), or with `crate::filter::atom::ANY_COUNTER` there the
 /// counters of every kind. `arg` bits 24..32 hold the multipliers
-/// ([`scale_word`]), and no other `arg` bit is read.
+/// ([`scale_word`]), bits 32..48 what is counted of the source's stickers instead ([`stickers_arg`]), and
+/// no other `arg` bit is read.
 pub const EXT_COUNTERS: u16 = 1 << 15;
 
 /// Bit 5 of a count `ext` under [`COUNT_YARD`]: the count is the number of
@@ -432,6 +442,22 @@ pub const fn pack_scale(p: i8, t: i8) -> u16 {
 
 /// Where the counters form ([`EXT_COUNTERS`]) keeps [`pack_scale`]'s byte: `arg` shifted by this.
 pub const COUNTERS_SCALE_SHIFT: u32 = 16;
+
+/// Bit 47 of the counters form's `arg`: it counts stickers, by the measure in bits 32..47 (CR 123.6d).
+const STICKERS: u64 = 1 << 47;
+
+/// The counters form's `arg` for a count of the source's stickers.
+pub const fn stickers_arg(m: Measure) -> u64 {
+    STICKERS | (m.code() as u64) << 32
+}
+
+/// What the counters form's `arg` counts of the source's stickers; `None` when it counts its counters.
+pub const fn stickers_of(arg: u64) -> Option<Measure> {
+    if arg & STICKERS == 0 {
+        return None;
+    }
+    Measure::of(((arg & !STICKERS) >> 32) as u16)
+}
 
 /// The word [`unpack_scale`] reads for a count `(arg, ext)`: `ext`, but the counters form keeps its
 /// multipliers in `arg`, since its `ext` has the flags there.

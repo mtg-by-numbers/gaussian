@@ -1,0 +1,68 @@
+# ceaa0e02-2dec-412d-86aa-c1129fd0fb08 with X = 3 deals 1 each to p2, to p2's Bear and to p3's Bear. Both Bears are tapped,
+# a third is not. This turn p2 can cast no instant, but a creature spell with flash; p3 was dealt no damage and casts the
+# same instant (CR 101.2, 611.2a). In p2's own turn it is over.
+scenario a-real-divided-spell-stops-the-noncreature-spells-of-the-player-it-damages
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag damage divided oracle multiplayer
+def "Split Rage" oracle ceaa0e02-2dec-412d-86aa-c1129fd0fb08
+def "Stout Bear" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Quick Beast" oracle 1d5e32b1-1a2d-4b3d-80f2-f8c688b90587
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Split Rage" as @rage
+card p2 battlefield "Stout Bear" as @a
+card p3 battlefield "Stout Bear" as @b
+card p3 battlefield "Stout Bear" as @free
+card p2 hand "Stand-in Bolt" as @bolt2
+card p2 hand "Quick Beast" as @beast
+card p3 hand "Stand-in Bolt" as @bolt3
+mana p1 {R}{W}{3}
+mana p2 {G}
+card p2 battlefield "Red Land" x 3
+mana p3 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rage x 3 target p2 target @a target @b divide 1 1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 40
+tapped @a
+tapped @b
+untapped @free
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-castable @bolt2
+castable @beast
+
+[actions]
+p2 pass
+
+[expect]
+decision p3 priority
+castable @bolt3
+
+[actions]
+p3 pass-to p2 main1
+
+[expect]
+castable @bolt2

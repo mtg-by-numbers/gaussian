@@ -63,6 +63,7 @@ mod band;
 pub mod block;
 mod checks;
 mod company;
+pub(crate) use checks::EFFECT_SLOT;
 pub use checks::assigns_none;
 pub(in crate::control) use checks::passes_in;
 pub mod count;

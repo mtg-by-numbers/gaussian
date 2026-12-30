@@ -441,9 +441,31 @@ fn paid(mode: u8, how: u16, free: bool) -> Option<u8> {
     }
 }
 
-/// The row that `seat` uses up by playing the card in `slot`, still in exile, as its face `face`: that of
-/// a permission to play one card of several (CR 601.3). `cast` is how a cast is paid for (its mode, the
-/// frame's price, free), `None` for a land play. No row where a permission without a count allows the
+/// Whether a cast from the zone `from` in the listed mode `mode` may be by a permission of this file: a card
+/// in a graveyard is also cast by what it prints or a permanent says, in modes of their own. Disturb and
+/// aftermath are such permissions for its owner alone, for whom the card is in their `own` graveyard; another
+/// player casts the aftermath half by a permission (CR 702.127a, 702.146a).
+pub(in crate::control) fn may_be_by(from: u8, mode: u8, own: bool) -> bool {
+    use super::{AFTERMATH, FLASHBACK, FREE_HAND, GRAVE_TYPE, TOP, TRANSFORMED, YARD};
+    use crate::exec::zone_code::{EXILE, GRAVEYARD};
+    let printed = match mode {
+        FLASHBACK | YARD | TOP | FREE_HAND | GRAVE_TYPE => true,
+        // Engine point (CR 601.3): wrong, what the card prints uses the other permission up.
+        AFTERMATH | TRANSFORMED => {
+            own && !gx_state::mutant::on("one-of-permit-used-by-a-printed-one")
+        }
+        _ => false,
+    };
+    from == EXILE
+        || from == GRAVEYARD
+            && !printed
+            // Engine point (CR 601.3): wrong, only a card in exile was one of several.
+            && !gx_state::mutant::on("one-of-permit-kept-by-a-cast-from-a-graveyard")
+}
+
+/// The row that `seat` uses up by playing the card in `slot`, still where the permission names it, as its
+/// face `face`: that of a permission to play one card of several (CR 601.3). `cast` is how a cast is paid
+/// for (its mode, the frame's price, free), `None` for a land play. No row where a permission without a count allows the
 /// same play: that one is used, since nobody is asked and it costs its player nothing.
 pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -485,12 +507,30 @@ pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             _ => {}
         }
     }
-    // A permanent's own rule for the card has no count either.
-    let ruled = match pays {
-        None => super::exile_rule::plays_land(cx, seat, slot),
-        Some(how) => how != Some(price::FREE) && super::exile_rule::terms(cx, seat, slot).is_some(),
+    one.filter(|_| !ruled(cx, seat, (slot, face), cast, pays))
+}
+
+/// Whether a permission without a count that is no row of this file allows the play of [`used`], paid for
+/// by `pays` ([`paid`]): a permanent's own rule for the card, or a rule of the turn for a graveyard. In the
+/// mode of the rows here a cast is by one of them, which its player chose beside the rule's.
+#[cold]
+#[inline(never)]
+fn ruled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    cast: Option<(u8, u16, bool)>,
+    pays: Option<Option<u8>>,
+) -> bool {
+    let Some(how) = pays else {
+        return super::exile_rule::plays_land(cx, seat, slot);
     };
-    one.filter(|_| !ruled)
+    how != Some(price::FREE) && super::exile_rule::terms(cx, seat, slot).is_some()
+        || how == Some(price::OWN)
+            && cast.is_some_and(|c| c.0 != super::EXILE_PERMIT)
+            // Engine point (CR 601.3): wrong, the cast by the rule uses the permission up.
+            && !gx_state::mutant::on("one-of-permit-used-by-a-rule-of-the-turn")
+            && super::turn_permit::names(cx, seat, (slot, face))
 }
 
 /// Frees row `row`, which a play used up ([`used`]), and with it the marks of the other cards that its

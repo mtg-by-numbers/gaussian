@@ -2,15 +2,19 @@
 //! its source chose (CR 106.6, 205.3m, 607.2d, 702.73a).
 //!
 //! A unit's key is class (8 bits), type (4), attributes (4). With the
-//! attribute [`mana::OF_TYPE`] the class byte is the rank, 1 to 127, of a
+//! attribute [`mana::OF_TYPE`] the class byte is the rank, 1 to 126, of a
 //! creature type among the program's creature types (`Program::creature_rank`),
 //! the type the unit's source had chosen when it added the unit: the limit
 //! belongs to the mana and stays when the source leaves (CR 106.6). The rank
-//! is no restriction class, so it never looks like one and never like a rider
-//! (classes 128 and up).
+//! is no restriction class: [`kind`] is what a reader of classes asks.
+//!
+//! In a program that asks where mana came from (`Program::mana_sources`, CR 106.3) the top
+//! `Program::typed_mana_asks` bits of the byte say which questions the source passed, and the rank has the rest
+//! ([`with_source`], [`source`]).
 //!
 //! A payment's `admit` mask (`crate::control::admit`) has 128 bits for such a
-//! program: bits 64 to 89 the fixed list (at most 26 entries), bits 90 to 124
+//! program: bits 64 to 86 the fixed list (at most 23 entries), bits 87 to 89 how many bits of a class byte
+//! are answers ([`asks`]), bits 90 to 124
 //! five ranks of 7 bits (the creature types of the spell or of the ability's
 //! source, 0 for an empty place), bit 125 "a creature spell", bit 126 "an
 //! ability of a creature", bit 127 "every creature type" (changeling, CR
@@ -36,8 +40,75 @@ pub const SPELL: u32 = 125;
 pub const ABILITY: u32 = 126;
 /// The mask bit of "every creature type".
 pub const ALL: u32 = 127;
+/// The first of the three mask bits that say how many bits of a class byte are answers.
+const ASKS: u32 = 87;
+/// The most answer bits that leave a rank places (`Program::typed_mana_asks`).
+pub const ASKS_MAX: u8 = 5;
 /// The most rows `Program::mana_only` may have beside such mana.
-pub const FIXED_MAX: usize = 26;
+pub const FIXED_MAX: usize = 23;
+
+/// The greatest rank beside `asks` answer bits.
+#[must_use]
+pub const fn max_rank(asks: u8) -> u8 {
+    if asks == 0 {
+        mana::MAX_RANK
+    } else {
+        u8::MAX >> asks
+    }
+}
+
+/// The rank, beside `asks` answer bits, that no type has: it is kept for the mana of a source that chose none, which
+/// pays for nothing (ruling of 2022-02-18). Such a source adds no mana yet.
+#[must_use]
+pub const fn no_type(asks: u8) -> u8 {
+    max_rank(asks)
+}
+
+/// The rank of every creature type that no card names.
+#[must_use]
+pub const fn unnamed(asks: u8) -> u8 {
+    max_rank(asks) - 1
+}
+
+/// The mask bits that say a class byte has `asks` answer bits.
+pub const fn asks(asks: u8) -> u128 {
+    (asks as u128 & 7) << ASKS
+}
+
+/// What a reader of classes sees of `key`: its class byte, or for a unit of a chosen type, whose byte is a rank and
+/// answers, a class that is restricted and no rider (127).
+#[inline]
+#[must_use]
+pub const fn kind(key: u16) -> u8 {
+    if mana::of_type(mana::attr(key)) {
+        127
+    } else {
+        mana::class(key)
+    }
+}
+
+/// Mana word `w` of a chosen type whose source passed the questions `from` (CR 106.3), `None` when the byte has no
+/// place for them (`asks` 0).
+#[must_use]
+pub const fn with_source(w: u32, from: u8, asks: u8) -> Option<u32> {
+    if from == 0 {
+        return Some(w);
+    }
+    if asks == 0 || from as u32 >> asks != 0 {
+        return None;
+    }
+    Some(w | (from as u32) << (8 - asks as u32))
+}
+
+/// The questions that the source of a unit of `key`, of a chosen type, passed.
+#[must_use]
+pub const fn source(key: u16, asks: u8) -> u8 {
+    if asks == 0 {
+        0
+    } else {
+        mana::class(key) >> (8 - asks)
+    }
+}
 
 /// Whether a unit of `key` (attribute [`mana::OF_TYPE`] set) is admitted by
 /// `admit`: the payment is a creature spell, or an ability of a creature when
@@ -46,7 +117,8 @@ pub const FIXED_MAX: usize = 26;
 #[cold]
 #[inline(never)]
 pub fn admits(admit: u128, key: u16) -> bool {
-    let rank = u128::from(mana::class(key));
+    let asks = (admit >> ASKS & 7) as u8;
+    let rank = mana::class(key) & max_rank(asks);
     let (spell, ability) = (admit >> SPELL & 1 != 0, admit >> ABILITY & 1 != 0);
     let a = mana::attr(key);
     // Both bits: an ability of a creature not on the battlefield (`admit::typed_source`),
@@ -61,7 +133,7 @@ pub fn admits(admit: u128, key: u16) -> bool {
         }
         (false, false) => false,
     };
-    if !creature || rank == 0 {
+    if !creature || rank == 0 || rank == no_type(asks) {
         return false;
     }
     if gx_state::mutant::on("chosen-mana-pays-any-creature") {
@@ -74,7 +146,7 @@ pub fn admits(admit: u128, key: u16) -> bool {
     if gx_state::mutant::on("chosen-mana-follows-source") {
         return (0..PLACES as u32).any(|i| admit >> (FIRST + WIDTH * i) & 0x7f != 0);
     }
-    (0..PLACES as u32).any(|i| admit >> (FIRST + WIDTH * i) & 0x7f == rank)
+    (0..PLACES as u32).any(|i| admit >> (FIRST + WIDTH * i) & 0x7f == u128::from(rank))
 }
 
 /// The mask bits of a creature spell, or of the ability of a creature, whose
@@ -112,13 +184,13 @@ pub fn class_or_max(key: u16) -> u8 {
 /// The word `w` with the class byte of its [`mana::OF_TYPE`] placeholder
 /// replaced by `rank`, the rank of the type its source chose (CR 607.2d); a word
 /// with no such attribute is returned as it is. `None` for no choice (`rank`
-/// 0): the source adds nothing (CR 106.5).
+/// 0): nothing that pays ([`no_type`] is the rank of the unit itself).
 pub fn resolved(w: u32, rank: u8) -> Option<u32> {
     let key = mana::key_of(w);
     if !mana::of_type(mana::attr(key)) {
         return Some(w);
     }
-    let unnamed = rank == mana::MAX_RANK && gx_state::mutant::on("chosen-mana-unnamed-type-lost");
+    let unnamed = rank == unnamed(0) && gx_state::mutant::on("chosen-mana-unnamed-type-lost");
     if rank == 0 || rank > mana::MAX_RANK || unnamed {
         return None;
     }
@@ -144,9 +216,9 @@ mod tests {
             assert!(admits(m, key(99, 0)), "place {place}");
             assert!(!admits(m, key(98, 0)));
         }
-        // Bits 64 to 89 are the fixed list, whatever they hold.
-        let fixed = (1u128 << SPELL) | ((1u128 << 26) - 1) << 64;
-        for r in 1..=127 {
+        // Bits 64 to 86 are the fixed list, whatever they hold.
+        let fixed = (1u128 << SPELL) | ((1u128 << FIXED_MAX) - 1) << 64;
+        for r in 1..127 {
             assert!(!admits(fixed, key(r, 0)), "rank {r}");
         }
     }
@@ -192,9 +264,10 @@ mod tests {
     #[test]
     fn all_types_admits_any_rank() {
         let m = bits([], true, false).unwrap();
-        for r in [1, 64, 127] {
+        for r in [1, 64, 126] {
             assert!(admits(m, key(r, 0)));
         }
+        assert!(!admits(m, key(no_type(0), 0)), "no type at all");
         assert!(!admits(bits([], false, false).unwrap(), key(1, 0)));
         assert!(!admits(m, key(0, 0)));
     }
@@ -206,11 +279,34 @@ mod tests {
         assert!(bits([1, 1, 2, 0, 3, 4, 5, 5], false, false).is_some());
         assert!(bits([1, 2, 3, 4, 5, 6], false, false).is_none());
         assert!(bits([1, 2, 3, 4, 5, 6], true, false).is_some());
-        let m = bits([127, 1, 2, 3, 4], false, false).unwrap();
-        assert!(admits(m, key(127, 0)) && admits(m, key(4, 0)));
+        let m = bits([126, 1, 2, 3, 4], false, false).unwrap();
+        assert!(admits(m, key(126, 0)) && admits(m, key(4, 0)));
     }
 
-    /// The placeholder takes the rank; no choice adds nothing; a plain word
+    /// CR 106.3, 106.6: beside answer bits the rank pays as it does alone, and the answers are read back; the unit
+    /// is never a rider or plain to a reader of classes, and answers with no place are refused.
+    #[test]
+    fn a_unit_says_its_type_and_its_source() {
+        for n in 1..=ASKS_MAX {
+            for from in 0..1u8 << n {
+                for rank in [1, unnamed(n)] {
+                    let w = with_source(mana::word(key(rank, 0), 1), from, n).unwrap();
+                    let k = mana::key_of(w);
+                    assert_eq!((source(k, n), kind(k)), (from, 127));
+                    let m = |r| bits([r], false, false).unwrap() | asks(n);
+                    assert!(
+                        admits(m(rank), k) && !admits(m(rank - 1), k),
+                        "{n} {from} {rank}"
+                    );
+                    assert!(crate::mana::admits(m(rank), k) && !crate::mana::admits(0, k));
+                }
+            }
+        }
+        assert_eq!(with_source(mana::word(key(1, 0), 1), 1, 0), None);
+        assert_eq!(with_source(mana::word(key(1, 0), 1), 4, 2), None);
+    }
+
+    /// The placeholder takes the rank; no choice pays nothing; a plain word
     /// is untouched.
     #[test]
     fn the_placeholder_takes_the_rank() {

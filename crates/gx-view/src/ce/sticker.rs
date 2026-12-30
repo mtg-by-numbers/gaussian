@@ -18,7 +18,7 @@ use super::builtin::BUILTIN_NAME_STICKER_ROUTINE;
 use super::part::Static;
 use super::{ID, push_static_parts, zone_bit_of};
 use crate::derive::{DeriveError, Facts, Program};
-use gx_prog::sticker::{Kind, NAME_WORDS, joined, kind};
+use gx_prog::sticker::{Kind, Measure, NAME_WORDS, joined, kind};
 use gx_prog::table::name::{each, is_made};
 use gx_state::event::emit::sticker;
 use gx_state::event::facet::{self, FacetSet};
@@ -176,6 +176,17 @@ pub fn card_name((f, prog): (&Facts<'_>, &dyn Program), si: usize, printed: u32)
     oldest.map_or(printed, |x| {
         name((f, prog), &mut None, x.0 as u8 + 1, printed).unwrap_or(printed)
     })
+}
+
+/// `m` of the stickers on the object `obj` names, 0 when it is gone (CR 123.6d). A sticker put on the source of a
+/// static rebuilds its entries ([`comes`]).
+pub(crate) fn counted((f, prog): (&Facts<'_>, &dyn Program), obj: u32, m: Measure) -> u32 {
+    let on = live(f).filter(|x| x.1.obj == obj);
+    on.map(|(_, r, ..)| {
+        prog.sticker_sheet(r.sticker)
+            .map_or(0, |s| m.adds(s, r.sticker_kind))
+    })
+    .sum()
 }
 
 /// Whether the object in slot `si` has a sticker.

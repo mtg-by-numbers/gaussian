@@ -8,11 +8,12 @@
 
 use gx_prog::filter::atom::ANY_COUNTER;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::store::d06_layers::ChEntry;
 use gx_view::ce;
 use gx_view::ce::part::{Program, Rel, copy_val, layer, static_cond, zone_bit};
 use gx_view::chars::{self, ch_flag, entered};
-use gx_view::derive::{Facts, Source, View};
+use gx_view::derive::{Source, View};
 
 use super::{Prospective, apply_part};
 
@@ -95,7 +96,7 @@ fn holds<G: EmitStore + Source + ?Sized>(
         entry: entry(prog, ent),
         commander: ent.commander,
         facts: ent.facts,
-        counters: &|kind| entering_counters(&f, si, ent, kind, staged),
+        counters: &|kind| entering_counters((f.slots, f.counter_spill), si, ent, kind, staged),
     };
     let met = entered::holds(&f, prog, ch, &it, (ent.card, ent.face, idx));
     debug_assert!(met.is_some(), "condition {code} is compiled but not asked");
@@ -116,16 +117,16 @@ fn entry(prog: &dyn Program, ent: &Prospective) -> ChEntry {
 
 /// Counters of `kind` (`ANY_COUNTER` for any) on `ent` as it enters: existing
 /// counters when transforming in place plus staged `AddCounters` rows (CR 614.12, 616.1f).
-fn entering_counters(
-    f: &Facts<'_>,
+pub(super) fn entering_counters(
+    (slots, spill): (&[Slot], &[CounterCell]),
     si: usize,
     ent: &Prospective,
     kind: u8,
     staged: &[Event],
 ) -> i16 {
     let any = kind == ANY_COUNTER;
-    let mut total = ent.on_bf.then(|| f.slots.get(si)).flatten().map_or(0, |s| {
-        gx_view::sba_cand::filter_count(f.counter_spill, s, kind) as u32
+    let mut total = ent.on_bf.then(|| slots.get(si)).flatten().map_or(0, |s| {
+        gx_view::sba_cand::filter_count(spill, s, kind) as u32
     });
     for ev in staged
         .iter()

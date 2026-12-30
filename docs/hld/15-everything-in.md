@@ -203,11 +203,11 @@ group below; a group claims its block only by amending this page.
 
 | Opcodes | Group | Landing plan |
 |---|---|---|
-| 0xC0 to 0xC7 | free: stickers have 0xE0 and 0xE1 | [Stickers and tickets](#stickers-and-tickets-31-ids) |
+| 0xC0 to 0xC7 | free: stickers have 0xE0 to 0xE2 | [Stickers and tickets](#stickers-and-tickets-31-ids) |
 | 0xC8 to 0xCF | Ante | [Ante](#ante-6-ids) |
 | 0xD0 to 0xD7 | Subgames | [Subgames](#subgames-and-their-restarts-18-ids) |
 | 0xD8 to 0xDF | Planechase | [Planechase](#planechase-40-ids) |
-| 0xE2 to 0xE7 | Archenemy | [Archenemy](#archenemy-27-ids) |
+| 0xE3 to 0xE7 | Archenemy | [Archenemy](#archenemy-27-ids) |
 | 0xE8 to 0xEF | Attractions and Contraptions | [Attractions and Contraptions](#attractions-and-contraptions-9-ids) |
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda | [Conspiracy](#conspiracy-and-hidden-agenda-24-ids) |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned | [Grand Melee](#grand-melee-21-ids) |
@@ -445,6 +445,14 @@ A name made by stickers has no id in the program unless a card has those very wo
 `0xF0000000` on, which no card name reaches: how many words it has and 23 bits of a hash, with 32 more bits beside it.
 One walk that finds the same number with two different values beside it stops the game, so no two names are taken for
 one. A name that was noted earlier and is compared later is compared by its number alone.
+
+A put is also heard as the acts `STICKERED` and, by its kind, `NAME_STICKERED`, `ART_STICKERED` or `ABILITY_STICKERED`
+(`act_kind` 43 to 46), staged after it by `PUT_STICKER` when an ability of the program asks: the seat is the object's
+owner, who puts every sticker (123.3b), and the act's number is the kind. `COUNT_STICKERS` counts what is printed on the
+stickers: name stickers on an object, those of so many letters, a letter in them (123.6d), the different vowels of the one
+that the same body put (123.6e), and the powers and toughnesses on what a player controls (123.8a). A static counts its
+source's in the counters form of a count (`gx_prog::count::stickers_arg`). An object that leaves keeps what it had for
+such an ability in the LKI spill's kind 16 (608.2h).
 
 **Known limits.** When a melded permanent leaves, the first of its cards keeps the stickers; its owner should choose
 (123.5c). The pool holds eight stickers a seat (32 at four seats, whoever put them); the next one stops the game with a

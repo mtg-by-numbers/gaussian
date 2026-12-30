@@ -1,0 +1,52 @@
+# The second vote is no choice: the player casts it or another word's, and is never asked whether (ruling of 2014-05-29). The other
+# players vote once, the one whose ability it is too.
+scenario a-real-creature-has-its-player-alone-vote-twice-and-not-by-choice
+cites 701.38d
+source cr-rule 701.38d
+seats 4
+format commander
+tag oracle multiplayer vote static trigger counter
+def "Loud Envoy" oracle 8877b896-8458-4828-9ff6-9e0ecc180cf7
+def "Ripe Elk" oracle 189b7c2b-81df-41c3-94ae-6b32dbd48cec
+
+[setup]
+card p2 battlefield "Loud Envoy" as @m
+card p1 hand "Ripe Elk" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+p4 choose 1
+
+[expect]
+decision p1 priority
+counter @a +1/+1 4
+life p1 49

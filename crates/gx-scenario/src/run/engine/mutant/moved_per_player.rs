@@ -40,6 +40,10 @@ group! {
     StopsAskingAfterAPlayerPaid,
     /// "Any player may": each player does what they chose before the next is asked (wrong, CR 101.4).
     PaysBeforeTheNextIsAsked,
+    /// "Any player may sacrifice two": a player who has one is asked as well (wrong, CR 118.3).
+    OfferAskedOfWhoCannot,
+    /// "Any player may sacrifice two": a player's go before the next is asked (wrong, CR 101.4).
+    OfferTakenInTurn,
     /// "An opponent who ..." asks only the last opponent (wrong, CR 608.2h).
     SomePlayerIsTheLastOne,
     /// The set of players an earlier loop kept holds every player (wrong, CR 608.2c).
@@ -55,6 +59,8 @@ group! {
     /// "Whenever a creature deals damage" hears a creature card that deals damage from a graveyard
     /// (wrong, CR 109.2).
     DamageSourceAnyZone,
+    /// A sticker put on a creature card in a graveyard is heard as one put on a creature (wrong, CR 109.2).
+    StickerOnACardIsHeard,
     /// "Drawn this way" counts the draws of a player who drew instead (wrong, CR 614.6).
     DrawnThisWayByAnyone,
     /// "Each player other than that one creates" leaves out the ability's controller (wrong,
@@ -126,7 +132,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EachVoteIsForTheFirstWord,
         &["701.38b"],
-        &["a-word-nobody-votes-for-counts-no-votes"],
+        &[
+            "a-word-nobody-votes-for-counts-no-votes",
+            "a-real-vote-gives-a-land-for-each-vote-and-a-card-back-for-each-other",
+            "a-real-vote-takes-a-creature-for-each-vote-and-a-card-for-each-other",
+        ],
     ),
     (
         M::ObjectVotesNotCounted,
@@ -154,7 +164,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ATiedVoteDoesNothing,
         &["701.38b"],
-        &["a-tied-vote-does-what-the-second-word-says"],
+        &[
+            "a-tied-vote-does-what-the-second-word-says",
+            "a-real-council-returns-the-creatures-of-every-graveyard-or-destroys-all-others-on-a-tie",
+            "a-real-council-shrinks-the-creatures-of-opponents-and-on-a-tie-takes-two-cards-of-each",
+            "a-real-council-takes-a-turn-more-with-more-votes-and-draws-three-on-a-tie",
+            "a-real-idol-destroys-all-that-is-no-land-with-more-votes-and-draws-on-a-tie",
+        ],
     ),
     (
         M::CountsAPlayerWhoDeclined,
@@ -186,6 +202,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-draws-nothing-for-combat-damage-no-warrior-dealt"],
     ),
     (
+        M::StickerOnACardIsHeard,
+        &["123.3"],
+        &["a-real-sticker-on-a-card-in-the-graveyard-is-on-no-creature"],
+    ),
+    (
         M::DamageSourceAnyZone,
         &["603.2", "608.2h"],
         &[
@@ -213,6 +234,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PaysBeforeTheNextIsAsked,
         &["101.4"],
         &["a-real-offer-of-a-sacrifice-moves-all-the-creatures-at-once"],
+    ),
+    (
+        M::OfferAskedOfWhoCannot,
+        &["118.12"],
+        &[
+            "a-real-offer-of-two-creatures-is-asked-of-each-who-has-two",
+            "a-real-spell-is-countered-once-a-player-discards-three",
+            "a-real-attacker-deals-no-damage-once-a-player-exiles-three-cards",
+        ],
+    ),
+    (
+        M::OfferTakenInTurn,
+        &["101.4"],
+        &[
+            "a-real-offer-of-two-creatures-is-asked-of-each-who-has-two",
+            "a-real-spell-is-countered-once-a-player-discards-three",
+        ],
     ),
     (
         M::SomePlayerIsTheLastOne,
@@ -316,6 +354,14 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::players::willing",
     ),
     (
+        M::OfferAskedOfWhoCannot,
+        "gx-front::lower::players::willing",
+    ),
+    (
+        M::OfferTakenInTurn,
+        "gx-compile::routine::players::gather",
+    ),
+    (
         M::SomePlayerIsTheLastOne,
         "gx-compile::routine::players",
     ),
@@ -327,6 +373,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::TheFirstNumberAlone, "gx-front::lower::filter"),
     (M::DamageDealtByUnread, "gx-front::lower::dmgtrig"),
+    (M::StickerOnACardIsHeard, "gx-front::lower::sticker"),
     (M::DamageSourceAnyZone, "gx-front::lower::dmgtrig"),
     (M::DrawnThisWayByAnyone, "gx-compile::routine::arith"),
     (M::SpeedIsAlwaysOne, "gx-compile::routine::arith"),
@@ -351,12 +398,15 @@ pub const fn toggle(m: M) -> &'static str {
         M::CountsAPlayerWhoDeclined => "counts-a-player-who-declined",
         M::StopsAskingAfterAPlayerPaid => "stops-asking-after-a-player-paid",
         M::PaysBeforeTheNextIsAsked => "pays-before-the-next-is-asked",
+        M::OfferAskedOfWhoCannot => "offer-asked-of-who-cannot",
+        M::OfferTakenInTurn => "offer-taken-in-turn",
         M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
         M::TokensForAllButYou => "tokens-for-all-but-you",
         M::HandsCountedAfterTheDiscards => "counts-the-hands-after-the-discards",
         M::TheFirstNumberAlone => "takes-the-first-number-alone",
         M::DamageDealtByUnread => "damage-dealt-by-unread",
+        M::StickerOnACardIsHeard => "sticker-on-a-card-is-heard",
         M::DamageSourceAnyZone => "damage-source-any-zone",
         M::DrawnThisWayByAnyone => "drawn-this-way-by-anyone",
         M::SpeedIsAlwaysOne => "speed-is-always-one",

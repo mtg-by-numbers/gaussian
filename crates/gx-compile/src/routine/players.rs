@@ -58,6 +58,7 @@ pub(super) mod kept;
 pub(super) use gather::discard_by_seats;
 mod together;
 mod unless;
+pub(super) mod votes;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -98,7 +99,12 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // visited is shuffled once, after `BATCH_CLOSE` (CR 701.24a).
     let hoist = if t.batched { trailing_shuffles(x) } else { 0 };
     let keep = x.body.len() - hoist;
-    let done = turn(x, (s, keep, collects_created), c, t);
+    let done = match x.seats {
+        Seats::Voters => votes::each((s, None), c, t, |c, t| {
+            turn(x, (s, keep, collects_created), c, t)
+        }),
+        _ => turn(x, (s, keep, collects_created), c, t),
+    };
     t.batched = outer;
     t.bound.pop();
     if let Err(err) = done {
@@ -154,7 +160,7 @@ fn see_first(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
 /// one too, which another makes for them (CR 800.4g, 701.38a, 101.4, 701.55d).
 fn choices(x: &ForEach) -> bool {
     let theirs = |p: &PlayerRef| *p == PlayerRef::Bound(x.binding);
-    x.seats == Seats::AllFromYou
+    matches!(x.seats, Seats::AllFromYou | Seats::Voters)
         || crate::walk::all(&x.body).iter().any(|e| match e {
             Effect::Secret(Secret::Number(who, ..)) => theirs(who),
             Effect::ChooseAmongBy(who, _) => theirs(who),
@@ -173,7 +179,7 @@ fn visited(x: &ForEach) -> Result<u16, Refusal> {
 /// Whether the loop is one of the forms compiled without a loop of the whole body. One that
 /// starts with you is none of them, and nothing moves while it asks (CR 701.38a).
 fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
-    if x.seats == Seats::AllFromYou {
+    if matches!(x.seats, Seats::AllFromYou | Seats::Voters) {
         return if x.body.iter().any(makes_or_moves) {
             Err("engine:players act starting with you".into())
         } else {
@@ -208,7 +214,7 @@ fn made_with_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if t.batched || crate::toggle::on("each-player-acts-in-turn") {
         return Ok(false);
     }
-    let kind = super::counter::of(*counter)?;
+    let kind = super::counter::of(*counter, t.st)?;
     t.lines.push("COLLECT_NEXT s0".into());
     let makes = ForEach {
         body: vec![make.clone()],
@@ -647,6 +653,7 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
         Expr::DungeonsCompleted(p) => Expr::DungeonsCompleted(player(p, k, r)),
         Expr::Speed(p) => Expr::Speed(player(p, k, r)),
+        Expr::Unspent(p) => Expr::Unspent(player(p, k, r)),
         Expr::Secret(Answer::Of(p)) => Expr::Secret(Answer::Of(player(p, k, r))),
         Expr::Hurt(i, Some(p)) => Expr::Hurt(*i, Some(player(p, k, r))),
         Expr::OpponentsAttacked(p) => Expr::OpponentsAttacked(player(p, k, r)),
@@ -861,6 +868,10 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
         Effect::TakeInitiative(p) => Effect::TakeInitiative(player(p, k, r)),
         Effect::KeepPlayer(p) => Effect::KeepPlayer(player(p, k, r)),
+        Effect::SeatAbility(x) => Effect::SeatAbility(Box::new(gx_ir::effect::SeatAbility {
+            seat: player(&x.seat, k, r),
+            ..(**x).clone()
+        })),
         Effect::Venture(p) => Effect::Venture(player(p, k, r)),
         Effect::Populate(p) => Effect::Populate(player(p, k, r)),
         Effect::LookAtRandomInHand { player: p, n } => Effect::LookAtRandomInHand {

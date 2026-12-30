@@ -51,7 +51,7 @@ pub(super) fn def(x: &Changed, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refu
             Entering::Shuffled => routine::code(routine::ZONE_REPL, routine::SHUFFLED),
             Entering::Attacking => routine::code(routine::ZONE_REPL, routine::ATTACKING),
             Entering::Exiled => routine::code(routine::REDIRECT, routine::ZONE_EXILE),
-            Entering::With(k, n) => routine::enters_with(crate::routine::counter::of(k)?, n)
+            Entering::With(k, n) => routine::enters_with(crate::routine::counter::of(k, pf.st)?, n)
                 .ok_or("engine:entering counter number")?,
         },
         affected,

@@ -1,0 +1,42 @@
+# A real enchantment (Oracle id 82e5642a): a planeswalker with loyalty counters has no abilities and is a creature, not a
+# planeswalker, as big as it has counters; damage to it takes none away (rulings of 2023-05-12).
+scenario a-real-enchantment-makes-a-planeswalker-a-creature-the-size-of-its-loyalty
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Dim Sparks" oracle 82e5642a-0803-432c-85d3-091fca75c82f
+def "Sun Walker" oracle 05e6b243-48a6-4a42-bc5f-413441de9c33
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Dim Sparks" as @r
+card p1 battlefield "Sun Walker" as @w counter loyalty 5
+card p1 hand "Red Bolt" as @b
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @w 5
+toughness @w 5
+has-type @w creature
+not-type @w planeswalker
+not-offered activate @w
+
+[actions]
+p1 cast @b target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+counter @w loyalty 5
+damage @w 3

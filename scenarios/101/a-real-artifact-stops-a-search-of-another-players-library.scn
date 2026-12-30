@@ -1,0 +1,38 @@
+# The spell searches the library of p3. Its player can't search any library: the creature card stays there, unseen, and p3 shuffles.
+scenario a-real-artifact-stops-a-search-of-another-players-library
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer search artifact library multiplayer
+def "Shut Books" oracle 5794b58e-f3b6-4637-b288-283b3a72a718
+def "Mind Thief" oracle 6d194882-ca37-49bb-ac9f-a751c53850a8
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p4 battlefield "Shut Books" as @l
+card p1 hand "Mind Thief" as @s
+card p3 library "Plain Ox" as @o
+mana p1 {2}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p3 9 8 7 6 5 4 3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @s graveyard
+zone @o library
+hidden-from @o p1
+count p1 battlefield 0
+events Shuffle 1

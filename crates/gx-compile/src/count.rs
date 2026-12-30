@@ -157,9 +157,9 @@ fn distinct_types(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
 /// permanents one battlefield set names (CR 305.6, 105.2, 604.3, 613.4c: "+1/+1
 /// for each basic land type among lands you control"): [`EXT_DISTINCT_TYPES`]
 /// with the property in `arg` bits 26..32, where a keyword test would be, so a
-/// set that tests a keyword is `None`. A static pump's alone: a
+/// set that tests a keyword is `None`. A static pump's, or a filter operand's: a
 /// characteristic-defining size does not read it.
-fn distinct_on_field(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+pub(crate) fn distinct_on_field(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     let Value::Expr(e) = v else {
         return None;
     };
@@ -302,14 +302,14 @@ pub fn pump_parts(
 /// The filter of `v`, a number over a set of permanents, for a count by the filter beside the static
 /// (`gx_prog::count::of_it::FILTERED`), and the count's word: how many they are, or their mana values
 /// or counters together (CR 107.1a, 122.1, 202.3); `None` for any other number.
-fn by_filter(v: &Value) -> Option<(&Filter, u64)> {
+fn by_filter<'a>(v: &'a Value, st: &Subtypes) -> Option<(&'a Filter, u64)> {
     let (set, word) = match v {
         Value::Count(set) => (&**set, filtered_word(of_it::EACH_ONE, 0)),
         Value::Expr(e) => match &**e {
             Expr::Sum(Prop::ManaValue, set) => (set, filtered_word(of_it::EACH_MANA_VALUE, 0)),
             Expr::CountersIn(k, set) => {
                 let id = k.map_or(Ok(gx_prog::filter::atom::ANY_COUNTER), |k| {
-                    crate::routine::counter::of(k)
+                    crate::routine::counter::of(k, st)
                 });
                 (set, filtered_word(of_it::EACH_COUNTERS, id.ok()?))
             }
@@ -346,7 +346,7 @@ fn sizes(c: &Change) -> Vec<&Value> {
 /// constant stands around them.
 fn counted_by_filter<'a>(v: &'a Value, st: &Subtypes, found: &mut Vec<&'a Filter>) {
     if let Some((arg, _)) = cda::size_base(v, st) {
-        found.extend(by_filter(v).filter(|(_, w)| *w == arg).map(|(f, _)| f));
+        found.extend(by_filter(v, st).filter(|(_, w)| *w == arg).map(|(f, _)| f));
         return;
     }
     let Value::Expr(e) = v else {
@@ -440,7 +440,7 @@ pub fn set_parts(
 fn counted_op(base: &Value, (p, t): (i8, i8), st: &Subtypes) -> Option<(Op, u16)> {
     let (arg, ext) = divided(base, st)
         .or_else(|| cda::size_base(base, st))
-        .or_else(|| counters_on_source(base))
+        .or_else(|| counters_on_source(base, st))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
         .or_else(|| {
             (p == 1 && t == 1)
@@ -473,16 +473,21 @@ fn divided(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
 
 /// The `(arg, ext)` of "the counters of one kind on the source" (CR 122.1,
 /// 604.3), or of every kind: the kind's counter id, or `ANY_COUNTER`, in `arg` and
-/// `EXT_COUNTERS`. A count of another object's is `None`.
-pub(crate) fn counters_on_source(v: &Value) -> Option<(u64, u16)> {
+/// `EXT_COUNTERS`; and of a count of the source's name stickers (CR 123.6d), in the same form. A count of
+/// another object's is `None`.
+pub(crate) fn counters_on_source(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     let Value::Expr(e) = v else {
         return None;
     };
+    if let Expr::NameStickers(m, ObjRef::Source) = &**e {
+        let what = crate::routine::sticker::measure(*m);
+        return Some((gx_prog::count::stickers_arg(what), EXT_FLAGS | EXT_COUNTERS));
+    }
     let Expr::CountersOn(k, ObjRef::Source) = &**e else {
         return None;
     };
     let id = match k {
-        Some(k) => crate::routine::counter::of(*k).ok()?,
+        Some(k) => crate::routine::counter::of(*k, st).ok()?,
         None => gx_prog::filter::atom::ANY_COUNTER,
     };
     Some((u64::from(id), EXT_FLAGS | EXT_COUNTERS))

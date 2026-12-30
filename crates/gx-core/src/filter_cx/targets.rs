@@ -11,6 +11,7 @@ use gx_prog::filter::{ALL_CREATURE_SUBTYPE, Filter, FilterCx, OBJECT_SUBTYPE_CEL
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::chars::count;
 use gx_view::derive::Buffer as _;
 
 use crate::control::{Ctx, GameStore, StepError, cast};
@@ -252,6 +253,36 @@ pub(crate) fn set_targets<
     fill_controllers(g, d, f, fx);
     fill_hosts(g, f, fx);
     fill_names(g, d, f, fx);
+    fill_props(g, d, f, fx);
+}
+
+/// Sets each operand that is a property of an earlier target ([`Operand::of_target`]): what that
+/// object has now, or as it last existed when the resolving object moved it (CR 115.3, 608.2b,
+/// 608.2h). With none chosen, or one that has left, no object passes (CR 601.2c).
+///
+/// [`Operand::of_target`]: gx_prog::filter::Operand::of_target
+fn fill_props<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    f: &Filter,
+    fx: &mut FilterCx,
+) {
+    for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
+        let Some(k) = o.of_target() else {
+            continue;
+        };
+        let t = fx.targets.get(usize::from(k)).copied().unwrap_or(0);
+        let e = (t != 0).then(|| target_chars(g, d, t)).flatten();
+        let n = e.map_or(gx_prog::filter::X_DEAD, |e| {
+            // Engine point (CR 601.2c): wrong, the earlier target's number is taken for 0.
+            if gx_state::mutant::on("target-prop-reads-zero") {
+                return 0;
+            }
+            let least = i32::from(gx_prog::filter::X_DEAD) + 1;
+            count::prop_of(&e, o.prop).clamp(least, i32::from(i16::MAX)) as i16
+        });
+        *(if i == 0 { &mut fx.x } else { &mut fx.x1 }) = n;
+    }
 }
 
 /// Fills `fx.target_hosts` for a filter with a [`TARGET_HOST`] atom: the host

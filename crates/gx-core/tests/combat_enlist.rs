@@ -42,6 +42,7 @@ const CHK_ENLIST: [Check; 1] = [Check {
     pips: [0; 8],
     who: Filter::ANY,
     by: Filter::ANY,
+    ..Check::NONE
 }];
 
 /// The program: an enlist creature and plain and keyword creatures.

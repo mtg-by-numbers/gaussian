@@ -101,12 +101,12 @@ impl Builder<'_> {
     }
 
     #[cold] #[inline(never)] #[rustfmt::skip]
-    fn mark_granted_cond(&mut self, gs: &part::GrantedStatic<'_>) {
+    fn mark_granted_cond(&mut self, prog: &dyn crate::derive::Program, gs: &part::GrantedStatic<'_>) {
         use {head::{dyn_code as dc, special as sp}, part::static_cond as sc};
         if super::cond::walk_reserve(gs.cond, 0) != 0 { self.dyn_codes |= dc::bit(gs.cond); }
         let status_cond = super::cond::own_status_reads(dc::bit(gs.cond)) != 0;
         if status_cond || super::cond::filter_status(gs.cond, gs.cond_filter) { self.special |= sp::STATUS_SCOPE; }
-        if matches!(gs.cond, sc::HOST_MATCHES | sc::SOURCE_MATCHES) && gs.cond_filter.is_some_and(super::history::reads_history) {
+        if matches!(gs.cond, sc::HOST_MATCHES | sc::SOURCE_MATCHES) && gs.cond_filter.is_some_and(|f| super::history::reads_history(prog, f)) {
             self.dyn_codes |= dc::TURN_HISTORY;
         }
     }
@@ -114,14 +114,14 @@ impl Builder<'_> {
     fn mark_granted_static(&mut self, prog: &dyn crate::derive::Program, routine: u16) {
         use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}};
         let Some(gs) = prog.granted_static(routine) else { return };
-        if gs.cond != part::static_cond::NONE { self.mark_granted_cond(&gs); }
+        if gs.cond != part::static_cond::NONE { self.mark_granted_cond(prog, &gs); }
         for j in 0..gs.parts {
             let Some(gp) = super::part_of(prog, routine, j) else { continue };
             if gp.op != part::Op::GrantStatic { self.mark(prog, Some(&gp), gp.layer); }
             if gp.op.is_pt_count() && gp.arg & part::COUNT_UNTAPPED != 0 { self.special |= sp::STATUS_SCOPE; }
             let Some(f) = prog.part_filter(routine, j) else { continue };
             if f.self_reads & (fc::TAPPED | fc::COMBAT) != 0 { self.special |= sp::STATUS_SCOPE; }
-            if super::history::reads_history(f) { self.dyn_codes |= dc::TURN_HISTORY; }
+            if super::history::reads_history(prog, f) { self.dyn_codes |= dc::TURN_HISTORY; }
             if f.reads_worn() || f.reads_host() || f.reads_blocked_by() { self.special |= sp::WORN_SCOPE | sp::FULL_WALK_ANY; }
         }
     }

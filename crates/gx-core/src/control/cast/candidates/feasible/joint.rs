@@ -220,13 +220,9 @@ fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(true)
 }
 
-/// The specs a filter's earlier-target atoms ([`Atom::earlier`], CR 115.3) name, as a bit set.
+/// The specs a filter names ([`Filter::target_places`], CR 115.3), as a bit set.
 fn reads(f: &Filter) -> u8 {
-    f.atoms
-        .iter()
-        .take(usize::from(f.atoms_n))
-        .filter_map(Atom::earlier)
-        .fold(0, |m, i| m | 1 << (i & 7))
+    f.target_places()
 }
 
 /// Whether spec `k` of `specs` has a candidate for some choice of the earlier

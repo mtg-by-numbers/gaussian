@@ -420,6 +420,14 @@ const PINNED: &[Pinned] = &[
     ("HAS_DEALT", n::MARK, 0, f::LINK, 0, p::DAMAGE),
     ("DONE_THIS_TURN", n::MARK, 0, f::LINK, 0, p::DAMAGE),
     ("STICKERED", n::MARK, 0, f::STICKERS, 0, p::DAMAGE),
+    (
+        "ATTACKING_CHOSEN_PLAYER",
+        n::DEFENDER | n::CHOSEN,
+        0,
+        f::COMBAT,
+        0,
+        p::COMBAT | p::CHOSEN,
+    ),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

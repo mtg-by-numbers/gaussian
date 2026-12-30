@@ -442,13 +442,16 @@ compare. Three readings of the design above:
   (`Program::face`), read in every zone; a keyword granted to an object is not
   read, and no granting of these is lowered.
   A keyword that no signature bit, record or fact shows (partner, doctor's
-  companion, awaken, fading, level up, modular, freerunning, rampage) is a number,
+  companion, awaken, fading, level up, modular, freerunning, rampage, islandwalk) is a number,
   `atom::family::word`: with the bit `atom::family::WORD` the value is that number
   and no mask. What a face names is the side table `gx_prog::side::WORDS`
   (`Program::words`), what an effect gave is `GrantedStatic::words`, and
   `chars::fill_family` joins the two as the object is now: an object that lost its
   abilities keeps only the given ones (CR 613.1f). A filter asks for one number;
-  a second one refuses `engine:two keyword words of one filter`.
+  a second one refuses `engine:two keyword words of one filter`. Islandwalk stands in
+  no side table: `chars::landwalks_now` reads the landwalks of the object's face and
+  those it was given, for the word as for what blocks it (CR 702.14a). A static's
+  scope asks for a word only where it changes rules alone (CR 613.8a, 613.11).
   "With no abilities", "with a mana ability" and "with an activated ability" (CR
   113.1a, 602.1, 605.1) are bits of the `PRINTED` atom (`atom::printed::NOW`) that
   read the object as it is now: what its face prints unless it lost that, its
@@ -1387,11 +1390,11 @@ the eight groups below are pending page 3 (**planned**, D27: the same low byte,
 
 | Opcodes (planned) | Pending page 3 for | Ops it will need (from 15) |
 |---|---|---|
-| 0xC0 to 0xC7 | free (stickers have their two ops, 0xE0 and 0xE1) | |
+| 0xC0 to 0xC7 | free (stickers have their three ops, 0xE0 to 0xE2) | |
 | 0xC8 to 0xCF | Ante | ante a card (`OwnerChange`) |
 | 0xD0 to 0xD7 | Subgames | begin and end a subgame (`SubgameBegin`, `SubgameEnd`) |
 | 0xD8 to 0xDF | Planechase | planeswalk, chaos (`ZoneMove`, `TurnFaceUp`, `Act`) |
-| 0xE2 to 0xE7 | Archenemy | set in motion, abandon |
+| 0xE3 to 0xE7 | Archenemy | set in motion, abandon |
 | 0xE8 to 0xEF | Contraptions (Attractions have their one op, 0xDF) | assemble, crank |
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda | reveal an agenda |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned | marker pass and drop (`MarkerPass`, `MarkerDrop`) |
@@ -1586,7 +1589,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_OF_CARD` | 0xDE | `set` the copy joins | `val` the card number, 0 for none | `obj` owner | `ZONE` | `ZoneMove`, `FrameSet` | [707](../rules/707-copying.md) | new |
 | `OPEN_ATTRACTION` | 0xDF | `dst` the top card of the Attraction deck, null with none | `obj` player | - | `ZONE`, `ORDER` | none | [701](../rules/701-choices-and-faces.md) | new |
 | `CHOOSE_STICKER` | 0xE0 | `dst` sticker or place | `obj` who chooses, or the object | `val` the kinds, or the sticker | `ZONE`, `ORDER`, `SEAT_COUNTERS`, `STICKERS` | none | [122](../rules/122-123-counters-stickers.md) | new |
-| `PUT_STICKER` | 0xE1 | `obj` | `val` sticker | `val` place | `ZONE`, `ORDER`, `SEAT_COUNTERS` | `RemoveCounters`, `StickerPut` | [122](../rules/122-123-counters-stickers.md) | new |
+| `PUT_STICKER` | 0xE1 | `obj` | `val` sticker | `val` place | `ZONE`, `ORDER`, `SEAT_COUNTERS` | `RemoveCounters`, `StickerPut`, `Act` | [122](../rules/122-123-counters-stickers.md) | new |
+| `COUNT_STICKERS` | 0xE2 | `dst` (holds the sticker for its vowels) | `obj` the object, or the player | `index` the measure (`gx_prog::sticker::Measure`) | `ZONE`, `ORDER`, `STICKERS`, `CHARS_CONTROLLER` | none | [122](../rules/122-123-counters-stickers.md) | new |
 | `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
@@ -1604,11 +1608,11 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
-  y-axis "ops" 0 --> 38
-  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 38]
+  y-axis "ops" 0 --> 39
+  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 39]
 ```
 
-180 ops, against the 120 target of the vocabulary chart below. Every op that
+181 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1721,7 +1725,7 @@ Hollow dots are the design-time plan (127 ops); filled dots are the op table, 16
 - A vote for words is no op of its own (701.38a). The front end gives each word a bound number, 0
   before a `FOR_EACH_SEAT` from the controller, and each voter's choice among the words adds one to
   its number; "the most votes" compares the numbers. Not read: a vote for a player or an object
-  (701.38b), a secret vote, more than one vote of a player (701.38d), a tie among three words.
+  (701.38b), a secret vote, a tie among three words.
 - "Each player other than that one creates" has no op either: that player is kept
   (`Effect::KeepPlayer`), and a loop over every seat makes the tokens of each one who is not
   (`Cond::Kept`), in one batch (608.2h, 101.4). "You and that player each create" is two creations
@@ -2456,6 +2460,11 @@ target's index below four; CR 115.3) read against `FilterCx::targets`.
 threshold and takes every comparison (CR 122.1); a static scope that reads it
 re-walks a slot whose counters changed (`AT_SCOPE`, `gx-compile`
 `filter/counters.rs`).
+The kind is a `Counter` of the IR; `routine::counter::of` gives every kind its
+number. A name that few cards use is `Counter::Rare`, a line of
+`gx_ir::effect::RARE_COUNTERS` with no number of its own: a program gives the
+names its cards use the places of `RARE_PLACES` in the order of the names
+(`Program::rare_counters`), and an eleventh name refuses the program.
 
 **Where a filter is tested** is the preceding section; which sites read which
 operands is `AT_TARGET`, `AT_ROUTINE` and `AT_SCOPE` in `gx-compile`.

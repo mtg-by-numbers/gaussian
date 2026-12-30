@@ -1,0 +1,53 @@
+# The back of a real card (Oracle id 830e3e37), cast from the graveyard, is an Aura on a player. Its third counter
+# makes that player lose the game, and the others play on.
+scenario a-real-curse-ends-the-game-for-its-player-at-three-counters
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Patient Shade" oracle 830e3e37-a80c-4b0e-b9af-393ad4ca01d7
+
+[setup]
+card p1 graveyard "Patient Shade" as @x
+mana p1 {5}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x as disturb target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main1
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x judgment 2
+zone @x battlefield
+
+[actions]
+p1 pass-to p1 main1
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p3
+zone @x exile

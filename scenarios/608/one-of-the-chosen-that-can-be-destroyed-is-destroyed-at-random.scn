@@ -1,0 +1,46 @@
+# Four seats. As a real creature (Oracle id eba7ef08) enters, one permanent of each opponent is chosen and one of the
+# three is destroyed at random: the one with indestructible is not among those chance takes from (ruling of
+# 2022-10-07), so with two left the second draw is the third player's.
+scenario one-of-the-chosen-that-can-be-destroyed-is-destroyed-at-random
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle choice multiplayer random destroy indestructible
+def "Siege Engine Fiend" oracle eba7ef08-f444-4d23-92b8-29d2ac08b156
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Heavy Band" oracle 3aa83ed2-f48b-4ce6-a614-2c54ddf50538
+
+[setup]
+card p1 hand "Siege Engine Fiend" as @t
+mana p1 {B}{R}{3}
+card p2 battlefield "Ash Bear" as @a
+card p3 battlefield "Heavy Band" as @r
+card p4 battlefield "Ash Bear" as @c
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @r
+p1 choose @c
+
+[expect]
+tape-empty
+zone @a battlefield
+zone @r battlefield
+zone @c graveyard

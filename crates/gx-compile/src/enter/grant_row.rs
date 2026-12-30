@@ -32,7 +32,7 @@ pub(super) fn compile_grant(
         Ok(_) => return Err("engine:entry grant".into()),
         Err(_) => filter_row(&g.who, st, filters)?,
     };
-    let counter = counter_id(g.counter)?;
+    let counter = counter_id(g.counter, st)?;
     let mut own = 0u8;
     let mut by = Cond::NONE;
     let (n, per_types, per_subtype) = match &g.amount {
@@ -156,7 +156,7 @@ impl super::Rows {
         ),
     ) -> Result<(), Refusal> {
         let ability = |(when, a): &(Option<gx_ir::flow::Cond>, Box<gx_ir::ability::Ability>)| {
-            crate::routine::linked::refuse_given(a)?;
+            crate::routine::linked::refuse_given(a, st)?;
             let test = when.as_ref().map(|c| super::tests(c, st)).transpose();
             test.map(|t| (t, Change::GrantAbility(a.clone())))
         };

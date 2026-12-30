@@ -104,10 +104,12 @@ fn of(c: Cond) -> Result<ActCond, Refusal> {
         }
         Cond::All(v) if v.len() >= 2 => {
             let all = v.into_iter().map(of).collect::<Result<Vec<_>, _>>()?;
-            if all
-                .iter()
-                .any(|c| matches!(c, ActCond::AllOf(_) | ActCond::CouldProduce(_)))
-            {
+            if all.iter().any(|c| {
+                matches!(
+                    c,
+                    ActCond::AllOf(_) | ActCond::CouldProduce(_) | ActCond::ColourAmong { .. }
+                )
+            }) {
                 return Err(refuse());
             }
             ActCond::AllOf(all)
@@ -280,7 +282,7 @@ fn compare(left: Num, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
 }
 
 /// The cards of the activator's own hand or graveyard `set` counts: its zone and filter.
-fn own_cards(set: ObjSet) -> Result<(Zone, Filter), Refusal> {
+pub(super) fn own_cards(set: ObjSet) -> Result<(Zone, Filter), Refusal> {
     let mine = Some(PlayerSet::One(PlayerRef::You));
     match set {
         ObjSet::Zone {
@@ -600,7 +602,7 @@ pub(super) fn flatten(f: Filter, out: &mut Vec<Filter>) {
 /// rest is only a card type, a subtype, a colour, a supertype (or its
 /// negation, "nonbasic") or a fixed power test, joined
 /// by `AllOf` or `AnyOf` (anything else the leg could not test).
-fn counted(f: Filter) -> Result<Filter, Refusal> {
+pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
     counted_with(f, |_| false)
 }
 

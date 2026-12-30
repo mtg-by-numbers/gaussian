@@ -107,6 +107,8 @@ pub struct Stickers {
     pub names: [String; 3],
     /// The ticket cost of each sticker from 6 on (CR 123.3c); names and art have none.
     pub tickets: [u8; 4],
+    /// The power and the toughness on stickers 8 and 9 (CR 123.8), as their static abilities set them.
+    pub sizes: [[u8; 2]; 2],
 }
 
 impl Card {

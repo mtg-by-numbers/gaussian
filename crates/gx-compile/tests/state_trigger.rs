@@ -16,7 +16,7 @@ use gx_prog::spell::{On, cond};
 
 fn counters(n: i32) -> Filter {
     Filter::Counters {
-        kind: gx_front::lower::counter::counter_id(Counter::Page),
+        kind: Counter::Page,
         cmp: Cmp::Ge,
         value: Value::Fixed(n),
     }

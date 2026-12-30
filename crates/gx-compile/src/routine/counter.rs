@@ -55,8 +55,11 @@ pub const TIME: u8 = 22;
 pub const PT_FROM: u8 = 0x70;
 /// Last non-±1/±1 P/T counter id (`gx-view::sba_cand::counter::PT_COUNTERS`, CR 122.1a).
 pub const PT_TO: u8 = 0x7E;
-/// The object counter id of a counter kind (CR 122.1).
-pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
+/// The object counter id of a counter kind (CR 122.1), of a rare one in the program of `st`.
+pub fn of(
+    k: gx_ir::effect::Counter,
+    st: &crate::filter::Subtypes,
+) -> Result<u8, crate::filter::Refusal> {
     use gx_ir::effect::Counter;
     Ok(match k {
         Counter::PlusOne => PLUS_ONE,
@@ -104,6 +107,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
             }
         }
         Counter::Keyword(i) => keyword(i)?,
+        Counter::Rare(i) => st.rare_counter(i)?,
         // CR 122.1a, 613.4c: non-±1/±1 power/toughness counters (`0x70..=0x7E`).
         Counter::Pt(code) if (PT_FROM..=PT_TO).contains(&code) => code,
         Counter::Pt(_) => return Err("engine:counter kind id".into()),
@@ -182,7 +186,7 @@ pub(super) fn remove_counters(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), crate::filter::Refusal> {
-    let id = of(k)?;
+    let id = of(k, t.st)?;
     let n = super::amount(count, c, t)?;
     // Mutant: the counters are put on, not removed.
     let op = if crate::toggle::on("remove-counters-adds") {
@@ -206,7 +210,7 @@ pub(super) fn add_counters(
     let id = if k == gx_ir::effect::Counter::EachKind {
         0
     } else {
-        of(k)?
+        of(k, t.st)?
     };
     let n = super::amount(count, c, t)?;
     // CR 400.7, 122.1, 702.62a: counters placed on the card(s) an earlier move
@@ -241,7 +245,7 @@ pub(super) fn move_counters(
     // CR 122.5: kind 0 is every kind, each by its own number.
     let id = match (k, count) {
         (gx_ir::effect::Counter::EachKind, None) => 0,
-        _ => of(k)?,
+        _ => of(k, t.st)?,
     };
     let cap: u16 = match count {
         None => 0,

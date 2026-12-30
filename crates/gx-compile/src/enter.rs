@@ -358,7 +358,7 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
                 })
             })
             .transpose()?;
-        rows.copy_with.push((counter_id(w.kind)?, n, x, test));
+        rows.copy_with.push((counter_id(w.kind, st)?, n, x, test));
     }
     if c.counters_of {
         rows.copy_with.push((copy::COUNTERS_OF, 1, false, None));
@@ -663,7 +663,7 @@ fn over_set(n: &Value) -> Option<(u8, &ObjSet)> {
 
 /// The `n` counters of kind `k` it enters with (CR 122.6, 614.1c).
 fn counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(), Refusal> {
-    let id = counter_id(k)?;
+    let id = counter_id(k, st)?;
     if let Value::When(c, n) = n {
         return gated(rows, id, c, n, st);
     }
@@ -742,7 +742,7 @@ fn over_objects(
         // "For each other Zombie you control and each Zombie card in your graveyard".
         Expr::Add(Value::Count(a), Value::Count(b)) => Some(of(&[&**a, &**b], counts::COUNT, 0)),
         Expr::CountersIn(Some(k), set) => {
-            Some(counter_id(*k).and_then(|k| of(&[set], counts::COUNTERS, k)))
+            Some(counter_id(*k, st).and_then(|k| of(&[set], counts::COUNTERS, k)))
         }
         // The kinds of counters and the names of open doors are not what a characteristic says.
         Expr::Distinct(
@@ -846,7 +846,7 @@ fn count_row(sets: &[&ObjSet], st: &Subtypes, mode: u8, granted: bool) -> Result
     let fills = if granted {
         0
     } else {
-        crate::filter::fills::CHOICE
+        crate::filter::fills::CHOICE | crate::filter::fills::ENTRY_COND
     };
     let filter = crate::filter::compile_with(&f, Site::Other, st, fills)?;
     if filter.reads_attached() {
@@ -878,8 +878,8 @@ fn counted_mode(rows: &mut Rows, id: u8, mode: u8, arg: u16) -> Result<(), Refus
     Ok(())
 }
 
-fn counter_id(k: Counter) -> Result<u8, Refusal> {
-    crate::routine::counter::of(k)
+fn counter_id(k: Counter, st: &Subtypes) -> Result<u8, Refusal> {
+    crate::routine::counter::of(k, st)
 }
 
 /// What a grant's filter names: the entering object's card types, its subtype,
@@ -1038,15 +1038,11 @@ pub fn choice_grant(
             let (counter, n) = if f == grant_flags::READ_AHEAD {
                 (0, 1)
             } else {
-                (counter_id(Counter::PlusOne)?, 1)
+                (counter_id(Counter::PlusOne, st)?, 1)
             };
             // Wrong compile (CR 702.98a): the bar on blocking is dropped.
             if f == grant_flags::UNLEASH && !crate::toggle::on("granted-unleash-bar-dropped") {
-                combat.push(crate::combat::unleash_bar(
-                    filter,
-                    counter_id(Counter::PlusOne)?,
-                    st,
-                )?);
+                combat.push(crate::combat::unleash_bar(filter, st)?);
             }
             rows.grants.push(Grant {
                 types_any: who.types_any,
@@ -1171,7 +1167,7 @@ fn counter_choice(
     let refuse = || -> Refusal { "engine:enter counter choice".into() };
     let mut kinds = [0; 3];
     for (i, k) in c.kinds.iter().enumerate() {
-        let id = counter_id(*k)?;
+        let id = counter_id(*k, st)?;
         if kinds.contains(&id) {
             return Err(refuse());
         }

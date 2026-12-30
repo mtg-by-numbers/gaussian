@@ -507,6 +507,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         return Ok(None);
     }
     match kind(n) {
+        Some("Stickers") => super::sticker::that_one(ins, j, n),
         Some("Matching") => matched(ins, j, n, e),
         Some("Transition") => of_those(ins, j, n, e),
         Some("Zone") => within(ins, j, n),
@@ -914,7 +915,9 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let mut reads = (all.iter().enumerate())
         .filter_map(|(k, x)| Some((k, member(x)?)))
         .filter(|(_, (e, _))| {
-            is_read(e) || put_on(ins, j, e).is_some() || exiled_each(ins, j, e).is_some()
+            let unmarked = || e.get(HOW).is_none();
+            is_read(e)
+                || unmarked() && (put_on(ins, j, e).is_some() || exiled_each(ins, j, e).is_some())
         });
     let Some((k, (e, is))) = reads.next() else {
         return Ok(None);

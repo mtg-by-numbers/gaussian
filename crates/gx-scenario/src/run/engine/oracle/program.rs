@@ -505,6 +505,7 @@ impl Program for OracleBook {
         fn reads_was_cast(&self) -> bool;
         fn shares_target_types(&self) -> bool;
         fn reads_pairs(&self) -> bool;
+        fn keeps_choices(&self) -> bool;
         fn has_prevented_trigger(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
@@ -577,6 +578,7 @@ impl Program for OracleBook {
         fn has_foretell(&self) -> bool;
         fn foretell_cost(&self, card: u16) -> Option<Pips>;
         fn has_plot(&self) -> bool;
+        fn plots_from_top(&self) -> bool;
         fn plot_cost(&self, card: u16) -> Option<Pips>;
         fn has_face_down_cast(&self, card: u16) -> bool;
         fn morph_cost(&self, card: u16) -> Option<Pips>;
@@ -603,6 +605,7 @@ impl Program for OracleBook {
         fn mana_only(&self) -> &[gx_prog::mana_only::Row];
         fn mana_tells_copies_apart(&self) -> bool;
         fn mana_riders(&self) -> &[gx_prog::mana_rider::Row];
+        fn rare_counters(&self) -> &[u8];
         fn mana_sources(&self) -> &[gx_prog::filter::Filter];
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
@@ -613,6 +616,7 @@ impl Program for OracleBook {
         fn gives_cast_ban(&self) -> bool;
         fn gives_wide_rule(&self) -> bool;
         fn gives_replacement(&self) -> bool;
+        fn effects_bar_targets(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_loyalty_grants(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
@@ -629,6 +633,7 @@ impl Program for OracleBook {
         fn trigger_solves_by_routine(&self, routine: u16) -> bool;
         fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8;
         fn creature_rank(&self, id: u16) -> u8;
+        fn typed_mana_asks(&self) -> u8;
         fn chosen_type_mana(&self) -> bool;
         fn is_creature_subtype(&self, id: u16) -> bool;
         fn ward_costs(&self) -> &[Pips];
@@ -666,6 +671,7 @@ impl Program for OracleBook {
         fn attraction_subtype(&self) -> u16;
         fn lights(&self, card: u16, face: u8) -> u8;
         fn has_stickers(&self) -> bool;
+        fn counts_stickers(&self) -> bool;
         fn sticker_sheet(&self, card: u16) -> Option<&gx_prog::sticker::Sheet>;
         fn name_words(&self, name: u32) -> &[u16];
         fn name_of(&self, words: &[u16]) -> u32;

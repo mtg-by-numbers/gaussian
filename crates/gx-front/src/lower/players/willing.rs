@@ -4,15 +4,17 @@
 //!
 //! `BatchOptionalPayments` offers the payment once to each of its players: all choose in turn
 //! order, one who accepts does not end the asking, and then what they chose happens at once
-//! (CR 101.4). The three forms, by what is paid:
+//! (CR 101.4). The forms, by what is paid:
 //!
 //! | Paid | Read as |
 //! |---|---|
-//! | one permanent sacrificed | "each of them may sacrifice one", which all do at once; `PaymentChosen` is "more than none was sacrificed" ([`together`]) |
+//! | permanents sacrificed, cards discarded, or cards of the payer's graveyard moved | an offer to those who have so many to give up, done by all at once; `PaymentChosen` asks whether any went ([`together`]) |
 //! | damage the source deals to the payer | a loop that keeps who accepts and binds a number to 1, then a loop in which the kept are dealt it at once |
-//! | mana, or life | a loop in which each may pay, and if they do the number is 1: nothing a later payer can see or a trigger can count tells it from one step |
+//! | something the ability's controller does | a loop that binds the number to 1 when a player accepts, then that action, once |
+//! | mana, a spell's mana cost, or life | a loop in which each may pay, and if they do the number is 1: nothing a later payer can see or a trigger can count tells it from one step |
 //!
-//! In the last two the number is 0 before the loop and `PaymentChosen` is "it is more than 0". Any
+//! In the last three the number is 0 before the loop and `PaymentChosen` is "it is more than 0". A
+//! permanent tapped is refused: all choose before the first one taps (CR 101.4), and no such loop is written yet. Any
 //! other payment, a body with a second one or that reads what it moved, an offer made several
 //! times and one with a price for declining keep the refusal by name.
 //!
@@ -78,6 +80,13 @@ fn part<'a>(a: &'a Value, k: &str) -> Option<&'a Value> {
     }
 }
 
+/// The steps the offer with the arguments `a` lets the ability's controller do.
+fn yours(a: &Value) -> Option<&[Value]> {
+    let act = part(a, "PlayerAction")?;
+    (kind(field(act, "player")) == Some("AbilityController")).then_some(())?;
+    field(field(act, "body"), "instructions").arr()
+}
+
 /// The payment `x` as the steps it stands for.
 fn ask(x: &Value) -> Option<Vec<Value>> {
     let (a, r) = asked(x)?;
@@ -108,11 +117,23 @@ fn ask(x: &Value) -> Option<Vec<Value>> {
         out.push(each(a, vec![node("If", kept)]));
         return Some(out);
     }
+    // What they let the ability's controller do is done once, after all have chosen (CR 101.4).
+    if let Some(act) = yours(a) {
+        out.push(each(a, vec![optional(&me, vec![yes])]));
+        let gate = when(paid(r), Value::Null);
+        out.push(node(
+            "If",
+            set_field(args(&gate), "then", steps(act.to_vec()))?,
+        ));
+        return Some(out);
+    }
     let parts = field(field(a, "cost"), "parts").arr()?;
     // Wrong lowering (scenario mutant): each gives up a permanent as they accept.
     let wrong = crate::toggle::on("pays-before-the-next-is-asked");
     let quiet = |p: &Value| {
-        ["Mana", "Life"].iter().any(|k| p.get(k).is_some())
+        ["Mana", "Life", "ManaCostOf"]
+            .iter()
+            .any(|k| p.get(k).is_some())
             || (wrong && p.get("Sacrifice").is_some())
     };
     (parts.len() == 1 && parts.iter().all(quiet)).then_some(())?;
@@ -136,9 +157,133 @@ fn optional(who: &Value, act: Vec<Value>) -> Value {
     )
 }
 
-/// The body whose offer is one sacrificed permanent, as "each of them may sacrifice one"; `None`
-/// for any other body. The lane that marks what a step did asks this first (`lanes::m1_thisway`),
-/// so the sacrifice is read like any other.
+/// What a player who accepts an offer gives up: the test that they can, when it takes more than one object (one
+/// pick list with none in it says the other), the steps that do it, and what those copy from the payment.
+struct Given {
+    can: Option<Value>,
+    acts: Vec<Value>,
+}
+
+/// The number of a `{"Exactly": n}` or of a plain count, 1 or more.
+fn number(v: &Value) -> Option<i64> {
+    let n = v.get("Exactly").unwrap_or(v);
+    (kind(n) == Some("Constant"))
+        .then(|| args(n).int())?
+        .filter(|n| *n > 0)
+}
+
+/// An `Effect` step of the operation `k`.
+fn step(k: &str, members: &[(&str, Value)], result: i64) -> Value {
+    let v = [
+        ("operation", node(k, obj(members))),
+        ("result", Value::Int(result)),
+    ];
+    node("Effect", obj(&v))
+}
+
+/// The cards of the zone `zone` of the player `me`.
+fn cards_of(me: &Value, zone: &str) -> Value {
+    let whose = [
+        ("players", node("One", me.clone())),
+        ("zone", Value::Str(zone.into())),
+    ];
+    let cards = [
+        ("filter", node("Any", Value::Null)),
+        ("kind", Value::Str("Card".into())),
+        ("scope", obj(&[("Players", obj(&whose))])),
+    ];
+    node("Zone", obj(&cards))
+}
+
+/// Whether `set` is every card of the graveyard of the player `me`.
+fn own_yard(set: &Value, me: &Value) -> bool {
+    let (z, whose) = (args(set), field(field(args(set), "scope"), "Players"));
+    let who = field(whose, "players");
+    kind(set) == Some("Zone")
+        && field(z, "kind").str() == Some("Card")
+        && kind(field(z, "filter")) == Some("Any")
+        && field(whose, "zone").str() == Some("Graveyard")
+        && kind(who) == Some("One")
+        && kind(args(who)) == kind(me)
+        && args(args(who)) == args(me)
+}
+
+/// The offer with the arguments `a` and the payment's result `r`, paid with permanents the payer sacrifices, cards
+/// they discard, or cards of their own graveyard they move (CR 701.21a, 701.9a, 406.1).
+fn given(a: &Value, r: i64) -> Option<Given> {
+    let me = node("Bound", field(a, "binding").clone());
+    let who = node("One", me.clone());
+    // Who can give up none is not asked, as after any "may sacrifice" (CR 118.3).
+    let most = |n: i64| obj(&[("AsManyAsCan", node("Constant", Value::Int(n)))]);
+    let (n, from, acts) = if let Some(p) = part(a, "Sacrifice") {
+        let (n, set) = (number(field(p, "choose"))?, field(p, "objects"));
+        let mine = [
+            args(set).get("filter")?.clone(),
+            node("ControlledBy", who.clone()),
+        ];
+        let mine = node("AllOf", Value::Arr(mine.to_vec()));
+        let own = node(kind(set)?, set_field(args(set), "filter", mine)?);
+        let give = [
+            ("choose", most(n)),
+            ("objects", set.clone()),
+            ("players", who),
+        ];
+        (n, own, vec![step("Sacrifice", &give, r)])
+    } else if let Some(p) = part(a, "Discard") {
+        (kind(field(p, "filter")) == Some("Any")).then_some(())?;
+        // CR 701.9b: a random card is not one of the player's choice.
+        matches!(field(p, "random"), Value::Null | Value::Bool(false)).then_some(())?;
+        let n = number(field(p, "count"))?;
+        let give = [
+            ("amount", node("Constant", Value::Int(n))),
+            ("players", who),
+        ];
+        (n, cards_of(&me, "Hand"), vec![step("Discard", &give, r)])
+    } else {
+        let p = part(a, "Move")?;
+        let [pick] = field(p, "selections").arr()? else {
+            return None;
+        };
+        let (n, set) = (number(field(pick, "choose"))?, field(pick, "objects"));
+        own_yard(set, &me).then_some(())?;
+        // The pick has a number of its own beside the payment's.
+        let picked = r + PICKED;
+        let pick = [
+            ("constraints", Value::Arr(Vec::new())),
+            ("count", most(n)),
+            ("objects", set.clone()),
+            ("player", me.clone()),
+        ];
+        let go = [
+            ("destination", field(p, "destination").clone()),
+            ("objects", node("Selected", Value::Int(picked))),
+            ("qualifiers", Value::Arr(Vec::new())),
+        ];
+        let acts = vec![step("ChooseObjects", &pick, picked), step("Move", &go, r)];
+        (n, set.clone(), acts)
+    };
+    // Wrong lowering (scenario mutant, CR 118.3): a player who can't is asked too.
+    let all = crate::toggle::on("offer-asked-of-who-cannot");
+    let can = (n > 1 && !all).then(|| {
+        let more = [
+            ("comparison", Value::Str("GreaterOrEqual".into())),
+            ("value", node("Constant", Value::Int(n))),
+        ];
+        let test = node("Compare", obj(&more));
+        node(
+            "Compare",
+            obj(&[("left", node("CountObjects", from)), ("test", test)]),
+        )
+    });
+    Some(Given { can, acts })
+}
+
+/// The number of a pick of [`given`], above any an ability's own steps have.
+const PICKED: i64 = 100;
+
+/// The body whose offer is paid with objects of the payer's ([`given`]), as "each of them may give up so many";
+/// `None` for any other body. The lane that marks what a step did asks this first (`lanes::m1_thisway`), so the
+/// step is read like any other.
 pub(in crate::lower) fn together(ins: &[Value]) -> Option<Vec<Value>> {
     let wrong = crate::toggle::on("pays-before-the-next-is-asked");
     if wrong || ins.iter().map(payments).sum::<usize>() != 1 {
@@ -146,33 +291,29 @@ pub(in crate::lower) fn together(ins: &[Value]) -> Option<Vec<Value>> {
     }
     let i = ins.iter().position(|x| asked(x).is_some())?;
     let (a, r) = asked(&ins[i])?;
-    let given = part(a, "Sacrifice")?;
-    let n = field(field(given, "choose"), "Exactly");
-    (kind(n) == Some("Constant") && args(n).int() == Some(1)).then_some(())?;
+    if yours(a).is_some() {
+        return rewrite(ins);
+    }
+    let Given { can, acts } = given(a, r)?;
     if ins[i + 1..].iter().any(|x| reads(x, r)) {
         return None;
     }
     let me = node("Bound", field(a, "binding").clone());
-    let give = [
-        // Who can give up none is not asked, as after any "may sacrifice" (CR 118.3).
-        ("choose", obj(&[("AsManyAsCan", n.clone())])),
-        ("objects", field(given, "objects").clone()),
-        ("players", node("One", me.clone())),
-    ];
-    let give = [
-        ("operation", node("Sacrifice", obj(&give))),
-        ("result", Value::Int(r)),
-    ];
     let gone = obj(&[
         ("phase", Value::Str("Before".into())),
         ("result", Value::Int(r)),
     ]);
     let gone = node("CountObjects", node("Transition", gone));
+    let may = optional(&me, acts);
+    let may = match can {
+        Some(can) => {
+            let gate = when(can, Value::Null);
+            node("If", set_field(args(&gate), "then", steps(vec![may]))?)
+        }
+        None => may,
+    };
     let mut out = ins[..i].to_vec();
-    out.push(each(
-        a,
-        vec![optional(&me, vec![node("Effect", obj(&give))])],
-    ));
+    out.push(each(a, vec![may]));
     out.extend(
         ins[i + 1..]
             .iter()
@@ -181,23 +322,41 @@ pub(in crate::lower) fn together(ins: &[Value]) -> Option<Vec<Value>> {
     Some(out)
 }
 
-/// Whether `v` is an offer paid with a sacrifice, which [`together`] reads.
+/// Whether `v` is an offer paid with objects, which [`together`] reads.
 pub(in crate::lower) fn gives(v: &Value) -> bool {
-    kind(v) == Some(OFFER) && part(args(v), "Sacrifice").is_some()
+    let paid = |k: &&str| part(args(v), k).is_some();
+    kind(v) == Some(OFFER) && ["Sacrifice", "Discard", "Move"].iter().any(paid)
 }
 
 /// Credits the offer of `ins` that [`together`] rewrote into the same step of `copy`.
 pub(in crate::lower) fn credit_given(since: Mark, ins: &[Value], copy: &[Value]) {
+    let own = |x: &Value| asked(x).is_some_and(|(a, _)| yours(a).is_some());
+    if ins.iter().any(own) {
+        return credit(since, ins, copy);
+    }
     for (x, y) in ins.iter().zip(copy) {
         let Some((a, _)) = asked(x).filter(|_| kind(y) == Some("ForEachPlayer")) else {
             continue;
         };
         read_rewritten(since, a, args(y));
-        let give = within(y, "body")
-            .first()
-            .and_then(|o| within(o, "body").first());
-        if let (Some(given), Some(give)) = (part(a, "Sacrifice"), give) {
-            read_rewritten(since, given, args(field(args(give), "operation")));
+        let may = within(y, "body").first();
+        let may = may.and_then(|v| match kind(v) {
+            Some("If") => within(v, "then").first(),
+            _ => Some(v),
+        });
+        let Some(acts) = may.map(|v| within(v, "body")) else {
+            continue;
+        };
+        let op = |i: usize| {
+            acts.get(i)
+                .map_or(&Value::Null, |s| args(field(args(s), "operation")))
+        };
+        if let Some(p) = part(a, "Sacrifice") {
+            read_rewritten(since, p, op(0));
+        } else if let Some(p) = part(a, "Move") {
+            read_rewritten(since, p, op(1));
+            let picks = field(p, "selections").arr().unwrap_or(&[]);
+            picks.iter().for_each(|s| read_rewritten(since, s, op(0)));
         }
     }
 }
@@ -283,7 +442,9 @@ fn credit(since: Mark, ins: &[Value], copy: &[Value]) {
                 // `may_act` took the action only when its player is the payer.
                 let _ = args(field(act, "player")).int();
                 let did = field(field(act, "body"), "instructions").arr();
-                let then = new.last().and_then(|l| within(l, "body").first());
+                let last = new.last();
+                let own = last.filter(|l| kind(l) == Some("If"));
+                let then = own.or_else(|| last.and_then(|l| within(l, "body").first()));
                 let then = then.map_or(&[][..], |k| within(k, "then"));
                 let pairs = did.unwrap_or(&[]).iter().zip(then);
                 pairs.for_each(|(a, b)| read_rewritten(since, a, b));

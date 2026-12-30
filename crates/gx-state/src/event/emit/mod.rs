@@ -116,7 +116,8 @@ pub use sets::{
     tail as set_tail,
 };
 pub use shields::{
-    SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,
+    SHIELD_WORDS, chosen_source, controller, dur, maker, shield_add, shield_dur, shield_flag,
+    shield_from_words, shield_lki, shield_spent, shield_to_words,
 };
 pub use triggers::target::{LKI, LKI_FREE, LKI_REFS};
 pub use triggers::{
@@ -130,9 +131,10 @@ pub use triggers::{
     delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, image_renewed, lki_awaits,
     lki_from_bytes, lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
     lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
-    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lone_choice_at,
-    lone_group_word, lowest_free, members_of, pend, pending_from_bytes, pending_lki,
-    pending_to_bytes, pflag, phased_image, put as trig_put, source_lki_cause,
+    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_row_stickers,
+    lki_to_bytes, lone_choice_at, lone_group_word, lowest_free, members_of, pend,
+    pending_from_bytes, pending_lki, pending_to_bytes, pflag, phased_image, put as trig_put,
+    source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).

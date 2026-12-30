@@ -1,0 +1,61 @@
+# 6452873b-1bb2-44b3-b630-88f15962b6e8 asks for a white, a blue and a black creature in one action. The
+# creature that is white and black pays one of the two: once the white one is picked beside it, it is the
+# black one, and no other black creature is listed.
+scenario a-creature-of-two-colours-pays-one-part-of-three
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format duel
+tag activate cost sacrifice oracle multiplayer
+def "Stand-in Wizard" oracle 6452873b-1bb2-44b3-b630-88f15962b6e8
+def "Stand-in Vampire" oracle fcedc288-5e27-45a2-a07b-06c7aa7a9230
+def "Stand-in Soldier" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Stand-in Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Wizard" as @m
+card p1 battlefield "Stand-in Vampire" as @v
+card p1 battlefield "Stand-in Soldier" as @s
+card p1 battlefield "Stand-in Rat" as @r
+card p1 battlefield "Stand-in Bear" as @x
+mana p1 {C}{C}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0
+
+[expect]
+offered choose @m
+offered choose @v
+offered choose @s
+offered choose @r
+not-offered choose @x
+
+[actions]
+p1 choose @v
+
+[expect]
+offered choose @s
+offered choose @r
+
+[actions]
+p1 choose @s
+
+[expect]
+not-offered choose @r
+offered choose @m
+
+[actions]
+p1 choose @m
+
+[expect]
+zone @m graveyard
+zone @v graveyard
+zone @s graveyard
+zone @r battlefield

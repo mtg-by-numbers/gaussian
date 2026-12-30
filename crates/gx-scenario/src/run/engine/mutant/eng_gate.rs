@@ -79,6 +79,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &[
             "a-static-gated-on-its-hosts-colour",
+            "a-creature-with-counters-of-a-real-aura-stays-tapped-until-they-are-gone",
             "a-real-aura-protects-its-creature-only-while-it-is-untapped",
         ],
     ),

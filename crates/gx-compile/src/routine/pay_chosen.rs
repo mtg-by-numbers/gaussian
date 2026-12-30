@@ -540,9 +540,10 @@ fn counters_off_one(
     if counter.is_none() && count != 1 {
         return Err("engine:cost remove counters any kind".into());
     }
-    let kind = counter.map_or(Ok(gx_prog::filter::atom::ANY_COUNTER), super::counter::of)?;
+    let of = counter.unwrap_or(gx_ir::effect::Counter::EachKind);
+    let kind = crate::filter::counters::id(of, t.st)?;
     let holds = Filter::Counters {
-        kind,
+        kind: of,
         cmp: gx_ir::value::Cmp::Ge,
         value: Value::Fixed(i32::from(count)),
     };

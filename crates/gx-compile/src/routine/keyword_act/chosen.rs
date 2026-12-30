@@ -21,10 +21,11 @@
 use super::super::sacrifice::{CHOOSE_OBJ_UPTO, free_set};
 use super::super::{Compiled, Text, amount, counter, evmember, filter_ref};
 use crate::filter::Refusal;
-use gx_ir::effect::Counter;
+use gx_ir::effect::{Counter, KeptChoice};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::value::Value;
-use gx_prog::enter::{DESIGNATE_EXPLOITED, DESIGNATE_PAIR};
+use gx_prog::chosen::kind;
+use gx_prog::enter::{DESIGNATE_EXPLOITED, DESIGNATE_KEEP_CHOICE, DESIGNATE_PAIR};
 
 /// Compiles `KeywordAct::CountersOnChosen { set, counter: k, n }` into `t`.
 pub(super) fn counters_on(
@@ -48,7 +49,7 @@ pub(super) fn counters_on(
     else {
         return Err("engine:choose one set".into());
     };
-    let id = counter::of(k)?;
+    let id = counter::of(k, t.st)?;
     let n = amount(n, c, t)?;
     // CR 701.39a, 608.2h: a number the filter compares with is read once, before the choice.
     let f = filter_ref(c, filter, t)?;
@@ -70,6 +71,25 @@ pub(super) fn counters_on(
         format!("ADD_COUNTERS r{o}, #{id}, {n}"),
         format!("NEXT #{put}"),
     ]);
+    Ok(())
+}
+
+/// Compiles `KeywordAct::KeepChosen` (CR 607.2d): the ability's source keeps the choice, of a kind of
+/// [`gx_prog::chosen`]. With nobody chosen the register is dead, and the op does nothing.
+pub(super) fn keep(k: KeptChoice, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:choice kept by a mana ability".into());
+    }
+    let (kind, value) = match k {
+        KeptChoice::Player(p) => (kind::PLAYER, super::super::player(&p, t)?),
+        KeptChoice::Word(i) => (kind::WORD, format!("#{i}")),
+        KeptChoice::Name => {
+            let r = super::super::choose_type::name_reg(t).ok_or("engine:no name to keep")?;
+            (kind::NAME, format!("r{r}"))
+        }
+    };
+    let id = u16::from(DESIGNATE_KEEP_CHOICE) | u16::from(kind) << 8;
+    t.lines.push(format!("DESIGNATE ctx.self, #{id}, {value}"));
     Ok(())
 }
 

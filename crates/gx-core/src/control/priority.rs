@@ -637,9 +637,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 116.2h, 702.143b: foretelling a card without the stack.
             return super::special::foretell::act(cx, d.seat, slot);
         }
-        if u32::from(kind) == super::land::action::PLOT {
+        if let Some(given) = super::special::plot::way(kind) {
             // CR 116.2k, 702.170b: plotting a card without the stack.
-            return super::special::plot::act(cx, d.seat, slot);
+            return super::special::plot::act(cx, d.seat, (slot, given));
         }
         if (super::land::action::UNLOCK_LEFT..=super::land::action::UNLOCK_RIGHT)
             .contains(&u32::from(kind))

@@ -24,7 +24,7 @@ use crate::replace::ReplError;
 use super::exceptions::Exceptions;
 
 mod project_own;
-use project_own::{due, flush_own};
+use project_own::{due, entering_counters, flush_own};
 
 /// Prospective battlefield characteristics of an entering permanent, face down
 /// included (CR 614.12, 708.2a).
@@ -47,6 +47,9 @@ struct Prospective {
     /// Its copiable values, exceptions included (`copy_val`).
     copy: u32,
 }
+
+/// What enters, its slot and the batch it enters in, whose rows hold its counters.
+type Entrant<'a> = (&'a Prospective, usize, &'a [Event]);
 
 /// Source details resolved for one live `ce` entry (static or `CeRecord`).
 struct EntrySource<'a> {
@@ -298,7 +301,7 @@ fn part_filter_ok<B: ?Sized>(
     prog: &dyn Program,
     r: &Regions<'_, B>,
     (e, src_slot, you): (&CeEntry, Option<&Slot>, u8),
-    ent: &Prospective,
+    (ent, si, staged): Entrant<'_>,
     f: &pf::Filter,
 ) -> bool {
     let cand = Candidate {
@@ -315,9 +318,20 @@ fn part_filter_ok<B: ?Sized>(
         commander: f.reads_commander() && ent.commander,
         // A prospective permanent is not attacking (CR 508.1b).
         defender: 0,
-        // CR 122.1: a site that compiles no counters atom (`filter::compile`
-        // refuses `engine:counter filter site`) reads no count.
-        counters: 0,
+        // CR 614.12, 122.1: the counters it enters with, as far as the batch says them. Engine point: none.
+        counters: if f.reads_counters()
+            && !gx_state::mutant::on("entering-counters-unread-by-a-scope")
+        {
+            entering_counters(
+                (r.slots, r.counter_spill),
+                si,
+                ent,
+                f.counter_kind(),
+                staged,
+            )
+        } else {
+            0
+        },
         printed: 0,
         turn_history: 0,
         attached_to: 0,
@@ -620,8 +634,9 @@ fn scope_matches<B: ?Sized>(
     r: &Regions<'_, B>,
     pfs: bool,
     (e, part, src): (&CeEntry, &Part, &EntrySource<'_>),
-    ent: &Prospective,
+    it: Entrant<'_>,
 ) -> bool {
+    let ent = it.0;
     if part.filter.types_any != 0 && ent.types & part.filter.types_any == 0 {
         return false;
     }
@@ -634,7 +649,7 @@ fn scope_matches<B: ?Sized>(
         && (!pfs
             || prog
                 .part_filter(e.routine, e.part)
-                .is_none_or(|f| part_filter_ok(prog, r, (e, src.slot, src.you), ent, f)))
+                .is_none_or(|f| part_filter_ok(prog, r, (e, src.slot, src.you), it, f)))
 }
 
 /// Projects one live `ce` entry in Layers 2..=6 onto `ent`; returns `true` if
@@ -643,7 +658,7 @@ fn project_entry<B: ?Sized>(
     prog: &dyn Program,
     r: &Regions<'_, B>,
     ch: &View<'_>,
-    (pfs, left): (bool, u8),
+    (pfs, left, staged): (bool, u8, &[Event]),
     (si, ent, multi): (usize, &mut Prospective, &mut MultiTrack),
     (e, part): (&CeEntry, &Part),
 ) -> bool {
@@ -663,7 +678,7 @@ fn project_entry<B: ?Sized>(
     let Some(src) = resolve_source(prog, r, ch, si, e) else {
         return false;
     };
-    let matched = scope_matches(prog, r, pfs, (e, &part, &src), ent);
+    let matched = scope_matches(prog, r, pfs, (e, &part, &src), (ent, si, staged));
     if is_multi {
         multi.record(e.effect, matched, src.you);
     }
@@ -855,7 +870,7 @@ pub(super) fn project_in<G: EmitStore + Source + ?Sized>(
             }
         }
         let args = (si, &mut ent, &mut multi);
-        lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
+        lost |= project_entry(prog, &r, ch, (pfs, left, staged), args, (&e, &part));
     }
     flush_own(
         g,

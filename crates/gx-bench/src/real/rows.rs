@@ -117,6 +117,8 @@ pub(crate) struct Rare {
     pub(crate) target_types: bool,
     /// `Program::reads_pairs`: some row asks whether a creature is paired (CR 702.95b).
     pub(crate) pairs: bool,
+    /// `Program::keeps_choices`: some row keeps a choice as its ability resolves (CR 607.2d).
+    pub(crate) choices: bool,
     /// `Program::reads_arrivals`: some row reads the graveyard arrival code (CR 400.7).
     pub(crate) arrivals: bool,
     /// `Program::has_prevented_trigger`: some row has the trigger (CR 615.13).
@@ -155,6 +157,7 @@ impl Rare {
             was_cast: rows.iter().any(Row::reads_was_cast),
             target_types: rows.iter().any(Row::shares_target_types),
             pairs: rows.iter().any(Row::reads_pairs),
+            choices: rows.iter().any(Row::keeps_choices),
             arrivals: rows.iter().any(Row::reads_arrivals),
             prevented: (rows.iter()).any(|r| {
                 r.triggers
@@ -230,6 +233,9 @@ macro_rules! rare_methods {
         }
         fn reads_pairs(&$s) -> bool {
             $s.rare.pairs
+        }
+        fn keeps_choices(&$s) -> bool {
+            $s.rare.choices
         }
         fn reads_arrivals(&$s) -> bool {
             $s.rare.arrivals

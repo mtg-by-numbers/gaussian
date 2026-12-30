@@ -407,6 +407,10 @@ pub const STICKERED: u8 = 82;
 /// of [`crate::spell::DONE_THIS_TURN`] asked for. Read against [`Candidate::worn`](super::Candidate::worn) bit
 /// [`worn::DONE_THIS_TURN`], under the terms of [`HAS_DEALT`].
 pub const DONE_THIS_TURN: u8 = 81;
+/// The candidate attacks the player the filter's source chose (CR 508.1b, 607.2d), and not a
+/// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
+/// [`ATTACKING_EVENT_PLAYER`] is. With none chosen it matches nothing.
+pub const ATTACKING_CHOSEN_PLAYER: u8 = 83;
 
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
@@ -628,6 +632,8 @@ pub const ROWS: &[Row] = &[
     row!(DONE_THIS_TURN, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
     // CR 123.4: the sticker rows of the candidate.
     row!(STICKERED, needs: n::MARK, parts: p::DAMAGE, own: f::STICKERS),
+    // CR 508.1b, 607.2d: combat rows and the player the source chose.
+    row!(ATTACKING_CHOSEN_PLAYER, needs: n::DEFENDER | n::CHOSEN, parts: p::COMBAT | p::CHOSEN, own: f::COMBAT),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -961,8 +967,11 @@ pub mod family {
         pub const FREERUNNING: u8 = 6;
         /// Rampage (CR 702.23a).
         pub const RAMPAGE: u8 = 7;
+        /// Islandwalk (CR 702.14a). No side table names it: it is read from the landwalks that the object has as
+        /// blockers are declared, those of its face and those it was given.
+        pub const ISLANDWALK: u8 = 8;
         /// How many there are.
-        pub const COUNT: u8 = 8;
+        pub const COUNT: u8 = 9;
         // A face's words fill one u16, and no number reaches the bit that marks one.
         const _: () = assert!(COUNT <= 16 && (COUNT as u16) < super::WORD);
     }

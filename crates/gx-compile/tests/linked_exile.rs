@@ -346,6 +346,37 @@ fn an_optional_single_object_payment_exile_writes_the_link() {
     }
 }
 
+/// CR 607.2a, 602.2b: so does an exile for the cost of an ability; its source alone is no card that the
+/// ability exiled with it, and without a reader nothing is asked of the link.
+#[test]
+fn an_exile_for_the_cost_of_an_ability_beside_a_reader_refuses() {
+    let gone = |set| Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Move {
+                set,
+                count: 1,
+                to: Destination::Exile,
+            }],
+        },
+        limits: Limits::default(),
+        body: Body::default(),
+    };
+    let one = || ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let reader = || return_linked(0, Destination::Hand);
+    assert_eq!(
+        face(vec![gone(one()), reader()]).err().as_deref(),
+        Some("engine:linked exile of a payment")
+    );
+    let refusal = |r: Result<Row, String>| r.err().filter(|e| e.contains("linked exile"));
+    assert_eq!(refusal(face(vec![gone(one())])), None);
+    let own = ObjSet::One(ObjRef::Source);
+    assert_eq!(refusal(face(vec![gone(own), reader()])), None);
+}
+
 /// CR 607.2a: a `PAY_COST` exile payment (several cards, mandatory, or by
 /// another player) writes no link and stays refused by name beside a reader.
 #[test]

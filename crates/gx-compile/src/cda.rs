@@ -301,7 +301,7 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     };
     let packed = crate::count::size_arg_scaled(v, st, sides).or_else(|| {
         (!x.cda)
-            .then(|| crate::count::counters_on_source(v))
+            .then(|| crate::count::counters_on_source(v, st))
             .flatten()
     });
     match packed {

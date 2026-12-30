@@ -232,6 +232,10 @@ pub const ENTERS_WHEN_TAPPED: u16 = 0x100;
 /// qualifier `rK` holds, with a number of cards above its low byte. `rK` becomes 0 where an effect has something
 /// else done in its place, which is then done (CR 614.1a, 614.6).
 pub const DESIGNATE_ABOUT_TO: u8 = 37;
+/// `DESIGNATE obj, DESIGNATE_KEEP_CHOICE | kind << 8, value`: the permanent `obj` keeps `value` as
+/// what it chose of [`kind`](crate::chosen::kind), in place of what it kept before (CR 607.2d); one
+/// that has left the battlefield keeps nothing (CR 400.7).
+pub const DESIGNATE_KEEP_CHOICE: u8 = 38;
 /// `DESIGNATE obj, DESIGNATE_PAIR, partner`: the creature `obj` is paired with the creature `partner`,
 /// if each is still an unpaired creature that the ability's controller controls on the battlefield; else
 /// nothing happens (CR 702.95b to 702.95d). The value is an object.

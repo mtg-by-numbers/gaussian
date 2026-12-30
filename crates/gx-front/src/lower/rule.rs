@@ -13,15 +13,11 @@
 //! block" or "can't be blocked" filter the lowering cannot take
 //! (`shape:rule block except`, `shape:blocked except`).
 //!
-//! A `RuleChange::CombatCost` lowers when its payer is the declaring player,
-//! its cost is one mana part and its action is one this engine taxes: an
-//! `Attack` of the source's controller (`Players`) or of that player and the
-//! planeswalkers they control (`PlayersAndPlaneswalkers`) become an
-//! [`Rule::AttackTax`] (CR 508.1g, 508.1h), and a `Block` of anything becomes
-//! a [`Rule::BlockTax`] (CR 509.1d). Everything else refuses by shape:
-//! another payer (`shape:combat payer`), a cost part that is not one mana
-//! part (`shape:combat cost`), another action (`shape:combat action`), a tax
-//! on another player set (`shape:combat players`) and an unread key
+//! A `RuleChange::CombatCost` lowers to the one [`Rule::DeclareCost`] (CR 508.1g, 508.1h, 509.1d) when its
+//! payer is the declaring player: what it is about ([`declared`]: an attack on anyone, on the source's
+//! controller or on their planeswalkers, a block, or being blocked), and what is paid ([`declare_cost`]).
+//! Everything else refuses by shape: another payer (`shape:combat payer`), another cost (`shape:combat cost`), another action
+//! (`shape:combat action`), another player (`shape:combat players`) and an unread key
 //! (`shape:combat key`).
 //!
 //! A `Prohibit` of a `CombatCost`'s own kinds refuses by shape (`shape:rule attack
@@ -77,12 +73,12 @@
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
-use gx_ir::cost::ManaCost;
+use gx_ir::cost::Cost;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Measure;
 use gx_ir::keyword::Keyword;
 use gx_ir::players::Quality;
-use gx_ir::rule::{AsThough, Attachment, Attacked, Happening, Rule};
+use gx_ir::rule::{AsThough, Attachment, Attacked, Declared, Happening, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
@@ -105,8 +101,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         Rule::CantAttack
         | Rule::CantBlock
         | Rule::CantBeBlocked
-        | Rule::AttackTax { .. }
-        | Rule::BlockTax(_)
+        | Rule::DeclareCost { .. }
         | Rule::MustAttack
         | Rule::MustAttackThatCombat
         | Rule::CantUntap
@@ -164,11 +159,15 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantHappen(_)
         | Rule::DecidesBlocks
         | Rule::ManaBecomes(_)
+        | Rule::ManaCostsLife
         | Rule::RadiationGainsLife
         | Rule::SurveilMore(_)
         | Rule::RevealFirstDraw { .. }
         | Rule::AttacksWithOne { .. }
+        | Rule::PlotsTop(_)
+        | Rule::AdditionalVote(_)
         | Rule::MayEnlist => false,
+        Rule::CantSearch | Rule::CantBecomeMonarch => false,
     }
 }
 
@@ -413,16 +412,18 @@ fn keys(v: &Value) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The mana cost of a `CombatCost`: one `Mana` part and nothing else.
-fn cost(v: &Value) -> Result<ManaCost, Refusal> {
-    let part = match v.get("parts").and_then(Value::arr).unwrap_or(&[]) {
-        [part] => part,
-        _ => return Err(shape("combat cost")),
-    };
-    let Some(("Mana", syms)) = single(part) else {
-        return Err(shape("combat cost"));
-    };
-    super::ability::mana_cost(syms).map_err(|_| shape("combat cost"))
+/// What a `CombatCost` has the player pay (CR 508.1h, 509.1d). "Each counter on that creature" is of the creature
+/// that is declared, a binding of its own.
+fn declare_cost(v: &Value) -> Result<Cost, Refusal> {
+    use super::each_object::{bound_ref, fresh_binding, with, with_affected_as};
+    let k = fresh_binding()?;
+    with(k, ObjRef::Bound(k), || {
+        with_affected_as(v, &bound_ref(k), super::pay::cost)
+    })
+    .ok()
+    // A cost of nothing isn't a cost this family reads.
+    .filter(|c| !c.parts.is_empty())
+    .ok_or_else(|| shape("combat cost"))
 }
 
 /// The player set of an attack a tax covers: the source's controller, alone.
@@ -460,32 +461,41 @@ fn combat_cost(v: &Value) -> Result<Rule, Refusal> {
     if kind(v.get("payer").unwrap_or(&Value::Null)) != Some("DeclaringPlayer") {
         return Err(shape("combat payer"));
     }
-    let cost = cost(v.get("cost").unwrap_or(&Value::Null))?;
-    let action = v.get("action").unwrap_or(&Value::Null);
-    let Some((a, body)) = single(action) else {
-        return Err(shape("combat action"));
-    };
-    match (a, single(body)) {
-        // CR 508.1g-508.1h: the seat itself, or also its planeswalkers.
-        ("Attack", Some(("Players", set))) => {
-            you(set)?;
-            Ok(Rule::AttackTax {
-                cost,
-                walkers: false,
-            })
-        }
-        ("Attack", Some(("PlayersAndPlaneswalkers", set))) => {
-            you(set)?;
-            Ok(Rule::AttackTax {
-                cost,
-                walkers: true,
-            })
-        }
-        // CR 509.1d: creatures can't block unless their controller pays.
-        ("Block", _) if any(body) => Ok(Rule::BlockTax(cost)),
-        _ => Err(shape("combat action")),
-    }
+    Ok(Rule::DeclareCost {
+        act: declared(v.get("action").unwrap_or(&Value::Null))?,
+        cost: declare_cost(v.get("cost").unwrap_or(&Value::Null))?,
+    })
 }
+
+/// What a `CombatCost` with this `action` is paid for.
+fn declared(action: &Value) -> Result<Declared, Refusal> {
+    let bad = || shape("combat action");
+    let (a, body) = single(action).ok_or_else(bad)?;
+    Ok(match a {
+        "Attack" if any(body) => Declared::Attack(None),
+        "Attack" => Declared::Attack(Some(match single(body) {
+            // CR 508.1h: the player alone, or also their planeswalkers.
+            Some(("Players", set)) => you(set).map(|()| Attacked::Player)?,
+            Some(("PlayersAndPlaneswalkers", set)) => {
+                you(set).map(|()| Attacked::PlayerOrPlaneswalkers)?
+            }
+            Some(("Objects", f)) => match super::filter::filter(f)? {
+                Filter::AllOf(v) if v == YOUR_WALKERS => Attacked::Planeswalkers,
+                _ => return Err(bad()),
+            },
+            _ => return Err(bad()),
+        })),
+        "Block" => Declared::Block(super::filter::filter(body)?),
+        "BeBlocked" if any(body) => Declared::BeBlocked,
+        _ => return Err(bad()),
+    })
+}
+
+/// "Planeswalkers you control".
+const YOUR_WALKERS: [Filter; 2] = [
+    Filter::Type(CardType::Planeswalker),
+    Filter::Controller(Relation::You),
+];
 
 /// The keys a `RequireCombat` reads; any other non-inert key refuses.
 const REQUIRE_KEYS: [&str; 2] = ["action", "amount"];

@@ -1,0 +1,52 @@
+# 7472af8e-2e93-43b2-bc32-a3741f6d7502 has flying and is indestructible while its player has six
+# or more unspent mana (CR 106.4, 611.3a): not with five, whatever the others have, and no more
+# once one of the six is spent.
+scenario a-real-king-flies-while-six-mana-is-unspent
+cites 106.4
+source cr-rule 106.4
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in King" oracle 7472af8e-2e93-43b2-bc32-a3741f6d7502
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in King" as @k
+card p1 hand "Stand-in Dart" as @s
+card p1 battlefield "Stand-in Peak" as @m
+mana p1 {R}{R}{G}{C}{C}
+mana p2 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @k flying
+
+[actions]
+p1 activate @m
+
+[expect]
+pool p1 6
+has-keyword @k flying
+has-keyword @k indestructible
+
+[actions]
+p1 cast @s target p2
+
+[expect]
+pool p1 5
+pool p2 6
+not-keyword @k flying
+not-keyword @k indestructible
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+pool p1 5
+pool p2 0

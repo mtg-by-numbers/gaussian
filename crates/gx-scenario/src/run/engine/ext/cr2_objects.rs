@@ -128,20 +128,8 @@ fn observe_playable<G: Layout>(g: &mut Game<G>, want: bool, args: &[Arg]) -> Obs
                 a => Observed::Differs(format!("told as {a:?}")),
             }
         }
-        [Arg::Handle(h), Arg::Word(w)] if w == "up" => {
-            g.playable(h, land::action::TURN_FACE_UP as u8, want)
-        }
-        [Arg::Handle(h), Arg::Word(w)] if w == "suspend" => {
-            g.playable(h, land::action::SUSPEND as u8, want)
-        }
-        [Arg::Handle(h), Arg::Word(w)] if w == "foretell" => {
-            g.playable(h, land::action::FORETELL as u8, want)
-        }
-        [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
-            g.playable(h, land::action::PLOT as u8, want)
-        }
-        [Arg::Handle(h), Arg::Word(w)] if on_field(w).is_some() => {
-            g.playable(h, on_field(w).unwrap_or(0) as u8, want)
+        [Arg::Handle(h), Arg::Word(w)] if special(w).is_some() => {
+            g.playable(h, special(w).unwrap_or(0) as u8, want)
         }
         [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
             g.playable(h, land::action::TURN_FACE_UP_BY_MANA as u8, want)
@@ -264,10 +252,16 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     Some(play(g, a))
 }
 
-/// The special-action kind of a word for an action on a permanent: `unlock-left`, `unlock-right` or
-/// `end-effect` (CR 116.2m, 116.2c).
-fn on_field(w: &str) -> Option<u32> {
+/// The special action that a word names (CR 116.2): `up` turns a permanent face up, `suspend`, `foretell` and `plot`
+/// exile a card for the cost it has, `given-plot` for the plot cost a rule gives it (CR 702.170a), `unlock-left`
+/// and `unlock-right` pay for a locked half (CR 709.5e), `end-effect` for the end of an effect (CR 116.2c).
+fn special(w: &str) -> Option<u32> {
     match w {
+        "up" => Some(land::action::TURN_FACE_UP),
+        "suspend" => Some(land::action::SUSPEND),
+        "foretell" => Some(land::action::FORETELL),
+        "plot" => Some(land::action::PLOT),
+        "given-plot" => Some(land::action::GIVEN_PLOT),
         "unlock-left" => Some(land::action::UNLOCK_LEFT),
         "unlock-right" => Some(land::action::UNLOCK_RIGHT),
         "end-effect" => Some(land::action::END_EFFECT),
@@ -297,27 +291,11 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         all => all,
     };
     let (h, face) = match args {
-        [Arg::Handle(h), Arg::Word(w)] if w == "up" => {
-            return turn_up(g, h, land::action::TURN_FACE_UP);
-        }
         [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
             return turn_up(g, h, land::action::TURN_FACE_UP_BY_MANA);
         }
-        // CR 116.2f, 702.62a: `play @h suspend` exiles it with its time counters.
-        [Arg::Handle(h), Arg::Word(w)] if w == "suspend" => {
-            return turn_up(g, h, land::action::SUSPEND);
-        }
-        // CR 116.2h, 702.143a: `play @h foretell` exiles it face down.
-        [Arg::Handle(h), Arg::Word(w)] if w == "foretell" => {
-            return turn_up(g, h, land::action::FORETELL);
-        }
-        // CR 116.2k, 702.170a: `play @h plot` exiles it face up.
-        [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
-            return turn_up(g, h, land::action::PLOT);
-        }
-        // CR 116.2m, 709.5e: `play @h unlock-left|unlock-right` pays a Room's locked half.
-        [Arg::Handle(h), Arg::Word(w)] if on_field(w).is_some() => {
-            return turn_up(g, h, on_field(w).unwrap_or(0));
+        [Arg::Handle(h), Arg::Word(w)] if special(w).is_some() => {
+            return turn_up(g, h, special(w).unwrap_or(0));
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
         // The front is `PLAY_LAND`, the back `PLAY_BACK`.

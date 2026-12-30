@@ -40,12 +40,12 @@ impl Filter {
             .fold(0, |m, a| m | a.value as u16)
     }
 
-    /// The words this filter asks for ([`atom::family::word`]), a bit for each.
+    /// The words this filter asks for ([`atom::family::word`]), a bit for each; a value that is no word has none.
     pub fn asked_words(&self) -> u16 {
         let atoms = self.atoms.iter().take(usize::from(self.atoms_n));
         (atoms.filter(|a| a.kind == atom::FAMILY))
-            .filter_map(|a| word_of(a.value))
-            .fold(0, |m, w| m | 1 << w)
+            .filter_map(|a| 1_u16.checked_shl(word_of(a.value)?.into()))
+            .fold(0, |m, w| m | w)
     }
 
     /// The words `has` as [`Candidate::family`](super::Candidate::family) holds them for this

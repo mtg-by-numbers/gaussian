@@ -210,9 +210,9 @@ pub(super) fn chosen<G: EmitStore + ?Sized>(
     let Some(sh) = g.regions().shields.get(usize::from(shield)).copied() else {
         return false;
     };
-    // A body row has its maker as its source: it keeps the chosen one, and nothing it is asked again.
+    // A body row keeps nothing the chosen source is asked again.
     let (it, props) = if sh.flags & gx_state::event::emit::shield_flag::BODY != 0 {
-        (sh.recipient, 0)
+        (gx_state::event::emit::chosen_source(&sh), 0)
     } else {
         let props = (sh.source_filter >> op::SHIELD_PROPS_SHIFT) as u8;
         (sh.source, props)

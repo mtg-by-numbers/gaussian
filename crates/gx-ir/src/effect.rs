@@ -777,6 +777,9 @@ pub enum Effect {
     // #6167 (appended)
     /// `.0` mana (2 or 3), each of a colour its controller picks as the effect resolves, no two the same: "two mana of different colors" (CR 106.1, 605.3b). The picks come one after another, each among the colours not yet taken.
     AddManaDifferent(u8),
+    /// "For each colour among" the objects of a set, one mana of that colour: at most one of each (CR
+    /// 105.2, 106.1).
+    AddManaEachColour(ObjSet),
     // SIGN: #6318 (D-LABEL append)
     /// [`Effect::AddManaDifferent`] whose units carry a spending restriction (CR 106.1, 106.6): `mana` is 2 or 3 units of `Mana::Any`, one each, and the uses are as in an `AddManaMore`.
     AddManaDifferentMore(Box<crate::mana::ManaMore>),
@@ -968,6 +971,9 @@ pub struct PutSticker {
     pub on: ObjSet,
     /// The kinds of sticker it may be, a bit each: name 0, art 1, ability 2, power and toughness 3 (CR 123.1).
     pub kinds: u8,
+    /// The bound value that is the number of different vowels, Y among them, on the sticker that was put, 0 for none
+    /// put; `None` when nothing reads it.
+    pub vowels: Option<u8>,
 }
 
 /// How many coins are flipped ([`Flips`]).

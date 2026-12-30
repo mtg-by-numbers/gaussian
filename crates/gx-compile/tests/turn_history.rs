@@ -580,7 +580,7 @@ fn a_watched_filter_that_reads_more_than_characteristics_refuses_by_name() {
         (Filter::Blocking, "Blocking"),
         (
             Filter::Counters {
-                kind: 0,
+                kind: gx_ir::effect::Counter::EachKind,
                 cmp: Cmp::Ge,
                 value: Value::Fixed(1),
             },

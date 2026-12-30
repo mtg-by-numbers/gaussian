@@ -26,7 +26,7 @@ pub(super) fn def(p: &PutCounters, pf: &mut ProgFilters<'_>) -> Result<ReplDef, 
         _ => return Err("engine:replaced counter number".into()),
     };
     let id = match p.kind {
-        Some(k) => crate::routine::counter::of(k)?,
+        Some(k) => crate::routine::counter::of(k, pf.st)?,
         None => 0,
     };
     // Permanents and players in one text are one entry (CR 614.5).

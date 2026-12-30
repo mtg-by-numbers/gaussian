@@ -172,9 +172,8 @@ fn could_pass(t: &Target, f: &Filter) -> bool {
 
 /// Whether a filter reads the earlier target at place `k` (CR 115.3).
 fn names(f: &Filter, k: usize) -> bool {
-    let mut atoms = f.atoms.iter().take(usize::from(f.atoms_n));
     (any_place() && f.needs & needs::TARGETS != 0)
-        || atoms.any(|a| a.earlier().is_some_and(|e| usize::from(e) == k))
+        || u32::from(f.target_places()) >> k.min(31) & 1 != 0
 }
 
 /// The targets chosen so far: as a filter reads them, all of them, and what they change.

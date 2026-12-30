@@ -1,0 +1,44 @@
+# The player of a real creature (Oracle id e600136a) pays {2} for each of its two counters: it stays, and so do
+# they.
+scenario a-real-creature-stays-when-its-wages-are-paid
+cites 118.12 122.6
+source cr-rule 118.12
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Hired Wing" oracle e600136a-8b4f-4725-a29e-021e0cfc7d0a
+def "Wet Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Hired Wing" as @x counter wage 1
+card p1 battlefield "Wet Land" as @a
+card p1 battlefield "Wet Land" as @b
+card p1 battlefield "Wet Land" as @c
+card p1 battlefield "Wet Land" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x wage 2
+
+[actions]
+p1 activate @a
+p1 activate @b
+p1 activate @c
+p1 activate @d
+p1 choose yes
+
+[expect]
+controller @x p1
+counter @x wage 2

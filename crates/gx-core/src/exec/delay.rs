@@ -209,7 +209,13 @@ impl Exec<'_> {
     /// first one, which may have left by now, CR 608.2h).
     fn event_object<G: EmitStore + ?Sized>(&self, g: &mut G) -> u32 {
         let Some((first, 1)) = self.group_run(g) else {
-            return 0;
+            // CR 615.5: a text right after damage is about an object that it names, or a player.
+            // Engine point (CR 603.12), wrong: the trigger that such a text makes is about nothing.
+            if gx_state::mutant::on("trigger-of-a-text-about-nothing") {
+                return 0;
+            }
+            let about = crate::control::replace::replaced(g);
+            return about.filter(|&o| o >= crate::exec::SEAT_LIMIT).unwrap_or(0);
         };
         Self::group_member_at(g, first)
             .filter(|o| o.incarnation != 0)
@@ -317,7 +323,12 @@ impl Exec<'_> {
     /// The last-known row of `source` that the resolving ability holds, for a delayed trigger of
     /// `routine` that reads it, when the source is gone already (CR 603.7d, 608.2h); [`NO_LKI`] while it
     /// is there: `act::delayed_source` then takes it as it leaves.
-    fn source_row<G: EmitStore + ?Sized>(&self, g: &mut G, routine: u16, source: u32) -> u16 {
+    pub(in crate::exec) fn source_row<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: u16,
+        source: u32,
+    ) -> u16 {
         use gx_state::event::push_ability::LKI_MASK;
         let r = g.regions();
         let gone = store::resolve(r.slots, ObjRef::from_u32(source)).is_none();

@@ -20,7 +20,7 @@
 use crate::json::Value;
 use crate::lower::filter::{obj_ref, player_ref, player_set};
 use crate::lower::{Refusal, args, kind, shape, statics::is_inert};
-use gx_ir::effect::{Effect, KeywordAct};
+use gx_ir::effect::{Effect, KeptChoice, KeywordAct};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Library};
@@ -120,18 +120,41 @@ fn keeps_one(v: &Value) -> bool {
     }
 }
 
-/// Refuses a face of abilities `abs` that names the player it keeps and chooses none as it enters
-/// (CR 607.2d): nobody would ever be that player. So does one whose static reads the value a triggered
-/// ability chose.
+/// Whether the triggered ability `a` ends with a choice of a kind `of` names, which its source keeps
+/// for its other abilities (CR 607.2d).
+fn keeps_last(a: &Value, of: &[&str]) -> bool {
+    match kind(a) {
+        Some("WithPresentation") => args(a).get("ability").is_some_and(|x| keeps_last(x, of)),
+        Some("Triggered") => {
+            let ins = args(a).get("body").and_then(|b| b.get("instructions"));
+            let last = ins.and_then(Value::arr).and_then(<[Value]>::last);
+            let kind = last
+                .and_then(|x| op(x, "ChooseValue"))
+                .map(|o| at(o, "kind"));
+            kind.and_then(Value::str).is_some_and(|k| of.contains(&k))
+        }
+        _ => false,
+    }
+}
+
+/// Refuses a face of abilities `abs` that names the player it keeps and chooses none, as it enters or
+/// at the end of a triggered ability (CR 607.2d): nobody would ever be that player. So does one whose
+/// static reads a value a triggered ability chose that its source does not keep.
 pub(crate) fn check_face(abs: &[Value]) -> Result<(), Refusal> {
-    if abs.iter().any(names_kept) && !abs.iter().any(keeps_one) {
+    let keeps = |of: &[&str]| abs.iter().any(|a| keeps_last(a, of));
+    if abs.iter().any(names_kept) && !abs.iter().any(keeps_one) && !keeps(&["Player"]) {
         return Err("shape:chosen player kept".into());
     }
-    // CR 607.2d: what a triggered ability chose stays with that ability; a static reads the permanent's own.
+    // CR 607.2d: what a triggered ability chose before its end stays with that ability; a static reads
+    // the permanent's own.
     let by_trigger = |a: &Value| kind(a) == Some("Triggered") && holds(a, "ChooseValue");
     let by_entry = |a: &Value| kind(a) == Some("Replacement") && holds(a, "ChooseValue");
     let read = |a: &Value| kind(a) == Some("Static") && holds(a, "Chosen");
-    if abs.iter().any(by_trigger) && abs.iter().any(read) && !abs.iter().any(by_entry) {
+    if abs.iter().any(by_trigger)
+        && abs.iter().any(read)
+        && !abs.iter().any(by_entry)
+        && !keeps(&["Player", "CardName"])
+    {
         return Err("shape:choice of a triggered ability kept".into());
     }
     Ok(())
@@ -187,6 +210,11 @@ fn pick(chooser: Option<PlayerRef>, from: &Value, binding: u8) -> Result<Effect,
         at_random: chooser.is_none(),
         gains: None,
     })))
+}
+
+/// The source keeps the choice `k` for its other abilities (CR 607.2d).
+pub(crate) fn keep(k: KeptChoice) -> Effect {
+    Effect::KeywordAct(Box::new(KeywordAct::KeepChosen(k)))
 }
 
 /// The choice `first` with what it is for, when the one thing done with the chosen player (`next`) is that
@@ -302,6 +330,11 @@ pub(crate) fn rest(ins: &[Value], i: usize, base: usize) -> Option<Result<Vec<Ef
             args(inst).get("result")?.uint().filter(|&r| r >= UNUSED)?;
             let who = who.map(player_ref).transpose();
             let first = who.and_then(|w| pick(w, from, binding));
+            // CR 607.2d: a choice that ends its text is made for the other abilities of its source.
+            if i + 1 == ins.len() {
+                let by = PlayerRef::Bound(binding);
+                return Some(first.map(|e| vec![e, keep(KeptChoice::Player(by))]));
+            }
             let copy = look(|| named(&Value::Arr(ins[i + 1..].to_vec()), &bound))?;
             Some(go(first.map(|e| vec![e]), i + 1, copy))
         });

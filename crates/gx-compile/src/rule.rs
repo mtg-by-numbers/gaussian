@@ -80,13 +80,18 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::HandSizeBy(_)
         | Rule::HandSizeIs(_)
         | Rule::ManaBecomes(_)
+        | Rule::ManaCostsLife
         | Rule::RadiationGainsLife
         | Rule::SurveilMore(_)
         | Rule::RevealFirstDraw { .. }
         | Rule::AttacksWithOne { .. }
+        | Rule::PlotsTop(_)
+        | Rule::AdditionalVote(_)
+        | Rule::CantSearch
+        | Rule::CantBecomeMonarch
         | Rule::KeepsAtZeroLife => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
-        Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
+        Rule::DeclareCost { .. } => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,
         Rule::MustBeBlocked
         | Rule::MustBeBlockedBy(_)

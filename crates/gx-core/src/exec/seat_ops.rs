@@ -346,7 +346,12 @@ impl Exec<'_> {
             self.of_itself(g, (src, seat), from, pc)?;
             from
         } else if let Some(from) = self.source_from {
-            from
+            // Engine point (CR 106.3, 113.7a): wrong, a source its own cost took away was nothing.
+            if gx_state::mutant::on("mana-of-a-gone-source-of-nothing") {
+                0
+            } else {
+                from
+            }
         } else {
             let e = crate::act::held_lki(g, self.group, src);
             e.map_or(0, |e| {

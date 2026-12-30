@@ -170,6 +170,12 @@ pub(super) fn roll_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// [`after_damage`] of a text that is followed for each source of the damage apart ([`dealer`]).
+pub(super) fn after_damage_by_one<T>(f: impl FnOnce() -> T) -> T {
+    let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(BY_ONE)));
+    f()
+}
+
 /// Runs `f`, the lowering of the condition of the trigger event `ev`, with
 /// `EventAmount` lowered when `ev` is damage: "is dealt 3 or more damage" (CR 603.2, 120.3).
 pub(super) fn event_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {

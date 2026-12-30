@@ -99,7 +99,7 @@ fn controller_override_keyword_named_x_and_source() {
     w.put(0, bf, GRANT);
     let opp = w.put(1, zone::graveyard(1), ZERO);
     let fi = gx_ir::effect::KEYWORD_COUNTERS.iter().position(|&k| k == "Flying").unwrap() as u8;
-    let fid = ids::of(Counter::Keyword(fi)).unwrap();
+    let fid = ids::of(Counter::Keyword(fi), &CompileSubtypes::default()).unwrap();
     let c = comp(vec![gy_t()], ObjSet::One(IrObjRef::Target(0)), PlayerRef::You, false, Counter::Keyword(fi), Value::Fixed(1));
     let log = w.run(&c, Context::seats(0, 0), Some(opp));
     let sl = w.g.facts().slots[usize::from(opp.slot)];

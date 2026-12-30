@@ -1,0 +1,53 @@
+# A real artifact (Oracle id 76f839b0) puts a counter on itself, and gives two life for each it removes later.
+# With none there it gives none.
+scenario a-real-artifact-gives-two-life-for-each-counter-it-gave-up
+cites 122.6 118.3
+source cr-rule 122.6
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Cordial Jar" oracle 76f839b0-1d4c-4ad9-b44f-a8a13d6d109f
+
+[setup]
+card p1 battlefield "Cordial Jar" as @x counter elixir 2
+card p1 battlefield "Cordial Jar" as @y
+card p1 battlefield "Cordial Jar" as @z
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @y ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @y elixir 1
+tapped @y
+
+[actions]
+p1 activate @x ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+counter @x elixir 0
+
+[actions]
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44

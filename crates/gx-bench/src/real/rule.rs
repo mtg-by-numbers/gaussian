@@ -79,19 +79,27 @@ impl Rules {
 pub struct Combat {
     any: bool,
     as_unblocked: bool,
+    bars_targets: bool,
 }
 
 impl Combat {
     /// The combat-check facts of `rows`: of their statics and of the effects they make.
     pub fn of(rows: &[Row]) -> Self {
+        use gx_prog::combat::Kind;
         let checks = || {
             rows.iter()
                 .flat_map(|r| r.combat.iter().chain(r.effects.block_checks()))
         };
         Self {
-            any: checks().next().is_some(),
-            as_unblocked: checks().any(|c| c.kind == gx_prog::combat::Kind::AssignAsUnblocked),
+            any: checks().any(|c| c.kind != Kind::CantBeTargeted),
+            as_unblocked: checks().any(|c| c.kind == Kind::AssignAsUnblocked),
+            bars_targets: checks().any(|c| c.kind == Kind::CantBeTargeted),
         }
+    }
+
+    /// Whether some effect bars a target (`Program::effects_bar_targets`, CR 115.1).
+    pub fn bars_targets(&self) -> bool {
+        self.bars_targets
     }
 
     /// Whether some card has an attacker assign its damage as though it weren't blocked

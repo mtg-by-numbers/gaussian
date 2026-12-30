@@ -315,9 +315,9 @@ fn is_prohibit(a: &Value) -> bool {
 
 /// The prohibition a `PlayerRule::Prohibit` names: `LoseGame` with no reason
 /// is "can't lose the game" (`win: false`) and `WinGame` is "can't win the
-/// game" (`win: true`); `GainLife` and `Draw` are "can't gain life" and
-/// "can't draw cards"; any other action refuses by its name (CR 101.2,
-/// 104.3a, 104.2b, 119.7, 121.3).
+/// game" (`win: true`); `GainLife`, `LoseLife` and `Draw` are "can't gain life", "can't lose
+/// life" and "can't draw cards"; any other action refuses by its name (CR
+/// 101.2, 104.3a, 104.2b, 119.7, 119.8, 121.3).
 /// "Can't draw more than N cards each turn" (CR 121.2b).
 pub(super) fn draw_limit(a: &Value) -> Option<Change> {
     let limit = a.get("LimitPerTurn")?;
@@ -348,6 +348,7 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
     // CR 101.2, 119.7, 121.3: the gain or the draw does not happen.
     match action.str() {
         Some("GainLife") => return Ok(Change::NoLifeGain),
+        Some("LoseLife") => return Ok(Change::NoLifeLoss),
         Some("Draw") => return Ok(Change::NoDraws(0)),
         _ => {}
     }

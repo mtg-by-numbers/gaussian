@@ -15,6 +15,9 @@ use gx_core::legal::{class, code, operand::OBJECT_BASE};
 /// (`gx-core::exec::reselect`, CR 508.4).
 const ITS_PLAYER: u16 = 1 << 9;
 
+/// The mana types in the order of the engine's numbers (CR 106.1b).
+const MANA_TYPES: [&str; 6] = ["white", "blue", "black", "red", "green", "colorless"];
+
 /// A permanent with regeneration shields (an `ObjRef` word) and how many: the
 /// engine never asks which one is used, whatever made them (CR 701.19a).
 pub type ShieldGroup = (u32, u8);
@@ -178,6 +181,17 @@ impl<G: Layout> Game<G> {
         asked.map_or(Options::Amount, |ops| asked_options(&ops))
     }
 
+    /// Whether a player is asked which type their unspent mana becomes as a step ends (CR 616.1): an option for the
+    /// step itself.
+    pub(super) fn asks_mana_type(&mut self, dec: &ctl::Decision) -> bool {
+        let r = self.g.regions();
+        let at = |f| ctl::frame_at(r.frames, r.control.used, f);
+        at(dec.frame)
+            .filter(|f| f.kind == ctl::FrameKind::Choose)
+            .and_then(|f| at(f.below))
+            .is_some_and(|d| d.kind == ctl::FrameKind::Step)
+    }
+
     /// What the text of the card a `Resolve` frame's routine is of says of the `n` `options` it asks for: its words
     /// only where there is one for each. The card is found by its routine: an ability's source may have left
     /// (CR 113.7a).
@@ -189,6 +203,12 @@ impl<G: Layout> Game<G> {
     ) -> super::oracle::Asks {
         if !matches!(options, Some(Options::OneOf | Options::Amount)) {
             return super::oracle::Asks::default();
+        }
+        if self.asks_mana_type(dec) {
+            return super::oracle::Asks {
+                words: &MANA_TYPES,
+                ..super::oracle::Asks::default()
+            };
         }
         let r = self.g.regions();
         let routine = resolve_dest(r.frames, r.control.used, dec.frame)
