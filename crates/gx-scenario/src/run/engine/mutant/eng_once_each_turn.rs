@@ -93,7 +93,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2h"],
         &[ONCE_EVER, ONCE_RETURNED],
     ),
-    (M::OnceEverOfEveryObject, &["400.7"], &[ONCE_RETURNED]),
     (M::LimitTheTextLacks, &["113.3c"], &[STUDENT]),
 ];
 
