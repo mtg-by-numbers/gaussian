@@ -22,7 +22,7 @@ use gx_view::derive::{Buffer, Program};
 use super::super::costs::removes_self;
 use super::super::mana_trigger::{MAX_FOR_MANA, hears};
 use super::super::potential::manatrig::{ForMana, in_play_rows, unit_word};
-use super::super::potential::{each, settled, yield_of};
+use super::super::potential::{each, yield_of};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::Can;
 use super::one_type;
@@ -59,6 +59,11 @@ impl Triggers {
             rows,
             n,
         })
+    }
+
+    /// Whether there is none.
+    pub(super) const fn none(&self) -> bool {
+        self.n == 0
     }
 
     /// Whether the object in `slot` has one of them.
@@ -184,11 +189,7 @@ fn more<D: Buffer + ?Sized>((prog, d): (&dyn Program, &D), r: &ForMana, y: Yield
         match (ins.op, ins.args) {
             (Opcode::Load | Opcode::Ret, _) => Some(y),
             (Opcode::AddMana, [Arg::Ctx(Slot::Controller), ..]) => {
-                // CR 607.2: of the colour the ability's source chose, where it says so.
-                own(
-                    y,
-                    units(settled(yield_of(op, consts)?, (r.chosen, r.snow))?),
-                )
+                own(y, units(mana::with_snow(yield_of(op, consts)?, r.snow)))
             }
             _ => None,
         }

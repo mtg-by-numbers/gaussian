@@ -13,9 +13,6 @@ use crate::filter::Refusal;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Mana;
 
-/// The number of "mana of the chosen colour" (CR 607.2, 106.1).
-const CHOSEN: u8 = Mana::Chosen as u8;
-
 /// Whether `ev` is a "tapped for mana" row, refusing the wrappers it cannot
 /// have (CR 605.1b): a batch, a limit, a mana type other than colourless.
 pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<bool, Refusal> {
@@ -81,13 +78,12 @@ pub(super) fn row_shape(
     }
     if hears_any(ev) {
         // CR 605.4a: constant units of printed types only, nothing read or made.
-        // The colour the source chose as it entered (CR 607.2) is a type the potential reads there.
         // A choice of the type adds each arm's word, which a unit is not counted from (n is 0).
         let choice = c.ops.iter().any(|o| o.is(gx_prog::op::Opcode::ChooseValue));
         let fixed = !c.adds.is_empty()
             && c.adds
                 .iter()
-                .all(|(t, n)| (*t <= Mana::C as u8 || *t == CHOSEN) && (*n > 0 || choice));
+                .all(|(t, n)| *t <= Mana::C as u8 && (*n > 0 || choice));
         // The one choice the at-once path has a decision for (CR 106.1b, 605.4a): the type
         // of each unit is picked as the row runs, so the only extra ops are the choice's own.
         use gx_prog::op::Opcode as Oc;
