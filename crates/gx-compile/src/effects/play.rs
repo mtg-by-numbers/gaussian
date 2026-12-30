@@ -7,7 +7,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, Prop, SharedProp};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, Prop, SharedProp, Zone};
 use gx_ir::play::PlayCards;
 use gx_ir::value::{Cmp, Value};
 
@@ -302,11 +302,17 @@ pub(crate) fn play_cards(
         (Some((_, rest)), _) => rest,
         (None, ObjSet::Zone { filter, .. }) => filter,
         (None, ObjSet::Top(_) | ObjSet::Without(..) | ObjSet::Held) => &Filter::Any,
+        (None, ObjSet::EventGroupWhere(f)) if matches!(**f, Filter::Zone(Zone::Graveyard)) => {
+            &Filter::Any
+        }
         _ => return Err("engine:play cards set".into()),
     };
     cast_among(x, may, f, c, t, |card, reg, c, t| {
         if let ObjSet::Without(all, those) = &x.set {
             return crate::routine::each_obj::without_into(all, those, reg, c, t);
+        }
+        if let ObjSet::EventGroupWhere(zone_f) = &x.set {
+            return collect_event_group_where(zone_f, reg, c, t);
         }
         let mut set = x.set.clone();
         if let ObjSet::Zone { filter, .. } = &mut set {
@@ -320,6 +326,43 @@ pub(crate) fn play_cards(
         }
         crate::routine::mill_this_way::collect_into(&set, reg, c, t)
     })
+}
+
+/// Collects each member of the resolving trigger's event group that satisfies `f`
+/// (e.g. `Filter::Zone(Zone::Graveyard)` for a discarded card still in a graveyard,
+/// CR 701.9a, 400.7) into set register `reg`.
+fn collect_event_group_where(
+    f: &Filter,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant, CR 701.9a): ignores the zone check, so a
+    // discarded card replaced to exile is still offered to be cast.
+    if crate::toggle::on("discard-cast-ignores-graveyard") {
+        return crate::routine::mill_this_way::collect_into(&ObjSet::EventGroup, reg, c, t);
+    }
+    let mark = t.next;
+    let group = crate::routine::event_group_filter_ref(c);
+    let flt = filter_ref(c, f, t)?;
+    let (o, yes) = (t.reg()?, t.reg()?);
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("TEST r{yes}, {flt}, r{o}"));
+    let skip = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("SET_ADD s{reg}, r{o}, #0"));
+    let next = t.lines.len();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.lines.len();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{o}, {group}, #{end}");
+    }
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{yes}, #{next}");
+    }
+    t.release(mark, c);
+    Ok(())
 }
 
 /// The cast of one or more of the cards `gather` puts into a set register, given the test of the

@@ -524,6 +524,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-exiles-what-its-controller-sacrifices-and-gives-it-back",
             "a-real-creature-exiles-what-you-sacrifice-and-grows-for-a-token-alone",
             "a-real-equipment-takes-a-sacrificed-permanent-unless-its-player-pays-life",
+            "a-real-enchantment-returns-a-land-destroyed-by-an-opponent",
         ],
     ),
     (

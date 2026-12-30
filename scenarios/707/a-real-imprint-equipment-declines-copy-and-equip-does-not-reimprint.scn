@@ -1,0 +1,61 @@
+# Four seats. A real Equipment (Oracle id da50989e-4fd4-4353-afd5-9c1354330ec2) imprints only
+# once on entry; attaching it to a creature does not re-trigger imprint, and its controller may
+# decline to cast the copy on combat damage while the original remains in exile (CR 707.12).
+scenario a-real-imprint-equipment-declines-copy-and-equip-does-not-reimprint
+cites 707.12
+source cr-rule 707.12
+seats 4
+format commander
+tag oracle multiplayer imprint copy exile combat
+def "Copy Blade" oracle da50989e-4fd4-4353-afd5-9c1354330ec2
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Copy Blade" as @blade
+card p1 hand "Red Bolt" as @bolt
+card p1 hand "Red Bolt" as @bolt2
+card p1 battlefield "Plain Bear" as @bear
+mana p1 {7}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @blade
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bolt
+p1 activate @blade target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @bolt exile
+zone @bolt2 hand
+life p2 38
+life p3 40

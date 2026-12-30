@@ -94,6 +94,12 @@ pub const SPELL_X: u8 = 0x10;
 /// cascade (CR 702.85a, 113.10); or a spell's own row of a cascade that it has under a condition
 /// (CR 113.6). It shares a bit with [`PER_RECIPIENT`] and [`FOR_MANA`] (other rows only): every test of it also tests `On::Cast`.
 pub const GIVES_CASCADE: u8 = 0x20;
+/// A cast row (`On::Cast`, without [`SPELL_SOURCE`] and with [`ANY`] relation) whose event amount
+/// is the number of instant and sorcery spells cast before the triggering spell this turn
+/// (CR 601.2i, 608.2h): by every player when [`SPELL_X`] is clear, or by the trigger's controller
+/// alone when [`SPELL_X`] is also set. Shares bit 0x20 with [`GIVES_CASCADE`], which requires
+/// [`SPELL_SOURCE`] or [`SOURCE`].
+pub const INSTANT_SORCERY_BEFORE: u8 = 0x20;
 /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
 pub const BATCH: u8 = 0x40;
 /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

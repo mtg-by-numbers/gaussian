@@ -13,6 +13,7 @@ fn what_holds_or_moves_the_cards_of_a_merged_permanent_is_undone_saved_and_loade
         "613/a-real-card-merged-over-a-creature-that-is-a-copy-until-end-of-turn-stays-as-the-copy-ends",
         "613/a-real-card-merged-under-a-creature-that-is-a-copy-until-end-of-turn-stays-as-the-copy-ends",
         "613/a-real-card-merged-over-one-of-many-creatures-that-are-copies-until-end-of-turn",
+        "603/a-real-face-down-merged-permanent-hears-each-card-and-commander",
     ] {
         each_action_undone_and_forked(name);
     }

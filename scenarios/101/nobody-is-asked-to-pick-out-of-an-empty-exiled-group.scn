@@ -1,8 +1,8 @@
 # A real sorcery (Oracle id f73bf7c5-e43d-4684-8588-2fb400f2ca31) exiles nothing out of the cards looked at: the
-# opponent has no card to choose, so they are not asked (CR 608.2d).
+# opponent has no card to choose, so they are not asked (CR 101.3).
 scenario nobody-is-asked-to-pick-out-of-an-empty-exiled-group
-cites 608.2d
-source cr-rule 608.2d
+cites 101.3
+source cr-rule 101.3
 seats 4
 format commander
 tag oracle library decision exile multiplayer

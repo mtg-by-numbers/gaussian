@@ -1,0 +1,77 @@
+# Four seats. A real instant (Oracle id 30c09562) cannot be countered itself, and lets its controller cast their next
+# creature spell this turn as though it had flash, uncounterable, and entering with an additional +1/+1 counter
+# (CR 601.3e, 101.2, 614.1c). The rule is used up by that creature spell so a second creature cannot be cast on an
+# opponent's turn.
+scenario a-real-next-creature-spell-has-flash-cannot-be-countered-and-enters-with-a-counter
+cites 614.1c 601.3e 101.2
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast flash counter oracle multiplayer
+def "Stand-in Summon" oracle 30c09562-0bca-4382-ae84-aca00e0eb89b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stop It" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 hand "Stand-in Summon" as @sum
+card p1 hand "Stand-in Bear" as @b1
+card p1 hand "Stand-in Bear" as @b2
+card p2 hand "Stop It" as @c1
+card p2 hand "Stop It" as @c2
+mana p1 {G}{1}{G}{1}{G}
+mana p2 {U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @sum
+p1 pass
+# p2 tries to counter @sum; it cannot be countered.
+p2 cast @c1 target @sum
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# @c1 resolves (does nothing); @sum resolves.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sum graveyard
+# @b1 can be cast on p2's turn as though it had flash.
+castable @b1
+
+[actions]
+p1 cast @b1
+p1 pass
+# p2 tries to counter @b1; it cannot be countered.
+p2 cast @c2 target @b1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 battlefield
+counter @b1 +1/+1 1
+# Flash permission was used up by @b1.
+not-castable @b2

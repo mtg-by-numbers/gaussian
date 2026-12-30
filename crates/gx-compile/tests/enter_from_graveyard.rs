@@ -7,8 +7,8 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use gx_prog::spell::{On, this};
@@ -62,26 +62,15 @@ fn enters_from_anywhere_is_unmarked() {
     assert!(!row.filter.reads_zone());
 }
 
-/// A move into a library from a named zone stays refused; "from anywhere" compiles as `On::ToLibrary(ALL)`.
+/// A move into a library from a named zone stays refused; "from anywhere" compiles as `On::ToLibrary(ALL)`
+/// and carries `looks_back` for public-zone moves (CR 603.10a; hidden-zone moves run in phase 4).
 #[test]
 fn a_move_into_a_library_stays_refused() {
     let err = row_of(change(Some(Zone::Graveyard), Zone::Library)).expect_err("refused");
     assert_eq!(err, "engine:zone change trigger to library");
-    let into = change(None, Zone::Library);
-    let own = Body {
-        effects: vec![Effect::AddCounters {
-            on: ObjSet::One(ObjRef::Source),
-            counter: Counter::PlusOne,
-            count: Value::Fixed(1),
-        }],
-        ..Default::default()
-    };
-    let any = layout::trigger_row(&into, &own, &Subtypes::default()).expect("compiles");
+    let any = row_of(change(None, Zone::Library)).expect("compiles");
     assert_eq!(any.on, On::ToLibrary(zone_bit::ALL));
-    assert!(!any.on.looks_back());
-    // CR 603.10a: a source that is put there with others is not heard, which shows unless it acts on itself alone.
-    let err = row_of(into).expect_err("refused");
-    assert_eq!(err, "engine:put into a library with its source (CR 603.10a)");
+    assert!(any.on.looks_back());
 }
 
 /// CR 508.4, 603.4: "when this enters from your hand, if it's attacking" compiles (entries from a hand

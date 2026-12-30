@@ -886,6 +886,14 @@ fn kept_loops_with(
         Some(p) => Cond::Any(vec![Cond::SamePlayer(me, player_ref(p)?), found]),
         None => found,
     };
+    // Wrong lowering (`matching-players-ignored`): acts for every player, not only matching ones.
+    if crate::toggle::on("matching-players-ignored") {
+        return Ok(vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding,
+            seats,
+            body: act,
+        }))]);
+    }
     // What was chosen is settled with the last answer, or the reveal: nothing the loop does changes who is one of them.
     if earlier || secret::is_settled_test(c) {
         let act = if earlier && also.is_some() {

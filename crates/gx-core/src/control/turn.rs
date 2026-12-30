@@ -37,13 +37,15 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::tally::span;
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, plan_entry, tally};
+use gx_prog::spell::tally::{span, turn_began};
+use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit, plan_entry, tally};
 use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::zone;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::step::{self, BASE, PHASE, Proposed, id, steps_of};
 use super::{Ctx, Flow, FrameRef, GameStore, StepError, priority};
@@ -781,7 +783,12 @@ fn keep_history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let n = crate::exec::seats(&mut *cx.g);
-    for (k, row) in prog.history_kept().iter().enumerate() {
+    for (k, row) in prog
+        .history_kept()
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.span != span::TURN_BEGAN)
+    {
         let id = tally::HISTORY_FROM + k;
         for s in 0..n {
             let mut held = |id: usize| cx.g.regions().history.get(s)?.get(id).copied();
@@ -901,7 +908,132 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `after_proposed` kept it): with nothing waiting, this path adds no write.
     super::activate::costs::clear_turn_marks(cx)?;
     crate::facts::clear_turn_history(cx)?;
+    if cx
+        .env
+        .derive
+        .prog
+        .history_kept()
+        .iter()
+        .any(|r| r.span == span::TURN_BEGAN)
+    {
+        keep_turn_began(cx)?;
+    }
     Ok(Flow::Continue)
+}
+
+/// Writes what the program records of each seat as the turn begins (`span::TURN_BEGAN`, CR 500.1):
+/// life total, cards in hand, untapped lands controlled (before the untap step, CR 502.1), or
+/// whether the seat is the monarch (CR 726.2). Runs only after `TurnBegin` commits, so a skipped
+/// turn (CR 500.11, 614.10) leaves the prior turn's snapshots intact.
+/// Cost: zero when no `TURN_BEGAN` row is in `history_kept`.
+#[cold]
+#[inline(never)]
+fn keep_turn_began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    // Engine point (CR 500.1, 608.2h): wrong, nothing is recorded as the turn begins.
+    if gx_state::mutant::on("turn-began-snapshot-skipped") {
+        return Ok(());
+    }
+    let needs_chars = cx
+        .env
+        .derive
+        .prog
+        .history_kept()
+        .iter()
+        .any(|r| r.span == span::TURN_BEGAN && r.of == turn_began::UNTAPPED_LANDS);
+    if needs_chars {
+        cx.pull(ViewId::Chars)?;
+    }
+    let n = crate::exec::seats(&mut *cx.g);
+    let len = cx.env.derive.prog.history_kept().len();
+    for k in 0..len {
+        let Some(&row) = cx.env.derive.prog.history_kept().get(k) else {
+            continue;
+        };
+        if row.span != span::TURN_BEGAN {
+            continue;
+        }
+        let id = tally::HISTORY_FROM + k;
+        for s in 0..n {
+            let next = turn_began_value(cx, row.of, s);
+            let was =
+                cx.g.regions()
+                    .history
+                    .get(s)
+                    .and_then(|h| h.get(id))
+                    .copied()
+                    .unwrap_or(0);
+            if next == was {
+                continue;
+            }
+            let b = cx.batch()?;
+            let ev = Event::new(K::Tally, b)
+                .with_seat(s as u8)
+                .with_c(id as u32 | u32::from(next) << 8);
+            cx.emit_with(&ev, &[])?;
+        }
+    }
+    Ok(())
+}
+
+/// The value recorded for seat `s` as the turn begins (`turn_began::*`).
+fn turn_began_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    what: u16,
+    s: usize,
+) -> u16 {
+    match what {
+        turn_began::LIFE => {
+            cx.g.regions()
+                .seats
+                .get(s)
+                .map_or(0, |seat| seat.life.clamp(0, i32::from(u16::MAX)) as u16)
+        }
+        turn_began::CARDS_IN_HAND => {
+            let r = cx.g.regions();
+            let hand = zone::segment(r.order, r.zones, r.index, zone::hand(s));
+            let count = hand
+                .iter()
+                .filter(|&&i| {
+                    r.slots
+                        .get(usize::from(i))
+                        .is_some_and(|sl| !zone::no_card(sl, r.n))
+                })
+                .count();
+            count.min(usize::from(u16::MAX)) as u16
+        }
+        turn_began::UNTAPPED_LANDS => {
+            let v = cx.d.view();
+            let r = cx.g.regions();
+            let bf = zone::battlefield(r.n);
+            let land = gx_prog::subtype_kinds::ty::LAND;
+            let count = r
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|&(i, sl)| {
+                    sl.zone == bf
+                        && sl.status & (zone::status::TAPPED | zone::status::PHASED_OUT) == 0
+                        && gx_view::chars::get(&v, i).is_some_and(|e| {
+                            usize::from(e.controller()) == s
+                                && (gx_view::chars::types(&e) & land) != 0
+                        })
+                })
+                .count();
+            count.min(usize::from(u16::MAX)) as u16
+        }
+        turn_began::MONARCH => {
+            let bit = 1u8 << designation::MONARCH;
+            u16::from(
+                cx.g.regions()
+                    .seats
+                    .get(s)
+                    .is_some_and(|seat| seat.designations & bit != 0),
+            )
+        }
+        _ => 0,
+    }
 }
 
 /// After a `TurnBegin` that waited in a `Replace` frame, or a `CeEnd` batch

@@ -56,6 +56,8 @@ pub(super) struct Left {
 pub(super) struct ThisWay {
     /// Bit `k` set: a `Moved*` read in the body reads effect `k`'s move.
     reads: u8,
+    /// Bit `k` set: a `Change::CopyOf(ObjRef::Moved(k), _)` reads effect `k`'s single found card.
+    copy_one: u8,
     /// Bit `k` set: `MovedBefore(k, _)` needs `MOVE_SET` LKI capture (bit 8).
     lki_reads: u8,
     /// Bit `k` set: of effect `k`'s move only the number of its objects is asked ([`counted_out_of_sight`]).
@@ -119,6 +121,7 @@ impl ThisWay {
         ThisWay {
             apart,
             reads,
+            copy_one: copy_one_reads(&b.effects),
             held: super::delayed_trigger::held_targets(&b.effects),
             lki_reads: lki_reads | destroyed_props(b, &props),
             ones: counted_out_of_sight(b, targets),
@@ -229,6 +232,11 @@ impl ThisWay {
     /// (`MOVE_SET` cause bit 8), so a read folds them after the move.
     pub(super) fn lki_of(&self, k: u8) -> bool {
         k < 8 && self.lki_reads & (1 << k) != 0
+    }
+
+    /// Whether a later `Change::CopyOf` reads the single card of the effect being compiled.
+    pub(super) fn reads_copy(&self) -> bool {
+        !self.quiet && self.at < 8 && self.copy_one & (1 << self.at) != 0
     }
 
     /// Whether a later instruction reads the move of the effect being compiled.
@@ -525,6 +533,17 @@ pub(super) fn set_apart(t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Empties each set register the effect being compiled left, for a wrong compile (scenario mutant).
+pub(super) fn empty_left(t: &mut Text<'_>) {
+    let at = t.this_way.at;
+    for l in t.this_way.left.iter_mut().filter(|l| l.at == at) {
+        if let Place::Set(r) = l.place {
+            t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
+            l.from = t.lines.len();
+        }
+    }
+}
+
 /// The line `at` was written again at the end of the text: a result recorded right after it is read
 /// from there on.
 pub(super) fn line_moved(at: usize, t: &mut Text<'_>) {
@@ -749,6 +768,18 @@ fn card_at(k: usize, t: &Text<'_>) -> Option<u8> {
     t.this_way.left.iter().find_map(|l| match l.place {
         Place::Card(reg) if l.at == k && (k == t.this_way.at || !l.stale) => Some(reg),
         _ => None,
+    })
+}
+
+/// Bitmask of `k < 8` whose `ObjRef::Moved(k)` is read by a `Change::CopyOf` in `effects`.
+fn copy_one_reads(effects: &[Effect]) -> u8 {
+    let text = format!("{effects:?}");
+    (0..8u8).fold(0, |m, k| {
+        if text.contains(&format!("CopyOf(Moved({k})")) {
+            m | (1 << k)
+        } else {
+            m
+        }
     })
 }
 

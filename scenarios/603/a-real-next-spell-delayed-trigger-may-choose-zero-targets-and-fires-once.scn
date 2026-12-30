@@ -1,0 +1,58 @@
+# Four seats. The one-shot delayed trigger of a real instant (Oracle id d49c94fa) targets up to one creature (CR 115.1,
+# 603.7b): choosing zero targets on the next spell resolves with no effect and still uses up the trigger so a second
+# spell does not trigger it.
+scenario a-real-next-spell-delayed-trigger-may-choose-zero-targets-and-fires-once
+cites 603.7b
+source cr-rule 603.7b
+seats 4
+format commander
+tag cast trigger counters oracle multiplayer
+def "Stand-in Wave" oracle d49c94fa-712a-47c0-b571-4db7e064a590
+def "Stand-in Relic" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Wave" as @wave
+card p1 hand "Stand-in Relic" as @r1
+card p1 hand "Stand-in Relic" as @r2
+mana p1 {G}{U}{3}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @wave
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear +1/+1 0
+zone @r1 battlefield
+
+[actions]
+# Second spell must not trigger the one-shot delayed trigger again.
+p1 cast @r2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear +1/+1 0
+zone @r2 battlefield

@@ -364,6 +364,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::PlayersLost
             | Expr::EventAmount
             | Expr::CastSpellX
+            | Expr::CastInstantsBefore { .. }
             | Expr::RollDie(_)
             | Expr::PickNumber(..)
             | Expr::ChosenNumber
@@ -385,7 +386,10 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::DealtBy { .. }
             | Expr::WatchedBy { .. }
             | Expr::Earlier(..) => {}
-            Expr::StartingLife(p) | Expr::CommanderCasts(p) | Expr::StickerTotal(_, p) => player_ref(*p, seen),
+            Expr::StartingLife(p)
+            | Expr::CommanderCasts(p)
+            | Expr::StickerTotal(_, p)
+            | Expr::AtTurnStart(_, p) => player_ref(*p, seen),
             Expr::DealtTo { to, by, .. } => {
                 obj_ref(*to, seen);
                 by.iter().for_each(|p| player_ref(*p, seen));

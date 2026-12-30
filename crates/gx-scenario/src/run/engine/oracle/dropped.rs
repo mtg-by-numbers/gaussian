@@ -101,12 +101,23 @@ fn remove_at(l: &mut Lowered, at: usize) -> Ability {
 }
 
 /// Takes the effects out of an ability that has a body; `false` for one that has none.
+/// Keeps a zero-damage no-op on `RunWord` when the ability had a run word so its target-count
+/// capacity stays intact (CR 601.2c, 120.8).
 fn emptied(a: &mut Ability) -> bool {
     match a {
         Ability::Spell(body)
         | Ability::Activated { body, .. }
         | Ability::Triggered { body, .. } => {
+            let run = gx_compile::routine::run_index(body) != 0;
             body.effects.retain_mut(keeps_modes);
+            if run && body.effects.is_empty() {
+                body.effects.push(Effect::Damage {
+                    to: gx_front::ir::effect::Recipient::Objects(
+                        gx_front::ir::filter::ObjSet::RunWord,
+                    ),
+                    amount: gx_front::ir::value::Value::Fixed(0),
+                });
+            }
             true
         }
         Ability::Scoped(s) => emptied(&mut s.ability),

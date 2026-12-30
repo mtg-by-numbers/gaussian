@@ -348,6 +348,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | CantHappen(_)
             | DecidesBlocks
             | NextSpellFlash(_)
+            | NextSpell { .. }
             | SpellsCantBeCountered(..) => {}
             CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CrewsByToughness
             | SaddlesByToughness | CantBeAttached(_) | DamageFloor(_) | UntapLimit(..) => {}

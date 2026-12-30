@@ -353,7 +353,13 @@ fn lower_event(
     }
     let hold = kept(&mut x, subject)?;
     own_from_zero(&mut x);
-    match credited(a, x, |x| crate::lower::ability::triggered(x, event))? {
+    match credited(a, x, |x| {
+        let trig = node("Triggered", x.clone());
+        match crate::lower::total_word::ability(&trig) {
+            Some(r) => r,
+            None => crate::lower::ability::triggered(x, event),
+        }
+    })? {
         Ability::Triggered { event, body } => {
             if next && once && !matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. }) {
                 return Err(shape("delayed trigger duration"));

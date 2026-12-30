@@ -269,11 +269,20 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
         let one_card = kind(count) == Some("Constant") && args(count).int() == Some(1);
         let random = matches!(a.get("at_random"), Some(Value::Bool(true)));
         let player = one(field(a, "actor"))?;
-        if !one_card || !random || kind(field(a, "cards")) != Some("Any") {
+        if (!random && !one_card) || kind(field(a, "cards")) != Some("Any") {
             return None;
         }
-        let members = obj(&[("player", player.clone())]);
-        return Some(Source { result, operation: node(AT_RANDOM, members), player: Some(player), top_of: None });
+        let members = obj(&[
+            ("player", player.clone()),
+            ("count", count.clone()),
+            ("random", Value::Bool(random)),
+        ]);
+        return Some(Source {
+            result,
+            operation: node(AT_RANDOM, members),
+            player: Some(player),
+            top_of: None,
+        });
     }
     // A look that a chain reader reads whole keeps its fold.
     let whole = || look::lower_at(ins, j, &[]).is_some() || look_read::read(ins, j).is_some_and(|r| r.1.is_ok());
@@ -344,19 +353,44 @@ fn others_choose(v: &Value, r: i64) -> bool {
         }
 }
 
+/// Unpacks `Effect(InOrder([op0, op1, ...]))` when `op0` is `RevealFromHand` into separate
+/// `Effect` instructions so `rewrite` can mark the reveal and its follow-up (CR 701.20a).
+fn unpack_in_order(ins: &[Value]) -> Option<Vec<Value>> {
+    let mut out = Vec::with_capacity(ins.len() + 1);
+    let mut unpacked = false;
+    for inst in ins {
+        if let Some((r, ops)) = operation(inst, "InOrder")
+            && let Some(arr) = ops.arr()
+            && arr.first().is_some_and(|op| kind(op) == Some("RevealFromHand"))
+        {
+            consume(inst, "CR 701.20a: reveal from hand followed by action on revealed cards");
+            for (idx, op) in arr.iter().enumerate() {
+                let res = if idx == 0 { r } else { 4_294_967_295 };
+                out.push(node(
+                    "Effect",
+                    obj(&[("operation", op.clone()), ("result", Value::Int(res))]),
+                ));
+            }
+            unpacked = true;
+        } else {
+            out.push(inst.clone());
+        }
+    }
+    unpacked.then_some(out)
+}
+
 /// The body's instructions with each source renamed and its readers marked; `lead` effects
 /// come before the body's own.
 pub(super) fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let lead = lead + crate::lower::players::word::lead(ins);
-    let mut out = ins.to_vec();
+    let mut out = unpack_in_order(ins).unwrap_or_else(|| ins.to_vec());
     let mut changed = false;
     // Two moves that are one leave the list shorter.
-    for j in 0..ins.len() {
-        if j >= out.len() {
-            break;
-        }
+    let mut j = 0;
+    while j < out.len() {
         let inner = source(&out, j).is_none();
-        if inner && !branches(&out[j]).any(|l| (0..l.len()).any(|i| source(l, i).is_some())) {
+        if inner && !has_branch_source(&out[j]) {
+            j += 1;
             continue;
         }
         // The effects before it, in the copy: an earlier source is one of them. A payment and
@@ -382,6 +416,7 @@ pub(super) fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
             return Ok(None);
         }
         changed = true;
+        j += 1;
     }
     Ok(changed.then_some(out))
 }
@@ -688,10 +723,48 @@ fn branches(v: &Value) -> impl Iterator<Item = &[Value]> {
         .filter_map(|k| field(field(args(v), k), "instructions").arr())
 }
 
+/// Whether `v` (an `If`, `Optional`, or `ChooseOne`) holds a source in one of its lists.
+fn has_branch_source(v: &Value) -> bool {
+    if kind(v) == Some("ChooseOne") {
+        return field(args(v), "options")
+            .arr()
+            .is_some_and(|opts| {
+                opts.iter().any(|opt| {
+                    field(opt, "instructions")
+                        .arr()
+                        .is_some_and(|l| (0..l.len()).any(|i| source(l, i).is_some()))
+                })
+            });
+    }
+    branches(v).any(|l| (0..l.len()).any(|i| source(l, i).is_some()))
+}
+
 /// The branching instruction `v`, effect `at`, with the one source in its lists taken; `None`
 /// when it holds two, or when a count of the set comes after an instruction that can move
 /// cards: only a body's own list keeps a count from before the move (CR 608.2i).
 fn branch(v: &Value, at: i64) -> Option<Value> {
+    if kind(v) == Some("ChooseOne") {
+        let opts = field(args(v), "options").arr()?;
+        let mut new_opts = Vec::with_capacity(opts.len());
+        let mut any = false;
+        for opt in opts {
+            let list = field(opt, "instructions").arr()?;
+            if let Some(j) = (0..list.len()).find(|&j| source(list, j).is_some()) {
+                let r = source(list, j)?.result;
+                if late(&list[j + 1..], r) || (j + 1..list.len()).any(|i| source(list, i).is_some())
+                {
+                    return None;
+                }
+                let mut new = list.to_vec();
+                take(&mut new, j, at)?;
+                new_opts.push(with(opt, "instructions", Value::Arr(new)));
+                any = true;
+            } else {
+                new_opts.push(opt.clone());
+            }
+        }
+        return any.then(|| with(v, "args", with(args(v), "options", Value::Arr(new_opts))));
+    }
     let mut out = v.clone();
     let mut taken = false;
     for k in LISTS {
@@ -746,7 +819,10 @@ struct Ctx<'a> {
 /// The tests of `v`, a set expression over the source's cards (module docs); `None` for any
 /// other. `held` when the cards must still be in the library to be in the set.
 fn tests(v: &Value, c: &Ctx<'_>, held: bool) -> Option<Vec<Value>> {
-    if names(v, c.src.result) {
+    if names(v, c.src.result) || is_earlier_revealed_set(v) {
+        if is_earlier_revealed_set(v) {
+            consume(v, "CR 608.2c: the cards revealed this way");
+        }
         return Some(Vec::new());
     }
     let a = args(v);
@@ -915,28 +991,164 @@ fn again(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     })
 }
 
+/// `Effect(CreateContinuousEffect([CopyOf { object: Query(0, Matching(F, Observed(r))) }]))`
+/// after a `RevealUntil` of 1 matching card: guarded by `CountObjects(Matching(F, marked)) >= 1`
+/// so an empty search does not copy anything (CR 707.2, 701.20a).
+fn copy_found(v: &Value, c: &Ctx<'_>) -> Option<Value> {
+    if kind(&c.src.operation) != Some(MATCHING) {
+        return None;
+    }
+    let sa = args(&c.src.operation);
+    let cnt = field(sa, "count");
+    if kind(cnt) != Some("Constant") || args(cnt).int() != Some(1) {
+        return None;
+    }
+    let (_, ce) = operation(v, "CreateContinuousEffect")?;
+    let [chg] = field(ce, "changes").arr()? else {
+        return None;
+    };
+    if kind(chg) != Some("CopyOf") {
+        return None;
+    }
+    let q = field(args(chg), "object");
+    if kind(q) != Some("Query") || field(args(q), "index").int() != Some(0) {
+        return None;
+    }
+    let mat = field(args(q), "objects");
+    if kind(mat) != Some("Matching")
+        || !names(field(args(mat), "objects"), c.src.result)
+        || field(args(mat), "filter") != field(sa, "filter")
+    {
+        return None;
+    }
+    consume(q, "CR 707.2, 701.20a: copies the card that ended the reveal");
+    // Wrong lowering (scenario mutant, CR 707.2, 701.20a): copies the source instead of the revealed card.
+    let one = if crate::toggle::on("revealed-copy-keeps-self") {
+        node("Source", Value::Null)
+    } else {
+        node(crate::lower::result_set::kept::KEPT_ONE, Value::Int(c.at))
+    };
+    let chg = with(chg, "args", with(args(chg), "object", one));
+    let ce = with(ce, "changes", Value::Arr(vec![chg]));
+    let eff = with(
+        v,
+        "args",
+        with(args(v), "operation", node("CreateContinuousEffect", ce)),
+    );
+    let cond = any_of(marked(c, vec![field(sa, "filter").clone()]));
+    Some(node(
+        "If",
+        obj(&[
+            ("condition", cond),
+            ("then", obj(&[("instructions", Value::Arr(vec![eff]))])),
+            ("otherwise", obj(&[("instructions", Value::Arr(vec![]))])),
+        ]),
+    ))
+}
+
+/// `v` is `Earlier { what: "Revealed", by: null }` (an object set, not a numeric measure).
+fn is_earlier_revealed_set(v: &Value) -> bool {
+    let a = args(v);
+    kind(v) == Some("Earlier")
+        && field(a, "what").str() == Some("Revealed")
+        && null(a.get("by"))
+        && null(a.get("measure"))
+}
+
+/// Whether `v` holds `Earlier { what: "Revealed", by: null }` anywhere.
+fn has_earlier_revealed(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => is_earlier_revealed_set(v) || m.iter().any(|(_, x)| has_earlier_revealed(x)),
+        Value::Arr(xs) => xs.iter().any(has_earlier_revealed),
+        _ => false,
+    }
+}
+
+/// `v` is `One(Query(0, Observed(r)))` after a single-card reveal.
+fn one_observed(v: &Value, r: i64) -> bool {
+    if kind(v) != Some("One") {
+        return false;
+    }
+    let q = args(v);
+    kind(q) == Some("Query")
+        && field(args(q), "index").int() == Some(0)
+        && names(field(args(q), "objects"), r)
+}
+
+/// `ObjectProperty(CurrentOrLastKnown, p, Query(0, Observed(r)))`: property `p` of the revealed card.
+fn prop_observed(v: &Value, r: i64) -> Option<&Value> {
+    if kind(v) != Some("ObjectProperty") {
+        return None;
+    }
+    let a = args(v);
+    if field(a, "information").str() != Some("CurrentOrLastKnown") {
+        return None;
+    }
+    let q = field(a, "object");
+    (kind(q) == Some("Query")
+        && field(args(q), "index").int() == Some(0)
+        && names(field(args(q), "objects"), r))
+    .then(|| field(a, "property"))
+}
+
+/// A single node `v` rewritten directly by this lane's leaf forms.
+fn mark_leaf(v: &Value, c: &Ctx<'_>) -> Option<Value> {
+    if let Some(new) = copy_found(v, c)
+        .or_else(|| arranged(v, c))
+        .or_else(|| again(v, c))
+    {
+        return Some(new);
+    }
+    if is_earlier_revealed_set(v) {
+        consume(v, "CR 608.2c: the cards revealed this way");
+        return Some(marked(c, Vec::new()));
+    }
+    if one_observed(v, c.src.result) {
+        consume(v, "CR 608.2c: the single card revealed this way");
+        return Some(marked(c, Vec::new()));
+    }
+    if let Some(p) = prop_observed(v, c.src.result) {
+        consume(v, "CR 608.2h: property of the revealed card");
+        return Some(node(
+            "Aggregate",
+            obj(&[
+                ("aggregation", Value::Str("Sum".into())),
+                ("property", p.clone()),
+                ("objects", marked(c, Vec::new())),
+            ]),
+        ));
+    }
+    if let Some(p) = total_revealed(v, c.src.result) {
+        consume(
+            field(args(v), "what"),
+            "CR 608.2c: the cards of the one reveal before it",
+        );
+        return Some(node(
+            "Aggregate",
+            obj(&[
+                ("aggregation", Value::Str("Sum".into())),
+                ("property", p.clone()),
+                ("objects", marked(c, Vec::new())),
+            ]),
+        ));
+    }
+    None
+}
+
 /// `v` with every set expression over the source's cards marked; `Err` when one is named in a
 /// way this lane does not read.
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
     match v {
         Value::Obj(m) => {
-            if let Some(new) = arranged(v, c).or_else(|| again(v, c)) {
+            if let Some(new) = mark_leaf(v, c) {
                 return Ok(Some(new));
             }
-            if let Some(p) = total_revealed(v, c.src.result) {
-                consume(field(args(v), "what"), "CR 608.2c: the cards of the one reveal before it");
-                return Ok(Some(node(
-                    "Aggregate",
-                    obj(&[
-                        ("aggregation", Value::Str("Sum".into())),
-                        ("property", p.clone()),
-                        ("objects", marked(c, Vec::new())),
-                    ]),
-                )));
-            }
             if !but_picks(v)
-                && matches!(kind(v), Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference"))
-                && reads(v, c.src.result)
+                && matches!(
+                    kind(v),
+                    Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference")
+                )
+                && (reads(v, c.src.result) || has_earlier_revealed(v))
             {
                 return tests(v, c, false).map(|t| Some(marked(c, t))).ok_or(());
             }
@@ -966,7 +1178,16 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     Some(match k {
         MATCHING => matching(a),
         TOPS => tops(a),
-        AT_RANDOM => player_ref(field(a, "player")).map(|player| library(Library::RevealAtRandom { player })),
+        AT_RANDOM => player_ref(field(a, "player")).and_then(|player| {
+            let random = !matches!(a.get("random"), Some(Value::Bool(false)));
+            number(field(a, "count")).map(|n| {
+                library(Library::RevealAtRandom { player, n, random })
+            })
+        }),
+        "DiscardObjects" if a.get("objects").is_some_and(shown) => {
+            lower_set(field(a, "objects"))
+                .map(|s| Effect::Discard(Box::new(gx_ir::discard::Discard::Objects(s))))
+        }
         "Reveal" if whole_hand(field(a, "objects")) => {
             lower_set(field(a, "objects")).map(Effect::Reveal)
         }

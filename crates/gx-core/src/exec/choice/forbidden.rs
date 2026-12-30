@@ -47,24 +47,13 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     regs: &Regs,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    let (cant_move, cant_enter, has_repl) = (
-        prog.has_cant_move(),
-        prog.has_cant_enter(),
-        prog.has_repl_defs(),
-    );
-    if !cant_move && !cant_enter && !has_repl {
-        return Ok(());
-    }
-    if cant_move {
+    if prog.has_cant_move() {
         leave_out_move(cx, f, frame, pc, reg)?;
     }
-    if cant_enter {
+    if prog.has_cant_enter() {
         leave_out_enter(cx, f, frame, (last, pc), regs)?;
     }
-    if has_repl {
-        leave_out_counters(cx, f, frame, pc, reg)?;
-    }
-    Ok(())
+    leave_out_counters(cx, f, frame, pc, reg)
 }
 
 /// [`leave_out`] for a sacrifice, a discard or an exile, when `Program::has_cant_move` holds: the `MOVE_SET` of set
@@ -656,8 +645,9 @@ fn leave_out_enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     object::leave_out_cant_enter(cx, frame, seat, flags, keep_if_empty)
 }
 
-/// Narrowing for a pick whose picked objects receive counters (`ADD_COUNTERS`), directly or
-/// through a joined simultaneous set (`together::gather`, CR 608.2d, 101.2, 614.17b).
+/// Narrowing for a pick whose picked objects only receive counters (`ADD_COUNTERS`), directly or
+/// through a joined simultaneous set (`together::gather`, CR 608.2d, 101.2, 614.17b). Any other
+/// later instruction that uses the chosen set or object in any branch keeps all candidates on offer.
 fn leave_out_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -665,84 +655,222 @@ fn leave_out_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     pc: u16,
     reg: u8,
 ) -> Result<(), StepError> {
-    if let Some(all) = joined_counters(cx, f, pc, reg) {
-        if let Some(id) = counters_later(cx, f, pc, all) {
-            object::leave_out_cant_counters(cx, frame, id)?;
-        }
+    cx.pull(ViewId::ReplIndex)?;
+    if !gx_view::repl_index::read(&*cx.d)
+        .map_err(|_| StepError::Derive)?
+        .has_cant(EventKind::AddCounters)
+    {
         return Ok(());
     }
-    let start = skip_count_guard(cx, f, pc, reg);
-    let mut each = None;
-    for at in start.. {
-        let Some(ins) = posed_instr(cx, f, at) else {
-            break;
-        };
-        if ins.op == Opcode::AddCounters && each == Some(ins.args[0]) {
-            if let Some(id) = counter_kind(&ins) {
-                object::leave_out_cant_counters(cx, frame, id)?;
-            }
-            break;
-        }
-        if ins.op == Opcode::ForEachIn && Exec::imm(ins.args[1]) == u16::from(reg) {
-            each = Some(ins.args[0]);
-        }
-        if !reads_on(&ins) {
-            break;
-        }
+    if let Some(id) = counters_only_kind(cx, f, pc, reg) {
+        object::leave_out_cant_counters(cx, frame, id)?;
     }
     Ok(())
 }
 
-/// Skips an optional `COUNT_SET rN, s{reg}, #0; JUMP_IF_NOT rN, #...` guard right after a pick.
-fn skip_count_guard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Returns `Some(counter_id)` iff every later use of set register `reg` (and any set it joins via
+/// `SET_OP UNION` or scalar register loaded from it via `FOR_EACH_IN`) across the rest of `f`
+/// solely puts fixed `counter_id` counters via `ADD_COUNTERS` (CR 608.2c, 608.2d, 614.17b).
+fn counters_only_kind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     pc: u16,
     reg: u8,
-) -> u16 {
-    let Some(c) = posed_instr(cx, f, pc)
-        .filter(|i| i.op == Opcode::CountSet && Exec::imm(i.args[1]) == u16::from(reg))
-    else {
-        return pc;
-    };
-    let Some(p1) = pc.checked_add(1) else {
-        return pc;
-    };
-    let guarded =
-        posed_instr(cx, f, p1).is_some_and(|i| i.op == Opcode::JumpIfNot && i.args[0] == c.args[0]);
-    if guarded { p1.saturating_add(1) } else { pc }
-}
-
-/// The joined set register `all` when `reg` joins `all` directly or after a `COUNT_SET`/`JUMP_IF_NOT`.
-fn joined_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    pc: u16,
-    reg: u8,
-) -> Option<u16> {
-    joined(cx, f, pc, reg).or_else(|| {
-        let at = skip_count_guard(cx, f, pc, reg);
-        (at != pc).then(|| joined(cx, f, at, reg)).flatten()
-    })
-}
-
-/// The fixed counter kind put on every member of set register `all` later in `f`.
-fn counters_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    pc: u16,
-    all: u16,
 ) -> Option<u8> {
+    let mut state = CounterScan {
+        sets: 1u8.checked_shl(u32::from(reg))?,
+        obj_regs: 0,
+        found: None,
+        cleared_at: None,
+    };
     for at in pc.. {
-        let ins = posed_instr(cx, f, at)?;
-        if ins.op == Opcode::ForEachIn && Exec::imm(ins.args[1]) == all {
-            let next = posed_instr(cx, f, at.checked_add(1)?)?;
-            if next.op == Opcode::AddCounters && next.args[0] == ins.args[0] {
-                return counter_kind(&next);
+        let Some(ins) = posed_instr(cx, f, at) else {
+            break;
+        };
+        if !state.step(&ins, at) {
+            return None;
+        }
+    }
+    state.found
+}
+
+struct CounterScan {
+    sets: u8,
+    obj_regs: u64,
+    found: Option<u8>,
+    cleared_at: Option<u16>,
+}
+
+/// Set register overwritten (without reading its prior contents) by `ins`, if any.
+fn overwritten_set(ins: &Instr) -> Option<u16> {
+    match ins.op {
+        Opcode::ChooseObjs => Some(u16::from(crate::control::choose::mixed::SET_REG)),
+        Opcode::ChooseObj | Opcode::ChooseHand | Opcode::Search => match ins.args[0] {
+            Arg::Reg(r) => Some(u16::from(r)),
+            _ => None,
+        },
+        Opcode::TakeTop | Opcode::CollectNext | Opcode::LinkedSet | Opcode::RunWord => {
+            match ins.args[0] {
+                Arg::Imm(s) => Some(s),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Target pc of a backward jump (`target <= at`), if `ins` is one.
+fn backward_jump_target(ins: &Instr, at: u16) -> Option<u16> {
+    let target = match ins.op {
+        Opcode::Jump | Opcode::Next => Exec::imm(ins.args[0]),
+        Opcode::JumpIf | Opcode::JumpIfNot => Exec::imm(ins.args[1]),
+        _ => return None,
+    };
+    (target <= at).then_some(target)
+}
+
+impl CounterScan {
+    fn has_set(&self, s: u16) -> bool {
+        self.sets & 1u8.checked_shl(u32::from(s)).unwrap_or(0) != 0
+    }
+
+    fn has_obj(&self, r: u8) -> bool {
+        self.obj_regs & 1u64.checked_shl(u32::from(r)).unwrap_or(0) != 0
+    }
+
+    fn drop_set(&mut self, s: u16, at: u16) {
+        if self.has_set(s) {
+            self.sets &= !1u8.checked_shl(u32::from(s)).unwrap_or(0);
+            if self.cleared_at.is_none() {
+                self.cleared_at = Some(at);
             }
         }
     }
-    None
+
+    fn clear_dst(&mut self, ins: &Instr) {
+        if ins.op.info().slots[0] == gx_prog::op::Slot::Dst
+            && let Arg::Reg(dst) = ins.args[0]
+        {
+            self.obj_regs &= !1u64.checked_shl(u32::from(dst)).unwrap_or(0);
+        }
+    }
+
+    fn step(&mut self, ins: &Instr, at: u16) -> bool {
+        use gx_prog::op::Slot as OpSlot;
+        // If code jumps back to or before a cleared set, the set could come alive again: offer all.
+        if let Some(cleared) = self.cleared_at
+            && backward_jump_target(ins, at).is_some_and(|dst| dst <= cleared)
+        {
+            return false;
+        }
+        if self.sets == 0 && self.obj_regs == 0 {
+            return true;
+        }
+        match ins.op {
+            Opcode::SetOp => return self.step_set_op(ins, at),
+            Opcode::ForEachIn => return self.step_for_each_in(ins),
+            Opcode::CountSet => {
+                self.clear_dst(ins);
+                return true;
+            }
+            _ => {}
+        }
+        // Engine point (CR 608.2c, 608.2d, 614.17b): wrong, ignores non-counter uses of the
+        // picked set or object and prunes candidates even when another effect uses them.
+        let ignore_other = gx_state::mutant::on("counters-scan-ignores-other-uses");
+        let slots = ins.op.info().slots;
+        if let Some(written) = overwritten_set(ins) {
+            let uses_obj = slots
+                .iter()
+                .zip(ins.args)
+                .any(|(s, a)| *s != OpSlot::Dst && matches!(a, Arg::Reg(r) if self.has_obj(r)));
+            if uses_obj && !ignore_other {
+                return false;
+            }
+            self.drop_set(written, at);
+            self.clear_dst(ins);
+            return true;
+        }
+        if !ignore_other
+            && slots
+                .iter()
+                .zip(ins.args)
+                .any(|(s, a)| *s == OpSlot::Set && matches!(a, Arg::Imm(i) if self.has_set(i)))
+        {
+            return false;
+        }
+        let uses_obj = slots
+            .iter()
+            .zip(ins.args)
+            .any(|(s, a)| *s != OpSlot::Dst && matches!(a, Arg::Reg(r) if self.has_obj(r)));
+        if uses_obj && !self.step_obj_use(ins) && !ignore_other {
+            return false;
+        }
+        self.clear_dst(ins);
+        true
+    }
+
+    fn step_set_op(&mut self, ins: &Instr, at: u16) -> bool {
+        let [Arg::Imm(dst), Arg::Imm(src), Arg::Imm(how)] = ins.args else {
+            return false;
+        };
+        match how {
+            set_op::CLEAR => {
+                self.drop_set(dst, at);
+                true
+            }
+            set_op::COPY => {
+                if self.has_set(src) {
+                    let Some(bit) = 1u8.checked_shl(u32::from(dst)) else {
+                        return false;
+                    };
+                    self.sets |= bit;
+                } else {
+                    self.drop_set(dst, at);
+                }
+                true
+            }
+            set_op::UNION => {
+                if self.has_set(src) {
+                    let Some(bit) = 1u8.checked_shl(u32::from(dst)) else {
+                        return false;
+                    };
+                    self.sets |= bit;
+                }
+                true
+            }
+            _ => !self.has_set(src) && !self.has_set(dst),
+        }
+    }
+
+    fn step_for_each_in(&mut self, ins: &Instr) -> bool {
+        if let [Arg::Reg(dst), Arg::Imm(src), _] = ins.args
+            && self.has_set(src)
+        {
+            let Some(bit) = 1u64.checked_shl(u32::from(dst)) else {
+                return false;
+            };
+            self.obj_regs |= bit;
+            return true;
+        }
+        self.clear_dst(ins);
+        true
+    }
+
+    fn step_obj_use(&mut self, ins: &Instr) -> bool {
+        if matches!(ins.op, Opcode::JumpIf | Opcode::JumpIfNot) {
+            return true;
+        }
+        if ins.op == Opcode::AddCounters
+            && matches!(ins.args[0], Arg::Reg(r) if self.has_obj(r))
+            && let Some(id) = counter_kind(ins)
+            && self.found.is_none_or(|prev| prev == id)
+        {
+            self.found = Some(id);
+            return true;
+        }
+        false
+    }
 }
 
 /// The fixed counter kind id of an `ADD_COUNTERS` instruction, if not dynamic or zero.

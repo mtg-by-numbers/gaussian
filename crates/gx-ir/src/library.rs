@@ -558,12 +558,16 @@ pub enum Library {
         n: Value,
     },
     // SIGN: #7296 PR 7, appended
-    /// `player` reveals one card of their hand chosen at random (CR 701.20a, 701.9b), which
-    /// stays there; the set is read as [`Library::RevealTops`]'s is, and an empty hand reveals
-    /// none.
+    /// `player` reveals `n` cards of their hand (at random when `random`, else chosen; CR 701.20a,
+    /// 701.9b), which stay there; the set is read as [`Library::RevealTops`]'s is, and an empty
+    /// hand reveals none.
     RevealAtRandom {
         /// Whose hand, and who reveals.
         player: PlayerRef,
+        /// How many cards to reveal.
+        n: Value,
+        /// Whether the cards are chosen at random (`true`) or by `player` (`false`).
+        random: bool,
     },
     // SIGN: #7300, appended
     /// One search of several zones of a player (CR 701.23a): see [`SearchZones`].

@@ -52,7 +52,6 @@ fn-complexity	gx-core	crates/gx-core/src/trigger/dmgtrig.rs	matches
 fn-complexity	gx-core	crates/gx-core/src/trigger/group.rs	emit_grouped
 fn-complexity	gx-core	crates/gx-core/src/trigger/inherent.rs	combat_damage
 fn-complexity	gx-core	crates/gx-core/src/trigger/inherent.rs	resolve_effect
-fn-complexity	gx-core	crates/gx-core/src/trigger/observe.rs	collect
 fn-complexity	gx-core	crates/gx-core/src/trigger/observe.rs	test_entry
 fn-complexity	gx-core	crates/gx-core/src/trigger/program.rs	event_ok
 fn-complexity	gx-encode	crates/gx-encode/src/kit/decode.rs	decodes
@@ -209,7 +208,6 @@ fn-nesting	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answer
 fn-nesting	gx-core	crates/gx-core/src/control/combat/block/landwalk.rs	land_mask
 fn-nesting	gx-core	crates/gx-core/src/control/combat/solver.rs	Graph::relax_from
 fn-nesting	gx-core	crates/gx-core/src/mana/multi.rs	choice_pays
-fn-nesting	gx-core	crates/gx-core/src/trigger/observe.rs	collect
 fn-nesting	gx-front	crates/gx-front/src/inflate.rs	deflate
 fn-nesting	gx-infer	crates/gx-infer/src/attn/model.rs	Attn::cross_attend
 fn-nesting	gx-oracle	crates/gx-oracle/src/vizier/case.rs	Reader::state

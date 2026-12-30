@@ -133,12 +133,13 @@ fn passes(first: usize) -> String {
 /// `events` it reaches, stops an attack or a block, or gives or takes a keyword.
 fn quiet(f: &Face, k: usize, events: &[Event]) -> bool {
     fn meddles(v: &Value) -> bool {
-        const WORDS: [&str; 5] = [
+        const WORDS: [&str; 6] = [
             "Prohibit",
             "RequireCombat",
             "CombatCost",
             "GrantKeyword",
             "Sacrifice",
+            "AttackException",
         ];
         match v {
             Value::Obj(kv) => kv
@@ -271,7 +272,13 @@ fn tramples(stock: &Stock<'_>, i: usize, f: &Face, k: usize) -> Option<Shown> {
     (lives(f) && (2..=20).contains(&p)).then_some(())?;
     // Nothing else on the card may change the damage dealt or keep the small creature from
     // blocking it.
-    let events = [Event::Combat, Event::Attacks, Event::Taps, Event::Hits];
+    let events = [
+        Event::Combat,
+        Event::Attacks,
+        Event::Taps,
+        Event::Hits,
+        Event::OtherDies,
+    ];
     let evasive = "Flying Menace Fear Intimidate Shadow Skulk Horsemanship Protection DoubleStrike";
     let plain = f.abilities.iter().enumerate().all(|(i, a)| {
         i == k

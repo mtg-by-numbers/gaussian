@@ -70,6 +70,12 @@ group! {
     MillHearsAnyCause,
     /// "Mills a card" does not hear a card a replacement sends elsewhere (CR 701.17c broken).
     MillReplacedNotHeard,
+    /// Leaving merged/melded permanent observes only its top component for card triggers (CR 731.3, 713.8).
+    MergedCardReadsTopOnly,
+    /// Leaving merged/melded permanent repeats its top component instead of observing each component (CR 731.3, 713.8).
+    MergedCardMultipliesTop,
+    /// Card-destination look-back triggers drop LOOK_BACK, missing departures alongside the watcher (CR 603.10a).
+    CardDestDropsLookBack,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -123,6 +129,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DeclaredAttackerEnters, "declared-attacker-enters"),
     (M::MillHearsAnyCause, "mill-hears-any-cause"),
     (M::MillReplacedNotHeard, "mill-replaced-not-heard"),
+    (M::MergedCardReadsTopOnly, "merged-card-reads-top-only"),
+    (M::MergedCardMultipliesTop, "merged-card-multiplies-top"),
+    (M::CardDestDropsLookBack, "card-dest-drops-look-back"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -181,6 +190,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TokenCountsAsCard,
         &["603.1"],
         &[
+            "a-real-bird-spirit-makes-tokens-when-cards-are-put-into-a-library",
             "a-real-spirit-grows-when-cards-are-put-into-a-library",
             "a-real-card-exile-trigger-ignores-tokens-and-spell-copies",
         ],
@@ -189,6 +199,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CopyCountsAsCard,
         &["603.1"],
         &[
+            "a-real-bird-spirit-makes-tokens-when-cards-are-put-into-a-library",
             "a-real-spirit-grows-when-cards-are-put-into-a-library",
             "a-real-card-exile-trigger-ignores-tokens-and-spell-copies",
         ],
@@ -293,6 +304,34 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-trigger-hears-the-first-land-cards-put-into-your-graveyard-in-a-turn",
         ],
     ),
+    (
+        M::MergedCardReadsTopOnly,
+        &["603.1"],
+        &[
+            "a-real-merged-or-melded-permanent-counts-each-card-to-graveyard",
+            "a-real-merged-permanent-hand-and-commander-components",
+            "a-real-merged-permanent-triggers-card-exile-and-library-abilities",
+            "a-real-merged-or-melded-permanent-hears-each-component-card",
+            "a-real-face-down-merged-permanent-hears-each-card-and-commander",
+        ],
+    ),
+    (
+        M::MergedCardMultipliesTop,
+        &["603.1"],
+        &[
+            "a-real-merged-or-melded-permanent-counts-each-card-to-graveyard",
+            "a-real-merged-permanent-triggers-card-exile-and-library-abilities",
+            "a-real-merged-or-melded-permanent-hears-each-component-card",
+        ],
+    ),
+    (
+        M::CardDestDropsLookBack,
+        &["603.1"],
+        &[
+            "a-real-card-exile-watcher-looks-back-when-exiled-with-a-merged-permanent",
+            "a-real-library-watcher-looks-back-for-public-moves-but-not-hidden-zones",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -331,4 +370,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TappedByItsController, "gx-core::trigger::program"),
     (M::AnotherPlayersTapIsYours, "gx-core::exec::obj_ops"),
     (M::BatchWatchCountsEachObject, "gx-core::act::tally"),
+    (M::MergedCardReadsTopOnly, "gx-core::trigger::observe"),
+    (M::MergedCardMultipliesTop, "gx-core::trigger::observe"),
+    (M::CardDestDropsLookBack, "gx-view::trig_index"),
 ];

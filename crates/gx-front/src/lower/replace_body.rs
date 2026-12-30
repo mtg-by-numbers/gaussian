@@ -204,12 +204,13 @@ fn read(damage: &Value, x: &Value, limited: bool) -> Option<DamageBody> {
 /// ([`text`]). `once`: the next damage of one source, whoever it is dealt to, so the text is followed once.
 pub(super) fn followed(damage: &Value, x: &Value, once: bool) -> Option<DamageBody> {
     let (first, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
-    // What is done instead of damage is done in that event, not after it (CR 614.6).
-    if rest.is_empty() || !replace::prevents_all(replace::change(first)?) {
+    let chg = replace::change(first)?;
+    let prevents = replace::prevents_all(chg);
+    if rest.is_empty() || (!prevents && chg.str() != Some("Cancel")) {
         return None;
     }
-    let result = field(args(first), "result").int();
-    let b = body(damage, true, vec![text(damage, rest, result)?])?;
+    let result = field(args(first), "result").int().filter(|_| prevents);
+    let b = body(damage, prevents, vec![text(damage, rest, result)?])?;
     // One text for all the damage of one time needs one thing it is dealt to, and that is no target: the text
     // is followed when the spell that has it is gone, and its row keeps none.
     let one = matches!(

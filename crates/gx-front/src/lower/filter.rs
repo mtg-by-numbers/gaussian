@@ -915,6 +915,9 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("AttackingDefender") => attacking(args(v))?,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
+        // CR 701.9c: a face-down card has undefined characteristics; a public or revealed card
+        // has defined characteristics.
+        Some("HasDefinedCharacteristics") => Filter::Not(Box::new(Filter::FaceDown)),
         Some("HasBasicLandType") => basic_land_type(),
         // CR 607.2: what the source's controller chose as it entered.
         Some("Chosen") => chosen(v)?,

@@ -1,0 +1,59 @@
+# Four seats. Ruling 2018-06-08 on Oracle id 49b86b51-e1ef-4e27-84d2-66166481e0a5: counts instant
+# and sorcery spells cast before the triggering spell even if another instant is cast in response
+# before the first trigger resolves (CR 601.2i, 608.2h).
+scenario a-real-tower-trigger-keeps-its-count-when-another-spell-is-cast-in-response
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger multiplayer damage
+def "Stand-in Tower" oracle 49b86b51-e1ef-4e27-84d2-66166481e0a5
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+life p2 20
+life p3 20
+life p4 20
+card p1 battlefield "Stand-in Tower" as @t
+card p1 hand "Stand-in Spark" as @s1
+card p1 hand "Stand-in Spark" as @s2
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Cast Spark 1 (target p4): Tower trigger 1 targets p2 (0 before -> 1 damage).
+p1 cast @s1 target p4
+p1 choose p2
+# In response before trigger 1 resolves, cast Spark 2 (target p4): Tower trigger 2 targets p3 (1 before -> 2 damage).
+p1 cast @s2 target p4
+p1 choose p3
+# Trigger 2 resolves: p3 takes 2.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 18
+life p2 20
+
+[actions]
+# Spark 2 resolves (p4: 17), then Trigger 1 resolves: p2 takes 1 (not 2!).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 19
+life p3 18
+life p4 17

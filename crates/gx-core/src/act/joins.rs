@@ -148,6 +148,7 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     rows: &[Event],
     (batch, pay, pre): (u16, Pay<'_>, Option<&tally::Pre<'_>>),
     joins: bool,
+    matches: &mut crate::trigger::Matches<'_>,
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -156,11 +157,20 @@ where
         if rows.iter().any(asked) {
             return Err(ActError::Replace(ReplError::Staging));
         }
+        let mut base = 0usize;
         for run in rows.split(is) {
-            emit_rows::<J, L, G>(g, d, log, pcx.prog, run, batch, pay)?;
+            emit_rows::<J, L, G>(
+                g,
+                d,
+                log,
+                pcx.prog,
+                (run, batch, pay),
+                Some((matches, base)),
+            )?;
+            base += run.len() + 1;
         }
     } else {
-        emit_rows::<J, L, G>(g, d, log, pcx.prog, rows, batch, pay)?;
+        emit_rows::<J, L, G>(g, d, log, pcx.prog, (rows, batch, pay), Some((matches, 0)))?;
     }
     if let Some(pre) = pre {
         tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;

@@ -192,6 +192,22 @@ fn own_prop(p: u8, t: &mut Text<'_>) -> Result<String, String> {
 }
 
 /// The operand that holds the number `x` (an immediate, or a register its
+/// Records `Expr::CastSpellX` or `Expr::CastInstantsBefore` (`ctx.event_n`, CR 107.3e, 601.2i).
+fn cast_before(x: &Expr, trigger: bool, c: &mut Compiled) -> Result<String, Refusal> {
+    let Expr::CastInstantsBefore { all_players } = *x else {
+        c.reads_cast_x = true;
+        return Ok("ctx.event_n".into());
+    };
+    if !trigger {
+        return Err("engine:cast-before outside a trigger".into());
+    }
+    if c.reads_cast_before.is_some_and(|was| was != all_players) {
+        return Err("engine:two cast-before counts in one trigger".into());
+    }
+    c.reads_cast_before = Some(all_players);
+    Ok("ctx.event_n".into())
+}
+
 /// ops in `t` compute, as `routine::amount` does for a count).
 pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match x {
@@ -233,10 +249,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             Ok("ctx.event_n".into())
         }
         // CR 107.3e, 603.2: the row's mark makes the event's amount this X (`follow::cast_x`).
-        Expr::CastSpellX => {
-            c.reads_cast_x = true;
-            Ok("ctx.event_n".into())
-        }
+        Expr::CastSpellX | Expr::CastInstantsBefore { .. } => cast_before(x, t.trigger, c),
         // CR 903.4f: the corpus names an identity only as a life cost, which
         // the activation leg pays (`layout::parts::leg`), never as a routine's
         // amount.
@@ -248,9 +261,10 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::StartingLife(p) => seat_read(p, prop::START_LIFE, t),
         // CR 500.4: a this-turn tally (the history lane; "attacked" is raid's).
         Expr::TurnHistory(p, h) => history::turn(p, *h, c, t),
-        // #4400: the controller's tally of a watched filter.
-        Expr::Watched { .. } | Expr::WatchedBy { .. } => history::of_watch(x, c, t),
-        Earlier(..) | DealtTo { .. } | DealtBy { .. } => history::of_watch(x, c, t),
+        Expr::Watched { .. } | Expr::WatchedBy { .. } | Earlier(..) | Expr::AtTurnStart(..) => {
+            history::of_watch(x, c, t)
+        }
+        DealtTo { .. } | DealtBy { .. } => history::of_watch(x, c, t),
         Expr::Performed(i) => performed(*i, t),
         Expr::Hurt(i, p) => hurt(*i, p.as_ref(), t),
         Expr::Excess(i, of) => super::excess::read((*i, *of), t),

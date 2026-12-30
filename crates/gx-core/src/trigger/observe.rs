@@ -12,8 +12,9 @@ use super::{
     subject, turn_no,
 };
 use crate::act::lki::BeforeRow;
-use gx_state::event::emit::kind_of;
+use gx_state::event::emit::{kind_of, pile};
 use gx_state::event::{EmitStore, Event, EventKind as K, bucket};
+use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, Cause, ZoneClass, unpack_dest};
 use gx_view::chars;
@@ -45,6 +46,9 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
         if ev.cause == Cause::Play as u8 && c != ZoneClass::Enter {
             return Some(played_elsewhere(idx, c));
         }
+        if ev.b & pile::ORIG_DEST != 0 {
+            return split_pile_candidates(g, idx, ev, (from, c));
+        }
         if idx.zq() & (1 << c as u16) == 0 {
             return None;
         }
@@ -53,6 +57,36 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
         ZoneClass::Enter
     };
     Some(idx.bucket(bucket::id(kind, cl)))
+}
+
+/// Candidate entries for a merged or melded permanent whose components split across two
+/// destinations (`ORIG_DEST`; CR 731.3e, 903.9c): unions both destination buckets.
+#[cold]
+#[inline(never)]
+fn split_pile_candidates<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &TrigIndex<'_>,
+    ev: &Event,
+    (from, c1): (u8, ZoneClass),
+) -> Option<Bits> {
+    let to2 = unpack_dest(ev.b >> 8).0;
+    let c2 = zone::zone_class(ev.cause, from, to2, g.regions().n);
+    let m1 = idx.zq() & (1 << c1 as u16) != 0;
+    let m2 = c2 != c1 && idx.zq() & (1 << c2 as u16) != 0;
+    if !m1 && !m2 {
+        return None;
+    }
+    let mut set = if m1 {
+        idx.bucket(bucket::id(K::ZoneMove, c1))
+    } else {
+        [0; _]
+    };
+    if m2 {
+        for (to, of) in set.iter_mut().zip(idx.bucket(bucket::id(K::ZoneMove, c2))) {
+            *to |= of;
+        }
+    }
+    Some(set)
 }
 
 /// The candidate entries for a land play whose land goes to another zone than the battlefield (a
@@ -180,6 +214,9 @@ pub(super) struct Seen<'a> {
     /// The card a discard row discards or a land play plays (`BeforeRow::discarded`), or of damage the toughness it
     /// was dealt to (`BeforeRow::with_toughness`).
     pub(super) card: u16,
+    /// Packed component of a leaving merged/melded permanent observed in phase 2 (`look_back`),
+    /// or `0` for every ordinary observation (CR 603.10a, 731.3, 713.8).
+    pub(super) pile_comp: u32,
 }
 
 impl<'a> Seen<'a> {
@@ -196,6 +233,7 @@ impl<'a> Seen<'a> {
             from: before.zone(),
             ri,
             card: before.discarded(),
+            pile_comp: 0,
         }
     }
 
@@ -417,7 +455,11 @@ fn cast_row_marks(prog: &dyn Program, e: &TrigEntry) -> u8 {
     // Engine point (CR 113.7): a given ability keeps the permanent as its source.
     let given =
         row & this::SPELL_SOURCE != 0 && !gx_state::mutant::on("given-ability-source-is-the-giver");
-    (u8::from(given) * group::SPELL_SOURCE) | (u8::from(row & this::SPELL_X != 0) * group::SPELL_X)
+    let is_before = row & this::INSTANT_SORCERY_BEFORE != 0
+        && row & this::SPELL_SOURCE == 0
+        && row & this::RELATION_MASK != this::SOURCE;
+    let x = row & this::SPELL_X != 0 && !is_before;
+    (u8::from(given) * group::SPELL_SOURCE) | (u8::from(x) * group::SPELL_X)
 }
 
 /// CR 709.5i: whether `e` is a Room's own "fully unlock" row met by the
@@ -454,7 +496,20 @@ fn skipped<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     (len, ri, ev): (usize, usize, &Event),
     out: &mut Matches,
 ) -> bool {
-    if (e.flags & flags::LOOK_BACK != 0) == back {
+    let mut entry_back = e.flags & flags::LOOK_BACK != 0;
+    // CR 603.10a: a trigger on an object put into a hand or library looks back only when all
+    // players could see the object before the move (a public zone), not out of a hidden zone.
+    if entry_back && ev.kind == K::ZoneMove as u8 {
+        let n = g.regions().n;
+        let to = zone::kind(unpack_dest(ev.c()).0, n);
+        if matches!(to, zone::ZoneKind::Library | zone::ZoneKind::Hand) {
+            let from = out.before().get(ri).map_or(zone::NONE, |b| b.zone());
+            if from != zone::NONE && !zone::kind(from, n).is_public() {
+                entry_back = false;
+            }
+        }
+    }
+    if entry_back == back {
         return passed_over(g, prog, ev, e);
     }
     if back && ev.kind == K::DamageDealt as u8 {
@@ -475,92 +530,347 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
     let again = prog.has_trigger_again();
+    let has_piles = if back {
+        let (_, (piles, piles_free)) = g.regions_piles();
+        pile::any(piles, piles_free)
+    } else {
+        out.has_pile_extras()
+    };
     for (ri, ev) in rows.iter().enumerate() {
         let before = out.before().get(ri).copied().unwrap_or(BeforeRow::NONE);
+        if has_piles {
+            if back {
+                if let Some(p) = leaving_pile(g, ev, before.zone()) {
+                    collect_pile_back(
+                        g,
+                        d,
+                        prog,
+                        (&idx, rows, ri, ev),
+                        (before, p),
+                        (batch, again),
+                        out,
+                    )?;
+                    continue;
+                }
+            } else if let Some(extras) = out.pile_extras_of(ri) {
+                collect_pile(
+                    g,
+                    d,
+                    prog,
+                    (&idx, rows, ri, ev),
+                    (before, extras),
+                    (batch, again),
+                    out,
+                )?;
+                continue;
+            }
+        }
         let from = before.zone();
         let Some(c) = candidates(g, &idx, ev, from) else {
             continue;
         };
         let at = Seen::of((rows, ri, ev), subject_of(g, ev, back), before);
-        for i in bits(&c) {
-            let e = idx.entry(i);
-            if skipped((g, d, prog), (&e, back), (rows.len(), ri, ev), out) {
-                continue;
-            }
-            // CR 704.8: a wrong engine lets a leaver see the batch after the
-            // other leavers are gone, so it hears none of their departures.
-            if back
-                && at.subject != e.source
-                && gx_state::mutant::on("leaver-sees-state-after-others")
-                && rows.iter().any(|r| subject_of(g, r, back) == e.source)
-            {
-                continue;
-            }
-            let found = match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
-                EntryMatch::None => continue,
-                // CR 101.2, 603.2: a permanent may say that this event causes no trigger.
-                _ if again && super::again::silenced(g, d, prog, &e, &at) => continue,
-                found => found,
-            };
-            match found {
-                // CR 603.2c, 120.3a: a seat's simultaneous damage losses are one event.
-                EntryMatch::Leader(_) if dmgtrig::fold_loss(&idx, out, rows, (&e, ri)) => {}
-                EntryMatch::Leader(ctl) => {
-                    // CR 603.2, 603.2c, 510.2: a per-recipient or per-source
-                    // damage row folds later occurrences of the same group into
-                    // its leader (CR 120.3), and a damage row's "that creature"
-                    // is the object its entry tests (CR 603.2, 120.3).
-                    if ev.kind == K::DamageDealt as u8
-                        && dmgtrig::join(prog, (&e, i as u16), rows, ev, out)
-                    {
-                        // CR 608.2c: the source is also a member of the leader's group.
-                        if e.flags & flags::GROUP != 0 {
-                            dmgtrig::member(
-                                prog,
-                                (&e, i as u16),
-                                (rows, ev),
-                                (ri as u16, from, ctl),
-                                out,
-                            )?;
-                        }
-                        continue;
-                    }
-                    let subject = leader_subject(g, prog, &e, &at);
-                    let n = carry::number((g, d, prog), &e, &at, (ctl, back));
-                    let mut amount = dmgtrig::all_sources(rows, ev, n);
-                    if ev.kind == K::DamageDealt as u8
-                        && let Some(n) = dmgtrig::of_batch(g, d, prog, (&e, ctl), &at)
-                    {
-                        if n == 0 {
-                            continue;
-                        }
-                        amount = n;
-                    }
-                    let (times, amount) = last_removed::occurrences(prog, &e, ev, amount);
-                    let amount = super::attack::leader_amount(prog, &e, ev, amount);
-                    let m = Match {
-                        entry: i as u16,
-                        row: ri as u16,
-                        from,
-                        ctl: ctl | mana_now(g, prog, &e) | cast_marks(prog, ev, &e),
-                        subject,
-                        amount,
-                    };
-                    push_times(g, d, prog, (&e, &at), (m, times, again), out)?;
-                    // Engine point (CR 702.29d): a cycled card's discard matches twice.
-                    if gx_state::mutant::on("cycled-discard-triggers-twice")
-                        && ev.flags() & gx_state::event::emit::CYCLED != 0
-                    {
-                        out.push(m)?;
-                    }
-                }
-                EntryMatch::GroupMember(ctl, key) => {
-                    group::append_continuation(&idx, out, (i, ri), from, (ctl, key), at.subject)?;
-                }
-                EntryMatch::Fold => fold_counters(&idx, out, rows, (&e, ri)),
-                EntryMatch::None => {}
-            }
+        collect_one(g, d, prog, (&idx, &c), &at, (batch, back, again), out)?;
+    }
+    Ok(())
+}
+
+/// Returns the live `Pile` of a merged or melded permanent leaving the battlefield in phase 2, or
+/// `None` for any ordinary move.
+#[cold]
+#[inline(never)]
+fn leaving_pile<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ev: &Event,
+    from: u8,
+) -> Option<gx_state::store::d11_copy_faces::Pile> {
+    if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Create as u8 {
+        return None;
+    }
+    let (r, (piles, piles_free)) = g.regions_piles();
+    if from != zone::battlefield(r.n) {
+        return None;
+    }
+    let si = usize::from(ObjRef::from_u32(ev.a).slot);
+    let pid = usize::from(r.slots.get(si)?.pile.checked_sub(1)?);
+    if zone::bit(piles_free, pid) {
+        return None;
+    }
+    piles.get(pid).copied().filter(|p| p.len > 1)
+}
+
+/// Phase-2 (`look_back`) candidate loop for a leaving merged or melded permanent (CR 603.10a,
+/// 731.3, 713.8): permanent/creature leaves rows observe the single permanent once, while
+/// card-destination rows (`is_card_dest`) observe each component with its own destination and
+/// characteristics before the batch writes.
+#[cold]
+#[inline(never)]
+fn collect_pile_back<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (idx, rows, ri, ev): (&TrigIndex<'_>, &[Event], usize, &Event),
+    (before, p): (BeforeRow, gx_state::store::d11_copy_faces::Pile),
+    (batch, again): (u16, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    let from = before.zone();
+    let Some(c_perm) = candidates(g, idx, ev, from) else {
+        return Ok(());
+    };
+    let n = g.regions().n;
+    let subj = subject_of(g, ev, true);
+    let (top_only, multiply_top) = wrong_components();
+    let count = if top_only { 1 } else { usize::from(p.len) };
+    for i in bits(&c_perm) {
+        let e = idx.entry(i);
+        let is_card = e.flags & flags::LOOK_BACK != 0
+            && e.subject_filter & filter::PROGRAM != 0
+            && prog
+                .trigger_by_routine(e.ability & !ABILITY_RECORD)
+                .is_some_and(|t| trig_index::is_card_dest(&t));
+        if !is_card {
+            let at = Seen::of((rows, ri, ev), subj, before);
+            collect_card(g, d, prog, (idx, i), &at, (batch, true, again), out)?;
+            continue;
         }
+        let (word, mask) = (i / 64, 1u64 << (i % 64));
+        for k in 0..count {
+            let comp = pile::pile_comp(&p, if k == 0 || multiply_top { 0 } else { k });
+            let comp_ev = ev.with_c(pile::dest_of(comp, ev, n)).with_b(0);
+            let Some(c_k) = candidates(g, idx, &comp_ev, from) else {
+                continue;
+            };
+            if c_k.get(word).is_none_or(|w| w & mask == 0) {
+                continue;
+            }
+            let at = Seen {
+                pile_comp: comp,
+                ..Seen::of((rows, ri, &comp_ev), subj, before)
+            };
+            collect_card(g, d, prog, (idx, i), &at, (batch, true, again), out)?;
+        }
+    }
+    Ok(())
+}
+
+/// The two wrong readings of the components of a merged or melded permanent that left: only the top one is seen,
+/// and the top one is seen once for each.
+#[inline(always)]
+fn wrong_components() -> (bool, bool) {
+    // Engine point (CR 731.3, 713.8): wrong, only the top component is observed.
+    let top_only = gx_state::mutant::on("merged-card-reads-top-only");
+    // Engine point (CR 731.3, 713.8): wrong, the top component is repeated once per component
+    // instead of observing each component with its own characteristics and ObjRef.
+    let multiply_top = gx_state::mutant::on("merged-card-multiplies-top");
+    (top_only, multiply_top)
+}
+
+/// Phase-4 candidate loop for a merged or melded permanent that left the battlefield (CR 731.3,
+/// 713.8, 603.2c): each component (slot 0 plus its `extras` slots) is observed in its own
+/// destination zone with its own `ObjRef` and characteristics, so the filter runs unchanged on each.
+#[cold]
+#[inline(never)]
+fn collect_pile<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (idx, rows, ri, ev): (&TrigIndex<'_>, &[Event], usize, &Event),
+    (before, (extras, n_extra)): (BeforeRow, ([u16; pile::MAX_EXTRA], u8)),
+    (batch, again): (u16, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    let slot0 = ObjRef::from_u32(ev.a).slot;
+    let from = before.zone();
+    let (top_only, multiply_top) = wrong_components();
+    let count = if top_only {
+        1
+    } else {
+        1 + usize::from(n_extra)
+    };
+    let mut comps: [(Event, u32, Bits); pile::MAX_COMPONENTS] =
+        [(Event::ZERO, 0, [0; _]); pile::MAX_COMPONENTS];
+    let mut all_c: Bits = [0; _];
+    let mut n_comps = 0usize;
+    for k in 0..count {
+        let si = if k == 0 || multiply_top {
+            slot0
+        } else {
+            let Some(&s) = extras.get(k - 1) else {
+                continue;
+            };
+            s
+        };
+        let r = g.regions();
+        let si_u = usize::from(si);
+        let Some(sl) = r
+            .slots
+            .get(si_u)
+            .filter(|sl| !zone::bit(r.free, si_u) && sl.zone != zone::NONE)
+        else {
+            continue;
+        };
+        let obj = ObjRef {
+            slot: si,
+            incarnation: sl.incarnation,
+        }
+        .to_u32();
+        let comp_ev = ev
+            .with_a(obj)
+            .with_c(zone::pack_dest(sl.zone, zone::Pos::Top))
+            .with_b(0);
+        let Some(c) = candidates(g, idx, &comp_ev, from) else {
+            continue;
+        };
+        for (to, of) in all_c.iter_mut().zip(c) {
+            *to |= of;
+        }
+        if let Some(dst) = comps.get_mut(n_comps) {
+            *dst = (comp_ev, obj, c);
+            n_comps += 1;
+        }
+    }
+    for i in bits(&all_c) {
+        let (word, mask) = (i / 64, 1u64 << (i % 64));
+        for (comp_ev, obj, c) in comps.iter().take(n_comps) {
+            if c.get(word).is_none_or(|w| w & mask == 0) {
+                continue;
+            }
+            let at = Seen::of((rows, ri, comp_ev), *obj, before);
+            collect_card(g, d, prog, (idx, i), &at, (batch, false, again), out)?;
+        }
+    }
+    Ok(())
+}
+
+/// Tests every candidate entry in `c` against the single observed event `at`.
+#[inline(always)]
+fn collect_one<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (idx, c): (&TrigIndex<'_>, &Bits),
+    at: &Seen<'_>,
+    (batch, back, again): (u16, bool, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    for i in bits(c) {
+        collect_entry(g, d, prog, (idx, i), at, (batch, back, again), out)?;
+    }
+    Ok(())
+}
+
+/// [`collect_entry`] for one card of a merged or melded permanent that left, apart from the common loop.
+#[cold]
+#[inline(never)]
+fn collect_card<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (idx, i): (&TrigIndex<'_>, usize),
+    at: &Seen<'_>,
+    how: (u16, bool, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    collect_entry(g, d, prog, (idx, i), at, how, out)
+}
+
+/// Tests one candidate entry `i` against the single observed event `at`.
+#[inline(always)]
+fn collect_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (idx, i): (&TrigIndex<'_>, usize),
+    at: &Seen<'_>,
+    (batch, back, again): (u16, bool, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    let (rows, ri, ev, from) = (at.rows, at.ri, at.ev, at.from);
+    let e = idx.entry(i);
+    if skipped((g, d, prog), (&e, back), (rows.len(), ri, ev), out) {
+        return Ok(());
+    }
+    // CR 704.8: a wrong engine lets a leaver see the batch after the
+    // other leavers are gone, so it hears none of their departures.
+    if back
+        && at.subject != e.source
+        && gx_state::mutant::on("leaver-sees-state-after-others")
+        && rows.iter().any(|r| subject_of(g, r, back) == e.source)
+    {
+        return Ok(());
+    }
+    let found = match test_entry(g, d, prog, (idx, &e), at, batch, out) {
+        EntryMatch::None => return Ok(()),
+        // CR 101.2, 603.2: a permanent may say that this event causes no trigger.
+        _ if again && super::again::silenced(g, d, prog, &e, at) => return Ok(()),
+        found => found,
+    };
+    match found {
+        // CR 603.2c, 120.3a: a seat's simultaneous damage losses are one event.
+        EntryMatch::Leader(_) if dmgtrig::fold_loss(idx, out, rows, (&e, ri)) => {}
+        EntryMatch::Leader(ctl) => {
+            push_leader(g, d, prog, (i, &e, at), (ctl, back, again), out)?;
+        }
+        EntryMatch::GroupMember(ctl, key) => {
+            group::append_continuation(idx, out, (i, ri), from, (ctl, key), at.subject)?;
+        }
+        EntryMatch::Fold => fold_counters(idx, out, rows, (&e, ri)),
+        EntryMatch::None => {}
+    }
+    Ok(())
+}
+
+/// Pushes a leader match of entry `i` (`e`) for observed event `at`, folding damage groups and
+/// applying occurrence/again multipliers.
+#[inline(always)]
+fn push_leader<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (i, e, at): (usize, &TrigEntry, &Seen<'_>),
+    (ctl, back, again): (u8, bool, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    let (rows, ri, ev, from) = (at.rows, at.ri, at.ev, at.from);
+    // CR 603.2, 603.2c, 510.2: a per-recipient or per-source
+    // damage row folds later occurrences of the same group into
+    // its leader (CR 120.3), and a damage row's "that creature"
+    // is the object its entry tests (CR 603.2, 120.3).
+    if ev.kind == K::DamageDealt as u8 && dmgtrig::join(prog, (e, i as u16), rows, ev, out) {
+        // CR 608.2c: the source is also a member of the leader's group.
+        if e.flags & flags::GROUP != 0 {
+            dmgtrig::member(prog, (e, i as u16), (rows, ev), (ri as u16, from, ctl), out)?;
+        }
+        return Ok(());
+    }
+    let subject = leader_subject(g, prog, e, at);
+    let n = carry::number((g, d, prog), e, at, (ctl, back));
+    let mut amount = dmgtrig::all_sources(rows, ev, n);
+    if ev.kind == K::DamageDealt as u8
+        && let Some(n) = dmgtrig::of_batch(g, d, prog, (e, ctl), at)
+    {
+        if n == 0 {
+            return Ok(());
+        }
+        amount = n;
+    }
+    let (times, amount) = last_removed::occurrences(prog, e, ev, amount);
+    let amount = super::attack::leader_amount(prog, e, ev, amount);
+    let m = Match {
+        entry: i as u16,
+        row: ri as u16,
+        from,
+        ctl: ctl | mana_now(g, prog, e) | cast_marks(prog, ev, e),
+        subject,
+        amount,
+    };
+    push_times(g, d, prog, (e, at), (m, times, again), out)?;
+    // Engine point (CR 702.29d): a cycled card's discard matches twice.
+    if gx_state::mutant::on("cycled-discard-triggers-twice")
+        && ev.flags() & gx_state::event::emit::CYCLED != 0
+    {
+        out.push(m)?;
     }
     Ok(())
 }
@@ -774,6 +1084,8 @@ fn own_kind<G: EmitStore + ?Sized>(
 
 /// The tests after the bucket: qualifier, subject filter, "one or more",
 /// a once-only delayed trigger, and the intervening "if" (CR 603.4).
+// inline(always): called apart it costs `trigger_wipe` 3.7% of its instructions (4 seats, batch 35).
+#[inline(always)]
 pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,

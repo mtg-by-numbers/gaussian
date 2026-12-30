@@ -290,8 +290,12 @@ struct Found<'a> {
 }
 
 fn find_source<'a>(ins: &'a [Value]) -> Option<Found<'a>> {
-    if let Some(j) = ins.iter().position(|x| top_card(x).is_some())
-        && let Some((who, take, r)) = top_card(&ins[j])
+    let any_revealed = |slice: &[Value]| slice.iter().any(has_earlier_revealed);
+    if let Some(j) = ins
+        .iter()
+        .enumerate()
+        .position(|(j, x)| top_card(x, any_revealed(&ins[j + 1..])).is_some())
+        && let Some((who, take, r)) = top_card(&ins[j], any_revealed(&ins[j + 1..]))
     {
         let reveals = |x: &Value| kind(field(args(x), "operation")) == Some("Reveal");
         if !ins.iter().enumerate().any(|(i, x)| i != j && reveals(x))
@@ -375,6 +379,20 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     }
     let since = crate::fields::mark();
     let Some(src) = find_source(ins) else {
+        // An optional reveal wraps the reveal and its follow-up in one `Optional` body (CR 701.20a).
+        for (i, inst) in ins.iter().enumerate() {
+            if kind(inst) == Some("Optional")
+                && let Some(sub) = field(field(args(inst), "body"), "instructions").arr()
+                && find_source(sub).is_some()
+                && let Ok(before) = results::start(&ins[..i])
+                && let Some(new_sub) = rewrite(sub, before + lead)?
+            {
+                let mut out = ins.to_vec();
+                let body = with(field(args(inst), "body"), "instructions", Value::Arr(new_sub));
+                out[i] = with(inst, "args", with(args(inst), "body", body));
+                return Ok(Some(out));
+            }
+        }
         return Ok(None);
     };
     let at = i64::try_from(results::start(&ins[..src.j])? + lead)
@@ -385,9 +403,10 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
             r: src.r,
             at,
             take: src.take,
-            again: (src.fold_pick && k == src.j + 1)
-                .then_some(src.take)
-                .flatten(),
+            again: (src.fold_pick
+                && !ins[src.j + 1..k].iter().any(|x| holds(x, "Move")))
+            .then_some(src.take)
+            .flatten(),
             zone: src.zone,
             hand_owner: src.hand_owner,
             bottom_ok: src.bottom_ok,
@@ -583,13 +602,38 @@ fn earlier_number(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     ))
 }
 
+/// `CopyOf { object: Earlier { what: Revealed } }` after a single-card reveal (CR 707.2, 701.20a):
+/// copies the revealed card (`KeptOne(at)`).
+fn copy_revealed(v: &Value, c: &Ctx<'_>) -> Option<Value> {
+    if kind(v) != Some("CopyOf") || !c.single {
+        return None;
+    }
+    let o = field(args(v), "object");
+    let a = args(o);
+    if kind(o) != Some("Earlier")
+        || field(a, "what").str() != Some("Revealed")
+        || !matches!(field(a, "by"), Value::Null)
+    {
+        return None;
+    }
+    crate::fields::read(o);
+    // Wrong lowering (scenario mutant, CR 707.2, 701.20a): copies the source instead of the revealed card.
+    let one = if crate::toggle::on("revealed-copy-keeps-self") {
+        bare("Source")
+    } else {
+        of(crate::lower::result_set::kept::KEPT_ONE, Value::Int(c.at))
+    };
+    Some(with(v, "args", with(args(v), "object", one)))
+}
+
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
     match v {
         Value::Obj(m) => {
             if is_observed(v, c.r) {
                 return Err(());
             }
-            if let Some(node) = earlier_number(v, c)
+            if let Some(node) = copy_revealed(v, c)
+                .or_else(|| earlier_number(v, c))
                 .or_else(|| reorder_bottom(v, c))
                 .or_else(|| matches_observed(v, c))
                 .or_else(|| retarget(v, c))
@@ -686,8 +730,20 @@ fn opt_wrap(op: Value, mut rest: Vec<Value>) -> Value {
     )
 }
 
-fn top_card(inst: &Value) -> Option<(&Value, &Value, i64)> {
-    let (r, a) = op_of(inst, "Reveal").filter(|(r, _)| (0..UNUSED).contains(r))?;
+fn has_earlier_revealed(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (kind(v) == Some("Earlier") && field(args(v), "what").str() == Some("Revealed"))
+                || m.iter().any(|(_, x)| has_earlier_revealed(x))
+        }
+        Value::Arr(xs) => xs.iter().any(has_earlier_revealed),
+        _ => false,
+    }
+}
+
+fn top_card(inst: &Value, allow_unused: bool) -> Option<(&Value, &Value, i64)> {
+    let (r, a) = op_of(inst, "Reveal")
+        .filter(|(r, _)| (0..UNUSED).contains(r) || (allow_unused && *r >= UNUSED))?;
     let take = a.get("objects")?;
     let (count, who) = top_take_of(take)?;
     is_const_one(count).then_some((who, take, r))
@@ -987,7 +1043,14 @@ fn matches_observed(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     }
     let a = (kind(v) == Some("ObjectMatches")).then(|| args(v))?;
     let q = a.get("object").filter(|q| kind(q) == Some("Query"))?;
-    if field(args(q), "index").int() != Some(0) || !is_observed(field(args(q), "objects"), c.r) {
+    if field(args(q), "index").int() != Some(0) {
+        return None;
+    }
+    let objs = field(args(q), "objects");
+    let same_lib = c
+        .take
+        .is_some_and(|t| field(args(t), "objects") == objs);
+    if !(is_observed(objs, c.r) || same_lib) {
         return None;
     }
     crate::fields::consume(q, "CR 701.20e: testing the looked-at card");

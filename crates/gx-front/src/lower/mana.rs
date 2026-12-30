@@ -325,6 +325,12 @@ fn of_the_spell(e: &Effect) -> bool {
             Library::Scry(PlayerRef::You, _) | Library::Surveil(PlayerRef::You, _)
         ),
         Effect::CopySpell(c) => c.spell == ObjRef::EventSubject,
+        Effect::SpellEntersWith(ObjRef::EventSubject, _, _) => true,
+        Effect::Continuous(c) => {
+            c.on == gx_ir::effect::Recipient::Objects(gx_ir::filter::ObjSet::One(
+                ObjRef::EventSubject,
+            ))
+        }
         _ => false,
     }
 }
@@ -360,7 +366,18 @@ fn trigger(w: &Value) -> Result<Body, Refusal> {
     let program = w.get("body").filter(|b| kind(b) == Some("Program"));
     let program = program.filter(|_| no("abilities") && no("this_turn"));
     let program = program.ok_or_else(|| shape("mana when spent"))?;
-    let body = super::ability::body(Some(args(program)), Vec::new())?;
+    let prog_val = args(program);
+    let body = if let Some(ins) = prog_val.get("instructions").and_then(Value::arr)
+        && let Some(expanded) = super::effect_on::split_effects(ins)
+    {
+        let copy = Value::Obj(vec![("instructions".into(), Value::Arr(expanded))]);
+        let since = crate::fields::mark();
+        let b = super::ability::body(Some(&copy), Vec::new())?;
+        crate::fields::read_rewritten(since, prog_val, &copy);
+        b
+    } else {
+        super::ability::body(Some(prog_val), Vec::new())?
+    };
     if !body.targets.is_empty() || !body.effects.iter().all(of_the_spell) {
         return Err(shape("mana when spent"));
     }

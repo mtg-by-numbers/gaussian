@@ -64,10 +64,12 @@ where
     }
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
     let res =
-        emit_rows::<J, L, G>(g, d, log, pcx.prog, rows, batch, pay).and_then(|()| match pre {
-            Some(pre) => tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre),
-            None => Ok(()),
-        });
+        emit_rows::<J, L, G>(g, d, log, pcx.prog, (rows, batch, pay), None).and_then(
+            |()| match pre {
+                Some(pre) => tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre),
+                None => Ok(()),
+            },
+        );
     if let Err(err) = res {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
@@ -184,9 +186,8 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     d: &mut G::Derived,
     log: &mut L,
     prog: &dyn Program,
-    rows: &[Event],
-    batch: u16,
-    pay: Pay<'_>,
+    (rows, batch, pay): (&[Event], u16, Pay<'_>),
+    mut extras: Option<(&mut crate::trigger::Matches<'_>, usize)>,
 ) -> Result<(), ActError> {
     take_batch(g, batch)?;
     let mut shuffled = 0u16;
@@ -235,6 +236,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             (&row, i, batch),
             (rows, pay.words),
             &mut has_piles,
+            extras.as_mut().map(|(m, base)| (&mut **m, *base)),
         )?;
         match hides {
             None => {}
@@ -285,7 +287,7 @@ where
         let Some(gone) = out.get(..k).filter(|x| !x.is_empty()) else {
             return Ok(());
         };
-        emit_rows::<J, L, G>(g, d, log, pcx.prog, gone, batch, pay)?;
+        emit_rows::<J, L, G>(g, d, log, pcx.prog, (gone, batch, pay), None)?;
         crate::trigger::after_write::<J, L, G>(
             g,
             d,
@@ -323,7 +325,7 @@ where
     let Some(fell) = out.get(..k).filter(|x| !x.is_empty()) else {
         return Ok(());
     };
-    emit_rows::<J, L, G>(g, d, log, pcx.prog, fell, batch, pay)?;
+    emit_rows::<J, L, G>(g, d, log, pcx.prog, (fell, batch, pay), None)?;
     crate::trigger::after_write::<J, L, G>(
         g,
         d,
@@ -353,10 +355,11 @@ fn emit_in_turn<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     at: (&Event, usize, u16),
     all: (&[Event], &[u16]),
     has_piles: &mut bool,
+    extras: Option<(&mut crate::trigger::Matches<'_>, usize)>,
 ) -> Result<(), ActError> {
     match deferred {
-        None => emit_one::<J, L, G>((g, d, log), at, all, has_piles),
-        Some(w) => w.emit_or_defer::<J, L, G>((g, d, log), at, all, has_piles),
+        None => emit_one::<J, L, G>((g, d, log), at, all, has_piles, extras),
+        Some(w) => w.emit_or_defer::<J, L, G>((g, d, log), at, all, has_piles, extras),
     }
 }
 
@@ -389,6 +392,7 @@ impl DeferredPiles {
         (row, i, batch): (&Event, usize, u16),
         (rows, words): (&[Event], &[u16]),
         has_piles: &mut bool,
+        mut extras: Option<(&mut crate::trigger::Matches<'_>, usize)>,
     ) -> Result<(), ActError> {
         if *has_piles
             && i < self.last_create
@@ -398,11 +402,23 @@ impl DeferredPiles {
             *slot = Some((i, *row));
             self.n += 1;
         } else {
-            emit_one::<J, L, G>((g, d, log), (row, i, batch), (rows, words), has_piles)?;
+            emit_one::<J, L, G>(
+                (g, d, log),
+                (row, i, batch),
+                (rows, words),
+                has_piles,
+                extras.as_mut().map(|(m, base)| (&mut **m, *base)),
+            )?;
         }
         if self.last_create == i {
             for (di, drow) in self.rows.iter().take(self.n).flatten() {
-                emit_one::<J, L, G>((g, d, log), (drow, *di, batch), (rows, words), has_piles)?;
+                emit_one::<J, L, G>(
+                    (g, d, log),
+                    (drow, *di, batch),
+                    (rows, words),
+                    has_piles,
+                    extras.as_mut().map(|(m, base)| (&mut **m, *base)),
+                )?;
             }
             self.n = 0;
         }
@@ -418,9 +434,10 @@ fn emit_one<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (row, i, batch): (&Event, usize, u16),
     (rows, words): (&[Event], &[u16]),
     has_piles: &mut bool,
+    extras: Option<(&mut crate::trigger::Matches<'_>, usize)>,
 ) -> Result<(), ActError> {
     if *has_piles && is_pile_leave(g, row) {
-        emit_pile_leave::<J, L, G>((g, d, log), (row, i, batch), (rows, words))?;
+        emit_pile_leave::<J, L, G>((g, d, log), (row, i, batch), (rows, words), extras)?;
     } else {
         emit::<J, L, G>(g, d, log, row, words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
@@ -459,6 +476,7 @@ fn emit_pile_leave<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
     (row, i, batch): (&Event, usize, u16),
     (rows, words): (&[Event], &[u16]),
+    extras: Option<(&mut crate::trigger::Matches<'_>, usize)>,
 ) -> Result<(), ActError> {
     let refused = |err| ActError::Emit { row: i as u16, err };
     let mut others = [None; pile::MAX_EXTRA];
@@ -472,9 +490,29 @@ fn emit_pile_leave<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         from = o.map_or(r.slots.len(), |s| s + 1);
     }
     let first = emit::<J, L, G>(g, d, log, row, words).map_err(refused)?;
+    if first == ObjRef::NONE {
+        return Ok(());
+    }
+    // CR 731.3, 713.8: record the extra component slots for phase-4 trigger observation
+    // (including hidden destinations such as hand or library).
+    if let Some((matches, base)) = extras {
+        let r = g.regions();
+        let mut live = [0u16; pile::MAX_EXTRA];
+        let mut n = 0usize;
+        for idx in others.into_iter().flatten() {
+            if !zone::bit(r.free, idx)
+                && r.slots.get(idx).is_some_and(|sl| sl.zone != zone::NONE)
+                && let Some(dst) = live.get_mut(n)
+            {
+                *dst = idx as u16;
+                n += 1;
+            }
+        }
+        matches.record_pile_extras(base + i, live.get(..n).unwrap_or(&[]));
+    }
     // Engine point (CR 713.8c, 731.3c): wrong, the other cards of the permanent lose track of
     // the first when they reach a public zone.
-    if first == ObjRef::NONE || gx_state::mutant::on("pile-cards-lose-each-other") {
+    if gx_state::mutant::on("pile-cards-lose-each-other") {
         return Ok(());
     }
     let first_tag = crate::marks::link::tag(first.to_u32());

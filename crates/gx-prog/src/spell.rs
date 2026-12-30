@@ -741,8 +741,11 @@ impl On {
     /// (CR 603.6c), so it is matched against the state after the event.
     pub const fn looks_back(self) -> bool {
         use crate::static_cond::zone_bit::{ALL, BATTLEFIELD, GRAVEYARD};
-        // CR 603.6c, 603.10a: "put into exile from anywhere" is no leaves-the-battlefield ability.
-        if let Self::ToExile(from) | Self::ToHand(from) | Self::ToLibrary(from) = self {
+        // CR 603.6c, 603.10a: "put into exile from anywhere" is no leaves-the-battlefield ability;
+        // exile from graveyards and/or the battlefield looks back, and moves into a hand or
+        // library look back when the moved object was in a public zone (checked per-event in
+        // `gx-core::trigger::observe`).
+        if let Self::ToExile(from) = self {
             return from != ALL && from & (BATTLEFIELD | GRAVEYARD) != 0;
         }
         matches!(
@@ -752,6 +755,8 @@ impl On {
                 | Self::LeaveAlive
                 | Self::LeaveToHand
                 | Self::LeaveToCommand
+                | Self::ToHand(_)
+                | Self::ToLibrary(_)
                 | Self::Unattached
                 | Self::Countered
                 | Self::PlayerLoses

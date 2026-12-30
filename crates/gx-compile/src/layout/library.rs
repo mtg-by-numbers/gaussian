@@ -60,7 +60,7 @@ pub(super) fn into_zone(
         }
         // CR 603.10a: a card put into a hand from a graveyard looks back to the graveyard.
         Zone::Hand if zones == zone_bit::GRAVEYARD => Ok(On::ToHand(zones)),
-        // CR 603.6c: a card put into a library from anywhere does not look back.
+        // CR 603.6c: a card put into a library from anywhere.
         Zone::Library if zones == zone_bit::ALL => Ok(On::ToLibrary(zones)),
         _ => Err("engine:zone change trigger".into()),
     }
@@ -122,42 +122,4 @@ pub(super) fn entered(
         return Err("engine:attacking as it enters".into());
     }
     Ok(cond)
-}
-
-/// Refuses "whenever a card is put into a library from anywhere" whose effect is on more than its own source. The
-/// source that is put there with the others would trigger (CR 603.10a), and [`On::ToLibrary`] doesn't look back; when all
-/// it does is put counters on itself, nothing of that shows.
-pub(super) fn left_with_others(
-    ev: &gx_ir::ability::TriggerEvent,
-    body: &gx_ir::effect::Body,
-) -> Result<(), super::Refusal> {
-    use gx_ir::ability::TriggerEvent as T;
-    use gx_ir::effect::Effect;
-    use gx_ir::filter::{ObjRef, ObjSet};
-    let ev = if let T::Batch(inner) = ev {
-        &**inner
-    } else {
-        ev
-    };
-    let into = matches!(
-        ev,
-        T::ZoneChange {
-            from: None,
-            to: Zone::Library,
-            ..
-        }
-    );
-    let own = |e: &Effect| {
-        matches!(
-            e,
-            Effect::AddCounters {
-                on: ObjSet::One(ObjRef::Source),
-                ..
-            }
-        )
-    };
-    if into && !body.effects.iter().all(own) {
-        return Err("engine:put into a library with its source (CR 603.10a)".into());
-    }
-    Ok(())
 }

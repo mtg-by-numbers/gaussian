@@ -171,6 +171,21 @@ fn group_tests(
     Ok(())
 }
 
+/// `this` bits for `On::Cast` event amounts (`SPELL_X` or `INSTANT_SORCERY_BEFORE`).
+fn cast_amount_bits(on: On, this: u8, c: &routine::Compiled) -> Result<u8, Refusal> {
+    let Some(all_players) = c.reads_cast_before else {
+        return Ok(u8::from(c.reads_cast_x) * this::SPELL_X);
+    };
+    if on != On::Cast
+        || c.reads_cast_x
+        || this & this::SPELL_SOURCE != 0
+        || this & this::RELATION_MASK == this::SOURCE
+    {
+        return Err("engine:cast-before on non-cast trigger".into());
+    }
+    Ok(this::INSTANT_SORCERY_BEFORE | if !all_players { this::SPELL_X } else { 0 })
+}
+
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
@@ -211,8 +226,8 @@ pub(super) fn trigger_row_with(
     let group = (c.reads_group || reads) && !held && !row;
     let (on, counters) = counters::grouped(ev, on, (group, counters), st)?;
     this |= event_bits(ev, batch, counters::limit(ev, nth, once), group, st);
-    // CR 107.3e: the row's amount is the X of the spell cast; a cycle row's always is ([`routine::cast_x`]).
-    this |= (u8::from(c.reads_cast_x) * this::SPELL_X) | atkwith::named(ev, &c, &targets);
+    // CR 107.3e, 601.2i: the row's amount is the X of the spell cast or instants/sorceries before it.
+    this |= cast_amount_bits(on, this, &c)? | atkwith::named(ev, &c, &targets);
     let count = ((nth, once, counters, own_attack(ev)), (which, batch));
     let row = nth::cond((on, ev), count, body, (st, &mut c))?;
     let ((got, members), marks) = atkwith::cond(ev, row, this, st)?;
@@ -356,7 +371,6 @@ fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
 /// gives control of the spell cast.
 fn refuse_shapes(ev: &TriggerEvent, body: &Body) -> Result<(), Refusal> {
     crate::effects::spell_control::of_event(ev, body)?;
-    library::left_with_others(ev, body)?;
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }

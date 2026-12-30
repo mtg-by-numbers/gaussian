@@ -1,0 +1,66 @@
+# Four seats. A real artifact (Oracle id 49b86b51-e1ef-4e27-84d2-66166481e0a5): whenever an instant
+# or sorcery spell is cast during your turn, deals damage to any target equal to 1 plus the number
+# of instant and sorcery spells cast before that spell this turn. A creature spell does not add to
+# the count; an opponent's instant during your turn triggers it and you choose the target (CR 601.2i, 608.2h).
+scenario a-real-tower-deals-damage-for-instant-and-sorcery-spells-cast-before
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger multiplayer damage
+def "Stand-in Tower" oracle 49b86b51-e1ef-4e27-84d2-66166481e0a5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+life p2 20
+life p3 20
+life p4 20
+card p1 battlefield "Stand-in Tower" as @t
+card p1 hand "Stand-in Bear" as @b
+card p1 hand "Stand-in Spark" as @s1
+card p2 hand "Stand-in Spark" as @s2
+mana p1 {1}{G}{R}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Creature spell first: does not trigger Tower and does not count as instant/sorcery.
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# First instant this turn: Tower deals 1 + 0 = 1 to p3 (Spark deals 3 to p4).
+p1 cast @s1 target p4
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 19
+
+[actions]
+# Spark resolves (p4: 20 -> 17), then p2 casts an instant during p1's turn: Tower deals 1 + 1 = 2 to p3!
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @s2 target p4
+p1 choose p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 17
+life p4 17

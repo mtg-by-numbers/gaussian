@@ -245,6 +245,15 @@ fn put_picks(
         let alone = zone == LIBRARY_TOP && matches!(take, Take::UpTo(1) | Take::Exactly(1));
         let cause = u16::from(shown && (zone == HAND || alone)) * gx_prog::op::SHOWN_MOVE;
         t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
+        if zone == EXILE && *rest != Rest::Graveyard {
+            crate::routine::results::record_this_way(t);
+            crate::routine::results::set_apart(t)?;
+            // Wrong compile (scenario mutant, CR 611.1): the exiled card's result
+            // is lost before a following play permission reads it.
+            if crate::toggle::on("look-exile-hides-result") {
+                crate::routine::results::empty_left(t);
+            }
+        }
         t.clear_found();
         if zone == EXILE_FACE_DOWN {
             // Wrong compile (scenario mutant, CR 406.3): the looker loses sight of it.

@@ -25,10 +25,11 @@ use crate::control::{Ctx, GameStore, StepError};
 pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
+    from_hand: bool,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     if prog.has_turn_rules() || crate::control::player_rules::can_give(prog) {
-        next_spell(cx, o)?;
+        next_spell(cx, o, from_hand)?;
     }
     if cx.g.regions().header.ce_watch == 0 {
         return Ok(());
@@ -85,6 +86,7 @@ fn end_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
+    from_hand: bool,
 ) -> Result<(), StepError> {
     use crate::marks::{link, turn_rule};
     use gx_prog::player_rule::{kind::CANT_BE_COUNTERED, spells};
@@ -111,8 +113,17 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let up = s.status & gx_state::zone::status::FACE_DOWN == 0;
     let would = costmods::as_spell(cx, seat, (o.slot, s.face), (!up).then_some(s.down));
     let kinds = turn_rule::Kinds::of(prog, up.then_some((s.card, s.face)), would.as_ref());
-    let (mut batch, mut from, mut shield) = (None, 0, false);
+    let from_hand = !copy && from_hand;
+    let (mut batch, mut from) = (None, 0);
+    let (mut shield, mut plus_one, mut to_hand) = (false, 0u16, false);
     while let Some(row) = turn_rule::next_row(cx.g, prog, (seat, from), (types, &kinds)) {
+        if row.n & spells::HAND_TO_HAND != 0
+            && !from_hand
+            && !gx_state::mutant::on("next-hand-ignores-from-hand")
+        {
+            from = row.at + 1;
+            continue;
+        }
         let b = match batch {
             Some(b) => b,
             None => cx.batch()?,
@@ -122,7 +133,10 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !gx_state::mutant::on("next-uncounterable-not-used-up") {
             used_up(cx, b, row)?;
         }
-        shield |= row.n & spells::AS_FLASH == 0;
+        let plain_unc = row.n & (spells::AS_FLASH | spells::PLUS_ONE | spells::HAND_TO_HAND) == 0;
+        shield |= plain_unc || row.n & spells::UNCOUNTERABLE != 0;
+        plus_one = plus_one.saturating_add(u16::from(row.n & spells::PLUS_ONE != 0));
+        to_hand |= row.n & spells::HAND_TO_HAND != 0;
         from = row.at + 1;
     }
     // CR 707.12: a copy that is cast was cast, so this turn's rule covers it; the mark says so, as a
@@ -130,15 +144,49 @@ fn next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !shield && copy && turn_rule::any(cx.g, seat, CANT_BE_COUNTERED, |n| n & mask != 0) {
         shield = true;
     }
+    mark_next_spell(cx, batch, o, (shield, plus_one, to_hand))
+}
+
+/// Writes the marks that consumed next-spell rows leave on the spell `o` (CR 101.2, 614.1c, 608.2n).
+fn mark_next_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut batch: Option<u16>,
+    o: ObjRef,
+    (shield, plus_one, to_hand): (bool, u16, bool),
+) -> Result<(), StepError> {
+    use crate::marks::link;
+    let mut ensure_batch = |cx: &mut Ctx<'_, '_, J, L, G, C>| -> Result<u16, StepError> {
+        match batch {
+            Some(b) => Ok(b),
+            None => {
+                let b = cx.batch()?;
+                batch = Some(b);
+                Ok(b)
+            }
+        }
+    };
     if shield {
-        let b = match batch {
-            Some(b) => b,
-            None => cx.batch()?,
-        };
+        let b = ensure_batch(cx)?;
         let ev = Event::new(K::LinkSet, b)
             .with_a(o.to_u32())
             .with_b(u32::from(link::SPELL_UNCOUNTERABLE) | 1 << 16);
         cx.emit_with(&ev, &[])?;
+    }
+    // Engine point (CR 614.1c): wrong, the +1/+1 counter from the next-spell rule is dropped.
+    if plus_one > 0 && !gx_state::mutant::on("next-spell-plus-one-dropped") {
+        let had = crate::act::entering::spell_fact::given(&cx.g.regions(), o.to_u32())
+            .find(|(k, _)| k.link == link::ENTERS_WITH_PLUS)
+            .map_or(0, |(_, n)| n);
+        let sum = u32::from(had.saturating_add(plus_one));
+        let b = ensure_batch(cx)?;
+        let ev = Event::new(K::LinkSet, b)
+            .with_a(o.to_u32())
+            .with_b(u32::from(link::ENTERS_WITH_PLUS) | sum << 16);
+        cx.emit_with(&ev, &[])?;
+    }
+    // Engine point (CR 608.2n, 614.1a): wrong, the resolve-to-hand replacement is dropped.
+    if to_hand && !gx_state::mutant::on("next-spell-to-hand-dropped") {
+        super::origin::rebound::designate(cx, o, gx_state::facts::id::BUYBACK)?;
     }
     Ok(())
 }

@@ -149,7 +149,7 @@ pub(super) fn dest<const PILE: bool>(ev: &Event, n: usize) -> u32 {
 }
 
 /// The destination of the part `c` of a permanent moved as `ev` ([`ORIG_DEST`]).
-fn dest_of(c: u32, ev: &Event, n: usize) -> u32 {
+pub fn dest_of(c: u32, ev: &Event, n: usize) -> u32 {
     let second = if zone::kind(zone::unpack_dest(ev.c()).0, n) == ZoneKind::Command {
         (c >> 30) & 3 == 0 && commander_apart(ev, n)
     } else {

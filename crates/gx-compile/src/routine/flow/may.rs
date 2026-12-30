@@ -74,6 +74,9 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
         ObjSet::Zone { .. } | ObjSet::Without(..) | ObjSet::Held => {
             Some(crate::effects::play_cards(x, true, c, t))
         }
+        ObjSet::EventGroupWhere(ref f) if matches!(**f, Filter::Zone(Zone::Graveyard)) => {
+            Some(crate::effects::play_cards(x, true, c, t))
+        }
         ObjSet::Top(_) if x.count != u8::MAX => Some(crate::effects::play_cards(x, true, c, t)),
         ObjSet::One(
             ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source | ObjRef::GrantingObject,

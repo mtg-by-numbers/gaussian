@@ -279,7 +279,12 @@ pub(in crate::lower) fn unnamed<T>(r: &Result<T, Refusal>) -> bool {
         ]
         .map(shape)
         .contains(e)
-            || ["Expr::ObjectProperty", "EffectEvaluation::LiveObjects"].contains(&e.as_str())
+            || [
+                "Expr::ObjectProperty",
+                "EffectEvaluation::LiveObjects",
+                "ObjectRef::Query",
+            ]
+            .contains(&e.as_str())
     })
 }
 
@@ -491,6 +496,9 @@ fn held_number(n: &Value, r: i64, op: &Value) -> Option<Value> {
 /// Whether the move `op` in `list[at]` moves one object at most, the one a later "it" names: one
 /// object, one chosen, or the one card a reveal found (CR 608.2c).
 fn moves_one(list: &[Value], at: usize, op: &Value) -> bool {
+    if kind(op) == Some("Destroy") {
+        return args(op).get("objects").and_then(kind) == Some("One");
+    }
     if kind(op) == Some("Sacrifice") {
         let a = args(op);
         let n = a.get("choose").and_then(|c| c.get("AsManyAsCan"));
@@ -501,7 +509,11 @@ fn moves_one(list: &[Value], at: usize, op: &Value) -> bool {
     objects.is_some_and(|o| {
         let n = args(o).get("count").filter(|_| kind(o) == Some("Take"));
         let top = n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
-        kind(o) == Some("One") || top || moved_one_choice(list, at, op) || one_found(&list[..at], o)
+        kind(o) == Some("One")
+            || kind(o) == Some(KEPT_SET)
+            || top
+            || moved_one_choice(list, at, op)
+            || one_found(&list[..at], o)
     })
 }
 
@@ -585,6 +597,17 @@ fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
             && a.get("phase").and_then(Value::str) == Some("After")
             && matches!(a.get("index").and_then(Value::int), None | Some(0))
     };
+    let query_after = |v: &Value| {
+        let a = args(v);
+        kind(v) == Some("Query")
+            && a.get("objects").and_then(kind) == Some("Transition")
+            && matches!(a.get("index").and_then(Value::int), None | Some(0))
+            && {
+                let t = args(a.get("objects").unwrap_or(&Value::Null));
+                t.get("result").and_then(Value::int) == Some(r)
+                    && t.get("phase").and_then(Value::str) == Some("After")
+            }
+    };
     let a = args(n);
     let id = Value::Int(i64::from(KEPT) + r);
     // CR 608.2h: a sacrificed permanent is read as it last was, whichever the text says.
@@ -595,7 +618,7 @@ fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
         return sent_to(op).map(|_| with(n, "object", replace(o, o, &node(KEPT_ONE, id))));
     }
     let new = match kind(n)? {
-        "One" if after(a) => node(KEPT_SET, id),
+        "One" if after(a) || query_after(a) => node(KEPT_SET, id),
         // Wrong lowering (scenario mutant, CR 608.2c): the object is not tested.
         "ObjectMatches" if object() && crate::toggle::on("moved-object-is-not-tested") => {
             any_of(kept_where(id, &node("Any", Value::Null)))

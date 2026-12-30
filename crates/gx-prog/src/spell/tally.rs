@@ -221,8 +221,12 @@ pub const fn found_after_leaving(id: u16) -> bool {
 /// 800.4i): of a program's watches `of` and rows kept of earlier turns `kept`, or a fixed tally.
 pub fn found_of_one_who_left(id: u16, of: &[Watch], kept: &[Kept]) -> bool {
     let id = id & 0xFF;
-    // What is kept of an earlier turn is found as the tally it was kept from is.
+    // What is kept of an earlier turn is found as the tally it was kept from is; a turn-start
+    // snapshot of a player (CR 500.1, 800.4i) stays readable after they leave the game.
     let row = (id.checked_sub(KEPT_FROM)).and_then(|k| kept.get(usize::from(k)));
+    if row.is_some_and(|r| r.span == span::TURN_BEGAN) {
+        return true;
+    }
     let id = row.map_or(id, |row| row.of);
     match id.checked_sub(WATCH_FROM) {
         None => found_after_leaving(id),
@@ -481,6 +485,21 @@ pub mod span {
     pub const THIS_GAME: u8 = 3;
     /// The seat's own last turn that is over, whole: a number, or a mask of seats.
     pub const OWN_LAST_TURN: u8 = 4;
+    /// A per-seat value recorded as the turn began (CR 500.1, 608.2h): `Kept.of` is a
+    /// [`turn_began`] code rather than a tally id.
+    pub const TURN_BEGAN: u8 = 5;
+}
+
+/// Which per-seat value a [`Kept`] row with [`span::TURN_BEGAN`] records as each turn begins.
+pub mod turn_began {
+    /// The seat's life total (clamped at 0 for positive-only uses, CR 107.1b).
+    pub const LIFE: u16 = 0;
+    /// The number of cards in the seat's hand.
+    pub const CARDS_IN_HAND: u16 = 1;
+    /// The number of untapped lands the seat controlled (before the untap step, CR 502.1).
+    pub const UNTAPPED_LANDS: u16 = 2;
+    /// 1 if the seat was the monarch, else 0 (CR 726.2).
+    pub const MONARCH: u16 = 3;
 }
 
 /// The first id of what the row keeps of earlier turns (`gx_state::event::tally::HISTORY_FROM`):

@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id 35ab189a-adc8-48d6-82d2-53eb56a4d5e4)
+# replaces damage that would be dealt to it with its controller sacrificing
+# that many permanents instead (CR 614.6), and its tap ability grants flashback
+# to an instant card in graveyard which is then exiled on resolution (ruling 2021-03-19).
+scenario a-real-zombie-replaces-damage-with-sacrificing-that-many-permanents
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace damage sacrifice flashback oracle multiplayer
+def "Stand-in Zombie" oracle 35ab189a-adc8-48d6-82d2-53eb56a4d5e4
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Zombie" as @zomb
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 graveyard "Stand-in Spark" as @own_spark
+mana p1 {R}
+card p2 hand "Stand-in Spark" as @bolt
+mana p2 {R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @bolt target @zomb
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @f1 @f2 @f3
+
+[expect]
+decision p1 priority main1
+zone @zomb battlefield
+damage @zomb 0
+zone @f1 graveyard
+zone @f2 graveyard
+zone @f3 graveyard
+
+[actions]
+p1 activate @zomb target @own_spark
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @own_spark as given-flashback target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @own_spark exile
+life p2 37

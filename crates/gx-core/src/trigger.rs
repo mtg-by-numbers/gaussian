@@ -258,6 +258,7 @@ where
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     out.fresh = gx_view::derive::fresh_or_answered(&*d, ViewId::TrigIndex);
+    out.source_pick = pcx.prog.rare() & gx_prog::rare::SOURCE_PICK != 0;
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
     Ok(any_attached)
 }
@@ -423,6 +424,12 @@ fn cast_amount<G: EmitStore + ?Sized>(
     if ev.kind != K::CastCommitted as u8 || p.amount != 0 {
         return;
     }
+    // CR 601.2i, 608.2h: instant/sorcery spells cast before this spell this turn (`carry` stored
+    // `count + 1`). Engine point: fall through to every spell cast this turn.
+    if x.amount != 0 && !gx_state::mutant::on("cast-before-reads-all-casts") {
+        p.amount = x.amount - 1;
+        return;
+    }
     // CR 107.3e, 601.2b: the X the spell has as it becomes cast. Engine point: the count stands.
     if x.ctl & group::SPELL_X != 0 && !gx_state::mutant::on("cast-x-reads-the-cast-count") {
         p.amount = u16::try_from(cond::source_cast_x(g, x.subject)).unwrap_or(u16::MAX);
@@ -517,7 +524,7 @@ where
             let e = idx.entry(x.entry as usize);
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
             let live_unattach = live_unattach(&e, &ev);
-            let obj_ctl = player::event_controller(&*d, &e, &ev);
+            let obj_ctl = player::event_controller(&*d, &e, &ev, x.subject);
             let mut p = record(&e, &ev, batch, x, obj_ctl);
             if e.flags & flags::DELAYED != 0 {
                 kept_player(g, e.row, &mut p);

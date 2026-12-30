@@ -4,7 +4,7 @@
 
 use super::{Ask, Pick, Prompt, World, Zone};
 use crate::proof::cost::{Cost, Part};
-use crate::proof::text::{Filt, Num, Sel, Who};
+use crate::proof::text::{Filt, Num, Place, Sel, Who};
 use crate::template::face::Sym;
 
 impl World {
@@ -25,7 +25,10 @@ impl World {
             self.unpicked(this)?;
             self.put(this, Zone::Yard)?;
         }
-        cost.parts.iter().try_for_each(|p| self.part(s, p))
+        for (idx, p) in cost.parts.iter().enumerate() {
+            self.part(s, p, &cost.parts[idx + 1..])?;
+        }
+        Some(())
     }
 
     fn unpicked(&self, i: usize) -> Option<()> {
@@ -42,7 +45,13 @@ impl World {
         Some(out)
     }
 
-    fn part_pick(&mut self, s: usize, from: &[usize], n: &Num) -> Option<Vec<usize>> {
+    fn part_pick(
+        &mut self,
+        s: usize,
+        from: &[usize],
+        also: &[usize],
+        n: &Num,
+    ) -> Option<Vec<usize>> {
         let n = usize::try_from(self.num(n)?).ok()?;
         (n > 0 && from.len() >= n).then_some(())?;
         let v: Vec<usize> = from
@@ -53,17 +62,84 @@ impl World {
             .copied()
             .collect();
         (v.len() == n).then_some(())?;
-        let not = self.not_offered(self.things[from[0]].zone, from);
+        let mut all = from.to_vec();
+        for &i in also {
+            if !all.contains(&i) {
+                all.push(i);
+            }
+        }
+        let not = self.not_offered(self.things[from[0]].zone, &all);
         self.push_ask(Ask {
             seat: s,
-            offered: self.handles(from),
+            offered: self.handles(&all),
             not,
             answers: self.handles(&v),
         });
         Some(v)
     }
 
-    fn part(&mut self, s: usize, p: &Part) -> Option<()> {
+    fn extra_sacrifices(&self, s: usize, rest: &[Part]) -> Option<Vec<usize>> {
+        // CR 601.2h: multiple sacrifice parts may be paid in any order.
+        let mut also = Vec::new();
+        for r in rest {
+            if let Part::Sacrifice(_, rf) = r {
+                also.extend(self.mine(s, Zone::Field, rf)?);
+            }
+        }
+        Some(also)
+    }
+
+    fn order_to_library(&mut self, s: usize, picked: &[usize], top: bool) -> Option<()> {
+        // CR 401.4: putting 2+ cards onto the top or bottom of a library asks for order.
+        (s == self.you && picked.iter().all(|&i| self.things[i].owner == s)).then_some(())?;
+        for &i in picked {
+            self.put(i, Zone::Library)?;
+        }
+        let near = self
+            .deck
+            .first()
+            .map(|i| self.handle(*i))
+            .into_iter()
+            .collect();
+        self.push_ask(Ask {
+            seat: s,
+            offered: self.handles(picked),
+            not: near,
+            answers: self.handles(&picked[..picked.len() - 1]),
+        });
+        if top {
+            picked.iter().rev().for_each(|&i| self.deck.insert(0, i));
+        } else if self.more.fog.is_empty() {
+            self.deck.extend(picked.iter().copied());
+        } else {
+            self.more.fog.extend(picked.iter().copied());
+        }
+        Some(())
+    }
+
+    fn pay_move(&mut self, s: usize, n: &Num, from: &Sel, to: &Place) -> Option<()> {
+        let list = match from {
+            Sel::Field(f) => self.mine(s, Zone::Field, f)?,
+            Sel::Yard(..) => self.sel(from)?,
+            Sel::Hand(w, f) if self.one_seat(w) == Some(s) && self.hand[s] == 0 => {
+                self.mine(s, Zone::Hand, f)?
+            }
+            Sel::Which(..) | Sel::Of(..) => self
+                .sel(from)?
+                .into_iter()
+                .filter(|&i| self.things[i].holder() == s)
+                .collect(),
+            _ => return None,
+        };
+        let picked = self.part_pick(s, &list, &[], n)?;
+        if picked.len() >= 2 && matches!(to, Place::Top | Place::Bottom) {
+            self.order_to_library(s, &picked, *to == Place::Top)
+        } else {
+            picked.into_iter().try_for_each(|i| self.move_one(i, to))
+        }
+    }
+
+    fn part(&mut self, s: usize, p: &Part, rest: &[Part]) -> Option<()> {
         match p {
             Part::Discard(n, f) | Part::Sacrifice(n, f) => {
                 let z = if matches!(p, Part::Discard(..)) {
@@ -72,14 +148,19 @@ impl World {
                     Zone::Field
                 };
                 let from = self.mine(s, z, f)?;
-                self.part_pick(s, &from, n)?
+                let also = if matches!(p, Part::Sacrifice(..)) {
+                    self.extra_sacrifices(s, rest)?
+                } else {
+                    Vec::new()
+                };
+                self.part_pick(s, &from, &also, n)?
                     .into_iter()
                     .try_for_each(|i| self.put(i, Zone::Yard))
             }
             Part::Tap(n, f) => {
                 let f = Filt::All(vec![f.clone(), Filt::Not(Box::new(Filt::Tapped))]);
                 let from = self.mine(s, Zone::Field, &f)?;
-                self.part_pick(s, &from, n)?
+                self.part_pick(s, &from, &[], n)?
                     .into_iter()
                     .for_each(|i| self.things[i].tapped = true);
                 Some(())
@@ -102,26 +183,7 @@ impl World {
                 self.unpicked(self.this)?;
                 self.move_one(self.this, to)
             }
-            Part::Move(n, from, to) => {
-                let list = match from {
-                    Sel::Field(f) => self.mine(s, Zone::Field, f)?,
-                    Sel::Yard(w, f) if self.one_seat(w) == Some(s) => {
-                        self.mine(s, Zone::Yard, f)?
-                    }
-                    Sel::Hand(w, f) if self.one_seat(w) == Some(s) && self.hand[s] == 0 => {
-                        self.mine(s, Zone::Hand, f)?
-                    }
-                    Sel::Which(..) | Sel::Of(..) => self
-                        .sel(from)?
-                        .into_iter()
-                        .filter(|&i| self.things[i].holder() == s)
-                        .collect(),
-                    _ => return None,
-                };
-                self.part_pick(s, &list, n)?
-                    .into_iter()
-                    .try_for_each(|i| self.move_one(i, to))
-            }
+            Part::Move(n, from, to) => self.pay_move(s, n, from, to),
         }
     }
 

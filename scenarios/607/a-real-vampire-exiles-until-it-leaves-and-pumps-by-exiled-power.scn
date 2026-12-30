@@ -1,0 +1,101 @@
+# c2dd6c78 (CR 607.2a, 607.3, 610.3): ETB exiles target creature an opponent
+# controls until it leaves; attack trigger gives target Vampire +X/+X where X
+# is the exiled card's power (0 when no card is exiled; locked on resolution
+# even if the exiled card returns to the battlefield later in the turn).
+scenario a-real-vampire-exiles-until-it-leaves-and-pumps-by-exiled-power
+cites 607.2a 610.3
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle linked exile multiplayer
+def "Stand-in Exiler" oracle c2dd6c78-e482-4a3c-ad9c-7dd71b3e34d2
+def "Stand-in Giant" oracle 2cb1c213-b3f2-4433-8f89-6a3b4c3d2795
+def "Stand-in Kill" oracle 8b50de69-121a-48c4-bd7c-c8858f35f6ed
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 hand "Stand-in Exiler" as @vamp1
+card p1 battlefield "Stand-in Exiler" as @vamp2
+card p2 battlefield "Stand-in Giant" as @big
+card p3 hand "Stand-in Kill" as @kill
+card p3 battlefield "Stand-in Swamp" x 4
+mana p1 {3}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Cast @vamp1: ETB exiles p2's 6/6 @big until @vamp1 leaves.
+p1 cast @vamp1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @vamp1 battlefield
+zone @big exile
+
+[actions]
+# Same turn combat: @vamp2 has no exiled card, attacks p2 targeting @vamp2 (X=0).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @vamp2 p2
+p1 choose @vamp2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @vamp2 1
+toughness @vamp2 1
+
+[actions]
+# Next turn of p1: @vamp1 attacks p4 targeting @vamp2 (X=6 -> 7/7).
+p1 pass-to p2 end
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @vamp1 p4
+p1 attack done
+p1 choose @vamp2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @vamp2 7
+toughness @vamp2 7
+
+[actions]
+# p3 destroys @vamp1: @big returns to p2's battlefield, @vamp2 stays 7/7!
+p1 pass
+p2 pass
+p3 cast @kill target @vamp1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @vamp1 graveyard
+zone @big battlefield
+power @vamp2 7
+toughness @vamp2 7
+decision p2 trigger-order

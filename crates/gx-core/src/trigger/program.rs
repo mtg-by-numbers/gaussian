@@ -821,7 +821,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let v = d.view();
     let si = slot_of(g, filter_subject(t, at));
-    let Some(ch) = keyword::subject_chars(g, &v, t.on, si, (filter_subject(t, at), ev)) else {
+    let Some(ch) = subject_chars_of(g, &v, prog, (t, at), si) else {
         return false;
     };
     // CR 122.6: counters seat is the placer; every other row's seat is the subject's controller.
@@ -860,6 +860,23 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         pf::test(&t.filter, &c, &cx)
     }
+}
+
+/// Characteristics of `at`'s subject: the component's layer-0 entry for a leaving pile observed
+/// in phase 2 (`at.pile_comp != 0`), else the normal subject entry.
+fn subject_chars_of<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    (t, at): (&gx_prog::spell::Trigger<'_>, &Seen<'_>),
+    si: Option<usize>,
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    if at.pile_comp != 0 {
+        let si_u = si?;
+        let ctl_of = chars::controller_at(v, si_u).unwrap_or(0);
+        return chars::pile_component(&g.facts(), prog, si_u, at.pile_comp, ctl_of);
+    }
+    keyword::subject_chars(g, v, t.on, si, (filter_subject(t, at), at.ev))
 }
 
 /// What the filter `f` of a row reads of its ability's source: the choice of its own (CR 607.2), only for an atom that
@@ -933,9 +950,12 @@ fn came_from(
 ) {
     use gx_prog::spell::On;
     let named = match t.on {
-        On::ToGraveyard => e.flags & gx_view::trig_index::flags::LOOK_BACK == 0,
+        On::ToGraveyard | On::ToExile(_) => e.flags & gx_view::trig_index::flags::LOOK_BACK == 0,
+        On::ToHand(_) | On::ToLibrary(_) => {
+            e.flags & gx_view::trig_index::flags::LOOK_BACK == 0
+                || (at.from != zone::NONE && !zone::kind(at.from, n).is_public())
+        }
         On::Enter => t.this & this::FROM_ZONE != 0,
-        On::ToExile(_) | On::ToHand(_) | On::ToLibrary(_) => !t.on.looks_back(),
         _ => false,
     };
     // Engine point (CR 603.6c): wrong, the zone the object is in now is asked about.

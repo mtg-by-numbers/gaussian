@@ -301,12 +301,8 @@ fn prepare(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Option<(Board
     let mut b = board(stock, i, f);
     let (how, t) = (p.how, p.text);
     let mut costs = p.cost.mana.clone();
-    // CR 601.2b: an X that only the object to be sacrificed reads is announced too.
-    let x = costs.contains(&Sym::X)
-        || p.cost
-            .parts
-            .iter()
-            .any(|c| matches!(c, Part::Sacrifice(_, f) if f.reads_x()));
+    // CR 601.2b, 602.2b: an X in any cost part (e.g. "Remove X counters") is announced too.
+    let x = costs.contains(&Sym::X) || p.cost.parts.iter().any(Part::reads_x);
     b.world.x = if x { X } else { 0 };
     costs.retain(|s| *s != Sym::Generic(0));
     if let Opener::Elsewhere(hand, _) = how {

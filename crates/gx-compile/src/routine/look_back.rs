@@ -432,16 +432,18 @@ pub(super) fn keep(
         if !late || size_read_late(&v) || asks_if_there(e, &v) {
             continue;
         }
-        // A read by player is made for one seat at a time, so no register here holds it. In
-        // the loop's own pass it comes before that seat's cards move on.
-        if matches!(e, Effect::ForEachPlayer(_)) && format!("{v:?}").contains("Bound(") {
-            if moved_first(list.get(i + 1..).unwrap_or(&[]), &format!("{v:?}")) {
-                return Err("engine:loop read after later moves".into());
-            }
-            continue;
-        }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
         if usize::from(k) != i || (property && results::facts(k, t) & results::fact::MILLED == 0) {
+            continue;
+        }
+        // A read by player is made for one seat at a time, so no register here holds it. In
+        // the loop's own pass it comes before that seat's cards move on.
+        if format!("{v:?}").contains("Bound(") {
+            if matches!(e, Effect::ForEachPlayer(_))
+                && moved_first(list.get(i + 1..).unwrap_or(&[]), &format!("{v:?}"))
+            {
+                return Err("engine:loop read after later moves".into());
+            }
             continue;
         }
         let r = amount(&v, c, t)?;

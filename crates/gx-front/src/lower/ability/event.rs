@@ -1135,10 +1135,22 @@ fn from_elsewhere(a: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
-/// A move into exile, a library, or a hand from a card-only zone names cards, never tokens or
-/// spell copies (CR 108.2b, 111.6, 707.10a); every such row uses `Filter::Card` (`status::CARD`).
-/// "Put into exile" from anywhere refuses any filter other than `Any`: a permanent's row looks
-/// back and a card's does not (CR 603.10a), and the event does not say which it is.
+/// Replaces `Not(Token)` with `Card` inside a card-zone trigger filter so "a card" / "one or more
+/// cards" triggers share the single `status::CARD` check (CR 108.2b, 111.6, 707.10a, 731.3).
+fn nontoken_as_card(f: Filter) -> Filter {
+    match f {
+        Filter::Not(x) if *x == Filter::Token => Filter::Card,
+        Filter::AllOf(v) => Filter::AllOf(v.into_iter().map(nontoken_as_card).collect()),
+        Filter::AnyOf(v) => Filter::AnyOf(v.into_iter().map(nontoken_as_card).collect()),
+        other => other,
+    }
+}
+
+/// A move into exile, a library, a graveyard, or a hand from a card-only zone names cards, never
+/// tokens or spell copies (CR 108.2b, 111.6, 707.10a, 731.3); every such row uses `Filter::Card`
+/// (`status::CARD`). "Put into exile" from anywhere refuses any filter other than `Any`: a
+/// permanent's row looks back and a card's does not (CR 603.10a), and the event does not say
+/// which it is.
 fn exiled_card(ev: TriggerEvent) -> Result<TriggerEvent, Refusal> {
     let TriggerEvent::ZoneChange { from, to, objects } = ev else {
         return Ok(ev);
@@ -1150,6 +1162,12 @@ fn exiled_card(ev: TriggerEvent) -> Result<TriggerEvent, Refusal> {
             }
             Filter::Card
         }
+        (Some(Zone::Battlefield), Zone::Exile)
+            if objects == Filter::Not(Box::new(Filter::Token)) =>
+        {
+            Filter::Card
+        }
+        (None, Zone::Graveyard) => nontoken_as_card(objects),
         (None, Zone::Library) if objects == Filter::Any => Filter::Card,
         (Some(Zone::Graveyard | Zone::Library), Zone::Exile)
         | (Some(Zone::Graveyard), Zone::Hand) => crate::lower::filter::and(objects, Filter::Card),
