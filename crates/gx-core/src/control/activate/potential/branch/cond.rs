@@ -644,7 +644,9 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut visit = |si: usize, s: &Slot| {
         let out = gone.and_then(|g| g.get(si / 32));
         let out = out.is_some_and(|w| w >> (si % 32) & 1 != 0);
-        if out || s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+        // CR 108.2: a token given up for mana and a copy that waits in exile are no cards there.
+        let off = s.zone == zone::NONE || s.status & status::PHASED_OUT != 0;
+        if out || off || zone::no_card(s, r.n) {
             return;
         }
         let Some(mut e) = chars::get(&v, si) else {

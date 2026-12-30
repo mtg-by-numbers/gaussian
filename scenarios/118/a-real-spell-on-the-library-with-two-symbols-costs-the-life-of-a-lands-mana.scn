@@ -1,0 +1,32 @@
+# The spell costs {2}{B/P}{B/P} and there are three mana, one of them for 1 life of 2. The last symbol needs 2 life.
+scenario a-real-spell-on-the-library-with-two-symbols-costs-the-life-of-a-lands-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Green Creature" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Library Caster" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Stand-in Life Land" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Stand-in Life Shrink" oracle fd74f8eb-0253-42dd-8277-186d4934da38
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Tax Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+life p1 2
+card p1 battlefield "Stand-in Library Caster"
+card p2 battlefield "Stand-in Tax Sphere"
+card p1 battlefield "Stand-in Swamp"
+card p1 battlefield "Stand-in Swamp"
+card p1 battlefield "Stand-in Life Land"
+card p1 library "Stand-in Life Shrink" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p2 battlefield "Stand-in Green Creature" as @t
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s top

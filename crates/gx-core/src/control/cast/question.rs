@@ -38,6 +38,12 @@ fn cast_from<G: GameStore>(g: &mut G, seat: u8, slot: u16, a: &Asked) -> (bool, 
     )
 }
 
+/// Engine point (CR 601.2a, 601.2g, wrong): a card that is cast from elsewhere than a hand is asked about only for a cost
+/// that a permission or an effect names.
+fn elsewhere_unasked() -> bool {
+    gx_state::mutant::on("cast-from-elsewhere-unasked")
+}
+
 /// The cast in frame `f`, at its mana window: what its cost still takes, and what still helps.
 pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

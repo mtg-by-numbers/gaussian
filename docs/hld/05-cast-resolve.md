@@ -1961,6 +1961,8 @@ could take what a mana ability takes: a card to discard, to show or to exile, a 
 the cost of that way, once for each price that targets make of it, with all that helps to pay. A sure no takes
 it off the list. The mana symbols that leave a choice, and a part that only this way to cast asks for
 (retrace, jump-start), are not in the question, which is then easier to pay than the cast: its no still holds.
+What the count does not pay for is asked about from any zone too, for the printed cost and for the card's own
+alternative costs, once a permission has let it be cast (`question::listed`, `question::modes`; CR 601.2a, 601.2g).
 
 A choice made while a cast is announced is a question of its own (`question::choice`): a target that adds
 to the cost, and how a symbol is paid. The caller works out the total with that choice in it and the life
