@@ -69,6 +69,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-legend-does-not-hear-the-cast-of-a-copy-of-a-card",
             "a-real-artifact-stays-as-its-player-casts-a-copy-of-a-card",
             "a-real-creature-does-not-hear-the-cast-of-a-copy-of-a-card-from-exile",
+            "a-real-enchantment-makes-its-token-though-a-copy-of-a-card-was-cast-from-exile",
         ],
     ),
     (

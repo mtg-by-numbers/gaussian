@@ -167,8 +167,9 @@ pub(crate) fn is_about_to(ev: &Event) -> bool {
     ev.kind == K::Act as u8 && ev.cause == act_kind::ABOUT_TO
 }
 
-/// Adds to row `cursor`, the event `ev`, when it is a draw with candidates `cand`, what was applied to the
-/// draw in whose place the routine runs that makes it (CR 614.5). Whether that takes a candidate away.
+/// Adds to row `cursor`, the event `ev`, when it is a draw, damage or a keyword action with candidates `cand`,
+/// what was applied to the event in whose place, or as a part of which, the routine runs that makes it (CR
+/// 614.5, 616.1f). Whether that takes a candidate away.
 #[inline(always)]
 pub(super) fn inherits<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -176,7 +177,7 @@ pub(super) fn inherits<G: EmitStore + ?Sized>(
     rows: &mut Rows<'_>,
     (cursor, ev, cand): (usize, &Event, &Bits),
 ) -> bool {
-    (ev.kind == K::Draw as u8 || is_about_to(ev))
+    (ev.kind == K::Draw as u8 || ev.kind == K::DamageDealt as u8 || is_about_to(ev))
         && crate::control::replace::resolves(g)
         && inherited(g, idx, rows, (cursor, cand))
 }
@@ -350,6 +351,6 @@ pub(super) fn counted<G: EmitStore + ?Sized>(
 /// The cards in `you`'s library.
 fn library<G: EmitStore + ?Sized>(g: &mut G, you: u8) -> i16 {
     let r = g.regions();
-    let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(you)));
-    i16::try_from(lib.len()).unwrap_or(i16::MAX)
+    let lib = zone::library(usize::from(you));
+    i16::try_from(zone::cards_in(r.order, r.zones, r.index, r.slots, lib, r.n)).unwrap_or(i16::MAX)
 }

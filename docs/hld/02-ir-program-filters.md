@@ -388,8 +388,10 @@ compare. Three readings of the design above:
 - **A target player of some quality** (`atom::SEAT_QUALITY`, kind 67, `Filter::Player`; CR 115.1,
   601.2c, 608.2b): the filter of a target that is a player and nothing else. `value` is one of
   `seat_quality`: is not the other player or the source's owner, has more or fewer (by `cmp`) of
-  life or of what the rest of the filter counts, is the active player, attacked, lost life, or was
-  dealt damage by the source this turn. The other player is the controller, or with `EVENT` the one
+  life or of what the rest of the filter counts, has the most life among the opponents of the asker
+  (`MOST_LIFE`), has among what the filter counts so many that share a creature type (`ALIKE`, beside
+  `HAS`), is the active player, attacked, lost life, or was dealt damage or attacked by the source
+  this turn. The other player is the controller, or with `EVENT` the one
   the triggering event names. A lead of -128 to 127 in the high byte is added to the other player's
   number ("at least two more": `GE`, 2). `ANNOUNCED` asks the quality as the target is chosen and
   not again on resolution; it is set where the text says "as you activate this ability" (the

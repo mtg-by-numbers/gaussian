@@ -53,7 +53,8 @@ struct Summary {
     scope: Scope,
     flags: u8,
     pips: Pips,
-    /// A cost that asks of the creatures more than its scope does, or that counts on them (`costs`).
+    /// A cost that asks of the creatures more than its scope does, or that counts on them (`costs`); a
+    /// requirement to attack that asks of the player (`attack_target_reqs`).
     asks: bool,
 }
 
@@ -248,14 +249,22 @@ impl Active {
             if !row.active(cx.g) || (c != 0 && !row.stands(cx, c)) {
                 continue;
             }
-            let row = costs::totalled(cx, row);
+            let mut row = costs::totalled(cx, row);
+            if row.check.kind == Kind::AttackHostController {
+                // Engine point (CR 508.1d): wrong, nobody has to attack one of several players.
+                row.check.asks = check_of(cx.env.derive.prog, &row)
+                    .is_some_and(|c| c.asks_player())
+                    && !gx_state::mutant::on("attack-one-of-unread");
+            }
             if let Some(dst) = self.rows.get_mut(k) {
                 *dst = row;
             }
             k += 1;
             match row.check.kind {
                 Kind::AttackCost => self.attack_costs = true,
-                Kind::AttackHostController if row.host_ctl != u8::MAX => self.attack_reqs = true,
+                Kind::AttackHostController if row.host_ctl != u8::MAX || row.check.asks => {
+                    self.attack_reqs = true;
+                }
                 Kind::BlockCost => self.block_costs = true,
                 Kind::BlockRequire | Kind::BeBlockedRequire | Kind::LureRequire => {
                     self.block_reqs = true;
@@ -375,16 +384,33 @@ impl Active {
         (n[0], if two { n[1] } else { 0 })
     }
 
-    /// Count of [`Kind::AttackHostController`] checks matching `u`, by host controller (CR 508.1d).
-    pub(super) fn attack_target_reqs(&self, u: &Unit) -> [u8; 8] {
+    /// Count of [`Kind::AttackHostController`] checks matching `u`, by the player each names (CR 508.1d): one
+    /// that asks what a player is counts for each who is so.
+    pub(super) fn attack_target_reqs<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        u: &Unit,
+    ) -> [u8; 8] {
         let mut counts = [0u8; 8];
         let lim = if self.attack_reqs { self.n } else { 0 };
         for r in self.rows.iter().take(lim) {
-            if r.check.kind == Kind::AttackHostController
-                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, u)
-                && let Some(c) = counts.get_mut(usize::from(r.host_ctl))
+            if r.check.kind != Kind::AttackHostController
+                || !matches_creature(r.check.scope, r.slot, r.attached, r.ctl, u)
             {
-                *c = c.saturating_add(1);
+                continue;
+            }
+            let named = if r.check.asks {
+                attack_where::who_are(cx, r)
+            } else {
+                1u8.checked_shl(r.host_ctl.into()).unwrap_or(0)
+            };
+            for (s, c) in counts.iter_mut().enumerate() {
+                *c = c.saturating_add(named >> s & 1);
             }
         }
         counts
@@ -459,10 +485,14 @@ impl Active {
             let Some(c) = check_of(prog, row) else {
                 continue;
             };
-            if !passes(cx, &c.who, a, (row.ctl, 0)) {
+            if !passes(cx, &c.who, a, (row.ctl, row.source())) {
                 continue;
             }
-            let hit = if row.face == effect_block::EFFECT_FACE {
+            // CR 509.1b: the defending player is who controls the creature that would block.
+            let hit = if c.asks_player() {
+                attack_where::controls(cx, &c, row, b.controller)
+                    == (row.check.flags & flags::UNLESS == 0)
+            } else if row.face == effect_block::EFFECT_FACE {
                 effect_block::barred(cx, &c.by, b, row.ctl)
             } else {
                 passes(cx, &c.by, b, (row.ctl, row.slot))
@@ -513,8 +543,11 @@ pub(super) fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .to_u32()
     });
     // A "can't block" check's blocker side names the source or the object it
-    // is attached to (CR 509.1b): both read against the source.
-    let fcx = if f.needs & (needs::OPERANDS | needs::ATTACHED) != 0 {
+    // is attached to (CR 509.1b): both read against the source, and what it chose (CR 607.2d).
+    // Engine point (CR 607.2d): wrong, the choice is not looked at.
+    let unread = f.needs & needs::CHOSEN != 0 && gx_state::mutant::on("combat-check-choice-unread");
+    let read = needs::OPERANDS | needs::ATTACHED | needs::CHOSEN;
+    let fcx = if f.needs & read != 0 && !unread {
         // The declaration pulled `chars` already, so this read cannot fail.
         match crate::filter_cx::prepare(cx, f, ctl, obj, obj) {
             Ok(fcx) => fcx,
@@ -556,6 +589,14 @@ pub(in crate::control) fn passes_in<B: ?Sized>(
 }
 
 impl Row {
+    /// The slot of the permanent that has the check: 0 for an effect, which has no source permanent (CR 611.2a).
+    fn source(&self) -> u16 {
+        // Engine point (CR 509.1b): wrong, no check has a source.
+        let none = self.face == effect_block::EFFECT_FACE
+            || gx_state::mutant::on("blocked-attacker-read-without-source");
+        if none { 0 } else { self.slot }
+    }
+
     /// Whether a [`Kind::CantAttackUnless`] or [`Kind::Company`] check is about blockers.
     const fn of_blockers(&self) -> bool {
         self.check.pips[gx_prog::combat::company::ROLE] == 1

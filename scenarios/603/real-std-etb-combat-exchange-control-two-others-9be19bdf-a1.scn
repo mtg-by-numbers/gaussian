@@ -4,10 +4,10 @@
 # control of two other target creatures controlled by different players. On
 # entering, itself is not offered; targeting p2's creature and p3's creature
 # swaps their controllers on resolution. Next turn on dealing combat damage to
-# p2, targeting p3's newly acquired creature and p1's ally fails to exchange
-# when p2 destroys p1's ally in response.
+# p2, targeting p3's newly acquired creature and p1's ally can't exchange when p2
+# destroys p1's ally in response, and p1 isn't asked (CR 608.2d).
 scenario real-std-etb-combat-exchange-control-two-others-9be19bdf-a1
-cites 603.3
+cites 603.3 608.2d
 source cr-rule 603.3
 seats 4
 format commander
@@ -133,11 +133,6 @@ p3 pass
 p4 pass
 
 [expect]
-decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
+decision p1 priority
 controller @p2_c p3
 count p1 stack 0

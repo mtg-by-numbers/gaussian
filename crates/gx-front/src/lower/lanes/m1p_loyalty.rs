@@ -58,11 +58,6 @@ pub fn intrinsic(card: &mut Card, face: &Value) -> Result<(), Refusal> {
             ..Entry::default()
         })));
     }
-    // Wrong lowering: the face is no planeswalker, so 0 loyalty never puts it
-    // into its owner's graveyard (CR 704.5i).
-    if crate::toggle::on("no-loyalty-check") {
-        card.types.retain(|t| *t != CardType::Planeswalker);
-    }
     Ok(())
 }
 

@@ -649,6 +649,14 @@ that stays (or loses and regains its abilities in the same turn, CR 604.2,
 613.7a) keeps its timestamp and stays spent; `TurnBegin`'s `clear_turn_marks`
 frees every row next turn.
 
+"This ability triggers only once" (CR 603.2h) is a row with `TriggerRow::once_ever`
+(`Program::once_ever`), whose index entry has `flags::ONCE` and no `DELAYED`. As it triggers, its
+source gets a `marks::link::TRIG_ONCE_EVER` row (`LINK_BY_VALUE`, value the routine), which lasts as
+long as the object does: a copy has its own, a card that comes back has none (CR 400.7), and a
+countered trigger has been spent. `trigger::again` makes no extra trigger of it. The table of links
+holds 320 rows; with no free one, rows of objects that are gone are taken, and with none of these the
+action is refused with a capacity error, so a mark is never the row that is lost.
+
 The record source's slot carries a hint, facts word bit 48 `MARK_SRC`
 ([01](01-store-identity-zones.md) "Facts word and seat facts"): the fold that
 writes a record's source sets it, journalling the slot's facts word first when

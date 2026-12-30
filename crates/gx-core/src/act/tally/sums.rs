@@ -5,6 +5,7 @@
 //!   each player who controlled a source ([`write`]), so that they are found when it is gone (CR
 //!   608.2h) and a new object starts with none (CR 400.7). `exec::tally` reads them.
 //! - `edge::DEALT_BY`, `edge::COMBAT_DEALT_BY`: the same rows, kept on the source that dealt the damage.
+//! - `edge::NONCOMBAT_DEALT_BY`: a count of the player who controlled the source, in points.
 //! - `edge::EXCESS_DEALT`: a count of the player who controlled the permanent ([`excess`]).
 //!
 //! The rows are of damage dealt, so what was prevented or dealt elsewhere is not in them (CR 120.6,
@@ -130,6 +131,7 @@ fn counts(e: u8, ev: &Event, to_player: bool) -> bool {
     match e {
         edge::DEALT_TO => !to_player,
         edge::DEALT_BY => true,
+        edge::NONCOMBAT_DEALT_BY => ev.flags() & super::COMBAT_FLAG == 0,
         // Engine point (CR 510.2): combat damage to a permanent, which is none to a player.
         edge::COMBAT_DEALT_BY => {
             let any = gx_state::mutant::on("source-sum-of-combat-damage-to-a-permanent");
@@ -177,9 +179,7 @@ where
     let any = gx_state::mutant::on("damage-sum-counts-any-source");
     let mut hits = 0u8;
     for (k, w) in watches.iter().enumerate() {
-        let Some(sum) = sum_of(watches, WATCH_FROM + k as u16) else {
-            continue;
-        };
+        let sum = sum_of(watches, WATCH_FROM + k as u16);
         if !counts(w.edge, ev, to_player) {
             continue;
         }
@@ -187,8 +187,12 @@ where
         let cx = FilterCx { source, ..cx };
         let mut cand = chars::candidate(pcx.prog, &e, ev.a, &w.filter, slot);
         chars::fill_face(&mut cand, &w.filter, (&[][..], pcx.prog), slot, &e);
-        if any || pf::test(&w.filter, &cand, &cx) {
-            hits |= 1 << sum;
+        if !any && !pf::test(&w.filter, &cand, &cx) {
+            continue;
+        }
+        match sum {
+            Some(sum) => hits |= 1 << sum,
+            None => pre.watched_points(dealer(&e, ev), k, ev.c().min(u32::from(u16::MAX)) as u16),
         }
     }
     if hits != 0
@@ -202,6 +206,16 @@ where
         pre.any = true;
     }
     Ok(())
+}
+
+/// The player for whom the damage `ev` of the source `e` counts: its controller (CR 109.5).
+fn dealer(e: &gx_state::store::d06_layers::ChEntry, ev: &Event) -> u8 {
+    // Engine point (CR 120.4, wrong): a player who is dealt the damage.
+    if gx_state::mutant::on("damage-dealt-counts-for-the-damaged") && ev.b < crate::exec::SEAT_LIMIT
+    {
+        return ev.b as u8;
+    }
+    e.controller()
 }
 
 fn pull<G: EmitStore + Source>(

@@ -15,6 +15,7 @@
 
 use core::mem::offset_of;
 
+use gx_prog::player_rule::kind::{KEEPS_AT_ZERO_LIFE, KEEPS_AT_ZERO_LOYALTY};
 use gx_state::event::emit::shield_flag::BODY;
 use gx_state::event::emit::{attached_to, host_seat};
 use gx_state::event::{EventKind, RegionsRef, mana};
@@ -430,7 +431,10 @@ fn vital(
         }
     }
     if types & PLANESWALKER != 0 && counters_in(r.counter_spill, s, LOYALTY) == 0 {
-        note(Id::Sba, sba::LOYALTY, at);
+        match spares_at_zero(r, v, prog, KEEPS_AT_ZERO_LOYALTY) {
+            true => note(Id::Undecided, 2, at),
+            false => note(Id::Sba, sba::LOYALTY, at),
+        }
     }
     // Only an enchantment can be an Aura, as the engine's own candidate test reads it.
     let aura = types & ENCHANTMENT != 0 && chars::face_of(prog, e.copy).attach == attach::AURA;
@@ -482,13 +486,12 @@ fn keeper(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program) -> bool {
             .any(|o| live(r, o.0) && object(o))
 }
 
-/// Whether some object has a rule that a seat doesn't lose for having 0 or less life (CR 704.5a, 101.2).
-/// Whose it is, and whether it stands, is not asked.
-fn spares_at_zero(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program) -> bool {
-    use gx_prog::player_rule::kind::KEEPS_AT_ZERO_LIFE;
+/// Whether some object has a rule of `kind`: that a seat doesn't lose for having 0 or less life (CR 704.5a, 101.2),
+/// or that planeswalkers stay with loyalty 0 (CR 704.5i). Whose it is, and whether it stands, is not asked.
+fn spares_at_zero(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program, kind: u8) -> bool {
     let keeps = |(card, face): (u16, u8)| {
         let mut rules = prog.player_rules(card, face).iter();
-        rules.any(|x| x.what() == KEEPS_AT_ZERO_LIFE)
+        rules.any(|x| x.what() == kind)
     };
     let copies = chars::copies(v.ce_orders);
     let object = |(i, s): (usize, &Slot)| {
@@ -535,7 +538,9 @@ fn losses(
                 kept.is_none() && *open.get_or_insert_with(|| v.is_none_or(|v| keeper(r, v, prog)));
             match kept {
                 Some(k) if bit(k, i as u8) => {}
-                _ if what == sba::LIFE && v.is_none_or(|v| spares_at_zero(r, v, prog)) => {
+                _ if what == sba::LIFE
+                    && v.is_none_or(|v| spares_at_zero(r, v, prog, KEEPS_AT_ZERO_LIFE)) =>
+                {
                     note(Id::Undecided, 1, i as u32);
                 }
                 _ if unsure => note(Id::Undecided, 1, i as u32),

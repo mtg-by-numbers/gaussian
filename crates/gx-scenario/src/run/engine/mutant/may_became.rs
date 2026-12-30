@@ -45,6 +45,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-graveyard-card-at-the-second-creature-spell-exiled-in-answer-is-not-asked-about",
             "a-graveyard-card-at-a-planeswalker-spell-exiled-in-answer-is-not-asked-about",
             "a-graveyard-card-at-a-dragon-exiled-in-answer-is-not-asked-about",
+            "a-real-dead-commander-in-the-command-zone-is-not-asked-about",
+            "a-real-dead-creature-exiled-in-answer-leaves-nothing-to-copy",
         ],
     ),
     (

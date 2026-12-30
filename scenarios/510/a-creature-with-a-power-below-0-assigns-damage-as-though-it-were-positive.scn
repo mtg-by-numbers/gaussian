@@ -1,0 +1,68 @@
+# Card A (Oracle id e0142e7d) is a -2/4: attacking or blocking it assigns 2 (CR 510.1a, 609.4).
+# Its power stays what it is: in a fight it deals none (CR 701.14a).
+scenario a-creature-with-a-power-below-0-assigns-damage-as-though-it-were-positive
+cites 510.1a 609.4
+source cr-rule 510.1a
+seats 2
+format duel
+tag combat damage power oracle
+def "Card A" oracle e0142e7d-7b0b-4290-a56c-5fa950fdccf8
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Card F" oracle 37a55560-6e32-4f54-b9a8-fd157aea6eb5
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Bear" as @b
+card p2 battlefield "Card A" as @theirs
+card p2 battlefield "Elephant" as @m
+card p1 hand "Card F" as @f
+card p1 graveyard "Bear" x 7
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {G}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f target @a target @m
+p1 pass
+p2 pass
+
+[expect]
+power @a -2
+damage @a 3
+damage @m 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p2 block @theirs @b
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+zone @b graveyard
+damage @theirs 2
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+life p1 20

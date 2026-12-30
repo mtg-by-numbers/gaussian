@@ -245,6 +245,9 @@ fn add_trigger(
     if prog.trigger_batch(t.effect.routine) {
         e.flags |= flags::BATCH;
     }
+    if prog.once_ever(t.effect.routine) {
+        e.flags |= flags::ONCE;
+    }
     if e.flags & flags::ONCE_EACH_TURN != 0 {
         let ts13 = match grant {
             Some(Grant::Time(ts13)) => Some(ts13),

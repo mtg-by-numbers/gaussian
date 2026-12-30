@@ -39,6 +39,13 @@ pub(crate) const fn chosen_by(answer: u32, by: u8) -> u32 {
 /// Where [`chosen_by`] keeps the seat, above the answer; nothing there says that who was asked chose.
 const BY: u32 = secret::ANSWER.trailing_ones();
 
+/// The question whose answer the `HIDE_ANSWER` at `pc` moves, which is the op before it, and whether that asks for a
+/// player (CR 701.38b) and not for a number or a word.
+pub(crate) fn asked_before(pc: u16, op: impl Fn(u16) -> Option<Instr>) -> Option<(Instr, bool)> {
+    let asks = op(pc.checked_sub(1)?)?;
+    Some((asks, asks.op == Opcode::ChooseSeat))
+}
+
 impl Exec<'_> {
     /// The object the answers belong to: the one that resolves, which may be gone (CR 608.2m).
     fn asks(&self) -> u32 {
@@ -83,10 +90,8 @@ impl Exec<'_> {
             .checked_sub(1)
             .map_or(Ok(seat), |s| u8::try_from(s).map_err(|_| bad))?;
         let row = secret::row(seat, by, word & u32::from(secret::ANSWER)).ok_or(bad)?;
-        // The question is the op before this one: a player's answer says that it is one.
-        let of_player = (pc.checked_sub(1))
-            .and_then(|q| Instr::decode(*at.routine.ops.get(usize::from(q))?).ok())
-            .is_some_and(|q| q.op == Opcode::ChooseSeat);
+        let op = |k: u16| Instr::decode(*at.routine.ops.get(usize::from(k))?).ok();
+        let of_player = asked_before(pc, op).is_some_and(|(_, player)| player);
         let row = row | if of_player { secret::PLAYER } else { 0 };
         self.stage(set(self.asks(), row), pc)
     }

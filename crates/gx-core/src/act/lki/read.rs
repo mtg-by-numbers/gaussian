@@ -547,7 +547,12 @@ fn pile_rows<'a>(
 /// written only as such a permanent leaves to a public zone.
 #[cold]
 #[inline(never)]
-fn pile_other_in<G: EmitStore + ?Sized>(g: &mut G, first: u16, to: u8, from: usize) -> u32 {
+pub(crate) fn pile_other_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    first: u16,
+    to: u8,
+    from: usize,
+) -> u32 {
     use zone::status::{PHASED_OUT, TOKEN};
     let r = g.regions();
     let here = |si: usize| {

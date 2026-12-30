@@ -92,9 +92,16 @@ fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
             let n = i8::try_from(*n).map_err(|_| Refusal::from("compile:player target number"))?;
             (cmp::GE, q::HAS | q::with_lead(n))
         }
+        // CR 205.3m: so many of them share a creature type.
+        Quality::Alike(_, n) => {
+            let n = i8::try_from(*n).map_err(|_| Refusal::from("compile:player target number"))?;
+            (cmp::GE, q::HAS | q::ALIKE | q::with_lead(n))
+        }
+        Quality::MostLife => (cmp::EQ, q::MOST_LIFE),
         Quality::AtLeast(Measure::Life, _) => return Err("compile:player target life".into()),
         Quality::Active => (cmp::EQ, q::ACTIVE),
         Quality::Attacked => (cmp::EQ, q::ATTACKED),
+        Quality::AttackedBySource => (cmp::EQ, q::ATTACKED_BY_SOURCE),
         Quality::LostLife => (cmp::EQ, q::LOST_LIFE),
         Quality::DamagedBySource(false) => (cmp::EQ, q::DAMAGED),
         Quality::DamagedBySource(true) => (cmp::EQ, q::COMBAT_DAMAGED),
@@ -104,11 +111,22 @@ fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
 }
 
 /// What a combat check asks of the defending or attacking player (CR 508.1c, 509.1b): only what the
-/// game holds for every program.
+/// game holds for every program, or keeps for one with such a filter.
 pub(crate) fn combat(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
-    use Quality::{AtLeast, Monarch, Poisoned, Than};
+    use Quality::{Alike, AtLeast, AttackedBySource, Monarch, MostLife, Poisoned, Than};
     match f {
-        Filter::Player(x) if matches!(**x, Than(..) | AtLeast(..) | Monarch | Poisoned) => {
+        Filter::Player(x)
+            if matches!(
+                **x,
+                Than(..)
+                    | AtLeast(..)
+                    | Alike(..)
+                    | MostLife
+                    | Monarch
+                    | Poisoned
+                    | AttackedBySource
+            ) =>
+        {
             filter(f, Site::Combat, st)
         }
         _ => Err("engine:attack where player".into()),

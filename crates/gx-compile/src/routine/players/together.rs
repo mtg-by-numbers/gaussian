@@ -116,7 +116,7 @@ fn asked(x: &ForEach) -> (Option<&Cond>, bool, &[Effect]) {
 fn shape(x: &ForEach) -> Option<Found<'_>> {
     let me = PlayerRef::Bound(x.binding);
     let (only, may, body) = asked(x);
-    if let Some(steps) = rounds(may, body, me) {
+    if let Some(steps) = rounds(may, only.is_some(), body, me) {
         return Some(Found {
             search: &steps[0],
             into: Into::Rounds,
@@ -192,9 +192,10 @@ fn shape(x: &ForEach) -> Option<Found<'_>> {
 }
 
 /// The steps `body` when each is one round of the seats that act: nothing in them is asked. A lone
-/// draw is `draws`'s, which asks every seat first too.
-fn rounds(may: bool, body: &[Effect], me: PlayerRef) -> Option<&[Effect]> {
-    let takes = !matches!(body, [] | [Effect::Draw(..)]) && body.iter().all(|e| unasked(e, me));
+/// draw is `draws`'s, which asks every seat first too, but for one that `some` seats alone may do.
+fn rounds(may: bool, some: bool, body: &[Effect], me: PlayerRef) -> Option<&[Effect]> {
+    let theirs = matches!(body, [Effect::Draw(..)]) && !some;
+    let takes = !theirs && !body.is_empty() && body.iter().all(|e| unasked(e, me));
     (takes && (may || discards(body, me))).then_some(body)
 }
 

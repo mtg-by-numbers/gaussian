@@ -304,9 +304,16 @@ fn a_death_under_your_control_lowers_to_the_controllers_tally() {
     let own = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreaturesDied);
     let owned = base.replacen("ControlledBy", "OwnedBy", 1);
     assert_eq!(lower(&owned), Ok(Num::Expr(Box::new(own))));
+    // CR 608.2h: exiled from under the player's control, whoever owns it.
+    let exiled = Expr::Watched {
+        edge: WatchEdge::LeftTo(Zone::Exile),
+        filter: Box::new(Filter::Type(CardType::Creature)),
+    };
+    let to_exile = base.replacen("Graveyard", "Exile", 1);
+    assert_eq!(lower(&to_exile), Ok(Num::Expr(Box::new(exiled))));
     for (from, to) in [
         (r#""AbilityController""#, r#""TargetPlayer""#),
-        (r#""Graveyard""#, r#""Exile""#),
+        (r#""Graveyard""#, r#""Hand""#),
     ] {
         assert!(base.contains(from), "{from}");
         assert!(

@@ -1,0 +1,56 @@
+# Four seats. The trigger of a real creature (Oracle id 1ed9e351-0000-4b75-8ecb-d15bd88df68a) on the third card p1
+# draws in a turn is countered by a real instant (Oracle id 0c2abd2a-ca98-45d2-8dd1-984d2c0c266a). Its text has no
+# limit, so the third card of p1's next turn triggers it again (CR 603.2, 113.3c).
+scenario a-real-student-whose-trigger-was-countered-triggers-again-in-a-later-turn
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag keyword trigger draw oracle multiplayer
+def "Young Student" oracle 1ed9e351-0000-4b75-8ecb-d15bd88df68a
+def "Stand-in Bind" oracle 0c2abd2a-ca98-45d2-8dd1-984d2c0c266a
+
+[setup]
+card p1 battlefield "Young Student" as @t tapped
+card p2 hand "Stand-in Bind" as @b
+await-ability @x @t
+mana p2 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 3
+p1 pass
+p2 cast @b target @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+front-face-up @t
+
+[actions]
+p1 op ADD_TURN p1
+p1 pass-to p1 main2
+p1 pass-to p1 main1
+p1 op DRAW p1 3
+p1 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+back-face-up @t

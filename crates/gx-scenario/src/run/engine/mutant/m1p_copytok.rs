@@ -47,6 +47,8 @@ group! {
     /// A token copy of a card exiled as an activation cost copies the ability's
     /// source instead of the exiled card (wrong, CR 400.7j, 707.2).
     PaidCopyOfSource,
+    /// "A copy of a card exiled with this" copies any card in exile (wrong, CR 607.2a).
+    CopyOfAnyExiledCard,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -138,6 +140,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-shapeshifter-becomes-the-creature-it-sacrificed-and-keeps-its-ability",
         ],
     ),
+    (
+        M::CopyOfAnyExiledCard,
+        &["607.2a"],
+        &["a-real-saga-copies-one-card-of-those-exiled-with-it"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -154,6 +161,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DamageWordFirstOnly, "gx-compile::routine::word"),
     (M::ContinuousWordFirstOnly, "gx-compile::routine::word"),
     (M::PaidCopyOfSource, "gx-compile::routine::m1p_copytok"),
+    (M::CopyOfAnyExiledCard, "gx-front::lower::lanes::m1p_copytok"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -172,6 +180,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DamageWordFirstOnly => "damage-word-first-only",
         M::ContinuousWordFirstOnly => "continuous-word-first-only",
         M::PaidCopyOfSource => "paid-copy-of-source",
+        M::CopyOfAnyExiledCard => "copy-of-any-exiled-card",
     }
 }
 

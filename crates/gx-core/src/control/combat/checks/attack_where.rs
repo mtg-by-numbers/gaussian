@@ -25,7 +25,12 @@ pub(in crate::control::combat) enum Defending {
     /// and whether it is a planeswalker, which a
     /// [`gx_prog::combat::Scope::AttackingYouOrYours`] tax covers (CR 508.1h),
     /// unlike a battle; and who controls it, which for a battle may be another player (CR 310.9).
-    Permanent { seat: u8, walker: bool, ctl: u8 },
+    Permanent {
+        seat: u8,
+        walker: bool,
+        ctl: u8,
+        slot: u16,
+    },
 }
 
 impl Defending {
@@ -54,12 +59,13 @@ pub(in crate::control::combat) fn defending<
     if (target as usize) < n {
         return Some(Defending::Player(seat));
     }
-    let slot = usize::from(ObjRef::from_u32(target).slot);
-    let w = unit(cx, slot);
+    let slot = ObjRef::from_u32(target).slot;
+    let w = unit(cx, usize::from(slot));
     Some(Defending::Permanent {
         seat,
         walker: (w.as_ref()).is_some_and(|w| w.types & ty::PLANESWALKER != 0),
         ctl: w.map_or(seat, |w| w.controller),
+        slot,
     })
 }
 
@@ -78,6 +84,7 @@ impl Active {
             seat,
             walker: w.types & ty::PLANESWALKER != 0,
             ctl: w.controller,
+            slot: w.obj.slot,
         })
     }
 
@@ -119,16 +126,19 @@ impl Active {
             if !passes(cx, &c.who, u, (row.ctl, row.slot)) {
                 continue;
             }
+            // CR 508.1b: the check is about the player, and `d` is a planeswalker or a battle.
+            if kind == Kind::CantAttackUnless
+                && row.check.flags & flags::PLAYER_ONLY != 0
+                && !matches!(d, Defending::Player(_))
+                // Engine point (CR 508.1c): wrong, a planeswalker of that player is barred too.
+                && !gx_state::mutant::on("attacked-player-bars-their-planeswalkers")
+            {
+                continue;
+            }
             let hit = if kind == Kind::AttackNearest {
                 passed_by(cx, &row, u.controller, d)
             } else if kind == Kind::CantAttackYou {
-                let owner = row.check.flags & flags::OWNER != 0;
-                let you =
-                    cx.g.regions()
-                        .slots
-                        .get(usize::from(row.slot))
-                        .map(gx_state::store::d01_store_identity_zones::Slot::owner);
-                names_you(&row, you.filter(|_| owner).unwrap_or(row.ctl), d)
+                keeps_from_you(cx, &c, &row, d)
             } else {
                 // "Unless" the defender controls one, or (`DEFENDER_CONTROLS`) "if" they do.
                 controls(cx, &c, &row, d.seat())
@@ -167,6 +177,32 @@ impl Active {
                 .and_then(|w| Self::of_walker(&w))
                 .is_some_and(|d| self.may_attack(cx, u, d))
         })
+    }
+}
+
+/// Whether the [`Kind::CantAttackYou`] check `c` of `row` keeps a creature from attacking `d` (CR 508.1c).
+#[cold]
+#[inline(never)]
+fn keeps_from_you<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    c: &Check,
+    row: &Row,
+    d: Defending,
+) -> bool {
+    let owner = row.check.flags & flags::OWNER != 0;
+    let you = (cx.g.regions().slots)
+        .get(usize::from(row.slot))
+        .map(gx_state::store::d01_store_identity_zones::Slot::owner);
+    match d {
+        // Some of the permanents only, which the check names itself.
+        // Engine point (CR 508.1c): wrong, a ban on some of them is one on all.
+        _ if c.by.is_any() || gx_state::mutant::on("attack-ban-on-some-is-on-all") => {
+            names_you(row, you.filter(|_| owner).unwrap_or(row.ctl), d)
+        }
+        Defending::Permanent { slot, .. } => {
+            unit(cx, slot.into()).is_some_and(|w| passes(cx, &c.by, &w, (row.ctl, row.slot)))
+        }
+        Defending::Player(_) => false,
     }
 }
 
@@ -247,9 +283,25 @@ pub(super) fn bars_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     passes(cx, &c.who, b, (row.ctl, row.slot)) && !controls(cx, &c, row, attacker)
 }
 
+/// The players that the check of `row`, which asks what a player is, names (CR 508.1d), a bit for each.
+#[cold]
+#[inline(never)]
+pub(super) fn who_are<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: &Row,
+) -> u8 {
+    let Some(c) = super::check_of(cx.env.derive.prog, row) else {
+        return 0;
+    };
+    let live = cx.live_mask();
+    (0..8u8)
+        .filter(|&s| live >> s & 1 != 0 && s != row.ctl && controls(cx, &c, row, s))
+        .fold(0, |m, s| m | 1 << s)
+}
+
 /// Whether `seat` is what the check's `by` asks of a player, or controls a permanent that passes it,
 /// read from live characteristics with `seat` as "you" (CR 109.5, 508.1c).
-fn controls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn controls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     c: &Check,
     row: &Row,

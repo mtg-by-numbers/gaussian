@@ -425,6 +425,14 @@ impl super::Filter {
         })
     }
 
+    /// Whether an atom asks which players the source has attacked this turn (CR 508.6): the declaration keeps
+    /// them only for a program that asks ([`crate::side::ATTACKED_PLAYERS`]).
+    pub fn reads_attacked_players(&self) -> bool {
+        use super::atom::{SEAT_QUALITY, seat_quality as q};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == SEAT_QUALITY && a.value & q::WHAT == q::ATTACKED_BY_SOURCE)
+    }
+
     /// Whether an atom tests a per-object this-turn history flag (CR 120.2a,
     /// 120.3, 403.4, 508.6) or another stored fact of the facts word (a designation, whether it
     /// was cast, CR 601.2a): shares [`needs::DEFENDER`](super::needs::DEFENDER).

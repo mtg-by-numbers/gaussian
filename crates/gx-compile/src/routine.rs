@@ -367,6 +367,8 @@ pub(crate) struct Text<'s> {
     /// performed, left for the reflexive trigger that follows it
     /// (`reflexive::step`, `reflexive::line`).
     pub(super) done: Option<u8>,
+    /// That instruction made one token, and `s0` holds what came of it: the trigger is put for each.
+    for_each: bool,
     /// The registers of the any-amount payment just compiled: the one that
     /// says it was paid, and the amount (`pay_any`).
     pub(super) pay_any: Option<(u8, u8)>,
@@ -966,6 +968,7 @@ fn new_text<'s>(
         performed: arith::Performed::new(b),
         excess: excess::Excess::new(b),
         done: None,
+        for_each: false,
         pay_any: None,
         carry: None,
         found_live: false,

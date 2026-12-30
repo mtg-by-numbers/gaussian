@@ -64,6 +64,9 @@ group! {
     KindsChosenApart,
     /// A card chosen for one kind is offered again for the next one it is of (wrong, CR 608.2d).
     KindsOfCardsShared,
+    /// Who gives up a permanent of each of two kinds may pick the only one of the second for the first
+    /// (wrong, CR 609.3).
+    KindsGivenUpMayBeOne,
     /// "The rest" is only of the objects of the kinds chosen among (wrong, CR 608.2c).
     RestOfTheKindsAlone,
 }
@@ -76,6 +79,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::KindsChosenApart,
         &["609.1"],
         &["a-real-creature-that-enters-destroys-a-land-of-each-basic-land-type"],
+    ),
+    (
+        M::KindsGivenUpMayBeOne,
+        &["609.1"],
+        &["a-real-player-gives-up-an-artifact-and-a-land-not-one-artifact-land-for-both"],
     ),
     (
         M::KindsOfCardsShared,
@@ -150,6 +158,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EachSearchInTurn,
         &["101.4"],
         &[
+            "a-real-creature-lets-each-other-player-draw-as-one-casts-a-noncreature-spell",
             "a-real-each-player-search-chooses-in-turn-order-then-all-put-together",
             "an-instant-asks-every-player-before-the-first-hand-is-discarded",
             "a-permanent-lost-for-not-paying-mana-waits-for-the-next-opponents-choice",
@@ -243,6 +252,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EachPickRestOfTheLast, "gx-compile::routine::pick"),
     (M::KindsChosenApart, "gx-front::lower::lanes::pick_set"),
     (M::KindsOfCardsShared, "gx-front::lower::lanes::pick_set"),
+    (M::KindsGivenUpMayBeOne, "gx-compile::routine::pick"),
     (M::RestOfTheKindsAlone, "gx-compile::routine::pick"),
 ];
 
@@ -270,6 +280,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::EachPickRestOfTheLast => "each-pick-rest-of-the-last",
         M::KindsChosenApart => "kinds-chosen-apart",
         M::KindsOfCardsShared => "kinds-of-cards-shared",
+        M::KindsGivenUpMayBeOne => "kinds-given-up-may-be-one",
         M::RestOfTheKindsAlone => "rest-of-the-kinds-alone",
     }
 }

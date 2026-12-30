@@ -10,6 +10,8 @@
 //! | a `Matching` of a measure against another player's | [`Quality::Than`], by [`who::measure_of_both`] |
 //! | the same `AtAnnouncement`, or with a number added to the other player's | its `announced`, its `lead` |
 //! | a `Matching` of a measure of at least a number | [`Quality::AtLeast`] |
+//! | a `Matching` of a largest group that shares a creature type | [`Quality::Alike`] |
+//! | a `Matching` of a life equal to the greatest among the opponents of the controller | [`Quality::MostLife`], by [`mostlife`] |
 //! | a `Matching` of a state of the player | [`Quality::Poisoned`], [`Quality::Monarch`] |
 //! | a `Matching` of a history of this turn | [`Quality::Attacked`], [`Quality::LostLife`], [`Quality::DamagedBySource`] |
 //!
@@ -20,8 +22,8 @@
 use super::super::filter::{comparison, player_ref, target_index};
 use super::{dealt, who};
 use crate::json::Value;
-use crate::lower::{Refusal, args, flow, kind, shape};
-use gx_ir::arith::{Expr, History};
+use crate::lower::{Refusal, args, flow, kind, mostlife, shape};
+use gx_ir::arith::{DistinctProp, Expr, History};
 use gx_ir::effect::Players;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -103,6 +105,13 @@ pub(in crate::lower) fn matching(binding: &Value, cond: &Value) -> Result<Qualit
     if kind(cond) != Some("Compare") {
         return Err(refused());
     }
+    let theirs = PlayerSet::Opponents(PlayerRef::You);
+    if mostlife::is_most_life_of(binding, cond, theirs) {
+        return Ok(Quality::MostLife);
+    }
+    if kind(left) == Some("LargestSharedGroup") {
+        return alike(cond, b);
+    }
     if kind(left) != Some("EventHistory") {
         return compared(b, cond);
     }
@@ -121,6 +130,22 @@ pub(in crate::lower) fn matching(binding: &Value, cond: &Value) -> Result<Qualit
     }
     crate::fields::read_rewritten(since, cond, &own);
     Ok(Quality::LostLife)
+}
+
+/// "Controls three or more creatures that share a creature type" (CR 205.3m), of the player bound by `b`.
+fn alike(cond: &Value, b: i64) -> Result<Quality, Refusal> {
+    let own = who::unbound(cond, b);
+    let since = crate::fields::mark();
+    let read = flow::condition(&own)?;
+    let Cond::Compare(Num::Expr(e), Cmp::Ge, Num::Fixed(n)) = read else {
+        return Err(shape("player target"));
+    };
+    let Expr::LargestGroup(of, DistinctProp::CreatureTypes) = *e else {
+        return Err(shape("player target"));
+    };
+    let n = u8::try_from(n).map_err(|_| shape("player target"))?;
+    crate::fields::read_rewritten(since, cond, &own);
+    Ok(Quality::Alike(who::counted(&of)?, n))
 }
 
 /// The comparison `cond` without the number added to its right side or taken from it, and that

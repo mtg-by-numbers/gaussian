@@ -71,22 +71,40 @@ fn in_exile<G: GameStore>(g: &mut G, si: usize) -> Option<ObjRef> {
     })
 }
 
-/// Links the card now in exile slot `si` to `o`.
+/// Links the card now in exile slot `si` to `o`, and with it the others of the merged or melded permanent that went
+/// there as one: who refers to what was exiled refers to each of its cards (CR 607.3, 713.8c, 731.3c).
 fn link<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     si: usize,
 ) -> Result<(), StepError> {
-    let Some(card) = in_exile(cx.g, si) else {
-        return Ok(());
-    };
-    let b = cx.batch()?;
     let to = FACE_LINK | u32::from(tag(o.to_u32())) << 16;
-    cx.emit_with(
-        &Event::new(K::LinkSet, b).with_a(card.to_u32()).with_b(to),
-        &[],
-    )?;
-    Ok(())
+    let r = cx.g.regions();
+    let exile = zone::exile(r.n);
+    let first = r.slots.get(si).map(|s| ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    });
+    let mut card = in_exile(cx.g, si).map_or(0, ObjRef::to_u32);
+    let mut from = 0;
+    loop {
+        if card != 0 {
+            let row = Event::new(K::LinkSet, cx.batch()?);
+            cx.emit_with(&row.with_a(card).with_b(to), &[])?;
+        }
+        // Engine point (CR 731.3c): wrong, the first card alone is what was exiled.
+        if gx_state::mutant::on("merged-cost-links-one-card") {
+            return Ok(());
+        }
+        let Some(first) = first else {
+            return Ok(());
+        };
+        card = crate::act::lki::pile_other_in(cx.g, tag(first.to_u32()), exile, from);
+        if card == 0 {
+            return Ok(());
+        }
+        from = usize::from(ObjRef::from_u32(card).slot) + 1;
+    }
 }
 
 /// Links the card in slot `si`, a material exiled to craft with the permanent that was `src`, to the card that

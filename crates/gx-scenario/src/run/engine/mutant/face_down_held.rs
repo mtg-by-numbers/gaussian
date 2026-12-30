@@ -51,6 +51,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-hidden-card-taken-from-each-poisoned-opponent-is-shown-to-one-player",
             "a-real-spell-has-only-the-poisoned-opponents-lose-life",
+            "a-real-creature-lets-each-other-player-draw-as-one-casts-a-noncreature-spell",
         ],
     ),
     (

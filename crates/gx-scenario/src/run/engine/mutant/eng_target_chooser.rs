@@ -36,7 +36,6 @@ group! {
 
 const ANY_TWO: &str = "two-targets-of-one-spell-are-chosen-by-two-opponents";
 const NAMED: &str = "an-ability-names-an-opponent-who-has-a-creature-to-choose";
-const UNLIKE: &str = "a-real-chapter-whose-two-targets-share-no-type-any-more-asks-nothing";
 const ONE_PLAYER: &str =
     "two-targets-of-different-players-that-one-player-now-controls-are-both-illegal";
 const COPY_PLAYERS: &str = "a-copys-second-target-changes-with-a-first-of-the-same-player";
@@ -94,7 +93,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KeptOfAnotherGraveyard, &["115.7d"], &[COPY, CHANGED]),
     (M::NamesOpponentWithNoTarget, &["601.2c"], &[NAMED]),
     (M::OpponentNamedOnce, &["601.2c"], &[ANY_TWO]),
-    (M::UnlikeFirstStaysLegal, &["608.2b", "601.2c"], &[UNLIKE, ONE_PLAYER]),
+    (M::UnlikeFirstStaysLegal, &["601.2c"], &[ONE_PLAYER]),
     (M::NewFirstGoesWithNone, &["707.10c"], &[COPY_PAIR]),
     (M::KeptUnlikeNewFirst, &["707.10c"], &[COPY_PAIR, COPY_PLAYERS]),
     (M::GoneTargetKeepsItsOwner, &["601.2c"], &[OWNER]),

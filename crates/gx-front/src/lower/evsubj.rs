@@ -155,6 +155,7 @@ fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
     loop {
         match ev {
             TriggerEvent::OnceEachTurn(inner)
+            | TriggerEvent::OnceEver(inner)
             | TriggerEvent::NthEachTurn(inner, _)
             | TriggerEvent::FromNthEachTurn(inner, _)
             | TriggerEvent::NthOfTurn(inner, _)

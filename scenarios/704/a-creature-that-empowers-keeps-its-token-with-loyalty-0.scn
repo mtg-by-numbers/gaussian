@@ -1,0 +1,37 @@
+# Card A (Oracle id 3ebd64d2) makes a planeswalker token as it enters and puts one counter on it (CR 701.71a). The token pays that for its
+# first ability and stays with loyalty 0 (CR 704.5i); the ability it is given is activated in another turn.
+scenario a-creature-that-empowers-keeps-its-token-with-loyalty-0
+cites 704.5i 701.71a
+source cr-rule 704.5i
+seats 2
+format duel
+tag sba loyalty token oracle
+def "Card A" oracle 3ebd64d2-c178-45a2-a51f-9869754baa0f
+
+[setup]
+card p1 hand "Card A" as @a
+await @mind "Jace"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {B}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @mind loyalty 1
+offered activate @mind 2
+
+[actions]
+p1 activate @mind ability 0
+
+[expect]
+counter @mind loyalty 0
+zone @mind battlefield
+not-offered activate @mind 2

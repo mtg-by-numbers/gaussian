@@ -68,12 +68,15 @@ pub(crate) fn stage<G: EmitStore + ?Sized>(g: &mut G, rows: &mut Rows<'_>) -> bo
             (rows.rows().iter().skip(i)).any(|e| e.kind == K::Shuffle as u8 && e.seat() == own);
         let home = ev.b & ORIG_DEST != 0;
         let random = !home && ev.b & seen::RANDOM != 0;
-        let asks = !(shuffled || random || home && k > 3);
+        // Engine point (CR 731.3a, 903.9b): wrong, four cards or more keep their order when a commander goes home.
+        let many =
+            home && k > 3 && gx_state::mutant::on("many-tucked-beside-a-commander-keep-order");
+        let asks = !(shuffled || random || many);
         any |= asks;
         if let Some(e) = rows.ev.get_mut(i) {
             // What an instruction said there of who sees the card (`seen`) gives way to the order.
-            let b = Tucked::default().put(ev.b);
-            *e = ev.with_b(b | (u32::from(asks) * ORDER_WAITS));
+            let row = Tucked::default().put(ev);
+            *e = row.with_b(row.b | (u32::from(asks) * ORDER_WAITS));
         }
     }
     any
@@ -92,7 +95,7 @@ pub(in crate::control) fn options<
     let (row, _) = pending_mark(cx, f).filter(|&(_, link)| link == TAG)?;
     let ev = frame_row(cx, f, &Off::at(G::SLOTS), row);
     let (k, _) = tucked(cx.g, &ev)?;
-    u8::try_from(k.saturating_sub(Tucked::of(ev.b).step)).ok()
+    u8::try_from(k.saturating_sub(Tucked::of(&ev).step(k))).ok()
 }
 
 /// Asks the owner of the permanent that row `row` of `f` moves for the next card.
@@ -131,20 +134,20 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let o = Off::at(G::SLOTS);
     let ev = frame_row(cx, f, &o, row);
     let k = tucked(cx.g, &ev).map_or(0, |(k, _)| k);
-    let said = Tucked::of(ev.b);
-    let left = k.saturating_sub(said.step);
-    let b = match value.map(u32::from).filter(|&v| v < left) {
-        Some(v) => {
-            let said = said.named(v, left);
-            let b = said.put(ev.b);
-            if said.step + 1 < k {
-                b
-            } else {
-                b & !ORDER_WAITS
-            }
-        }
-        None => ev.b & !ORDER_WAITS,
+    let said = Tucked::of(&ev);
+    let step = said.step(k);
+    let left = k.saturating_sub(step);
+    let (row_said, more) = match value.map(u32::from).filter(|&v| v < left) {
+        Some(v) => (said.named(v, left).put(ev), step + 2 < k),
+        None => (ev, false),
     };
-    let at = packed::spot(cx.g, f, &o, row)? + 8;
-    cx.set(at, 4, u64::from(b))
+    let b = row_said.b & !ORDER_WAITS | (u32::from(more) * ORDER_WAITS);
+    let at = packed::spot(cx.g, f, &o, row)?;
+    if row_said.c() != ev.c() {
+        // Bytes 12 to 15 of the row: its `c` and its flag and seat byte.
+        let w = row_said.to_bytes();
+        let word = u32::from_le_bytes([w[12], w[13], w[14], w[15]]);
+        cx.set(at + 12, 4, u64::from(word))?;
+    }
+    cx.set(at + 8, 4, u64::from(b))
 }

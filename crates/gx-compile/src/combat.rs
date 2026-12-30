@@ -138,7 +138,7 @@ pub fn check(x: &Rule, sc: &IrScope, gate: u8, st: &Subtypes) -> Result<Check, R
                 Attacked::Player => CheckScope::AttackingYou,
                 Attacked::PlayerOrPlaneswalkers => CheckScope::AttackingYouOrYours,
                 Attacked::Planeswalkers => CheckScope::AttackingYours,
-                Attacked::Permanents => return Err(bad()),
+                Attacked::Permanents | Attacked::Matching(_) => return Err(bad()),
             },
             Filter::ANY,
         ),
@@ -198,11 +198,10 @@ fn you_control_set(f: &IrFilter) -> bool {
     control
 }
 
-/// Whether `f` reads only the object it tests and the source's controller
-/// ("Slivers", "Serpents you control"): the `who` of an [`CheckScope::AllCreatures`]
-/// check is tested with no source object and no chosen value, so a filter
-/// that names another object, a chosen type or colour, a link or a
-/// non-constant amount refuses. Its counters and what is attached to it are the object's own
+/// Whether `f` reads only the object it tests, the source's controller and a number or colour of the source
+/// ("Slivers", "Serpents you control", "creatures of the chosen colour"): the `who` of an
+/// [`CheckScope::AllCreatures`] check. A filter that names another object, a chosen type, a link or
+/// another amount refuses. Its counters and what is attached to it are the object's own
 /// (CR 122.1, 303.4): the declaration reads them of each creature.
 fn self_read(f: &IrFilter) -> bool {
     match f {
@@ -211,6 +210,8 @@ fn self_read(f: &IrFilter) -> bool {
         IrFilter::Zone(z) => *z == Zone::Battlefield,
         // CR 107.1a: a number of objects is counted as the creatures are declared.
         IrFilter::Compare(_, _, Value::Fixed(_) | Value::Count(_))
+        // CR 607.2d: what the source chose.
+        | IrFilter::ChosenColour
         | IrFilter::Counters {
             value: Value::Fixed(_),
             ..
@@ -237,8 +238,29 @@ fn self_read(f: &IrFilter) -> bool {
         | IrFilter::Equipped
         | IrFilter::Enchanted
         | IrFilter::HasAttached(_) => true,
+        // A power, toughness or mana value beside the source's own, or its host's.
+        IrFilter::Compare(_, _, Value::Expr(e)) => {
+            matches!(**e, Expr::Of(_, ObjRef::Source | ObjRef::AttachedToSource))
+        }
         _ => false,
     }
+}
+
+/// Whether `f` reads the source: a property of it or of its host, or what it chose. The check of an effect
+/// has no source permanent (CR 611.2a).
+fn asks_source(f: &Filter) -> bool {
+    let of_it = |o: &Operand| o.kind == gx_prog::filter::operand::kind::PROP_OF;
+    f.needs & needs::CHOSEN != 0 || f.ops.iter().take(usize::from(f.ops_n)).any(of_it)
+}
+
+/// The check `c` of a static over `sc`, unless it reads what the source is attached to and the source is
+/// nothing that is attached: only of "enchanted creature" and "equipped creature" is it known that it is.
+pub(crate) fn hosted(c: Check, sc: &IrScope) -> Result<Check, Refusal> {
+    let reads = |f: &Filter| { f.ops.iter().take(usize::from(f.ops_n)) }.any(Operand::of_host);
+    if (reads(&c.who) || reads(&c.by) || c.times.of_host()) && *sc != IrScope::Attached {
+        return Err("engine:combat host number".to_owned());
+    }
+    Ok(c)
 }
 
 /// The `who` of an [`CheckScope::AllCreatures`] check over the creatures of `f`, which [`self_read`]
@@ -281,18 +303,30 @@ fn group(sc: &IrScope, st: &Subtypes) -> Result<(CheckScope, Filter), Refusal> {
 /// to (CR 509.1b).
 pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(sc, st)?;
+    // What the defending player is, who controls the blockers, or what they are not.
+    let (asked, flags) = match by {
+        IrFilter::Not(x) if matches!(**x, IrFilter::Player(_)) => (&**x, flags::UNLESS),
+        f => (f, 0),
+    };
+    // Wrong compile (CR 509.1b): "unless" is read as "as long as".
+    let flags = if crate::toggle::on("blocked-unless-read-as-if") {
+        0
+    } else {
+        flags
+    };
+    let by = if let IrFilter::Player(_) = asked {
+        crate::layout::quality::combat(asked, st)?
+    } else {
+        let fills = crate::filter::fills::COMBAT_BLOCKER;
+        crate::filter::compile_with(asked, Site::Combat, st, fills)?
+    };
     Ok(Check {
         kind: Kind::CantBeBlockedBy,
         scope,
-        flags: 0,
+        flags,
         pips: [0; 8],
         who,
-        by: crate::filter::compile_with(
-            by,
-            Site::Combat,
-            st,
-            crate::filter::fills::COMBAT_BLOCKER,
-        )?,
+        by,
         ..Check::NONE
     })
 }
@@ -324,6 +358,9 @@ pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal>
 /// the attackers, tested as the blockers are declared.
 pub fn blocked_by_live(by: &IrFilter, on: &ObjSet, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(&IrScope::Objects(on.clone()), st)?;
+    if asks_source(&who) {
+        return Err("engine:blocked by effect source".to_owned());
+    }
     let check = blocked_by_effect(by, st)?;
     Ok(Check {
         scope,
@@ -561,12 +598,13 @@ pub fn company(r: &Rule, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> 
 
 /// The check a `Rule::BlocksDespite` over the blockers of `sc` compiles to (CR 509.1b, 609.4).
 pub fn despite(what: AsThough, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
-    use gx_prog::combat::despite::{EVERY, HAS_SHADOW, NO_SHADOW, NO_WALK, WALK, WHAT};
+    use gx_prog::combat::despite::{EVERY, HAS_SHADOW, NO_SHADOW, NO_WALK, UNTAPPED, WALK, WHAT};
     let (scope, who) = group(sc, st)?;
     let (what, walk) = match what {
         AsThough::NoWalk(walk) => (NO_WALK, walk),
         AsThough::NoShadow => (NO_SHADOW, None),
         AsThough::HasShadow => (HAS_SHADOW, None),
+        AsThough::Untapped => (UNTAPPED, None),
     };
     // Wrong compile (CR 702.14c): one landwalk is read as all of them.
     let walk = walk.filter(|_| !crate::toggle::on("one-landwalk-is-every"));
@@ -606,6 +644,17 @@ pub fn as_unblocked_effect(may: bool, scope: CheckScope) -> Check {
 /// can block `n` creatures more than one, [`gx_prog::combat::ANY_NUMBER`] any number.
 pub fn block_extra(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     blocker_limit(Kind::BlockExtra, extra(n), sc, st)
+}
+
+/// The same with the number `n` read as blockers are declared (`Rule::BlockExtraEach`).
+pub fn block_extra_each(n: &Value, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    let times = crate::filter::declared_number(n, st)
+        .map_err(|_| "engine:block extra number".to_owned())?;
+    Ok(Check {
+        each: 1,
+        times,
+        ..blocker_limit(Kind::BlockExtra, 0, sc, st)?
+    })
 }
 
 /// The same check of an effect's one locked object (CR 611.2a, 611.2c).
@@ -729,6 +778,33 @@ fn req_scope(sc: &IrScope, err: &str) -> Result<CheckScope, Refusal> {
     }
 }
 
+/// The attackers a lure is on (CR 509.1c): [`req_scope`], or those of a set the check's `who` names, "this
+/// creature or enchanted creature" among them.
+fn lured(sc: &IrScope, st: &Subtypes) -> Result<(CheckScope, Filter), Refusal> {
+    fn named(f: &IrFilter) -> bool {
+        match f {
+            IrFilter::AllOf(v) | IrFilter::AnyOf(v) => v.iter().all(named),
+            f => {
+                matches!(
+                    f,
+                    IrFilter::SameObject(ObjRef::Source | ObjRef::AttachedToSource)
+                ) || self_read(f)
+            }
+        }
+    }
+    let plain = req_scope(sc, "engine:lure scope");
+    match sc {
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) if plain.is_err() && named(filter) => {
+            Ok((CheckScope::AllCreatures, any_creature(filter, st)?))
+        }
+        _ => plain.map(|scope| (scope, Filter::ANY)),
+    }
+}
+
 /// The check a static combat-requirement rule (`MustBeBlockedByAll`,
 /// `MustBeBlockedByAllMatching`, `MustBeBlocked`, `MustAttackHostController`,
 /// or an attack-where rule, [`attack_where`]) over static scope `sc` compiles to (CR 508.1d, 509.1c), gated by `flags`
@@ -740,15 +816,17 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
     if *x == Rule::CantBeBlocked {
         return unblockable_alone(sc, flags);
     }
+    let mut who = Filter::ANY;
+    let mut lure = || {
+        let (scope, on) = lured(sc, st)?;
+        who = on;
+        Ok::<_, Refusal>(scope)
+    };
     let (kind, scope, by) = match x {
-        Rule::MustBeBlockedByAll => (
-            Kind::LureRequire,
-            req_scope(sc, "engine:lure scope")?,
-            Filter::ANY,
-        ),
+        Rule::MustBeBlockedByAll => (Kind::LureRequire, lure()?, Filter::ANY),
         Rule::MustBeBlockedByAllMatching(f) => (
             Kind::LureRequire,
-            req_scope(sc, "engine:lure scope")?,
+            lure()?,
             crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
         ),
         Rule::MustBeBlocked => (
@@ -776,6 +854,11 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
             req_scope(sc, "engine:attack host controller scope")?,
             Filter::ANY,
         ),
+        Rule::MustAttackOneOf(f) => (
+            Kind::AttackHostController,
+            req_scope(sc, "engine:attack one of scope")?,
+            crate::layout::quality::combat(f, st)?,
+        ),
         Rule::MayExert => (
             Kind::MayExert,
             req_scope(sc, "engine:may exert scope")?,
@@ -799,7 +882,7 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
         scope,
         flags,
         pips,
-        who: Filter::ANY,
+        who,
         by,
         ..Check::NONE
     })
@@ -815,7 +898,7 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
     }
     let (scope, who) = group(sc, st).map_err(|_| "engine:goad scope".to_owned())?;
     // CR 701.15b: whoever asks if a creature is goaded has no value or attachment to give.
-    if who.needs & (needs::OPERANDS | needs::ATTACHED) != 0 {
+    if who.needs & (needs::OPERANDS | needs::ATTACHED | needs::CHOSEN) != 0 {
         return Err("engine:goad scope".to_owned());
     }
     Ok(Check {
@@ -856,7 +939,7 @@ pub fn attack_me_effect() -> Check {
 /// everyone's creatures (CR 508.1c, 611.2c).
 pub fn attack_where_live(x: &Rule, on: &ObjSet, st: &Subtypes) -> Result<Check, Refusal> {
     let c = attack_where(x, &IrScope::Objects(on.clone()), 0, st)?;
-    if c.scope != CheckScope::AllCreatures {
+    if c.scope != CheckScope::AllCreatures || asks_source(&c.who) {
         return Err("engine:attack where effect set".to_owned());
     }
     Ok(c)
@@ -903,7 +986,9 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
                 | match what {
                     Attacked::Player => 0,
                     Attacked::PlayerOrPlaneswalkers => gx_prog::combat::flags::OR_PLANESWALKERS,
-                    Attacked::Permanents => gx_prog::combat::flags::PERMANENTS,
+                    Attacked::Permanents | Attacked::Matching(_) => {
+                        gx_prog::combat::flags::PERMANENTS
+                    }
                     Attacked::Planeswalkers => return Err("engine:attack where walkers".to_owned()),
                 }
                 | if *owner {
@@ -911,11 +996,23 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
                 } else {
                     0
                 },
-            Filter::ANY,
+            match what {
+                Attacked::Matching(f) => {
+                    let fills = crate::filter::fills::COMBAT_BLOCKER;
+                    crate::filter::compile_with(f, Site::Combat, st, fills)?
+                }
+                _ => Filter::ANY,
+            },
         ),
         Rule::CantAttackUnless(f @ IrFilter::Player(_)) | Rule::CantBlockUnless(f) => (
             Kind::CantAttackUnless,
             flags,
+            crate::layout::quality::combat(f, st)?,
+        ),
+        // CR 508.1b, 508.1c: such a player can't be attacked, what is theirs can.
+        Rule::CantAttackIf(f @ IrFilter::Player(_)) => (
+            Kind::CantAttackUnless,
+            flags | gx_prog::combat::flags::DEFENDER_CONTROLS | gx_prog::combat::flags::PLAYER_ONLY,
             crate::layout::quality::combat(f, st)?,
         ),
         Rule::CantAttackUnless(f) | Rule::CantAttackIf(f) => (

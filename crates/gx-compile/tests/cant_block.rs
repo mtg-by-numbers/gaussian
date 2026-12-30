@@ -93,15 +93,23 @@ fn a_set_that_cant_block_the_source_is_a_self_only_check() {
 }
 
 #[test]
-fn an_attacker_side_reading_the_source_refuses() {
+fn an_attacker_side_is_compared_with_the_source() {
     let bigger = Filter::Compare(
         Prop::Power,
         Cmp::Gt,
         Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source))),
     );
+    let c = row(IrScope::This, bigger, None).expect("compiles");
+    assert_eq!(atoms(&c[0].who)[0].0, atom::POWER);
+    // CR 611.2a: nothing says what another creature than the source is compared with.
+    let hosts = Filter::Compare(
+        Prop::Power,
+        Cmp::Gt,
+        Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::AttachedToSource))),
+    );
     assert_eq!(
-        row(IrScope::This, bigger, None).err().as_deref(),
-        Some("engine:cant block who")
+        row(IrScope::This, hosts, None).err().as_deref(),
+        Some("engine:combat host number")
     );
 }
 

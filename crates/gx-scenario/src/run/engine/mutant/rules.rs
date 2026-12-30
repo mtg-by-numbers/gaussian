@@ -26,8 +26,6 @@ group! {
     SbaOneAtATime,
     /// A creature's toughness reads at least 1 (CR 704.5f).
     ToughnessFloor,
-    /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
-    NoLoyaltyCheck,
     /// A cast pays nothing: the pool is given back (CR 601.2h).
     FreeCast,
     /// The untap step gives priority (CR 502.4, 500.3).
@@ -82,7 +80,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SbaSkipped, &["704.5a", "119.6"]),
     (M::SbaOneAtATime, &["704.3"]),
     (M::ToughnessFloor, &["704.5f"]),
-    (M::NoLoyaltyCheck, &["704.5i"]),
     (M::FreeCast, &["601.2h"]),
     (M::PriorityInUntap, &["502.4", "500.3"]),
     (M::PriorityInCleanup, &["514.3"]),

@@ -110,8 +110,8 @@ fn depth<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<(u8, usize)> {
     if zone::kind(z, r.n) != ZoneKind::Library {
         return None;
     }
-    let lib = zone::segment(r.order, r.zones, r.index, z);
-    Some((z, lib.iter().position(|&s| s == slot)?))
+    let mut lib = zone::cards(r.order, r.zones, r.index, r.slots, (z, r.n));
+    Some((z, lib.position(|s| s == slot)?))
 }
 
 /// Whether row `ev` mills for damage to a player who is not among the seats `live`.

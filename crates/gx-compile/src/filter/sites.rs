@@ -278,12 +278,12 @@ pub const SITES: &[Row] = &[
         facts: &[X, Counters, Attached, SourceCard, Defender, Chosen],
     },
     // A blocking check builds its candidate and context from the declaration
-    // alone: no choice, no attacked player.
+    // and its source: no attacked player.
     Row {
         name: "combat",
         site: Site::Combat,
         fills: fills::COMBAT,
-        facts: &[Operands, Attached],
+        facts: &[Operands, Attached, Chosen],
     },
     // A restriction a resolving effect makes has no source permanent.
     Row {

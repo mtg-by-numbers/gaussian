@@ -634,7 +634,8 @@ pub(super) fn offers<
             .map(|x| x.card)
     };
     let n = usize::from(seat);
-    if let Some(&s) = slots(zone::library(n)).first()
+    let library = (zone::library(n), r.n);
+    if let Some(s) = zone::cards(r.order, r.zones, r.index, r.slots, library).next()
         && (kinds.has(Kinds::TOP) || (lim_zones & 1 != 0 && card_of(s).is_some()))
     {
         walk.insert(s);

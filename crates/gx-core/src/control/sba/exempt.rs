@@ -4,7 +4,9 @@
 //! and one controller. A permanent can say that the rule doesn't apply to some of them
 //! (`player_rule::kind::NO_LEGEND_RULE`): such a one is in no group, so it is neither put into a
 //! graveyard nor kept, and the rest of its group counts without it. Only a program with such a rule
-//! asks (`gx_prog::rare::WIDE_RULE`).
+//! asks (`gx_prog::rare::WIDE_RULE`). One can say as well that some planeswalkers aren't put into a graveyard
+//! for having loyalty 0 (`player_rule::kind::KEEPS_AT_ZERO_LOYALTY`, CR 704.5i): they leave the set of that check
+//! alone.
 
 use super::{
     Ctx, FullLog, GameStore, H, Journal, MAX_SET, SETS, StepError, ViewId, bits, obj, put_bit,
@@ -16,8 +18,9 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Facts;
 use gx_view::derive::{Buffer, Program, View};
 
-/// Summary bit of the legend rule's check.
-pub(super) const MASK: u32 = 1 << obj::LEGEND;
+/// Summary bits of the legend rule's check and that of loyalty 0.
+pub(super) const MASK: u32 = 1 << obj::LEGEND | LOYALTY;
+const LOYALTY: u32 = 1 << obj::LOYALTY;
 
 /// Whether some card may say that the rule doesn't apply.
 #[inline]
@@ -59,14 +62,48 @@ pub(super) fn key(
         .flatten()
 }
 
-/// Takes out of the gathered set of the legend rule the permanents it doesn't apply to, and those
-/// that are then alone of their name. Returns whether any stays.
+/// Takes out of the gathered sets of `held` what a rule passes over. Returns whether any stays.
 pub(super) fn filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     body: &mut [u8],
     sb: usize,
+    held: u32,
 ) -> Result<bool, StepError> {
     cx.pull(ViewId::Chars)?;
+    let walkers = held & LOYALTY != 0 && loyalty(cx, body, sb)?;
+    Ok(held & !LOYALTY != 0 && legends(cx, body, sb)? || walkers)
+}
+
+/// Takes the planeswalkers that stay with loyalty 0 (CR 704.5i) out of the gathered set of that check.
+fn loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    body: &mut [u8],
+    sb: usize,
+) -> Result<bool, StepError> {
+    let at = SETS - H + obj::LOYALTY * sb;
+    let set = body.get_mut(at..at + sb).ok_or(StepError::Derive)?;
+    let mut was = [0u8; MAX_SET];
+    if let Some(w) = was.get_mut(..sb) {
+        w.copy_from_slice(set);
+    }
+    let hi = usize::from(cx.g.regions().header.slot_high);
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let mut any = false;
+    for si in bits(&was, hi) {
+        let goes = !player_rules::names_object(prog, cx.g, &v, kind::KEEPS_AT_ZERO_LOYALTY, si);
+        put_bit(set, si, goes);
+        any |= goes;
+    }
+    Ok(any)
+}
+
+/// Takes out of the gathered set of the legend rule the permanents it doesn't apply to, and those
+/// that are then alone of their name. Returns whether any stays.
+fn legends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    body: &mut [u8],
+    sb: usize,
+) -> Result<bool, StepError> {
     let free = set(cx);
     let at = SETS - H + obj::LEGEND * sb;
     let legends = body.get_mut(at..at + sb).ok_or(StepError::Derive)?;

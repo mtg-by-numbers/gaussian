@@ -81,6 +81,12 @@ pub fn attacked_in_step<G: gx_state::event::EmitStore + ?Sized>(
         })
 }
 
+/// The seats `source` was declared as an attacker against as players this turn (CR 508.1b, 508.6), a bit each, from
+/// its [`link::ATTACKED_PLAYERS`] row.
+pub fn attacked_players<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32) -> u16 {
+    link_value(g, source, link::ATTACKED_PLAYERS)
+}
+
 /// The link id holding the modes a modal trigger with mode memory `hist`
 /// (`gx_prog::spell::mode_history`) has chosen for its source, `None` for a
 /// trigger with no memory (CR 700.2b, 603.3c).

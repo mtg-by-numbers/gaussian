@@ -930,6 +930,8 @@ end, and a full link pool never takes the row of a permanent that is there.
 
 That a creature was declared as a blocker this turn (CR 509.1g) is bit 6 of the turn's mark `DONE_THIS_TURN` (0x7E93), written for
 a program that asks (side flag 18) once every defending player has declared; the filter atom `DONE_THIS_TURN` reads it.
+The players a creature was declared against this turn (CR 508.1b, 508.6) are a bit a seat in its row `ATTACKED_PLAYERS` (0x7E9D),
+written with the declaration for a program that asks (side flag 19); the player quality `ATTACKED_BY_SOURCE` reads it.
 
 What happened in an earlier turn ("if you lost life last turn", "if you haven't been dealt combat damage since your last turn",
 CR 500.1, 603.4) is one row a program keeps for each seat, `gx-prog::spell::tally::Kept`: over a count of one turn, a

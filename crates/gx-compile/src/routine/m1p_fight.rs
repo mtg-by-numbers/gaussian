@@ -117,8 +117,7 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let Effect::Fight { a, b } = e else {
         return not_built();
     };
-    let used = |l: &String| l.split([' ', ',']).any(|w| w == "s4" || w == "s5");
-    if t.lines.iter().any(used) {
+    if holds_sets(&t.lines) {
         return Err("shape:fight sets".into());
     }
     // CR 603.2, 608.2h: a fighter named "that creature" is the event's object.
@@ -137,6 +136,25 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let (a, b) = (resolve_obj(*a, t)?, resolve_obj(*b, t)?);
     fight(&a, &b, t);
     Ok(())
+}
+
+/// Whether a line of `lines` other than those of a [`fight`] names `s4` or `s5`: a fight empties
+/// both first and nothing reads them after it.
+fn holds_sets(lines: &[String]) -> bool {
+    let used = |l: &String| l.split([' ', ',']).any(|w| w == "s4" || w == "s5");
+    let mut rest = lines;
+    while let Some((l, more)) = rest.split_first() {
+        let fight =
+            l == "SET_OP s4, s4, #0" && rest.get(4).is_some_and(|l| l == "FIGHT_EACH s4, s5");
+        if fight {
+            rest = rest.get(5..).unwrap_or_default();
+        } else if used(l) {
+            return true;
+        } else {
+            rest = more;
+        }
+    }
+    false
 }
 
 /// The fight of the objects `a` and `b` name.

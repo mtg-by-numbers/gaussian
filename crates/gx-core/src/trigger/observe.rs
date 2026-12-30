@@ -803,6 +803,10 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return EntryMatch::None;
         }
     }
+    // CR 603.2h: a printed row that triggers only once is spent for as long as its source is that object.
+    if group::is_once_ever(e) && group::fired(g, e) {
+        return EntryMatch::None;
+    }
     if e.flags & flags::DELAYED != 0 && !named_ok(g, e, at) {
         return EntryMatch::None;
     }

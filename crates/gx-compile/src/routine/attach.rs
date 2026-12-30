@@ -245,12 +245,14 @@ pub(super) fn members(
 const HOSTS_OF: u8 = 6;
 const FIT_ON: u8 = HOSTS_OF + 16;
 const ENTERS_ON: u8 = FIT_ON + 16;
+/// The code after them, which names no register: what can be sacrificed.
+pub(super) const GIVES: u8 = ENTERS_ON + 16;
 
 /// The register that `SET_OP`'s `code` names.
 pub(super) fn code_reg(code: u16) -> Option<u8> {
     let r = code.checked_sub(u16::from(HOSTS_OF))?;
     // From 0x100 on the code names a kind of counter (`shared_counters::takes`).
-    (code < 0x100).then_some((r % 16) as u8)
+    (code < u16::from(GIVES)).then_some((r % 16) as u8)
 }
 
 /// `SET_OP`'s code that keeps the permanents `what` can be attached to

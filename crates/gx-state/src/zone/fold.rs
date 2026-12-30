@@ -5,7 +5,7 @@
 use super::{
     Cause, DREW_EMPTY, END, FREE_CELL, FREE_SLOT, MoveError, NONE, Pos, ZoneHeader, ZoneKind, bit,
     hand, header_of, insert, kind, known_after_widened, known_in_hand, library, next_incarnation,
-    position, relocate, remove, repositions, segment, set_bit, stack, status,
+    position, relocate, remove, repositions, set_bit, stack, status,
 };
 use crate::event::emit::ce_scope;
 use crate::store::ObjRef;
@@ -331,7 +331,14 @@ impl Parts<'_> {
             return Err(MoveError::BadSeat);
         }
         let lib = library(seat);
-        let top = super::drawn(segment(self.order, self.zones, self.index, lib), 0);
+        let held = super::cards(
+            self.order,
+            self.zones,
+            self.index,
+            self.slots,
+            (lib, self.n),
+        );
+        let top = super::drawn(held, 0);
         match top {
             None => {
                 // Engine point (CR 121.4): wrong, a draw from an empty library

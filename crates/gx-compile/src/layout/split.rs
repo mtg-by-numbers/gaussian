@@ -120,6 +120,10 @@ pub fn mana_split(
     body: &Body,
     st: &Subtypes,
 ) -> Result<Option<Vec<Part>>, Refusal> {
+    // CR 605.1a: one with a target, and a loyalty ability, is no mana ability, wherever its choice stands.
+    if !body.targets.is_empty() || super::parts::loyalty(cost) {
+        return Ok(None);
+    }
     let Some(split) = routine::mana_choices(body)? else {
         return Ok(None);
     };

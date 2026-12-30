@@ -115,7 +115,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 80] = [
+    let table: [Row; 84] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -143,6 +143,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         ),
         rr(mbm, "lure", "LureRequire/0"),
         rr(mah, "combat req", "AttackHostController/0"),
+        rr(
+            MustAttackOneOf(Filter::Player(Box::new(gx_ir::players::Quality::MostLife))),
+            "combat req",
+            "AttackHostController/0",
+        ),
         rr(you, "attack where", "CantAttackYou/0"),
         rr(
             CantAttackIf(l.clone()),
@@ -171,6 +176,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(NextSpellFlash(Filter::Any), "player rule", pr),
         rr(NoLegendRule, "player rule", pr),
         rr(DamageStays, "player rule", pr),
+        rr(KeepsAtZeroLoyalty, "player rule", pr),
+        rr(PositivePower, "player rule", pr),
         rr(CantPlayLands, "player rule", pr),
         rr(DecidesBlocks, "player rule", pr),
         rr(HandSizeBy(-1), "player rule", pr),
@@ -244,6 +251,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         br(cb, "cant block by effect", "CantBeBlockedBy/0"),
         br(MinBlockers(2), "min blockers not built", "MinBlockers/2"),
         bs(BlockExtra(1), "BlockExtra/1", "block extra effect"),
+        br(
+            BlockExtraEach(gx_ir::value::Value::Count(Box::new(set.clone()))),
+            "block extra by effect",
+            "BlockExtra/0",
+        ),
         br(co, "company by effect", "Company/1"),
         br(
             BlocksDespite(gx_ir::rule::AsThough::NoWalk(Some(4))),
@@ -293,6 +305,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | CantBeCountered
             | NoLegendRule
             | DamageStays
+            | KeepsAtZeroLoyalty
+            | PositivePower
             | DespiteHexproof
             | CantPlayLands
             | HandSizeBy(_)
@@ -320,7 +334,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | MustBeBlockedBy(_)
             | MustBeBlockedByTwo
             | MustBeBlockedByAllMatching(_)
-            | MustAttackHostController => {}
+            | MustAttackHostController
+            | MustAttackOneOf(_) => {}
             MustAttackThatCombat => {}
             CantAttackYou { .. }
             | CantAttackUnless(_)
@@ -328,7 +343,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | CantAttackIf(_)
             | BlockedBy(_)
             | MaxBlockers(_) => {}
-            CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
+            CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | BlockExtraEach(_) | NoCombatDamage => {}
             AssignAsUnblocked { .. } | Company { .. } | BlocksDespite(_) => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
         }

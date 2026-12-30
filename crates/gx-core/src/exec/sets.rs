@@ -53,8 +53,13 @@ pub mod set_op {
     /// `ENTERS_ON + r`: the members of `b` that the card of scalar register `r`, put onto the battlefield under
     /// the ability's controller now, could be attached to as it enters (CR 303.4h, 301.5e).
     pub const ENTERS_ON: u16 = FIT_ON + 16;
-    /// One past the last code.
+    /// One past the last code that names a scalar register.
     pub const END: u16 = ENTERS_ON + 16;
+    /// `a` = the members of `b` that can be sacrificed now (CR 608.2d, 614.17b).
+    pub const GIVES: u16 = END;
+    /// `a` = the members of `b` that are permanents whose copiable card is the one that the nearest `CREATE_TOKEN` or
+    /// `CREATE_TOKEN_SIZED` before this op names (CR 111.3, 707.2); none without such an op.
+    pub const MADE: u16 = 0x80;
     /// `TAKES + k`: `a` = the members of `b` that a counter of kind `k` (1 to 255) can be put on now
     /// (CR 122.1, 608.2d, 614.17c).
     pub const TAKES: u16 = 0x100;
@@ -338,32 +343,19 @@ impl Exec<'_> {
     /// card first), after the `*k` library cards already visited; `*k` moves
     /// past the one returned.
     fn library_member<G: EmitStore + ?Sized>(g: &mut G, reg: usize, k: &mut usize) -> Option<u32> {
-        let n = g.regions().n;
-        let mut seen = 0usize;
-        for s in 0..n {
-            let mut j = 0;
-            loop {
-                let (si, incarnation) = {
-                    let r = g.regions();
-                    let lib = zone::segment(r.order, r.zones, r.index, zone::library(s));
-                    let Some(&si) = lib.get(j) else { break };
-                    (si, r.slots.get(usize::from(si))?.incarnation)
-                };
-                j += 1;
-                seen += 1;
-                if seen > *k && Self::has(g, reg, usize::from(si)) {
-                    *k = seen;
-                    return Some(
-                        ObjRef {
-                            slot: si,
-                            incarnation,
-                        }
-                        .to_u32(),
-                    );
-                }
-            }
-        }
-        None
+        let r = g.regions();
+        let libs = (0..r.n).flat_map(|s| {
+            let lib = (zone::library(s), r.n);
+            zone::cards(r.order, r.zones, r.index, r.slots, lib)
+        });
+        let member = |&(_, si): &(usize, u16)| {
+            let byte = r.frames.get(reg + usize::from(si) / 8);
+            byte.is_some_and(|b| b & 1 << (si % 8) != 0)
+        };
+        let (at, slot) = libs.enumerate().skip(*k).find(member)?;
+        *k = at + 1;
+        let incarnation = r.slots.get(usize::from(slot))?.incarnation;
+        Some(ObjRef { slot, incarnation }.to_u32())
     }
 
     /// The first member at or after slot `from`, as its current ObjRef.
@@ -408,7 +400,6 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, c] = ins.args;
-        let bad = ExecError::Operand { pc, op };
         match op {
             Opcode::ForEachIn => self.for_each_in(g, ins, pc)?,
             Opcode::Next => self.next_in(g, routine, ins, pc)?,
@@ -428,52 +419,102 @@ impl Exec<'_> {
                 };
                 self.set(a, n);
             }
-            Opcode::SetAdd => {
-                let (_, reg) = self.set_reg(g, a, pc, op)?;
-                let Some(v) = self.val(routine, b, pc, op)? else {
-                    return Ok(());
-                };
-                let Some(si) = addable(g, v) else {
-                    return Ok(());
-                };
-                let at = reg + si / 64 * 8;
-                let bit = 1u64 << (si % 64);
-                let w = Self::word(g, at);
-                let w = match Self::imm(c) {
-                    0 => w | bit,
-                    1 => w & !bit,
-                    _ => return Err(bad),
-                };
-                Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
-            }
-            Opcode::SetOp => {
-                let (t, left) = self.set_reg(g, a, pc, op)?;
-                let (_, right) = self.set_reg(g, b, pc, op)?;
-                let code = Self::imm(c);
-                if code > set_op::TAKES {
-                    return self.keep_takers::<J, L, G>(g, d, log, (code, t, left, right), pc);
-                }
-                if code > set_op::INTERSECTION {
-                    let what = self.attaching(routine, code, pc)?;
-                    return self.keep_hosts::<J, L, G>(g, d, log, (what, code, t, left, right), pc);
-                }
-                for w in (0..t.len).step_by(8) {
-                    let (x, y) = (Self::word(g, left + w), Self::word(g, right + w));
-                    let v = match code {
-                        set_op::CLEAR => 0,
-                        set_op::COPY => y,
-                        set_op::UNION => x | y,
-                        set_op::DIFFERENCE => x & !y,
-                        _ => x & y,
-                    };
-                    Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
-                }
-            }
+            Opcode::SetAdd => self.set_add::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::SetOp => self.set_op::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::TakeTop => self.take_top::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::CopyCard => self.copy_card::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::CopyOfCard => self.copy_of_card::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Cast => self.cast::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
+        }
+        Ok(())
+    }
+
+    /// `SET_ADD a, b, #c`: the object `b` holds goes into the set `a`, or with 1 out of it.
+    fn set_add<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let (_, reg) = self.set_reg(g, a, pc, op)?;
+        let Some(v) = self.val(routine, b, pc, op)? else {
+            return Ok(());
+        };
+        let Some(si) = addable(g, v) else {
+            return Ok(());
+        };
+        let at = reg + si / 64 * 8;
+        let bit = 1u64 << (si % 64);
+        let w = Self::word(g, at);
+        let w = match Self::imm(c) {
+            0 => w | bit,
+            1 => w & !bit,
+            _ => return Err(bad),
+        };
+        Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+        Ok(())
+    }
+
+    /// `SET_OP a, b, #code` ([`set_op`]).
+    fn set_op<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let (t, left) = self.set_reg(g, a, pc, op)?;
+        let (_, right) = self.set_reg(g, b, pc, op)?;
+        let code = Self::imm(c);
+        if code > set_op::TAKES {
+            return self.keep_takers::<J, L, G>(g, d, log, (code, t, left, right), pc);
+        }
+        if code == set_op::MADE {
+            return self.keep_made::<J, L, G>(g, d, log, routine, (t, left, right), pc);
+        }
+        if code == set_op::GIVES {
+            for w in (0..t.len).step_by(8) {
+                let v = Self::word(g, right + w);
+                Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
+            }
+            // Nothing in the game's cards forbids a move: every member stays.
+            if !self.work.derive.prog.has_cant_move() {
+                return Ok(());
+            }
+            let (pc, reg) = (pc.wrapping_add(1), Self::imm(a) as u8);
+            return Err(ExecError::Sift { pc, reg });
+        }
+        if code > set_op::INTERSECTION {
+            let what = self.attaching(routine, code, pc)?;
+            return self.keep_hosts::<J, L, G>(g, d, log, (what, code, t, left, right), pc);
+        }
+        for w in (0..t.len).step_by(8) {
+            let (x, y) = (Self::word(g, left + w), Self::word(g, right + w));
+            let v = match code {
+                set_op::CLEAR => 0,
+                set_op::COPY => y,
+                set_op::UNION => x | y,
+                set_op::DIFFERENCE => x & !y,
+                _ => x & y,
+            };
+            Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
         }
         Ok(())
     }
@@ -532,6 +573,49 @@ impl Exec<'_> {
                     self.enters_on(g, d, (x, h), pc)?
                 };
                 if ok {
+                    v |= bit;
+                }
+            }
+            Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
+        }
+        Ok(())
+    }
+
+    /// [`set_op::MADE`]: register `left` holds the members of `right` made as the creation before `pc` says.
+    #[cold]
+    #[inline(never)]
+    fn keep_made<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        (t, left, right): (Tail, usize, usize),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let before = routine.ops.get(..usize::from(pc)).unwrap_or_default();
+        let card = before.iter().rev().find_map(|op| {
+            let i = Instr::decode(*op).ok()?;
+            match (i.op, i.args) {
+                (Opcode::CreateToken | Opcode::CreateTokenSized, [_, Arg::Imm(card), _]) => {
+                    Some(card)
+                }
+                _ => None,
+            }
+        });
+        self.pull_chars(g, d, pc)?;
+        for w in (0..t.len).step_by(8) {
+            let mut rest = Self::word(g, right + w);
+            let mut v = 0u64;
+            while rest != 0 {
+                let bit = rest.isolate_lowest_one();
+                rest ^= bit;
+                let si = w * 8 + bit.trailing_zeros() as usize;
+                let e = gx_view::chars::get(&d.view(), si);
+                if e.is_some_and(|e| Some(gx_view::ce::part::copy_val::card(e.copy)) == card) {
                     v |= bit;
                 }
             }
@@ -659,23 +743,32 @@ impl Exec<'_> {
         let from_bottom = n & 0x8000 != 0;
         let one = n >> 16 == TAKE_ONE >> 16;
         let n = (n & 0x7fff) as usize;
-        for i in if one { n.saturating_sub(1)..n } else { 0..n } {
-            let slot = {
-                let r = g.regions();
-                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
-                let k = if from_bottom {
-                    lib.len().checked_sub(i + 1)
-                } else {
-                    Some(i)
-                };
-                match k.and_then(|k| lib.get(k)) {
-                    Some(&si) => si as usize,
-                    None => break,
-                }
+        let taken = if one { n.saturating_sub(1)..n } else { 0..n };
+        // One walk of the library, gathered before a word is written.
+        let mut words = [0u64; crate::control::activate::SLOT_WORDS / 2];
+        {
+            let r = g.regions();
+            let lib = (zone::library(s as usize), r.n);
+            let mut lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
+            let mut from_bottom = from_bottom.then(|| lib.clone().rev());
+            let mut next = || {
+                from_bottom
+                    .as_mut()
+                    .map_or_else(|| lib.next(), Iterator::next)
             };
-            let at = reg + slot / 64 * 8;
-            let w = Self::word(g, at) | 1u64 << (slot % 64);
-            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+            for i in 0..taken.end {
+                let Some(slot) = next().map(usize::from) else {
+                    break;
+                };
+                if let Some(w) = words.get_mut(slot / 64).filter(|_| i >= taken.start) {
+                    *w |= 1 << (slot % 64);
+                }
+            }
+        }
+        for (at, w) in (reg..).step_by(8).zip(words).take(t.len / 8) {
+            if w != 0 {
+                Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+            }
         }
         Ok(())
     }

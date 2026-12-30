@@ -195,6 +195,28 @@ pub fn no_card(s: &Slot, n: usize) -> bool {
         && !(crate::mutant::on("copy-in-hand-is-a-card") && kind(s.zone, n) == ZoneKind::Hand)
 }
 
+/// The cards of zone `z`, its top first: every one but what is no card ([`no_card`]). This is the one reader of
+/// the top cards of a library, in which a token that was put there stays until state-based actions are checked
+/// (CR 108.2b, 111.7, 111.8).
+#[inline]
+pub fn cards<'a>(
+    order: &'a [u16],
+    zones: &[ZoneHeader],
+    index: &[u8; 256],
+    slots: &'a [Slot],
+    (z, n): (u8, usize),
+) -> impl DoubleEndedIterator<Item = u16> + Clone + 'a {
+    let is = move |s: &Slot| !no_card(s, n) || library_token_point(s, n);
+    (segment(order, zones, index, z).iter().copied())
+        .filter(move |&si| slots.get(usize::from(si)).is_some_and(is))
+}
+
+/// Engine point (CR 108.2b, 111.8): wrong, a token in a library is one of its cards.
+#[inline(always)]
+fn library_token_point(s: &Slot, n: usize) -> bool {
+    crate::mutant::on("library-token-is-a-card") && kind(s.zone, n) == ZoneKind::Library
+}
+
 /// Number of cards in zone `z`, skipping tokens and copies off the battlefield and stack
 /// (CR 108.2, 704.5d, 704.5e).
 #[inline]

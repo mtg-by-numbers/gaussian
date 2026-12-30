@@ -16,6 +16,9 @@ use gx_view::derive::{Buffer, ViewId};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::exec::SEAT_LIMIT;
 
+/// The number of what isn't there: the atom that asks for it fails.
+const NO_NUMBER: i32 = i32::MIN;
+
 /// Fills the operand values `f` reads into `fx`: operand slot 0 into
 /// [`FilterCx::x`], slot 1 into [`FilterCx::x1`]. A routine register is
 /// filled by its routine, and the announced X by [`super::prepare`]; neither
@@ -34,7 +37,11 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             continue;
         }
         let v = read(cx, fx, o, q)?;
-        let v = v.clamp(i32::from(gx_prog::filter::X_DEAD) + 1, i32::from(i16::MAX)) as i16;
+        let v = if v == NO_NUMBER {
+            gx_prog::filter::X_DEAD
+        } else {
+            v.clamp(i32::from(gx_prog::filter::X_DEAD) + 1, i32::from(i16::MAX)) as i16
+        };
         if i == 0 {
             fx.x = v;
         } else {
@@ -109,6 +116,15 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             i32::from(seat_counters(cx.g, fx.controller, o.arg as u8))
         }
         kind::COUNTERS_OF => source_counters(cx, fx.source, o.arg as u8),
+        // CR 301.5, 303.4: attached to nothing, there is no such object, and no number.
+        // Engine point: wrong, the source's own number.
+        kind::PROP_OF if o.of_host() && !gx_state::mutant::on("host-number-of-the-source") => {
+            let host = crate::trigger::attached_of(cx.g.regions().slots, fx.source);
+            if host < SEAT_LIMIT {
+                return Ok(NO_NUMBER);
+            }
+            source_prop(cx, host, host, o.prop)
+        }
         kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
         // CR 603.2c, 608.2h: the total over the trigger's event group.
         kind::SUM_GROUP => group_sum(cx, o.prop, q),

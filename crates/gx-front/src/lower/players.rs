@@ -305,7 +305,10 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         ),
         // CR 608.2c: "its controller", the players who controlled a moved object.
         None if kind(set) == Some("Matching") => (Seats::All, Some(moved_by(args(set), a)?)),
-        None => (seats(set)?, None),
+        None => match others(set, a)? {
+            Some(only) => (Seats::All, Some(only)),
+            None => (seats(set)?, None),
+        },
     };
     let counts = |c: &Cond| matches!(c, Cond::Compare(Num::Count(_), ..));
     let moved = match &only {
@@ -318,6 +321,8 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
     if let Some(cond) = only {
         let keeps = |e: &Effect| match cond {
             Cond::AttacksEnchanted(_) => keeps_combat(e),
+            // Who the event's player is changes with nothing.
+            Cond::Not(ref x) if matches!(**x, Cond::SamePlayer(..)) => true,
             _ => keeps_poison(e),
         };
         if !moved && !body.iter().all(keeps) {
@@ -337,6 +342,21 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         seats,
         body,
     })))
+}
+
+/// "Each other player" than the event's player, or "each of that player's opponents" (CR 102.3: in a
+/// free-for-all game every other player), as what is asked of each player of the loop `a`; `None`
+/// for any other `set`.
+fn others(set: &Value, a: &Value) -> Result<Option<Cond>, Refusal> {
+    let of = matches!(kind(set), Some("OpponentsOf" | "OthersThan")).then(|| args(set));
+    let Some(of) = of.filter(|p| kind(p) == Some("EventSubject")) else {
+        return Ok(None);
+    };
+    let me = PlayerRef::Bound(binding(a.get("binding").unwrap_or(&Value::Null))?);
+    Ok(Some(Cond::Not(Box::new(Cond::SamePlayer(
+        me,
+        player_ref(of)?,
+    )))))
 }
 
 /// The seats of the loop `a` over every one of a set, and the number its body names the player by.

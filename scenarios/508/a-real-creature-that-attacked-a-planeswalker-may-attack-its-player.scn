@@ -1,0 +1,65 @@
+# Oracle id e971249a-64a3-4a9b-9a0c-e9d858ca8a55 attacks a planeswalker of p2's beside oracle id
+# 653e4b68-3184-4352-ac91-127f7e6d7c12, which attacks p2, untaps both and adds a combat phase. The first has attacked no player, so it may attack p2 then (CR 508.1b, 508.6).
+scenario a-real-creature-that-attacked-a-planeswalker-may-attack-its-player
+cites 508.6 508.1b
+source cr-rule 508.6
+seats 4
+format commander
+tag static oracle multiplayer combat turn
+def "Stand-in Razer" oracle 653e4b68-3184-4352-ac91-127f7e6d7c12
+def "Stand-in Thirst" oracle e971249a-64a3-4a9b-9a0c-e9d858ca8a55
+def "Stand-in Mage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Razer" as @r
+card p1 battlefield "Stand-in Thirst" as @t
+card p2 battlefield "Stand-in Mage" as @m counter loyalty 7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+p1 attack @t @m
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @t p2
+offered attack @t p3
+offered attack @t p4
+offered attack @t @m
+
+[expect]
+offered attack @r p3
+offered attack @r p4
+not-offered attack @r p2
+
+[actions]
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+counter @m loyalty 1

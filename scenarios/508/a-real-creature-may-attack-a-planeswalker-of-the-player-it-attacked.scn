@@ -1,0 +1,56 @@
+# Oracle id e971249a-64a3-4a9b-9a0c-e9d858ca8a55 attacks p2, and in the combat it adds it can't attack p2 again, but may attack a
+# planeswalker of p2's: that is no attack on the player (CR 508.1b).
+scenario a-real-creature-may-attack-a-planeswalker-of-the-player-it-attacked
+cites 508.1b
+source cr-rule 508.1b
+seats 4
+format commander
+tag static oracle multiplayer combat turn
+def "Stand-in Thirst" oracle e971249a-64a3-4a9b-9a0c-e9d858ca8a55
+def "Stand-in Mage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Thirst" as @r
+card p2 battlefield "Stand-in Mage" as @m counter loyalty 7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @r @m
+not-offered attack @r p2
+offered attack @r p3
+
+[actions]
+p1 attack @r @m
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 34
+counter @m loyalty 1

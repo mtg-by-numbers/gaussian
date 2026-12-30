@@ -1,0 +1,81 @@
+# Four seats. The first chapter of a real Saga (Oracle id bd768e8f-8f04-487e-85e9-2828d6fd8745) exiles a creature
+# card of p1's graveyard and makes a token that is a copy of it; it triggers twice here. Each later chapter copies
+# one card exiled with the Saga that p1 picks (CR 607.2a, 608.2d); a card exiled by something else is not offered.
+# The copies of a legendary card are not legendary (CR 707.9b), so two of them stay.
+scenario a-real-saga-copies-one-card-of-those-exiled-with-it
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag saga exile copy token oracle multiplayer
+def "Stand-in Clones" oracle bd768e8f-8f04-487e-85e9-2828d6fd8745
+def "Great Octopus" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Clones" as @s
+card p1 graveyard "Great Octopus" as @x
+card p1 graveyard "Ash Bear" as @y
+card p1 exile "Ash Bear" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+count p1 battlefield 2
+
+[actions]
+p1 op REMOVE_COUNTERS @s lore 1
+p1 op ADD_COUNTERS @s lore 1
+p1 choose target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y exile
+count p1 battlefield 3
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @x
+offered choose @y
+not-offered choose @z
+
+[actions]
+p1 choose @x
+
+[expect]
+count p1 battlefield 4
+zone @x exile
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+
+[expect]
+zone @s graveyard
+count p1 battlefield 4

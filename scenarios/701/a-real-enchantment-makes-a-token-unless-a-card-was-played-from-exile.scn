@@ -1,0 +1,56 @@
+# CR 701.18a, 305.1, 601.2a: a card is played as a land or as a spell. p1 plays the exiled land, p2 casts the exiled spell, p3 plays a land from the hand and leaves
+# the exiled one.
+scenario a-real-enchantment-makes-a-token-unless-a-card-was-played-from-exile
+cites 701.18a
+source cr-rule 701.18a
+seats 4
+format commander
+tag trigger token land exile oracle multiplayer
+def "Stand-in Visions" oracle 634b46a6-ec8b-41f0-8eb6-1e9144035847
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Visions" as @v1
+card p2 battlefield "Stand-in Visions" as @v2
+card p3 battlefield "Stand-in Visions" as @v3
+card p2 battlefield "Peak" as @m2
+card p1 library "Peak" as @l1
+card p2 library "Bolt" as @bolt
+card p3 library "Peak" as @left
+card p3 hand "Peak" as @l3
+turn p4 end
+priority p4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p4 pass-to p1 main1
+p1 play @l1
+p1 pass-to p2 main1
+
+[expect]
+zone @l1 battlefield
+tokens p1 0
+
+[actions]
+p2 cast @bolt as impulse target p4 pay @m2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 main1
+
+[expect]
+tokens p2 0
+life p4 37
+
+[actions]
+p3 play @l3
+p3 pass-to p4 main1
+
+[expect]
+zone @left exile
+tokens p3 1

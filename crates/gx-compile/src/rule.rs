@@ -39,7 +39,7 @@ pub(crate) const fn for_players(x: &Rule) -> bool {
     matches!(kind(x), Kind::Seat | Kind::NoCombatDamage)
 }
 
-/// The one place that says what sort of rule `x` is: no `_` arm, so a new rule must choose.
+/// The one place that says what sort of rule `x` is.
 pub(crate) const fn kind(x: &Rule) -> Kind {
     match x {
         Rule::CantAttack => Kind::Flag(CANT_ATTACK),
@@ -51,46 +51,6 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::ToughnessDamage => Kind::Flag(TOUGHNESS_DAMAGE),
         Rule::CantActivate => Kind::Flag(CANT_ACTIVATE),
         Rule::Goad => Kind::Goad,
-        Rule::NoMaxHandSize
-        | Rule::ExtraLands(_)
-        | Rule::Hexproof
-        | Rule::Shroud
-        | Rule::PlayerProtection(_)
-        | Rule::UntapEachOtherStep
-        | Rule::MayStayTapped
-        | Rule::CantBeCountered
-        | Rule::SpellsCantBeCountered(..)
-        | Rule::NextSpellFlash(_)
-        | Rule::NoLegendRule
-        | Rule::DamageStays
-        | Rule::DespiteHexproof
-        | Rule::CantPlayLands
-        | Rule::CantBeTargeted(_)
-        | Rule::CantActivateSome(..)
-        | Rule::LoyaltyMay(..)
-        | Rule::CantBeCaused(..)
-        | Rule::CantCrew
-        | Rule::CrewsByToughness
-        | Rule::SaddlesByToughness
-        | Rule::CrewBonus(_)
-        | Rule::SaddleBonus(_)
-        | Rule::CantBeAttached(_)
-        | Rule::DamageFloor(_)
-        | Rule::UntapLimit(..)
-        | Rule::DecidesBlocks
-        | Rule::HandSizeBy(_)
-        | Rule::HandSizeIs(_)
-        | Rule::ManaBecomes(_)
-        | Rule::ManaCostsLife
-        | Rule::RadiationGainsLife
-        | Rule::SurveilMore(_)
-        | Rule::RevealFirstDraw { .. }
-        | Rule::AttacksWithOne { .. }
-        | Rule::PlotsTop(_)
-        | Rule::AdditionalVote(_)
-        | Rule::CantSearch
-        | Rule::CantBecomeMonarch
-        | Rule::KeepsAtZeroLife => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::DeclareCost { .. } => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,
@@ -99,6 +59,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::MustBeBlockedByTwo
         | Rule::MustAttackThatCombat
         | Rule::MustAttackHostController
+        | Rule::MustAttackOneOf(_)
         | Rule::MayExert
         | Rule::MayEnlist
         | Rule::MustBlock
@@ -114,12 +75,15 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
         | Rule::BlockExtra(_)
+        | Rule::BlockExtraEach(_)
         | Rule::Company { .. }
         | Rule::BlocksDespite(_)
         | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
         Rule::NoCombatDamage => Kind::NoCombatDamage,
         Rule::CantBeRegenerated => Kind::NoRegen,
         Rule::CantHappen(_) => Kind::CantHappen,
+        // Every other rule is about a player; `tests/rule_table.rs` names each and what it does.
+        _ => Kind::Seat,
     }
 }
 

@@ -158,6 +158,8 @@ pub mod when {
     pub const AT_MOST: u8 = 2;
     /// Damage to an object by another one that shares a colour with it (CR 105.2).
     pub const SHARES_COLOUR: u8 = 3;
+    /// Less damage than the [`number`](super::number) its first step, an [`act::SET`](super::act::SET), makes of it.
+    pub const BELOW_SET: u8 = 4;
 }
 
 /// What a [`Step`] does.
@@ -182,7 +184,7 @@ pub mod act {
     pub const MORE: u8 = 8;
     /// [`number`](super::number) `what` of the damage is prevented, the rest stays (CR 615.1).
     pub const PREVENT: u8 = 9;
-    /// The damage becomes `fixed` (CR 614.1a).
+    /// The damage becomes `fixed`, or [`number`](super::number) `what` where that is not 0 (CR 614.1a).
     pub const SET: u8 = 10;
     /// What the damage would be dealt to is shuffled into its owner's library (CR 701.24).
     pub const SHUFFLE_IN: u8 = 11;
@@ -195,7 +197,7 @@ pub mod act {
     pub const RUN: u8 = 13;
 }
 
-/// The number an [`act::MORE`] or [`act::PREVENT`] step reads as the damage would be dealt; a
+/// The number an [`act::MORE`], [`act::PREVENT`] or [`act::SET`] step reads as the damage would be dealt; a
 /// value below these is a counter kind, counted on the permanent the replacement belongs to.
 pub mod number {
     /// The power of that permanent (CR 208.1).

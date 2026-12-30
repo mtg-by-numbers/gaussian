@@ -589,6 +589,7 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             seat: w.controller,
             walker: true,
             ctl: w.controller,
+            slot: w.obj.slot,
         };
         let cost = scan.active.attack_cost(cx, u, at).pips;
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
@@ -672,6 +673,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         seat: d,
         walker: w.types & ty::PLANESWALKER != 0,
         ctl: w.controller,
+        slot: w.obj.slot,
     };
     let cost = scan.active.attack_cost(cx, &u, def).pips;
     Ok(scan.active.may_attack(cx, &u, def)

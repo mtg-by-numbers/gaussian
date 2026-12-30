@@ -76,7 +76,11 @@ impl Exec<'_> {
         let lib = seat
             .filter(|&s| (s as usize) < r.n)
             .map(|s| zone::library(s as usize));
-        lib.is_some_and(|z| zone::segment(r.order, r.zones, r.index, z).is_empty())
+        lib.is_some_and(|z| {
+            zone::cards(r.order, r.zones, r.index, r.slots, (z, r.n))
+                .next()
+                .is_none()
+        })
     }
 
     /// Runs `TEST` or `CHOOSE_MAY`.
@@ -527,6 +531,11 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         } => name::name_resolve(cx, f, e, regs, kept, last),
         ExecError::Choose { kind: k, .. } if k & 0x0f == kind::OPTION => {
             option::option_resolve(cx, f, e, regs, kept, last)
+        }
+        // CR 614.17b: what can't be sacrificed leaves the set before anybody picks from it.
+        ExecError::Sift { pc, reg } => {
+            crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+            forbidden::sift(cx, f, reg)
         }
         // CR 707.10d, 707.10e: whether the object is a legal target for the copy.
         ExecError::Legal { .. } => {

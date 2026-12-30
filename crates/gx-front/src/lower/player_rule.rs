@@ -860,7 +860,8 @@ fn ours(c: &Value) -> bool {
 
 /// A static that says of players something this family lowers and something it does not (a ban on casting beside one
 /// on activating, a lower cost beside a permission to cast), or that changes several costs, alone or under one
-/// condition: one static of each, for the same players (CR 604.1, 611.3a). `None` for any other ability.
+/// condition: one static of each, for the same players (CR 604.1, 611.3a). So does one that keeps planeswalkers with
+/// loyalty 0 and gives them something. `None` for any other ability.
 pub(super) fn apart(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     use super::anyof::with;
     let whole = (kind(a) == Some("Conditional")).then(|| args(a));
@@ -873,9 +874,15 @@ pub(super) fn apart(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     if kind(one) != Some("Static") || kind(x) != Some("Ordinary") {
         return None;
     }
-    x.get("affected")?.get("Players")?;
+    let of_objects = x.get("affected")?.get("Players").is_none();
     let changes = x.get("changes").and_then(Value::arr)?;
-    let (own, others): (Vec<_>, Vec<_>) = changes.iter().cloned().partition(ours);
+    let (own, others): (Vec<_>, Vec<_>) = changes.iter().cloned().partition(|c| match of_objects {
+        true => super::rule::keeps_at_zero_loyalty(c),
+        false => ours(c),
+    });
+    if of_objects && own.is_empty() {
+        return None;
+    }
     let costs = others.len() > 1 && others.iter().all(super::costred::changes_a_cost);
     if own.is_empty() && !costs || others.is_empty() {
         return None;

@@ -37,8 +37,8 @@ use crate::lower::filter::{card_type, number, obj_ref, player_set, supertype};
 use crate::lower::{args, kind, token_entry, Refusal};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
-use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::effect::{Effect, KEPT, Pick};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CopyEach, CopyExcept, CopyTokens};
 
@@ -249,9 +249,7 @@ pub(crate) fn copy_one(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     };
     let one = t.get("recipe")?.get("CopyOne")?;
     let chosen = || {
-        let set =
-            crate::lower::ability::unions::chosen_of(one.get("objects").unwrap_or(&Value::Null))?
-                .ok_or("engine:token copy chosen elsewhere")?;
+        let from = one.get("objects").unwrap_or(&Value::Null);
         let who = match player_set(a.get("players").unwrap_or(&Value::Null))? {
             PlayerSet::One(who @ PlayerRef::You) => who,
             _ => return Err("engine:token controller".into()),
@@ -259,17 +257,53 @@ pub(crate) fn copy_one(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
         if t.get("words").and_then(Value::str) != Some("CreatingEffect") {
             return Err(crate::lower::shape("token copy words"));
         }
+        let (pick, of) = match crate::lower::ability::unions::chosen_of(from)? {
+            Some(set) => (Effect::ChoosePermanent(who, set), ObjRef::Picked(u8::MAX)),
+            None => (one_exiled(who, crate::lower::filter::set(from)?)?, ObjRef::Moved(PICKED)),
+        };
         let entry = token_entry::read(a)?;
         let made = Effect::CreateTokenCopies(Box::new(CopyTokens {
             count: number(t.get("amount").unwrap_or(&Value::Null))?,
             who,
-            of: ObjRef::Picked(u8::MAX),
+            of,
             except: except(one.get("exceptions").unwrap_or(&Value::Null))?,
             tapped: entry.tapped,
         }));
-        Ok(vec![Effect::ChoosePermanent(who, set), entry.of(made)])
+        Ok(vec![pick, entry.of(made)])
     };
     Some(chosen())
+}
+
+/// The id of the card [`one_exiled`] picks.
+const PICKED: u8 = KEPT + 62;
+
+/// "A card exiled with this": `who` picks one of them as the ability resolves (CR 608.2d, 607.2a). The
+/// objects of an event refuse, as one that left is read as it last was and is in no set (CR 608.2h).
+fn one_exiled(who: PlayerRef, from: ObjSet) -> Result<Effect, Refusal> {
+    let mut from = from;
+    let ObjSet::Zone { zone: Zone::Exile, filter, .. } = &mut from else {
+        return Err("engine:token copy chosen elsewhere".into());
+    };
+    // Wrong lowering (scenario mutant): any card in exile may be copied.
+    if crate::toggle::on("copy-of-any-exiled-card") {
+        *filter = gx_ir::filter::Filter::Any;
+    }
+    Ok(Effect::Pick(Box::new(Pick {
+        by: who,
+        from,
+        also: Vec::new(),
+        share: gx_ir::effect::Share::Apart,
+        whole: None,
+        n: Some(gx_ir::value::Value::Fixed(1)),
+        up_to: false,
+        at_random: false,
+        rule: None,
+        keep: PICKED,
+        rest: None,
+        each: None,
+        pile: false,
+        votes: false,
+    })))
 }
 
 /// `CreateTokens` of one `CopyEach` recipe: one copy of each member of the set (CR 707.2, 608.2f).

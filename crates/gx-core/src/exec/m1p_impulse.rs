@@ -100,8 +100,8 @@ impl Exec<'_> {
         // name (`ExecError::Staging`), never exiling fewer.
         let r = g.regions();
         let exile = zone::exile(r.n);
-        let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
-        for &si in lib.iter().take(n) {
+        let lib = (zone::library(usize::from(seat)), r.n);
+        for si in zone::cards(r.order, r.zones, r.index, r.slots, lib).take(n) {
             let Some(s) = r.slots.get(usize::from(si)) else {
                 continue;
             };

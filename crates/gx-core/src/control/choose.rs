@@ -185,7 +185,7 @@ pub const APNAP: u8 = 0x80;
 
 /// `ckind` bit on an `OBJECT` choice: the candidates are permanents of any
 /// controller and seats, `CHOOSE_OBJS` (`choose/mixed.rs`, CR 701.34a).
-pub const MIXED: u8 = 0x20;
+pub const MIXED: u8 = gx_state::event::emit::choose_pick::MIXED;
 
 /// `ckind` bit on a `PAY` ask: "unless you pay" (CR 118.12), read by [`is_unless`].
 pub const UNLESS: u8 = 0x10;
@@ -229,7 +229,7 @@ pub const fn size(s: usize) -> usize {
 
 /// Bytes of one slot bitset in a `Choose` frame at slot count `s`.
 const fn set_bytes(s: usize) -> usize {
-    s.div_ceil(8).next_multiple_of(8)
+    gx_state::event::emit::choose_pick::set_bytes(s)
 }
 
 /// Whether `seat` is in `mask` (no shift past the width).

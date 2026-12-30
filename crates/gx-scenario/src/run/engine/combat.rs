@@ -551,6 +551,9 @@ fn combat_power<G: Layout>(cx: &mut GameCx<'_, '_, G>, u: &cb::Unit) -> u32 {
     }
     let rule = cx.env.derive.prog.has_rules()
         && chars::toughness_damage(&cx.d.view(), usize::from(u.obj.slot));
+    if u.power < 0 && !rule && cb::damage::as_positive(cx, u) {
+        return u32::from(u.power.unsigned_abs());
+    }
     chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
 }
 

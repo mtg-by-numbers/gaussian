@@ -143,10 +143,10 @@ impl Exec<'_> {
         }
         let k = {
             let r = g.regions();
-            let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat));
+            let lib = (zone::library(seat), r.n);
             let words = self.work.payload.get_mut(1..).ok_or(staging)?;
             let mut k = 0usize;
-            for &s in lib {
+            for s in zone::cards(r.order, r.zones, r.index, r.slots, lib) {
                 let si = usize::from(s);
                 let hit = r
                     .frames

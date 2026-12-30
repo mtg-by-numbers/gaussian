@@ -254,7 +254,8 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if summary == 0 {
             return Ok(false);
         }
-        // CR 704.5j: with a permanent that says the legend rule doesn't apply, the groups are asked again.
+        // CR 704.5j: with a permanent that says the legend rule doesn't apply, the groups are asked again; so are
+        // the planeswalkers with loyalty 0 (CR 704.5i).
         let again = summary & exempt::MASK != 0 && exempt::possible(prog);
         let held_back = if again { exempt::MASK } else { 0 };
         let mut body = [0u8; MAX_BODY];
@@ -348,7 +349,7 @@ fn filter_waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         any |= saga::filter_chapters(cx.g, prog, &cx.d.view(), body, sb);
     }
     if summary & held_back != 0 {
-        any |= exempt::filter(cx, body, sb)?;
+        any |= exempt::filter(cx, body, sb, summary & held_back)?;
     }
     Ok(any)
 }

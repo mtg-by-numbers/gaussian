@@ -65,6 +65,9 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
     {
         return Err(NUMBER.into());
     }
+    if o.of_host() && site != Site::Combat {
+        return Err(NUMBER.into());
+    }
     if matches!(o.kind, kind::SUM_GROUP | kind::EVENT_AMOUNT) && site != Site::TriggerTarget {
         return Err(NUMBER.into());
     }
@@ -128,6 +131,11 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             // CR 113.7a, 608.2h: a characteristic of the source, as it is
             // now or as it last existed.
             Expr::Of(p, ObjRef::Source) => Ok(read(kind::PROP_OF, prop_atom(*p)?, 0, 0)),
+            // CR 301.5, 303.4: one of what the source is attached to, which only a combat check of an
+            // attached subject reads (`compile`).
+            Expr::Of(p, ObjRef::AttachedToSource) => {
+                Ok(read(kind::PROP_OF, prop_atom(*p)?, kind::HOST, 0))
+            }
             // CR 115.3, 601.2c: a characteristic of an earlier target of the same spell or ability.
             Expr::Of(p, ObjRef::Target(i)) if usize::from(*i) < MAX_TARGET_REFS => {
                 Ok(read(kind::PROP_OF, prop_atom(*p)?, 1 + *i, 0))

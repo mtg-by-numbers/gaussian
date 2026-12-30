@@ -741,7 +741,8 @@ pub mod turn_history {
 }
 
 /// The `value` of a [`SEAT_QUALITY`] atom. Bits 0 to 3 are the quality, bit 4 the other player of
-/// the first three, bit 5 when it is asked, bits 8 to 15 the [`lead`](seat_quality::lead).
+/// the first three, bit 5 when it is asked, bit 6 what of
+/// the objects is counted, bits 8 to 15 the [`lead`](seat_quality::lead).
 pub mod seat_quality {
     /// Is not the other player.
     pub const NOT: i16 = 0;
@@ -767,12 +768,18 @@ pub mod seat_quality {
     pub const MONARCH: i16 = 10;
     /// At least [`lead`] objects pass the filter for it.
     pub const HAS: i16 = 11;
+    /// The source was declared as an attacker attacking it this turn (CR 508.1b, 508.6).
+    pub const ATTACKED_BY_SOURCE: i16 = 12;
+    /// None of the other player's opponents has more life than it (CR 119.1, 102.3).
+    pub const MOST_LIFE: i16 = 13;
     /// Mask of the quality.
     pub const WHAT: i16 = 15;
     /// The other player is the one the triggering event names (CR 603.2), else the controller.
     pub const EVENT: i16 = 16;
     /// Asked as the target is chosen only, not again on resolution (CR 601.2c, 608.2b).
     pub const ANNOUNCED: i16 = 32;
+    /// Beside [`HAS`]: so many of the objects share a creature type (CR 205.3m).
+    pub const ALIKE: i16 = 64;
 
     /// The bits of a number `n` added to the other player's in a comparison: "at least two more".
     pub const fn with_lead(n: i8) -> i16 {

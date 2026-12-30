@@ -28,6 +28,8 @@
 //! | `Rule::DespiteHexproof` | [`kind::TARGETABLE_DESPITE`], the filter the permanents, or `n` [`DESPITE_PLAYERS`] | 609.4 | built (a condition refuses) |
 //! | `Rule::NoLegendRule`, over permanents | [`kind::NO_LEGEND_RULE`], the filter the permanents | 704.5j | built (as above) |
 //! | `Rule::DamageStays`, of the permanent itself | [`kind::DAMAGE_STAYS`], the filter the permanent | 514.2, 120.6 | built (as above) |
+//! | `Rule::PositivePower`, of the permanent itself | [`kind::POSITIVE_POWER`], the filter the permanent | 510.1a | built (as above) |
+//! | `Rule::KeepsAtZeroLoyalty`, over permanents | [`kind::KEEPS_AT_ZERO_LOYALTY`], the filter the permanents | 704.5i | built (as above) |
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
@@ -253,12 +255,17 @@ pub fn of_the_seat(s: &StaticAbility) -> bool {
 
 /// The kind of a rule about objects that the engine asks where it would matter, and those objects:
 /// spells that can't be countered (CR 701.6a), permanents the legend rule passes over (CR 704.5j), the one
-/// permanent whose damage stays (CR 514.2).
+/// permanent whose damage stays (CR 514.2) or that assigns damage as with a positive power (CR 510.1a), planeswalkers
+/// that stay with loyalty 0 (CR 704.5i).
 fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
     use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
     const ITSELF: &Filter = &Filter::SameObject(ObjRef::Source);
     if let ([Change::Rule(r)], IrScope::This) = (s.changes.as_slice(), &s.scope) {
-        return (**r == Rule::DamageStays).then_some((kind::DAMAGE_STAYS, ITSELF));
+        return match **r {
+            Rule::DamageStays => Some((kind::DAMAGE_STAYS, ITSELF)),
+            Rule::PositivePower => Some((kind::POSITIVE_POWER, ITSELF)),
+            _ => None,
+        };
     }
     let (
         [Change::Rule(r)],
@@ -274,6 +281,9 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
     match (&**r, zone) {
         (Rule::CantBeCountered, Zone::Stack) => Some((kind::CANT_BE_COUNTERED, filter)),
         (Rule::NoLegendRule, Zone::Battlefield) => Some((kind::NO_LEGEND_RULE, filter)),
+        (Rule::KeepsAtZeroLoyalty, Zone::Battlefield) => {
+            Some((kind::KEEPS_AT_ZERO_LOYALTY, filter))
+        }
         (Rule::DespiteHexproof, Zone::Battlefield) => Some((kind::TARGETABLE_DESPITE, filter)),
         _ => None,
     }
@@ -766,6 +776,15 @@ fn while_cond(
     Ok(gx_prog::spell::turn_history(id, is, (*n).into()))
 }
 
+/// How many permanents on the battlefield pass `f`, which says whose they are.
+fn on_battlefield(f: &gx_ir::filter::Filter) -> gx_ir::value::Value {
+    gx_ir::value::Value::Count(Box::new(gx_ir::filter::ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Battlefield,
+        players: None,
+        filter: f.clone(),
+    }))
+}
+
 /// The condition of a player rule as a row `gx-core` reads outside a trigger (CR 611.3a): the state
 /// of the static's source, or whose turn it is.
 pub(crate) fn seat_cond(
@@ -804,13 +823,12 @@ pub(crate) fn seat_cond(
         StaticCond::DuringYourTurn => {
             crate::replace::turn::repl_cond(&IrCond::ActivePlayerIs(PlayerRef::You), st, false)
         }
-        StaticCond::ControlsWhere { filter, n } => {
-            let set = ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter: (**filter).clone(),
-            };
-            at_least(Value::Count(Box::new(set)), *n, st)
+        StaticCond::ControlsWhere { filter, n } => at_least(on_battlefield(filter), *n, st),
+        // "Unless you control one": fewer than so many (CR 611.3a).
+        StaticCond::Not(x) if let StaticCond::ControlsWhere { filter, n } = &**x => {
+            let n = Value::Fixed(i32::from(*n));
+            let fewer = IrCond::Compare(on_battlefield(filter), Cmp::Lt, n);
+            crate::replace::turn::repl_cond(&fewer, st, false)
         }
         StaticCond::SomePlayer(PlayerSet::Opponents(PlayerRef::You), one) => match &**one {
             StaticCond::TurnHistory(h, n) => {

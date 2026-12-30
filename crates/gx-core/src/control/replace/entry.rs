@@ -32,6 +32,19 @@ pub(super) mod turns;
 use copy::{copied_value, copy_none, copy_staged};
 pub(in crate::control) use copy::{copy_choice, copy_options};
 
+/// The number of seats that the zone numbers of a batch go by: the layout's, which a game of fewer players does not
+/// fill ([`Ctx::layout_seats`]; CR 400.1). For three players on four seats the battlefield would else be read as the
+/// command zone.
+pub(super) fn zone_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> usize {
+    // Engine point (CR 400.1): wrong, they go by the number of players.
+    if gx_state::mutant::on("batch-zones-go-by-the-players") {
+        return cx.seats();
+    }
+    cx.layout_seats()
+}
+
 /// Reads staged event row `i` from `Replace` frame `f`.
 fn frame_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -94,7 +107,7 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     // The order of cards that go into a library waits until every replacement has applied (CR 401.4, 616.1).
     let late = |ev: &Event| ahead && crate::act::placed::is(ev);
-    let n = cx.seats();
+    let n = zone_seats(cx);
     let any = first_mark(cx, f, (&o, k), |ev| {
         let order = gx_state::event::emit::pile::order_waits(ev, n);
         let mark = asks(ev, false).filter(|_| !late(ev));

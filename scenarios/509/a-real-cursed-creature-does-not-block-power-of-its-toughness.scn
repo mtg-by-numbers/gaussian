@@ -1,0 +1,55 @@
+# The Aura of p1 (Oracle id 51708bd1) on a 3/3 makes it 3/2 and it can't block creatures with power equal to
+# or greater than its toughness (CR 509.1b): the toughness is that of the enchanted creature as it blocks. It
+# may block power 1 and not power 2 or 3; its neighbour with no Aura blocks any.
+scenario a-real-cursed-creature-does-not-block-power-of-its-toughness
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Curse" oracle 51708bd1-23db-4597-84a7-f36abd93c537
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+
+[setup]
+card p2 battlefield "Stand-in Giant" as @host
+card p2 battlefield "Stand-in Giant" as @free
+card p1 battlefield "Stand-in Curse" attached @host as @curse
+card p1 battlefield "Stand-in Goblin" as @one
+card p1 battlefield "Stand-in Ogre" as @two
+card p1 battlefield "Stand-in Giant" as @three
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 attack @three p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+stats @host 3 2
+offered block @host @one
+not-offered block @host @two
+not-offered block @host @three
+offered block @free @two
+
+[actions]
+p2 block @host @one
+p2 block done
+
+[expect]
+blocking @host

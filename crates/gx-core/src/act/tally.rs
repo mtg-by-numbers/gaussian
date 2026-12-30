@@ -889,7 +889,7 @@ where
         moves |= k == Some(K::ZoneMove);
         if matches!(
             k,
-            Some(K::AddCounters | K::Act | K::StepBegin | K::TurnBegin)
+            Some(K::AddCounters | K::RemoveCounters | K::Act | K::StepBegin | K::TurnBegin)
         ) {
             acts::watch(pcx.prog, (i, ev), pre);
             continue;

@@ -574,8 +574,8 @@ where
             let ev = s.event(batch);
             kept::emit_pend::<J, L, G>(g, d, log, (ev, &s.w), left, kept::own(&p))?;
         }
-        mark_granted_once::<J, L, G>(g, d, log, &e, p.source, batch)?;
-        if e.flags & flags::ONCE != 0
+        mark_once::<J, L, G>(g, d, log, &e, p.source, batch)?;
+        if e.flags & ONE_DELAYED == ONE_DELAYED
             && !is_free(g.regions().delayed_free, usize::from(e.row))
             // Engine point (CR 603.7b): a once held record is not ended when it fires.
             && !(is_held && gx_state::mutant::on("held-not-once"))
@@ -590,10 +590,15 @@ where
     Ok(())
 }
 
-/// Records a per-turn `TRIG_ONCE_GRANT` mark when a granted once-each-turn
-/// trigger fires on a still-live source (CR 113.2c, 602.5c, 400.7).
+/// The flags of a delayed trigger that ends as it triggers (CR 603.7b): "triggers only once" of a printed
+/// ability is no such one.
+const ONE_DELAYED: u8 = flags::DELAYED | flags::ONCE;
+
+/// Records that a limited trigger fired on a still-live source: a per-turn `TRIG_ONCE_GRANT` mark for a
+/// granted once-each-turn one (CR 113.2c, 602.5c, 400.7), a `TRIG_ONCE_EVER` mark for one that triggers
+/// only once (CR 603.2h). A full pool of links is a capacity error of the whole action, never a lost mark.
 #[inline]
-fn mark_granted_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+fn mark_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
@@ -601,13 +606,22 @@ fn mark_granted_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?S
     source: u32,
     batch: u16,
 ) -> Result<(), TrigError> {
-    if let Some(key) = group::grant_key(e)
+    use crate::marks::link::{TRIG_ONCE_EVER, TRIG_ONCE_GRANT};
+    let mark = match group::grant_key(e) {
+        Some(key) => Some((TRIG_ONCE_GRANT, key)),
+        // Engine point (CR 603.2h): wrong, no mark is kept.
+        None if group::is_once_ever(e) && !gx_state::mutant::on("once-ever-forgotten") => {
+            Some((TRIG_ONCE_EVER, e.ability))
+        }
+        None => None,
+    };
+    if let Some((link, value)) = mark
         && slot_of(g, source).is_some()
     {
         let ev = Event::new(K::LinkSet, batch)
             .with_cause(gx_state::event::emit::LINK_BY_VALUE)
             .with_a(source)
-            .with_b(u32::from(crate::marks::link::TRIG_ONCE_GRANT) | (u32::from(key) << 16));
+            .with_b(u32::from(link) | (u32::from(value) << 16));
         emit::<J, L, G>(g, d, log, &ev, &[])?;
     }
     Ok(())

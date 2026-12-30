@@ -45,50 +45,63 @@ pub const fn with_orig_dest(b: u32, c: u32) -> u32 {
 pub const ORDER_WAITS: u32 = 4;
 
 /// What a player said so far of the order in which the cards of their permanent go into their library
-/// (CR 731.3a), as the move's `b` holds it: `step` cards named, each by its place among those left, the
-/// uppermost first, all in one number (`rank`). Past [`ORDER_WAITS`] the step stands in 5 bits and the
-/// rank in bits 8 to 31, or, where [`ORIG_DEST`] takes those, in 2 and 3 bits: 3 cards at most.
+/// (CR 731.3a), as the move holds it: the cards named, each by its place among those left, the uppermost first,
+/// all in one number. It is 0 before the first and starts from 1, so that it also says how many were named: of `k`
+/// cards `s` make one from `P` up to `2 P - 1`, with `P = k (k - 1) .. (k - s + 1)`, at most `2 P` for one more.
+/// It stands in the move's `b` past [`ORDER_WAITS`]; where [`ORIG_DEST`] takes bits 8 to 31 of that, its low 5
+/// bits stay there and the others stand in the place of `c`, which says nothing of a zone that is no library
+/// ([`dest`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Tucked {
-    /// How many cards were named.
-    pub step: u32,
-    rank: u32,
-}
+pub struct Tucked(u32);
+
+/// The bits of `b` that [`Tucked`] has beside a second destination, and all of them.
+const TUCKED_LOW: u32 = 5;
+const TUCKED_B: u32 = 29;
+// 10 cards, and beside a second destination the 9 that do not go where the move does.
+const _: () = assert!(MAX_COMPONENTS == 10 && 2 * 3_628_800 < 1 << TUCKED_B);
+const _: () = assert!(2 * 362_880 < 1 << (TUCKED_LOW + 16));
 
 impl Tucked {
-    /// What `b` holds.
-    pub const fn of(b: u32) -> Self {
-        let (step, rank) = if b & ORIG_DEST == 0 {
-            (b >> 3 & 31, b >> 8)
+    /// What the move `ev` holds.
+    pub const fn of(ev: &Event) -> Self {
+        Self(if ev.b & ORIG_DEST == 0 {
+            ev.b >> 3
         } else {
-            (b >> 3 & 3, b >> 5 & 7)
-        };
-        Self { step, rank }
+            ev.b >> 3 & 0x1F | (ev.c() >> 8) << TUCKED_LOW
+        })
     }
 
-    /// `b` with this in it.
-    pub const fn put(self, b: u32) -> u32 {
-        if b & ORIG_DEST == 0 {
-            b & 7 | self.step << 3 | self.rank << 8
-        } else {
-            b & !0xF8 | self.step << 3 | self.rank << 5
+    /// `ev` with this in it.
+    #[must_use]
+    pub const fn put(self, ev: Event) -> Event {
+        if ev.b & ORIG_DEST == 0 {
+            return ev.with_b(ev.b & 7 | self.0 << 3);
         }
+        ev.with_b(ev.b & !0xF8 | (self.0 & 0x1F) << 3)
+            .with_c(ev.c() & 0xFF | (self.0 >> TUCKED_LOW) << 8)
     }
 
     /// One more card named, the `pick`th of the `left` that are left.
     #[must_use]
     pub const fn named(self, pick: u32, left: u32) -> Self {
-        Self {
-            step: self.step + 1,
-            rank: self.rank * left + pick,
+        Self((if self.0 == 0 { 1 } else { self.0 }) * left + pick)
+    }
+
+    /// How many of `k` cards were named.
+    pub const fn step(self, k: u32) -> u32 {
+        let (mut s, mut p) = (0, 1u32);
+        while s + 1 < k && self.0 >= 2 * p {
+            p *= k - s;
+            s += 1;
         }
+        s
     }
 
     /// Puts the cards `list` in the order named: nothing to do when none was.
     fn sort(self, list: &mut [usize]) {
-        let (mut rank, k) = (self.rank, list.len());
+        let (mut rank, k) = (self.0, list.len());
         let mut picks = [0usize; MAX_COMPONENTS];
-        for i in (0..(self.step as usize).min(k)).rev() {
+        for i in (0..self.step(k as u32) as usize).rev() {
             let left = (k - i) as u32;
             if let Some(p) = picks.get_mut(i) {
                 *p = (rank % left) as usize;
@@ -123,6 +136,18 @@ fn commander_apart(ev: &Event, n: usize) -> bool {
         && !crate::mutant::on("meld-all-components-to-command")
 }
 
+/// Where the permanent that `ev` moves goes itself. Beside a second destination the place in a zone that is no
+/// library is none: an order said stands there ([`Tucked`]). Only a permanent of several cards (`PILE`) has one.
+#[inline]
+pub(super) fn dest<const PILE: bool>(ev: &Event, n: usize) -> u32 {
+    let c = ev.c();
+    if !PILE || ev.b & ORIG_DEST == 0 || zone::kind(zone::unpack_dest(c).0, n) == ZoneKind::Library
+    {
+        return c;
+    }
+    c & 0xFF
+}
+
 /// The destination of the part `c` of a permanent moved as `ev` ([`ORIG_DEST`]).
 fn dest_of(c: u32, ev: &Event, n: usize) -> u32 {
     let second = if zone::kind(zone::unpack_dest(ev.c()).0, n) == ZoneKind::Command {
@@ -130,7 +155,11 @@ fn dest_of(c: u32, ev: &Event, n: usize) -> u32 {
     } else {
         ev.b & ORIG_DEST != 0 && comp_flags(c) & COMP_TOKEN == 0
     };
-    if second { ev.b >> 8 } else { ev.c() }
+    if second {
+        ev.b >> 8
+    } else {
+        dest::<true>(ev, n)
+    }
 }
 
 /// The zone that the commander among the parts of the permanent with the pile `p` goes to as `ev` moves it to `to`:
@@ -140,7 +169,7 @@ fn commander_to(p: &Pile, ev: &Event, to: u8, n: usize) -> u8 {
         .map(|i| pile_comp(p, i))
         .find(|c| (c >> 30) & 3 != 0)
         .map(|c| dest_of(c, ev, n))
-        .filter(|&d| d != ev.c())
+        .filter(|&d| d != dest::<true>(ev, n))
         .map_or(to, |d| zone::unpack_dest(d).0)
 }
 
@@ -161,7 +190,7 @@ fn leave_order(p: &Pile, ev: &Event, (n, cmd): (usize, bool)) -> [usize; MAX_COM
         for (t, i) in tucked.iter_mut().zip((0..len).filter(goes)) {
             (*t, k) = (i, k + 1);
         }
-        Tucked::of(ev.b).sort(tucked.get_mut(..k).unwrap_or(&mut []));
+        Tucked::of(ev).sort(tucked.get_mut(..k).unwrap_or(&mut []));
         for (o, &i) in (order.iter_mut().take(len).filter(|i| goes(i))).zip(&tucked) {
             *o = i;
         }

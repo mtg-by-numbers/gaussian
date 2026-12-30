@@ -13,6 +13,9 @@ group! {
     MaterialsUnlinked,
     /// Those cards stay linked to the card that waited in exile (CR 400.7). Point `craft-link-stays-in-exile`.
     LinkStaysInExile,
+    /// Of a merged permanent exiled to pay a cost only one card is linked (CR 702.167c, 731.3c). Point
+    /// `merged-cost-links-one-card`.
+    MergedMaterialIsOneCard,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -21,6 +24,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OpponentsPermanents, "craft-opponents-permanents"),
     (M::MaterialsUnlinked, "craft-materials-unlinked"),
     (M::LinkStaysInExile, "craft-link-stays-in-exile"),
+    (M::MergedMaterialIsOneCard, "merged-cost-links-one-card"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -61,6 +65,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.167c"],
         &["a-real-golem-returned-by-a-copy-of-its-craft-ability-knows-what-paid-for-it"],
     ),
+    (
+        M::MergedMaterialIsOneCard,
+        &["702.167c", "731.3c"],
+        &[
+            "a-real-artifact-crafted-with-a-merged-creature-counts-every-card-of-it",
+            "a-real-artifact-crafted-with-a-creature-merged-under-counts-every-card-of-it",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -70,4 +82,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyTime, "gx-front::lower::lanes::craft"),
     (M::MaterialsUnlinked, "gx-core::control::cast::cost_link"),
     (M::LinkStaysInExile, "gx-core::exec::library"),
+    (M::MergedMaterialIsOneCard, "gx-core::control::cast::cost_link"),
 ];

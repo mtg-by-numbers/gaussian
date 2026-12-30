@@ -391,6 +391,14 @@ pub mod edge {
     pub const EXHAUST_BEGUN: u8 = 31;
     /// An Attraction visited (CR 701.52a), for the player who rolled: each Attraction once a turn; the filter is any.
     pub const VISITED: u8 = 32;
+    /// A land the player played (CR 305.1), from any zone, as it was there: never one that was put onto the
+    /// battlefield. The filter reads the zone it was played from as [`CAST`]'s does.
+    pub const LAND_PLAYED: u8 = 33;
+    /// The energy a player paid or lost (CR 107.14, 122.1), one for each. The filter is not asked.
+    pub const ENERGY_LOST: u8 = 34;
+    /// Noncombat damage dealt to a player or a permanent (CR 120.2b): its points count for the player who
+    /// controls the source as it is dealt, or last did (CR 608.2h), the filter asked of the source then.
+    pub const NONCOMBAT_DEALT_BY: u8 = 35;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {
@@ -398,6 +406,11 @@ pub mod edge {
         } else {
             e
         }
+    }
+    /// The edge of a permanent that left the battlefield for a zone of kind `to`, a zone code (CR 400.7,
+    /// 603.6c): counted for the player who controlled it, as it last was there (CR 608.2h).
+    pub const fn left_to(to: u8) -> u8 {
+        0x28 | (to & 7)
     }
     /// The flag of the edge of an object that moved between two zones ([`moved`]).
     pub const MOVED: u8 = 0x40;

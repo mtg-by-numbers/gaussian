@@ -929,6 +929,10 @@ it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::d
 
 - One effect follows all the damage of one time with one row, whose high half of b is the amount of all that
   damage. The rows stand behind every other row, so the rest of the damage and its results are written first.
+- A text that follows a prevention is no part of the damage, so what it does starts with nothing applied. A text that an
+  "instead" puts beside the damage (`body::change`: the source deals it, and the effect deals that much to another player) is
+  a part of the one event as it was changed (CR 614.5, 616.1f): its row has the applied set of the damage, key rows
+  name each effect as behind a draw's routine, and the damage the routine deals starts with them.
 - The routine reads that amount as a trigger on that damage would (`Ctx::EventN`). Its "you" is the controller of
   the effect as the damage would be dealt. Damage that can't be prevented is still followed (CR 615.12), but a text
   about what was "prevented this way" has nothing to follow.

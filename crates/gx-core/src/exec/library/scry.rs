@@ -586,9 +586,9 @@ impl Cards {
     /// The top `n` cards of `seat`'s library, all of them when it holds fewer.
     pub fn top<G: EmitStore + ?Sized>(g: &mut G, seat: u8, n: usize) -> Self {
         let r = g.regions();
-        let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+        let lib = (zone::library(usize::from(seat)), r.n);
         let mut t = Self::NONE;
-        for &s in lib.iter().take(n) {
+        for s in zone::cards(r.order, r.zones, r.index, r.slots, lib).take(n) {
             t.push(s);
         }
         t

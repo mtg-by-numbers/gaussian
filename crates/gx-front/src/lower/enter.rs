@@ -746,6 +746,7 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
             let since = crate::fields::mark();
             let cond = flow::condition(&copy)?;
             crate::fields::read_rewritten(since, c, &copy);
+            let cond = unpaid(cond);
             let counters = then
                 .counters
                 .into_iter()
@@ -760,6 +761,24 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
         }
         _ => Err(shape("enter condition")),
     }
+}
+
+/// "It wasn't cast or no mana was spent to cast it" as one number, the mana spent on it, which is none for a
+/// permanent that was no spell (CR 601.2h, 614.12); any other condition as it is.
+fn unpaid(cond: gx_ir::flow::Cond) -> gx_ir::flow::Cond {
+    use gx_ir::flow::Cond;
+    let not = |f| Filter::Not(Box::new(f));
+    let either = Filter::AnyOf(vec![not(Filter::WasCast), not(Filter::ManaWasSpent)]);
+    if cond != Cond::Is(ObjRef::Source, either) {
+        return cond;
+    }
+    let spent = Expr::ManaSpent(ObjRef::Source, 0x3F);
+    // Wrong lowering (scenario mutant): it asks for some mana.
+    let test = match crate::toggle::on("unpaid-entry-asks-for-mana") {
+        true => gx_ir::value::Cmp::Ne,
+        false => gx_ir::value::Cmp::Eq,
+    };
+    Cond::Compare(Num::Expr(Box::new(spent)), test, Num::Fixed(0))
 }
 
 /// `v` with every `ControllerOf(EventSubject)` read as `AbilityController`:

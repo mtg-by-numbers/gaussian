@@ -1,0 +1,65 @@
+# As the enchantment of p1 (Oracle id dafd319e) enters, white is chosen. White creatures without flying can't
+# attack p1 (CR 508.1c, 607.2d). The white flier may, the green creature may, and the white one on foot may
+# attack p3 and the planeswalker of p1.
+scenario a-real-enchantment-keeps-the-chosen-colour-from-its-controller
+cites 508.1c 607.2d
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Trench" oracle dafd319e-1d4a-4e08-9167-a82ad8670f6f
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Cadet" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Stand-in Hawk" oracle a8d31e2f-7b2e-4135-8074-9e6ef778bd80
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+
+[setup]
+card p1 hand "Stand-in Trench" as @trench
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p2 battlefield "Stand-in Cadet" as @foot
+card p2 battlefield "Stand-in Hawk" as @hawk
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Wall" as @wall
+mana p1 {3}{W}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @trench
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose W
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+not-offered attack @foot p1
+offered attack @foot @walker
+offered attack @foot p3
+offered attack @hawk p1
+offered attack @bear p1
+not-offered attack @wall p1
+not-offered attack @wall p3
+
+[actions]
+p2 attack @foot @walker
+p2 attack done
+
+[expect]
+attacking @foot

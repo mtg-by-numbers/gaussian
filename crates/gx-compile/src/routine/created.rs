@@ -305,9 +305,11 @@ pub(super) fn branch_lines(
     };
     let new = super::results::ThisWay::new(&body, t.this_way.is_apart());
     let outer = core::mem::replace(&mut t.this_way, new);
-    let mode = t.performed.leave_mode();
+    // CR 608.2c, 702.33d: "this way" in the text of an arm names a step of that arm, as in a mode.
+    let own = super::arith::Performed::of_mode(&body, &t.performed);
+    let amounts = core::mem::replace(&mut t.performed, own);
     let done = mode_lines(list, c, t);
-    t.performed.set_mode(mode);
+    t.performed = amounts;
     t.this_way = outer;
     done
 }

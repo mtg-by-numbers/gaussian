@@ -1,0 +1,38 @@
+# 3e00326d puts a token on top of its owner's library, then its player scries 1. A token isn't a card (CR 108.2b): the card below it is
+# looked at, and goes to the bottom.
+scenario a-real-token-put-on-top-of-a-library-is-not-the-card-looked-at
+cites 108.2b
+source cr-rule 108.2b
+seats 4
+format commander
+tag oracle token
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Small Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Card A" oracle 3e00326d-2bf4-4731-a6cd-1c015f94f553
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 battlefield "Card B" as @t token
+card p1 library "Small Raider" as @c
+mana p1 {W}{U}{B}{R}{G}{5}
+card p1 library "Filler Card" as @low
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @c
+
+[actions]
+p1 choose @c
+
+[expect]
+library p1 @low @c

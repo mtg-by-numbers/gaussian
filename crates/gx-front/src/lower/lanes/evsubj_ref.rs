@@ -81,7 +81,7 @@ pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
 /// turn or not.
 fn objects_of(event: &mut TriggerEvent) -> Option<&mut Filter> {
     match event {
-        TriggerEvent::OnceEachTurn(e) => objects_of(e),
+        TriggerEvent::OnceEachTurn(e) | TriggerEvent::OnceEver(e) => objects_of(e),
         TriggerEvent::ZoneChange { objects, .. }
         | TriggerEvent::PlaysLand { objects, .. }
         | TriggerEvent::ControlChange { objects, .. } => Some(objects),

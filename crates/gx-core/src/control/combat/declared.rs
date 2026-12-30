@@ -86,6 +86,29 @@ pub(super) fn memory(obj: u32, target: u32, step: u8) -> Option<Event> {
     })
 }
 
+/// The row of `obj`, declared against `target`, for the players it attacked this turn
+/// ([`crate::marks::link::ATTACKED_PLAYERS`]; CR 508.6): the ones before and this one. `None` when `target` is no
+/// player (CR 508.1b) or is there already.
+#[cold]
+#[inline(never)]
+pub(super) fn remembered<G: EmitStore + ?Sized>(g: &mut G, obj: u32, target: u32) -> Option<Event> {
+    if target >= crate::exec::SEAT_LIMIT.min(8) {
+        return None;
+    }
+    // Engine point (CR 508.6): wrong, only the last player it attacked is remembered.
+    let was = if gx_state::mutant::on("only-the-last-attacked-player-counts") {
+        0
+    } else {
+        crate::marks::attacked_players(g, obj)
+    };
+    let now = was | 1 << target;
+    (now != was).then(|| {
+        Event::new(K::LinkSet, 0)
+            .with_a(obj)
+            .with_b(u32::from(crate::marks::link::ATTACKED_PLAYERS) | u32::from(now) << 16)
+    })
+}
+
 /// The seat plus 1 `attacker` was declared against, 0 for none, as the
 /// facts word of slot `si` holds it while a combat phase runs (CR 511.3);
 /// the filter candidate's high nibble ([`gx_prog::filter::defender::declared`]).

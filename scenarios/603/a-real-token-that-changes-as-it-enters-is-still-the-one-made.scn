@@ -1,0 +1,39 @@
+# CR 603.3d, 603.12, 613.1. A static ability gives the token of 2588f348 another type and size as soon as it is there (070d22cf). It is
+# still the token the text describes: "when you do" triggers.
+scenario a-real-token-that-changes-as-it-enters-is-still-the-one-made
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle triggers tokens
+def "Stand-in Walker" oracle 2588f348-d7a3-46c8-9ace-dca53ed5ef99
+def "Red Thing" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Bear Crown" oracle 070d22cf-2eed-4d04-b932-4b8339ea9b7a
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w back-face counter loyalty 3
+card p1 battlefield "Red Thing" as @g
+card p1 battlefield "Bear Crown" as @k
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 4
+life p2 37

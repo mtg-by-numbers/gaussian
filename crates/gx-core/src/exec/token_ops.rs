@@ -231,8 +231,8 @@ impl Exec<'_> {
         }
         let top = {
             let r = g.regions();
-            let lib = zone::segment(r.order, r.zones, r.index, zone::library(of as usize));
-            lib.first().copied()
+            let lib = (zone::library(of as usize), r.n);
+            zone::cards(r.order, r.zones, r.index, r.slots, lib).next()
         };
         let Some(slot) = top else {
             self.kill(a);
@@ -680,10 +680,10 @@ impl Exec<'_> {
     /// Top up to two slots of `seat`'s library.
     fn top2<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> ([u16; 2], usize) {
         let r = g.regions();
-        let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+        let lib = (zone::library(usize::from(seat)), r.n);
         let mut out = [0u16; 2];
         let mut n = 0;
-        for &si in lib.iter().take(2) {
+        for si in zone::cards(r.order, r.zones, r.index, r.slots, lib).take(2) {
             if let Some(dst) = out.get_mut(n) {
                 *dst = si;
                 n += 1;

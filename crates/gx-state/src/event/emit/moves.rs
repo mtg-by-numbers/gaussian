@@ -242,7 +242,7 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::ZoneMove;
         let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
-        let (to, pos) = zone::unpack_dest(ev.c());
+        let (to, pos) = zone::unpack_dest(pile::dest::<PILE>(ev, self.n));
         let create = cause == Cause::Create;
         let si = if create {
             ObjRef::from_u32(ev.a).slot as usize
@@ -508,7 +508,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let k = K::Draw;
         let s = self.seat(ev, k)?;
         let lib = zone::library(s);
-        let top = zone::drawn(zone::segment(self.order, self.zones, self.index, lib), 0);
+        let held = zone::cards(
+            self.order,
+            self.zones,
+            self.index,
+            self.slots,
+            (lib, self.n),
+        );
+        let top = zone::drawn(held, 0);
         let t = Touched {
             seats: 1 << s,
             ..Touched::default()
