@@ -118,6 +118,12 @@ pub struct Rows {
     /// The counters it enters with only as a copy, at most two, in the entry's own counter cells: kind,
     /// amount, whether that is X, and the test ([`gx_prog::enter::Entry::copy_counter`]).
     pub copy_with: Vec<(u8, u8, bool, Option<Cond>)>,
+    /// Copiable entry options before `copyex::link` numbers them into `becomes_ids`.
+    pub becomes: Vec<gx_prog::copy::CopyExcept>,
+    /// Linked template ids for [`Self::becomes`], filled by `copyex::link`.
+    pub becomes_ids: [u16; 3],
+    /// Whether [`Self::becomes`] is picked by an uncalled coin flip (CR 705.2).
+    pub becomes_coin: bool,
 }
 
 /// Whether a triggered ability's body is an echo trigger (its leading
@@ -247,32 +253,40 @@ impl Rows {
             gives: self.gives,
             with: self.gained(),
             up: false,
+            becomes: self.becomes_ids,
+            becomes_coin: self.becomes_coin,
             either: self.either.unwrap_or(gx_prog::enter::Either::NONE),
+            except: self.except_code(),
+        }
+    }
+
+    /// Encodes the entry's choice restriction or option count for `Entry::except`.
+    fn except_code(&self) -> u8 {
+        match self.choose {
             // CR 105.1: the colour it may not choose, as its index plus 1.
-            except: match self.choose {
-                Some(Choose::ColourExcept(c))
-                    if !crate::toggle::on("enter-excluded-colour-offered") =>
-                {
-                    c as u8 + 1
-                }
-                // CR 102.3: the chooser is no opponent of themselves.
-                Some(Choose::Opponent) => 1,
-                // CR 201.4a: its rule's number plus 1 ([`row`] refuses one with none).
-                Some(Choose::CardName(of)) => {
-                    crate::routine::choose_type::name_rule(of).map_or(0, |r| r + 1)
-                }
-                // CR 107.1: the code of its numbers plus 1 ([`row`] refuses a range with none).
-                Some(Choose::Number(lo, hi)) => number_code(lo, hi).map_or(0, |c| c + 1),
-                // CR 205.3i, 305.6: the basic land types it may name, or any land type.
-                Some(Choose::LandType(of)) => of + 1,
-                // CR 205.3m: its list's number plus 1 ([`choice`] refuses one with none).
-                Some(Choose::TypeAmong(of)) => {
-                    creature_list(of).map_or(0, |at| gx_prog::chosen::land::LISTED + at + 1)
-                }
-                // CR 205.2a: its list's number plus 1 ([`choice`] refuses one with none).
-                Some(Choose::CardType(of)) => type_list(of).map_or(0, |at| at + 1),
-                _ => 0,
-            },
+            Some(Choose::ColourExcept(c))
+                if !crate::toggle::on("enter-excluded-colour-offered") =>
+            {
+                c as u8 + 1
+            }
+            // CR 102.3: the chooser is no opponent of themselves.
+            Some(Choose::Opponent) => 1,
+            // CR 201.4a: its rule's number plus 1 ([`row`] refuses one with none).
+            Some(Choose::CardName(of)) => {
+                crate::routine::choose_type::name_rule(of).map_or(0, |r| r + 1)
+            }
+            // CR 107.1: the code of its numbers plus 1 ([`row`] refuses a range with none).
+            Some(Choose::Number(lo, hi)) => number_code(lo, hi).map_or(0, |c| c + 1),
+            // CR 205.3i, 305.6: the basic land types it may name, or any land type.
+            Some(Choose::LandType(of)) => of + 1,
+            // CR 205.3m: its list's number plus 1 ([`choice`] refuses one with none).
+            Some(Choose::TypeAmong(of)) => {
+                creature_list(of).map_or(0, |at| gx_prog::chosen::land::LISTED + at + 1)
+            }
+            // CR 205.2a: its list's number plus 1 ([`choice`] refuses one with none).
+            Some(Choose::CardType(of)) => type_list(of).map_or(0, |at| at + 1),
+            None if self.becomes_ids[2] != 0 => 4,
+            _ => 0,
         }
     }
 }
@@ -391,6 +405,33 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
     Ok(())
 }
 
+/// Compiles a copiable entry choice (or coin flip) into `rows` (CR 614.1c, 613.2a, 707.2, 708.11).
+fn becomes_row(
+    bc: &gx_ir::enter::BecomesChoice,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    if !(2..=3).contains(&bc.options.len()) || !rows.becomes.is_empty() {
+        return Err("engine:enter becomes".into());
+    }
+    if crate::toggle::on("enter-becomes-dropped") {
+        return Ok(());
+    }
+    let compiled: Vec<_> = bc
+        .options
+        .iter()
+        .map(|opt| crate::routine::m1p::copytok::compile_except(opt, st))
+        .collect::<Result<_, _>>()?;
+    rows.becomes = compiled.clone();
+    rows.becomes_coin = bc.coin;
+    if bc.turned_up {
+        let up = rows.turned_up.get_or_insert_default();
+        up.becomes = compiled;
+        up.becomes_coin = bc.coin;
+    }
+    Ok(())
+}
+
 /// Compiles the entry `e` into `rows`.
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     row_with_filters(e, st, rows, &mut Vec::new())?;
@@ -424,6 +465,9 @@ pub fn row_with_filters(
     }
     if let Some(c) = &e.copy {
         copy_row(c, st, rows)?;
+    }
+    if let Some(bc) = &e.becomes_choice {
+        becomes_row(bc, st, rows)?;
     }
     conditions(e, st, rows)?;
     devours(e, st, rows)?;

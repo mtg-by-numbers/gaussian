@@ -693,7 +693,8 @@ fn by_piles(
     each: Option<(Seats, u8)>,
     (at, base): (usize, usize),
 ) -> Option<Result<Vec<Effect>, Refusal>> {
-    let next = field(args(ins.get(at + 1)?), "operation");
+    let after = ins.get(at + 1)?;
+    let next = (kind(after) == Some("Effect")).then(|| field(args(after), "operation"))?;
     let next = (kind(next) == Some("ChoosePile")).then(|| args(next))?;
     let rest = &ins[at + 2..];
     Some(match each {

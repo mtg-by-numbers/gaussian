@@ -47,13 +47,13 @@
 
 use super::super::dmgtrig::by_hit;
 use super::super::filter::{player_set, relation_of};
-use super::{at, history};
+use super::{at, history as event_history};
 use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::players::dealt::at_least_one;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::cost::PowerTap;
-use gx_ir::filter::{CombatHistory, Filter, ObjRef, PlayerSet, Relation};
+use gx_ir::filter::{Arrival, CombatHistory, Filter, ObjRef, PlayerSet, Relation, Zone};
 
 /// The keys of a `Damage` event.
 const DAMAGE: [&str; 6] = [
@@ -456,7 +456,7 @@ fn put_this_turn(h: &Value, who: &str) -> Result<Filter, Refusal> {
 /// The counters put this turn on the ability's source, a history `left` tested by `t`; `None` for
 /// any other history.
 pub(super) fn source(left: &Value, t: &Value) -> Answer<Filter> {
-    let h = history(left).filter(|h| counts_puts(h))?;
+    let h = event_history(left).filter(|h| counts_puts(h))?;
     let on = |o: &Value| same(o, "Source");
     let ev = at(h, "event");
     let c = at(ev.get("Batch").map_or(ev, |b| at(b, "event")), "Counters");
@@ -588,4 +588,118 @@ pub(in crate::lower) fn candidate(c: &Value) -> Result<Filter, Refusal> {
         _ => return Err("ObjectFilter::Condition".into()),
     };
     Err(shape(&format!("candidate {named}")))
+}
+
+/// An `ObjectFilter::History` atom `v` ("was activated this turn", CR 700.10; "was put into a
+/// graveyard this turn / this combat", CR 404.1, 506.1; "enlisted a creature this combat",
+/// CR 702.154c; "convoked it", CR 702.51c; "attacked during its controller's / your last turn",
+/// CR 508.1), or an `ObjectFilter::ArrivedThisTurn` atom ([`arrived`]).
+pub(in crate::lower) fn history(v: &Value) -> Option<Filter> {
+    let a = args(v);
+    if kind(v) == Some("ArrivedThisTurn") {
+        return arrived(a);
+    }
+    if !keys(a, &["event", "window"]) {
+        return None;
+    }
+    let ev = a.get("event")?;
+    if ev.str() == Some("Attacked")
+        && let Some(whose) = a.get("window").and_then(|w| w.get("LastTurnOf"))
+    {
+        return last_attack(whose);
+    }
+    match a.get("window").and_then(Value::str)? {
+        "ThisTurn" => history_this_turn(ev),
+        "ThisCombat" => history_this_combat(ev),
+        "ThisGame" => history_this_game(ev),
+        _ => None,
+    }
+}
+
+/// `ObjectFilter::History` in the window `ThisTurn`.
+fn history_this_turn(ev: &Value) -> Option<Filter> {
+    match ev.str() {
+        Some("AbilityActivated") => return Some(Filter::ActivatedThisTurn),
+        Some("DiedOrPutFromBattlefield") => {
+            return Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield)));
+        }
+        Some("PutIntoGraveyard") => return Some(Filter::ArrivedThisTurn(Arrival::Anywhere)),
+        Some("Milled") => return Some(Filter::ArrivedThisTurn(Arrival::Milled)),
+        // CR 702.29a: a card is cycled by discarding it.
+        Some("Discarded" | "CycledOrDiscarded") => {
+            return Some(Filter::ArrivedThisTurn(Arrival::Discarded));
+        }
+        _ => {}
+    }
+    // CR 120.3, 603.10a: dealt damage by this object.
+    if keys(ev, &["DamagedBy"])
+        && ev
+            .get("DamagedBy")
+            .is_some_and(|by| kind(by) == Some("Source"))
+    {
+        return Some(Filter::WasDealtDamageBy(ObjRef::Source));
+    }
+    None
+}
+
+/// `ObjectFilter::History` in the window `ThisCombat`: enlisted a creature (CR 702.154c) or put
+/// into a graveyard this combat (CR 404.1, 506.1).
+fn history_this_combat(ev: &Value) -> Option<Filter> {
+    let did = match ev.str() {
+        Some("PutIntoGraveyard") => CombatHistory::PUT_IN_YARD,
+        None if enlisted_creature(ev) => CombatHistory::ENLISTED,
+        _ => return None,
+    };
+    Some(Filter::CombatHistory(CombatHistory {
+        did,
+        this_combat: true,
+        with: None,
+    }))
+}
+
+/// Whether `ev` is `{ Enlisted: CardType("Creature") }` with no extra fields (CR 702.154c).
+fn enlisted_creature(ev: &Value) -> bool {
+    keys(ev, &["Enlisted"])
+        && ev.get("Enlisted").is_some_and(|c| {
+            keys(c, &["kind", "args"])
+                && kind(c) == Some("CardType")
+                && args(c).str() == Some("Creature")
+        })
+}
+
+/// `ObjectFilter::History` in the window `ThisGame`: convoked this spell (CR 702.51c).
+fn history_this_game(ev: &Value) -> Option<Filter> {
+    if !keys(ev, &["Convoked"]) {
+        return None;
+    }
+    let who = ev.get("Convoked")?;
+    let is_src = match kind(who) {
+        Some("Source") => true,
+        Some("EventSubject") => super::super::evsubj::self_enter(),
+        _ => false,
+    };
+    is_src.then_some(Filter::ConvokedSource)
+}
+
+/// "It attacked during its controller's last turn", or during yours (CR 508.1).
+fn last_attack(whose: &Value) -> Option<Filter> {
+    let yours = match kind(whose)? {
+        "AbilityController" => true,
+        "ControllerOf" if kind(args(whose)) == Some("Candidate") => false,
+        _ => return None,
+    };
+    Some(Filter::AttackedLastTurn { yours })
+}
+
+/// "Put into a graveyard from the battlefield / from a library / from anywhere
+/// this turn" (CR 400.7, 404.1, 500.4): any other `from` is `None`, the
+/// arrival code (`gx_state::facts::arrived`) folding the other zones together.
+fn arrived(a: &Value) -> Option<Filter> {
+    let from = a.get("from")?;
+    match from.str() {
+        _ if from.is_null() => Some(Filter::ArrivedThisTurn(Arrival::Anywhere)),
+        Some("Battlefield") => Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield))),
+        Some("Library") => Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Library))),
+        _ => None,
+    }
 }

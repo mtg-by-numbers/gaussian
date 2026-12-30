@@ -26,7 +26,6 @@ priority p1
 p1 cast @gift
 p1 pass
 p2 pass
-p1 choose yes
 
 [expect]
 offered choose @dead

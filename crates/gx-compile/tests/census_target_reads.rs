@@ -316,7 +316,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::EnteredFrom(_)
         | Filter::ManaWasSpent
         | Filter::Warped
-        | Filter::ArrivedThisTurn(_) => {}
+        | Filter::ArrivedThisTurn(_)
+        | Filter::AttachedToPlayer(_) => {}
+        Filter::ControllerHas { filter: x, .. } => filter(x, seen),
     }
 }
 
@@ -550,7 +552,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o)
+        Effect::ReselectAttack(o, _)
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),

@@ -154,6 +154,8 @@ pub mod be_blocked {
     pub const TWO: u8 = 1;
     /// One creature that passes [`super::Check::by`].
     pub const KIND: u8 = 2;
+    /// Exactly one creature: a second one breaks it.
+    pub const EXACTLY_ONE: u8 = 3;
 }
 
 /// The pip bytes of a [`Kind::Company`] check.

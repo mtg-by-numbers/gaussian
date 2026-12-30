@@ -1,0 +1,50 @@
+# 42e4d4d8-e4e0-4cf8-a6d0-887a17513280: at the beginning of combat any opponent may tap an untapped creature they control.
+# p2 chooses one of p3's that they control through an Aura of p4. While p3 is asked, p4 leaves with the Aura and p3 has the
+# creature again: p2 can't pay the cost with a creature they no longer control (CR 118.12, 118.3, 800.4a), and p3 declines.
+# Nothing is tapped and no token is created.
+scenario a-real-offer-to-tap-a-creature-is-off-when-it-goes-back-to-its-owner
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag multiplayer leave choice oracle combat tap
+def "Stand-in Kraken" oracle 42e4d4d8-e4e0-4cf8-a6d0-887a17513280
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Aura" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @s
+card p3 battlefield "Stand-in Bear" as @x controller p3
+card p4 battlefield "Stand-in Aura" attached @x controller p2
+card p3 battlefield "Stand-in Bear" as @c
+card p4 battlefield "Stand-in Bear" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @x
+
+[expect]
+controller @x p2
+decision p3 choose
+
+[actions]
+p4 concede
+p3 choose done
+
+[expect]
+decision p1 priority
+stack 0
+controller @x p3
+untapped @x
+untapped @s
+count p1 battlefield 1

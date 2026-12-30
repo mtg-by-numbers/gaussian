@@ -305,6 +305,62 @@ fn cda_flag_keeps_named_refusals() {
     );
 }
 
+/// CR 604.3, 205.3m, 613.1d: a card's own creature-type CDA adds its subtypes
+/// to the face (and keeps a layer-4 CDA static for merged permanents), while an
+/// all-creature-types CDA sets the face's changeling bit.
+#[test]
+fn own_creature_types_cda_compiles_on_face() {
+    let st = Subtypes::default();
+    let party = Card {
+        types: vec![CardType::Creature],
+        subtypes: vec!["Beast".into()],
+        pt: Some((2, 1)),
+        abilities: vec![Ability::Static(StaticAbility {
+            scope: IrScope::This,
+            changes: vec![Change::Cda(Box::new(Cda {
+                change: CdaChange::CreatureTypes {
+                    mode: Mode::Add,
+                    set: names(&["Cleric", "Rogue", "Warrior", "Wizard"]),
+                },
+                cda: true,
+            }))],
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    let row = compile(&party, &st).expect("party CDA compiles");
+    for s in ["Beast", "Cleric", "Rogue", "Warrior", "Wizard"] {
+        let id = st.id(s).expect("subtype id");
+        assert!(row.subtypes.contains(&id), "missing {s}");
+    }
+    assert_eq!(row.statics.len(), 1);
+    assert!(row.statics[0].cda);
+
+    let all = Card {
+        types: vec![CardType::Creature],
+        subtypes: vec!["Illusion".into()],
+        pt: Some((3, 3)),
+        abilities: vec![Ability::Static(StaticAbility {
+            scope: IrScope::This,
+            changes: vec![Change::Cda(Box::new(Cda {
+                change: CdaChange::CreatureTypes {
+                    mode: Mode::Set,
+                    set: Types::All,
+                },
+                cda: true,
+            }))],
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    let row = compile(&all, &st).expect("all-creature-types CDA compiles");
+    assert_ne!(
+        row.keywords & gx_prog::op::d02_ir_program_filters::signature_keywords::CHANGELING,
+        0
+    );
+    assert!(row.statics.is_empty());
+}
+
 /// CR 205.1a, 205.3d, 613.1d: layer-4 card-type parts precede layer-4 subtype
 /// parts (including `AddChosenType` and `AddTypesLinked`, which add creature
 /// subtypes) within one static ability while non-layer-4 parts keep their

@@ -1,0 +1,88 @@
+# CR 603.6c, 108.2b, 111.6, 707.10a. Four seats with Oracle id 87266dec ("one or more cards are put
+# into exile during your turn"):
+# 1. Exiling a token creature from the battlefield does not trigger (a token is not a card).
+# 2. Counter-exiling a copy of a spell on the stack does not trigger (a copy is not a card).
+# 3. Exiling a real creature card triggers once (+1/+1 counter).
+scenario a-real-card-exile-trigger-ignores-tokens-and-spell-copies
+cites 603.1
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger zone exile token copy oracle multiplayer
+def "Card A" oracle 87266dec-ac03-4f21-b235-67c14c3024db
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Exile Spell" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Red Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Spell Copy" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Exile Counter" oracle 4b2e9aa9-6f91-41de-84b6-e9a89be06a53
+
+[setup]
+card p1 battlefield "Card A" as @dog
+card p2 battlefield "Stand-in Bear" token as @tok
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 hand "Exile Spell" as @ex1
+card p1 hand "Exile Spell" as @ex2
+card p1 hand "Red Bolt" as @bolt
+card p1 hand "Spell Copy" as @copy
+card p1 hand "Exile Counter" as @cnt
+mana p1 {1}{W}{W}{R}{U}{U}{U}{U}
+await-spell-copy @bolt_copy @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# 1. Exile p2's token creature -> not a card (CR 111.6), no trigger.
+[actions]
+p1 cast @ex1 target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @dog +1/+1 0
+stack 0
+
+# 2. Copy @bolt and counter-exile the copy -> not a card (CR 707.10a), no trigger.
+[actions]
+p1 cast @bolt target p2
+p1 cast @copy target @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 cast @cnt target @bolt_copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt stack
+counter @dog +1/+1 0
+stack 1
+
+# Let @bolt resolve so the stack is clear, then exile the real creature card @bear -> +1/+1 counter.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @ex2 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+counter @dog +1/+1 1
+stack 0

@@ -746,9 +746,18 @@ pub fn check_patches(
     };
     let mut at = usize::from(control.top);
     for _ in 0..control.depth {
-        use super::emit::frame;
-        for id in super::emit::image_patches(frames, at, u16_at(at + frame::SIZE)) {
+        use super::emit::{frame, has_replace_patches, ids_from_bits, replace_frame_patches};
+        let sz = u16_at(at + frame::SIZE);
+        for id in super::emit::image_patches(frames, at, sz) {
             bump(id)?;
+        }
+        let repl = replace_frame_patches(slots.len(), frames, at, sz);
+        if has_replace_patches(&repl) {
+            let mut ids = [0u8; 80];
+            let n = ids_from_bits(repl, &mut ids);
+            for &id in ids.iter().take(n) {
+                bump(id)?;
+            }
         }
         at = u16_at(at + frame::BELOW);
     }

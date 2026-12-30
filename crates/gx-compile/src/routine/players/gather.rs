@@ -207,6 +207,9 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         offered(x, &o, c, t)?;
         return Ok(true);
     }
+    if offered_counters(x, c, t)? {
+        return Ok(true);
+    }
     if let Some(e) = exiled(x).filter(|_| !t.batched) {
         super::effect(&e, c, t)?;
         return Ok(true);
@@ -875,6 +878,81 @@ fn pick_own(
         }
         _ => Err(OTHER.into()),
     }
+}
+
+/// Each player in `x` may choose a permanent they control to put counters on, keeping those who
+/// choose one; all picks happen in APNAP order and all counters are placed simultaneously
+/// (CR 101.4, 122.1, 608.2d).
+fn offered_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
+    let bound = PlayerRef::Bound(x.binding);
+    let [Effect::MayBy(who, steps)] = &x.body[..] else {
+        return Ok(false);
+    };
+    let [
+        Effect::ChoosePermanent(
+            p,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            },
+        ),
+        Effect::AddCounters {
+            on: ObjSet::One(gx_ir::filter::ObjRef::Picked(u8::MAX)),
+            counter,
+            count,
+        },
+        Effect::KeepPlayer(k),
+    ] = &steps[..]
+    else {
+        return Ok(false);
+    };
+    if t.batched || !c.adds.is_empty() || *who != bound || *p != bound || *k != bound {
+        return Ok(false);
+    }
+    let code = super::super::seats::code(x.seats);
+    let all = sacrifice::free_set(t, "offer")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let mark = t.next;
+    let s = t.reg()?;
+    let body_mark = t.next;
+    let head = super::open(t);
+    let own = sacrifice::free_set(t, "offer")?;
+    let f = super::super::bound_count::own_pick(filter, x.binding, s)?;
+    let kw = t.reg()?;
+    sacrifice::after_word(
+        kw,
+        (&format!("r{s}"), sacrifice::CHOOSE_OBJ_UPTO),
+        all,
+        c,
+        t,
+    );
+    let fr = filter_ref(c, &f, t)?;
+    t.lines.push(format!("CHOOSE_OBJ r{own}, {fr}, r{kw}"));
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{own}, #0"));
+    let skip = flow::hole(t);
+    t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
+    super::kept::add(&PlayerRef::Target(s), c, t)?;
+    let next = t.pc();
+    flow::fill(t, skip, format!("JUMP_IF_NOT r{n}, #{next}"));
+    t.release(body_mark, c);
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    t.release(mark, c);
+    let kind = super::super::counter::of(*counter, t.st)?;
+    let amt = super::super::amount(count, c, t)?;
+    let o = t.reg()?;
+    t.lines.push("BATCH_OPEN".into());
+    let h2 = super::open(t);
+    t.lines.push(format!("ADD_COUNTERS r{o}, #{kind}, {amt}"));
+    super::close(h2, |end| format!("FOR_EACH_IN r{o}, s{all}, #{end}"), t);
+    t.lines.push("BATCH_CLOSE".into());
+    t.release(mark, c);
+    Ok(true)
 }
 
 /// The seat in register `s` picks `min` to `max` cards of its hand, which join `s{all}`; the set register of

@@ -510,6 +510,34 @@ fn stage_attack_row_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
 }
 
+/// CR 511.3, 702.154c: as the combat phase ends, clears [`marks::link::ENLISTED_BY`]
+/// rows so a later combat phase in the same turn starts fresh.
+fn stage_enlist_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut n: usize,
+) -> Result<usize, StepError> {
+    let r = cx.g.regions();
+    if none_used(r.links_free, r.links.len()) || crate::control::combat::history::any_combat() {
+        return Ok(n);
+    }
+    let mut from = 0;
+    loop {
+        let r = cx.g.regions();
+        let next = crate::marks::used_rows(r.links_free, r.links.len()).find(|&i| {
+            i >= from
+                && r.links
+                    .get(i)
+                    .is_some_and(|rec| rec.link == crate::marks::link::ENLISTED_BY)
+        });
+        let Some(i) = next else {
+            return Ok(n);
+        };
+        stage(cx, n, Event::new(K::LinkClear, 0).with_c(i as u32))?;
+        n += 1;
+        from = i + 1;
+    }
+}
+
 /// CR 511.3: as the combat phase ends, every combatant is removed from
 /// combat and "until end of combat" effects, shields among them, end, in one
 /// batch through `act`.
@@ -520,6 +548,7 @@ pub(super) fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let n = combat::end_rows(cx, 0)?;
     let n = super::super::trigger::expire_combat(cx, n)?;
     let n = stage_shield_ends(cx, n, Ends::EndOfCombat)?;
+    let n = stage_enlist_ends(cx, n)?;
     let at = super::combat_ends(cx.g);
     end_after(cx, f, n, at)
 }

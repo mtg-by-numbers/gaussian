@@ -48,6 +48,9 @@ const ORC: &str = "a-real-orc-casts-two-of-the-cards-an-opponent-did-not-choose"
 const ORC_STOPS: &str = "a-real-orc-casts-one-or-none-of-the-cards-an-opponent-did-not-choose";
 const CADETS: &str = "a-real-sorcery-puts-counters-on-the-tokens-made-before-its-own-and-not-on-it";
 
+const GIFT_HASTE: &str =
+    "a-real-card-exiled-from-the-graveyard-comes-back-as-a-black-zombie-with-haste";
+
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -56,6 +59,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["613.1e", "701.8a", "611.2c"],
         &[STEM, ARRIVES, TARGETS],
     ),
+    (M::EffectSkipped, &["707.9b"], &[GIFT_HASTE]),
     (M::ColourAddDropped, &["613.1e"], &[STEM]),
     (M::OthersHoldTheCreated, &["701.8a"], &[OTHERS]),
     (M::OthersHoldTheCreated, &["400.7"], &[NIGHTMARES]),

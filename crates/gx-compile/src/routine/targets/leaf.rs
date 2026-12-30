@@ -158,7 +158,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::SearchPair { .. } | Library::SearchUpTo { .. } | Library::SearchZones(_) => {
             pair_reads(l, seen)
         }
-        Library::Shuffle(p) => player_set(p, seen),
+        Library::Shuffle(p) | Library::ShuffleIfSearched(p) => player_set(p, seen),
         Library::Put { .. } | Library::PutAttacking { .. } => put_reads(l, seen),
         Library::Scry(p, n) | Library::Surveil(p, n) => {
             player_ref(*p, seen);

@@ -243,12 +243,19 @@ fn join(ins: &[Value]) -> Option<Vec<Value>> {
 /// The instructions `ins` without `ins[j]`, which has the spell that the cast before it casts exiled instead of
 /// being put into a graveyard, if it is one of some: that cast has them as its [`EXILED`].
 fn exile_joined(ins: &[Value], j: usize) -> Option<Vec<Value>> {
-    let a = args(field(args(ins.get(j)?), "operation"));
+    let inst = ins.get(j)?;
+    let repl = (kind(inst) == Some("Effect"))
+        .then(|| field(args(inst), "operation"))
+        .filter(|o| kind(o) == Some("CreateReplacement"))?;
+    let a = args(repl);
     let z = field(a, "event").get("ZoneChange")?;
     let [to] = field(field(a, "body"), "instructions").arr()? else {
         return None;
     };
-    let exile = field(args(field(args(to), "operation")), "change").get("SetDestination");
+    let to_op = (kind(to) == Some("Effect"))
+        .then(|| field(args(to), "operation"))
+        .filter(|o| kind(o) == Some("ModifyEvent"))?;
+    let exile = field(args(to_op), "change").get("SetDestination");
     // Neither the replacement nor the move it changes is named by what follows.
     let named = |x: &Value| {
         let n = field(args(x), "result").int();

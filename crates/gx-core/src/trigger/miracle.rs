@@ -113,17 +113,26 @@ pub(crate) fn draws(rows: &[Event]) -> bool {
     rows.iter().any(|e| e.kind == K::Draw as u8)
 }
 
-/// Whether a permanent that gives miracle is in play, by the text it has now (CR 113.10, 707.2). One that has
-/// lost the ability counts too: what a card was given is read from the card.
+/// Whether a permanent that gives miracle is in play, by the text it has now (CR 113.10, 707.2,
+/// 702.140e). One that has lost the ability counts too: what a card was given is read from the card.
 #[cold]
 #[inline(never)]
 fn given_now<G: EmitStore + Source + ?Sized>(g: &mut G, v: &View<'_>, prog: &dyn Program) -> bool {
+    // Engine point (CR 702.140e, 702.94a): wrong, only the top card of a permanent is read.
+    let top_only = gx_state::mutant::on("given-miracle-top-card-only");
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     r.slots.iter().enumerate().any(|(si, s)| {
         s.zone == bf
-            && chars::get(v, si)
-                .is_some_and(|e| prog.gives_miracle(copy_val::card(e.copy), copy_val::face(e.copy)))
+            && s.status & zone::status::PHASED_OUT == 0
+            && chars::get(v, si).is_some_and(|e| {
+                if top_only {
+                    prog.gives_miracle(copy_val::card(e.copy), copy_val::face(e.copy))
+                } else {
+                    chars::value_faces(prog, r.patches, e.copy)
+                        .any(|(card, face)| prog.gives_miracle(card, face))
+                }
+            })
     })
 }
 

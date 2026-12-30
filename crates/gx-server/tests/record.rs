@@ -499,6 +499,7 @@ fn concessions_at_many_points(part: u64) {
         s.set_sink(Box::new(mem.clone()));
         let mut bots = random4(seed * 31 + k);
         let mut at = k * k + k % 3;
+        let mut conceded = 0u8;
         for n in 0..1 + k % 3 {
             drive(&mut s, &mut bots, at);
             let Some(p) = s.posed() else { break };
@@ -508,18 +509,31 @@ fn concessions_at_many_points(part: u64) {
             let Some(who) = concede_one(&mut s, from) else {
                 break;
             };
-            leaves += 1;
+            conceded |= 1u8 << who;
+            // CR 104.3a (#433): a concession while another seat's cast or activation is open waits
+            // until that mark closes, so it records its leave only when it takes effect.
+            let left_now = s.left() & (1u8 << who) != 0;
             assert_eq!(
                 (s.decisions(), s.entries().len()),
-                (before.0, before.1 + 1),
+                (before.0, before.1 + usize::from(left_now)),
                 "game {k}: a concession records its leave and nothing else"
             );
-            if let Some(p) = s.posed() {
+            if left_now && let Some(p) = s.posed() {
                 assert_ne!(p.decision.answerer, who, "game {k}: a left seat is asked");
             }
             at += 9 + k;
         }
         drive(&mut s, &mut bots, at + 60);
+        assert!(
+            !matches!(s.state(), State::Posed(_)) || s.left() & conceded == conceded,
+            "game {k}: every seat that conceded ({conceded:#06b}) has left ({:#06b}), or the game is over",
+            s.left()
+        );
+        leaves += s
+            .entries()
+            .iter()
+            .filter(|e| matches!(e, Entry::Leave(_)))
+            .count();
         let rows = mem.rows();
         assert_eq!(
             rows.iter().map(|r| r.entry).collect::<Vec<_>>(),

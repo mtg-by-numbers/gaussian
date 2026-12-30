@@ -525,6 +525,58 @@ fn what_a_candidate_did_in_combat_lowers() {
     assert_eq!(read(pair("BecomesBlockedBy", SRC, CAND), "ThisTurn"), is(H::BLOCKED, false, it));
 }
 
+/// CR 702.154c, 404.1, 506.1: `ObjectFilter::History` for "enlisted a creature this combat" and
+/// "put into a graveyard this combat" lowers cleanly with zero unread fields and refuses other
+/// filters or windows.
+#[test]
+fn object_filter_history_this_combat_lowers_and_refuses_others() {
+    use gx_ir::filter::CombatHistory as H;
+    let enlisted = json(
+        r#"{"kind":"History","args":{"event":{"Enlisted":{"kind":"CardType","args":"Creature"}},"window":"ThisCombat"}}"#,
+    );
+    let yard = json(r#"{"kind":"History","args":{"event":"PutIntoGraveyard","window":"ThisCombat"}}"#);
+    let cases = [
+        (enlisted, H { did: H::ENLISTED, this_combat: true, with: None }),
+        (yard, H { did: H::PUT_IN_YARD, this_combat: true, with: None }),
+    ];
+    for (v, want) in cases {
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        assert_eq!(res.expect("history filter lowers"), Filter::CombatHistory(want));
+        assert!(ledger.unread(&v).is_empty(), "unread fields: {:?}", ledger.unread(&v));
+    }
+    for bad in [
+        r#"{"kind":"History","args":{"event":{"Enlisted":{"kind":"CardType","args":"Artifact"}},"window":"ThisCombat"}}"#,
+        r#"{"kind":"History","args":{"event":{"Enlisted":{"kind":"CardType","args":"Creature"}},"window":"ThisTurn"}}"#,
+        r#"{"kind":"History","args":{"event":"PutIntoGraveyard","window":"ThisGame"}}"#,
+        r#"{"kind":"History","args":{"event":"PutIntoGraveyard","window":"ThisCombat","extra":1}}"#,
+    ] {
+        assert!(filter(&json(bad)).is_err(), "expected refusal for {bad}");
+    }
+}
+
+/// CR 702.154c, 404.1, 506.1: real pool faces for "enlisted a creature this combat" (32620b26)
+/// and "wasn't put into your graveyard this combat" (159098f1) lower through `Index::open`.
+#[test]
+fn release_enlisted_and_put_in_yard_this_combat_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    for id in [
+        "32620b26-10b9-47a7-bfa7-ca590ab5fa50",
+        "159098f1-172f-408e-a962-86763a29a8e1",
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains("CombatHistory"), "{id}: expected CombatHistory in {dbg}");
+    }
+}
+
 /// A condition that is not about the candidate keeps the kind.
 #[test]
 fn non_candidate_condition_keeps_the_kind() {

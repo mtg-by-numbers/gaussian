@@ -42,6 +42,24 @@ group! {
     BatchWatchCountsEachObject,
     /// "Put into exile from your graveyard" hears a card from any zone (CR 603.6c broken).
     ExileHeardFromAnyZone,
+    /// A graveyard-to-hand trigger does not look back in time (CR 603.10a broken).
+    ToHandNoLookBack,
+    /// A to-hand trigger hears only leaves-the-battlefield moves, not moves from a graveyard (CR 603.6 broken).
+    ToHandHearsLeaveOnly,
+    /// A battlefield-to-command-zone trigger does not look back in time (CR 603.10a broken).
+    LeaveToCommandNoLookBack,
+    /// A battlefield-to-command-zone trigger hears `ToCommand` instead of `LeaveOther` (CR 903.9b broken).
+    LeaveToCommandHearsToCommandOnly,
+    /// A battlefield-to-command-zone trigger hears any `LeaveOther` move, not only to the command zone (CR 603.6c broken).
+    LeaveToCommandHearsAnyLeaveOther,
+    /// A to-library trigger hears only leaves-the-battlefield moves, not moves from a graveyard (CR 603.6c broken).
+    ToLibraryHearsLeaveOnly,
+    /// A to-library trigger hears cards reordered within a library (CR 400.1 broken).
+    ToLibraryHearsSameZone,
+    /// A token counts as a card in the signature status bits (CR 108.2b, 111.6 broken).
+    TokenCountsAsCard,
+    /// A copy of a spell or card counts as a card in the signature status bits (CR 108.2b, 707.10a broken).
+    CopyCountsAsCard,
     /// No card hears itself become plotted (CR 702.170a broken).
     PlottedNotHeard,
     /// "Enters attacking" hears no creature put into the attack (CR 508.4 broken).
@@ -85,6 +103,21 @@ pub const POINTS: &[(M, &str)] = &[
         "batch-watch-counts-each-object",
     ),
     (M::ExileHeardFromAnyZone, "exile-trigger-from-any-zone"),
+    (M::ToHandNoLookBack, "to-hand-no-look-back"),
+    (M::ToHandHearsLeaveOnly, "to-hand-hears-leave-only"),
+    (M::LeaveToCommandNoLookBack, "leave-to-command-no-look-back"),
+    (
+        M::LeaveToCommandHearsToCommandOnly,
+        "leave-to-command-hears-to-command-only",
+    ),
+    (
+        M::LeaveToCommandHearsAnyLeaveOther,
+        "leave-to-command-hears-any-leave-other",
+    ),
+    (M::ToLibraryHearsLeaveOnly, "to-library-hears-leave-only"),
+    (M::ToLibraryHearsSameZone, "to-library-hears-same-zone"),
+    (M::TokenCountsAsCard, "token-counts-as-card"),
+    (M::CopyCountsAsCard, "copy-counts-as-card"),
     (M::PlottedNotHeard, "plotted-not-heard"),
     (M::EnteredAttackerUnheard, "entered-attacker-unheard"),
     (M::DeclaredAttackerEnters, "declared-attacker-enters"),
@@ -102,6 +135,63 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ExileHeardFromAnyZone,
         &["603.1"],
         &["a-real-creature-grows-by-the-number-of-cards-exiled-from-your-graveyard"],
+    ),
+    (
+        M::ToHandNoLookBack,
+        &["603.1"],
+        &[
+            "a-real-card-gains-life-when-returned-to-hand-from-a-graveyard",
+            "two-copies-returned-from-a-graveyard-at-once-each-hear-only-themselves",
+        ],
+    ),
+    (
+        M::ToHandHearsLeaveOnly,
+        &["603.1"],
+        &[
+            "a-real-card-gains-life-when-returned-to-hand-from-a-graveyard",
+            "two-copies-returned-from-a-graveyard-at-once-each-hear-only-themselves",
+        ],
+    ),
+    (
+        M::LeaveToCommandNoLookBack,
+        &["603.1"],
+        &["a-real-commander-moves-counters-on-death-or-command-zone-return"],
+    ),
+    (
+        M::LeaveToCommandHearsToCommandOnly,
+        &["603.1"],
+        &["a-real-commander-moves-counters-on-death-or-command-zone-return"],
+    ),
+    (
+        M::LeaveToCommandHearsAnyLeaveOther,
+        &["603.1"],
+        &["a-real-commander-moves-counters-on-death-or-command-zone-return"],
+    ),
+    (
+        M::ToLibraryHearsLeaveOnly,
+        &["603.1"],
+        &["a-real-spirit-grows-when-cards-are-put-into-a-library"],
+    ),
+    (
+        M::ToLibraryHearsSameZone,
+        &["603.1"],
+        &["a-real-spirit-grows-when-cards-are-put-into-a-library"],
+    ),
+    (
+        M::TokenCountsAsCard,
+        &["603.1"],
+        &[
+            "a-real-spirit-grows-when-cards-are-put-into-a-library",
+            "a-real-card-exile-trigger-ignores-tokens-and-spell-copies",
+        ],
+    ),
+    (
+        M::CopyCountsAsCard,
+        &["603.1"],
+        &[
+            "a-real-spirit-grows-when-cards-are-put-into-a-library",
+            "a-real-card-exile-trigger-ignores-tokens-and-spell-copies",
+        ],
     ),
     (
         M::PlottedNotHeard,
@@ -208,6 +298,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ExileHeardFromAnyZone, "gx-core::trigger::program"),
+    (M::ToHandNoLookBack, "gx-view::trig_index::rebuild"),
+    (M::ToHandHearsLeaveOnly, "gx-view::trig_index::classes"),
+    (M::LeaveToCommandNoLookBack, "gx-view::trig_index::rebuild"),
+    (
+        M::LeaveToCommandHearsToCommandOnly,
+        "gx-view::trig_index::classes",
+    ),
+    (
+        M::LeaveToCommandHearsAnyLeaveOther,
+        "gx-core::trigger::program",
+    ),
+    (M::ToLibraryHearsLeaveOnly, "gx-view::trig_index::classes"),
+    (M::ToLibraryHearsSameZone, "gx-core::trigger::program"),
+    (M::TokenCountsAsCard, "gx-view::emblem"),
+    (M::CopyCountsAsCard, "gx-view::emblem"),
     (M::PlottedNotHeard, "gx-core::trigger::subject"),
     (M::EnteredAttackerUnheard, "gx-core::trigger::program"),
     (M::MillHearsAnyCause, "gx-core::trigger::program"),

@@ -75,7 +75,7 @@ use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{
-    Becomes, Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant,
+    Becomes, BecomesChoice, Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant,
 };
 use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
@@ -143,6 +143,9 @@ pub fn as_event(x: &Value) -> Result<Ability, Refusal> {
     };
     let (n, k, enters) = match x.get("event").and_then(Value::str) {
         Some("EntersOrTurnsFaceUp") => {
+            if let Some(ops) = term(act, "EnterOrFaceUpAction", "EntersWithPTOfChoice") {
+                return pt_choice(ops);
+            }
             match term(act, "EnterOrFaceUpAction", "EntersWithNumberCounters") {
                 Some([n, k]) => (n, k, true),
                 _ => return Err(refuse()),
@@ -450,6 +453,9 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     {
         return copy_entry(args(i));
     }
+    if let Some(r) = becomes_coin(ins) {
+        return r;
+    }
     let mut e = Entry::default();
     body(ins, &mut e)?;
     // It becomes day or night only when it is neither: `conditional`.
@@ -621,8 +627,9 @@ fn counters_of(c: &Value, of: Option<i64>) -> bool {
 /// "When you do, ..." of the copy that result `of` records (CR 603.12): the body of the instruction `i`, whose
 /// event names the copied object. The object that enters is its source.
 fn when_copied(i: &Value, of: Option<i64>) -> Option<Result<Body, Refusal>> {
-    let op = args(i)
-        .get("operation")
+    let op = (kind(i) == Some("Effect"))
+        .then(|| args(i).get("operation"))
+        .flatten()
         .filter(|op| kind(op) == Some("ReflexiveTrigger"))?;
     let a = args(op);
     let plain = a.get("condition").is_none_or(Value::is_null);
@@ -636,7 +643,8 @@ fn when_copied(i: &Value, of: Option<i64>) -> Option<Result<Body, Refusal>> {
         "ControllerOf" if kind(args(v)) == Some("EventSubject") => Some(named("AbilityController")),
         "Result"
             if args(v).get("result").and_then(Value::int) == of
-                && args(v).get("index").and_then(Value::int) == Some(0) =>
+                && args(v).get("index").and_then(Value::int) == Some(0)
+                && args(v).get("phase").and_then(Value::str) == Some("After") =>
         {
             Some(named("EventSubject"))
         }
@@ -871,6 +879,128 @@ pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
     colour_word(w)
 }
 
+/// Lowers an entry/turn-up size choice (CR 614.1c, 613.2a, 707.2, 708.11).
+fn pt_choice(ops: &[Value]) -> Result<Ability, Refusal> {
+    if !(2..=3).contains(&ops.len()) {
+        return Err(shape("enter becomes"));
+    }
+    let mut options = Vec::with_capacity(ops.len());
+    for op in ops {
+        let Some([p, t]) = term(op, "PT", "PT") else {
+            return Err(shape("enter becomes"));
+        };
+        let int = |v: &Value| {
+            (kind(v) == Some("Integer"))
+                .then(|| args(v).int().and_then(|n| i16::try_from(n).ok()))
+                .flatten()
+        };
+        let (Some(p), Some(t)) = (int(p), int(t)) else {
+            return Err(shape("enter becomes"));
+        };
+        options.push(CopyExcept {
+            set_pt: Some((p, t)),
+            ..CopyExcept::default()
+        });
+    }
+    Ok(Ability::Enter(Box::new(Entry {
+        becomes_choice: Some(BecomesChoice {
+            options,
+            turned_up: true,
+            coin: false,
+        }),
+        ..Entry::default()
+    })))
+}
+
+/// Lowers one list of `Copiable` entry changes into a [`CopyExcept`] (CR 613.2a, 707.2).
+fn copiable_option(items: &[Value]) -> Result<CopyExcept, Refusal> {
+    use gx_ir::cda::{CdaChange, Mode, Types};
+    let mut out = CopyExcept::default();
+    for item in items {
+        let Some([inner]) = (kind(item) == Some("Copiable"))
+            .then(|| args(item).arr())
+            .flatten()
+        else {
+            return Err(shape("enter becomes"));
+        };
+        match super::statics::change(inner)? {
+            Change::Cda(c) if !c.cda => match c.change {
+                CdaChange::SetBasePt(p, t) if out.set_pt.is_none() => out.set_pt = Some((p, t)),
+                CdaChange::AddTypes(ts) => out.add_types.extend(ts),
+                CdaChange::CreatureTypes {
+                    mode: Mode::Add,
+                    set: Types::Listed(subs),
+                } => out.add_subtypes.extend(subs),
+                _ => return Err(shape("enter becomes")),
+            },
+            Change::GrantKeyword(k) => out.add_keywords.push(k),
+            _ => return Err(shape("enter becomes")),
+        }
+    }
+    if out.set_pt.is_none() {
+        return Err(shape("enter becomes"));
+    }
+    Ok(out)
+}
+
+/// Lowers `Entry::ChooseChanges` (2 or 3 copiable options; CR 614.1c, 613.2a, 707.2).
+fn choose_becomes(opts: &Value) -> Result<BecomesChoice, Refusal> {
+    let list = opts.arr().ok_or_else(|| shape("enter becomes"))?;
+    if !(2..=3).contains(&list.len()) {
+        return Err(shape("enter becomes"));
+    }
+    let options = list
+        .iter()
+        .map(|o| copiable_option(o.arr().ok_or_else(|| shape("enter becomes"))?))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(BecomesChoice {
+        options,
+        turned_up: false,
+        coin: false,
+    })
+}
+
+/// Lowers an uncalled entry coin-flip form choice (CR 614.1c, 613.2a, 705.2).
+fn becomes_coin(ins: &[Value]) -> Option<Result<Entry, Refusal>> {
+    let [flip, branch] = ins else { return None };
+    let fop = (kind(flip) == Some("Effect")).then(|| args(flip).get("operation"))??;
+    if kind(fop) != Some("FlipCoin") || kind(branch) != Some("If") {
+        return None;
+    }
+    let fa = args(fop);
+    let you = fa
+        .get("player")
+        .is_some_and(|p| kind(p) == Some("AbilityController"));
+    let uncalled = fa.get("protocol").and_then(Value::str) == Some("Uncalled");
+    let res = args(flip).get("result").and_then(Value::int)?;
+    let ba = args(branch);
+    let cond = ba.get("condition")?;
+    let heads = kind(cond) == Some("CoinFlip")
+        && args(cond).get("outcome").and_then(Value::str) == Some("Heads")
+        && args(cond).get("result").and_then(Value::int) == Some(res);
+    if !you || !uncalled || !heads {
+        return None;
+    }
+    let arm = |k: &str| {
+        let [i] = ba.get(k)?.get("instructions")?.arr()? else {
+            return None;
+        };
+        change_of(i)?.get("Entry")?.get("Changes")?.arr()
+    };
+    let (then_arm, else_arm) = (arm("then")?, arm("otherwise")?);
+    Some((|| {
+        let options = vec![copiable_option(then_arm)?, copiable_option(else_arm)?];
+        Ok(Entry {
+            becomes_choice: Some(BecomesChoice {
+                options,
+                turned_up: false,
+                coin: true,
+            }),
+            ..Entry::default()
+        })
+    })())
+}
+
 /// The colour that the word `w` of a card names (CR 105.1), or `None` for any other word.
 pub(crate) fn colour_word(w: &Value) -> Option<Colour> {
     let a = args(w);
@@ -958,6 +1088,13 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
             return Err(shape("enter counter choice"));
         }
         e.either = Some(counter_choice(a)?);
+        return Ok(());
+    }
+    if let Some(opts) = c.get("Entry").and_then(|x| x.get("ChooseChanges")) {
+        if e.becomes_choice.is_some() {
+            return Err(shape("enter becomes"));
+        }
+        e.becomes_choice = Some(choose_becomes(opts)?);
         return Ok(());
     }
     if let Some(one) = gained(c) {

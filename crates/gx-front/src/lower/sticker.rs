@@ -326,6 +326,7 @@ fn vowels(n: &Value) -> bool {
     a.is_some_and(|a| {
         let it = a.get("objects").unwrap_or(&Value::Null);
         a.get("measure").and_then(Value::str) == Some("UniqueVowels")
+            && kind(it) == Some("Earlier")
             && args(it).get("what").and_then(Value::str) == Some("It")
     })
 }

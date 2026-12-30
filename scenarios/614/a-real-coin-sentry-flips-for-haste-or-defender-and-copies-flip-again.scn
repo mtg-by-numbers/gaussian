@@ -1,0 +1,118 @@
+# Four seats. 66742e88-88cd-4c89-b04b-806577fe5f67 is 0/0 off the battlefield without
+# haste or defender (CR 208.2b). As it enters, an uncalled coin flip makes it 5/2 with haste
+# on heads or 2/5 with defender on tails (CR 614.1c, 705.2, 613.2a). An existing creature
+# copying it takes its form without flipping; a creature entering as a copy flips again
+# (ruling 2005-10-01). The heads creature attacks the same turn; the tails one has defender.
+scenario a-real-coin-sentry-flips-for-haste-or-defender-and-copies-flip-again
+cites 614.1c 705.2
+source cr-rule 614.1c
+seats 4
+format commander
+tag entry coin copy haste defender oracle
+def "Coin Sentry" oracle 66742e88-88cd-4c89-b04b-806577fe5f67
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Copy Wave" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Coin Sentry" as @a
+card p1 hand "Coin Sentry" as @b
+card p1 graveyard "Coin Sentry" as @gy
+card p1 hand "Mirror" as @clone
+card p1 hand "Copy Wave" as @wave
+card p1 battlefield "Moss Bear" as @bear
+mana p1 {13}{R}{R}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape coin heads
+tape coin tails
+tape coin tails
+turn p1 main1
+priority p1
+
+[expect]
+stats @a 0 0
+stats @gy 0 0
+not-keyword @a haste
+not-keyword @a defender
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+stats @a 5 2
+has-keyword @a haste
+not-keyword @a defender
+events Chance 1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+stats @b 2 5
+has-keyword @b defender
+not-keyword @b haste
+events Chance 2
+
+[actions]
+p1 cast @wave target @bear target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear 5 2
+has-keyword @bear haste
+events Chance 2
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+zone @clone battlefield
+stats @clone 2 5
+has-keyword @clone haste
+has-keyword @clone defender
+events Chance 3
+tape-empty
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35

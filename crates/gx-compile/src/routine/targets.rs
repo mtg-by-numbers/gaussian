@@ -649,6 +649,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
         Not(x) | AttachedToMatching(x) | HasTargetMatching(x) => filter(x, seen),
         HasAttached(x) | NthCast(x, _) | AbilityOf(x) => filter(x, seen),
+        Filter::ControllerHas { filter: x, .. } => filter(x, seen),
         SameObject(o) | AttachedTo(o) | DealtDamageTo(o) => obj_ref(*o, seen),
         SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
@@ -659,72 +660,82 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r) | Filter::Owner(r) => relation(*r, seen),
         Filter::AttackingPlayer(r) | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
-        Filter::Any
-        | Filter::Type(_)
-        | Filter::Subtype(_)
-        | Filter::Supertype(_)
-        | Filter::Colour(_)
-        | Filter::Colourless
-        | Filter::Multicoloured
-        | Filter::Zone(_)
-        | Filter::Tapped
-        | Filter::Attacking
-        | Filter::Blocking
-        | Filter::Token
-        | Filter::Card
-        | Filter::Permanent
-        | Filter::Keyword(_)
-        | Filter::Spell
-        | Filter::StackAbility(_)
-        | Filter::HasTargetPlayer(_)
-        | Filter::SingleTarget
-        | Filter::OneSameTarget
-        | Filter::Commander
-        | Filter::Named(_)
-        | Filter::Nameless
-        | Filter::ChosenType
-        | Filter::ChosenColour
-        | Filter::ChosenName
-        | Filter::ChosenQuality(_)
-        | Filter::Parity(..)
-        | Filter::AttackedControllerThisCombat
-        | Filter::DealtDamageToControllerBySource
-        | Filter::ConvokedSource
-        | Filter::SharesColourAmong(_)
-        | Filter::Transformed
-        | Filter::FaceDown
-        | Filter::Unblocked
-        | Filter::HadToAttack
-        | Filter::Blocked
-        | Filter::Goaded
-        | Filter::Alone
-        | Filter::Designated(_)
-        | Filter::PowerVsToughness(_)
-        | Filter::BaseSize(..)
-        | Filter::EnteredThisTurn
-        | Filter::WasDealtDamageThisTurn
-        | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn
-        | Filter::DealtDamageToPlayer { .. }
-        | Filter::CountersPut { .. }
-        | Filter::Paired { .. }
-        | Filter::AttackedLastTurn { .. }
-        | Filter::HasDealtDamage { .. }
-        | Filter::ThisTurn(_)
-        | Filter::Stickered(_)
-        | Filter::ActivatedThisTurn
-        | Filter::Modified
-        | Filter::Equipped
-        | Filter::Enchanted
-        | Filter::IsAttached
-        | Filter::WasCast
-        | Filter::HasFamily(_)
-        | Filter::CastFrom(_)
-        | Filter::EnteredFrom(_)
-        | Filter::ManaWasSpent
-        | Filter::Warped
-        | Filter::ArrivedThisTurn(_) => {}
+        // One that no arm above reads is known to name no target.
+        other => debug_assert!(is_leaf(other), "{other:?} may read a target"),
     }
+}
+
+/// Whether `f` is a filter that names no target; a new one goes here or gets its arm in [`filter`].
+fn is_leaf(f: &Filter) -> bool {
+    matches!(
+        f,
+        Filter::Any
+            | Filter::Type(_)
+            | Filter::Subtype(_)
+            | Filter::Supertype(_)
+            | Filter::Colour(_)
+            | Filter::Colourless
+            | Filter::Multicoloured
+            | Filter::Zone(_)
+            | Filter::Tapped
+            | Filter::Attacking
+            | Filter::Blocking
+            | Filter::Token
+            | Filter::Card
+            | Filter::Permanent
+            | Filter::Keyword(_)
+            | Filter::Spell
+            | Filter::StackAbility(_)
+            | Filter::HasTargetPlayer(_)
+            | Filter::SingleTarget
+            | Filter::OneSameTarget
+            | Filter::Commander
+            | Filter::Named(_)
+            | Filter::Nameless
+            | Filter::ChosenType
+            | Filter::ChosenColour
+            | Filter::ChosenName
+            | Filter::ChosenQuality(_)
+            | Filter::Parity(..)
+            | Filter::AttackedControllerThisCombat
+            | Filter::DealtDamageToControllerBySource
+            | Filter::ConvokedSource
+            | Filter::SharesColourAmong(_)
+            | Filter::Transformed
+            | Filter::FaceDown
+            | Filter::Unblocked
+            | Filter::HadToAttack
+            | Filter::Blocked
+            | Filter::Goaded
+            | Filter::Alone
+            | Filter::Designated(_)
+            | Filter::PowerVsToughness(_)
+            | Filter::BaseSize(..)
+            | Filter::EnteredThisTurn
+            | Filter::WasDealtDamageThisTurn
+            | Filter::AttackedThisTurn
+            | Filter::DealtDamageThisTurn
+            | Filter::DealtDamageToPlayer { .. }
+            | Filter::CountersPut { .. }
+            | Filter::Paired { .. }
+            | Filter::AttackedLastTurn { .. }
+            | Filter::HasDealtDamage { .. }
+            | Filter::ThisTurn(_)
+            | Filter::Stickered(_)
+            | Filter::ActivatedThisTurn
+            | Filter::Modified
+            | Filter::Equipped
+            | Filter::Enchanted
+            | Filter::IsAttached
+            | Filter::WasCast
+            | Filter::HasFamily(_)
+            | Filter::CastFrom(_)
+            | Filter::EnteredFrom(_)
+            | Filter::ManaWasSpent
+            | Filter::Warped
+            | Filter::ArrivedThisTurn(_)
+            | Filter::AttachedToPlayer(_)
+    )
 }
 
 /// Notes the link by which the filter asks for what its source exiled, that it asks for what it created, or the
@@ -1099,7 +1110,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::TapAnyNumber { set: s, .. }
         | Effect::PutWithCounter { set: s, .. }
         | Effect::Reveal(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o)
+        Effect::ReselectAttack(o, _)
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),

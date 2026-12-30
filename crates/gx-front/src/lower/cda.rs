@@ -290,6 +290,9 @@ fn counted_cda(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(a) = own_colours(x) {
         return Some(a);
     }
+    if let Some(a) = own_creature_types(x) {
+        return Some(a);
+    }
     if let Some(sides) = split_sides(x) {
         return Some(
             statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| split(sides)),
@@ -341,6 +344,49 @@ fn own_colours(x: &Value) -> Option<Result<Ability, Refusal>> {
                         },
                         cda: true,
                     }))],
+                    cond: None,
+                })
+            }),
+    )
+}
+
+/// The ability of a characteristic-defining static, named by no keyword, whose
+/// subject is its own source and whose only change adds creature types or sets
+/// every creature type (CR 604.3, 205.3m, 613.1d). `None` for any other shape.
+fn own_creature_types(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let cda = x.get("kind")?.get("CharacteristicDefining")?;
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    if !super::null(cda.get("keyword")) || statics::scope(affected).ok()? != Scope::This {
+        return None;
+    }
+    let [c] = x.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    let change = match kind(c)? {
+        "AllCreatureTypes" => Ok(CdaChange::CreatureTypes {
+            mode: Mode::Set,
+            set: Types::All,
+        }),
+        "Subtypes" if args(c).get("Add").is_some() => match subtypes(args(c)) {
+            Ok(CdaChange::CreatureTypes {
+                mode: Mode::Add,
+                set: Types::Listed(v),
+            }) if !v.is_empty() => Ok(CdaChange::CreatureTypes {
+                mode: Mode::Add,
+                set: Types::Listed(v),
+            }),
+            Ok(_) => return None,
+            Err(e) => Err(e),
+        },
+        _ => return None,
+    };
+    Some(
+        statics::check_keys(x, &["kind", "affected", "changes"])
+            .and(change)
+            .map(|change| {
+                Ability::Static(StaticAbility {
+                    scope: Scope::This,
+                    changes: vec![Change::Cda(Box::new(Cda { change, cda: true }))],
                     cond: None,
                 })
             }),
@@ -783,6 +829,45 @@ mod tests {
         let add = WHITE.replace("Set", "Add");
         for other in [add, format!("{WHITE},{TYPES}")] {
             assert!(size_count(&cda(true, &other)).is_none(), "{other}");
+        }
+    }
+
+    /// CR 604.3, 205.3m, 613.1d: a card that adds creature types to itself or
+    /// sets every creature type lowers as a creature-type CDA; non-creature
+    /// subtypes, empty lists, and multi-change CDAs do not.
+    #[test]
+    fn a_static_that_sets_its_own_creature_types_lowers() {
+        let got = |changes: &str| match size_count(&cda(true, changes)) {
+            Some(Ok(Ability::Static(s))) => match s.changes.as_slice() {
+                [Change::Cda(c)] if c.cda => Some(c.change.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        assert_eq!(
+            got(TYPES),
+            Some(CdaChange::CreatureTypes {
+                mode: Mode::Set,
+                set: gx_ir::cda::Types::All,
+            })
+        );
+        let party = r#"{"kind":"Subtypes","args":{"Add":["Cleric","Rogue","Warrior","Wizard"]}}"#;
+        assert_eq!(
+            got(party),
+            Some(CdaChange::CreatureTypes {
+                mode: Mode::Add,
+                set: gx_ir::cda::Types::Listed(vec![
+                    "Cleric".into(),
+                    "Rogue".into(),
+                    "Warrior".into(),
+                    "Wizard".into(),
+                ]),
+            })
+        );
+        let land = r#"{"kind":"Subtypes","args":{"Add":["Forest"]}}"#;
+        let empty = r#"{"kind":"Subtypes","args":{"Add":[]}}"#;
+        for other in [land, empty] {
+            assert!(size_count(&cda(true, other)).is_none(), "{other}");
         }
     }
 }

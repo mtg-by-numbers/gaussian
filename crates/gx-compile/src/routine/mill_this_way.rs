@@ -608,14 +608,18 @@ fn found(k: u8, f: &Filter, t: &Text<'_>) -> Option<Filter> {
 /// `f` without its test "owned" or "controlled by the loop's player", and what is read of a member
 /// ([`prop::OWNER`], [`prop::CONTROLLER`]) to be that player's seat register: a filter's words read a
 /// target of the stack object, never a register of the routine.
-fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<(u8, u8)>, Filter) {
+fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<(u8, u8, bool)>, Filter) {
     let looped = |x: &Filter| {
-        let (whose, r) = match x {
-            Filter::Owner(Relation::TargetPlayer(r)) => (prop::OWNER, *r),
-            Filter::Controller(Relation::TargetPlayer(r)) => (prop::CONTROLLER, *r),
+        let (whose, r, inv) = match x {
+            Filter::Owner(Relation::TargetPlayer(r)) => (prop::OWNER, *r, false),
+            Filter::Controller(Relation::TargetPlayer(r)) => (prop::CONTROLLER, *r, false),
+            Filter::Not(inner) => match &**inner {
+                Filter::Owner(Relation::TargetPlayer(r)) => (prop::OWNER, *r, true),
+                _ => return None,
+            },
             _ => return None,
         };
-        t.bound.iter().any(|b| b.1 == r).then_some((whose, r))
+        t.bound.iter().any(|b| b.1 == r).then_some((whose, r, inv))
     };
     match f {
         Filter::AllOf(v) => {
@@ -669,12 +673,13 @@ pub(super) fn count(
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
-    if let Some((whose, s)) = seat {
+    if let Some((whose, s, inv)) = seat {
         // CR 108.3, 109.5: whose it is, compared with the loop's seat. A member that
         // moved on is no object now (400.7): its dead register skips the ADD.
         let own = t.reg()?;
+        let cmp = if *inv { "NE" } else { "EQ" };
         t.lines.push(format!("GET r{own}, r{o}, #{whose}"));
-        t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
+        t.lines.push(format!("{cmp} r{own}, r{own}, r{s}"));
         let at = t.lines.len();
         t.lines.push(format!("JUMP_IF r{own}, #{}", at + 2));
         t.lines.push(format!("JUMP #{}", at + 3));
@@ -877,10 +882,11 @@ pub(super) fn each_in(
     };
     // CR 108.3: whose it is, compared with the loop's player.
     let other = match seat {
-        Some((whose, s)) => {
+        Some((whose, s, inv)) => {
             let own = t.reg()?;
+            let cmp = if inv { "NE" } else { "EQ" };
             t.lines.push(format!("GET r{own}, r{o}, #{whose}"));
-            t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
+            t.lines.push(format!("{cmp} r{own}, r{own}, r{s}"));
             Some((hole(t), own))
         }
         None => None,
@@ -997,9 +1003,10 @@ pub(super) fn fold_where(
     t.lines.push(String::new());
     // Wrong compile (scenario mutant, CR 108.3): each player's number is of every player's cards.
     let seat = seat.filter(|_| !crate::toggle::on("moved-sum-of-every-owner"));
-    let other = seat.map(|(whose, s)| {
+    let other = seat.map(|(whose, s, inv)| {
+        let cmp = if inv { "NE" } else { "EQ" };
         t.lines.push(format!("GET r{val}, r{o}, #{whose}"));
-        t.lines.push(format!("EQ r{val}, r{val}, r{s}"));
+        t.lines.push(format!("{cmp} r{val}, r{val}, r{s}"));
         hole(t)
     });
     t.lines.push(format!("GET r{val}, r{o}, #{code}"));

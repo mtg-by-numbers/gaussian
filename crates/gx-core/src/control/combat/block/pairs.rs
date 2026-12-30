@@ -72,6 +72,9 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             *dst = Some(a);
         }
     }
+    let mut blocks = active
+        .has_block_costs()
+        .then(|| Blocks::new(checks::declared_block_cost(cx, active, seat)));
     for (i, bu) in b_units.iter().enumerate() {
         let Some(b) = bu else {
             break;
@@ -80,7 +83,7 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             let Some(a) = au else {
                 break;
             };
-            super::add_solver_edge(cx, &mut prob, (i, b), (j, a), mine, active);
+            super::add_solver_edge(cx, &mut prob, (i, b), (j, a), mine, active, &mut blocks);
         }
     }
     for (j, a) in a_units.iter().map_while(Option::as_ref).enumerate() {
@@ -90,7 +93,8 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         set_company(cx, seat, &mut prob, mine, active);
     }
     let m = prob
-        .max_reward(cx.env.nodes, cx.env.arcs, 0, None)
+        .max_reward_free(cx.env.nodes, cx.env.arcs, 0, None)
+        .or_else(|| prob.max_reward(cx.env.nodes, cx.env.arcs, 0, None))
         .unwrap_or(0);
     (prob, m)
 }
@@ -219,7 +223,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         }
     }
     if let Some((prob, base_m)) = req
-        && (base_m > 0 || prob.has_company())
+        && (base_m > 0 || prob.has_company() || prob.asks_for_one())
     {
         let Some(bi) = prob.blocker_index(u.obj.slot) else {
             return Ok(false);

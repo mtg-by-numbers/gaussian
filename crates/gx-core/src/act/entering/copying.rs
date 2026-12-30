@@ -332,7 +332,7 @@ fn record(me: u32, ctl: u8, regs: [i16; 3], (routine, layer): (u16, u8), eot: bo
 /// Stages at `at` the record that makes `me` a copy with the value `v`, its words at `used` of
 /// `staging`; whether it did (no one to choose, or the late wrong engine, stages none). No free
 /// record or no room is a counted capacity stall.
-fn stage_record<G: EmitStore + Source>(
+pub(crate) fn stage_record<G: EmitStore + Source>(
     g: &mut G,
     rows: &mut Rows<'_>,
     at: usize,
@@ -424,51 +424,75 @@ fn stage_exceptions<G: EmitStore + ?Sized>(
     Ok(true)
 }
 
-/// Keeps the patch of the value that the object of the move at row `mi` enters with as a copy: a patch of its own over
-/// that one, made in a row before the move, for what was copied may leave in the same batch, ahead of the record
-/// (CR 707.2, 614.12a). A patch the batch makes already holds its own parent. Returns by how many rows the move is
-/// further on.
+/// Keeps the patch of every entering copy in `rows` (both `CeAdd` copy records and `Cause::Create`
+/// token copies carrying `CREATE_PATCH`): a patch of its own over each external store patch, made
+/// at row 0 ahead of any sacrifice in the same batch (CR 707.2, 614.12a, 702.82a). A patch the
+/// batch makes already holds its own parent. Returns how many `PatchAdd` rows were inserted at the
+/// front of `rows`.
 #[cold]
 #[inline(never)]
 pub(crate) fn keep_patch<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
-    mi: usize,
     staging: &mut [u16],
 ) -> Result<usize, ReplError> {
-    let mv = *rows.rows().get(mi).ok_or(ReplError::Staging)?;
-    let Some(at) = record_row(rows.rows(), &mv) else {
-        return Ok(0);
-    };
-    let ce = *rows.rows().get(at).ok_or(ReplError::Staging)?;
-    let parent = copy_val::patch(ce.b);
-    let made = |r: &Event| r.event_kind() == Some(K::PatchAdd) && r.c() == u32::from(parent);
-    if parent == 0 || rows.rows().iter().any(made) {
-        return Ok(0);
+    let mut added = 0usize;
+    let mut i = 0usize;
+    while i < rows.n {
+        let row = *rows.rows().get(i).ok_or(ReplError::Staging)?;
+        let is_ce = record_of(&row).is_some();
+        let is_tok = !is_ce
+            && row.event_kind() == Some(K::ZoneMove)
+            && row.cause == zone::Cause::Create as u8
+            && row.flags() & gx_state::event::emit::CREATE_PATCH != 0;
+        if !is_ce && !is_tok {
+            i += 1;
+            continue;
+        }
+        let parent = copy_val::patch(row.b);
+        let made = |r: &Event| r.event_kind() == Some(K::PatchAdd) && r.c() == u32::from(parent);
+        if parent == 0 || rows.rows().iter().any(made) {
+            i += 1;
+            continue;
+        }
+        // Engine point (CR 707.2, wrong): the copy loses what the patch says as that object leaves.
+        if gx_state::mutant::on("entry-copy-keeps-no-patch") {
+            if is_ce {
+                renamed(rows, (i, 0), staging)?;
+            } else if let Some(ev) = rows.ev.get_mut(i) {
+                let b = (ev.b & 0x00FF_FFFF) | u32::from(ev.seat()) << 24;
+                *ev = ev
+                    .with_b(b)
+                    .with_flags(ev.flags() & !gx_state::event::emit::CREATE_PATCH);
+            }
+            i += 1;
+            continue;
+        }
+        let id = new_patch(g, rows)?;
+        if is_ce {
+            renamed(rows, (i, id), staging)?;
+        } else if let Some(ev) = rows.ev.get_mut(i) {
+            ev.b = (ev.b & 0x00FF_FFFF) | u32::from(id) << 24;
+        }
+        let body = PatchBody {
+            parent,
+            template: 0,
+            size: None,
+        };
+        let ev = Event::new(K::PatchAdd, row.batch)
+            .with_b(patch_row(&body))
+            .with_c(u32::from(id))
+            .with_flags(CE_ADD_MADE);
+        insert(rows, 0, ev)?;
+        rows.result |= crate::replace::result::HAS_PATCH;
+        added += 1;
+        i += 2;
     }
-    // Engine point (CR 707.2, wrong): the copy loses what the patch says as that object leaves.
-    if gx_state::mutant::on("entry-copy-keeps-no-patch") {
-        renamed(rows, (at, 0), staging)?;
-        return Ok(0);
-    }
-    let id = new_patch(g, rows)?;
-    renamed(rows, (at, id), staging)?;
-    let body = PatchBody {
-        parent,
-        template: 0,
-        size: None,
-    };
-    let ev = Event::new(K::PatchAdd, ce.batch)
-        .with_b(patch_row(&body))
-        .with_c(u32::from(id))
-        .with_flags(CE_ADD_MADE);
-    insert(rows, mi, ev)?;
-    rows.result |= crate::replace::result::HAS_PATCH;
-    Ok(1)
+    Ok(added)
 }
 
 /// Makes the record at row `at`, on the row and in its words, name patch `id`.
-fn renamed(
+pub(crate) fn renamed(
     rows: &mut Rows<'_>,
     (at, id): (usize, u8),
     staging: &mut [u16],
@@ -535,14 +559,15 @@ fn stage_no_x<G: EmitStore + ?Sized>(
     Ok(1)
 }
 
-/// The row of `rows` with the record of what the object move `ev` makes copies.
-fn record_row(rows: &[Event], ev: &Event) -> Option<usize> {
+/// The row of `rows` with the newest record of what the object move `ev` makes copies.
+pub(crate) fn record_row(rows: &[Event], ev: &Event) -> Option<usize> {
     let me = super::made_ref(ev);
     let is = |r: &Event, k: K| r.event_kind() == Some(k);
     let mv = (rows.iter()).position(|r| is(r, K::ZoneMove) && super::made_ref(r) == me)?;
     (mv + 1..rows.len())
         .take_while(|&i| rows.get(i).is_some_and(|r| !is(r, K::ZoneMove)))
-        .find(|&i| rows.get(i).is_some_and(|r| record_of(r).is_some()))
+        .filter(|&i| rows.get(i).is_some_and(|r| record_of(r).is_some()))
+        .last()
 }
 
 /// The value that the row `r` makes an entering object a copy with; `None` for any other row.

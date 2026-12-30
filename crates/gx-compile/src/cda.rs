@@ -182,6 +182,54 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     op_of(x, st).map(Some)
 }
 
+/// The creature types a card's own characteristic-defining ability defines
+/// (CR 604.3, 205.3m, 613.1d): every creature type, or a non-empty list added
+/// to the printed type line.
+pub(crate) enum OwnCreatureTypes<'a> {
+    All,
+    Added(&'a [String]),
+}
+
+/// [`OwnCreatureTypes`] of one static ability; `None` for any other static.
+pub(crate) fn own_creature_types(
+    s: &gx_ir::statics::StaticAbility,
+) -> Option<OwnCreatureTypes<'_>> {
+    match (&s.scope, s.changes.as_slice(), &s.cond) {
+        (gx_ir::statics::Scope::This, [gx_ir::change::Change::Cda(x)], None) if x.cda => {
+            match &x.change {
+                CdaChange::CreatureTypes {
+                    mode: Mode::Set,
+                    set: Types::All,
+                } => Some(OwnCreatureTypes::All),
+                CdaChange::CreatureTypes {
+                    mode: Mode::Add,
+                    set: Types::Listed(names),
+                } if !names.is_empty() => Some(OwnCreatureTypes::Added(names)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The layer-4 characteristic-defining static row that adds `names` to the
+/// source's creature types (CR 604.3, 613.1d, 702.140e).
+pub(crate) fn own_creature_types_row(
+    names: &[String],
+    st: &Subtypes,
+) -> Result<crate::statics::StaticRow, Refusal> {
+    let arg = pack(names, st, "engine:cda creature types")?;
+    let scope = Scope {
+        self_only: true,
+        ..Scope::default()
+    };
+    Ok(crate::statics::StaticRow {
+        parts: vec![PartRow::plain(Op::AddSubtypes(arg), scope)],
+        cda: true,
+        ..crate::statics::StaticRow::default()
+    })
+}
+
 /// The subtype ids a layer-4 part's `arg` holds, 16 bits each.
 const PACKED: usize = 4;
 

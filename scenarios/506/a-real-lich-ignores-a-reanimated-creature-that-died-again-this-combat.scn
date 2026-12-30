@@ -1,0 +1,93 @@
+# CR 506.1, 400.7: four seats; a creature that died in main phase 1 is returned to the battlefield and dies again
+# during combat 1; as a new object put into the graveyard this combat, 159098f1 cannot target it, only an older
+# creature card that stayed in the graveyard.
+scenario a-real-lich-ignores-a-reanimated-creature-that-died-again-this-combat
+cites 506.1
+source cr-rule 506.1
+seats 4
+format commander
+tag combat trigger graveyard oracle multiplayer
+def "Barrow Lich" oracle 159098f1-172f-408e-a962-86763a29a8e1
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Cut" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Second Dawn" oracle 2a114ff8-fa7d-41b8-b412-6232fbb68efc
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Barrow Lich" as @lich
+card p1 battlefield "Moss Bear" as @reborn
+card p1 graveyard "Moss Bear" as @old_bear
+card p1 hand "Quick Cut" as @cut1
+card p1 hand "Quick Cut" as @cut2
+card p1 hand "Second Dawn" as @dawn
+card p1 battlefield "Peak" as @r1
+card p1 battlefield "Peak" as @r2
+card p1 battlefield "Peak" as @r3
+card p1 battlefield "Peak" as @r4
+card p1 battlefield "Peak" as @r5
+card p1 battlefield "Peak" as @r6
+card p1 battlefield "Marsh" as @b1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @cut1 target @reborn pay @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @dawn pay @b1 pay @r2 pay @r3 pay @r4 pay @r5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @reborn battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 cast @cut2 target @reborn pay @r6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @reborn graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lich p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+offered choose @old_bear
+not-offered choose @reborn
+
+[actions]
+p1 choose @old_bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @old_bear hand
+zone @reborn graveyard

@@ -1135,26 +1135,27 @@ fn from_elsewhere(a: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
-/// "Whenever a card is put into exile" from anywhere names cards, and a token is none (CR 108.2b, 111.6);
-/// the event says no more than "any object". Any other object from anywhere is refused: a permanent's
-/// row looks back and a card's does not (CR 603.10a), and the event does not say which it is.
+/// A move into exile, a library, or a hand from a card-only zone names cards, never tokens or
+/// spell copies (CR 108.2b, 111.6, 707.10a); every such row uses `Filter::Card` (`status::CARD`).
+/// "Put into exile" from anywhere refuses any filter other than `Any`: a permanent's row looks
+/// back and a card's does not (CR 603.10a), and the event does not say which it is.
 fn exiled_card(ev: TriggerEvent) -> Result<TriggerEvent, Refusal> {
-    let TriggerEvent::ZoneChange {
-        from: None,
-        to: Zone::Exile,
-        objects,
-    } = ev
-    else {
+    let TriggerEvent::ZoneChange { from, to, objects } = ev else {
         return Ok(ev);
     };
-    if objects != Filter::Any {
-        return Err(shape("put into exile from anywhere"));
-    }
-    Ok(TriggerEvent::ZoneChange {
-        from: None,
-        to: Zone::Exile,
-        objects: Filter::Not(Box::new(Filter::Token)),
-    })
+    let objects = match (from, to) {
+        (None, Zone::Exile) => {
+            if objects != Filter::Any {
+                return Err(shape("put into exile from anywhere"));
+            }
+            Filter::Card
+        }
+        (None, Zone::Library) if objects == Filter::Any => Filter::Card,
+        (Some(Zone::Graveyard | Zone::Library), Zone::Exile)
+        | (Some(Zone::Graveyard), Zone::Hand) => crate::lower::filter::and(objects, Filter::Card),
+        _ => objects,
+    };
+    Ok(TriggerEvent::ZoneChange { from, to, objects })
 }
 
 /// "One or more cards are put into exile from your library and/or your graveyard" (CR 603.2c): one event
@@ -1248,9 +1249,13 @@ pub fn own_step(f: &Value) -> Option<Result<TriggerEvent, Refusal>> {
 pub fn first_of_own_step(f: &Value) -> Option<&Value> {
     let nth = field(f, "event").get("NthEachTurn")?;
     let cond = field(f, "condition");
-    let test = args(field(nth, "test"));
-    let first = field(test, "comparison").str() == Some("Equal")
-        && args(field(test, "value")).int() == Some(1);
+    let test_node = field(nth, "test");
+    let test = args(test_node);
+    let val = field(test, "value");
+    let first = kind(test_node) == Some("Compare")
+        && field(test, "comparison").str() == Some("Equal")
+        && kind(val) == Some("Constant")
+        && args(val).int() == Some(1);
     let draw = field(nth, "event").get("Player")?;
     let yours = kind(args(field(draw, "players"))) == Some("AbilityController");
     let drawn = matches!(field(draw, "event").str(), Some("Draws" | "DrawsCard"));

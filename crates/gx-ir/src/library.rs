@@ -231,6 +231,8 @@ pub enum Library {
     },
     /// Shuffle each player's library (CR 701.24a).
     Shuffle(PlayerSet),
+    /// Shuffle each player's library only if that player could search (CR 101.2, 701.23a, 701.24a).
+    ShuffleIfSearched(PlayerSet),
     /// Look at the top `n` cards and arrange them (CR 701.22a); not lowered.
     Scry(PlayerRef, Value),
     /// Look at the top `n` cards, some to the graveyard, the rest arranged

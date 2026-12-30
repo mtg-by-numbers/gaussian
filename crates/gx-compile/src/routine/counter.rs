@@ -340,7 +340,7 @@ pub(super) fn read_player_counters(
     let id = seat_of(k)?;
     let code = match players {
         PlayerSet::One(r) => {
-            let seat = super::player(r, t)?;
+            let seat = super::value::player_lki(r, t)?;
             let d = t.reg()?;
             t.lines.push(format!("COUNT_COUNTERS r{d}, {seat}, #{id}"));
             return Ok(format!("r{d}"));

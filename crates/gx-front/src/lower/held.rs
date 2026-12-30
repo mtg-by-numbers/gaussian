@@ -76,6 +76,12 @@
 //!
 //! `0ad48edf` adds a combat phase after "this main phase". The card data drops the word "main", so the phase is also
 //! added when it resolves in another phase, as in an upkeep (CR 500.8). Off until the card data keeps the word.
+//!
+//! `a7da9ec5` has several players discard. They do it one after another and not at once (CR 101.4, 608.2e). Off until
+//! the loop is one choice of all and then one act.
+
+/// The refusal of a card whose players act one after another.
+const ONE_BY_ONE: &str = "engine:players act one by one (CR 101.4, 608.2e)";
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -182,6 +188,7 @@ const HELD: &[(&str, &str)] = &[
     ("dcd97730-b793-4c0c-b158-625ac3656b4a", CARD_TYPE_NOT_SET),
     ("b5585eb5-4df3-4ae2-8c39-a8e7a9706dc2", NOT_ATTACKING),
     ("0ad48edf-49e2-4f3a-b50e-11231a616752", ANY_PHASE),
+    ("a7da9ec5-f82f-4a6d-9737-06a1556e2dd6", ONE_BY_ONE),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

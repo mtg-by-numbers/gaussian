@@ -558,6 +558,13 @@ impl Row {
         for c in self.casting.records.iter().filter(|c| c.tally()) {
             all.unbounded(c.subtype);
         }
+        // CR 601.2c, 603.3d: so does a number that a target is compared with.
+        let targets = (self.abilities.iter().flat_map(|a| &a.targets))
+            .chain(self.triggers.iter().flat_map(|t| &t.targets))
+            .chain(&self.targets);
+        for id in targets.flat_map(|t| t.filter.tallies()) {
+            all.unbounded(id);
+        }
         // CR 700.10: a target that must have been activated this turn needs the
         // permanent marked as an ability goes on the stack.
         let marks = |ts: &[spell::Target]| {
@@ -811,7 +818,8 @@ pub(crate) fn compile_with(
     compile_rows(c, st, on_ability)
 }
 
-/// The ids of the subtypes of a face (CR 205.3).
+/// The ids of the subtypes of a face (CR 205.3), including creature types added
+/// by the card's own characteristic-defining ability (CR 604.3, 205.3m).
 fn face_subtypes(c: &Card, st: &Subtypes) -> Result<gx_prog::filter::Subtypes, Refusal> {
     let mut subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
     if c.subtypes.len() > subtypes.len() {
@@ -823,8 +831,31 @@ fn face_subtypes(c: &Card, st: &Subtypes) -> Result<gx_prog::filter::Subtypes, R
     } else {
         subtypes.len()
     };
-    for (d, s) in subtypes.iter_mut().zip(&c.subtypes).take(read) {
-        *d = st.id(s)?;
+    let mut n = 0;
+    for s in c.subtypes.iter().take(read) {
+        subtypes[n] = st.id(s)?;
+        n += 1;
+    }
+    if !crate::toggle::on("card-own-creature-types-dropped") {
+        for a in &c.abilities {
+            let Ability::Static(s) = a else { continue };
+            let Some(crate::cda::OwnCreatureTypes::Added(names)) =
+                crate::cda::own_creature_types(s)
+            else {
+                continue;
+            };
+            for name in names {
+                let id = st.id(name)?;
+                if subtypes[..n].contains(&id) {
+                    continue;
+                }
+                if n >= read {
+                    return Err("engine:subtype count".into());
+                }
+                subtypes[n] = id;
+                n += 1;
+            }
+        }
     }
     Ok(subtypes)
 }

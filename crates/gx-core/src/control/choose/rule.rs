@@ -35,6 +35,15 @@ pub(crate) fn set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx.set(usize::from(at) + FILTER, 2, u64::from(w))
 }
 
+/// Whether the `SET` frame at `at` caps a signed total (power, CR 107.1b): an object over the
+/// limit alone may still fit once a negative-power pick lowers the sum, so what fits at the start
+/// cannot cap the number of picks.
+#[inline]
+pub(super) fn signed_total<G: EmitStore>(g: &mut G, at: usize) -> bool {
+    let w = u16::from_le_bytes([byte(g, at + FILTER), byte(g, at + FILTER + 1)]);
+    w & rule::KIND == rule::TOTAL_POWER
+}
+
 /// Whether slot `i` and the picks of the `SET` frame at `at` keep its rule.
 #[inline]
 pub(super) fn fits<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, i: usize) -> bool {

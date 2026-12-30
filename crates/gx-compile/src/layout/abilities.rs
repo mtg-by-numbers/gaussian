@@ -461,6 +461,10 @@ pub(super) fn abilities<'a>(
             }
             // CR 604.3: the face's own colours (`compile_rows`), no layer part.
             Ability::Static(s) if super::colours::card_colours(s).is_some() => {}
+            // CR 604.3, 205.3m: the face's own creature-type CDA.
+            Ability::Static(s) if crate::cda::own_creature_types(s).is_some() => {
+                own_creature_types_static(s, st, row)?;
+            }
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
             // entry grant of this face, not a layer part.
             Ability::Static(s) => layer_static(s, st, row, granted)?,
@@ -623,5 +627,33 @@ fn static_row(
     crate::routine::linked::remap_static(&mut r);
     row.ascend |= r.ascend;
     row.statics.push(r);
+    Ok(())
+}
+
+/// Compiles a creature-type characteristic-defining ability of the face itself
+/// (CR 604.3, 205.3m, 613.1d): every creature type sets the face's changeling
+/// bit; an added list adds its layer-4 CDA row (for merged permanents, CR
+/// 702.140e; `face_subtypes` carries it in every zone).
+fn own_creature_types_static(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    row: &mut Row,
+) -> Result<(), Refusal> {
+    if crate::toggle::on("card-own-creature-types-dropped") {
+        return Ok(());
+    }
+    match crate::cda::own_creature_types(s) {
+        Some(crate::cda::OwnCreatureTypes::All) => {
+            row.keywords |= gx_prog::op::d02_ir_program_filters::signature_keywords::CHANGELING;
+        }
+        Some(crate::cda::OwnCreatureTypes::Added(names)) => {
+            if row.statics.len() == crate::statics::MAX_STATICS {
+                return Err("engine:static count".into());
+            }
+            row.statics
+                .push(crate::cda::own_creature_types_row(names, st)?);
+        }
+        None => {}
+    }
     Ok(())
 }

@@ -17,7 +17,7 @@ pub(super) fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool 
 }
 
 /// The compare `v code k` for a plain comparison `code`.
-fn compare(code: u8, v: i16, k: i16) -> bool {
+pub fn compare(code: u8, v: i16, k: i16) -> bool {
     match code {
         cmp::EQ => v == k,
         cmp::NE => v != k,
@@ -173,6 +173,11 @@ fn is_target_seat(k: u16, seats: u8, cx: &FilterCx) -> bool {
 /// Evaluates a per-object this-turn history or inverse attachment atom; `None`
 /// for any other atom kind.
 #[inline]
+fn attached_to_event_player(c: &Candidate, cx: &FilterCx) -> bool {
+    cx.event_player != NO_EVENT_PLAYER && c.attached_to == (0x8000 | u32::from(cx.event_player))
+}
+
+#[inline]
 fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     match a.kind {
         // CR 301.5, 303.4, 608.2c: candidate is attached to the ability's source.
@@ -189,6 +194,10 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             i16::from(cx.event_object != 0 && c.attached_to == cx.event_object),
             1,
         )),
+        // CR 303.4, 603.2: candidate is attached to the player the event names.
+        atom::ATTACHED_TO_PLAYER => Some((i16::from(attached_to_event_player(c, cx)), 1)),
+        // Checked out-of-line by `gx-core::target` / `gx-view::chars::scope`.
+        atom::SEAT_QUALITY | atom::CONTROLLER_HAS => Some((1, 1)),
         // CR 301.5, 303.4, 608.2h: the candidate is the host of target `value`.
         atom::TARGET_HOST => Some((i16::from(is_target_host(a, c, cx)), 1)),
         atom::MELD_PARTNER | atom::NAME_IS | atom::SOURCE_NAME => Some(bears_name(a, c, cx)),

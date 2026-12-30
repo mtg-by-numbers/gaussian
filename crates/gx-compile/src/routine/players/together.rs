@@ -237,7 +237,8 @@ fn one(s: &Library) -> bool {
 }
 
 /// Refuses the loop `x` that [`line`] left when each player looks at their own library in it, or
-/// answers and then discards their hand or pays: the plain loop would let one act before the next
+/// answers and then discards their hand or pays, or chooses a permanent and puts counters on it: the plain loop would
+/// let one act before the next
 /// has chosen (CR 101.4, 608.2e, 701.22c).
 pub(super) fn left(x: &ForEach) -> Result<(), Refusal> {
     // The wrong compiles of the choices are the plain loop's to write.
@@ -258,6 +259,22 @@ pub(super) fn left(x: &ForEach) -> Result<(), Refusal> {
     };
     if walk::all(&x.body).iter().any(looks) {
         return Err("engine:several players look at once".into());
+    }
+    let steps = walk::all(&x.body);
+    if steps
+        .iter()
+        .any(|e| matches!(e, Effect::ChoosePermanent(..)))
+        && steps.iter().any(|e| {
+            matches!(
+                e,
+                Effect::AddCounters {
+                    on: ObjSet::One(gx_ir::filter::ObjRef::Picked(_)),
+                    ..
+                }
+            )
+        })
+    {
+        return Err("engine:each player picks".into());
     }
     let (only, may, steps) = asked(x);
     if (may || only.is_some()) && discards(steps, me) {

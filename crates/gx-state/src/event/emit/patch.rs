@@ -47,6 +47,17 @@ pub fn any_part(patches_free: &[u32]) -> bool {
     patches_free.last().is_some_and(|w| w & PARTS_LIVE != 0)
 }
 
+/// Whether any row of the pool of `len` patches is in use. The one test a game without copies pays where a waiting
+/// frame could hold one ([`super::replace_patches`]).
+#[inline(always)]
+pub fn any_live(patches_free: &[u32], len: usize) -> bool {
+    patches_free.iter().enumerate().any(|(i, &free)| {
+        let rows = len.saturating_sub(32 * i).min(32) as u32;
+        let all = u32::MAX.checked_shr(32 - rows).unwrap_or(0);
+        free & all != all
+    })
+}
+
 /// The card and face whose abilities patch `p` adds, if it is a [`PATCH_PART`].
 #[inline]
 pub const fn part_of(p: &Patch) -> Option<(u16, u8)> {

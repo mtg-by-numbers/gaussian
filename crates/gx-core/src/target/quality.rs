@@ -144,6 +144,14 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .is_some_and(|n| n != 0),
         q::DAMAGED => crate::act::toxic::any_seats(cx.g, fx.source) >> seat & 1 != 0,
         q::COMBAT_DAMAGED => crate::marks::combat_seats(cx.g, f, fx.source) >> seat & 1 != 0,
+        // CR 508.1b, 506.2: during combat, any opponent of the active player still in the game.
+        q::POSSIBLE_DEFENDER => {
+            use crate::control::step::id;
+            let tp = &cx.g.regions().turn_plan;
+            let in_combat = (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&tp.cursor);
+            in_combat
+                && (seat != tp.active || gx_state::mutant::on("possible-defender-includes-active"))
+        }
         _ => false,
     }
 }

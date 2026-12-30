@@ -183,6 +183,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-end-step-trigger-targets-by-the-life-its-controller-gained"],
     ),
     (
+        M::TallyOperandReadsZero,
+        &["508.6"],
+        &["a-real-creature-returns-a-card-no-dearer-than-the-players-attacked-this-combat"],
+    ),
+    (
         M::CounterOperandReadsZero,
         &["608.2h", "122.6"],
         &[

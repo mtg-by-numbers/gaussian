@@ -115,6 +115,7 @@ pub fn asked(k: u8, except: Option<u8>) -> Option<Question> {
         (kind::CARD_TYPE, Some(at)) => {
             (CARD_TYPE_LISTS.get(usize::from(at))).map(|&of| Question::CardType(of))
         }
+        (kind::SIZE, Some(n)) if n >= PAIR => Some(Question::Option(n)),
         _ => Some(ask),
     }
 }

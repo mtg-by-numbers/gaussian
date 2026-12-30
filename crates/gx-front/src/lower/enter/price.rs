@@ -143,6 +143,8 @@ fn branch(a: &Value, k: &str) -> Result<Option<Priced>, Refusal> {
             let first = |c: &[Value]| matches!(c, [i] if i.int() == Some(0));
             (kind(args(n)) == Some("CostObjects")
                 && o.get("component").and_then(Value::arr).is_some_and(first)
+                && o.get("payment").and_then(|p| p.get("Resolution")).is_some()
+                && o.get("phase").and_then(Value::str) == Some("Before")
                 && o.get("view").and_then(Value::str) == Some("Inputs"))
             .then_some(Priced::Each(1))
         }

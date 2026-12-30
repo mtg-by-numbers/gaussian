@@ -81,9 +81,10 @@ fn the_window_leads_and_the_reselect_follows() {
     );
     assert_eq!(
         body.effects.get(1),
-        Some(&Effect::May(vec![Effect::ReselectAttack(ObjRef::Target(
-            0
-        ))])),
+        Some(&Effect::May(vec![Effect::ReselectAttack(
+            ObjRef::Target(0),
+            false
+        )])),
         "{:?}",
         body.effects
     );
@@ -109,15 +110,29 @@ fn another_combat_change_refuses() {
     assert!(e.iter().any(|m| m == "shape:change combat"), "{e:?}");
 }
 
-/// A reselect limited to players, or a may of its own, is not the lowered
-/// one: refused by name, never dropped.
+/// A reselect limited to players is not the lowered one: refused by name, never dropped; an
+/// optional reselect lowers with its flag preserved (CR 506.4c, 508.7).
 #[test]
 fn a_reselect_with_other_flags_refuses() {
-    for (o, p) in [(true, false), (false, true)] {
+    for (o, p) in [(false, true), (true, true)] {
         let Some(r) = judge(&card("DeclareAttackers", &reselect(o, p))) else {
             return;
         };
         let e = r.expect_err("refused");
         assert!(e.iter().any(|m| m.contains("change combat")), "{e:?}");
     }
+    let Some(r) = judge(&card("DeclareAttackers", &reselect(true, false))) else {
+        return;
+    };
+    let card = r.expect("optional reselect lowers").card;
+    let Ability::Triggered { body, .. } = &card.abilities[0] else {
+        panic!("expected trigger");
+    };
+    assert_eq!(
+        body.effects.get(1),
+        Some(&Effect::May(vec![Effect::ReselectAttack(
+            ObjRef::Target(0),
+            true,
+        )]))
+    );
 }

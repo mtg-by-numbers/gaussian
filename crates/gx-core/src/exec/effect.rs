@@ -57,11 +57,11 @@ mod left_out;
 pub(crate) const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
 
 /// `a`'s bits naming the set register (plus one).
-const SET_SHIFT: u16 = 8;
+pub(in crate::exec) const SET_SHIFT: u16 = 8;
 
 /// `a`'s bit for a live scope (`gx_compile::effects::LIVE_SCOPE`): the record
 /// has no locked scope and its part's filter is read at each walk (CR 611.2c).
-const LIVE_SCOPE: u16 = 1 << 12;
+pub(in crate::exec) const LIVE_SCOPE: u16 = 1 << 12;
 
 /// Whether bit `i` of a free mask is set (free).
 pub(in crate::exec) fn free(words: &[u32], i: usize) -> bool {

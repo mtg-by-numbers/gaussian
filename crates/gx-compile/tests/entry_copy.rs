@@ -162,3 +162,40 @@ fn an_entry_row_keeps_the_ends_of_its_number_choice() {
         assert_eq!(r.map(|_| ()), Err("engine:range of a chosen number".to_owned()));
     }
 }
+
+/// CR 614.1c, 613.2a, 708.11: a variable-size creature's copiable entry form choices compile
+/// into copy-exception templates on the entry row (and `turned_up` when also on turn face up).
+#[test]
+fn entry_becomes_choice_compiles_templates_and_turn_up() {
+    use gx_ir::enter::BecomesChoice;
+    use gx_ir::tokens::CopyExcept;
+    let st = Subtypes::default();
+    let form = |p, t, kw: Option<Keyword>| CopyExcept {
+        set_pt: Some((p, t)),
+        add_keywords: kw.into_iter().collect(),
+        ..CopyExcept::default()
+    };
+    let e = Entry {
+        becomes_choice: Some(BecomesChoice {
+            options: vec![
+                form(3, 3, None),
+                form(2, 2, Some(Keyword::Flying)),
+                form(1, 6, Some(Keyword::Defender)),
+            ],
+            turned_up: true,
+            coin: false,
+        }),
+        ..Entry::default()
+    };
+    let mut rows = Rows::default();
+    row(&e, &st, &mut rows).expect("compiles");
+    assert_eq!(rows.becomes.len(), 3);
+    assert_eq!(rows.turned_up.as_ref().map(|r| r.becomes.len()), Some(3));
+    assert!(rows.turned().up);
+    rows.becomes_ids = [10, 11, 12];
+    let ent = rows.entry();
+    assert!(ent.chooses_becomes());
+    assert!(!ent.chooses_size());
+    assert_eq!(ent.except, 4);
+    assert_eq!(ent.becomes, [10, 11, 12]);
+}

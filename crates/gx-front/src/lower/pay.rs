@@ -187,14 +187,15 @@ fn act_effects(x: &Act<'_>, done: &[Value]) -> Result<Vec<Effect>, Refusal> {
         return Err(shape("act of a transfer or a payment"));
     }
     let cond = Cond::Can(Box::new(first.clone()));
+    let who = match who {
+        Some(p) => Some(super::filter::player_ref(p)?),
+        None => None,
+    };
     let then = match (asked, who) {
         (false, _) => then,
         (true, None) if declined.is_empty() => vec![Effect::May(then)],
         (true, None) => vec![Effect::MayElse(Box::new([then, declined.clone()]))],
-        (true, Some(p)) => {
-            let who = super::filter::player_ref(p)?;
-            vec![Effect::MayByElse(who, Box::new([then, declined.clone()]))]
-        }
+        (true, Some(who)) => vec![Effect::MayByElse(who, Box::new([then, declined.clone()]))],
     };
     Ok(vec![Effect::If {
         cond,
@@ -368,10 +369,14 @@ fn act_of_picks(removals: &Value, r: i64) -> Option<Vec<Value>> {
     let [one] = removals.arr()? else {
         return None;
     };
-    let (sel, from) = (field(one, "selection"), args(field(one, "recipients")));
+    let (sel, rec) = (field(one, "selection"), field(one, "recipients"));
+    let from = args(rec);
     let n = field(sel, "count").get("Exactly")?;
     let each = field(field(one, "amount"), "Count").get("Exactly")?;
-    if kind(from) != Some("Zone") || kind(field(sel, "player")) != Some("AbilityController") {
+    if kind(rec) != Some("Objects")
+        || kind(from) != Some("Zone")
+        || kind(field(sel, "player")) != Some("AbilityController")
+    {
         return None;
     }
     let has = object(vec![

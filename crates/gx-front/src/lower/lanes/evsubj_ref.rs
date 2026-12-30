@@ -360,6 +360,7 @@ fn own(f: &Filter) -> bool {
         | Filter::Enchanted
         | Filter::Equipped
         | Filter::Counters { value: Num::Fixed(_), .. } => true,
+        Filter::CombatHistory(h) => h.with.is_none(),
         _ => false,
     }
 }

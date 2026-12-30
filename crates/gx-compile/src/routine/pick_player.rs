@@ -129,6 +129,9 @@ fn candidates(dst: u8, tmp: u8, but: Option<String>, t: &mut Text<'_>) {
     if let Some(p) = but {
         t.lines
             .push(format!("GET r{tmp}, {p}, #{}", prop::SEAT_BIT));
+        let end = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF r{tmp}, #{end}"));
+        t.lines.push(format!("LOAD r{tmp}, #0"));
         t.lines.push(format!("SUB r{dst}, r{dst}, r{tmp}"));
     }
 }

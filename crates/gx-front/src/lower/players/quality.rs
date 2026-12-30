@@ -35,6 +35,56 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
+/// `ControlledBy(Matching(b, cond))` on a permanent filter: a controller who is a possible
+/// defending player (CR 506.2, 508.1b) or who controls at least/at most N battlefield permanents
+/// matching a filter (CR 109.4, 611.3a). `None` for any other set.
+pub(in crate::lower) fn controlled_by(set: &Value) -> Option<Result<Filter, Refusal>> {
+    if kind(set) != Some("Matching") {
+        return None;
+    }
+    let m = args(set);
+    let (b, cond) = (at(m, "binding"), at(m, "condition"));
+    if kind(cond) == Some("PlayerState") {
+        return Some(matching(b, cond).map(|q| Filter::Player(Box::new(q))));
+    }
+    let (f, op, n) = crate::fields::attempt(|| who::bound_player_count(b, cond).ok().flatten())?;
+    let gx_ir::value::Value::Fixed(n) = n else {
+        return None;
+    };
+    let count = u8::try_from(n).ok().filter(|&n| n <= 127)?;
+    let filter = strip_bf_you(f)?;
+    Some(Ok(Filter::ControllerHas {
+        cmp: op,
+        count,
+        filter: Box::new(filter),
+    }))
+}
+
+/// Strips `Zone(Battlefield)` and `Controller(You)` from a `who::counted` filter, leaving the
+/// permanent's own filter (type or subtype). `None` for any other zone.
+fn strip_bf_you(f: Filter) -> Option<Filter> {
+    use gx_ir::filter::{Relation, Zone};
+    let mut bf = false;
+    let mut kept = Vec::new();
+    let mut stack = vec![f];
+    while let Some(x) = stack.pop() {
+        match x {
+            Filter::AllOf(xs) => stack.extend(xs.into_iter().rev()),
+            Filter::Zone(Zone::Battlefield) => bf = true,
+            Filter::Controller(Relation::You) | Filter::Permanent | Filter::Any => {}
+            other => kept.push(other),
+        }
+    }
+    if !bf {
+        return None;
+    }
+    Some(match kept.len() {
+        0 => Filter::Any,
+        1 => kept.remove(0),
+        _ => Filter::AllOf(kept),
+    })
+}
+
 /// The players of the set `set` as a target: whether they are opponents, and what else is asked.
 pub(in crate::lower) fn target(set: &Value) -> Result<(Players, Filter), Refusal> {
     let members = match kind(set) {
@@ -100,6 +150,7 @@ pub(in crate::lower) fn matching(binding: &Value, cond: &Value) -> Result<Qualit
             _ if kind(whose) != Some("Bound") || args(whose).int() != Some(b) => Err(refused()),
             Some("Poisoned") => Ok(Quality::Poisoned),
             Some("Monarch") => Ok(Quality::Monarch),
+            Some("PossibleDefender") => Ok(Quality::PossibleDefender),
             _ => Err(refused()),
         };
     }

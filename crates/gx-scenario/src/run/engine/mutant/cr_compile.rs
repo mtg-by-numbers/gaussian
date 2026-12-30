@@ -356,6 +356,7 @@ impl super::Mutation {
             Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
             Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
             Self::EachDefender(m) => Some(super::each_defender::toggle(m)),
+            Self::AttackWithEither(m) => Some(super::attack_with_either::toggle(m)),
             Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
             Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
             Self::PaidExileLink(m) => Some(super::paid_exile_link::toggle(m)),
@@ -372,6 +373,8 @@ impl super::Mutation {
             Self::EngNumber(m) => super::eng_number::toggle(m),
             Self::EngCardConditions(m) => super::eng_card_conditions::toggle(m),
             Self::ManaNamedCost(m) => Some(super::mana_named_cost::toggle(m)),
+            Self::CardOwnCreatureTypes(m) => super::card_own_creature_types::toggle(m),
+            Self::EnterBecomes(m) => super::enter_becomes::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }

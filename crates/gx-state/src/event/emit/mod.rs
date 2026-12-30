@@ -62,6 +62,7 @@ pub mod pile;
 mod random;
 mod regions;
 pub use regions::RegionsRef;
+pub(crate) mod replace_patches;
 mod resolves;
 mod save;
 mod seats;
@@ -87,7 +88,7 @@ pub use ce::{
     record_to_words, scope as ce_scope,
 };
 pub use combat::{
-    COMBAT_ENDS, HAD_TO_ATTACK as DECLARE_HAD_TO, at as combat_at,
+    COMBAT_ENDS, HAD_TO_ATTACK as DECLARE_HAD_TO, NO_TARGET as COMBAT_NO_TARGET, at as combat_at,
     header_flag as combat_header_flag, left_defending, left_rows, role as combat_role,
     row_flag as combat_flag,
 };
@@ -109,7 +110,8 @@ pub use moves::{
     SOURCELESS, asked_for_own_cost, enter_face, seen,
 };
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
-pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
+pub use patch::{LAYER_L1A, MAX_PATCHES, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
+pub use replace_patches::{any as has_replace_patches, ids_from_bits, replace_frame_patches};
 pub use sets::{
     ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, COLLECT_COUNTERED, COLLECT_DAMAGED, COLLECT_NO_EXTRA,
     COLLECT_NONE, COLLECT_REG, COLLECT_SPLIT_EXTRA, COLLECT_WHAT, GAME_KIND, LkiTail, MAX_SETS,
@@ -508,7 +510,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Tally => self.fold_tally(ev),
             K::PushAbility => self.fold_push_ability(ev),
             K::PopStack => self.fold_pop_stack(ev),
-            K::FramePush => self.fold_frame_push(ev, payload),
+            K::FramePush => self.fold_frame_push::<true>(ev, payload),
             K::FramePop => self.fold_frame_pop::<true>(ev),
             K::FrameSet => self.fold_frame_set(ev),
             K::SetDecision => self.fold_set_decision(ev),

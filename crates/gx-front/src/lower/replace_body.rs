@@ -77,7 +77,8 @@ fn each_point(damage: &Value, x: &Value) -> Option<Repl> {
     if of != [Some("Recipient"); 2] {
         return None;
     }
-    let test = args(only(field(x.get("body")?, "instructions"))?);
+    let inst = only(field(x.get("body")?, "instructions"))?;
+    let test = (kind(inst) == Some("If")).then(|| args(inst))?;
     let [remove, prevent] = field(field(test, "then"), "instructions").arr()? else {
         return None;
     };
@@ -415,8 +416,10 @@ fn any_prevented(c: &Value, result: Counted) -> bool {
 
 /// The number that `c` says is greater than 0.
 fn more_than_none(c: &Value) -> Option<&Value> {
-    let test = args(field(args(c), "test"));
+    let test_node = field(args(c), "test");
+    let test = args(test_node);
     let is = kind(c) == Some("Compare")
+        && kind(test_node) == Some("Compare")
         && field(test, "comparison").str() == Some("Greater")
         && kind(field(test, "value")) == Some("Constant")
         && args(field(test, "value")).int() == Some(0);
@@ -707,6 +710,9 @@ fn destroys_it(a: &Value) -> bool {
 /// One instruction behind a move that goes to exile instead (CR 614.6); `moved` is the number the move's
 /// result has. "That creature's power" is the "that much" of the step (CR 608.2h).
 pub(super) fn step_behind(i: &Value, moved: Option<i64>) -> Option<BodyStep> {
+    if kind(i) != Some("Effect") {
+        return None;
+    }
     let op = field(args(i), "operation");
     let a = args(op);
     if kind(op) == Some("ModifyEvent") {

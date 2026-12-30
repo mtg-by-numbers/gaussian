@@ -219,8 +219,13 @@ pub(super) fn doors(c: &Value) -> Option<Result<StaticCond, Refusal>> {
     let rooms = super::super::filter::doors_of(args(left))?;
     let is = kind(c) == Some("Compare") && kind(left) == Some("CountObjects");
     is.then(|| {
-        let least = args(t);
-        let n = args(least.get("value").unwrap_or(&Value::Null)).int();
+        let least = (kind(t) == Some("Compare"))
+            .then(|| args(t))
+            .ok_or_else(|| shape("static doors"))?;
+        let val = least.get("value").unwrap_or(&Value::Null);
+        let n = (kind(val) == Some("Constant"))
+            .then(|| args(val).int())
+            .flatten();
         let n = n.and_then(|n| u8::try_from(n).ok()).filter(|n| *n < 128);
         let set = super::super::filter::set(rooms)?;
         match (set, least.get("comparison").and_then(Value::str), n) {

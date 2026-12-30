@@ -172,12 +172,7 @@ pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if *upto > 0 {
         let f = filter_ref(c, pick, t)?;
         let n = t.reg()?;
-        let enter = match to {
-            Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
-                gx_prog::op::search_look::ENTER
-            }
-            _ => 0,
-        };
+        let enter = super::look_enter(*to);
         crate::routine::operand::emit_search_look_counts(
             n,
             u32::from(*upto) | u32::from(LOOK) | enter,

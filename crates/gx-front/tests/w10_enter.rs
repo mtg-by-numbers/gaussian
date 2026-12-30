@@ -82,6 +82,7 @@ fn enters_tapped_lowers() {
             turned_up: vec![],
             devours: None,
             with: None,
+            becomes_choice: None,
         }
     );
 }

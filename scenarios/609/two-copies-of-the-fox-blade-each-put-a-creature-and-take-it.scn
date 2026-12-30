@@ -1,0 +1,62 @@
+# CR 609.1, 603.3b. Two copies of 05ac6e5c equip the same creature (+4/+4). When it dies, both trigger and
+# each puts a creature card from the hand onto the battlefield and attaches to its own.
+scenario two-copies-of-the-fox-blade-each-put-a-creature-and-take-it
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag oracle triggers equipment
+def "Fox Blade" oracle 05ac6e5c-b773-45ed-9c74-3cd4b05bc287
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Leaf Seer" oracle c6a3a882-a127-4590-93d7-679ef4313efe
+
+[setup]
+card p1 battlefield "Plain Cub" as @c
+card p1 battlefield "Fox Blade" as @e1 attached @c
+card p1 battlefield "Fox Blade" as @e2 attached @c
+card p1 hand "Plain Cub" as @h1
+card p1 hand "Plain Cub" as @h2
+card p1 hand "Dark Word" as @m
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[expect]
+stats @c 6 6
+
+[actions]
+p1 cast @m target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h1
+
+[expect]
+zone @h1 battlefield
+attached @e2 @h1
+stats @h1 4 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h2
+
+[expect]
+zone @h2 battlefield
+attached @e1 @h2
+stats @h2 4 4
+attached @e2 @h1
+stack 0

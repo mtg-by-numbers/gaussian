@@ -335,7 +335,11 @@ fn chosen(all: &[Value]) -> Option<Vec<Value>> {
     let a = args(op);
     let you = |who: &Value| filter::player_set(who).ok() == Some(PlayerSet::One(PlayerRef::You));
     let (last, first) = field(a, "options").arr()?.split_last()?;
-    let steps = |o| args(o).get("instructions")?.arr();
+    let steps = |o| {
+        (kind(o) == Some("Program"))
+            .then(|| args(o).get("instructions")?.arr())
+            .flatten()
+    };
     let [drawn] = cancelled(steps(last)?)? else {
         return None;
     };

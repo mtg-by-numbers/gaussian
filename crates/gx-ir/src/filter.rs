@@ -354,6 +354,10 @@ impl CombatHistory {
     pub const BLOCKED: u8 = 2;
     /// It became blocked (CR 509.1h); with [`Self::with`], that creature was declared as its blocker.
     pub const WAS_BLOCKED: u8 = 4;
+    /// It enlisted a creature in this combat (CR 702.154c).
+    pub const ENLISTED: u8 = 8;
+    /// It, a card in a graveyard, was put there during this combat (CR 404.1, 506.1).
+    pub const PUT_IN_YARD: u8 = 16;
     /// "It blocked this turn".
     pub const BLOCKED_THIS_TURN: Self = Self {
         did: Self::BLOCKED,
@@ -731,6 +735,18 @@ pub enum Filter {
     /// It has a sticker of one of these kinds on it (CR 123.4), a bit each as in
     /// [`PutSticker`](crate::effect::PutSticker).
     Stickered(u8),
+    /// The permanent is attached to the named player (CR 303.4, 603.2).
+    AttachedToPlayer(PlayerRef),
+    /// The permanent's controller controls a number of battlefield permanents matching `filter`
+    /// satisfying `cmp` against `count` (CR 109.4, 611.3a).
+    ControllerHas {
+        /// Comparison against `count` (e.g. `Ge` or `Le`).
+        cmp: crate::value::Cmp,
+        /// Threshold count (0..=127).
+        count: u8,
+        /// What permanents the controller must control.
+        filter: Box<Filter>,
+    },
 }
 
 /// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is

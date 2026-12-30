@@ -1,7 +1,7 @@
 //! `gx-front::lower::lanes::m1_z8`: the M1Z-8 lane's lowering (CR 508.7):
 //! `ChangeCombat { Reselect { objects: One(Target(i)) } }` lowers to
-//! `Effect::ReselectAttack(Target(i))`; a reselect that is `optional` or
-//! `players_only` refuses `shape:change combat`. `OnlyAttackers` is a rule about the creatures as they
+//! `Effect::ReselectAttack(Target(i), optional)`, and one over a set of attackers to the same for each of
+//! them in turn; a reselect that is `players_only` refuses `shape:change combat`. `OnlyAttackers` is a rule about the creatures as they
 //! are when attackers are declared (CR 508.1c, 611.2c).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -21,8 +21,8 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// One `Operation` by kind: `ChangeCombat` is this lane's; a reselect of one
-/// target is `ReselectAttack`, every other change refuses.
+/// One `Operation` by kind: `ChangeCombat` is this lane's; a reselect is
+/// `ReselectAttack`, every other change refuses.
 fn change_combat(k: &str, a: &Value) -> Answer<Effect> {
     if k != "ChangeCombat" {
         return None;
@@ -37,17 +37,25 @@ fn change_combat(k: &str, a: &Value) -> Answer<Effect> {
     };
     // A key this lane does not read would lower a broader change.
     if super::super::statics::check_keys(r, &["objects", "optional", "players_only"]).is_err()
-        || r.get("optional") != Some(&Value::Bool(false))
         || r.get("players_only") != Some(&Value::Bool(false))
     {
         return Some(Err(deny()));
     }
+    let Some(&Value::Bool(may)) = r.get("optional") else {
+        return Some(Err(deny()));
+    };
     let objects = r.get("objects").unwrap_or(&Value::Null);
     if kind(objects) != Some("One") {
-        return Some(Err(deny()));
+        // CR 508.7, 608.2c: "for each of them", one after another.
+        let each = super::super::each_object::fresh_binding().and_then(|k| {
+            super::super::each_object::for_each_set(k, objects, true, |o| {
+                Ok(vec![Effect::ReselectAttack(o, may)])
+            })
+        });
+        return Some(each);
     }
     Some(match crate::lower::filter::obj_ref(args(objects)) {
-        Ok(o @ ObjRef::Target(_)) => Ok(Effect::ReselectAttack(o)),
+        Ok(o @ ObjRef::Target(_)) => Ok(Effect::ReselectAttack(o, may)),
         _ => Err(deny()),
     })
 }

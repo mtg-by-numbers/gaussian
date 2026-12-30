@@ -481,6 +481,12 @@ pub struct Entry {
     /// It says what happens as the permanent is turned face up (CR 708.11), and not as it transforms: the
     /// two kinds of entry that `Program::turn_entry` gives.
     pub up: bool,
+    /// Copiable entry choices (CR 614.1c, 613.2a, 707.2, 708.11): up to three
+    /// `CopyExcept` template ids (`Program::copy_except`), 0 for none.
+    pub becomes: [u16; 3],
+    /// Whether [`Self::becomes`] is picked by an uncalled coin flip (index 0
+    /// heads, index 1 tails; CR 705.2) instead of its controller's choice.
+    pub becomes_coin: bool,
 }
 
 impl Default for Entry {
@@ -513,6 +519,8 @@ impl Entry {
         copy: Cond::NONE,
         bound: bound::NONE,
         up: false,
+        becomes: [0; 3],
+        becomes_coin: false,
     };
 
     /// Whether anything changes as it enters.
@@ -537,6 +545,7 @@ impl Entry {
             || self.made_tapped
             || self.bound != bound::NONE
             || self.copy.kind != cond::NONE
+            || self.becomes[0] != 0
     }
 
     /// The test that counter pair `i` is under; [`Cond::NONE`] for none.
@@ -660,6 +669,12 @@ impl Entry {
     /// 614.12a): its controller picks one of the listed sizes as it enters.
     pub const fn chooses_size(&self) -> bool {
         self.sizes[0].is_some() && self.sizes[1].is_some()
+    }
+
+    /// Whether it becomes one of two or three copiable options as it enters or
+    /// turns face up (CR 614.1c, 613.2a, 707.2, 708.11).
+    pub const fn chooses_becomes(&self) -> bool {
+        self.becomes[0] != 0 && self.becomes[1] != 0
     }
 
     /// Counter pair `i`'s id and amount, `x` standing for the X flag's

@@ -122,7 +122,7 @@ impl Builder<'_> {
             let Some(f) = prog.part_filter(routine, j) else { continue };
             if f.self_reads & (fc::TAPPED | fc::COMBAT) != 0 { self.special |= sp::STATUS_SCOPE; }
             if super::history::reads_history(prog, f) { self.dyn_codes |= dc::TURN_HISTORY; }
-            if f.reads_worn() || f.reads_host() || f.reads_blocked_by() { self.special |= sp::WORN_SCOPE | sp::FULL_WALK_ANY; }
+            if f.reads_worn() || f.reads_host() || f.reads_blocked_by() || f.holds(gx_prog::filter::atom::CONTROLLER_HAS) { self.special |= sp::WORN_SCOPE | sp::FULL_WALK_ANY; }
         }
     }
 

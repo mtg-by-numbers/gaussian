@@ -54,8 +54,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PickedPlayerIsYou,
-        &["102.3", "110.2a", "613.1b"],
+        &["102.3", "110.2a", "509.1b", "613.1b"],
         &[
+            "a-real-gate-enters-paying-life-and-bars-most-life-players-blockers",
             "a-real-attacker-is-given-away-at-end-of-combat-when-the-flip-is-lost",
             "a-real-handoff-draws-the-value-and-gives-the-permanent-away",
             "a-real-horse-goes-to-an-opponent-whose-upkeep-arms-the-others",

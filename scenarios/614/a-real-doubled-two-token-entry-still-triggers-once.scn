@@ -1,0 +1,60 @@
+# CR 614.6, 603.12a. A doubler (7246d45b) makes four tokens for d7947858; the reflexive ability
+# still triggers once, exiling at most two graveyard cards and leaving the third untouched.
+scenario a-real-doubled-two-token-entry-still-triggers-once
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle triggers tokens multiplayer
+def "Stand-in Band" oracle d7947858-f11d-438c-8ad3-991afe950a11
+def "Twin Procession" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Band" as @cr
+mana p1 {4}{B}
+card p1 battlefield "Twin Procession" as @dbl
+card p2 graveyard "Plain Cub" as @g1
+card p3 graveyard "Plain Cub" as @g2
+card p4 graveyard "Plain Cub" as @g3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @cr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @g1
+p1 choose target @g2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+count p1 battlefield 6
+zone @g1 exile
+zone @g2 exile
+zone @g3 graveyard

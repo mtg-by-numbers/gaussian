@@ -22,6 +22,9 @@ group! {
     /// Any objects may be picked together, whatever they must differ in or may add up to (wrong, CR
     /// 608.2d).
     PickRuleIgnored,
+    /// A total-power pick caps its picks to what fits at the start, shutting out a larger creature
+    /// after a negative-power pick (wrong, CR 107.1b).
+    TotalPowerClampsAtStart,
     /// Of a real card's face-up and face-down piles the face-down one is shown (wrong, CR 700.3).
     FaceDownPileIsShown,
     /// A face-down pile that a real card has put into a hand is known to every player there
@@ -44,6 +47,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PickAtRandomRepeats, "random-pick-repeats"),
     (M::SeatAtRandomTakesFirst, "random-seat-takes-first"),
     (M::PickRuleIgnored, "pick-rule-ignored"),
+    (M::TotalPowerClampsAtStart, "total-power-clamps-at-start"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -149,6 +153,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "picks-stay-within-the-power-the-dying-creature-had",
         ],
     ),
+    (
+        M::TotalPowerClampsAtStart,
+        &["608.2d"],
+        &[
+            "a-negative-power-pick-makes-room-for-a-larger-creature-in-a-total-power-choice",
+            "a-negative-power-creature-keeps-a-total-power-choice-open-after-hitting-the-cap",
+            "a-total-power-choice-can-stop-with-done-while-a-negative-power-pick-could-make-room",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -159,6 +172,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickUpToSwapped, "gx-compile::routine::pick"),
     (M::ChanceDestroysIndestructible, "gx-front::lower::lanes::pick_set"),
     (M::PickRuleIgnored, "gx-core::control::choose::rule"),
+    (M::TotalPowerClampsAtStart, "gx-core::control::choose"),
     (M::FaceDownPileIsShown, "gx-front::lower::lanes::pick_set"),
     (M::FaceDownPileIsTold, "gx-compile::routine::pile"),
     (M::EachPickEntersUnderYou, "gx-front::lower::lanes::pick_set"),

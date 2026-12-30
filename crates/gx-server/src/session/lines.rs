@@ -142,6 +142,7 @@ impl<P: Program> Session<P> {
         let d = p.decision;
         let seat = d.answerer;
         let (p, about) = self.as_shared(p);
+        let p = self.as_attacking(&p);
         let p = &p;
         let mut o = Out::new();
         self.header(&mut o, "decision", seat);
@@ -155,6 +156,16 @@ impl<P: Program> Session<P> {
         let mut defs = core::mem::take(&mut self.defs[usize::from(seat) % N]);
         let pulled = self.pull_chars();
         {
+            let orders = view::OrderRows::of(&mut self.g, &self.nums, seat, &p.decision, &p.codes);
+            let order = view::told_order_with(
+                &mut self.g,
+                &self.nums,
+                seat,
+                &p.decision,
+                &p.codes,
+                orders.as_ref(),
+            );
+            let ordered = order.as_deref().unwrap_or(&p.codes);
             let ch = self.d.view();
             let mut f = For {
                 g: &mut self.g,
@@ -166,9 +177,14 @@ impl<P: Program> Session<P> {
             if let Some(a) = &about {
                 view::write_share(&mut o, &mut f, a);
             }
+            if !self.attacks.is_empty()
+                && p.decision.kind == gx_core::control::DecisionKind::DeclareAttackers
+            {
+                view::write_given_attacks(&mut o, &mut f, &self.attacks);
+            }
             o.arr_at("options");
-            for c in view::told_order(&mut f, p) {
-                view::write_option(&mut o, &mut f, &self.prog, c, p.topic);
+            for &c in ordered {
+                view::write_option_with(&mut o, &mut f, &self.prog, c, p.topic, orders.as_ref());
             }
             o.end_arr();
             view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));

@@ -172,23 +172,29 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// CR 702.154a: pends one keyword trigger for each [`link::ENLISTED_BY`]
 /// record (source the attacker, its one event-group member the tapped
-/// creature) and clears the record. Assumes `chars` was pulled.
+/// creature). The records stay until the combat phase ends
+/// (`control::step::ends`) so filters asking whether an attacker enlisted a
+/// creature this combat (CR 702.154c) can still read them. Assumes `chars` was
+/// pulled.
 pub(super) fn pend_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
+    let mut from = 0usize;
     loop {
         let Some((row, owner, val)) = ({
             let r = cx.g.regions();
             used_rows(r.links_free, r.links.len()).find_map(|j| {
+                if j < from {
+                    return None;
+                }
                 let rec = r.links.get(j)?;
                 (rec.link == link::ENLISTED_BY).then_some((j, rec.owner, rec.value))
             })
         }) else {
             return Ok(());
         };
-        let b = cx.batch()?;
-        cx.emit_with(&Event::new(K::LinkClear, b).with_c(row as u32), &[])?;
+        from = row + 1;
         let att = (0..super::n_rows(cx.g))
             .filter_map(|i| attacker(cx, i))
             .find(|&(obj, _)| crate::trigger::link::tag(obj) == val)

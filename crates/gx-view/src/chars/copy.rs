@@ -360,6 +360,8 @@ fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face, shared: bool) {
 pub(crate) const SETS_COLOUR: u8 = 1;
 /// [`defines`] bit: the exceptions set the power and toughness.
 pub(crate) const SETS_SIZE: u8 = 2;
+/// [`defines`] bit: the exceptions set the creature types (CR 707.9d).
+pub(crate) const SETS_CREATURE_TYPES: u8 = 4;
 
 /// The characteristics the copy exceptions of `v`'s patch chain give a value
 /// for, as `SETS_*` bits (CR 707.9d): the copied abilities that define one of
@@ -387,6 +389,8 @@ fn sets<'a>(prog: &dyn Program, of: impl Iterator<Item = &'a Patch>) -> u8 {
         let ex = prog.copy_except(l.template);
         bits |= u8::from(ex.flags & copy_flag::SET_COLOURS != 0) * SETS_COLOUR;
         bits |= u8::from(l.size.is_some() || ex.flags & copy_flag::SET_PT != 0) * SETS_SIZE;
+        bits |= u8::from(only_kinds(prog, &ex) & gx_prog::subtype_kinds::ty::CREATURE != 0)
+            * SETS_CREATURE_TYPES;
     }
     bits
 }
@@ -424,13 +428,25 @@ fn below(prog: &dyn Program, patches: &[Patch], l: &Link, f: &mut Face, at: (u8,
         return;
     };
     let of = prog.face(card, printed_face(prog, card, face));
-    f.keywords |= of.keywords;
+    let defs = defines_below(prog, patches, at);
+    // CR 707.9d, 702.140e: a copy exception that replaces creature types omits the
+    // copied object's changeling/all-creature-types CDA, so mutating onto it must not
+    // resurrect it from the lower card.
+    // Engine point (CR 707.9d, 702.140e): wrong, lower card's changeling resurrects.
+    let kw = if defs & SETS_CREATURE_TYPES != 0
+        && !gx_state::mutant::on("merged-lower-keeps-dropped-changeling")
+    {
+        of.keywords & !super::kw::CHANGELING
+    } else {
+        of.keywords
+    };
+    f.keywords |= kw;
     // CR 702.16a: the qualities go with the keyword, those of both cards.
     f.protection |= of.protection;
     // Engine point (CR 604.3a, 702.140e): wrong, it is as coloured as the card on top.
     if !gx_state::mutant::on("merged-lower-colours-unread")
         && let Some(c) = colours_by_ability(&of)
-        && defines_below(prog, patches, at) & SETS_COLOUR == 0
+        && defs & SETS_COLOUR == 0
     {
         f.colours = c;
     }

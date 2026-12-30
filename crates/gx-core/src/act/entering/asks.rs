@@ -52,8 +52,8 @@ impl Choices {
     /// The choices of entry `e`; `ahead` for a Saga with read ahead (CR 702.155b).
     pub(super) fn of(e: &Entry, ahead: bool) -> Self {
         let asks = [
-            // CR 208.2b: one of the two listed sizes.
-            e.chooses_size(),
+            // CR 208.2b, 613.2a: one of the listed sizes or copiable forms.
+            e.chooses_size() || e.chooses_becomes(),
             ahead,
             e.riot,
             e.unleash,

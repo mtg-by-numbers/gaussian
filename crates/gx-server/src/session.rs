@@ -22,6 +22,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 
+mod attack;
 mod deferred;
 #[cfg(test)]
 mod deferred_tests;
@@ -216,6 +217,9 @@ pub struct Session<P: Program> {
     /// The amounts given of the division a seat is being asked for, when the session asks for it itself
     /// (`session::divide`).
     shares: Vec<u32>,
+    /// The engine attack codes chosen so far in a buffered `DeclareAttackers` declaration
+    /// (`session::attack`).
+    attacks: Vec<u32>,
     /// Each seat's decisions answered (a native seat's `Ctx::ordinal`).
     ordinals: [u32; N],
     /// The decision answered just before the posed one, if any: what tells a
@@ -300,6 +304,7 @@ impl<P: Program> Session<P> {
             decisions: 0,
             asked: [0; N],
             shares: Vec::new(),
+            attacks: Vec::new(),
             ordinals: [0; N],
             prev: None,
             bot_refusals: 0,
@@ -387,6 +392,7 @@ impl<P: Program> Session<P> {
     /// Records outcome `o` as the session's state, listing a decision once.
     fn settle(&mut self, o: Outcome) {
         self.shares.clear();
+        self.attacks.clear();
         if let Outcome::Decision(d) = &o
             && let Some(n) = self.asked.get_mut(usize::from(d.answerer))
         {
@@ -511,7 +517,14 @@ impl<P: Program> Session<P> {
     /// [`Self::answer`] with the engine's action codes, as [`Posed`] lists them and a record keeps them: for what
     /// reads no message (a native seat, a replay).
     pub fn answer_codes(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
-        self.chain_of(seat, a.tag, core::slice::from_ref(&a.ids), false)
+        self.chain_of(seat, a.tag, core::slice::from_ref(&a.ids), false, false)
+            .map(|_| ())
+    }
+
+    /// Replays one already-engine-ordered recorded entry directly into `gx-core` without
+    /// session-level buffering (`record::replay`).
+    pub(crate) fn answer_recorded(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
+        self.chain_of(seat, a.tag, core::slice::from_ref(&a.ids), false, true)
             .map(|_| ())
     }
 
@@ -531,7 +544,7 @@ impl<P: Program> Session<P> {
         tag: u32,
         groups: &[Vec<u32>],
     ) -> Result<usize, Refusal> {
-        self.chain_of(seat, tag, groups, true)
+        self.chain_of(seat, tag, groups, true, false)
     }
 
     /// The posed option the answer names as `id`, which is the seat's own name for it when `told`; an option it was
@@ -544,13 +557,58 @@ impl<P: Program> Session<P> {
         }
     }
 
-    /// [`Self::answer_chain`]; `told`: the ids are those the seat was sent, else the engine's codes.
+    /// Resolves wire ids of a multi-step `TriggerOrder` chain against the initial posed decision
+    /// before popping rows renumbers the remaining told rows (`view::OrderRows`).
+    fn order_chain(&mut self, seat: u8, groups: &[Vec<u32>]) -> Vec<Option<u32>> {
+        let State::Posed(p) = &self.state else {
+            return vec![None; groups.len()];
+        };
+        let ids: Vec<Option<u32>> = groups.iter().map(|g| g.first().copied()).collect();
+        view::codes_of(&mut self.g, &self.nums, seat, p, &ids)
+    }
+
+    /// The engine action code for wire/engine `id` at group `k`, using `fixed` when pre-resolved.
+    fn group_code(
+        &mut self,
+        seat: u8,
+        fixed: Option<&[Option<u32>]>,
+        k: usize,
+        id: u32,
+        told: bool,
+    ) -> Option<u32> {
+        match fixed {
+            Some(m) => m.get(k).copied().flatten(),
+            None => self.code(seat, id, told),
+        }
+    }
+
+    /// Resolves every id in group `sent` (at index `k`) and orders a declaration's ids.
+    fn resolve_group(
+        &mut self,
+        seat: u8,
+        fixed: Option<&[Option<u32>]>,
+        k: usize,
+        sent: &[u32],
+        told: bool,
+    ) -> Result<Vec<u32>, u32> {
+        let mut ids = Vec::with_capacity(sent.len());
+        for &id in sent {
+            let code = self.group_code(seat, fixed, k, id, told).ok_or(id)?;
+            ids.push(code);
+        }
+        self.posed()
+            .map_or_else(|| Ok(ids.clone()), |p| p.declaration_order(seat, &ids))
+    }
+
+    /// [`Self::answer_chain`]; `told`: the ids are those the seat was sent, else the engine's codes;
+    /// `direct`: replay of an already-recorded engine answer (skips session-level buffering).
     fn chain_of(
         &mut self,
         seat: u8,
         tag: u32,
         groups: &[Vec<u32>],
         told: bool,
+        direct: bool,
     ) -> Result<usize, Refusal> {
         if groups.is_empty() || groups.iter().any(Vec::is_empty) {
             return Err(Refusal::Empty);
@@ -565,27 +623,23 @@ impl<P: Program> Session<P> {
             self.share(seat, s, id.ok_or(Refusal::Empty)?)?;
             return Ok(1);
         }
+        if !direct && self.attacking() {
+            return self.answer_attack_chain(seat, groups, told);
+        }
+        let fixed = (told && first.kind == DecisionKind::TriggerOrder && groups.len() > 1)
+            .then(|| self.order_chain(seat, groups));
         let snap = self.snap();
         let mut rows = Vec::with_capacity(groups.iter().map(Vec::len).sum());
         let mut applied = 0;
         for (k, sent) in groups.iter().enumerate() {
-            let head = sent.first().and_then(|&id| self.code(seat, id, told));
+            let head = sent
+                .first()
+                .and_then(|&id| self.group_code(seat, fixed.as_deref(), k, id, told));
             let asks = head.is_some_and(|id| self.asks(seat, first.kind, id));
             if k > 0 && (!asks || own(self).is_some()) {
                 break;
             }
-            let mut ids = Vec::with_capacity(sent.len());
-            for &id in sent {
-                let Some(code) = self.code(seat, id, told) else {
-                    self.restore(snap);
-                    return Err(Refusal::NotListed { id });
-                };
-                ids.push(code);
-            }
-            let ids = self
-                .posed()
-                .map_or_else(|| Ok(ids.clone()), |p| p.declaration_order(seat, &ids));
-            let ids = match ids {
+            let ids = match self.resolve_group(seat, fixed.as_deref(), k, sent, told) {
                 Ok(v) => v,
                 Err(id) => {
                     self.restore(snap);

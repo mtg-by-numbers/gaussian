@@ -527,44 +527,84 @@ fn rule_of(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal>
     })
 }
 
-/// Whether `x` and the `Library::Put` immediately after it in `list` are one instruction
-/// putting the picked cards onto the battlefield (CR 608.2d, 101.2, 614.17), rather than
-/// separate "choose ... then put" instructions (CR 608.2c).
+/// Whether `x` and the battlefield put immediately after it in `list` are one instruction putting
+/// the picked cards onto the battlefield (CR 608.2d, 101.2, 614.17), rather than separate
+/// "choose ... then put" instructions (CR 608.2c).
 fn one_instruction_put(x: &Pick, list: &[Effect]) -> bool {
     if x.pile || x.votes || x.at_random {
         return false;
     }
-    let Some(next) =
-        crate::walk::next_after(list, &|e| matches!(e, Effect::Pick(p) if p.keep == x.keep))
-    else {
+    let is_pick = |e: &Effect| match e {
+        Effect::Pick(p) => p.keep == x.keep,
+        Effect::Kept(_, inner) => matches!(&**inner, Effect::Pick(p) if p.keep == x.keep),
+        _ => false,
+    };
+    let Some(next) = crate::walk::next_after(list, &is_pick) else {
         return false;
     };
     let next = match next {
         Effect::Kept(_, inner) => inner,
         e => e,
     };
-    let Effect::Library(lib) = next else {
-        return false;
+    put_of_kept(x, next)
+}
+
+/// Whether `next` puts the cards kept by `x` directly onto the battlefield under the chooser's
+/// control (or each owner's, for a per-seat pick).
+pub(super) fn put_of_kept(x: &Pick, next: &Effect) -> bool {
+    let owner_each = super::put_counter::OWNER_EACH;
+    let same_ctl = |ctl: &PlayerRef| match x.each {
+        Some((_, b)) => {
+            x.by == PlayerRef::Bound(b) && (*ctl == PlayerRef::Bound(b) || *ctl == owner_each)
+        }
+        None => x.up_to && (x.by == *ctl || (x.by == PlayerRef::You && *ctl == owner_each)),
     };
-    let Library::Put {
-        from: Chosen::Set(ObjSet::Moved(k)),
-        to,
-        controller,
-        ..
-    } = &**lib
-    else {
-        return false;
-    };
-    if *k != x.keep {
-        return false;
+    match next {
+        Effect::Library(lib) => library_put_of_kept(x, lib, &same_ctl),
+        Effect::PutOntoBattlefieldWithCounters {
+            set: ObjSet::Moved(k),
+            controller,
+            ..
+        }
+        | Effect::PutAttached {
+            set: ObjSet::Moved(k),
+            controller,
+            ..
+        } if *k == x.keep => same_ctl(controller),
+        Effect::PutWithCounter {
+            set: ObjSet::Moved(k),
+            ..
+        } if *k == x.keep => same_ctl(&owner_each),
+        _ => false,
     }
-    if let Some((_, b)) = x.each {
-        return x.by == PlayerRef::Bound(b) && *to == Dest::BattlefieldUnderOwner;
-    }
-    match to {
-        Dest::BattlefieldTurned(Turned::FaceDown(_)) => x.by == *controller,
-        Dest::Battlefield | Dest::BattlefieldTurned(_) => x.up_to && x.by == *controller,
-        Dest::BattlefieldUnderOwner => x.up_to && x.by == PlayerRef::You,
+}
+
+/// [`put_of_kept`] for `Library::Put` and `Library::PutAttacking`.
+fn library_put_of_kept(x: &Pick, lib: &Library, same_ctl: &dyn Fn(&PlayerRef) -> bool) -> bool {
+    match lib {
+        Library::Put {
+            from: Chosen::Set(ObjSet::Moved(k)),
+            to,
+            controller,
+            ..
+        } if *k == x.keep => {
+            if let Some((_, b)) = x.each {
+                return x.by == PlayerRef::Bound(b) && *to == Dest::BattlefieldUnderOwner;
+            }
+            match to {
+                Dest::BattlefieldTurned(Turned::FaceDown(_)) => x.by == *controller,
+                Dest::Battlefield | Dest::BattlefieldTurned(_) | Dest::BattlefieldAttacking => {
+                    x.up_to && x.by == *controller
+                }
+                Dest::BattlefieldUnderOwner => x.up_to && x.by == PlayerRef::You,
+                _ => false,
+            }
+        }
+        Library::PutAttacking {
+            from: Chosen::Set(ObjSet::Moved(k)),
+            controller,
+            ..
+        } if *k == x.keep => same_ctl(controller),
         _ => false,
     }
 }

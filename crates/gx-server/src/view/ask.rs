@@ -200,6 +200,29 @@ pub(crate) fn write_share(o: &mut Out, f: &mut For<'_>, a: &About) {
     o.end_arr();
 }
 
+/// Writes `"given"`, the attackers already kept in the session for a buffered `DeclareAttackers`
+/// decision (`session::attack`), each as `{"src":<obj>,"target":<seat|obj>}` using told numbers,
+/// so a reconnecting or second client sees what has already been declared.
+pub(crate) fn write_given_attacks(o: &mut Out, f: &mut For<'_>, attacks: &[u32]) {
+    use gx_core::legal::operand::{self, Action, Ref};
+    if attacks.is_empty() {
+        return;
+    }
+    o.arr_at("given");
+    for &c in attacks {
+        if let Action::Attack { slot, target } = operand::decode(c) {
+            o.obj();
+            obj_ref(o, f, "src", obj_of(u32::from(slot)));
+            match target {
+                Ref::Seat(s) => obj_ref(o, f, "target", u32::from(s)),
+                Ref::Object(t) => obj_ref(o, f, "target", obj_of(u32::from(t))),
+            }
+            o.end_obj();
+        }
+    }
+    o.end_arr();
+}
+
 /// Writes `"min"` and `"max"`, the remaining pick bounds of a `Choose`
 /// decision over objects (CR 609.3: clamped to the open candidates listed in
 /// `p.codes`), from [`choose::bounds`]. Absent for non-pick frames and

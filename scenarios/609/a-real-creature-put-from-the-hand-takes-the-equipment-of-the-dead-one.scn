@@ -1,0 +1,49 @@
+# CR 609.1, 608.2c, 701.3a. The creature that 05ac6e5c equips dies. Its controller puts a creature card from their hand onto the
+# battlefield, and the Equipment is attached to that one.
+scenario a-real-creature-put-from-the-hand-takes-the-equipment-of-the-dead-one
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag oracle triggers
+def "Fox Blade" oracle 05ac6e5c-b773-45ed-9c74-3cd4b05bc287
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Leaf Seer" oracle c6a3a882-a127-4590-93d7-679ef4313efe
+
+[setup]
+card p1 battlefield "Plain Cub" as @c
+card p1 battlefield "Fox Blade" as @e attached @c
+card p1 hand "Dark Word" as @m
+mana p1 {1}{B}{B}
+card p1 hand "Leaf Seer" as @h
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @m target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @h
+
+[actions]
+p1 choose @h
+
+[expect]
+zone @h battlefield
+attached @e @h
+stats @h 3 3
+stack 1

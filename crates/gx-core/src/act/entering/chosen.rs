@@ -36,7 +36,9 @@ use crate::chosen::{
 /// asked (CR 614.1c, 614.12): its kinds of chosen value, and the size choice of
 /// CR 208.2b (614.12a) when the entry lists sizes.
 pub(crate) fn links(e: &Entry) -> impl Iterator<Item = u16> {
-    let size = e.chooses_size().then_some(kind::SIZE).into_iter();
+    let size = (e.chooses_size() || e.chooses_becomes())
+        .then_some(kind::SIZE)
+        .into_iter();
     (e.choose.into_iter().chain(size))
         .filter_map(table::row)
         .map(|r| r.link)
@@ -217,13 +219,22 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
     chooser(g, me)
 }
 
-/// Phase 1 is over: the answered marks of a price paid to enter and of a choice of counters go
-/// (`control::replace::entry::price` and `counters` keep them while own effects wait for the order).
+/// Phase 1 is over: the answered marks of a price paid to enter, of a choice of counters, and of
+/// a copiable entry form go (`control::replace::entry::{price,counters,becomes}` keep them while
+/// own effects wait for the order).
 pub(crate) fn settled(rows: &mut crate::replace::Rows<'_>) {
     let mut i = 0;
     while let Some(ev) = rows.rows().get(i) {
-        let staged = [Some(ENTER_PRICE_LINK), Some(COUNTER_CHOICE_LINK)];
-        if staged.contains(&link_of(ev)) && !pending(ev) {
+        let drop = match link_of(ev) {
+            Some(ENTER_PRICE_LINK | COUNTER_CHOICE_LINK) => true,
+            // Engine point (CR 616.1e): wrong, leaves the answered form mark in the links pool.
+            Some(crate::chosen::CHOSEN_SIZE_LINK) => {
+                ev.flags() & gx_state::event::emit::CE_ADD_MADE != 0
+                    && !gx_state::mutant::on("chosen-size-mark-leaks")
+            }
+            _ => false,
+        };
+        if drop && !pending(ev) {
             rows.remove(i);
         } else {
             i += 1;

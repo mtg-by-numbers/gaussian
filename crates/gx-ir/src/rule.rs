@@ -357,6 +357,10 @@ pub enum Rule {
     DespiteHexproofByAll,
     /// Ward abilities of the permanents don't trigger (CR 101.2, 603.2, 702.21a).
     NoWardTriggers,
+    /// Exactly one creature blocks it if able (CR 509.1c).
+    MustBeBlockedByExactlyOne,
+    /// It can't be blocked unless every creature the defending player controls blocks it (CR 509.1b).
+    BlockedOnlyByAll,
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -451,17 +455,26 @@ fn two(high: bool, low: bool) -> i32 {
 }
 
 impl Rule {
+    /// Pre-consolidation keys for the combat rules so static order and digests stay unchanged.
+    fn combat_key(&self) -> Option<(u8, i32, i32, Option<Keyword>)> {
+        Some(match self {
+            Self::BlockedBy(_) => (7, 0, 0, None),
+            Self::MaxBlockers(n) => (10, i32::from(*n), 0, None),
+            Self::CantBlockMatching(_) => (20, 0, 0, None),
+            Self::MinBlockers(n) => (27, i32::from(*n), 0, None),
+            Self::BlockExtra(n) => (29, i32::from(*n), 0, None),
+            Self::NoCombatDamage => (30, 0, 0, None),
+            Self::DeclareCost { .. } => (4, hash_of(self), 0, None),
+            _ => return None,
+        })
+    }
+
     /// The rule's part of the order of changes (`crate::statics::key`).
     pub(crate) fn key(&self) -> (u8, i32, i32, Option<Keyword>) {
+        if let Some(k) = self.combat_key() {
+            return k;
+        }
         let (a, b) = match self {
-            // Keep the six combat rules' pre-consolidation keys so static order and digests stay unchanged.
-            Self::BlockedBy(_) => return (7, 0, 0, None),
-            Self::MaxBlockers(n) => return (10, i32::from(*n), 0, None),
-            Self::CantBlockMatching(_) => return (20, 0, 0, None),
-            Self::MinBlockers(n) => return (27, i32::from(*n), 0, None),
-            Self::BlockExtra(n) => return (29, i32::from(*n), 0, None),
-            Self::NoCombatDamage => return (30, 0, 0, None),
-            Self::DeclareCost { .. } => return (4, hash_of(self), 0, None),
             Self::CantAttack => (0, 0),
             Self::CantBlock => (1, 0),
             Self::CantBeBlocked => (2, 0),
@@ -504,6 +517,14 @@ impl Rule {
             Self::HandSizeBy(n) => (35, i32::from(*n)),
             Self::HandSizeIs(_) | Self::AttackDespite { .. } => (35, hash_of(self)),
             Self::CantBeTargeted(_) => (36, 0),
+            _ => return self.extra_key(),
+        };
+        (4, a, b, None)
+    }
+
+    /// Second half of [`Self::key`].
+    fn extra_key(&self) -> (u8, i32, i32, Option<Keyword>) {
+        let (a, b) = match self {
             Self::DespiteHexproof => (59, 0),
             Self::DamageFloor(n) => (37, i32::from(*n)),
             Self::UntapLimit(..) => (38, 0),
@@ -518,6 +539,7 @@ impl Rule {
             Self::DecidesBlocks => (47, 0),
             Self::MustBeBlockedBy(f) => (48, hash_of(f)),
             Self::MustBeBlockedByTwo => (49, 0),
+            Self::MustBeBlockedByExactlyOne | Self::BlockedOnlyByAll => (49, hash_of(self)),
             Self::CrewsByToughness => (50, 0),
             Self::SaddlesByToughness => (51, 0),
             Self::KeepsAtZeroLife => (52, 0),
@@ -532,6 +554,7 @@ impl Rule {
             Self::AdditionalVote(may) => (64, i32::from(*may)),
             Self::CantSearch | Self::CantBecomeMonarch | Self::DamageStays => (62, hash_of(self)),
             Self::KeepsAtZeroLoyalty | Self::PositivePower => (62, hash_of(self)),
+            _ => unreachable!(),
         };
         (4, a, b, None)
     }

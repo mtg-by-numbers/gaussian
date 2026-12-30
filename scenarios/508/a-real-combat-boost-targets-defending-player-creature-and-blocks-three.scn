@@ -1,0 +1,69 @@
+# During combat, an instant targeting a creature a defending player controls gives it
+# +3/+0 and lets it block up to two additional creatures this turn (CR 508.1b, 509.1a).
+scenario a-real-combat-boost-targets-defending-player-creature-and-blocks-three
+cites 508.1b 509.1a
+source cr-rule 508.1b
+seats 4
+format commander
+tag oracle
+def "Stand-in Boost" oracle f0f24c6d-80fb-4e99-a74d-6ed9d349ed3d
+def "Stand-in Small" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Small" as @m1
+card p1 battlefield "Stand-in Small" as @m2
+card p1 battlefield "Stand-in Small" as @m3
+card p2 battlefield "Stand-in Bear" as @blk
+card p2 battlefield "Stand-in Plains" as @pl1
+card p2 battlefield "Stand-in Plains" as @pl2
+card p2 battlefield "Stand-in Plains" as @pl3
+card p2 hand "Stand-in Boost" as @spell
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m1 p2
+p1 attack @m2 p2
+p1 attack @m3 p2
+p1 pass
+p2 activate @pl1 ability 0
+p2 activate @pl2 ability 0
+p2 activate @pl3 ability 0
+p2 cast @spell target @blk
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @blk 5
+toughness @blk 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @m1
+p2 block @blk @m2
+p2 block @blk @m3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 1
+p2 choose 1
+
+[expect]
+zone @m1 graveyard
+zone @m2 graveyard
+zone @m3 graveyard
+zone @blk graveyard
+life p2 40
+decision p1 priority

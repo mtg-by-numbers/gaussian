@@ -158,7 +158,7 @@ use cands::{answers, any_left, framed, open, open_marked, open_one};
 pub use chosen::{Placed, asks_copy, asks_host, entry_link, placed};
 pub use delivery::deliver;
 use delivery::deliver_all;
-pub(in crate::control) use delivery::forget_leavers;
+pub(in crate::control) use delivery::{Picks, forget_leavers, leavers_pick_stays, picks_of};
 
 const H: usize = FrameHeader::SIZE;
 const CKIND: usize = offset_of!(FrameChoose, ckind);
@@ -274,8 +274,20 @@ pub(crate) fn clamp_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     pull_chars(cx)?;
     let seat = byte(cx.g, at + SEAT);
     let (v, g) = (cx.d.view(), &mut *cx.g);
+    // CR 107.1b: a signed-total rule (power) can admit an object over the limit once a
+    // negative-power pick lowers the sum; cap by all marked objects, not only those that fit now.
+    // Engine point (CR 107.1b): wrong, cap picks to what fits at the start.
+    let raw_set = k == kind::SET
+        && rule::signed_total(g, at)
+        && !gx_state::mutant::on("total-power-clamps-at-start");
     let objs = (0..slots(g))
-        .filter(|&i| open_marked(g, &v, at, k, seat, i))
+        .filter(|&i| {
+            if raw_set {
+                set::member(g, at, i) && !picked_slot(g, at, i)
+            } else {
+                open_marked(g, &v, at, k, seat, i)
+            }
+        })
         .count();
     let cands = (objs + mixed::open_seats(g, at)).min(usize::from(u8::MAX)) as u8;
     let (min, max) = (byte(cx.g, at + MIN), byte(cx.g, at + MAX));
@@ -779,4 +791,76 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         sink.push(code(class::DONE, 0));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::control::{Env, StoreRng};
+    use gx_prog::op::choose_hand::rule as pick_rule;
+    use gx_state::journal::NoJournal;
+    use gx_state::scratch::n2::Scratch;
+    use gx_state::store::d06_layers::ChEntry;
+    use gx_state::store::n2;
+    use gx_state::zone;
+    use gx_view::derive::NoProgram;
+
+    /// A `TOTAL_POWER` rule caps `max` by all marked candidates (CR 107.1b) so a negative-power
+    /// pick can still make room for an object over the limit; `TOTAL_MANA_VALUE` (never negative)
+    /// still caps by what fits at the start.
+    #[test]
+    fn clamp_bounds_keeps_room_for_signed_total_power_only() {
+        let mut g = n2::Store::EMPTY;
+        let mut d = n2::Derived::ZERO;
+        let mut x = Scratch::ZERO;
+        let bf = zone::battlefield(2);
+        let set_entry = |d: &mut n2::Derived, slot: usize, pow: i16, mv: u8| {
+            let base = slot * ChEntry::SIZE;
+            let po = base + offset_of!(ChEntry, power);
+            d.chars[po..po + 2].copy_from_slice(&pow.to_le_bytes());
+            d.chars[base + offset_of!(ChEntry, mana_value)] = mv;
+            // Mark slot as a creature (type bit 0 in signature) so `prop_of` reads its power.
+            d.chars[base] = 1;
+        };
+        // Slot 0: power -3, mv 2. Slot 1: power 5, mv 5.
+        for s in [0usize, 1] {
+            g.slots[s].zone = bf;
+            g.slots[s].incarnation = 1;
+        }
+        set_entry(&mut d, 0, -3, 2);
+        set_entry(&mut d, 1, 5, 5);
+
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut x);
+        let mut log = ();
+        let mut cx =
+            Ctx::<NoJournal, (), n2::Store, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+
+        let push_set = |cx: &mut Ctx<'_, '_, NoJournal, (), n2::Store, StoreRng>, w: u16| {
+            let at = push(
+                cx,
+                &Spec {
+                    kind: kind::SET,
+                    seat: 0,
+                    min: 0,
+                    max: 255,
+                    apnap: false,
+                    dest: 0,
+                    reg: 0,
+                },
+            )
+            .unwrap();
+            set::begin_one(cx, at, 0).unwrap();
+            set::begin_one(cx, at, 1).unwrap();
+            rule::set(cx, at, w).unwrap();
+            clamp_bounds(cx, at).unwrap();
+            byte(cx.g, usize::from(at) + MAX)
+        };
+
+        let pow_max = push_set(&mut cx, pick_rule::pack(pick_rule::TOTAL_POWER, 4));
+        assert_eq!(pow_max, 2, "total power keeps both marked objects");
+
+        let mv_max = push_set(&mut cx, pick_rule::pack(pick_rule::TOTAL_MANA_VALUE, 4));
+        assert_eq!(mv_max, 1, "total mana value caps to what fits at start");
+    }
 }

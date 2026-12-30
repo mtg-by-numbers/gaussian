@@ -1,0 +1,95 @@
+# Four seats. p1's real creature (Oracle id 692fdca7) attacks p2's planeswalker: the defending player is p2 (CR 508.5), who
+# controls two creatures while p3 controls one, so two copies enter (not three). p1 sends them at p3 and p4 (CR 508.4, ruling
+# of 2007-05-01). Alone against p2's two creatures, the original must be blocked by one and cannot be double-blocked (CR 509.1c).
+# p3's creature must block the copy attacking p3. Both copies are exiled at the next end step.
+scenario a-real-pride-copies-for-defending-player-only-and-cannot-be-double-blocked
+cites 509.1c 508.4 508.5
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer block token
+def "Stand-in Pride" oracle 692fdca7-0eff-4d2d-b744-213b6f6e18fb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Pride" as @pride
+card p1 battlefield "Stand-in Bear" as @extra
+card p2 battlefield "Stand-in Walker" as @w counter loyalty 5
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p3 battlefield "Stand-in Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pride @w
+p1 attack @extra p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 choose p4
+
+[expect]
+tokens p1 2 creature
+token @t1 "3/3"
+token @t2 "3/3"
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @a @pride
+offered block @b @pride
+done-not-offered
+
+[actions]
+p2 block @a @pride
+
+[expect]
+decision p2 blockers
+not-offered block @b @pride
+offered block @b @extra
+done-offered
+
+[actions]
+p2 block done
+
+[expect]
+decision p3 blockers
+done-not-offered
+
+[actions]
+p3 block @c @t2
+p1 pass-to p1 main2
+
+[expect]
+life p4 37
+counter @w loyalty 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature

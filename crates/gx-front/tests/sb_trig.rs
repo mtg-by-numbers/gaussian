@@ -267,8 +267,9 @@ fn a_card_that_becomes_plotted_lowers() {
     );
 }
 
-/// CR 108.2b, 603.2c: a card put into exile from anywhere is no token, any other object from anywhere is
-/// refused, and "from your library and/or your graveyard" is one event over both zones.
+/// CR 108.2b, 603.2c: a card put into exile from anywhere is a card (neither token nor copy),
+/// any other object from anywhere is refused, and "from your library and/or your graveyard" is
+/// one event over both zones.
 #[test]
 fn a_card_put_into_exile_lowers_with_its_zones() {
     use gx_ir::filter::Zone;
@@ -281,10 +282,7 @@ fn a_card_put_into_exile_lowers_with_its_zones() {
         to: Zone::Exile,
         objects,
     };
-    assert_eq!(
-        event(&to_exile("null", any)),
-        Ok(change(Filter::Not(Box::new(Filter::Token))))
-    );
+    assert_eq!(event(&to_exile("null", any)), Ok(change(Filter::Card)));
     let creature = r#"{"kind":"CardType","args":"Creature"}"#;
     assert_eq!(
         event(&to_exile("null", creature)),
@@ -297,8 +295,8 @@ fn a_card_put_into_exile_lowers_with_its_zones() {
     assert_eq!(
         event(&either(r#""Library""#)),
         Ok(TriggerEvent::Batch(Box::new(change(Filter::AnyOf(vec![
-            Filter::Zone(Zone::Graveyard),
-            Filter::Zone(Zone::Library),
+            Filter::AllOf(vec![Filter::Card, Filter::Zone(Zone::Graveyard)]),
+            Filter::AllOf(vec![Filter::Card, Filter::Zone(Zone::Library)]),
         ])))))
     );
     assert!(event(&either("null")).is_err());

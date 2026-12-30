@@ -169,8 +169,13 @@ fn one_token_made_has_a_trigger_for_each_that_came_of_it() {
     let each = [Opcode::ForEachIn, Opcode::Reflex, Opcode::Next];
     assert!(one.windows(3).any(|w| w == each), "{one:?}");
     let two = made(2);
-    assert!(!two.contains(&Opcode::SetOp), "{two:?}");
+    let close = two.iter().position(|&o| o == Opcode::BatchClose).unwrap();
+    assert_eq!(two.get(close + 1), Some(&Opcode::SetOp), "{two:?}");
     assert!(!two.contains(&Opcode::ForEachIn), "{two:?}");
+    let five = made(5);
+    let close = five.iter().position(|&o| o == Opcode::BatchClose).unwrap();
+    assert_eq!(five.get(close + 1), Some(&Opcode::SetOp), "{five:?}");
+    assert!(!five.contains(&Opcode::ForEachIn), "{five:?}");
 }
 
 #[test]

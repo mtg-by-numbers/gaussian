@@ -1,0 +1,57 @@
+# CR 707.2, 702.82a, 800.4a (#8057 case 3): a copy of an opponent's merged creature with devour is
+# entering; while its devour choice is open, the owner of the copied permanent leaves the game.
+# The copy keeps the copied values and gets its counter from devouring another creature.
+scenario a-real-copy-with-devour-keeps-values-when-copied-owner-leaves
+cites 707.2 702.82a 800.4
+source cr-rule 707.2
+seats 4
+format commander
+tag faces copy devour leave oracle multiplayer
+def "Devour Wurm" oracle f2126eb9-892c-4788-95cc-6f3e59f0375d
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+def "Flash Mirror" oracle a7ff1b64-8eab-4309-892c-17a619cd302e
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+
+[setup]
+card p2 battlefield "Devour Wurm" as @w
+card p1 battlefield "Moss Boar" as @c
+card p2 hand "Gust Bird" as @a
+card p1 hand "Flash Mirror" as @m
+mana p2 {3}{U}
+mana p1 {3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @a face 1 target @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @w
+p2 concede
+p1 choose @c
+
+[expect]
+zone @c graveyard
+zone @m battlefield
+counter @m +1/+1 1
+stats @m 6 6
+has-keyword @m flying

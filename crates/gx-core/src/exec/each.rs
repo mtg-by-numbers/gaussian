@@ -827,6 +827,15 @@ impl Exec<'_> {
                 crate::trigger::beside(g, self.stack_obj, p)
             }
             prop::DEALT => Some(self.dealt(g, v, arg)),
+            // CR 508.5; arg != 0 keeps a defending player who left the game for LKI reads (CR 800.4i).
+            prop::DEFENDING => {
+                let s = if arg != 0 {
+                    defended::defending_player_lki(g, v, self.stack_obj)
+                } else {
+                    defended::defending_player(g, v, self.stack_obj)
+                };
+                (s != gx_prog::filter::NO_DEFENDING).then(|| u32::from(s))
+            }
             _ => return None,
         })
     }
@@ -865,11 +874,6 @@ impl Exec<'_> {
         }
         if p == prop::RING_BEARER {
             return self.bearer_of(g, d, v, pc);
-        }
-        if p == prop::DEFENDING {
-            // CR 508.5.
-            let s = defended::defending_player(g, v, self.stack_obj);
-            return Ok((s != gx_prog::filter::NO_DEFENDING).then(|| u32::from(s)));
         }
         // CR 108.3, 608.2h: the host as it is now, else as it was when it left.
         if p == prop::HOST_OWNER {

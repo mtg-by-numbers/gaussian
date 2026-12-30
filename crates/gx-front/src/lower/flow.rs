@@ -1126,6 +1126,11 @@ fn spent_on(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
     })
 }
 
+/// Whether `v` is the `State` filter `name`.
+fn is_state(v: &Value, name: &str) -> bool {
+    kind(v) == Some("State") && args(v).str() == Some(name)
+}
+
 /// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back
 /// special cases, else `Cond::Is`).
 fn object_matches(a: &Value) -> Result<Cond, Refusal> {
@@ -1139,7 +1144,7 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if let Some(c) = (spent_on(o, f).or_else(|| super::arith::spent_test(o, f))).or_else(own) {
         return c;
     }
-    if kind(o) == Some("EventSubject") && args(f).str() == Some("ManaSpentBelowManaValue") {
+    if kind(o) == Some("EventSubject") && is_state(f, "ManaSpentBelowManaValue") {
         return Ok(underpaid());
     }
     // CR 702.105a, 508.1: the creature attacks a player whose life is the greatest.

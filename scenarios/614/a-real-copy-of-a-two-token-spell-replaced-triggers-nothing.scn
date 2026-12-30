@@ -1,0 +1,53 @@
+# CR 614.6, 603.12a. A copy of 903d114b on the stack and the spell itself both have their tokens
+# replaced by 5917216f; neither triggers the reflexive ability.
+scenario a-real-copy-of-a-two-token-spell-replaced-triggers-nothing
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle triggers tokens multiplayer
+def "Stand-in Pair" oracle 903d114b-1899-4e67-bee3-af0673850388
+def "Spell Echo" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Winged Host" oracle 5917216f-5b42-41fa-8976-401bdbeb782e
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Pair" as @sp
+card p1 hand "Spell Echo" as @cp
+mana p1 {2}{U}{R}{R}
+card p1 battlefield "Winged Host" as @rep
+card p2 battlefield "Plain Cub" as @cub
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @sp
+p1 cast @cp target @sp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+count p1 battlefield 5
+untapped @cub

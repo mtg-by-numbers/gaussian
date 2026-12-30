@@ -444,11 +444,19 @@ pub(super) fn dealt_by(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     if !(combat && is("subject", "Recipient") && any && to_players) {
         return None;
     }
-    let c = args(x.get("intervening_if")?);
+    let cond = x.get("intervening_if")?;
+    if kind(cond) != Some("Compare") {
+        return None;
+    }
+    let c = args(cond);
     let set = args(field(c, "left"));
-    let test = args(field(c, "test"));
-    let least = field(test, "comparison").str() == Some("GreaterOrEqual")
-        && args(field(test, "value")).int() == Some(1);
+    let test_node = field(c, "test");
+    let test = args(test_node);
+    let val = field(test, "value");
+    let least = kind(test_node) == Some("Compare")
+        && field(test, "comparison").str() == Some("GreaterOrEqual")
+        && kind(val) == Some("Constant")
+        && args(val).int() == Some(1);
     let of_it = kind(field(c, "left")) == Some("CountObjects")
         && kind(set) == Some("Matching")
         && kind(field(args(set), "objects")) == Some("Damage")

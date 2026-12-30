@@ -222,11 +222,28 @@ pub(super) fn solve_branch(
     (skip_mask, chosen): (u64, Option<&mut u64>),
     extra: (Option<usize>, Option<usize>),
     active_menace: u64,
+    allow_taxed_owed: bool,
 ) -> Option<i32> {
     if prob.by_some.n < 2 {
-        return solve_apart(prob, nodes, arcs, (skip_mask, chosen), extra, active_menace);
+        return solve_apart(
+            prob,
+            nodes,
+            arcs,
+            (skip_mask, chosen),
+            extra,
+            active_menace,
+            allow_taxed_owed,
+        );
     }
-    solve_joined(prob, nodes, arcs, (skip_mask, chosen), extra, active_menace)
+    solve_joined(
+        prob,
+        nodes,
+        arcs,
+        (skip_mask, chosen),
+        extra,
+        active_menace,
+        allow_taxed_owed,
+    )
 }
 
 /// [`solve_branch`] with several requirements: the best of asking those that one creature could obey
@@ -240,6 +257,7 @@ fn solve_joined(
     (skip_mask, mut chosen): (u64, Option<&mut u64>),
     extra: (Option<usize>, Option<usize>),
     active_menace: u64,
+    allow_taxed_owed: bool,
 ) -> Option<i32> {
     let (pairs, n) = prob.by_some.pairs();
     let pairs = pairs.get(..n)?;
@@ -253,7 +271,15 @@ fn solve_joined(
         case.by_some = joined;
         let mut set = force;
         let asked = (skip_mask, chosen.is_some().then_some(&mut set));
-        let v = solve_apart(&case, nodes, arcs, asked, extra, active_menace);
+        let v = solve_apart(
+            &case,
+            nodes,
+            arcs,
+            asked,
+            extra,
+            active_menace,
+            allow_taxed_owed,
+        );
         if let Some(v) = v.filter(|v| best.is_none_or(|b| *v > b)) {
             best = Some(v);
             if let Some(c) = chosen.as_deref_mut() {

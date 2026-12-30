@@ -357,10 +357,23 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     _ => false,
                 }
         }
-        // CR 603.6c, 603.10a: a move into exile out of a zone the row names.
-        gx_prog::spell::On::ToExile(from) => {
-            gx_view::ce::zone_bit_of(at.from, g.regions().n) & from != 0
-                || gx_state::mutant::on("exile-trigger-from-any-zone")
+        // CR 603.6c, 603.10a, 400.1: a move into exile, a hand, or a library out of a zone the
+        // row names; reordering cards within a library does not match.
+        gx_prog::spell::On::ToExile(from)
+        | gx_prog::spell::On::ToHand(from)
+        | gx_prog::spell::On::ToLibrary(from) => {
+            let fb = gx_view::ce::zone_bit_of(at.from, g.regions().n);
+            let same_lib = matches!(t.on, On::ToLibrary(_))
+                && fb == gx_prog::static_cond::zone_bit::LIBRARY
+                && !gx_state::mutant::on("to-library-hears-same-zone");
+            !same_lib && (fb & from != 0 || gx_state::mutant::on("exile-trigger-from-any-zone"))
+        }
+        // CR 903.9b, 603.10a: `ZoneClass::LeaveOther` also covers leaving the game or moving to the
+        // stack; only a move whose destination is the command zone matches.
+        gx_prog::spell::On::LeaveToCommand => {
+            at.ev.event_kind() == Some(K::ZoneMove)
+                && (zone::unpack_dest(at.ev.c()).0 == zone::command(g.regions().n)
+                    || gx_state::mutant::on("leave-to-command-hears-any-leave-other"))
         }
         // CR 702.170a: no other mark on a card in exile.
         gx_prog::spell::On::Plotted => super::subject::plotted(at.ev),
@@ -922,7 +935,7 @@ fn came_from(
     let named = match t.on {
         On::ToGraveyard => e.flags & gx_view::trig_index::flags::LOOK_BACK == 0,
         On::Enter => t.this & this::FROM_ZONE != 0,
-        On::ToExile(_) => !t.on.looks_back(),
+        On::ToExile(_) | On::ToHand(_) | On::ToLibrary(_) => !t.on.looks_back(),
         _ => false,
     };
     // Engine point (CR 603.6c): wrong, the zone the object is in now is asked about.

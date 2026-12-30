@@ -1,0 +1,137 @@
+# CR 508.4, 603.4, 702.49c. Four seats with Oracle id 98636623:
+# 1. Ninjutsu puts @n1 onto the battlefield from hand tapped and attacking -> triggers, creating a tapped,
+#    attacking token copy of another attacking creature (chosen to attack p3).
+# 2. Ninjutsu puts @n2 onto the battlefield attacking, then @n2 is removed from combat before its trigger
+#    resolves -> intervening-if ("if it's attacking") fails at resolution (CR 603.4), so no second token.
+# 3. Casting @n3 normally from hand (not attacking) -> does not trigger.
+scenario a-real-ninja-entering-from-hand-attacking-copies-another-attacker
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack trigger copy ninjutsu oracle multiplayer
+def "Card A" oracle 98636623-bbc6-4935-a2bb-2234691eb6d8
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Combat Exit" oracle 9ec5a487-d8ed-459a-8f58-56f6e9a2dfe8
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @n1
+card p1 hand "Card A" as @n2
+card p1 hand "Card A" as @n3
+card p1 battlefield "Combat Exit" as @exit
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p1 battlefield "Stand-in Bear" as @a3
+card p1 battlefield "Stand-in Isle" as @i1
+card p1 battlefield "Stand-in Isle" as @i2
+card p1 battlefield "Stand-in Isle" as @i3
+card p1 battlefield "Stand-in Isle" as @i4
+card p1 battlefield "Stand-in Isle" as @i5
+card p1 battlefield "Stand-in Isle" as @i6
+card p1 battlefield "Stand-in Isle" as @i7
+card p1 battlefield "Stand-in Isle" as @i8
+card p1 battlefield "Stand-in Isle" as @i9
+card p1 battlefield "Stand-in Isle" as @i10
+card p1 battlefield "Stand-in Isle" as @i11
+card p1 battlefield "Stand-in Isle" as @i12
+card p1 battlefield "Stand-in Isle" as @i13
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a1 p2
+p1 attack @a2 p2
+p1 attack @a3 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# 1. Ninjutsu @n1 returning @a1: enters attacking, triggers targeting @a3, makes attacking token copy.
+p1 activate @i1
+p1 activate @i2
+p1 activate @i3
+p1 activate @i4
+p1 activate @n1 ability 0
+p1 choose @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @a3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+
+[expect]
+attacking @n1
+tokens p1 1 creature
+stack 0
+
+# 2. Ninjutsu @n2 returning @a2: enters attacking, triggers targeting @a3; remove @n2 from combat -> fizzles.
+[actions]
+p1 activate @i5
+p1 activate @i6
+p1 activate @i7
+p1 activate @i8
+p1 activate @n2 ability 0
+p1 choose @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @a3
+p1 activate @i9
+p1 activate @i10
+p1 activate @i11
+p1 activate @i12
+p1 activate @exit ability 1 target @n2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n2 battlefield
+tokens p1 1 creature
+stack 0
+
+# 3. Cast @n3 normally in main2 (from hand, not attacking) -> no trigger.
+[actions]
+p1 pass-to p1 main2
+p1 activate @i13
+p1 cast @n3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n3 battlefield
+tokens p1 1 creature
+stack 0

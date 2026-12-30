@@ -274,8 +274,9 @@ pub mod link {
     pub const EXERT_ATTACK: u16 = 0x7E0A;
     /// Id on a creature tapped to enlist (CR 702.154a): the value is the
     /// enlisting attacker's tag (`trigger::link::tag`). Written at the pick,
-    /// cleared when the declaration closes and pends the keyword trigger, and
-    /// rolled back on an unpayable attack tax (CR 508.1j). Per-turn.
+    /// cleared when the combat phase ends (and rolled back on an unpayable
+    /// attack tax, CR 508.1j), so both the keyword trigger and "if it enlisted
+    /// a creature this combat" (CR 702.154c) read it until combat ends. Per-turn.
     pub const ENLISTED_BY: u16 = 0x7E0D;
     /// Per-turn (source, recipient) damage pair (CR 120.3, 603.10a): owner is
     /// the permanent source's `ObjRef`, value is the recipient's 16-bit tag
@@ -367,7 +368,8 @@ pub mod link {
     /// and read by `control::combat::history` alone, in a program that asks (`gx_prog::side::COMBAT_HISTORY`). Per-turn.
     pub const BLOCKED_PAIR: (u16, u16) = (0x7E80, 0x7E8F);
     /// Id on a creature: the number of the combat phase it was last declared as an attacker in (low byte) and as
-    /// a blocker (high byte; CR 508.1, 509.1g). Written and read as [`BLOCKED_PAIR`] is. Per-turn.
+    /// a blocker (high byte; CR 508.1, 509.1g); on a card in a graveyard (a distinct object, CR 400.7), the combat
+    /// phase it was put there in (low byte; CR 404.1, 506.1). Written and read as [`BLOCKED_PAIR`] is. Per-turn.
     pub const COMBAT_PHASES: u16 = 0x7E9E;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1

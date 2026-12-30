@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_bench::real::RealBook;
-use gx_front::ir::ability::Ability;
+use gx_front::ir::ability::{Ability, Step, TriggerEvent};
 use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::ir::continuous::{Continuous, Duration};
@@ -18,12 +18,15 @@ use gx_front::ir::effect::{
 use gx_front::ir::enter::Entry;
 use gx_front::ir::keyword::Keyword;
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_front::ir::library::Library;
 use gx_front::ir::players::{ForEach, Seats};
 use gx_front::ir::value::Value as Num;
 use gx_front::lower::Lowered;
+use gx_policy::registry;
+use gx_server::bot::Policy;
 use gx_server::deal::Deal;
 use gx_server::json::Out;
-use gx_server::record::Happened;
+use gx_server::record::{self, FileSink, Happened, Header, Pins};
 use gx_server::session::{Answer, Dv, N, Session, Setup, St};
 use gx_server::view::{Defs, For, Numbers, PUBLIC, write_event, write_view};
 use gx_server::wire::{self, Ask};
@@ -55,6 +58,21 @@ const TRAMPLER: u16 = 10;
 const OVER: u16 = 11;
 /// A free planeswalker with two loyalty.
 const WALKER: u16 = 12;
+/// A free sorcery: exile the top card of your library face down, shuffle target creature into its owner's library
+/// (starting on top, so slot 1 stays at position 0), then draw a card (CR 406.3, 701.24a, 400.2).
+const TUCK: u16 = 13;
+/// A second free 1/1 creature, distinct from `FREE`.
+const OTHER: u16 = 14;
+/// A free sorcery: gain control of all creatures indefinitely.
+const STEAL: u16 = 15;
+/// A free 5/5 creature with haste.
+const HASTY: u16 = 16;
+/// Like `TUCK`, putting the target on the bottom before shuffling (so slot 9 stays at position 0).
+const TUCK_BOT: u16 = 17;
+/// Three free 1/1 creatures with upkeep gain-life triggers.
+const TRIG_A: u16 = 18;
+const TRIG_B: u16 = 19;
+const TRIG_C: u16 = 20;
 
 /// The store's slots; every number past them stands for a hidden object.
 const SLOTS: i64 = 160 * N as i64;
@@ -135,13 +153,53 @@ fn book() -> RealBook {
         ..Entry::default()
     }))];
     let open = vec![Effect::Reveal(hand(PlayerRef::You)), under];
+    let tuck = |dest| {
+        vec![
+            Effect::Library(Box::new(Library::ExileTopFaceDown {
+                player: PlayerRef::You,
+                n: Num::Fixed(1),
+            })),
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), dest),
+            Effect::Library(Box::new(Library::Shuffle(PlayerSet::One(PlayerRef::You)))),
+            Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1)),
+        ]
+    };
+    let steal = Effect::Continuous(Continuous {
+        duration: Duration::Indefinite,
+        changes: vec![Change::Control],
+        on: Recipient::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Creature),
+        }),
+    });
     let plain = |n| card(CardType::Creature, n, vec![], vec![]);
+    let mut other = plain(0);
+    other.oracle_id = "invented-other".into();
+    let trig = |id: &str| {
+        let mut c = plain(0);
+        c.oracle_id = id.into();
+        c.card.abilities = vec![Ability::Triggered {
+            event: TriggerEvent::Step {
+                step: Step::Upkeep,
+                players: PlayerSet::All,
+            },
+            body: Body {
+                effects: vec![Effect::GainLife(
+                    PlayerSet::One(PlayerRef::You),
+                    Num::Fixed(1),
+                )],
+                ..Default::default()
+            },
+        }];
+        c
+    };
     RealBook::of(&[
         &plain(9),
         &plain(10),
         &plain(11),
         &card(CardType::Sorcery, 0, vec![down], vec![]),
-        &card(CardType::Sorcery, 0, vec![shot], vec![target]),
+        &card(CardType::Sorcery, 0, vec![shot], vec![target.clone()]),
         &card(CardType::Sorcery, 0, open, vec![]),
         &plain(0),
         &Lowered {
@@ -152,6 +210,33 @@ fn book() -> RealBook {
         &tramples("invented-trample", 5, Keyword::Trample),
         &tramples("invented-trample-over", 8, Keyword::TrampleOverPlaneswalkers),
         &walker,
+        &Lowered {
+            oracle_id: "invented-tuck".into(),
+            ..card(
+                CardType::Sorcery,
+                0,
+                tuck(Destination::LibraryTop),
+                vec![target.clone()],
+            )
+        },
+        &other,
+        &Lowered {
+            oracle_id: "invented-steal".into(),
+            ..card(CardType::Sorcery, 0, vec![steal], vec![])
+        },
+        &tramples("invented-hasty", 5, Keyword::Haste),
+        &Lowered {
+            oracle_id: "invented-tuck-bot".into(),
+            ..card(
+                CardType::Sorcery,
+                0,
+                tuck(Destination::LibraryBottom),
+                vec![target],
+            )
+        },
+        &trig("invented-trig-a"),
+        &trig("invented-trig-b"),
+        &trig("invented-trig-c"),
     ])
     .unwrap_or_else(|e| panic!("{e}"))
 }
@@ -1168,4 +1253,914 @@ fn no_move_tells_the_order_of_cards_put_into_a_library() {
         assert!(!one.is_empty());
         assert_eq!(one, two, "reader {who}");
     }
+}
+
+/// CR 400.2, 406.3, 701.24a (#7947): of two equal cards of seat 0 itself, in slots 5 and 20, one was on the
+/// battlefield and shuffled into seat 0's library while the other lay in the library. When seat 0 gets back one of the
+/// two beside a card of slot 10 that it knew all along, batched events and zone lists name them in number order so the
+/// place does not tell whether it is slot 5 or slot 20.
+#[test]
+fn the_place_of_an_own_card_does_not_tell_which_of_two_equals_was_drawn() {
+    let field = pack_dest(zone::battlefield(N), Pos::Bottom);
+    let hand = pack_dest(zone::hand(0), Pos::Bottom);
+    let lib = pack_dest(zone::library(0), Pos::Bottom);
+    for (beside, dest, kinds, zone_key) in [
+        (zone::battlefield(N), field, [K::Tap, K::DeclareAttacker], "\"z\":\"battlefield\""),
+        (zone::exile(N), field, [K::ZoneMove, K::Untap], "\"z\":\"battlefield\""),
+        (zone::exile(N), hand, [K::ZoneMove, K::ZoneMove], "\"z\":\"hand\""),
+    ] {
+        for again in [5u16, 20] {
+            let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+            let mut nums = Numbers::new(3, 0);
+            let mut tell = |g: &mut St, evs: &[Event]| {
+                let rows: Vec<_> = evs.iter().map(|&e| happen(g, &mut d, e)).collect();
+                follow(&mut nums, g, 0, &rows).concat()
+            };
+            let at = |g: &St, s: u16| g.obj(s).expect("live").to_u32();
+            for (slot, card, to) in [(5, 7, hand), (10, 6, hand), (20, 7, lib)] {
+                let made = Event::zone_move(0, slot, to, Cause::Create);
+                tell(&mut g, &[made.with_b(card)]);
+            }
+            for (slot, to) in [(10, pack_dest(beside, Pos::Bottom)), (5, field), (5, lib)] {
+                let went = Event::zone_move(0, at(&g, slot), to, Cause::Effect);
+                tell(&mut g, &[went]);
+            }
+            if beside == zone::battlefield(N) {
+                let went = Event::zone_move(0, at(&g, again), field, Cause::Effect);
+                tell(&mut g, &[went]);
+            }
+            let mut both = [10, again];
+            both.sort_unstable();
+            let ev_count = if dest == hand { 1 } else { kinds.len() };
+            for (batch, &kind) in (77..).zip(&kinds[..ev_count]) {
+                let evs = both.map(|s| {
+                    let mut e = match kind {
+                        K::ZoneMove => Event::zone_move(0, at(&g, s), dest, Cause::Effect),
+                        K::DeclareAttacker => Event::new(kind, 0).with_a(at(&g, s)).with_b(1),
+                        _ => Event::new(kind, 0).with_a(at(&g, s)),
+                    };
+                    e.batch = batch;
+                    e
+                });
+                let told = numbers(&tell(&mut g, &evs), "\"obj\":{\"o\":");
+                let known: Vec<bool> = told.iter().map(|x| x.0 == 10).collect();
+                assert_eq!(known, [true, false], "{kind:?}, card {again}: {told:?}");
+                assert!(told.iter().all(|x| x.1), "seat 0 sees both: {told:?}");
+            }
+            let mut o = Out::default();
+            let mut defs = Defs::default();
+            write_view(&mut o, &mut For { g: &mut g, seat: 0, defs: &mut defs, nums: &nums });
+            let view = o.finish();
+            let list = view.split(zone_key).nth(1).expect("the zone");
+            let list = numbers(list.split("\"z\":").next().unwrap_or_default(), "{\"o\":");
+            assert!(list.len() == 2 && list[1].0 >= SLOTS, "{zone_key}, card {again}: {list:?}");
+            assert_eq!(list[0].0, 10, "{zone_key}, card {again}: {list:?}");
+        }
+    }
+    // Multiple drawn own cards (slots 5 and 20) alongside a known card (slot 10): sorted strictly by drawn number.
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let mut nums = Numbers::new(3, 0);
+    let mut tell = |g: &mut St, evs: &[Event]| {
+        let rows: Vec<_> = evs.iter().map(|&e| happen(g, &mut d, e)).collect();
+        follow(&mut nums, g, 0, &rows).concat()
+    };
+    let at = |g: &St, s: u16| g.obj(s).expect("live").to_u32();
+    for (slot, card, to) in [(5, 7, hand), (10, 6, hand), (20, 7, lib)] {
+        let made = Event::zone_move(0, slot, to, Cause::Create);
+        tell(&mut g, &[made.with_b(card)]);
+    }
+    for (slot, to) in [(10, pack_dest(zone::exile(N), Pos::Bottom)), (5, field), (5, lib)] {
+        let went = Event::zone_move(0, at(&g, slot), to, Cause::Effect);
+        tell(&mut g, &[went]);
+    }
+    let evs = [5u16, 10, 20].map(|s| {
+        let mut e = Event::zone_move(0, at(&g, s), field, Cause::Effect);
+        e.batch = 99;
+        e
+    });
+    let told: Vec<i64> = numbers(&tell(&mut g, &evs), "\"obj\":{\"o\":").into_iter().map(|x| x.0).collect();
+    assert_eq!(told.len(), 3, "three moved: {told:?}");
+    assert_eq!(told[0], 10, "known slot 10 first: {told:?}");
+    assert!(told[1] >= SLOTS && told[2] >= SLOTS && told.is_sorted(), "sorted by number: {told:?}");
+    let mut o = Out::default();
+    let mut defs = Defs::default();
+    write_view(&mut o, &mut For { g: &mut g, seat: 0, defs: &mut defs, nums: &nums });
+    let view = o.finish();
+    let list = view.split("\"z\":\"battlefield\"").nth(1).expect("battlefield");
+    let list: Vec<i64> = numbers(list.split("\"z\":").next().unwrap_or_default(), "{\"o\":")
+        .into_iter()
+        .map(|x| x.0)
+        .collect();
+    assert_eq!(list, told, "view list matches number order: {list:?}");
+}
+
+/// Plays seat 0 through casting `FREE` (slot 1) and `tuck_card` (`TUCK` draws slot 1 < 5; `TUCK_BOT` draws slot 9 > 5),
+/// leaving `OTHER` (slot 5, known all along) and the drawn `FREE` (slot 1 or slot 9, drawn number) in seat 0's hand.
+fn own_drawn_setup(tuck_card: u16) -> Setup {
+    let mut decks = vec![vec![PLAIN; 12]; N];
+    // Opening 7 + turn-1 draw = slots 0..8; library holds slots 8 and 9 (both `FREE`), so exiling top (slot 8) face
+    // down and shuffling slot 1 into the library leaves {slot 1, slot 9}.
+    decks[0] = vec![tuck_card, FREE, PLAIN, PLAIN, PLAIN, OTHER, PLAIN, PLAIN, FREE, FREE];
+    setup_of(7, decks.clone(), decks)
+}
+
+/// Runs `s` until seat 0 has cast `FREE` and `tuck_card` (targeting `FREE`) and holds priority again in Main 1 with
+/// both `OTHER` and the newly drawn `FREE` castable; returns that ask and the true engine slot of the drawn `FREE`.
+fn reach_after_tuck(s: &mut Session<RealBook>, tuck_card: u16) -> (Ask, u16) {
+    let mut cast_free = false;
+    let mut cast_tuck = false;
+    for _ in 0..200 {
+        let mut ask = None;
+        for seat in 0..N as u8 {
+            for line in s.take_out(seat) {
+                let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                if wire::kind(&v) == "decision" {
+                    ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                }
+            }
+        }
+        let (seat, a) = ask.expect("a decision");
+        let cast_of = |c: u16| a.options.iter().find(|o| o.act == "cast" && o.card == Some(i64::from(c)));
+        if seat == 0 && cast_free && cast_tuck && a.kind == "priority" && a.stack == 0 {
+            let free_slot = s
+                .posed()
+                .expect("posed")
+                .codes
+                .iter()
+                .filter_map(|&c| match gx_core::legal::operand::decode(c) {
+                    gx_core::legal::operand::Action::Cast { slot, .. } if matches!(slot, 1 | 9) => Some(slot),
+                    _ => None,
+                })
+                .next()
+                .expect("drawn FREE cast option");
+            return (a, free_slot);
+        }
+        let pick = if seat == 0 && !cast_free && cast_of(FREE).is_some() {
+            cast_free = true;
+            cast_of(FREE)
+        } else if seat == 0 && cast_free && !cast_tuck && cast_of(tuck_card).is_some() {
+            cast_tuck = true;
+            cast_of(tuck_card)
+        } else {
+            ["keep", "choose", "done", "pass"]
+                .iter()
+                .find_map(|w| a.options.iter().find(|o| o.act == *w))
+                .or(a.options.first())
+        };
+        let ids = vec![pick.expect("option").id];
+        s.answer(seat, &Answer { tag: a.tag, ids })
+            .unwrap_or_else(|e| panic!("seat {seat}: {}", e.reason()));
+    }
+    panic!("never reached priority after TUCK");
+}
+
+/// CR 400.2, 406.3, 701.24a (#7947): after seat 0 exiles the top of its library face down, shuffles slot 1 (`FREE`)
+/// into the library alongside slot 9 (`FREE`), and draws one of the two, the wire casts list `OTHER` (known slot 5)
+/// before `FREE` (drawn number) whether slot 1 or slot 9 was drawn, and a native `fixed` bot gets the same option
+/// order and makes the same choice as the wire `fixed` bot.
+#[test]
+fn own_drawn_card_options_do_not_tell_its_slot_and_match_native_bots() {
+    for (tuck_card, want_slot) in [(TUCK, 1u16), (TUCK_BOT, 9u16)] {
+        let mut s = start(own_drawn_setup(tuck_card));
+        let (a, free_slot) = reach_after_tuck(&mut s, tuck_card);
+        assert_eq!(free_slot, want_slot, "tuck {tuck_card}: expected slot {want_slot}");
+        let casts: Vec<i64> = a
+            .options
+            .iter()
+            .filter(|o| o.act == "cast")
+            .map(|o| o.card.expect("known card in hand"))
+            .collect();
+        assert_eq!(
+            casts,
+            vec![i64::from(OTHER), i64::from(FREE)],
+            "drawn slot {free_slot}: OTHER (slot 5) must precede drawn FREE"
+        );
+
+        // Parity between wire `fixed` and native `native-fixed` for BOTH low (slot 1 < 5) and high (slot 9 > 5) drawn
+        // own cards: both pass Main 1 into Main 2 where `fixed` casts the first listed cast (`OTHER`, not slot 1 `FREE`).
+        let mut wire_s = start(own_drawn_setup(tuck_card));
+        reach_after_tuck(&mut wire_s, tuck_card);
+        let mut nat_s = start(own_drawn_setup(tuck_card));
+        reach_after_tuck(&mut nat_s, tuck_card);
+        nat_s.mute(0);
+        nat_s.take_out(0);
+
+        let mut wire_bots: [Policy; N] = core::array::from_fn(|_| Policy::fixed());
+        let mut nat_bots: [_; N] = core::array::from_fn(|i| {
+            let mut b = registry::baseline("fixed").expect("fixed");
+            gx_policy::Policy::reset(&mut b, 7, i as u8);
+            b
+        });
+        let mut wire_first_cast = None;
+        let mut nat_first_cast = None;
+        for _ in 0..40 {
+            let Some(p) = wire_s.posed() else { break };
+            let seat = p.decision.answerer;
+            let line = wire_s.resync(seat).pop().expect("decision");
+            let ask = wire::read_ask(&wire::read(&line).expect("json")).expect("ask");
+            let wa = wire_bots[usize::from(seat)].choose(&ask);
+            if wire_first_cast.is_none() && seat == 0 {
+                let chosen = ask.options.iter().find(|o| o.id == wa.ids[0]);
+                if chosen.is_some_and(|o| o.act == "cast") {
+                    wire_first_cast = chosen.and_then(|o| o.card);
+                }
+            }
+            wire_s.answer(seat, &wa).unwrap_or_else(|e| panic!("wire: {}", e.reason()));
+
+            let na = nat_s
+                .native_choose(seat, &mut nat_bots[usize::from(seat)])
+                .expect("native");
+            if nat_first_cast.is_none() && seat == 0
+                && let gx_core::legal::operand::Action::Cast { slot, .. } =
+                    gx_core::legal::operand::decode(na.ids[0])
+            {
+                nat_first_cast = Some(if slot == 5 { i64::from(OTHER) } else { i64::from(FREE) });
+            }
+            nat_s
+                .answer_codes(seat, &na)
+                .unwrap_or_else(|e| panic!("native: {}", e.reason()));
+            if wire_first_cast.is_some() && nat_first_cast.is_some() {
+                break;
+            }
+        }
+        assert_eq!(wire_first_cast, Some(i64::from(OTHER)), "slot {want_slot}: wire fixed casts OTHER first");
+        assert_eq!(nat_first_cast, Some(i64::from(OTHER)), "slot {want_slot}: native fixed casts OTHER first");
+        assert_eq!(wire_s.chain(), nat_s.chain(), "slot {want_slot}: wire and native fixed play the same game");
+        assert_eq!(wire_s.answers(), nat_s.answers(), "slot {want_slot}: wire and native fixed record the same answers");
+    }
+}
+
+/// CR 400.2, 406.3, 510.1c, 701.24a (#7947): seat 0's own drawn-number card (`FREE`, slot 1 or slot 9) and known card
+/// (`OTHER`, slot 5) are stolen by seat 1 and block seat 0's 5/5. Seat 0 is always asked about `OTHER` (slot 5) before
+/// the drawn `FREE`, so the division order does not reveal which slot was drawn.
+#[test]
+fn combat_damage_division_does_not_tell_an_own_drawn_card_slot() {
+    for (tuck_card, want_slot) in [(TUCK, 1u16), (TUCK_BOT, 9u16)] {
+        let mut decks = vec![vec![PLAIN; 12]; N];
+        decks[0] = vec![tuck_card, FREE, HASTY, PLAIN, PLAIN, OTHER, PLAIN, PLAIN, FREE, FREE];
+        decks[1][2] = STEAL;
+        let setup = setup_of(7, decks.clone(), decks);
+        let mut s = start(setup);
+        let (first_a, free_slot) = reach_after_tuck(&mut s, tuck_card);
+        assert_eq!(free_slot, want_slot, "tuck {tuck_card}: expected slot {want_slot}");
+        let mut told = Told::default();
+        let mut pending = Some((0u8, first_a));
+        // Seat 0 casts OTHER and drawn FREE on turn 1, holds HASTY until turn 5 (after seat 1 casts STEAL on turn 2).
+        let mut checked = false;
+        for _ in 0..300 {
+            let mut ask = pending.take();
+            for seat in 0..N as u8 {
+                for line in s.take_out(seat) {
+                    let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                    if wire::kind(&v) == "decision" {
+                        ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                    }
+                    told[usize::from(seat)].push(line);
+                }
+            }
+            let (seat, a) = ask.expect("a decision");
+            if seat == 0 && a.kind == "choose" && a.turn == 5 {
+                let line = told[0].last().expect("ask");
+                let (first_o, later, given_n) = about(line);
+                assert_eq!((later, given_n), (1, 0), "slot {free_slot}: {line}");
+                assert_eq!(first_o, 5, "slot {free_slot}: OTHER (5) must be asked first: {line}");
+                assert!(
+                    line.contains("\"blk\":[5,"),
+                    "slot {free_slot}: blocker list must put OTHER (5) before drawn FREE: {line}"
+                );
+                checked = true;
+                break;
+            }
+            let cast_of = |c: u16| a.options.iter().find(|o| o.act == "cast" && o.card == Some(i64::from(c)));
+            let ids = if seat == 0 && a.kind == "declare_attackers" && a.turn == 5 {
+                let id = a.options.iter().find(|o| o.act == "attack" && o.target_seat == Some(1)).expect("attack").id;
+                vec![id]
+            } else if seat == 1 && a.kind == "declare_blockers" && a.turn == 5 {
+                let blks: Vec<u32> = a.options.iter().filter(|o| o.act == "block").map(|o| o.id).collect();
+                assert_eq!(blks.len(), 2, "slot {free_slot}: two stolen blockers");
+                blks
+            } else {
+                let pick = if seat == 0 && a.turn == 1 {
+                    cast_of(OTHER).or_else(|| cast_of(FREE))
+                } else if seat == 1 && a.turn == 2 {
+                    cast_of(STEAL)
+                } else if seat == 0 && a.turn == 5 {
+                    cast_of(HASTY)
+                } else {
+                    None
+                }
+                .or_else(|| ["done", "pass"].iter().find_map(|w| a.options.iter().find(|o| o.act == *w)))
+                .or(a.options.first());
+                vec![pick.expect("option").id]
+            };
+            s.answer(seat, &Answer { tag: a.tag, ids })
+                .unwrap_or_else(|e| panic!("seat {seat}: {}", e.reason()));
+        }
+        assert!(checked, "slot {want_slot}: reached combat damage division");
+    }
+}
+
+/// Drives `own_drawn_setup(tuck_card)` until seat 0 has cast `OTHER` (slot 5) and drawn `FREE` (slot 1 or slot 9)
+/// on turn 1 and reaches its turn-5 `DeclareAttackers` decision with both creatures ready to attack.
+fn reach_own_attackers(tuck_card: u16, want_slot: u16) -> (Session<RealBook>, Ask) {
+    let mut s = start(own_drawn_setup(tuck_card));
+    let (first_a, free_slot) = reach_after_tuck(&mut s, tuck_card);
+    assert_eq!(free_slot, want_slot, "tuck {tuck_card}: expected slot {want_slot}");
+    let mut pending = Some((0u8, first_a));
+    for _ in 0..300 {
+        let mut ask = pending.take();
+        for seat in 0..N as u8 {
+            for line in s.take_out(seat) {
+                let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                if wire::kind(&v) == "decision" {
+                    ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                }
+            }
+        }
+        let (seat, a) = ask.expect("a decision");
+        if seat == 0 && a.kind == "declare_attackers" && a.turn == 5 {
+            return (s, a);
+        }
+        let cast_of = |c: u16| a.options.iter().find(|o| o.act == "cast" && o.card == Some(i64::from(c)));
+        let pick = if seat == 0 && a.turn == 1 {
+            cast_of(OTHER).or_else(|| cast_of(FREE))
+        } else {
+            None
+        }
+        .or_else(|| ["done", "pass"].iter().find_map(|w| a.options.iter().find(|o| o.act == *w)))
+        .or(a.options.first());
+        s.answer(seat, &Answer { tag: a.tag, ids: vec![pick.expect("opt").id] })
+            .unwrap_or_else(|e| panic!("seat {seat}: {}", e.reason()));
+    }
+    panic!("slot {want_slot}: never reached turn-5 declare_attackers");
+}
+
+/// CR 508.1a (#7947): with own known `OTHER` (slot 5) and own drawn-number `FREE` (slot 1 or slot 9), both wire
+/// `fixed` and native `fixed` declare TWO attackers in both cases (no lower-slot attacker is lost behind `gx-core`'s
+/// attack cursor), produce the same event chain and answers, and still send a drawn wire number for `FREE`.
+#[test]
+fn own_drawn_card_attack_declaration_keeps_both_attackers_and_matches_wire_and_native() {
+    use gx_core::legal::operand::{Action, decode};
+    for (tuck_card, want_slot) in [(TUCK, 1u16), (TUCK_BOT, 9u16)] {
+        let (mut ws, first_ask) = reach_own_attackers(tuck_card, want_slot);
+        let free_id = first_ask
+            .options
+            .iter()
+            .find(|o| o.act == "attack" && o.card == Some(i64::from(FREE)))
+            .expect("FREE attack option")
+            .id;
+        assert!(
+            ((free_id >> 12) & 0xfff) >= SLOTS as u32,
+            "slot {want_slot}: FREE wire option id still carries drawn number, not slot"
+        );
+        let mut wbot = Policy::fixed();
+        let mut cur = Some(first_ask);
+        let mut wire_attacks = 0usize;
+        for _ in 0..8 {
+            let Some(p) = ws.posed() else { break };
+            if p.decision.answerer != 0 || p.decision.kind != gx_core::control::DecisionKind::DeclareAttackers {
+                break;
+            }
+            let a = cur.take().unwrap_or_else(|| {
+                let line = ws.resync(0).pop().expect("decision");
+                wire::read_ask(&wire::read(&line).expect("json")).expect("ask")
+            });
+            let ans = wbot.choose(&a);
+            if a.options.iter().any(|o| o.id == ans.ids[0] && o.act == "attack") {
+                wire_attacks += 1;
+            }
+            ws.answer(0, &ans).unwrap_or_else(|e| panic!("wire: {}", e.reason()));
+        }
+
+        let (mut ns, _) = reach_own_attackers(tuck_card, want_slot);
+        let mut nbot = registry::baseline("fixed").expect("fixed");
+        gx_policy::Policy::reset(&mut nbot, 7, 0);
+        let mut nat_attacks = 0usize;
+        for _ in 0..8 {
+            let Some(p) = ns.posed() else { break };
+            if p.decision.answerer != 0 || p.decision.kind != gx_core::control::DecisionKind::DeclareAttackers {
+                break;
+            }
+            let ans = ns.native_choose(0, &mut nbot).expect("native");
+            if matches!(decode(ans.ids[0]), Action::Attack { .. }) {
+                nat_attacks += 1;
+            }
+            ns.answer_codes(0, &ans).unwrap_or_else(|e| panic!("native: {}", e.reason()));
+        }
+        assert_eq!(wire_attacks, 2, "slot {want_slot}: wire fixed must attack with both creatures");
+        assert_eq!(nat_attacks, 2, "slot {want_slot}: native fixed must attack with both creatures");
+        assert_eq!(ws.chain(), ns.chain(), "slot {want_slot}: wire and native chains match");
+        assert_eq!(ws.answers(), ns.answers(), "slot {want_slot}: wire and native answers match");
+    }
+}
+
+/// CR 508.1a (#7947): muted and unmuted native seats (`fixed`, `random`, `heuristic`, `hbot`) play identical games
+/// across both slot 1 and slot 9 own-drawn setups, with unique option ids on every decision.
+#[test]
+fn own_drawn_card_muted_and_open_native_bots_play_the_same_game() {
+    for name in ["fixed", "random", "heuristic", "hbot"] {
+        for tuck_card in [TUCK, TUCK_BOT] {
+            let run = |mute: bool| {
+                let mut s = start(own_drawn_setup(tuck_card));
+                reach_after_tuck(&mut s, tuck_card);
+                if mute {
+                    for q in 0..N as u8 {
+                        s.mute(q);
+                        s.take_out(q);
+                    }
+                }
+                let mut bots: [_; N] = core::array::from_fn(|i| {
+                    let mut b = registry::baseline(name).expect("registered");
+                    gx_policy::Policy::reset(&mut b, 7, i as u8);
+                    b
+                });
+                let mut n = 0usize;
+                for _ in 0..600 {
+                    let Some(p) = s.posed() else { break };
+                    let seat = p.decision.answerer;
+                    if !mute {
+                        let line = s.resync(seat).pop().expect("decision");
+                        let ask = wire::read_ask(&wire::read(&line).expect("json")).expect("ask");
+                        let mut ids: Vec<u32> = ask.options.iter().map(|o| o.id).collect();
+                        let k = ids.len();
+                        ids.sort_unstable();
+                        ids.dedup();
+                        assert_eq!(k, ids.len(), "{name} {tuck_card}: one id per option");
+                    }
+                    let a = s.native_choose(seat, &mut bots[usize::from(seat)]).expect("native");
+                    s.answer_codes(seat, &a).unwrap_or_else(|e| panic!("{}", e.reason()));
+                    n += 1;
+                }
+                (s.chain(), n)
+            };
+            assert_eq!(run(true), run(false), "{name} {tuck_card}: muted vs open");
+        }
+    }
+}
+
+/// CR 508.1a (#7947): saving and resuming (both `export`/`Session::replay` and `FileSink`/`record::resume`) in the
+/// middle of a buffered attack declaration with an own drawn-number attacker restarts that declaration from its
+/// start (like `session::divide`), and once both attackers are declared, live, export-replayed, and record-resumed
+/// sessions match on chain hash and recorded entries for both slot 1 and slot 9.
+#[test]
+fn save_and_resume_in_the_middle_of_an_attack_declaration() {
+    let base = std::env::var_os("TEST_TMPDIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| option_env!("CARGO_TARGET_TMPDIR").map(std::path::PathBuf::from))
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join(format!("gx-hn-atk-resume-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    for (tuck_card, want_slot) in [(TUCK, 1u16), (TUCK_BOT, 9u16)] {
+        let (mut s, first_ask) = reach_own_attackers(tuck_card, want_slot);
+        let names = s.card_names().to_vec();
+        let pins = Pins::current(&names);
+        let first_id = first_ask.options.iter().find(|o| o.act == "attack").expect("first").id;
+        s.answer(0, &Answer { tag: first_ask.tag, ids: vec![first_id] })
+            .unwrap_or_else(|e| panic!("first attack: {}", e.reason()));
+        let mid_line = s.export();
+        let mut from_export =
+            Session::replay(book(), names.clone(), &mid_line).unwrap_or_else(|e| panic!("{e}"));
+        let game_id = format!("hn-atk-{want_slot}");
+        let hdr = Header {
+            game: game_id.clone(),
+            pins: pins.clone(),
+            seats: vec!["human".into(); N],
+            setup: s.setup().clone(),
+            source: None,
+        };
+        let mut file_s = start(s.setup().clone());
+        let sink = FileSink::create(&dir, &hdr, false).unwrap_or_else(|e| panic!("{e}"));
+        file_s.set_sink(Box::new(sink));
+        for entry in s.entries() {
+            let record::Entry::Answer(id) = entry else { panic!("unexpected leave") };
+            let p = file_s.posed().expect("posed");
+            let (tag, seat) = (file_s.tag().unwrap_or(0), p.decision.answerer);
+            file_s
+                .answer_codes(seat, &Answer { tag, ids: vec![id] })
+                .unwrap_or_else(|e| panic!("{}", e.reason()));
+        }
+        let rec_path = record::path(&dir, &game_id);
+        let (_, mut resumed) =
+            record::resume(book(), names, &pins, &rec_path, false).unwrap_or_else(|e| panic!("{e}"));
+        for (label, r) in [("export", &mut from_export), ("record", &mut resumed)] {
+            assert_eq!((r.chain(), r.entries()), (s.chain(), s.entries()), "slot {want_slot} {label}");
+            let ask1 = wire::read_ask(&wire::read(&r.resync(0).pop().expect("ask")).expect("json")).expect("ask");
+            assert_eq!(ask1.options.iter().filter(|o| o.act == "attack").count(), 6, "slot {want_slot} {label}: declaration restarts from start");
+            let id1 = ask1.options.iter().find(|o| o.act == "attack").expect("first").id;
+            r.answer(0, &Answer { tag: ask1.tag, ids: vec![id1] })
+                .unwrap_or_else(|e| panic!("first attack: {}", e.reason()));
+            let ask2 = wire::read_ask(&wire::read(&r.resync(0).pop().expect("ask")).expect("json")).expect("ask");
+            assert_eq!(ask2.options.iter().filter(|o| o.act == "attack").count(), 3, "slot {want_slot} {label}: second attacker open");
+            let id2 = ask2.options.iter().find(|o| o.act == "attack").expect("second").id;
+            r.answer(0, &Answer { tag: ask2.tag, ids: vec![id2] })
+                .unwrap_or_else(|e| panic!("second attack: {}", e.reason()));
+        }
+        let ask_s = wire::read_ask(&wire::read(&s.resync(0).pop().expect("ask")).expect("json")).expect("ask");
+        assert_eq!(ask_s.options.iter().filter(|o| o.act == "attack").count(), 3, "slot {want_slot} live: second attacker open");
+        let second_id = ask_s.options.iter().find(|o| o.act == "attack").expect("second").id;
+        s.answer(0, &Answer { tag: ask_s.tag, ids: vec![second_id] })
+            .unwrap_or_else(|e| panic!("live second attack: {}", e.reason()));
+        assert_eq!(from_export.chain(), s.chain(), "slot {want_slot}: export resume matches live");
+        assert_eq!(resumed.chain(), s.chain(), "slot {want_slot}: record resume matches live");
+        assert_eq!(resumed.entries(), s.entries(), "slot {want_slot}: record entries match live");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// CR 509.1a (#7947): `DeclareBlockers` has no slot cursor in `gx-core`, so sorting own drawn-number `FREE` (slot 1
+/// or slot 9) after known `OTHER` (slot 5) keeps both blockers available when declared one at a time on both wire and
+/// native seats.
+#[test]
+fn own_drawn_card_block_declaration_has_no_cursor_and_keeps_both_blockers() {
+    for (tuck_card, want_slot) in [(TUCK, 1u16), (TUCK_BOT, 9u16)] {
+        let mut setup = own_drawn_setup(tuck_card);
+        setup.decks[1][2] = HASTY;
+        setup.deal.iter_mut().for_each(|d| d.libraries[1][2] = HASTY);
+        let mut s = start(setup);
+        let (first_a, free_slot) = reach_after_tuck(&mut s, tuck_card);
+        assert_eq!(free_slot, want_slot);
+        let mut pending = Some((0u8, first_a));
+        let mut blocked = 0usize;
+        for _ in 0..300 {
+            let mut ask = pending.take();
+            for seat in 0..N as u8 {
+                for line in s.take_out(seat) {
+                    let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                    if wire::kind(&v) == "decision" {
+                        ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                    }
+                }
+            }
+            let (seat, a) = ask.expect("a decision");
+            if seat == 0 && a.kind == "declare_blockers" && a.turn == 2 {
+                let blks: Vec<_> = a.options.iter().filter(|o| o.act == "block").collect();
+                if blocked == 0 {
+                    assert_eq!(blks.len(), 2, "slot {want_slot}: two blockers offered");
+                    assert_eq!(blks[0].card, Some(i64::from(OTHER)), "slot {want_slot}: OTHER (slot 5) precedes drawn FREE");
+                    assert_eq!(blks[1].card, Some(i64::from(FREE)), "slot {want_slot}: drawn FREE is second");
+                    s.answer(0, &Answer { tag: a.tag, ids: vec![blks[0].id] }).unwrap_or_else(|e| panic!("{}", e.reason()));
+                    blocked = 1;
+                    continue;
+                }
+                assert_eq!(blks.len(), 1, "slot {want_slot}: drawn FREE still offered after higher-slot OTHER");
+                assert_eq!(blks[0].card, Some(i64::from(FREE)), "slot {want_slot}: remaining blocker is FREE");
+                s.answer(0, &Answer { tag: a.tag, ids: vec![blks[0].id] }).unwrap_or_else(|e| panic!("{}", e.reason()));
+                blocked = 2;
+                break;
+            }
+            let cast_of = |c: u16| a.options.iter().find(|o| o.act == "cast" && o.card == Some(i64::from(c)));
+            let pick = if seat == 0 && a.turn == 1 {
+                cast_of(OTHER).or_else(|| cast_of(FREE))
+            } else if seat == 1 && a.turn == 2 {
+                cast_of(HASTY).or_else(|| a.options.iter().find(|o| o.act == "attack" && o.target_seat == Some(0)))
+            } else {
+                None
+            }
+            .or_else(|| ["done", "pass"].iter().find_map(|w| a.options.iter().find(|o| o.act == *w)))
+            .or(a.options.first());
+            s.answer(seat, &Answer { tag: a.tag, ids: vec![pick.expect("opt").id] })
+                .unwrap_or_else(|e| panic!("seat {seat}: {}", e.reason()));
+        }
+        assert_eq!(blocked, 2, "slot {want_slot}: both blockers declared one at a time");
+    }
+}
+
+/// CR 508.1a, 400.2, 406.3 (#7947): when seat 1 steals seat 0's drawn-number `FREE` (slot 1 or slot 9) alongside
+/// seat 1's own known `OTHER` (higher slot), every visible attacker keeps engine slot order so wire `fixed` and all
+/// four native bots (`fixed`, `first`, `heuristic`, `hbot`) declare TWO attackers (one at a time) for both slots,
+/// wire and native `fixed` agree on chain and answers, `FREE` keeps its drawn wire number, and both-at-once answers
+/// succeed in either order.
+#[test]
+fn stolen_drawn_creature_attack_wire_and_native_agree() {
+    use gx_core::control::DecisionKind;
+    use gx_core::legal::operand::{Action, decode};
+    for (tuck_card, want_slot) in [(TUCK, 1u16), (TUCK_BOT, 9u16)] {
+        let make = || {
+            let mut setup = own_drawn_setup(tuck_card);
+            (setup.decks[1][2], setup.decks[1][3]) = (STEAL, OTHER);
+            setup
+                .deal
+                .iter_mut()
+                .for_each(|d| (d.libraries[1][2], d.libraries[1][3]) = (STEAL, OTHER));
+            let mut s = start(setup);
+            let (first_a, free_slot) = reach_after_tuck(&mut s, tuck_card);
+            assert_eq!(free_slot, want_slot);
+            let mut pending = Some((0u8, first_a));
+            for _ in 0..300 {
+                let mut ask = pending.take();
+                for seat in 0..N as u8 {
+                    for line in s.take_out(seat) {
+                        let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                        if wire::kind(&v) == "decision" {
+                            ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                        }
+                    }
+                }
+                let (seat, a) = ask.expect("a decision");
+                if seat == 1 && a.kind == "declare_attackers" && a.turn == 6 {
+                    return (s, a);
+                }
+                let cast_of = |c: u16| a.options.iter().find(|o| o.act == "cast" && o.card == Some(i64::from(c)));
+                let pick = if seat == 0 && a.turn == 1 {
+                    cast_of(FREE)
+                } else if seat == 1 && a.turn == 2 {
+                    cast_of(OTHER).or_else(|| cast_of(STEAL))
+                } else {
+                    None
+                }
+                .or_else(|| ["done", "pass"].iter().find_map(|w| a.options.iter().find(|o| o.act == *w)))
+                .or(a.options.first());
+                s.answer(seat, &Answer { tag: a.tag, ids: vec![pick.expect("opt").id] })
+                    .unwrap_or_else(|e| panic!("seat {seat}: {}", e.reason()));
+            }
+            panic!("slot {want_slot}: never reached seat 1 declare_attackers");
+        };
+        let (mut ws, first_ask) = make();
+        let free_id = first_ask
+            .options
+            .iter()
+            .find(|o| o.act == "attack" && o.card == Some(i64::from(FREE)))
+            .expect("FREE attack option")
+            .id;
+        assert!(
+            ((free_id >> 12) & 0xfff) >= SLOTS as u32,
+            "slot {want_slot}: stolen FREE wire option id still carries drawn number"
+        );
+        let mut wbot = Policy::fixed();
+        let mut cur = Some(first_ask);
+        let mut wire_attacks = 0usize;
+        while ws
+            .posed()
+            .is_some_and(|p| p.decision.kind == DecisionKind::DeclareAttackers && p.decision.answerer == 1)
+        {
+            let a = cur.take().unwrap_or_else(|| {
+                let line = ws.resync(1).pop().expect("decision");
+                wire::read_ask(&wire::read(&line).expect("json")).expect("ask")
+            });
+            let ans = wbot.choose(&a);
+            wire_attacks += usize::from(a.options.iter().any(|o| o.id == ans.ids[0] && o.act == "attack"));
+            ws.answer(1, &ans).unwrap_or_else(|e| panic!("wire: {}", e.reason()));
+        }
+        assert_eq!(wire_attacks, 2, "slot {want_slot}: wire fixed must attack with 2 creatures");
+
+        for name in ["fixed", "first", "heuristic", "hbot"] {
+            let (mut ns, _) = make();
+            let mut nbot = registry::baseline(name).expect("baseline");
+            gx_policy::Policy::reset(&mut nbot, 7, 1);
+            let mut nat_attacks = 0usize;
+            while ns
+                .posed()
+                .is_some_and(|p| p.decision.kind == DecisionKind::DeclareAttackers && p.decision.answerer == 1)
+            {
+                let ans = ns.native_choose(1, &mut nbot).expect("native");
+                nat_attacks += usize::from(matches!(decode(ans.ids[0]), Action::Attack { .. }));
+                ns.answer_codes(1, &ans).unwrap_or_else(|e| panic!("{name}: {}", e.reason()));
+            }
+            assert_eq!(nat_attacks, 2, "slot {want_slot}: native {name} must attack with 2 creatures");
+            if name == "fixed" {
+                assert_eq!(ws.chain(), ns.chain(), "slot {want_slot}: wire and native fixed chains agree");
+                assert_eq!(ws.answers(), ns.answers(), "slot {want_slot}: wire and native fixed answers agree");
+            }
+        }
+        for rev in [false, true] {
+            let (mut bs, a) = make();
+            let mut ids: Vec<u32> = [FREE, OTHER]
+                .into_iter()
+                .map(|c| {
+                    a.options
+                        .iter()
+                        .find(|o| o.act == "attack" && o.card == Some(i64::from(c)))
+                        .expect("attack")
+                        .id
+                })
+                .collect();
+            if rev {
+                ids.reverse();
+            }
+            bs.answer(1, &Answer { tag: a.tag, ids })
+                .unwrap_or_else(|e| panic!("slot {want_slot} rev {rev}: {}", e.reason()));
+        }
+    }
+}
+
+/// CR 400.2, 406.3, 603.3b (#7947): simultaneous `trigger_order` options and their `n` row indices are ordered by
+/// source told number when any pending source has a drawn number (on wire and for native bots alike), so slot 1 and
+/// slot 9 send identical `trigger_order` decisions; both single answers and 3-trigger `answer_chain` permutations
+/// place triggers on the stack in the requested order.
+#[test]
+fn trigger_order_does_not_tell_an_own_drawn_card_slot() {
+    let reach = |tuck_card: u16, extra: Option<u16>| {
+        let mut decks = vec![vec![PLAIN; 12]; N];
+        let slot6 = extra.unwrap_or(PLAIN);
+        decks[0] = vec![tuck_card, TRIG_A, PLAIN, PLAIN, PLAIN, TRIG_B, slot6, PLAIN, TRIG_A, TRIG_A];
+        let mut s = start(setup_of(7, decks.clone(), decks));
+        let mut cast_first = false;
+        let mut cast_tuck = false;
+        let mut cast_rest = 0usize;
+        let want_rest = if extra.is_some() { 3 } else { 2 };
+        for _ in 0..300 {
+            let mut ask = None;
+            for seat in 0..N as u8 {
+                for line in s.take_out(seat) {
+                    let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                    if wire::kind(&v) == "decision" {
+                        ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}")), line));
+                    }
+                }
+            }
+            let (seat, a, line) = ask.expect("a decision");
+            if seat == 0 && a.kind == "trigger_order" {
+                return (s, a, line);
+            }
+            let cast_of = |c: u16| a.options.iter().find(|o| o.act == "cast" && o.card == Some(i64::from(c)));
+            let pick = if seat == 0 && a.turn == 1 && a.kind == "priority" && a.stack == 0 {
+                if !cast_first && cast_of(TRIG_A).is_some() {
+                    cast_first = true;
+                    cast_of(TRIG_A)
+                } else if cast_first && !cast_tuck && cast_of(tuck_card).is_some() {
+                    cast_tuck = true;
+                    cast_of(tuck_card)
+                } else if cast_tuck && cast_rest < want_rest {
+                    let c = [TRIG_B, TRIG_A, TRIG_C][cast_rest];
+                    let found = cast_of(c);
+                    if found.is_some() {
+                        cast_rest += 1;
+                    }
+                    found
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+            .or_else(|| ["keep", "choose", "done", "pass"].iter().find_map(|w| a.options.iter().find(|o| o.act == *w)))
+            .or(a.options.first());
+            s.answer(seat, &Answer { tag: a.tag, ids: vec![pick.expect("opt").id] })
+                .unwrap_or_else(|e| panic!("seat {seat}: {}", e.reason()));
+        }
+        panic!("tuck {tuck_card}: never reached trigger_order");
+    };
+
+    // 2 triggers (`TRIG_B` known slot 5, drawn `TRIG_A` slot 1 vs slot 9): identical wire lines & wire/native parity.
+    let mut lines_2 = Vec::new();
+    for tuck_card in [TUCK, TUCK_BOT] {
+        let (mut ws, a, line) = reach(tuck_card, None);
+        let cards: Vec<Option<i64>> = a.options.iter().map(|o| o.card).collect();
+        let ns: Vec<Option<i64>> = a.options.iter().map(|o| o.n).collect();
+        assert_eq!(cards, vec![Some(i64::from(TRIG_B)), Some(i64::from(TRIG_A))], "tuck {tuck_card}");
+        assert_eq!(ns, vec![Some(0), Some(1)], "tuck {tuck_card}: told rows are 0, 1");
+        lines_2.push(as_met(&[line])[0].replace("\"card\":17", "\"card\":13"));
+        let wans = Policy::fixed().choose(&a);
+        ws.answer(0, &wans).unwrap_or_else(|e| panic!("wire: {}", e.reason()));
+        for name in ["fixed", "first", "heuristic", "hbot"] {
+            let (mut ns, _, _) = reach(tuck_card, None);
+            let mut nbot = registry::baseline(name).expect("baseline");
+            gx_policy::Policy::reset(&mut nbot, 7, 0);
+            let nans = ns.native_choose(0, &mut nbot).expect("native");
+            ns.answer_codes(0, &nans).unwrap_or_else(|e| panic!("{name}: {}", e.reason()));
+            assert_eq!(ws.chain(), ns.chain(), "tuck {tuck_card} {name}: chain matches wire");
+            assert_eq!(ws.answers(), ns.answers(), "tuck {tuck_card} {name}: answers match wire");
+        }
+        // Picking option 1 (drawn `TRIG_A`) puts `TRIG_A` on the stack below `TRIG_B`.
+        let (mut s2, a2, _) = reach(tuck_card, None);
+        s2.answer(0, &Answer { tag: a2.tag, ids: vec![a2.options[1].id] })
+            .unwrap_or_else(|e| panic!("pick second: {}", e.reason()));
+        let view = s2.resync(0)[0].clone();
+        let stack = view.split("\"z\":\"stack\"").nth(1).expect("stack");
+        let stack = stack.split("\"z\":").next().unwrap_or(stack);
+        let srcs: Vec<i64> = numbers(stack, "\"src\":").into_iter().map(|x| x.0).collect();
+        assert_eq!(srcs.len(), 2, "tuck {tuck_card}: two triggers on stack: {stack}");
+        // Stack is top-first: `TRIG_B` (5) on top, drawn `TRIG_A` (>= SLOTS) underneath.
+        assert_eq!(srcs[0], 5, "tuck {tuck_card}: TRIG_B on top: {srcs:?}");
+        assert!(srcs[1] >= SLOTS, "tuck {tuck_card}: drawn TRIG_A below: {srcs:?}");
+    }
+    assert_eq!(lines_2[0], lines_2[1], "slot 1 and slot 9 send identical trigger_order lines");
+
+    // 3 triggers (`TRIG_B` slot 5, `TRIG_C` slot 6, drawn `TRIG_A` slot 1 or 9): `answer_chain` permutations apply
+    // in the exact requested order (first chosen at bottom of stack, last chosen on top).
+    for tuck_card in [TUCK, TUCK_BOT] {
+        for perm in [[0usize, 1, 2], [1, 2, 0], [2, 0, 1]] {
+            let (mut s, a, _) = reach(tuck_card, Some(TRIG_C));
+            let cards: Vec<Option<i64>> = a.options.iter().map(|o| o.card).collect();
+            assert_eq!(
+                cards,
+                vec![Some(i64::from(TRIG_B)), Some(i64::from(TRIG_C)), Some(i64::from(TRIG_A))],
+                "tuck {tuck_card}: 3 triggers in source-number order"
+            );
+            let groups: Vec<Vec<u32>> = perm.iter().map(|&i| vec![a.options[i].id]).collect();
+            s.answer_chain(0, a.tag, &groups)
+                .unwrap_or_else(|e| panic!("tuck {tuck_card} perm {perm:?}: {}", e.reason()));
+            let view = s.resync(0)[0].clone();
+            let stack = view.split("\"z\":\"stack\"").nth(1).expect("stack");
+            let stack = stack.split("\"z\":").next().unwrap_or(stack);
+            let srcs: Vec<i64> = numbers(stack, "\"src\":").into_iter().map(|x| x.0).collect();
+            assert_eq!(srcs.len(), 3, "tuck {tuck_card} perm {perm:?}: 3 triggers on stack");
+            let want_top_first: Vec<usize> = perm.into_iter().rev().collect();
+            let got: Vec<usize> = srcs
+                .iter()
+                .map(|&n| match n {
+                    5 => 0,
+                    6 => 1,
+                    n if n >= SLOTS => 2,
+                    other => panic!("unexpected src {other}"),
+                })
+                .collect();
+            assert_eq!(got, want_top_first, "tuck {tuck_card} perm {perm:?}: stack order {srcs:?}");
+        }
+    }
+}
+
+/// An offered trigger-order option as told to the seat: `(card, n, id)`.
+type ToldOrderOpt = (Option<i64>, Option<i64>, u32);
+
+/// Plays on, answering with `pick` (else keep, choose, done or pass), until seat 0 is asked for the order of its
+/// triggers; the options as it is told them: card, `n` and id.
+fn asked_for_the_order(
+    s: &mut Session<RealBook>,
+    mut pick: impl FnMut(u8, &Ask) -> Option<u32>,
+) -> (Ask, Vec<ToldOrderOpt>) {
+    for _ in 0..600 {
+        let mut ask = None;
+        for seat in 0..N as u8 {
+            for line in s.take_out(seat) {
+                let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                if wire::kind(&v) == "decision" {
+                    ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                }
+            }
+        }
+        let (seat, a) = ask.expect("a decision");
+        if seat == 0 && a.kind == "trigger_order" {
+            let told = a.options.iter().map(|o| (o.card, o.n, o.id)).collect();
+            return (a, told);
+        }
+        let plain = |w: &str| a.options.iter().find(|o| o.act == w).map(|o| o.id);
+        let id = pick(seat, &a)
+            .or_else(|| ["keep", "choose", "done", "pass"].into_iter().find_map(plain))
+            .unwrap_or_else(|| a.options[0].id);
+        s.answer(seat, &Answer { tag: a.tag, ids: vec![id] })
+            .unwrap_or_else(|e| panic!("seat {seat}: {}", e.reason()));
+    }
+    panic!("never asked for the order of triggers");
+}
+
+/// The id by which `a` offers to cast `card`, with the stack empty.
+fn casts(a: &Ask, card: u16) -> Option<u32> {
+    let of = |o: &&wire::Opt| o.act == "cast" && o.card == Some(i64::from(card));
+    (a.kind == "priority" && a.stack == 0)
+        .then(|| a.options.iter().find(of))
+        .flatten()
+        .map(|o| o.id)
+}
+
+/// CR 400.2, 406.3, 603.3b (#7947): the rows of `trigger_order` are places among those that wait, so the question after
+/// the drawn card's trigger was placed is the same whichever of the two equal cards it was.
+#[test]
+fn the_next_question_for_the_order_of_triggers_does_not_tell_the_slot() {
+    let next = |tuck: u16| {
+        let mut decks = vec![vec![PLAIN; 14]; N];
+        decks[0] = vec![tuck, TRIG_A, PLAIN, PLAIN, PLAIN, TRIG_B, TRIG_C, PLAIN];
+        decks[0].extend([TRIG_A; 8]);
+        let mut s = start(setup_of(7, decks.clone(), decks));
+        let mut script = [TRIG_A, tuck, TRIG_B, TRIG_C, TRIG_A].into_iter().peekable();
+        let (a, first) = asked_for_the_order(&mut s, |seat, a| {
+            let of = script.peek().copied().filter(|_| seat == 0 && a.turn == 1);
+            let id = casts(a, of?)?;
+            script.next();
+            Some(id)
+        });
+        let drawn = first.iter().find(|o| o.0 == Some(i64::from(TRIG_A)));
+        let ids = vec![drawn.expect("the drawn card's trigger").2];
+        s.answer(0, &Answer { tag: a.tag, ids }).unwrap_or_else(|e| panic!("{}", e.reason()));
+        (first, asked_for_the_order(&mut s, |_, _| None).1)
+    };
+    let (one, two) = (next(TUCK), next(TUCK_BOT));
+    assert_eq!((one.0.len(), one.1.len()), (3, 2));
+    assert_eq!(one, two);
+}
+
+/// The same beside a card of its own that another player controls: the triggers of the others are not counted.
+#[test]
+fn a_stolen_card_does_not_tell_its_slot_by_the_rows_of_its_owners_triggers() {
+    let told = |tuck: u16| {
+        let mut decks = vec![vec![PLAIN; 14]; N];
+        decks[0] = vec![tuck, TRIG_A, PLAIN, PLAIN, PLAIN, TRIG_B, TRIG_C, PLAIN];
+        decks[0].extend([TRIG_A; 8]);
+        decks[1][2] = STEAL;
+        let mut s = start(setup_of(7, decks.clone(), decks));
+        let mut script = [(0, 1, TRIG_A), (0, 1, tuck), (0, 1, TRIG_A), (1, 2, STEAL), (0, 5, TRIG_B), (0, 5, TRIG_C)]
+            .into_iter()
+            .peekable();
+        asked_for_the_order(&mut s, |seat, a| {
+            let (who, turn, card) = *script.peek()?;
+            let id = casts(a, card).filter(|_| (seat, a.turn) == (who, turn))?;
+            script.next();
+            Some(id)
+        })
+        .1
+    };
+    let (one, two) = (told(TUCK), told(TUCK_BOT));
+    assert_eq!(one.len(), 2, "{one:?}");
+    assert_eq!(one, two);
 }
