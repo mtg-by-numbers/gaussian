@@ -430,6 +430,9 @@ pub enum On {
     ToExile(u8),
     /// A permanent moves from the battlefield to its owner's hand.
     LeaveToHand,
+    /// An object moves into a hand from one of these zones ([`zone_bit`](crate::static_cond::zone_bit)):
+    /// looks back when it names the battlefield or a graveyard (CR 603.10a).
+    ToHand(u8),
     /// An object moves to a graveyard from anywhere.
     ToGraveyard,
     /// A step or main phase begins (CR 500.1): the step id, 16's `STEP`
@@ -734,7 +737,7 @@ impl On {
     pub const fn looks_back(self) -> bool {
         use crate::static_cond::zone_bit::{ALL, BATTLEFIELD, GRAVEYARD};
         // CR 603.6c, 603.10a: "put into exile from anywhere" is no leaves-the-battlefield ability.
-        if let Self::ToExile(from) = self {
+        if let Self::ToExile(from) | Self::ToHand(from) = self {
             return from != ALL && from & (BATTLEFIELD | GRAVEYARD) != 0;
         }
         matches!(

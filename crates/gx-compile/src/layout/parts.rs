@@ -738,6 +738,8 @@ pub(super) fn zone_change(
         (Some(Graveyard | Exile | Hand), Battlefield) => On::Enter,
         (Some(Battlefield), Graveyard) => On::Die,
         (Some(Battlefield), Hand) => On::LeaveToHand,
+        // CR 603.10a: a card put into a hand from a graveyard looks back to the graveyard.
+        (Some(Graveyard), Hand) => On::ToHand(gx_prog::static_cond::zone_bit::GRAVEYARD),
         (_, Exile) => super::library::exiled(from, objects)?,
         (None, Graveyard) => On::ToGraveyard,
         // CR 701.17a: a milled card is put into a graveyard from a library; the

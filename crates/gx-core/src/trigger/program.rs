@@ -362,6 +362,10 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             gx_view::ce::zone_bit_of(at.from, g.regions().n) & from != 0
                 || gx_state::mutant::on("exile-trigger-from-any-zone")
         }
+        // CR 603.10a: a move into a hand out of a zone the row names.
+        gx_prog::spell::On::ToHand(from) => {
+            gx_view::ce::zone_bit_of(at.from, g.regions().n) & from != 0
+        }
         // CR 702.170a: no other mark on a card in exile.
         gx_prog::spell::On::Plotted => super::subject::plotted(at.ev),
         gx_prog::spell::On::CopiesSpell => copies_spell(g, at),
@@ -914,7 +918,7 @@ fn came_from(
     let named = match t.on {
         On::ToGraveyard => e.flags & gx_view::trig_index::flags::LOOK_BACK == 0,
         On::Enter => t.this & this::FROM_ZONE != 0,
-        On::ToExile(_) => !t.on.looks_back(),
+        On::ToExile(_) | On::ToHand(_) => !t.on.looks_back(),
         _ => false,
     };
     // Engine point (CR 603.6c): wrong, the zone the object is in now is asked about.

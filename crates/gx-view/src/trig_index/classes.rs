@@ -47,6 +47,10 @@ pub fn zone_classes(on: On) -> u16 {
             of(BATTLEFIELD, b(ZoneClass::LeaveExile)) | of(!BATTLEFIELD, b(ZoneClass::ToExile))
         }
         On::LeaveToHand => b(ZoneClass::LeaveHand),
+        On::ToHand(from) => {
+            let of = |zones: u8, class: u16| if from & zones != 0 { class } else { 0 };
+            of(BATTLEFIELD, b(ZoneClass::LeaveHand)) | of(!BATTLEFIELD, b(ZoneClass::ToHand))
+        }
         On::ToGraveyard => {
             // Engine point: a card put into a graveyard from a library or a
             // hand is not heard, only one from the battlefield.

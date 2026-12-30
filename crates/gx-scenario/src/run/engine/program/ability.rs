@@ -87,6 +87,7 @@ fn carries_group(on: On) -> bool {
         | On::LeaveAlive
         | On::ToExile(_)
         | On::LeaveToHand
+        | On::ToHand(_)
         | On::ToGraveyard
         | On::Attacks
         | On::EntersAttacking

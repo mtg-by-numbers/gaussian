@@ -891,6 +891,7 @@ pub(super) fn stack_ability_routine(
                 | On::LeaveAlive
                 | On::ToExile(_)
                 | On::LeaveToHand
+                | On::ToHand(_)
                 | On::ToGraveyard
         )
     };

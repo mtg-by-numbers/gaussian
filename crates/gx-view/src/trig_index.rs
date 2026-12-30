@@ -319,6 +319,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::LeaveAlive
             | On::ToExile(_)
             | On::LeaveToHand
+            | On::ToHand(_)
             | On::ToGraveyard
             | On::Countered
             | On::Sacrifice

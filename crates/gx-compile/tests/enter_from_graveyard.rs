@@ -111,6 +111,16 @@ fn a_move_into_exile_holds_the_zones_it_leaves() {
     assert_eq!(err, "engine:zone change trigger");
 }
 
+/// CR 603.10a: a move from a graveyard to a hand (e.g. Golgari Brownscale)
+/// compiles as `On::ToHand(zone_bit::GRAVEYARD)` and looks back in time.
+#[test]
+fn graveyard_to_hand_compiles_and_looks_back() {
+    use gx_prog::static_cond::zone_bit::GRAVEYARD;
+    let row = row_of(change(Some(Zone::Graveyard), Zone::Hand)).expect("compiles");
+    assert_eq!(row.on, On::ToHand(GRAVEYARD));
+    assert!(row.on.looks_back());
+}
+
 /// CR 508.4: "enters attacking" is the attack row that follows the entry; the entry row cannot ask whether the
 /// creature is not attacking, nor one from a named zone whether it is.
 #[test]
