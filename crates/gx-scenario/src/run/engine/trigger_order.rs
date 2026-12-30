@@ -5,7 +5,7 @@ use super::{CoreEngine, Either, Game, Layout};
 use crate::run::Refusal;
 use gx_core::control::{DecisionKind, FrameKind, resolve};
 use gx_core::legal::{class, class_of};
-use gx_core::trigger::keyword::ENLIST_PUMP;
+use gx_core::trigger::keyword::{ENLIST_PUMP, EXALTED_PUMP};
 use gx_state::event::stack_word;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
@@ -23,8 +23,8 @@ impl CoreEngine {
         }
     }
 
-    /// For each of [`Self::trigger_order_sources`], whether it is enlist's pump (CR 702.154a):
-    /// the keyword's ability, which its card prints before what it does on enlisting.
+    /// For each of [`Self::trigger_order_sources`], whether it is enlist's or exalted's pump
+    /// (CR 702.83a, 702.154a): the keyword's ability, which its card prints before what else it does.
     pub fn trigger_order_pumps(&mut self) -> Result<Vec<bool>, Refusal> {
         match &mut self.game {
             Some(Either::N2(g)) => g.trigger_order_pumps(),
@@ -56,7 +56,10 @@ impl<G: Layout> Game<G> {
     }
 
     fn trigger_order_pumps(&mut self) -> Result<Vec<bool>, Refusal> {
-        self.waiting_triggers(|_, ability| ability == ENLIST_PUMP, false)
+        self.waiting_triggers(
+            |_, ability| matches!(ability, ENLIST_PUMP | EXALTED_PUMP),
+            false,
+        )
     }
 
     /// `read` of the source and ability of each trigger on offer to be ordered.

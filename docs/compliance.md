@@ -430,6 +430,28 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - when several players discard to one effect, a player's cards are asked in turn order (CR 101.4);
 - `true` for the source of one of several replacement effects applies that one (CR 616.1); of two piles the
   first is the one whose objects the case named (CR 700.3);
+- of two effects that change how a permanent enters, its own text is the first number (CR 616.1);
+- a number named for a cost the engine counts itself ("half your life", every counter) has to be the one it comes
+  to, else the case is illegal (CR 107.1a);
+- a cost with several ways to pay it counts once for each way in the numbers of the abilities; ways that differ only
+  in mana are one, and what can be paid says which (CR 602.1b);
+- what a mana ability triggered is over before the case answers it; a pass, a cast, a payment or another activation
+  comes before it (CR 603.3b);
+- one target group may name the targets of several words, each target for a word it fits (CR 601.2c);
+- `[]` takes damage on that "any player may have it deal"; `cancel decision` declines it (CR 608.2d);
+- `[]` pays the mana of a "you may pay" that asks for mana alone; of every other offer it is a no (CR 118.12);
+- one list may name an object or a player for each of several words that ask one after the other (CR 608.2d);
+- an "up to" target word that an activation or a cast leaves out has no target, and is closed before costs are paid
+  (CR 601.2c, 601.2h);
+- the objects named for a cost of "any number" say how many it is (CR 107.1c, 602.2b);
+- what is left open at the end of a case because one answer is possible, or all there is has to be taken, is answered;
+- a number or a name for a question with one possible answer, which the engine does not ask, is taken where it is that
+  answer: the only token made, the only kind of counter, the third way of a "you may forage" with nothing to forage;
+- of an effect that takes the next damage dealt, number 1 applies it to this damage (CR 615.7);
+- `ordered` of cards that were put into a library and shuffled there, or of one card, answers nothing (CR 401.4);
+- a name asked for is read with quotes or without (CR 201.4);
+- an ability in quotes that an object gives away takes a number of its own; the numbers past it are the later lines;
+- once a player has left, an alias of that player's card never names an equal card (CR 800.4a);
 - a pass the case writes that ends a step empties the mana the step holds, `mana` of `state` included (CR 500.5);
 - a mode named with a mana ability is the colour it asks for as it resolves, the same for each mana of
   "any combination" (CR 605.3b); `choice N = color C` is read when the case's next number says that colour;
@@ -470,7 +492,21 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - `cast prepared $x` casts the copy of the prepared permanent's prepare spell (CR 723.3c); a permanent with no copy is an illegal case;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
 - `true` or `false` at an optional replacement that offers a decline (a dredge, CR 702.52a) applies its first entry or declines it;
-- `choose ... = division [T:n, ...]` names a divided trigger's targets in order, then each share the engine asks for (CR 601.2d, 603.3d); `division []` names none; at a resolution the same list distributes counters among what is on offer, each object then its share, and answers a "you may" only where saying yes opens such a list (CR 608.2d); `dungeon "NAME"` stays unsupported (`engine:dungeon-not-lowered`: no dungeon lowers yet, CR 701.49);
+- `choose ... = division [T:n, ...]` names a divided trigger's targets in order, then each share the engine asks for (CR 601.2d, 603.3d); `division []` names none; at a resolution the same list distributes counters among what is on offer, each object then its share, and answers a "you may" only where saying yes opens such a list (CR 608.2d); `dungeon "NAME"` is the dungeon a venture begins, one the engine offers (CR 701.49a);
+- `choose` for a question the engine asks in another order than the case (each player for each kind of permanent, CR 101.4)
+  goes to the first open question that takes it, and an answer no question takes is illegal; an answer to a room, a pile or an
+  opponent that is the only one there is taken once, though the engine does not ask (CR 608.2d, 701.49b);
+- a number at a mutating creature spell is 1 for on top and 2 for under (CR 702.140c), at two piles the pile (CR 700.3), at a
+  vote that may be taken once more also the yes (CR 701.38d), and a face of a card that a rule has its player cast is the rule's
+  number with the face's place behind it (CR 709.3a, 716.3);
+- a list at a card just drawn names what asks for it to be revealed, and an empty one reveals nothing (CR 121.2, 702.94a);
+- `variable x` on a spell with no X is the number of times its one optional cost is paid (CR 601.2b, 118.8);
+- `ability granted $g slot N` is the Nth ability `$g` gives the source (CR 113.10a), and `take special_action` ends the one
+  effect that lasts until its cost is paid (CR 116.2c);
+- with `priority { available = false; }` the opening hands are held, and a card acts from one before the first turn (CR 103.6);
+- the modes and targets said with a `hold` turning face up are those of its trigger (CR 603.3c, 603.3d, 708.8);
+- `block` is illegal for a defending player who declares no blocks, and `block []` is right where the engine asked nobody
+  because nothing could block (CR 509.1);
 - `payment auto`, `payment cancel`, `payment commit` and `payment spend <colour>` drive open
   resolution payment asks (`kind::PAY`), floating-pool spends and `Topic::Mana` closes
   (`DONE` and `ABANDON`); sub-forms the engine does not drive yet stay refused under specific
@@ -505,7 +541,7 @@ from exile on a later turn without paying its mana cost, CR 702.170d). A face-do
 no printed text (CR 708.2a), so its line 1, when nothing is attached and it has no activated
 ability, is turning it face up, a manifested card's way included (CR 701.40b). Any other line that is not
 an activated ability is `unsupported action:ability-kind` unless the face has no own activated
-abilities and `N` names a granted activated ability; past the printed lines, N counts on into the
+abilities and `N` names a granted activated ability, or (`illegal`) the object has nothing to activate at all and no line of it is a special action (CR 602.1); past the printed lines, N counts on into the
 abilities the face has without printing them (a basic land's, CR 305.6) or is granted. On a token
 row past the fixture's cards (CR 111.3), `N` counts the token's own activated abilities (with split
 mana abilities of one printed line merged into one) and then any granted or intrinsic abilities,
@@ -545,9 +581,9 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | attacks declared, defending players | what the driver declared | one count per non-empty declaration |
 | turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` lists the queued extra turns, then the fixture's declared turns while one is queued (CR 500.7) |
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
-| library identity epochs | the event log's rows that touch the library (CR 701.24a, 401.4) | one for each shuffle, each scry or surveil order, each list of the library's own cards put back on it, and cards put on the bottom in a random order unless the library holds fewer than two; a card from another zone counts none; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
-| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise; what one ability or effect made of one kind is one entry, in the order they made it, and the pool's oldest mana counts as spent first (CR 106.4) |
-| the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library`, `life_total`, and `rule` for any other loss such as poison or commander damage (with `draw` when every seat left); players lost for different reasons, or one for several at once, refuse the case |
+| library identity epochs | the event log's rows that touch the library (CR 701.24a, 401.4) | one for each shuffle, each scry that looked at a card, each surveil order, each list of the library's own cards put back on it, and cards put on the bottom in a random order unless the library holds fewer than two; a card from another zone counts none; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
+| mana pool units | the seat's pool cells | every unit printed, snow, restricted and rider mana included; a restriction or a rider is said in the engine's own words, so a case that asks for the sentence of its card shows a difference (CR 106.6); a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise; what one ability or effect made of one kind is one entry, in the order they made it, and the pool's oldest mana counts as spent first (CR 106.4) |
+| the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library`, `life_total`, and `rule` for any other loss such as poison or commander damage and for a match that an effect won (CR 104.2b) or that ended for several reasons at once (with `draw` when nobody won) |
 
 </details>
 
@@ -560,29 +596,28 @@ A case gets `unsupported KIND: detail` (code 3) for the first thing gaussian can
 or state. The kinds below are found before a game is built.
 
 <details>
-<summary>Full numbers: refusal kinds found before a game is built, 20 rows</summary>
+<summary>Full numbers: refusal kinds found before a game is built, 19 rows</summary>
 
 | Kind | What it is |
 |---|---|
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
 | `action:choose-component` | an answer that names a card outside the game by its card (CR 400.11) |
-| `action:activate-granted` | an ability another object grants, `ability granted $g slot N` (CR 113.1a) |
 | `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for` a symbol of a cost with two or more generic mana, `assist`, `special`, `spend-choice`) |
 | `action:producing` | the colour a mana ability makes |
 | `action:assign-form` | an `assign` form other than `combat_damage from $src = [...]` |
 | `action:choosing-choice` | a numbered choice inside a cast |
-| `state:priority` | players who already passed |
+| `state:priority` | players who already passed, an `available` that is neither true nor false |
 | `lang:definitions` | local card definitions |
 | `state:card` | face, phasing, commander, a numbered `controlled_since` |
 | `action:choosing-exile` | an exile cost chosen in a cast |
 | `action:cancel` | backing out of a decision |
-| `state:player` | counters of a kind other than poison, rad and energy (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
+| `state:player` | counters of a kind other than poison, rad, energy and experience (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
 | `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a split card), or an activation that names a face |
 | `action:attack-band` | a band |
 | `action:exert-order` | exert answers written in another order than the attackers are asked |
 | `action:begin_cast` | a `begin_cast` with anything after the card |
 | `action:variables` | a variable answered with a value that is not a number |
-| `action:take` | a special action |
+| `action:take` | a special action other than the end of an effect that lasts until its cost is paid |
 | `state:zone` | a card starting in the ante zone or on the stack, a library or graveyard order other than `bottom_to_top` or `top_to_bottom` |
 
 </details>
@@ -593,7 +628,7 @@ The run adds the kinds only a game shows: `setup:refused` (a card the census doe
 passes and payments: the adapter stopped short of what the case tests, so it answers neither `legal` nor `illegal`, and the
 case is a mismatch whatever it expects), `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
-`fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation, or whether the case is legal, changes with the
+`fact:unnamed-object`, `rng:sha256-case-id` (the observation, or whether the case is legal, changes with the
 seed: the corpus draws with `sha256_case_id_v1`, which is not implemented, so a case whose facts depend on a
 random draw is counted unsupported), `rng:library-order` (one of the six cases, listed by id in
 `vizier/random_order.rs`, whose expected result states the order of a library the game shuffled or put in a

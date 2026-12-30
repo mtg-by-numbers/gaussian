@@ -10,3 +10,6 @@ pub fn creature_types() -> Vec<String> {
     out.dedup();
     out
 }
+
+/// 02-signature's card type bit of a dungeon (CR 309.1).
+pub(super) const DUNGEON: u16 = 1 << 4;

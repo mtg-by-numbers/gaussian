@@ -13,6 +13,11 @@ impl Driver<'_> {
     /// `hold`.
     pub(super) fn settle_end(&mut self) -> Result<(), Refusal> {
         self.answer_moot_colours()?;
+        // What the case leaves open at its end because only one answer is possible.
+        let at = core::mem::replace(&mut self.at, self.case.actions.len());
+        let sole = self.answer_sole(&Act::Pass(0));
+        self.at = at;
+        sole?;
         let last = self
             .case
             .actions
@@ -276,7 +281,12 @@ impl Driver<'_> {
             }) => (*by, ts.as_slice()),
             // A word, a number or a division names nothing already settled
             // (CR 117.4, 608.2d).
-            Some(Act::ChooseWord { .. } | Act::ChooseWords { .. } | Act::ChooseDivision { .. }) => {
+            Some(
+                Act::ChooseWord { .. }
+                | Act::ChooseWords { .. }
+                | Act::ChooseDivision { .. }
+                | Act::ChooseDungeon { .. },
+            ) => {
                 return Ok(self.pending_choice()?.is_none() && self.at_priority()?);
             }
             // A number may name the regeneration shield the engine already
@@ -328,17 +338,21 @@ impl Driver<'_> {
                 by,
                 source,
                 ability,
+                granted,
                 producing,
                 ..
             } => {
                 let Some(h) = self.handles.get(source.as_str()).cloned() else {
                     return false;
                 };
-                let probe = if let Some(i) = (*ability as usize).checked_sub(1)
+                let probe = if granted.is_none()
+                    && let Some(i) = (*ability as usize).checked_sub(1)
                     && let Some(sp) = self.eng.printed_special(&h, i)
                 {
                     ActionProbe::Special(sp)
-                } else if let Ok(index) = self.printed(source, *ability, producing.as_deref()) {
+                } else if let Ok(index) =
+                    self.printed((source, granted.as_deref()), *ability, producing.as_deref())
+                {
                     ActionProbe::Activate(index)
                 } else {
                     return false;

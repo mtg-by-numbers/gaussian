@@ -6,8 +6,12 @@ use super::Driver;
 use super::drive::{PASSES, step_index};
 use crate::dsl::{Arg, Verb};
 use crate::run::engine::{CombatDivision, ExcessTarget, ForcedAssign};
+use gx_core::control::choose::kind;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Target};
+
+/// The creature bit of [`crate::run::engine::ObjectRead::types`].
+const CREATURE: u16 = 1 << 3;
 
 /// Unconsumed forced single-recipient combat damage assignments captured for
 /// one combat damage step, together with the alias-to-slot map live at that
@@ -73,6 +77,9 @@ impl Driver<'_> {
         let Arg::Handle(h) = self.handle(source)? else {
             return Err(Refusal::fault("a handle"));
         };
+        if let Some(step) = self.as_though_unblocked(by, source, shares)? {
+            self.forced_assigns = Some(step);
+        }
         if let Some(entry) = self.take_forced(source) {
             self.validate_forced(by, source, entry, shares)?;
             return self.settle_after_assign(hold);
@@ -84,7 +91,7 @@ impl Driver<'_> {
             dv
         } else {
             self.forced_assigns = None;
-            match self.pass_to_damage(source)? {
+            match self.pass_to_damage(by, source, shares)? {
                 DamageStop::Open(dv) => {
                     self.forced_assigns = Some(self.snapshot_forced_assigns()?);
                     dv
@@ -290,7 +297,12 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn pass_to_damage(&mut self, source: &str) -> Result<DamageStop, Refusal> {
+    fn pass_to_damage(
+        &mut self,
+        by: usize,
+        source: &str,
+        shares: &[(Target, u32)],
+    ) -> Result<DamageStop, Refusal> {
         let mut saw_combat = false;
         for _ in 0..PASSES {
             self.eng.rebind_handles();
@@ -307,6 +319,9 @@ impl Driver<'_> {
                     let pre_forced = self.snapshot_forced_assigns()?;
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
                     self.eng.rebind_handles();
+                    if let Some(step) = self.as_though_unblocked(by, source, shares)? {
+                        return Ok(DamageStop::Forced(step));
+                    }
                     if self.combat_division()?.is_none()
                         && self.eng.step_no() != pre_step
                         && self.read()?.step == "damage"
@@ -328,6 +343,88 @@ impl Driver<'_> {
             }
         }
         Err(Refusal::unsupported("drive:no-rest", "assign not reached"))
+    }
+
+    /// "You may have this creature assign its combat damage as though it weren't
+    /// blocked" (CR 510.1c, 702.19): the engine asks that at the damage step, the
+    /// case says it with the shares. A share for a creature, which can only be a
+    /// blocker, is no; else yes, and the whole power goes to what the case has
+    /// `source` attack, returned as an assignment that was never asked for.
+    fn as_though_unblocked(
+        &mut self,
+        by: usize,
+        source: &str,
+        shares: &[(Target, u32)],
+    ) -> Result<Option<ForcedStep>, Refusal> {
+        let r = self.read()?;
+        let asked = self.asks_as_unblocked()?;
+        let Some((seat, _)) = r.decision.filter(|_| asked) else {
+            return Ok(None);
+        };
+        let slots: Vec<Target> = shares.iter().map(|(t, _)| t.clone()).collect();
+        let slots = self.object_slots(&slots);
+        let objects = || r.zones.iter().flat_map(|z| &z.2);
+        let blocker = objects().any(|o| slots.contains(&o.slot) && o.types & CREATURE != 0);
+        let slot = match self.handle(source)? {
+            Arg::Handle(h) => self.eng.handle_slot(&h),
+            _ => None,
+        };
+        let recipient = match self.attacked_by(source) {
+            Some(Target::Player(p)) => ExcessTarget::Seat(p as u8),
+            Some(t @ Target::Object(_)) => (self.object_slots(&[t]).first())
+                .map_or(ExcessTarget::None, |&s| ExcessTarget::Slot(s)),
+            None => ExcessTarget::None,
+        };
+        let from = objects().find(|o| Some(o.slot) == slot);
+        let entry = from.map(|o| ForcedAssign {
+            source_slot: o.slot,
+            assigner: seat,
+            recipient,
+            total: u32::try_from(o.power).unwrap_or(0),
+        });
+        if by != usize::from(seat) {
+            return Err(Refusal::illegal("another player assigns that damage"));
+        }
+        let mut step = match self.forced_assigns.clone() {
+            Some(step) => step,
+            None => self.snapshot_forced_assigns()?,
+        };
+        self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(!blocker))])?;
+        self.eng.rebind_handles();
+        if self.asks_as_unblocked()? {
+            // The question does not say which of several attackers it is about: one with a single
+            // creature to deal its damage to is judged by that.
+            if (self.forced_assigns.as_ref()).is_some_and(|s| s.has_source(source)) {
+                return Ok(None);
+            }
+            return Err(Refusal::unsupported("action:assign-order", source));
+        }
+        if blocker {
+            return Ok(None);
+        }
+        step.entries.retain(|e| Some(e.source_slot) != slot);
+        step.entries.extend(entry);
+        Ok(Some(step))
+    }
+
+    /// Whether the open question is if an attacker assigns its damage as though it weren't blocked.
+    fn asks_as_unblocked(&mut self) -> Result<bool, Refusal> {
+        Ok(self.combat_division()?.is_none()
+            && (self.pending_choice()?)
+                .is_some_and(|p| p.ckind == Some(kind::DAMAGE) && p.choices == [0, 1]))
+    }
+
+    /// What the case's last attack with `source` is against.
+    fn attacked_by(&self, source: &str) -> Option<Target> {
+        self.case.actions[..self.at]
+            .iter()
+            .rev()
+            .find_map(|a| match a {
+                Act::Attack { attackers, at, .. } => (attackers.iter())
+                    .find(|(a, _)| a == source)
+                    .map(|(_, to)| to.clone().unwrap_or_else(|| at.clone())),
+                _ => None,
+            })
     }
 
     fn plan_assign(

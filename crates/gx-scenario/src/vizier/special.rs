@@ -18,8 +18,10 @@ impl Driver<'_> {
             by,
             source,
             ability,
+            granted: None,
             creating,
             targets,
+            modes,
             costs,
             producing,
             hold,
@@ -40,11 +42,54 @@ impl Driver<'_> {
             ))));
         };
         let kind = self.eng.printed_special(&h, i)?;
-        Some(self.drive_special(
+        // What a permanent does as it is turned up asks at once, and the modes and targets said with the
+        // action are its answers (CR 603.3c, 603.3d, 708.8).
+        let asks = kind == Special::TurnUp && *hold;
+        let driven = self.drive_special(
             (at, *by, kind, *hold),
             (source, &h, creating.as_deref()),
-            (targets.is_empty(), costs.is_empty(), producing.is_some()),
-        ))
+            (
+                targets.is_empty() || asks,
+                costs.is_empty(),
+                producing.is_some(),
+            ),
+        );
+        Some(driven.and_then(|()| {
+            if !asks {
+                return Ok(());
+            }
+            for m in modes {
+                self.choose_number(*by, i64::from(*m))?;
+            }
+            if targets.is_empty() {
+                return Ok(());
+            }
+            self.choose_targets(*by, targets, false)
+        }))
+    }
+
+    /// `take special_action`: the seat pays for the end of the one effect it may end so (CR 116.2c).
+    pub(super) fn end_effect(&mut self, at: usize, by: usize) -> Result<(), Refusal> {
+        let Some(slots) = self.eng.endable(by as u8) else {
+            // No card of the game has such an effect: the case means another special action.
+            return Err(Refusal::unsupported("action:take", "special_action"));
+        };
+        let slot = match slots[..] {
+            [] => return Err(Refusal::illegal("no effect to pay the end of")),
+            [slot] => slot,
+            _ => return Err(super::never_asked("which of several effects ends")),
+        };
+        let known = self.handles.values().cloned().collect::<Vec<_>>();
+        let named = (known.into_iter()).find(|h| self.eng.handle_slot(h) == Some(slot));
+        let Some(h) = named else {
+            return Err(Refusal::fault("an object with no name"));
+        };
+        let hold = self.next_pays_or_cancels(at, by);
+        self.drive_special(
+            (at, by, Special::EndEffect, hold),
+            ("", &h, None),
+            (true, true, false),
+        )
     }
 
     fn drive_special(
@@ -111,6 +156,7 @@ fn special_verb(kind: Special, h: &str) -> (Verb, Vec<Arg>) {
         Special::TurnUp => (Verb::Play, vec![handle, Arg::Word("up".into())]),
         Special::Suspend => (Verb::Play, vec![handle, Arg::Word("suspend".into())]),
         Special::Foretell => (Verb::Play, vec![handle, Arg::Word("foretell".into())]),
+        Special::EndEffect => (Verb::Play, vec![handle, Arg::Word("end-effect".into())]),
         Special::Plot => (Verb::Play, vec![handle, Arg::Word("plot".into())]),
         Special::UnlockLeft => (Verb::Play, vec![handle, Arg::Word("unlock-left".into())]),
         Special::UnlockRight => (Verb::Play, vec![handle, Arg::Word("unlock-right".into())]),

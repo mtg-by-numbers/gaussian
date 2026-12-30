@@ -104,7 +104,11 @@ impl CoreEngine {
     pub fn band_offered(&mut self, handle: &str) -> bool {
         on_game!(
             self,
-            g => g.band_pair(handle).is_some_and(|[c, _]| matches!(g.listed(c), Ok(true))),
+            g => {
+                // Another question lists its choices with the same small numbers.
+                matches!(g.pending_kind(), Ok(Some((FrameKind::DeclareAttackers, cb::attack::pc::BAND))))
+                    && g.band_pair(handle).is_some_and(|[c, _]| matches!(g.listed(c), Ok(true)))
+            },
             false
         )
     }

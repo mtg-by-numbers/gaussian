@@ -137,22 +137,17 @@ impl Driver<'_> {
         if r.decision.is_none() {
             let seats = &r.seats[..n.min(r.seats.len())];
             let conceded = &self.conceded[..n.min(self.conceded.len())];
-            let Some(reason) = match_end_reason(seats, conceded) else {
-                return Err(Refusal::unsupported(
-                    "fact:result.reason",
-                    "a match ended for several reasons at once",
-                ));
-            };
-            let draw = seats.iter().all(|s| s.left);
+            let reason = match_end_reason(seats, conceded);
+            let draw = seats.iter().all(|s| !s.won);
             let per = seats
                 .iter()
                 .map(|s| {
                     if draw {
                         "draw"
-                    } else if s.left {
-                        "loss"
-                    } else {
+                    } else if s.won {
                         "win"
+                    } else {
+                        "loss"
                     }
                 })
                 .collect();
@@ -374,6 +369,17 @@ fn object_subtypes(o: &ObjectRead) -> Vec<String> {
 
 /// A counter's observed name: a keyword counter (CR 122.1b) is spelled with
 /// spaces (`double strike`), not the scenario word's hyphens.
+/// The engine's word for the suite's counter kind `k`: a keyword counter's words are joined by a
+/// hyphen (CR 122.1b).
+pub(super) fn counter_word(k: &str) -> String {
+    let joined = k.to_lowercase().replace(' ', "-");
+    if gx_view::chars::kw::NAMES.contains(&joined.replace('-', "_").as_str()) {
+        joined
+    } else {
+        k.to_lowercase()
+    }
+}
+
 fn counter_name(k: &str) -> String {
     if gx_view::chars::kw::NAMES.contains(&k.replace('-', "_").as_str()) {
         k.replace('-', " ")

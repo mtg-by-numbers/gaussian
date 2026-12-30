@@ -233,6 +233,73 @@ impl Driver<'_> {
         Ok(true)
     }
 
+    /// The case gives each target word a list of its own (CR 601.2c, 603.3d), and the engine asks one
+    /// question for all of them, or stops asking when a list ends: the picks leave the word open
+    /// when the case's next list then fits and after a closed one does not. `true` when answered.
+    pub(super) fn word_before_another(
+        &mut self,
+        at: usize,
+        by: usize,
+        now: &[Target],
+    ) -> Result<bool, Refusal> {
+        let next = match self.later(at).next() {
+            Some(Act::ChooseMany {
+                by: b,
+                picks: PickList::Targets(next),
+            }) if *b == by => next.clone(),
+            _ => return Ok(false),
+        };
+        if now.is_empty()
+            || next.is_empty()
+            || self.pending_choice()?.is_none_or(|p| p.topic != "target")
+        {
+            return Ok(false);
+        }
+        let closed = self.probe().is_some_and(|mut p| {
+            p.choose_targets(by, now, false).is_ok() && p.choose_targets(by, &next, false).is_ok()
+        });
+        let open = !closed
+            && self.probe().is_some_and(|mut p| {
+                p.pick_each(by, now).is_ok() && p.choose_targets(by, &next, false).is_ok()
+            });
+        if !open {
+            return Ok(false);
+        }
+        self.pick_each(by, now)?;
+        let slots = self.object_slots(now);
+        self.note_explicit_slots(&slots);
+        Ok(true)
+    }
+
+    /// One list for target words that follow each other, a target of each (CR 601.2c): taken in
+    /// order where the open word does not take the list and nothing is left to target after it.
+    pub(super) fn one_for_each_word(&mut self, by: usize, now: &[Target]) -> Result<bool, Refusal> {
+        let target = |p: &PendingChoice| p.topic == "target" && !p.done;
+        if now.len() < 2 || !self.pending_choice()?.as_ref().is_some_and(target) {
+            return Ok(false);
+        }
+        let listed = (self.probe()).is_some_and(|mut p| p.choose_targets(by, now, false).is_ok());
+        let each = !listed
+            && self.probe().is_some_and(|mut p| {
+                p.pick_each(by, now).is_ok()
+                    && matches!(p.pending_choice(), Ok(next) if !next.as_ref().is_some_and(target))
+            });
+        if each {
+            self.pick_each(by, now)?;
+            let slots = self.object_slots(now);
+            self.note_explicit_slots(&slots);
+        }
+        Ok(each)
+    }
+
+    fn pick_each(&mut self, by: usize, now: &[Target]) -> Result<(), Refusal> {
+        for t in now {
+            let v = self.target(t)?;
+            self.apply(by, Verb::Choose, vec![v])?;
+        }
+        Ok(())
+    }
+
     /// Whether amount `n` takes all the mana that the payment lines make.
     fn pays_exactly(&self, (at, lines): (usize, usize), by: usize, n: u32) -> Option<bool> {
         let mut probe = self.probe()?;
