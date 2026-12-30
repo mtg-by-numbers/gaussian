@@ -590,7 +590,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::TakeInitiative(_)
         | Effect::KeepPlayer(_)
         | Effect::Venture(_)
-        | Effect::ReselectAttack(_)
+        | Effect::ReselectAttack(..)
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. }
         | Effect::ChooseCreatureType(_)

@@ -17,6 +17,7 @@
 //! | the set, or the part of it still where the payment put it | the set the `Move` made: `Created(r)` on the battlefield, `One(Result)` for a named object, else `Transition { After, r }` |
 //! | the object, where a named object moved | `Result { After, r, 0 }` |
 //! | the object, where a picked card moved, in a place that takes a set | that set |
+//! | the object, as what something is attached to | each card of that set ([`HOST_OF`]) |
 //! | the same in a delayed trigger, on the battlefield | what the trigger holds (CR 603.7c) |
 //!
 //! Dropping the `If` is right only when nothing moved means nothing after it happens: each
@@ -288,6 +289,9 @@ fn tested(v: &Value, m: &Move<'_>) -> Option<Value> {
     ))
 }
 
+/// The member of an `Attach` of the copy for the set whose one card is the host.
+pub(in crate::lower) const HOST_OF: &str = "host_of";
+
 /// `v` with each read of what `m` moved as the copy names it. A read with no
 /// name in the copy stays, and the pair with it.
 fn swap(v: &Value, m: &Move<'_>) -> Value {
@@ -317,6 +321,11 @@ fn swap(v: &Value, m: &Move<'_>) -> Value {
                         ("objects", made(m)),
                     ]);
                     return ("CopyEach".to_owned(), new);
+                }
+                // CR 701.3a: what is attached to the one card is attached to each card of its set.
+                if k == "host" && is_object(x, m.r) && m.pick.is_some() {
+                    crate::fields::read(x);
+                    return (HOST_OF.to_owned(), made(m));
                 }
                 if reads(x, m.r) {
                     crate::fields::read(x);
@@ -357,6 +366,24 @@ fn step(st: &Value, m: &Move<'_>) -> Value {
     }
 }
 
+/// Whether step `i` is a continuous effect on the tokens that a step before it made of what payment `r` moved: with
+/// nothing moved there is none, and it does nothing (CR 608.2c).
+fn of_token(then: &[Value], i: usize, r: i64) -> bool {
+    let op = |x| field(args(x), "operation");
+    let on = field(args(op(&then[i])), "affected").get("Objects");
+    let made = on
+        .filter(|s| kind(s) == Some("Created"))
+        .and_then(|s| args(s).int());
+    kind(op(&then[i])) == Some("CreateContinuousEffect")
+        && made.is_some_and(|n| {
+            then[..i].iter().any(|x| {
+                field(args(x), "result").int() == Some(n)
+                    && kind(op(x)) == Some("CreateTokens")
+                    && reads(x, r)
+            })
+        })
+}
+
 /// The instructions the payment `ins[0]` and its `If` `ins[1]` are in the copy.
 fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
     let [pay, iff, rest @ ..] = ins else {
@@ -364,7 +391,7 @@ fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
     };
     let m = payment(pay)?;
     let then = steps(iff, m.r)?;
-    let follows = then.iter().all(|x| reads(x, m.r));
+    let follows = (0..then.len()).all(|i| reads(&then[i], m.r) || of_token(then, i, m.r));
     // With nothing read, the move of a card that is the source's own is a payment as any other.
     let read = then.iter().any(|x| reads(x, m.r));
     let read = read || kind(args(m.objects)) == Some("Target") || (at.other && m.of_event());
@@ -569,7 +596,7 @@ pub(in crate::lower) fn must(ins: &[Value]) -> Option<Vec<Value>> {
     let [pick, mv] = field(field(act, "body"), "instructions").arr()? else {
         return None;
     };
-    let is = |v, k| kind(field(args(v), "operation")) == Some(k);
+    let is = |v, k| kind(v) == Some("Effect") && kind(field(args(v), "operation")) == Some(k);
     let a = args(iff);
     let not = args(field(a, "condition"));
     let undone = kind(field(a, "condition")) == Some("Not")

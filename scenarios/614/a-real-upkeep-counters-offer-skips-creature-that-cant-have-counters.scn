@@ -1,0 +1,81 @@
+# Under an upkeep offer to put two +1/+1 counters on a creature each player controls, a
+# creature that cannot have counters put on it is not offered: a player whose only creature
+# is such a permanent is skipped and may still attack the controller, while a player with
+# both that creature and another may choose only the other (CR 608.2d, 101.2).
+scenario a-real-upkeep-counters-offer-skips-creature-that-cant-have-counters
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag oracle
+def "Stand-in Advisor" oracle d5e9942e-096f-433f-8668-4b594f3c1b02
+def "Stand-in Bare" oracle 6f2f4c31-74dc-4a52-96ad-94c3d51398d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @adv
+card p2 battlefield "Stand-in Bare" as @bare2
+card p3 battlefield "Stand-in Bare" as @bare3
+card p3 battlefield "Stand-in Bear" as @bear3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+decision p3 choose
+not-offered choose @bare3
+offered choose @bear3
+offered choose done
+
+[actions]
+p3 choose @bear3
+
+[expect]
+counter @bare2 +1/+1 0
+counter @bare3 +1/+1 0
+counter @bear3 +1/+1 2
+decision p1 priority
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+offered attack @bare2 p1
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers
+not-offered attack @bear3 p1
+offered attack @bear3 p2

@@ -533,7 +533,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         amount: (arg >> 16) as u8,
     };
     let buried = buried::before(cx, f)?;
-    match answer_frame(cx, f, chosen) {
+    match check_entry(cx, f, chosen).and_then(|()| answer_frame(cx, f, chosen)) {
         Ok(acted) => {
             super::sba::resumed(cx, acted)?;
             if let (act::Acted::Done { .. }, Some(b)) = (acted, buried) {
@@ -608,7 +608,19 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
     body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<T, act::ActError>,
 ) -> Result<T, act::ActError> {
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
-    match body(cx) {
+    let held = if patches_live(cx) {
+        hold_replace_patches(cx)
+    } else {
+        Ok(None)
+    };
+    let run = match held {
+        Ok(held) => body(cx).and_then(|t| match held {
+            None => Ok(t),
+            Some(bits) => refer_patches(cx, bits, 1).map(|()| t),
+        }),
+        Err(e) => Err(e),
+    };
+    match run {
         Ok(t) => {
             commit_guard::<J, L, G>(cx.g, cx.log, m)
                 .map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
@@ -621,13 +633,73 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
     }
 }
 
-/// Validates `chosen`, replaces the rest of the batch from the frame's rows
+/// Whether any copy patch is in use, so that the waiting frame may hold one.
+#[inline(always)]
+fn patches_live<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let r = cx.g.regions();
+    gx_state::event::emit::patch::any_live(r.patches_free, r.patches.len())
+}
+
+/// One more hold (`cause` 0) or one less (1) on each patch in `bits`.
+#[cold]
+#[inline(never)]
+fn refer_patches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bits: [u64; 4],
+    cause: u8,
+) -> Result<(), act::ActError> {
+    let mut ids = [0u8; gx_state::event::emit::MAX_PATCHES];
+    let n = gx_state::event::emit::ids_from_bits(bits, &mut ids);
+    for &id in ids.iter().take(n) {
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::PatchRef, 0)
+            .with_c(u32::from(id))
+            .with_cause(cause);
+        cx.emit(&ev).map_err(act::ActError::Frame)?;
+    }
+    Ok(())
+}
+
+/// Puts one more hold on the external store patches of the active `Replace` frame (on top, or right below a
+/// `Choose` frame) and returns them, so popping it before re-pushing or committing cannot drop a patch to 0 refs
+/// (CR 707.2, 800.4a). `None` when it holds none.
+#[cold]
+#[inline(never)]
+fn hold_replace_patches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Option<[u64; 4]>, act::ActError> {
+    let f = match cx.top() {
+        Some(t) if t.kind == FrameKind::Replace => Some(t),
+        Some(t) if t.kind == FrameKind::Choose => {
+            cx.frame(t.below).filter(|b| b.kind == FrameKind::Replace)
+        }
+        _ => None,
+    };
+    let Some(f) = f else {
+        return Ok(None);
+    };
+    let r = cx.g.regions();
+    let bits = gx_state::event::emit::replace_frame_patches(
+        r.slots.len(),
+        r.frames,
+        usize::from(f.at),
+        usize::from(f.size),
+    );
+    if !gx_state::event::emit::has_replace_patches(&bits) {
+        return Ok(None);
+    }
+    refer_patches(cx, bits, 0)?;
+    Ok(Some(bits))
+}
+
+/// With a `chosen` that the caller has checked ([`check_entry`], which
+/// writes nothing), replaces the rest of the batch from the frame's rows
 /// (phase 1, which writes nothing), then pops the frame and finishes the
 /// batch or pushes the next choice's frame under one undo mark (07 "Flow").
-/// Nothing is written when `chosen` is not a candidate, when the index pull
-/// fails (it is what makes 07's entry numbering hold; it does not check it,
-/// see [`check_numbering`]), or when phase 1 fails; a refused phase 3 rolls
-/// the pop back (W4-11).
+/// Nothing is written when the index pull fails (it is what makes 07's entry
+/// numbering hold; it does not check it, see [`check_numbering`]), or when
+/// phase 1 fails; a refused phase 3 rolls the pop back (W4-11).
 fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -636,7 +708,6 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.env.derive.prog.has_chance_rows() {
         return answer_chance(cx, f, chosen);
     }
-    check_entry(cx, f, chosen)?;
     check_numbering(cx)?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
     let out = answer_with(cx, f, chosen, &mut rows);
@@ -651,7 +722,6 @@ fn answer_chance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     chosen: Chosen,
 ) -> Result<act::Acted, act::ActError> {
-    check_entry(cx, f, chosen)?;
     let (cost, ch) = chance_cost(cx, f, chosen)?;
     check_numbering(cx)?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)?;

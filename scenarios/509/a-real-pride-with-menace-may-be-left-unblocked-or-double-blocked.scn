@@ -1,0 +1,61 @@
+# Four seats. A real creature (Oracle id 692fdca7) equipped with menace attacks p2, who has two creatures; its copies go at p3
+# and p4. Because menace makes blocking with one creature impossible, p2 may leave the original unblocked or block it with both
+# creatures (CR 509.1c, ruling of 2007-05-01).
+scenario a-real-pride-with-menace-may-be-left-unblocked-or-double-blocked
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer block
+def "Stand-in Pride" oracle 692fdca7-0eff-4d2d-b744-213b6f6e18fb
+def "Stand-in Chains" oracle 93a04ce0-9b8e-4d69-82bf-d4c89a9856a9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pride" as @pride
+card p1 battlefield "Stand-in Chains" as @eq attached @pride
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pride p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 choose p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+done-offered
+offered block @a @pride
+offered block @b @pride
+
+[actions]
+p2 block @a @pride
+
+[expect]
+decision p2 blockers
+offered block @b @pride
+done-not-offered
+
+[actions]
+p2 block @b @pride
+
+[expect]
+decision p1 priority blockers

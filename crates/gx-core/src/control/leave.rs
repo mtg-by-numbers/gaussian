@@ -67,6 +67,7 @@ use super::{Ctx, GameStore, StepError};
 mod batch;
 mod designations;
 mod grantees;
+mod lent;
 mod shields;
 mod walk;
 mod withdraw;

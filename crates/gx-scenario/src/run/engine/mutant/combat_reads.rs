@@ -19,6 +19,10 @@ group! {
     HostNumberOfTheSource,
     /// One more for each is one more (wrong, CR 509.1a).
     BlockExtraEachIsOne,
+    /// A possible defending player includes the active player (wrong, CR 508.1b, 506.2).
+    PossibleDefenderIncludesActive,
+    /// A controller permanent-count filter atom is ignored (wrong, CR 109.4, 611.3a).
+    ControllerHasIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -33,6 +37,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CombatCheckChoiceUnread, "combat-check-choice-unread"),
     (M::HostNumberOfTheSource, "host-number-of-the-source"),
     (M::BlockExtraEachIsOne, "block-extra-each-is-one"),
+    (
+        M::PossibleDefenderIncludesActive,
+        "possible-defender-includes-active",
+    ),
+    (M::ControllerHasIgnored, "controller-has-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -75,6 +84,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.1a"],
         &["a-real-creature-blocks-one-more-for-each-equipment-on-it"],
     ),
+    (
+        M::PossibleDefenderIncludesActive,
+        &["508.5"],
+        &["a-real-combat-boost-cannot-target-active-player-or-outside-combat"],
+    ),
+    (
+        M::ControllerHasIgnored,
+        &["508.5", "611.3a", "613.1b"],
+        &[
+            "a-real-thief-targets-only-creatures-of-players-with-an-island",
+            "a-real-island-check-attacker-deals-damage-at-end-of-combat",
+            "a-real-shroud-basic-lands-tracks-land-count-dynamically",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -89,4 +112,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CombatCheckChoiceUnread, "gx-core::control::combat"),
     (M::HostNumberOfTheSource, "gx-core::filter_cx"),
     (M::BlockExtraEachIsOne, "gx-core::control::combat"),
+    (M::PossibleDefenderIncludesActive, "gx-core::target"),
+    (M::ControllerHasIgnored, "gx-view::chars"),
 ];

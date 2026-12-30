@@ -445,6 +445,45 @@ pub(crate) fn leave_out_cant_enter<
     })
 }
 
+/// Takes the mark off each candidate of the frame at `at` that cannot have counters of `counter_id`
+/// put on it (CR 608.2d, 101.2, 614.17b).
+pub(crate) fn leave_out_cant_counters<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    counter_id: u8,
+) -> Result<(), StepError> {
+    if gx_state::mutant::on("cant-have-counters-offered") {
+        return Ok(());
+    }
+    cx.pull(ViewId::ReplIndex)?;
+    let has_cant = gx_view::repl_index::read(&*cx.d)
+        .map_err(|_| StepError::Derive)?
+        .has_cant(gx_state::event::EventKind::AddCounters);
+    if !has_cant {
+        return Ok(());
+    }
+    prune_candidates(cx, at, false, |cx, i| {
+        let Some(sl) = cx.g.regions().slots.get(i).copied() else {
+            return Ok(false);
+        };
+        let obj = ObjRef {
+            slot: i as u16,
+            incarnation: sl.incarnation,
+        }
+        .to_u32();
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::AddCounters, 0)
+            .with_a(obj)
+            .with_c(u32::from(counter_id) | (1u32 << 8));
+        crate::replace::barred(cx.g, cx.d, &mut cx.env.derive, (&ev, &[]))
+            .map_err(|e| crate::control::act_error(e.into(), StepError::Derive))
+    })
+}
+
 /// Marks slot `i` a candidate of the frame at `at`: a pick list a rule poses
 /// itself, with no filter (delve's graveyard cards, CR 702.66a).
 pub(crate) fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

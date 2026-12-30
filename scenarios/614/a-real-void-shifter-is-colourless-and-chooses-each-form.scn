@@ -1,0 +1,108 @@
+# Four seats. 5c4cbf1c-95ee-4555-8351-ea962e17ae1f has devoid and is 0/0 off the battlefield
+# (CR 208.2b, 702.114a, ruling 2024-06-07). As it enters, its controller chooses 3/3 flying,
+# 2/5 vigilance, or 0/12 defender (CR 614.1c, 613.2a). Entering as a copy of an 0/12 with
+# defender and choosing 3/3 flying yields a 3/3 colourless creature with flying and defender;
+# an existing creature copying the 2/5 vigilance one copies 2/5 vigilance without choosing.
+scenario a-real-void-shifter-is-colourless-and-chooses-each-form
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag entry copy size devoid oracle
+def "Void Form" oracle 5c4cbf1c-95ee-4555-8351-ea962e17ae1f
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Copy Wave" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Void Form" as @a
+card p1 hand "Void Form" as @b
+card p1 hand "Void Form" as @c
+card p1 graveyard "Void Form" as @gy
+card p1 hand "Mirror" as @clone
+card p1 hand "Copy Wave" as @wave
+card p1 battlefield "Moss Bear" as @bear
+mana p1 {16}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colourless @a
+colourless @gy
+stats @a 0 0
+stats @gy 0 0
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+colourless @a
+stats @a 3 3
+has-keyword @a flying
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+colourless @b
+stats @b 2 5
+has-keyword @b vigilance
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+colourless @c
+stats @c 0 12
+has-keyword @c defender
+
+[actions]
+p1 cast @wave target @bear target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+colourless @bear
+stats @bear 2 5
+has-keyword @bear vigilance
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 choose 0
+
+[expect]
+colourless @clone
+stats @clone 3 3
+has-keyword @clone flying
+has-keyword @clone defender

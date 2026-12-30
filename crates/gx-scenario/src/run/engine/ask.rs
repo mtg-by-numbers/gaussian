@@ -480,7 +480,12 @@ impl<G: Layout> Game<G> {
         let (seat, slot) = if search {
             (None, Some(n as usize))
         } else if self.asks_defender()? {
-            let d = self.defender_list()?.get(n as usize).copied();
+            let list = self.defender_list()?;
+            // The option past the defenders leaves an attacker attacking nothing (CR 506.4c, 508.7).
+            if n as usize == list.len() {
+                return Ok(code(class::CHOOSE, n));
+            }
+            let d = list.get(n as usize).copied();
             (d, d.and_then(defender_slot))
         } else {
             (Some(n), n.checked_sub(OBJECT_BASE).map(|s| s as usize))

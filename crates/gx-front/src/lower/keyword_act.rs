@@ -721,6 +721,7 @@ fn have_bearer(c: &Value) -> Option<Cond> {
     let bearer = field(of, "filter");
     let least = kind(test) == Some("Compare")
         && field(args(test), "comparison").str() == Some("GreaterOrEqual")
+        && kind(field(args(test), "value")) == Some("Constant")
         && args(field(args(test), "value")).int() == Some(1);
     (kind(left) == Some("CountObjects")
         && kind(zone) == Some("Zone")

@@ -1,0 +1,76 @@
+# CR 608.2b, 608.2d, 707.2. Near case (four seats, a copy): a token copy of a creature whose enters
+# trigger may attach target Equipment to target creature enters. When the creature target dies in
+# answer, the optional attach is not asked; a second token copy with both targets legal asks.
+scenario a-real-token-copy-may-attach-skips-illegal-target
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag token copy trigger target optional oracle multiplayer
+def "Stand-in Outfitter" oracle 8ae3562f-28b7-4462-96ed-be0cf7052ccc
+def "Copy Instant" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+def "Stand-in Blade" oracle 01c8a554-45a6-46ca-b40a-af0fd4529e40
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Outfitter" as @out
+card p1 battlefield "Stand-in Blade" as @eq
+card p1 battlefield "Ash Bear" as @b1
+card p1 battlefield "Ash Bear" as @b2
+card p1 hand "Copy Instant" as @cp1
+card p1 hand "Copy Instant" as @cp2
+card p2 hand "Red Bolt" as @ex
+mana p1 {1}{U}{U}{1}{U}{U}
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cp1
+p1 choose target @out
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @eq
+p1 choose target @b1
+p1 pass
+p2 cast @ex
+p2 choose target @b1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 graveyard
+decision p1 priority
+
+[actions]
+p1 cast @cp2
+p1 choose target @out
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @eq
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+attached @eq @b2
+decision p1 priority

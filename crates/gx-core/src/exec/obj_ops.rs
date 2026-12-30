@@ -135,19 +135,31 @@ impl Exec<'_> {
     }
 
     /// `SHUFFLE seat`: shuffles `seat`'s library (CR 701.24a, 800.4a).
-    pub(super) fn shuffle_op<G: EmitStore + ?Sized, C: ChanceSource>(
+    pub(super) fn shuffle_op<G: EmitStore + gx_view::derive::Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         chance: &mut C,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: gx_view::derive::Buffer,
+    {
         let Some(v) = self.val(routine, ins.args[0], pc, ins.op)? else {
             return Ok(());
         };
-        let s = Self::seat(g, v, pc, ins.op)?;
+        let if_searched = v & 0x100 != 0;
+        let s = Self::seat(g, v & !0x100, pc, ins.op)?;
         if each::left(g, s) {
+            return Ok(());
+        }
+        // CR 101.2, 701.23a: a search-conditioned shuffle skips a player barred from searching.
+        if if_searched
+            && !gx_state::mutant::on("barred-search-still-shuffles")
+            && self.cant(g, d, (s, gx_prog::player_rule::kind::CANT_SEARCH), pc)?
+        {
             return Ok(());
         }
         // The order is drawn against the library as it is now; rows

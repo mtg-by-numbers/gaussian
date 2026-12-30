@@ -120,7 +120,7 @@ pub use copy::{
     marked_same_faces, marked_single_faced, own_mana_value, printed_face, rewrites_abilities,
     same_faces_token, single_faced_token, two_faced, values_patched,
 };
-pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines, defines_below};
+pub(crate) use copy::{SETS_COLOUR, SETS_CREATURE_TYPES, SETS_SIZE, defines, defines_below};
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
     reads_control_source as dep_reads_control_source, reads_keywords as dep_reads_keywords,
@@ -193,6 +193,7 @@ pub use keyword::{
     granted_hexproof, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
+pub use scope::controller_has;
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{

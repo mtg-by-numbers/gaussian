@@ -343,6 +343,24 @@ fn to_chosen(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>
 
 fn attach(a: &Value) -> Result<Effect, Refusal> {
     let what = field(a, "attachments");
+    // The one card that a payment put there, named as the set of it (`pay::moved`).
+    if let Some(of) = a
+        .get(super::pay::moved::HOST_OF)
+        .filter(|_| kind(what) == Some("One"))
+    {
+        let what = object(args(what))?;
+        return super::each_object::for_each_set(
+            super::each_object::fresh_binding()?,
+            of,
+            true,
+            |to| {
+                // Wrong lowering (scenario mutant, CR 609.1): the object put there is not attached to.
+                let loose = crate::toggle::on("equipment-loose-by-the-put");
+                let to = if loose { what } else { to };
+                Ok(vec![Effect::Attach { what, to }])
+            },
+        );
+    }
     let to = object(field(a, "host"))?;
     match kind(what) {
         Some("One") => object(args(what)).map(|what| Effect::Attach { what, to }),

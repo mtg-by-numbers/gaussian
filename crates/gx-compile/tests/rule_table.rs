@@ -117,7 +117,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     ncd.4 = pr.into();
     let mut ota = bs(OnlyTheseAttack, "OnlyTheseAttack/0", "only these attack");
     ota.4 = pr.into();
-    let table: [Row; 88] = [
+    let table: [Row; 90] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -222,6 +222,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             "engine:must be blocked by two alone",
         ),
         rr(
+            MustBeBlockedByExactlyOne,
+            "combat req",
+            "BeBlockedRequire/3",
+        ),
+        rr(
             CantBeAttached(gx_ir::rule::Attachment::Aura),
             "player rule",
             pr,
@@ -263,6 +268,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         br(MaxBlockers(1), "max blockers not built", "MaxBlockers/1"),
         br(cb, "cant block by effect", "CantBeBlockedBy/0"),
         br(MinBlockers(2), "min blockers not built", "MinBlockers/2"),
+        br(BlockedOnlyByAll, "min blockers not built", "MinBlockers/255"),
         bs(BlockExtra(1), "BlockExtra/1", "block extra effect"),
         br(
             BlockExtraEach(gx_ir::value::Value::Count(Box::new(set.clone()))),
@@ -349,6 +355,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MustBeBlocked
             | MustBeBlockedBy(_)
             | MustBeBlockedByTwo
+            | MustBeBlockedByExactlyOne
             | MustBeBlockedByAllMatching(_)
             | MustAttackHostController
             | MustAttackOneOf(_)
@@ -360,7 +367,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | CantAttackIf(_)
             | BlockedBy(_)
             | MaxBlockers(_) => {}
-            CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | BlockExtraEach(_) | NoCombatDamage | OnlyTheseAttack => {}
+            CantBlockMatching(_) | MinBlockers(_) | BlockedOnlyByAll | BlockExtra(_) | BlockExtraEach(_) | NoCombatDamage | OnlyTheseAttack => {}
             AssignAsUnblocked { .. } | Company { .. } | BlocksDespite(_) => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
         }

@@ -303,6 +303,19 @@ pub enum Priced {
     Each(u8),
 }
 
+/// "As this enters [or is turned face up], it becomes your choice of..." (CR 614.1c, 613.2a, 707.2):
+/// each option is a copiable set of characteristics (`CopyExcept`). With `coin`, an uncalled coin flip
+/// picks option 0 (heads) or option 1 (tails) instead of asking its controller (CR 705.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BecomesChoice {
+    /// Two or three copiable options, in printed order.
+    pub options: Vec<crate::tokens::CopyExcept>,
+    /// Also applies as it is turned face up (CR 708.11).
+    pub turned_up: bool,
+    /// Uncalled coin flip picks option 0 (heads) or 1 (tails) (CR 705.2).
+    pub coin: bool,
+}
+
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -345,6 +358,9 @@ pub struct Entry {
     pub devours: Option<Filter>,
     /// These counters are put on it as it is turned face up (CR 708.11): not as it enters.
     pub turned_up: Vec<(Counter, Value)>,
+    /// Copiable entry choice (or coin flip) setting base P/T and optional types/keywords
+    /// (CR 614.1c, 613.2a, 707.2, 708.11).
+    pub becomes_choice: Option<BecomesChoice>,
 }
 
 /// "It enters with your choice of" one counter of these kinds (CR 614.1c, 614.12a, 122.1).

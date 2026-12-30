@@ -5,6 +5,7 @@
 use gx_prog::combat::{Kind, despite};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::derive::Buffer as _;
 
 use super::{Active, matches_creature, passes};
 use crate::control::combat::{Unit, kw};
@@ -14,6 +15,30 @@ use crate::control::{Ctx, GameStore};
 #[cold]
 fn every_bar() -> bool {
     gx_state::mutant::on("despite-lifts-every-bar")
+}
+
+/// How many creatures the defending player of attacker `a` controls (CR 508.5, 509.1b), able to block or not.
+fn every_creature_against<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Unit,
+) -> u16 {
+    use gx_state::zone;
+    // Of a planeswalker that is attacked, its controller.
+    let seat = crate::control::combat::defended::defending_of_source(cx.g, a.obj.to_u32());
+    let r = cx.g.regions();
+    let v = cx.d.view();
+    let theirs = |&&s: &&u16| {
+        gx_view::chars::get(&v, usize::from(s)).is_some_and(|e| {
+            e.controller() == seat && gx_view::chars::types(&e) & super::super::ty::CREATURE != 0
+        })
+    };
+    // Engine point (CR 509.1b): wrong, only the creatures that aren't tapped have to.
+    let idle = gx_state::mutant::on("blocked-only-by-all-untapped");
+    let left_out = zone::status::PHASED_OUT | if idle { zone::status::TAPPED } else { 0 };
+    let counts =
+        |&&s: &&u16| (r.slots.get(usize::from(s))).is_some_and(|s| s.status & left_out == 0);
+    let of = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    of.iter().filter(theirs).filter(counts).count() as u16
 }
 
 impl Active {
@@ -225,7 +250,10 @@ impl Active {
                     .copied()
                 && passes(cx, &c.who, a, (r.ctl, r.slot))
             {
-                min = min.max(u16::from(r.check.pips[0]));
+                min = min.max(match r.check.pips[0] {
+                    gx_prog::combat::ANY_NUMBER => every_creature_against(cx, a),
+                    n => u16::from(n),
+                });
             }
         }
         min

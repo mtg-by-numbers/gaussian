@@ -77,6 +77,9 @@ group! {
     /// "For each player, deals damage to that player and each creature they control" damages one
     /// player's after another's (wrong, CR 608.2f).
     SeatsDamagedInTurn,
+    /// "Each player loses X unless they sacrifice" counts as paid at pick time rather than when
+    /// the simultaneous moves happen (wrong, CR 118.3, 118.12a).
+    UnlessPaidAtPick,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -180,10 +183,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::CountsAPlayerWhoDeclined,
-        &["608.2h"],
+        &["101.4", "608.2h"],
         &[
             "a-real-permanent-makes-a-token-for-each-opponent-who-made-one",
             "a-real-chaplain-counts-the-opponents-who-investigated",
+            "a-real-tempting-land-search-lets-opponents-join-and-shuffles-only-searchers",
+            "a-real-tempting-land-search-with-no-opponents-joining-shuffles-only-caster",
         ],
     ),
     (
@@ -279,8 +284,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::KeptPlayersAreAll,
-        &["608.2h"],
+        &["101.4", "608.2h"],
         &[
+            "a-real-upkeep-counters-offer-acts-together-and-bars-acceptors-attacking-you",
             "a-real-spell-damages-only-the-opponents-who-discarded-their-hand",
             "a-real-sweeper-draws-first-for-each-player-with-a-large-creature",
             "a-real-sweeper-makes-one-token-for-each-player-with-an-artifact",
@@ -324,6 +330,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::KeptPlayersAreAll, &["601.2c"], &["a-real-priest-has-the-target-players-lose-life-and-sacrifice"]),
+    (
+        M::UnlessPaidAtPick,
+        &["118.12"],
+        &[
+            "a-player-whose-lent-sacrifice-goes-back-still-loses-life-under-unless",
+            "a-player-whose-chosen-sacrifice-leaves-with-its-owner-still-loses-life-under-unless",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -403,6 +417,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DrawnThisWayByAnyone, "gx-compile::routine::arith"),
     (M::SpeedIsAlwaysOne, "gx-compile::routine::arith"),
     (M::SeatsDamagedInTurn, "gx-compile::routine::players"),
+    (M::UnlessPaidAtPick, "gx-compile::routine::players"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -438,5 +453,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DrawnThisWayByAnyone => "drawn-this-way-by-anyone",
         M::SpeedIsAlwaysOne => "speed-is-always-one",
         M::SeatsDamagedInTurn => "seats-damaged-in-turn",
+        M::UnlessPaidAtPick => "unless-paid-at-pick",
     }
 }

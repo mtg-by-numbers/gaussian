@@ -5,6 +5,28 @@ use gx_prog::spell::On;
 use gx_prog::static_cond::zone_bit::BATTLEFIELD;
 use gx_state::zone::ZoneClass;
 
+/// The zone-move classes of a move into exile, a hand, or a library from `from` (CR 406.1, 603.6c, 603.10a).
+fn into_zone_classes(on: On, from: u8) -> u16 {
+    const fn b(c: ZoneClass) -> u16 {
+        1 << c as u16
+    }
+    let (leave, to) = match on {
+        On::ToExile(_) => (ZoneClass::LeaveExile, ZoneClass::ToExile),
+        // Engine point (CR 603.6): a to-hand row hears only leaves-the-battlefield.
+        On::ToHand(_) if gx_state::mutant::on("to-hand-hears-leave-only") => {
+            return b(ZoneClass::LeaveHand);
+        }
+        On::ToHand(_) => (ZoneClass::LeaveHand, ZoneClass::ToHand),
+        // Engine point (CR 603.6c): a to-library row hears only leaves-the-battlefield.
+        _ if gx_state::mutant::on("to-library-hears-leave-only") => {
+            return b(ZoneClass::LeaveLibrary);
+        }
+        _ => (ZoneClass::LeaveLibrary, ZoneClass::ToLibrary),
+    };
+    let of = |zones: u8, class: ZoneClass| if from & zones != 0 { b(class) } else { 0 };
+    of(BATTLEFIELD, leave) | of(!BATTLEFIELD, to)
+}
+
 /// The zone-move classes of a program trigger's zone change (03 "Bucket
 /// keys"): "leaves the battlefield" is every class out of it (CR 603.6c).
 pub fn zone_classes(on: On) -> u16 {
@@ -41,12 +63,17 @@ pub fn zone_classes(on: On) -> u16 {
             }
             alive
         }
-        // CR 406.1: the zones it may leave; `gx-core` tells those off the battlefield apart.
-        On::ToExile(from) => {
-            let of = |zones: u8, class: u16| if from & zones != 0 { class } else { 0 };
-            of(BATTLEFIELD, b(ZoneClass::LeaveExile)) | of(!BATTLEFIELD, b(ZoneClass::ToExile))
-        }
+        // CR 406.1, 603.6c, 603.10a: the zones it may leave; `gx-core` tells those off the battlefield apart.
+        On::ToExile(from) | On::ToHand(from) | On::ToLibrary(from) => into_zone_classes(on, from),
         On::LeaveToHand => b(ZoneClass::LeaveHand),
+        // CR 903.9b, 603.10a: a permanent moving from the battlefield to the command zone.
+        On::LeaveToCommand => {
+            // Engine point (CR 903.9b): hears `ToCommand` instead of `LeaveOther`.
+            if gx_state::mutant::on("leave-to-command-hears-to-command-only") {
+                return b(ZoneClass::ToCommand);
+            }
+            b(ZoneClass::LeaveOther)
+        }
         On::ToGraveyard => {
             // Engine point: a card put into a graveyard from a library or a
             // hand is not heard, only one from the battlefield.

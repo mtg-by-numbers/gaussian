@@ -704,6 +704,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-gift-of-a-permanent-that-changed-sides-is-not-offered",
             "a-real-equipment-is-not-offered-to-a-creature-that-changed-sides",
             "a-real-swap-does-nothing-once-its-creature-is-the-weaker",
+            "a-real-may-pump-of-an-illegal-target-is-not-asked",
+            "a-real-two-may-pumps-skip-their-shared-illegal-target",
+            "a-real-token-copy-may-attach-skips-illegal-target",
+            "a-real-may-if-you-do-first-target-illegal-is-not-asked",
         ],
     ),
 ];

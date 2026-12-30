@@ -784,3 +784,46 @@ fn damage_dealt_to_an_object_is_read_of_it_or_of_a_player() {
     let k = Cond::Compare(Value::Expr(Box::new(entered)), Cmp::Ge, Value::Fixed(1));
     assert!(compile(&intervening(k), &st).is_err());
 }
+
+/// CR 508.6, 603.3d, 702.121a: a target filter comparing mana value with the
+/// opponents attacked this combat compiles to a `kind::TALLY` operand with
+/// `OPPONENTS_ATTACKED | BIT_COUNT | THIS_COMBAT` and sets the program's
+/// `tally_clamp` read bit even without another reader on the card.
+#[test]
+fn target_filter_opponents_attacked_this_combat_gates_tally() {
+    use gx_ir::ability::{Ability, TriggerEvent};
+    use gx_ir::card::Card;
+    use gx_ir::effect::{Destination, Players, Target, TargetKind};
+    use gx_ir::filter::{CardType, ObjRef, ObjSet, Prop, Relation, Zone};
+    let st = Subtypes::default();
+    let mv = Value::Expr(Box::new(Expr::OpponentsAttackedThisCombat(PlayerRef::You)));
+    let filter = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Zone(Zone::Graveyard),
+        Filter::Owner(Relation::You),
+        Filter::Compare(Prop::ManaValue, Cmp::Le, mv),
+    ]);
+    let target = Target {
+        kind: TargetKind::Object(Zone::Graveyard),
+        filter,
+        players: Players::All,
+    };
+    let body = Body {
+        targets: vec![target],
+        effects: vec![Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Hand)],
+        ..Body::default()
+    };
+    let mut card = Card::default();
+    card.types.push(CardType::Creature);
+    card.abilities.push(Ability::Triggered {
+        event: TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)),
+        body,
+    });
+    let row = gx_compile::layout::compile(&card, &st).expect("compiles");
+    let expected = tally::OPPONENTS_ATTACKED | tally::BIT_COUNT | tally::THIS_COMBAT;
+    let tallies: Vec<u16> = row.triggers[0].targets[0].filter.tallies().collect();
+    assert_eq!(tallies, vec![expected]);
+    let clamp = row.tally_clamp();
+    assert_eq!(clamp.of(usize::from(tally::OPPONENTS_ATTACKED)), u16::MAX);
+    assert_ne!(clamp.reads() & (1 << tally::OPPONENTS_ATTACKED), 0);
+}

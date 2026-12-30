@@ -108,6 +108,7 @@ fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
             (cmp::GE, q::HAS | q::ALIKE | q::with_lead(n))
         }
         Quality::MostLife => (cmp::EQ, q::MOST_LIFE),
+        Quality::PossibleDefender => (cmp::EQ, q::POSSIBLE_DEFENDER),
         Quality::AtLeast(Measure::Life, _) => return Err("compile:player target life".into()),
         Quality::Active => (cmp::EQ, q::ACTIVE),
         Quality::Attacked => (cmp::EQ, q::ATTACKED),

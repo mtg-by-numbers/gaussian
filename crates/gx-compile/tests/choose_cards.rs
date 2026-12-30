@@ -411,3 +411,107 @@ fn a_pick_from_hand_or_graveyard_enters_attached() {
     let n = |op: Opcode| ops.iter().filter(|o| **o == op).count();
     assert_eq!((n(Opcode::PutAttached), n(Opcode::PutOntoBattlefield)), (1, 0));
 }
+
+#[test]
+fn pick_before_counter_attacking_or_attached_put_marks_enter() {
+    use gx_ir::effect::{AttachHost, Counter, KEPT, Pick, Share};
+    use gx_ir::library::{Chosen, Library};
+    use gx_ir::value::Value;
+    let pick = || {
+        Effect::Pick(Box::new(Pick {
+            by: PlayerRef::You,
+            from: cards(Zone::Graveyard, PlayerRef::You),
+            also: Vec::new(),
+            share: Share::Apart,
+            whole: None,
+            n: Some(Value::Fixed(1)),
+            up_to: true,
+            at_random: false,
+            rule: None,
+            keep: KEPT,
+            rest: None,
+            each: None,
+            pile: false,
+            votes: false,
+        }))
+    };
+    let nexts = [
+        Effect::PutOntoBattlefieldWithCounters {
+            set: ObjSet::Moved(KEPT),
+            controller: PlayerRef::You,
+            tapped: false,
+            counter: Counter::PlusOne,
+            count: Value::Fixed(1),
+        },
+        Effect::Library(Box::new(Library::PutAttacking {
+            from: Chosen::Set(ObjSet::Moved(KEPT)),
+            controller: PlayerRef::You,
+            tapped: true,
+            counters: None,
+            at: None,
+            walker: false,
+        })),
+        Effect::PutAttached {
+            set: ObjSet::Moved(KEPT),
+            controller: PlayerRef::You,
+            host: AttachHost::Object(ObjRef::Source),
+        },
+    ];
+    for put in nexts {
+        let b = Body {
+            effects: vec![pick(), put],
+            ..Default::default()
+        };
+        let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+        assert!(
+            got.words.iter().any(|&w| choose_hand::enters(w)),
+            "expected choose_hand::ENTER in {:?}",
+            got.words
+        );
+    }
+    // `May([Pick(1), PutOntoBattlefieldWithCounters])` folds into one up-to-one pick with `ENTER`.
+    let may_pick = Effect::May(vec![
+        Effect::Pick(Box::new(Pick {
+            by: PlayerRef::You,
+            from: cards(Zone::Graveyard, PlayerRef::You),
+            also: Vec::new(),
+            share: Share::Apart,
+            whole: None,
+            n: Some(Value::Fixed(1)),
+            up_to: false,
+            at_random: false,
+            rule: None,
+            keep: KEPT,
+            rest: None,
+            each: None,
+            pile: false,
+            votes: false,
+        })),
+        Effect::PutOntoBattlefieldWithCounters {
+            set: ObjSet::Moved(KEPT),
+            controller: PlayerRef::You,
+            tapped: false,
+            counter: Counter::PlusOne,
+            count: Value::Fixed(1),
+        },
+    ]);
+    let got = routine::compile(
+        &Body {
+            effects: vec![may_pick],
+            ..Default::default()
+        },
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    assert!(
+        got.words.iter().any(|&w| choose_hand::enters(w)),
+        "expected choose_hand::ENTER in {:?}",
+        got.words
+    );
+    assert!(
+        !got.ops
+            .iter()
+            .any(|o| gx_prog::op::Instr::decode(*o).unwrap().op == gx_prog::op::Opcode::ChooseMay),
+        "expected no CHOOSE_MAY before folded pick"
+    );
+}

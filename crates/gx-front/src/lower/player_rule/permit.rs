@@ -657,7 +657,9 @@ fn action(v: &Value) -> Option<&Value> {
     let [one] = args(body).get("instructions")?.arr()? else {
         return None;
     };
-    args(one).get("operation")
+    (kind(one) == Some("Effect"))
+        .then(|| args(one).get("operation"))
+        .flatten()
 }
 
 /// What the action `v` plays: spells out of your graveyard or your hand, or lands and spells from the top of your library, with or
@@ -765,7 +767,14 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
     check_keys(play, &["action", "actor", "cards", "count", "terms"])?;
     let counts = |n: Option<&Value>, name: &str| {
         let n = n.and_then(only).filter(|(k, _)| *k == name);
-        n.is_some_and(|(_, n)| n.int().or_else(|| args(n).int()) == Some(1))
+        let one = |v: &Value| {
+            v.int().or_else(|| {
+                (kind(v) == Some("Constant"))
+                    .then(|| args(v).int())
+                    .flatten()
+            })
+        };
+        n.is_some_and(|(_, n)| one(n) == Some(1))
     };
     let your_turn = match v.get("during") {
         None | Some(Value::Null) => false,

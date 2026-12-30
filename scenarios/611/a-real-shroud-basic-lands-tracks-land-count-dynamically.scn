@@ -1,0 +1,56 @@
+# A static ability that grants shroud to basic lands controlled by players with three or
+# fewer lands applies only to basic lands of qualifying players, drops shroud immediately
+# when a fourth land enters, and restores shroud when a land leaves (CR 611.3a, 702.18a).
+scenario a-real-shroud-basic-lands-tracks-land-count-dynamically
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle
+def "Stand-in Prayers" oracle 44075eea-ab9d-4252-b77c-597d19a10fc4
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Tower" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+def "Stand-in Rain" oracle 6e880df6-fc00-43d2-a9c8-f575f40b78c6
+
+[setup]
+card p1 battlefield "Stand-in Prayers" as @prayers
+card p2 battlefield "Stand-in Forest" as @p2f1
+card p2 battlefield "Stand-in Forest" as @p2f2
+card p2 battlefield "Stand-in Forest" as @p2f3
+card p2 hand "Stand-in Forest" as @p2f4
+card p2 hand "Stand-in Rain" as @rain
+mana p2 {2}{R}
+card p3 battlefield "Stand-in Forest" as @p3f1
+card p3 battlefield "Stand-in Forest" as @p3f2
+card p3 battlefield "Stand-in Forest" as @p3f3
+card p3 battlefield "Stand-in Forest" as @p3f4
+card p4 battlefield "Stand-in Forest" as @p4f1
+card p4 battlefield "Stand-in Forest" as @p4f2
+card p4 battlefield "Stand-in Tower" as @p4nb
+turn p2 main1
+priority p2
+
+[expect]
+has-keyword @p2f1 shroud
+not-keyword @p3f1 shroud
+has-keyword @p4f1 shroud
+not-keyword @p4nb shroud
+
+[actions]
+p2 play @p2f4
+
+[expect]
+not-keyword @p2f1 shroud
+not-keyword @p2f4 shroud
+
+[actions]
+p2 cast @rain target @p2f4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2f4 graveyard
+has-keyword @p2f1 shroud
+decision p2 priority

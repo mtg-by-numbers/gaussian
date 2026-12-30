@@ -27,6 +27,7 @@ pub(super) struct Snap {
     decisions: u64,
     asked: [u32; N],
     shares: Vec<u32>,
+    attacks: Vec<u32>,
     ordinals: [u32; N],
     prev: Option<Decision>,
     dealt: Option<Dealt>,
@@ -51,6 +52,7 @@ impl<P: Program> Session<P> {
             decisions: self.decisions,
             asked: self.asked,
             shares: self.shares.clone(),
+            attacks: self.attacks.clone(),
             ordinals: self.ordinals,
             prev: self.prev,
             dealt: self.dealt.clone(),
@@ -71,6 +73,7 @@ impl<P: Program> Session<P> {
         self.decisions = s.decisions;
         self.asked = s.asked;
         self.shares = s.shares;
+        self.attacks = s.attacks;
         self.ordinals = s.ordinals;
         self.prev = s.prev;
         self.dealt = s.dealt;

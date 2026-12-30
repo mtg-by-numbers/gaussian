@@ -133,6 +133,61 @@ fn matching(
     close(set, mark, c, t)
 }
 
+/// `ForEachPlayer` over kept seats revealing the top `n` cards of each kept seat's library
+/// into one shared revealed set (CR 701.20a, 101.4, 608.2b).
+pub(super) fn tops_kept(
+    x: &gx_ir::players::ForEach,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<bool, Refusal> {
+    let me = PlayerRef::Bound(x.binding);
+    let [
+        gx_ir::effect::Effect::If {
+            cond: gx_ir::flow::Cond::Kept(p),
+            then,
+            otherwise,
+        },
+    ] = &x.body[..]
+    else {
+        return Ok(false);
+    };
+    let [gx_ir::effect::Effect::Library(l)] = &then[..] else {
+        return Ok(false);
+    };
+    let Library::RevealTops {
+        players: PlayerSet::One(q),
+        n,
+    } = &**l
+    else {
+        return Ok(false);
+    };
+    if !otherwise.is_empty() || *p != me || *q != me {
+        return Ok(false);
+    }
+    let m = t.kept_players.ok_or("compile:kept players not found")?;
+    let set = open(c, t)?;
+    let mark = t.next;
+    let n = amount(n, c, t)?;
+    let scope = super::seats::code(x.seats);
+    let one = sacrifice::free_set(t, "reveal")?;
+    let seat = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    let has = super::players::kept::bit_of_seat(m, seat, t)?;
+    let skip = super::flow::hole(t);
+    t.lines.push(format!("TAKE_TOP s{one}, r{seat}, {n}"));
+    t.lines.push(format!("SET_OP s{set}, s{one}, #2"));
+    let next = t.pc();
+    super::flow::fill(t, skip, format!("JUMP_IF_NOT r{has}, #{next}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines[head] = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
+    let r = t.reg()?;
+    each_in(set, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    close(set, mark, c, t)?;
+    Ok(true)
+}
+
 /// `RevealTops` (module docs).
 fn tops(players: &PlayerSet, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let PlayerSet::One(who) = players {

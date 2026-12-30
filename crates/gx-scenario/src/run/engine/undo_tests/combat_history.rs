@@ -10,6 +10,8 @@ fn who_fought_whom_is_undone_saved_and_loaded() {
         "506/a-real-creature-that-blocked-this-combat-is-marked-at-its-end-though-it-left-combat",
         "509/a-real-spell-destroys-both-the-blockers-and-the-blocked-of-its-target",
         "509/a-real-enchantment-destroys-all-that-blocked-or-were-blocked-this-turn",
+        "702/a-real-enlist-soldier-gives-double-strike-and-draws-in-its-first-combat-only",
+        "506/a-real-lich-returns-a-creature-from-main-not-one-put-into-graveyard-this-combat",
     ] {
         each_action_undone_and_forked(name);
     }

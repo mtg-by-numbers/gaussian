@@ -50,7 +50,8 @@ fn player_forms_match_main_across_all_positions() {
         (j("One", &j("DefendingPlayerOf", src)), [Ok("DefendingPlayerOfSource"), Ok("DefendingPlayerOfSource"), def, def, def]),
         // CR 108.3, 303.4: a card is owned by the enchanted player as a permanent is controlled by them.
         (j("One", &j("EnchantedBy", src)), [Ok("EnchantedPlayer"), Ok("EnchantedPlayer"), sz, sa, st]),
-        (j("One", &j("Bound", "1")), [Ok("Bound(1)"), Ok("Bound(1)"), sz, sa, st]),
+        // CR 608.2c, 508.1b: "attacking them" inside a loop over players reads the bound seat.
+        (j("One", &j("Bound", "1")), [Ok("Bound(1)"), Ok("Bound(1)"), sz, Ok("Bound(1)"), st]),
         (j("One", &j("ControllerOf", src)), [Ok("ControllerOf(Source)"), sr, sz, sa, st]),
         (j("Intersection", &format!("[{},{}]", j("OthersThan", ev), j("OpponentsOf", me))), [sr, sr, sz, sa, st]),
         (j("One", r#"{"kind":"Affected"}"#), [aff, aff, aff, aff, aff]),

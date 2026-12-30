@@ -678,9 +678,12 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
         ],
     )?;
     check_keys(p, &["action", "cards", "filter", "origins", "terms"])?;
-    if !matches!(p.get("origins").and_then(Value::arr), Some([.., Value::Str(z)]) if z == "Exile" || z == "Graveyard")
-        || a.get("source").and_then(kind) != Some("Source")
-    {
+    let origins = match p.get("origins").and_then(Value::arr) {
+        Some([Value::Str(z)]) => z == "Exile" || z == "Graveyard",
+        Some([Value::Str(x), Value::Str(y)]) => (x.as_str(), y.as_str()) == ("Exile", "Graveyard"),
+        _ => false,
+    };
+    if !origins || a.get("source").and_then(kind) != Some("Source") {
         return Err(deny());
     }
     let who = player(a).ok_or_else(deny)?;
@@ -766,8 +769,15 @@ fn from_source(a: &Value) -> Option<Result<FromSource<'_>, Refusal>> {
         let cards = v.get("cards").filter(|c| is_linked(c))?;
         let more = !crate::lower::play::bare(v);
         let keys = ["action", "cards", "filter", "origins", "terms"];
+        let exile = matches!(
+            v.get("origins").and_then(Value::arr),
+            Some([Value::Str(z)]) if z == "Exile"
+        );
         return more.then(|| {
             check_keys(v, &keys)?;
+            if !exile {
+                return Err(deny());
+            }
             Ok(FromSource {
                 of: v,
                 cards,
@@ -807,7 +817,9 @@ fn one_play(v: &Value) -> Option<OnePlay<'_>> {
     let [one] = program.get("instructions")?.arr()? else {
         return None;
     };
-    let play = args(one).get("operation");
+    let play = (kind(one) == Some("Effect"))
+        .then(|| args(one).get("operation"))
+        .flatten();
     let play = args(play.filter(|o| kind(o) == Some("PlayCards"))?);
     let set = play.get("cards")?;
     let (spells, cards) = match kind(set) {
@@ -825,7 +837,11 @@ fn one_play(v: &Value) -> Option<OnePlay<'_>> {
 }
 
 fn is_one(n: &Value) -> bool {
-    n.int().or_else(|| args(n).int()) == Some(1)
+    n.int().or_else(|| {
+        (kind(n) == Some("Constant"))
+            .then(|| args(n).int())
+            .flatten()
+    }) == Some(1)
 }
 
 impl OnePlay<'_> {

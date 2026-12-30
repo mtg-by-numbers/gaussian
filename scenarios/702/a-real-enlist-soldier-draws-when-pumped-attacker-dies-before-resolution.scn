@@ -1,0 +1,70 @@
+# CR 702.154c, 608.2h: four seats; 32620b26 attacks, enlists a 4/5, grows to 5/4, and is destroyed before its own
+# trigger resolves; the intervening check still holds and its last-known power draws its controller a card.
+scenario a-real-enlist-soldier-draws-when-pumped-attacker-dies-before-resolution
+cites 702.154c
+source cr-rule 702.154c
+seats 4
+format commander
+tag combat trigger keyword oracle multiplayer
+def "Banner Soldier" oracle 32620b26-10b9-47a7-bfa7-ca590ab5fa50
+def "Triple Beast" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Night Verdict" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+def "Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Banner Soldier" as @sol
+card p1 battlefield "Triple Beast" as @beast
+card p2 hand "Night Verdict" as @kill
+card p2 battlefield "Marsh" as @s1
+card p2 battlefield "Marsh" as @s2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sol p2
+p1 attack done
+p1 choose @beast
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @sol 5
+stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @sol pay @s1 pay @s2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @sol graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 hand 1

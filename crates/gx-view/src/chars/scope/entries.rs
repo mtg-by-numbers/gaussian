@@ -19,7 +19,7 @@ pub(in crate::chars) enum Entries<'a> {
 }
 
 impl Entries<'_> {
-    fn get(&self, x: usize) -> Option<ChEntry> {
+    pub(super) fn get(&self, x: usize) -> Option<ChEntry> {
         match self {
             Entries::Walk(w, c, r, _) => {
                 if crate::derive::has(r, x) {

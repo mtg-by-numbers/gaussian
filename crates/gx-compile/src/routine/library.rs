@@ -248,12 +248,29 @@ fn shuffle(p: &PlayerSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
     }
 }
 
+/// Compiles `Library::ShuffleIfSearched(p)` (CR 101.2, 701.23a, 701.24a): sets bit 8 on the seat
+/// operand so `shuffle_op` skips seats currently barred from searching.
+fn shuffle_if_searched(p: &PlayerSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    c.library = true;
+    let PlayerSet::One(r) = p else {
+        return shuffle(p, c, t);
+    };
+    let mark = t.next;
+    let tmp = t.reg()?;
+    let s = player(r, t)?;
+    t.lines.push(format!("ADD r{tmp}, {s}, #256"));
+    t.lines.push(format!("SHUFFLE r{tmp}"));
+    t.release(mark, c);
+    Ok(())
+}
+
 fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
         Library::Search { .. } | Library::SearchUpTo { .. } => search(x, c, t)?,
         Library::SearchPair { .. } => pair::search(x, c, t)?,
         Library::SearchZones(z) => zones::search(z, c, t)?,
         Library::Shuffle(p) => shuffle(p, c, t)?,
+        Library::ShuffleIfSearched(p) => shuffle_if_searched(p, c, t)?,
         Library::Put {
             from: Chosen::Selected(0),
             to,
@@ -625,6 +642,26 @@ fn exile_top(
 /// (`gx-core::exec::library::SEARCH_LOOK`).
 const SEARCH_LOOK: u32 = 0x8000;
 
+/// Whether `to` puts cards directly onto the battlefield (the shared test for `search_look::ENTER`).
+pub(in crate::routine) const fn enters_battlefield(to: Dest) -> bool {
+    matches!(
+        to,
+        Dest::Battlefield
+            | Dest::BattlefieldUnderOwner
+            | Dest::BattlefieldTurned(_)
+            | Dest::BattlefieldAttacking
+    )
+}
+
+/// The `SEARCH_LOOK` counts word flag when `to` puts cards onto the battlefield.
+pub(in crate::routine) const fn look_enter(to: Dest) -> u32 {
+    if enters_battlefield(to) {
+        gx_prog::op::search_look::ENTER
+    } else {
+        0
+    }
+}
+
 /// Compiles [`Library::SplitFound`] (CR 701.23a, 608.2d, 609.3, 400.6):
 /// `SET_OP s1, s0, #1` (the found cards offered); `LOAD rK, #take | take << 8
 /// | 0x8000`; `SEARCH rK, #any, ctx.controller` (the searcher chooses `take`
@@ -642,10 +679,7 @@ fn split_found(
     if !searched(t) {
         return Err("compile:selected without search".into());
     }
-    if matches!(
-        rest,
-        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_)
-    ) {
+    if enters_battlefield(rest) {
         return Err("engine:split found rest".into());
     }
     let who = player(controller, t)?;
@@ -659,11 +693,10 @@ fn split_found(
     } else {
         u32::from(take)
     };
-    let enter = match to {
-        Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
-            gx_prog::op::search_look::ENTER | gx_prog::op::search_look::KEEP_IF_EMPTY
-        }
-        _ => 0,
+    let enter = if enters_battlefield(to) {
+        gx_prog::op::search_look::ENTER | gx_prog::op::search_look::KEEP_IF_EMPTY
+    } else {
+        0
     };
     super::operand::emit_search_look_counts(k, SEARCH_LOOK | enter | n << 8 | n, c, t);
     // Wrong compile (CR 608.2d): the searcher is never asked, every found

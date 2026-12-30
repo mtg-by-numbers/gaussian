@@ -217,8 +217,14 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
         ("Players", p) => p,
         _ => return None,
     };
-    let who = super::bearer(players)?;
     let changes = s.get("changes")?.arr()?;
+    if !allow_any
+        && let [change] = changes
+        && let Some(r) = already_cast_ban(players, change)
+    {
+        return Some(r);
+    }
+    let who = super::bearer(players)?;
     if let [change] = changes {
         return single_rule(who, change, allow_any);
     }
@@ -232,6 +238,43 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
     Some(Repl::CantCast {
         who,
         spells: Filter::AnyOf(filters),
+    })
+}
+
+/// A per-turn cast limit written as a `Matching` over `EventHistory(Cast, Bound, F) >= 1` with
+/// `Prohibit(CastSpell(F))` (CR 101.2, 601.2i), lowered like [`limit_rule`].
+fn already_cast_ban(players: &Value, change: &Value) -> Option<Repl> {
+    crate::fields::attempt(|| {
+        let m = tagged(players, 2, "Matching")?;
+        let b = m.get("binding")?.int()?;
+        let cmp = tagged(m.get("condition")?, 2, "Compare")?;
+        let hist = tagged(cmp.get("left")?, 2, "EventHistory")?;
+        let test = tagged(cmp.get("test")?, 2, "Compare")?;
+        let ge = test.get("comparison")?.str() == Some("GreaterOrEqual")
+            && tagged(test.get("value")?, 2, "Constant")?.int() == Some(1);
+        let spell = (ge
+            && hist.get("measure")?.str() == Some("Occurrences")
+            && hist.get("window")?.str() == Some("ThisTurn"))
+        .then(|| only(hist.get("event")?))
+        .flatten()
+        .filter(|(k, _)| *k == "Spell")?
+        .1;
+        let who = tagged(spell.get("players")?, 2, "One")
+            .and_then(|p| tagged(p, 2, "Bound"))
+            .and_then(Value::int);
+        if spell.get("event")?.str() != Some("Cast") || who != Some(b) {
+            return None;
+        }
+        let hist_f = filter::filter(spell.get("spells")?).ok()?;
+        let ban_f = prohibit_cast(change, false)?;
+        if hist_f != ban_f {
+            return None;
+        }
+        let first = Filter::Not(Box::new(Filter::NthCast(Box::new(ban_f.clone()), 1)));
+        Some(Repl::CantCast {
+            who: PlayerSet::All,
+            spells: Filter::AllOf(vec![ban_f, first]),
+        })
     })
 }
 

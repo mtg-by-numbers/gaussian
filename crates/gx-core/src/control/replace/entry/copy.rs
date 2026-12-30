@@ -195,9 +195,30 @@ pub(super) fn entering_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let o = Off::at(G::SLOTS);
     let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
     let is = |r: &Event, k: EventKind| r.event_kind() == Some(k);
-    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
+    let Some(mv) = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
         is(m, EventKind::ZoneMove) && gx_state::store::ObjRef::from_u32(m.a).slot == slot
-    })?;
+    }) else {
+        // CR 708.11: "as this is turned face up".
+        let up_ev = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
+            is(m, EventKind::TurnFaceUp) && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+        })?;
+        let si = usize::from(gx_state::store::ObjRef::from_u32(up_ev.a).slot);
+        let env = &mut *cx.env;
+        let up = gx_view::chars::face_up(
+            &*cx.g,
+            &mut *cx.d,
+            &env.derive.prog,
+            &mut env.derive.work,
+            si,
+        )
+        .ok()??;
+        let face = gx_view::ce::part::copy_val::face(up.copy);
+        return (face & gx_view::ce::part::copy_val::PROFILE == 0).then(|| {
+            env.derive
+                .prog
+                .turn_entry(gx_view::ce::part::copy_val::card(up.copy), face)
+        });
+    };
     if mv.cause != gx_state::zone::Cause::Create as u8 {
         let (card, face) = chapter::move_face(cx.g, prog, &mv)?;
         return Some(prog.entry(card, face));

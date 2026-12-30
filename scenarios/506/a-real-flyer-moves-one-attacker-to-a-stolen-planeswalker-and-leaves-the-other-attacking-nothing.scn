@@ -1,0 +1,104 @@
+# Two attackers attack p2's planeswalker; p3 steals it (CR 506.4c), so both
+# attack nothing. A real flyer (c47050c2) reselects the first onto the stolen
+# planeswalker; the second still attacks nothing, keeps the option to stay
+# attacking nothing (CR 508.7a), and deals zero combat damage.
+scenario a-real-flyer-moves-one-attacker-to-a-stolen-planeswalker-and-leaves-the-other-attacking-nothing
+cites 506.4c 508.7a 508.5
+source cr-rule 506.4c
+seats 4
+format commander
+tag combat oracle multiplayer reselect
+def "Stand-in Flyer" oracle c47050c2-9b46-427e-85d6-058fd6a61e67
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Steal" oracle b80d2841-03b0-42d3-ac9b-51e793b1dc24
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Walker" as @w counter loyalty 5
+card p2 hand "Stand-in Flyer" as @fly
+card p2 battlefield "Stand-in Plains" as @p1
+card p2 battlefield "Stand-in Plains" as @p2
+card p2 battlefield "Stand-in Plains" as @p3
+card p2 battlefield "Stand-in Plains" as @p4
+card p2 battlefield "Stand-in Plains" as @p5
+card p3 hand "Stand-in Steal" as @steal
+card p3 battlefield "Stand-in Mountain" as @m1
+card p3 battlefield "Stand-in Mountain" as @m2
+card p3 battlefield "Stand-in Mountain" as @m3
+card p3 battlefield "Stand-in Mountain" as @m4
+card p3 battlefield "Stand-in Mountain" as @m5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a @w
+p1 attack @b @w
+p1 pass
+p2 pass
+p3 cast @steal target @w
+p3 activate @m1
+p3 activate @m2
+p3 activate @m3
+p3 activate @m4
+p3 activate @m5
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 cast @fly
+p2 activate @p1
+p2 activate @p2
+p2 activate @p3
+p2 activate @p4
+p2 activate @p5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose 4
+
+[actions]
+p2 choose @w
+
+[expect]
+decision p2 choose
+offered choose 4
+
+[actions]
+p2 choose 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w loyalty 3

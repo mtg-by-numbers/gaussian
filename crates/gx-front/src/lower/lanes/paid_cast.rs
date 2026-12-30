@@ -145,7 +145,7 @@ pub(in crate::lower) fn announced(v: &Value) -> Option<Num> {
     };
     let (mut fixed, mut any) = (0, 0);
     for s in sets {
-        let (payment, k, "Before", _) = cost_objects(s)? else {
+        let (payment, k, "Before", "Inputs" | "Performed") = cost_objects(s)? else {
             return None;
         };
         is_payment(payment).then_some(())?;

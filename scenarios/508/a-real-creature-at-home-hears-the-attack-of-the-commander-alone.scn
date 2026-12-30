@@ -1,0 +1,35 @@
+# The commander attacks without the real creature (Oracle id 8c1fda45): the ability triggers (CR 508.3c). An attack of another
+# creature alone is not its event.
+scenario a-real-creature-at-home-hears-the-attack-of-the-commander-alone
+cites 508.3d
+source cr-rule 508.3d
+seats 2
+format duel
+tag combat oracle trigger token
+def "Stand-in Pup" oracle 8c1fda45-09f1-4b58-a487-e11c868e1357
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Boss" oracle 4dce1f49-ddad-4748-893a-e10d831ee7d7
+
+[setup]
+card p1 battlefield "Stand-in Pup" as @pup
+card p1 battlefield "Stand-in Bear" as @bear
+commander p1 "Stand-in Boss" battlefield as @boss
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @boss p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature

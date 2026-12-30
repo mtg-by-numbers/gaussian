@@ -161,6 +161,12 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             Expr::Life(PlayerRef::You) => Ok(read(kind::LIFE, 0, 0, 0)),
             // CR 500.4, 608.2h: the controller's life gained or lost this turn.
             Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => tally(*h),
+            // CR 702.121a, 508.6: the opponents the controller attacked in this combat, bits of a mask of seats.
+            Expr::OpponentsAttackedThisCombat(PlayerRef::You) => {
+                use gx_prog::spell::tally as t;
+                let id = t::OPPONENTS_ATTACKED | t::BIT_COUNT | t::THIS_COMBAT;
+                Ok(read(kind::TALLY, 0, 0, u64::from(id)))
+            }
             // CR 601.2h, 105.4: the mana (or colours of it) spent to cast the source.
             Expr::ManaSpent(ObjRef::Source, mask) => {
                 Ok(read(kind::MANA_SPENT, 0, 0, u64::from(*mask)))

@@ -200,6 +200,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         let (_, (piles, piles_free)) = g.regions_piles();
         gx_state::event::emit::pile::any(piles, piles_free)
     };
+    let mut deferred = DeferredPiles::of(has_piles, rows);
     for (i, ev) in rows.iter().enumerate() {
         if let Some(m) = shuffle::read(ev) {
             let at = shuffle::last_naming(g, rows, (i, m.0));
@@ -228,7 +229,8 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             row.a = draw_nth(g, row.seat(), 0, &[]);
         }
         let hides = whereabouts(g, rows, i, &mut row, exile);
-        emit_one::<J, L, G>(
+        emit_in_turn::<J, L, G>(
+            &mut deferred,
             (g, d, log),
             (&row, i, batch),
             (rows, pay.words),
@@ -332,6 +334,80 @@ where
         matches,
     )
     .map_err(ActError::Trigger)
+}
+
+/// A merged permanent leaving allocates the lowest free slots for its under-cards; defer any such
+/// leave ahead of a `Cause::Create` until after the last creation so its pre-allocated slot is
+/// taken first (CR 702.82a, 731.3).
+struct DeferredPiles {
+    last_create: usize,
+    rows: [Option<(usize, Event)>; 8],
+    n: usize,
+}
+
+/// Emits one row, through the deferred leaves when there may be any: one test in a game without piles.
+#[inline(always)]
+fn emit_in_turn<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    deferred: &mut Option<DeferredPiles>,
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    at: (&Event, usize, u16),
+    all: (&[Event], &[u16]),
+    has_piles: &mut bool,
+) -> Result<(), ActError> {
+    match deferred {
+        None => emit_one::<J, L, G>((g, d, log), at, all, has_piles),
+        Some(w) => w.emit_or_defer::<J, L, G>((g, d, log), at, all, has_piles),
+    }
+}
+
+impl DeferredPiles {
+    /// `None` in a game without piles, and as [`DeferredPiles::new`].
+    #[inline(always)]
+    fn of(has_piles: bool, rows: &[Event]) -> Option<Self> {
+        if has_piles { Self::new(rows) } else { None }
+    }
+
+    /// `None` when `rows` creates nothing.
+    #[cold]
+    #[inline(never)]
+    fn new(rows: &[Event]) -> Option<Self> {
+        let last_create = rows
+            .iter()
+            .rposition(|r| r.kind == K::ZoneMove as u8 && r.cause == Cause::Create as u8)?;
+        Some(Self {
+            last_create,
+            rows: [None; 8],
+            n: 0,
+        })
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn emit_or_defer<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+        &mut self,
+        (g, d, log): (&mut G, &mut G::Derived, &mut L),
+        (row, i, batch): (&Event, usize, u16),
+        (rows, words): (&[Event], &[u16]),
+        has_piles: &mut bool,
+    ) -> Result<(), ActError> {
+        if *has_piles
+            && i < self.last_create
+            && is_pile_leave(g, row)
+            && let Some(slot) = self.rows.get_mut(self.n)
+        {
+            *slot = Some((i, *row));
+            self.n += 1;
+        } else {
+            emit_one::<J, L, G>((g, d, log), (row, i, batch), (rows, words), has_piles)?;
+        }
+        if self.last_create == i {
+            for (di, drow) in self.rows.iter().take(self.n).flatten() {
+                emit_one::<J, L, G>((g, d, log), (drow, *di, batch), (rows, words), has_piles)?;
+            }
+            self.n = 0;
+        }
+        Ok(())
+    }
 }
 
 /// Emits one batch row, routing the leave of a melded or merged permanent through [`emit_pile_leave`] only when

@@ -86,7 +86,20 @@ fn judge(
     if extra_a.is_some_and(|a| p.a_cap[a] == 0) {
         return;
     }
-    oracle_dfs(p, (p.nb, 0, 0), 0, extra_a, by, reward, out);
+    let mut state = OracleState {
+        by: *by,
+        free_by: *by,
+        taxed: [0u8; MAX_TEST_SIDE],
+    };
+    oracle_dfs(
+        p,
+        (p.nb, 0, 0),
+        (0, false),
+        (None, extra_a),
+        &mut state,
+        reward,
+        out,
+    );
 }
 
 #[test]

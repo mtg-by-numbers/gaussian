@@ -689,6 +689,9 @@ fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
     if let Some(r) = super::players::dealt::controlled_by(a) {
         return r;
     }
+    if let Some(r) = super::players::quality::controlled_by(a) {
+        return r;
+    }
     // CR 601.2c: "they control", of the opponent who chooses the target.
     if kind(a) == Some("One") && an_opponent(args(a)) {
         return Ok(Filter::AllOf(vec![
@@ -708,6 +711,11 @@ fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
 
 /// "Owned by" (CR 108.3).
 pub(super) fn owned_by(a: &Value) -> Result<Filter, Refusal> {
+    // CR 108.3, 608.2c: "owned by a player other than [the loop's player]".
+    if kind(a) == Some("OthersThan") && kind(args(a)) == Some("Bound") {
+        let b = super::players::binding(args(args(a)))?;
+        return Ok(Filter::Not(Box::new(Filter::Owner(Relation::Bound(b)))));
+    }
     Ok(match controlled_player_set(a)? {
         // CR 108.3, 111.2: every object has an owner.
         PlayerSet::All => Filter::Any,
@@ -874,6 +882,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("SameObject") => same_object(a)?,
         Some("InSet") => in_targets(v)?,
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
+        // CR 303.4, 603.2: a permanent attached to the named player.
+        Some("AttachedToPlayer") => Filter::AttachedToPlayer(player_ref(a)?),
         // CR 301.5, 303.4: a permanent that passes the filter is attached to the object.
         Some("HasAttached") => Filter::HasAttached(Box::new(filter(a)?)),
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
@@ -890,8 +900,10 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 120.3, 608.2c: "dealt damage this way", where no reader of the step's set is.
         Some("DamagedBy") => return Err(shape("damaged this way")),
         Some("Tapped") => Filter::Tapped,
-        // CR 700.10, 702.51c, 400.7: object history ("activated this turn", "convoked it", arrivals).
-        Some("History" | "ArrivedThisTurn") if let Some(f) = super::transform::history(v) => f,
+        // CR 700.10, 702.51c, 702.154c, 400.7: object history ("activated this turn", "convoked it", arrivals).
+        Some("History" | "ArrivedThisTurn") if let Some(f) = super::history::object::history(v) => {
+            f
+        }
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,
@@ -1544,7 +1556,18 @@ fn attacking(a: &Value) -> Result<Filter, Refusal> {
         }),
         // CR 603.2, 508.3e: "attacking that player", the one the event names.
         // CR 607.2d: the attacked player is the one that the permanent keeps.
-        Some(r @ (Relation::EventSubject | Relation::ChosenPlayer)) if !walkers => {
+        // CR 608.2c: the player whom a loop over players is at.
+        Some(r @ (Relation::EventSubject | Relation::ChosenPlayer | Relation::Bound(_)))
+            if !walkers =>
+        {
+            // Wrong lowering (scenario mutant): any opponent's attackers count for each bound player.
+            let r = if matches!(r, Relation::Bound(_))
+                && crate::toggle::on("attacking-bound-player-is-any-opponent")
+            {
+                Relation::Opponent
+            } else {
+                r
+            };
             Ok(Filter::AttackingPlayer(r))
         }
         _ => Err(shape("attacking defender")),

@@ -539,6 +539,19 @@ fn who_reads(head: &str, h: &Value, other: bool, take: &Take<'_>) -> bool {
     (!other || (look && theirs && !take.show)) && (!look || is_you(field(h, "player")))
 }
 
+/// The instructions of the take starting after a look or reveal at `at`, and whether they sit in an
+/// `Optional` decided by the controller.
+fn take_body(ins: &[Value], at: usize) -> Option<(bool, &[Value])> {
+    let next = ins.get(at + 1)?;
+    if kind(next) != Some("Optional") {
+        return Some((false, &ins[at + 1..]));
+    }
+    let a = args(next);
+    is_you(field(a, "decider"))
+        .then(|| field(field(a, "body"), "instructions").arr())?
+        .map(|body| (true, body))
+}
+
 /// The chain starting at `at`, when there is one: the look or reveal of the top
 /// cards of a library and the take that reads them.
 pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
@@ -555,12 +568,7 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     {
         return Some(put_back(head, h, n, owner, a, r0));
     }
-    let may = kind(next) == Some("Optional");
-    let body = if may {
-        field(field(args(next), "body"), "instructions").arr()?
-    } else {
-        &ins[at + 1..]
-    };
+    let (may, body) = take_body(ins, at)?;
     let found = take_of(body, r0, owner)?;
     let after = at
         + if may {

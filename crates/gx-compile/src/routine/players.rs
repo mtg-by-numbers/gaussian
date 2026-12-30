@@ -186,7 +186,8 @@ fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refus
             Ok(false)
         };
     }
-    Ok(gather::line(x, c, t)?
+    Ok(super::reveal_set::tops_kept(x, c, t)?
+        || gather::line(x, c, t)?
         || unless::line(x, c, t)?
         || together::line(x, c, t)?
         || attacking::line(x, c, t)?
@@ -486,29 +487,36 @@ fn makes_or_moves(e: &Effect) -> bool {
         );
     }
     // "Each player who did creates a token", or is dealt damage: all of them at once.
+    // A "may" branch that also shuffles its bound seat's library cannot be batched here:
+    // only seats that chose yes shuffle (CR 701.24a), so `trailing_shuffles` cannot hoist it.
     if let Some(then) = kept::acts(e) {
-        return then.iter().any(|e| {
-            makes_or_moves(e)
-                || matches!(
-                    e,
-                    Effect::Damage { .. }
-                        | Effect::DamageFrom { .. }
-                        | Effect::CreateTokenCopies(_)
-                )
-        });
+        let shuffles = then
+            .iter()
+            .any(|e| matches!(e, Effect::Library(l) if matches!(**l, Library::Shuffle(_))));
+        return !shuffles
+            && then.iter().any(|e| {
+                makes_or_moves(e)
+                    || matches!(
+                        e,
+                        Effect::Damage { .. }
+                            | Effect::DamageFrom { .. }
+                            | Effect::CreateTokenCopies(_)
+                    )
+            });
     }
-    // "Deals damage to that player and each creature they control", one act or the acts of one
-    // simultaneous step: all players' at once (CR 608.2f). Wrong compile (scenario mutant): one
-    // player's after another's.
+    // A simultaneous batch of acts inside the loop ("shuffles their hand and graveyard into their
+    // library", or "deals damage to that player and each creature they control"): all players' at
+    // once (CR 101.4, 608.2f). Wrong compile (scenario mutant): one player's after another's.
     if let Effect::If {
         cond,
         then,
         otherwise,
     } = e
         && super::flow::is_batch(cond, otherwise)
-        && !crate::toggle::on("seats-damaged-in-turn")
     {
-        return then.iter().any(damages_seats_objects);
+        return then.iter().any(makes_or_moves)
+            && !(crate::toggle::on("seats-damaged-in-turn")
+                && then.iter().any(damages_seats_objects));
     }
     if matches!(e, Effect::Damage { .. }) {
         return damages_seats_objects(e);
@@ -940,6 +948,7 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             Library::SearchZones(z)
         }
         Library::Shuffle(p) => Library::Shuffle(set(p, k, r)),
+        Library::ShuffleIfSearched(p) => Library::ShuffleIfSearched(set(p, k, r)),
         Library::Put {
             from,
             to,

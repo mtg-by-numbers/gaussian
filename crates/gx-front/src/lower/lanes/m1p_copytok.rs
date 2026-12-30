@@ -210,9 +210,16 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return Some(Err(crate::lower::shape("token copy words")));
     }
     if let Some(each) = recipe.get("CopyEach") {
-        return Some(copy_each(tokens, each, a));
+        let of = each.get("objects").unwrap_or(&Value::Null);
+        return Some(copy_all(tokens, (of, each), a));
     }
     let copy = recipe.get("Copy")?;
+    // CR 607.2a, 707.2: "the exiled card", each card exiled with this.
+    if let Some(all) = copy.get("object").and_then(crate::lower::filter::linked_one) {
+        // Wrong lowering (scenario mutant): the copy is without the exceptions.
+        let plain = crate::toggle::on("exiled-card-copied-plainly");
+        return Some(copy_all(tokens, (all, if plain { &Value::Null } else { copy }), a));
+    }
     Some((|| {
         if tokens.len() != 1 {
             return Err("engine:token several".into());
@@ -306,8 +313,8 @@ fn one_exiled(who: PlayerRef, from: ObjSet) -> Result<Effect, Refusal> {
     })))
 }
 
-/// `CreateTokens` of one `CopyEach` recipe: one copy of each member of the set (CR 707.2, 608.2f).
-fn copy_each(tokens: &[Value], each: &Value, a: &Value) -> Result<Effect, Refusal> {
+/// `CreateTokens` of one copy of each member of the set `of`, with the exceptions of `recipe` (CR 707.2, 608.2f).
+fn copy_all(tokens: &[Value], (of, recipe): (&Value, &Value), a: &Value) -> Result<Effect, Refusal> {
     if tokens.len() != 1 {
         return Err("engine:token several".into());
     }
@@ -321,8 +328,8 @@ fn copy_each(tokens: &[Value], each: &Value, a: &Value) -> Result<Effect, Refusa
     }
     Ok(entry.of(Effect::CreateTokenCopiesEach(Box::new(CopyEach {
         who,
-        of: crate::lower::filter::set(each.get("objects").unwrap_or(&Value::Null))?,
-        except: except(each.get("exceptions").unwrap_or(&Value::Null))?,
+        of: crate::lower::filter::set(of)?,
+        except: except(recipe.get("exceptions").unwrap_or(&Value::Null))?,
         tapped: entry.tapped,
     }))))
 }

@@ -103,8 +103,10 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// far of merged cards that go into a library is one number; 29: a creature keeps which creatures it blocked in each
 /// combat phase of the turn, the last phase it attacked and blocked in and that it became blocked, a tally is kept of a
 /// player's own last turn, an effect lasts for an added combat phase, and a move to a hand says that one card of each
-/// permanent counts).
-pub const HISTORY_REV: u16 = 29;
+/// permanent counts; 30: an attacker whose attacked permanent left combat has no target and says whether that was a
+/// planeswalker, a card in a graveyard keeps the combat phase it was put there in, and the mark of what a creature
+/// enlisted stays until the combat phase ends).
+pub const HISTORY_REV: u16 = 30;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

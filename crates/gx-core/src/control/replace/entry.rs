@@ -20,6 +20,7 @@ use crate::replace::{self as repl, Rows};
 
 mod attacks;
 pub(in crate::control) use attacks::subject;
+mod becomes;
 mod copy;
 pub(super) mod counters;
 pub(super) mod devour;
@@ -299,12 +300,7 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     {
         return Ok(Flow::Continue);
     }
-    if link == crate::chosen::TRIBUTE_LINK {
-        return tribute::run(cx, f, (row, seat));
-    }
-    if link == crate::chosen::ENTER_PRICE_LINK
-        && let Some(flow) = price::run(cx, f, (row, seat))?
-    {
+    if let Some(flow) = special_run(cx, f, (row, link, seat))? {
         return Ok(flow);
     }
     if seat.is_some() && bars_counter(cx, f, (row, link))? {
@@ -350,6 +346,21 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     };
     packed::ask(cx, f, &spec)?;
     Ok(Flow::Continue)
+}
+
+/// Handles tribute, entry price, and coin-flip form marks before posing a choice.
+fn special_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, link, seat): (usize, u16, Option<u8>),
+) -> Result<Option<Flow>, StepError> {
+    if link == crate::chosen::TRIBUTE_LINK {
+        return tribute::run(cx, f, (row, seat)).map(Some);
+    }
+    if link == crate::chosen::ENTER_PRICE_LINK {
+        return price::run(cx, f, (row, seat));
+    }
+    becomes::coin_run(cx, f, (row, link, seat))
 }
 
 /// Whether the choice `link` of staged mark `row` of `f` offers a +1/+1 counter that can't be put on the entering
@@ -641,6 +652,13 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     }
     if link == crate::chosen::COUNTER_CHOICE_LINK {
         return counters::settle(cx, f, row, value);
+    }
+    if link == crate::chosen::CHOSEN_SIZE_LINK
+        && let Some(template) = copy::entering_entry(cx, f, row)
+            .and_then(|e| e.becomes.get(usize::from(value)).copied())
+            .filter(|&t| t != 0)
+    {
+        return becomes::settle(cx, f, row, value, template);
     }
     if link == crate::chosen::RIOT_LINK || link == crate::chosen::UNLEASH_LINK {
         return answer_counter(cx, f, row, at, link, value);

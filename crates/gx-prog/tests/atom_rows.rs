@@ -436,6 +436,22 @@ const PINNED: &[Pinned] = &[
         f::LINK,
         p::DAMAGE | p::TARGETS,
     ),
+    (
+        "CONTROLLER_HAS",
+        0,
+        cf::CHARS_CONTROLLER | cf::CHARS_TYPES | cf::CHARS_SUBTYPES,
+        f::ZONE | f::CONTROLLER | f::PHASING,
+        0,
+        0,
+    ),
+    (
+        "ATTACHED_TO_PLAYER",
+        n::ATTACHED | n::EVENT_PLAYER,
+        0,
+        f::ATTACH,
+        0,
+        p::EVENT_PLAYER,
+    ),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

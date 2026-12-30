@@ -144,6 +144,22 @@ fn by_kept(x: &Value, r: &Read<'_>, set: &Value) -> Option<Value> {
     }
 }
 
+/// How many leading `KeepPlayer` effects [`body`] will prepend for `ins` (0 when [`body`] does not apply).
+pub(in crate::lower) fn lead(ins: &[Value]) -> usize {
+    let reads: Vec<_> = ins.iter().map(read).collect();
+    let mut some = reads.iter().flatten();
+    let Some((_, word)) = some.next() else {
+        return 0;
+    };
+    let Some(word) = places(word) else { return 0 };
+    let same = some.all(|(_, w)| places(w).as_ref() == Some(&word));
+    let lowers = reads.iter().flatten().all(|(r, _)| plain(r));
+    if !same || word.first() != Some(&0) || (lowers && word.len() <= 4) {
+        return 0;
+    }
+    word.len()
+}
+
 /// The body `ins` whose one word of target players does what a union of its places does not
 /// lower: the players still legal are kept, then act. `None` for any other body.
 pub(super) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {

@@ -145,6 +145,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-copy-put-onto-the-attack-has-the-attackers-bonus-as-it-enters",
             "real-tokens-made-attacking-have-the-attackers-bonus-as-they-enter",
             "a-real-ninja-has-the-attackers-bonus-as-it-enters",
+            "a-real-ninja-entering-from-hand-attacking-copies-another-attacker",
             "a-real-sneaked-creature-has-the-attackers-bonus-as-it-enters",
             "real-myriad-copies-have-the-attackers-bonus-as-they-enter",
         ],

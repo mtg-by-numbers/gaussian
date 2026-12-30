@@ -18,6 +18,12 @@ group! {
     DepartureUndoesEveryPick,
     /// A borrowed creature its leaving controller picked is still sacrificed (wrong, CR 800.4a).
     LeaversBorrowedPickStays,
+    /// A chosen permanent that went back to its owner is still sacrificed or tapped for the player who chose it (wrong, CR 701.21a, 118.3, 118.12).
+    ReturnedPickStillSacrificed,
+    /// An owed departure (after a payment rollback, lose-the-game op, or replacement) leaves lent picks in the sacrifice set (wrong, CR 118.12, 701.21a, 800.4a).
+    OwedDepartureKeepsLentPick,
+    /// Scanning a set register's next use reads past `RET` into a later branch (wrong, CR 101.4, 608.2c).
+    SetUseReadsPastRet,
     /// A pick that left with its owner still counts for the player choosing (wrong, CR 608.2d).
     DepartedPickStillCounts,
     /// A departed player's choice among their own objects is made by another player among theirs (wrong, CR 800.4g).
@@ -52,6 +58,9 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::DepartureUndoesEveryPick, "departure-undoes-every-pick"),
     (M::LeaversBorrowedPickStays, "leavers-borrowed-pick-stays"),
+    (M::ReturnedPickStillSacrificed, "returned-pick-still-sacrificed"),
+    (M::OwedDepartureKeepsLentPick, "owed-departure-keeps-lent-pick"),
+    (M::SetUseReadsPastRet, "set-use-reads-past-ret"),
     (M::DepartedPickStillCounts, "departed-pick-still-counts"),
     (
         M::LeaversOwnChoicePassesOn,
@@ -112,6 +121,33 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LeaversBorrowedPickStays,
         &["800.4"],
         &["a-borrowed-creature-chosen-by-a-player-who-leaves-is-not-sacrificed"],
+    ),
+    (
+        M::ReturnedPickStillSacrificed,
+        &["701.21a", "118.3", "118.12"],
+        &[
+            "a-creature-that-goes-back-to-its-owner-is-not-sacrificed-for-the-player-who-chose-it",
+            "a-real-offer-of-two-creatures-is-off-when-one-goes-back-to-its-owner",
+            "a-real-offer-of-two-creatures-that-both-go-back-to-their-owner-is-not-paid",
+            "a-real-offer-to-tap-a-creature-is-off-when-it-goes-back-to-its-owner",
+            "a-lent-pick-stays-off-after-a-payment-rolls-back",
+            "a-lent-pick-is-off-when-its-lender-leaves-during-a-payment",
+            "a-player-whose-lent-sacrifice-goes-back-still-loses-life-under-unless",
+            "a-chooser-who-leaves-after-picking-lent-creatures-does-not-pay-the-offer",
+            "a-tap-offer-still-triggers-when-another-player-taps-after-a-lent-pick-goes-back",
+            "a-player-still-choosing-two-sacrifices-owes-another-when-one-goes-back",
+            "a-player-done-choosing-two-sacrifices-does-not-choose-again-when-one-goes-back",
+        ],
+    ),
+    (
+        M::OwedDepartureKeepsLentPick,
+        &["118.12"],
+        &["a-lent-pick-stays-off-after-a-payment-rolls-back"],
+    ),
+    (
+        M::SetUseReadsPastRet,
+        &["101.4"],
+        &["a-set-counted-before-ret-keeps-a-lent-pick-despite-a-later-branch"],
     ),
     (
         M::DepartedPickStillCounts,
@@ -179,6 +215,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeaverStillPutsCardsDown, "gx-core::act::entering"),
     (M::DepartureUndoesEveryPick, "gx-core::control::choose"),
     (M::LeaversBorrowedPickStays, "gx-core::control::choose"),
+    (M::ReturnedPickStillSacrificed, "gx-core::control::leave::lent"),
+    (M::OwedDepartureKeepsLentPick, "gx-core::control::leave::batch"),
+    (M::SetUseReadsPastRet, "gx-core::exec::choice::forbidden"),
     (M::DepartedPickStillCounts, "gx-core::control::choose"),
     (M::LeaversOwnChoicePassesOn, "gx-core::control::choose"),
     (M::DepartedSeatStillOffered, "gx-core::control::choose"),

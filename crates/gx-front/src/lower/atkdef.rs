@@ -295,18 +295,28 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
 }
 
 /// "Whenever [a player] attacks with [a creature]" (CR 508.3c): a creature of that player attacks, once
-/// for each (CR 603.2c). One that is of either of two kinds ("this creature and/or your commander") would
-/// be one event for both, and refuses, as do a named defender and any player but you and your opponents.
+/// for each (CR 603.2c). With one of either of two kinds or both ("this creature and/or your commander") it is
+/// one event for the declaration. A named defender refuses, as does any player but you and your opponents.
 fn attacks_with_a(a: &Value) -> Result<TriggerEvent, Refusal> {
-    let whose = match player_set(field(a, "by")) {
+    let attackers = field(a, "attackers");
+    let by = player_set(field(a, "by"));
+    if field(a, "defenders").str() != Some("Any") {
+        return Err(shape("attack by"));
+    }
+    // Wrong lowering (scenario mutant): one event for each such creature.
+    let each = crate::toggle::on("attack-with-either-is-heard-of-each");
+    if kind(attackers) == Some("AnyOf") && !each {
+        return Ok(TriggerEvent::AttacksWith {
+            players: by?,
+            attackers: filter(attackers)?,
+            min: 1,
+        });
+    }
+    let whose = match by {
         Ok(PlayerSet::One(PlayerRef::You)) => Relation::You,
         Ok(PlayerSet::Opponents(PlayerRef::You)) => Relation::Opponent,
         _ => return Err(shape("attack by")),
     };
-    let attackers = field(a, "attackers");
-    if field(a, "defenders").str() != Some("Any") || kind(attackers) == Some("AnyOf") {
-        return Err(shape("attack by"));
-    }
     Ok(TriggerEvent::Attacks(super::filter::and(
         filter(attackers)?,
         Filter::Controller(whose),

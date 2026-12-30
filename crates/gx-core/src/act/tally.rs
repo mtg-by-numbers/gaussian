@@ -314,9 +314,7 @@ where
     // A tally no routine reads is not counted (`Program::tally_reads`).
     let reads = pcx.prog.tally_reads();
     let created_read = reads & (1 << gx_prog::spell::tally::TOKENS_CREATED) != 0;
-    let yard_mask =
-        1 << gx_prog::spell::tally::DESCENDED | 1 << gx_prog::spell::tally::LEFT_GRAVEYARD;
-    let any_yard = reads & yard_mask != 0 || pcx.prog.reads_arrivals();
+    let any_yard = reads_yard(g, pcx.prog, reads);
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
@@ -391,6 +389,14 @@ where
     another::fits(g, watches, &pre.enter)
 }
 
+/// Whether any graveyard tally or arrival mark is read by `prog`.
+#[inline]
+fn reads_yard<G: EmitStore>(g: &mut G, prog: &dyn gx_view::derive::Program, reads: u64) -> bool {
+    const YARD_MASK: u64 =
+        1 << gx_prog::spell::tally::DESCENDED | 1 << gx_prog::spell::tally::LEFT_GRAVEYARD;
+    reads & YARD_MASK != 0 || prog.reads_arrivals() || arrived::combat_yard(g, prog)
+}
+
 /// Gated graveyard-related tallies (`DESCENDED`, `ARRIVED`, `LEFT_GRAVEYARD`).
 #[inline]
 fn scan_yard<G: EmitStore>(
@@ -404,7 +410,7 @@ fn scan_yard<G: EmitStore>(
     if reads & (1 << gx_prog::spell::tally::DESCENDED) != 0 {
         descended::tally(g, prog, (si, from, to), pre);
     }
-    if prog.reads_arrivals() {
+    if prog.reads_arrivals() || arrived::combat_yard(g, prog) {
         arrived::scan(g, ev, (si, from, to, row), pre);
     }
     if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
@@ -547,7 +553,7 @@ where
         }
     }
     if let Some(arr) = pre.arrived.as_ref() {
-        arrived::write::<J, L, G>((g, d, log), rows, batch, arr, &mut k)?;
+        arrived::write::<J, L, G>((g, d, log), pcx.prog, rows, batch, arr, &mut k)?;
     }
     if !pcx.prog.history_watches().is_empty() {
         write_watches::<J, L, G>((g, d, log, pcx), rows, batch, pre, k)?;

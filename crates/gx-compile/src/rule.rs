@@ -57,6 +57,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::MustBeBlocked
         | Rule::MustBeBlockedBy(_)
         | Rule::MustBeBlockedByTwo
+        | Rule::MustBeBlockedByExactlyOne
         | Rule::MustAttackThatCombat
         | Rule::MustAttackHostController
         | Rule::MustAttackOneOf(_)
@@ -75,6 +76,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
+        | Rule::BlockedOnlyByAll
         | Rule::BlockExtra(_)
         | Rule::BlockExtraEach(_)
         | Rule::Company { .. }

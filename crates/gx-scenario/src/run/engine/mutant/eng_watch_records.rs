@@ -75,6 +75,14 @@ group! {
     GoneBlockerIsForgotten,
     /// "Blocked or was blocked" asks only the first (wrong lowering, CR 509.1h).
     BlockedOrWasBlockedReadsOne,
+    /// Every attacker counts as having enlisted a creature this combat (CR 702.154c).
+    EnlistedThisCombatIsAnyAttacker,
+    /// Enlist history for this combat is never read (CR 702.154c).
+    EnlistedThisCombatUnread,
+    /// Cards put into a graveyard outside combat are marked as put there this combat (CR 506.1).
+    PutInYardOutsideCombat,
+    /// "Put into a graveyard this combat" is never read (CR 506.1).
+    PutInYardThisCombatUnread,
 }
 
 /// The toggle name a wrong lowering turns on, `None` for an engine point.
@@ -94,6 +102,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnergyLostCountsOnce, "energy-lost-counts-once"),
     (M::LandPlayedZoneIsHand, "land-played-zone-is-hand"),
     (M::ThisCombatIsThisTurn, "this-combat-is-this-turn"),
+    (M::EnlistedThisCombatIsAnyAttacker, "enlisted-this-combat-is-any-attacker"),
+    (M::EnlistedThisCombatUnread, "enlisted-this-combat-unread"),
+    (M::PutInYardOutsideCombat, "put-in-yard-outside-combat"),
+    (M::PutInYardThisCombatUnread, "put-in-yard-this-combat-unread"),
     (M::BlockedPairReversed, "blocked-pair-reversed"),
     (M::GoneBlockerIsForgotten, "gone-blocker-is-forgotten"),
     (M::WardOfPowerCostsNothing, "ward-of-power-costs-nothing"),
@@ -135,6 +147,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-that-blocked-this-combat-is-marked-at-its-end-though-it-left-combat",
             "a-real-creature-that-dies-hits-only-what-it-blocked-in-this-combat",
             "a-real-spell-lets-only-what-its-target-blocked-this-combat-trample",
+            "a-real-enlist-soldier-gives-double-strike-and-draws-in-its-first-combat-only",
+            "a-real-lich-returns-a-creature-from-main-not-one-put-into-graveyard-this-combat",
+        ],
+    ),
+    (
+        M::EnlistedThisCombatIsAnyAttacker,
+        &["702.154c"],
+        &["a-real-enlist-soldier-gives-double-strike-and-draws-in-its-first-combat-only"],
+    ),
+    (
+        M::EnlistedThisCombatUnread,
+        &["702.154c"],
+        &[
+            "a-real-enlist-soldier-gives-double-strike-and-draws-in-its-first-combat-only",
+            "a-real-enlist-soldier-still-gives-double-strike-after-enlisted-creature-dies",
+            "a-real-enlist-soldier-draws-when-pumped-attacker-dies-before-resolution",
+            "a-real-enlist-soldier-below-power-four-gains-double-strike-without-drawing",
+        ],
+    ),
+    (
+        M::PutInYardOutsideCombat,
+        &["506.1"],
+        &["a-real-lich-returns-a-creature-from-main-not-one-put-into-graveyard-this-combat"],
+    ),
+    (
+        M::PutInYardThisCombatUnread,
+        &["506.1"],
+        &[
+            "a-real-lich-returns-a-creature-from-main-not-one-put-into-graveyard-this-combat",
+            "a-real-lich-that-dies-in-combat-triggers-for-planeswalker-and-skips-itself-and-discards",
+            "a-real-lich-ignores-a-reanimated-creature-that-died-again-this-combat",
         ],
     ),
     (
@@ -375,6 +418,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyLostCountsOnce, "gx-core::act::tally::acts"),
     (M::LandPlayedZoneIsHand, "gx-core::act::tally::moved"),
     (M::ThisCombatIsThisTurn, "gx-core::control::combat::history"),
+    (M::EnlistedThisCombatIsAnyAttacker, "gx-core::control::combat::history"),
+    (M::EnlistedThisCombatUnread, "gx-core::control::combat::history"),
+    (M::PutInYardOutsideCombat, "gx-core::act::tally::arrived"),
+    (M::PutInYardThisCombatUnread, "gx-core::control::combat::history"),
     (M::BlockedPairReversed, "gx-core::control::combat::history"),
     (M::GoneBlockerIsForgotten, "gx-core::trigger::held"),
     (M::BlockedOrWasBlockedReadsOne, "gx-front::lower::history::object"),

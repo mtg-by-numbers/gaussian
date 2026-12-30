@@ -411,11 +411,17 @@ pub const DONE_THIS_TURN: u8 = 81;
 /// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
 /// [`ATTACKING_EVENT_PLAYER`] is. With none chosen it matches nothing.
 pub const ATTACKING_CHOSEN_PLAYER: u8 = 83;
-
 /// What the candidate did in combat (`value` is a [`combat_history`] word; CR 508.1, 509.1g): `EQ` it did one of these
 /// things, `NE` it did none. Read against [`Candidate::worn`](super::Candidate::worn) bit [`worn::COMBAT_HISTORY`],
 /// under the terms of [`HAS_DEALT`].
 pub const COMBAT_HISTORY: u8 = 84;
+/// The candidate's controller controls a number of battlefield permanents matching a type or
+/// subtype satisfying `cmp` against `value & 0x7F` (CR 109.4, 611.3a): bit 7 selects subtype
+/// (`Filter.subs[value >> 8]`) vs card type bit (`1 << (value >> 8)`).
+pub const CONTROLLER_HAS: u8 = 85;
+/// The candidate is attached to the player the triggering event names (CR 303.4, 603.2):
+/// `c.attached_to == 0x8000 | cx.event_player`.
+pub const ATTACHED_TO_PLAYER: u8 = 86;
 
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
@@ -641,6 +647,10 @@ pub const ROWS: &[Row] = &[
     row!(ATTACKING_CHOSEN_PLAYER, needs: n::DEFENDER | n::CHOSEN, parts: p::COMBAT | p::CHOSEN, own: f::COMBAT),
     // CR 508.1, 509.1g: the marks of who blocked whom, and the combat phase that is on.
     row!(COMBAT_HISTORY, needs: n::MARK, parts: p::DAMAGE | p::TARGETS, own: f::LINK | f::COMBAT, ctx: f::LINK),
+    // CR 109.4, 611.3a: controller's permanent count (battlefield walk).
+    row!(CONTROLLER_HAS, chars: cf::CHARS_CONTROLLER | cf::CHARS_TYPES | cf::CHARS_SUBTYPES, own: f::ZONE | f::CONTROLLER | f::PHASING),
+    // CR 303.4, 603.2: attached to the player the event names.
+    row!(ATTACHED_TO_PLAYER, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_PLAYER, own: f::ATTACH),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -771,6 +781,9 @@ pub mod seat_quality {
     /// The [`lead`]th count, a mask of players, has the other player's bit; the count is one of the player's own
     /// last turn (`crate::spell::tally::span::OWN_LAST_TURN`), which the program's link names.
     pub const KEPT: i16 = 14;
+    /// A possible defending player (CR 506.2, 508.1b): any opponent of the active player still in
+    /// the game during the combat phase.
+    pub const POSSIBLE_DEFENDER: i16 = 15;
     /// Mask of the quality.
     pub const WHAT: i16 = 15;
     /// The other player is the one the triggering event names (CR 603.2), else the controller.
@@ -845,6 +858,10 @@ pub mod combat_history {
     pub const TARGET: i16 = 48;
     /// See [`TARGET`].
     pub const TARGET_SHIFT: u32 = 6;
+    /// It enlisted a creature in this combat (CR 702.154c; `marks::link::ENLISTED_BY`).
+    pub const ENLISTED: i16 = 256;
+    /// It, a card in a graveyard, was put there during this combat (CR 404.1, 506.1; `marks::link::COMBAT_PHASES`).
+    pub const PUT_IN_YARD: i16 = 512;
     /// The [`needs`](super::super::needs) of an atom of `value` beside its kind's.
     pub const fn needs(value: i16) -> u16 {
         match value & WITH {

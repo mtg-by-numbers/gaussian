@@ -181,12 +181,7 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             take_every(&f, r, t)?;
         } else {
             let k = t.reg()?;
-            let enter = match to {
-                Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
-                    gx_prog::op::search_look::ENTER
-                }
-                _ => 0,
-            };
+            let enter = crate::routine::library::look_enter(to);
             crate::routine::operand::emit_search_look_counts(
                 k,
                 u32::from(most) | u32::from(least) << 8 | u32::from(LOOK) | enter,

@@ -226,7 +226,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MovedSumOfEveryOwner,
         &["608.2h"],
-        &["a-real-creature-has-each-player-lose-life-equal-to-the-value-of-the-card-they-revealed"],
+        &[
+            "a-real-creature-has-each-player-lose-life-equal-to-the-value-of-the-card-they-revealed",
+            "a-real-end-step-trigger-has-two-target-players-lose-life-for-each-others-top-card",
+            "a-real-end-step-trigger-with-one-empty-library-loses-zero-for-the-other",
+        ],
     ),
     (
         M::InTurnLeavesYouOut,

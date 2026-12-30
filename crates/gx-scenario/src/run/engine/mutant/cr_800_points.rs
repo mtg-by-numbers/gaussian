@@ -29,6 +29,8 @@ group! {
     ChoiceStaysWithLeaver,
     /// A departed seat's life total is still set or exchanged (CR 800.4i).
     DepartedLifeSetOrExchanged,
+    /// A defending player who left the game is forgotten when reading their last-known counters (CR 800.4i).
+    DepartedDefenderForgotten,
     /// The active seat's departure ends the turn (CR 800.4j).
     ActiveLeaveEndsTurn,
     /// A departed seat's "until your next turn" effects end at the next
@@ -61,6 +63,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ControllerMayBeProxy, "controller-may-be-proxy"),
     (M::ChoiceStaysWithLeaver, "choice-stays-with-leaver"),
     (M::DepartedLifeSetOrExchanged, "departed-life-set-or-exchanged"),
+    (M::DepartedDefenderForgotten, "departed-defender-forgotten"),
     (M::ActiveLeaveEndsTurn, "active-leave-ends-turn"),
     (M::LeaverRecordsEndAtNextTurn, "leaver-records-end-at-next-turn"),
     (M::StartingSeatSkipsDraw, "starting-seat-skips-draw"),
@@ -108,6 +111,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-departed-seat-life-is-not-set-or-exchanged"],
     ),
     (
+        M::DepartedDefenderForgotten,
+        &["800.4i"],
+        &["a-real-attacker-grows-when-its-poisoned-defending-player-leaves"],
+    ),
+    (
         M::LeaverRecordsEndAtNextTurn,
         &["800.4m"],
         &["a-departed-seats-next-turn-effect-lasts-until-its-turn-would-begin"],
@@ -124,6 +132,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ControllerMayBeProxy, "gx-core::control::choose::player"),
     (M::ChoiceStaysWithLeaver, "gx-core::control::replace"),
     (M::DepartedLifeSetOrExchanged, "gx-core::exec"),
+    (M::DepartedDefenderForgotten, "gx-core::control::combat::defended"),
     (M::ActiveLeaveEndsTurn, "gx-core::control::game"),
     (M::LeaverRecordsEndAtNextTurn, "gx-core::control::leave::would_begin"),
     (M::StartingSeatSkipsDraw, "gx-core::control::turn"),

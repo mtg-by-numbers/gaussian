@@ -1,0 +1,54 @@
+# p1 attacks p2 with a real creature (Oracle id 8c1fda45) and p3 with their commander. "With this creature and/or your
+# commander" is one event (CR 508.3c, 603.2c): one token for each opponent, tapped and attacking that opponent (CR 508.4).
+scenario a-real-creature-and-the-commander-attack-together-as-one-event
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag combat oracle multiplayer trigger token
+def "Stand-in Pup" oracle 8c1fda45-09f1-4b58-a487-e11c868e1357
+def "Stand-in Boss" oracle 4dce1f49-ddad-4748-893a-e10d831ee7d7
+
+[setup]
+card p1 battlefield "Stand-in Pup" as @pup
+commander p1 "Stand-in Boss" battlefield as @boss
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pup p2
+p1 attack @boss p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+token @t1 "1/1"
+
+[actions]
+p1 activate @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+has-keyword @t1 indestructible
+life p2 39
+life p4 39

@@ -237,7 +237,9 @@ fn self_read(f: &IrFilter) -> bool {
         | IrFilter::Modified
         | IrFilter::Equipped
         | IrFilter::Enchanted
-        | IrFilter::HasAttached(_) => true,
+        | IrFilter::HasAttached(_)
+        // CR 113.10: "with no abilities", those it has now.
+        | IrFilter::HasFamily(gx_ir::filter::KeywordFamily::AnyAbility) => true,
         // A power, toughness or mana value beside the source's own, or its host's.
         IrFilter::Compare(_, _, Value::Expr(e)) => {
             matches!(**e, Expr::Of(_, ObjRef::Source | ObjRef::AttachedToSource))
@@ -842,7 +844,7 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
             req_scope(sc, "engine:must be blocked scope")?,
             Filter::ANY,
         ),
-        Rule::MustBeBlockedByTwo => (
+        Rule::MustBeBlockedByTwo | Rule::MustBeBlockedByExactlyOne => (
             Kind::BeBlockedRequire,
             req_scope(sc, "engine:must be blocked scope")?,
             Filter::ANY,
@@ -882,6 +884,7 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
     let mut pips = [0; 8];
     pips[be_blocked::WHAT] = match x {
         Rule::MustBeBlockedByTwo => be_blocked::TWO,
+        Rule::MustBeBlockedByExactlyOne => be_blocked::EXACTLY_ONE,
         Rule::MustBeBlockedBy(_) => be_blocked::KIND,
         _ => be_blocked::ONE,
     };

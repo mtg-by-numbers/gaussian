@@ -133,7 +133,9 @@ fn cascades(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     };
     let t = args(term);
-    if field(t, "form").str() != Some("Cascade") || field(t, "family").str() != Some("SpellEffect")
+    if kind(term) != Some("Term")
+        || field(t, "form").str() != Some("Cascade")
+        || field(t, "family").str() != Some("SpellEffect")
     {
         return None;
     }
@@ -150,7 +152,7 @@ fn next_flash(a: &Value) -> Option<Result<Effect, Refusal>> {
     let [term] = field(a, "effects").arr()? else {
         return None;
     };
-    let t = args(term);
+    let t = (kind(term) == Some("Term")).then(|| args(term))?;
     let said = (field(t, "family").str()?, field(t, "form").str()?);
     let subject = field(a, "subject");
     let (who, spells) = match said {
@@ -245,8 +247,9 @@ fn state(v: &Value) -> Option<Value> {
                 return None;
             }
             let colour = |c: &Value| {
-                (field(args(c), "family").str() == Some("SimpleColor"))
-                    .then(|| field(args(c), "form").clone())
+                (kind(c) == Some("Vocabulary")
+                    && field(args(c), "family").str() == Some("SimpleColor"))
+                .then(|| field(args(c), "form").clone())
             };
             let colours: Option<Vec<_>> = field(l, "operands").arr()?.iter().map(colour).collect();
             Some(node(
@@ -281,7 +284,8 @@ fn shield(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     };
     let t = args(term);
-    if field(t, "form").str() != Some("CantBeCountered")
+    if kind(term) != Some("Term")
+        || field(t, "form").str() != Some("CantBeCountered")
         || field(t, "family").str() != Some("SpellEffect")
     {
         return None;
@@ -296,6 +300,7 @@ fn shield(a: &Value) -> Option<Result<Effect, Refusal>> {
         .iter()
         .partition(|f| kind(f) == Some("Cast"));
     let yours = matches!(cast.as_slice(), [c] if null(args(c).get("from"))
+        && args(c).get("by").and_then(kind) == Some("One")
         && args(c).get("by").map(args).and_then(kind) == Some("AbilityController"));
     let [spells] = rest.as_slice() else {
         return Some(Err(shape("effect on an object subject")));
@@ -612,5 +617,28 @@ fn credit(i: &Value) {
         fields::consume(field(args(op), "subject"), WHY);
     } else if let Some((_, _, held)) = exile(i) {
         held.iter().for_each(|h| fields::consume(h, WHY));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json::parse;
+
+    fn set_color_effect(operand_kind: &str) -> Value {
+        let s = format!(
+            r#"{{"subject":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
+                "effects":[{{"kind":"Term","args":{{"family":"SpellOrPermanentEffect","form":"SetColor",
+                "operands":[{{"kind":"Term","args":{{"family":"SettableColor","form":"SimpleColorList",
+                "operands":[{{"kind":"{operand_kind}","args":{{"family":"SimpleColor","form":"White"}}}}]}}}}]}}}}],
+                "until":"EndOfTurn"}}"#
+        );
+        parse(s.as_bytes()).expect("valid json")
+    }
+
+    #[test]
+    fn set_color_refuses_unknown_operand_kind() {
+        assert!(effect(&set_color_effect("Vocabulary")).is_ok());
+        assert!(effect(&set_color_effect("NoSuchKind")).is_err());
     }
 }

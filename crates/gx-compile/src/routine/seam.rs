@@ -47,7 +47,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("DESIGNATE {s}, #{id}, #0"));
             Ok(())
         }
-        Effect::KeepPlayer(p) => super::players::kept::add(p, t),
+        Effect::KeepPlayer(p) => super::players::kept::add(p, c, t),
         // CR 701.49a: the engine moves the marker or starts a dungeon (`exec::venture`);
         // the quality is 0 until a venture names its dungeon (CR 701.49d).
         Effect::Venture(p) => {
@@ -56,7 +56,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             Ok(())
         }
         // CR 508.7, 118.12 (seam M1Z-3): built by M1Z-8 and M1Z-9.
-        Effect::ReselectAttack(o) => m1z_8::line(*o, c, t),
+        Effect::ReselectAttack(o, may) => m1z_8::line(*o, *may, c, t),
         Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),
         // SB-CTYPE (CR 608.2d, 205.3m): cards chunk 13.
         Effect::ChooseCreatureType(except) => super::choose_type::line(except.as_deref(), t),

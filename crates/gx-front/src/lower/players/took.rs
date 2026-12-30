@@ -390,18 +390,39 @@ fn always(steps: &[Value]) -> bool {
                     && field(args(&one), "action").get("Investigate").is_some()
         }
         [first, last] => {
-            let first = op(first);
-            let whole = field(args(&first), "amount");
-            kind(&first) == Some("Discard")
+            let (first_op, last_op) = (op(first), op(last));
+            if is_own_search_put(first, &first_op, &last_op) {
+                return true;
+            }
+            let whole = field(args(&first_op), "amount");
+            kind(&first_op) == Some("Discard")
                 && kind(whole) == Some("CountObjects")
                 && field(field(args(args(whole)), "scope"), "Players")
                     .get("zone")
                     .and_then(Value::str)
                     == Some("Hand")
-                && kind(&op(last)) == Some("Draw")
+                && kind(&last_op) == Some("Draw")
         }
         _ => false,
     }
+}
+
+/// Whether `first` searches the bound player's own library (CR 701.19a: always possible) and
+/// `last` puts the found card onto the battlefield.
+fn is_own_search_put(first: &Value, first_op: &Value, last_op: &Value) -> bool {
+    let Some(res) = field(args(first), "result").int() else {
+        return false;
+    };
+    let s = args(first_op);
+    let m = args(last_op);
+    let (searcher, owner) = (field(s, "searcher"), field(s, "library_owner"));
+    kind(first_op) == Some("Search")
+        && kind(searcher) == Some("Bound")
+        && searcher == owner
+        && kind(last_op) == Some("Move")
+        && kind(field(m, "objects")) == Some("Selected")
+        && args(field(m, "objects")).int() == Some(res)
+        && field(m, "destination").get("Battlefield").is_some()
 }
 
 /// `v` with each condition "the looped player did `res`" as "the player was kept". A player who
@@ -779,6 +800,171 @@ fn discards_hand(op: &Value, b: &Value) -> bool {
         })
 }
 
+/// The body whose loop has each player flip an uncalled coin, followed by an instruction acting on
+/// each player whose coin came up heads or tails (CR 705.1, 705.2, 101.4): each player who gets
+/// that outcome is kept in the flip loop, and the later instruction reads `KeptPlayer`.
+fn rewrite_flips(ins: &[Value]) -> Option<Vec<Value>> {
+    let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
+    let fe = args(&ins[i]);
+    let [step] = field(field(fe, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let op = field(args(step), "operation");
+    let who = field(args(op), "player");
+    if kind(step) != Some("Effect")
+        || kind(op) != Some("FlipCoin")
+        || field(args(op), "protocol").str() != Some("Uncalled")
+        || kind(who) != Some("Bound")
+        || args(who) != field(fe, "binding")
+    {
+        return None;
+    }
+    let outcome = first_coin_outcome(&ins[i + 1..])?;
+    let mut hits = 0usize;
+    let after: Vec<Value> = ins[i + 1..]
+        .iter()
+        .map(|x| replace_coin(x, &outcome, &mut hits))
+        .collect();
+    if hits == 0 {
+        return None;
+    }
+    let flip = node("Effect", set_field(args(step), "result", Value::Int(0))?);
+    let cond = node(
+        "CoinFlip",
+        obj(&[("outcome", Value::Str(outcome)), ("result", Value::Int(0))]),
+    );
+    let kept = if crate::toggle::on("matching-players-ignored") {
+        keep(who)
+    } else {
+        when(cond, keep(who))
+    };
+    let steps = obj(&[("instructions", Value::Arr(vec![flip, kept]))]);
+    let mut out = ins[..i].to_vec();
+    out.push(node("ForEachPlayer", set_field(fe, "body", steps)?));
+    out.extend(after);
+    Some(out)
+}
+
+fn first_coin_outcome(ins: &[Value]) -> Option<String> {
+    fn find(v: &Value) -> Option<String> {
+        if kind(v) == Some("CoinCameUp") {
+            let o = field(args(v), "outcome").str()?;
+            return matches!(o, "Heads" | "Tails").then(|| o.to_owned());
+        }
+        match v {
+            Value::Obj(m) => m.iter().find_map(|(_, x)| find(x)),
+            Value::Arr(xs) => xs.iter().find_map(find),
+            _ => None,
+        }
+    }
+    ins.iter().find_map(find)
+}
+
+fn replace_coin(v: &Value, want: &str, hits: &mut usize) -> Value {
+    if kind(v) == Some("CoinCameUp")
+        && let Some(o) = field(args(v), "outcome").str()
+        && matches!(o, "Heads" | "Tails")
+    {
+        *hits += 1;
+        let kept = node("KeptPlayer", field(args(v), "player").clone());
+        return if o == want { kept } else { node("Not", kept) };
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_coin(x, want, hits)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_coin(x, want, hits)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// The body whose loop lets each player choose a creature they control to put counters on,
+/// keeping those who do for a later instruction (CR 101.4, 608.2d). `gx-compile::routine::players::gather`
+/// collects all picks in APNAP order, keeps each player who picked, and places all counters simultaneously.
+fn rewrite_put_counters(ins: &[Value]) -> Option<Vec<Value>> {
+    let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
+    let fe = args(&ins[i]);
+    let [step] = field(field(fe, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (may, res) = may_act(step)?;
+    let [put] = field(field(args(&may), "body"), "instructions").arr()? else {
+        return None;
+    };
+    let op = field(args(put), "operation");
+    let [p] = (kind(op) == Some("PutCounters"))
+        .then(|| field(args(op), "placements").arr())
+        .flatten()?
+    else {
+        return None;
+    };
+    let who = field(args(&may), "decider");
+    let sel = field(p, "selection");
+    if kind(who) != Some("Bound")
+        || args(who) != field(fe, "binding")
+        || field(sel, "player") != who
+        || ins[i + 1..].iter().any(|x| has_kind(x, "CountPlayers"))
+    {
+        return None;
+    }
+    let mut hits = 0usize;
+    let after: Vec<Value> = ins[i + 1..]
+        .iter()
+        .map(|x| replace_kept(x, res, &mut hits))
+        .collect();
+    if hits == 0 {
+        return None;
+    }
+    let steps = obj(&[("instructions", Value::Arr(vec![put.clone(), keep(who)]))]);
+    let ask = node("Optional", set_field(args(&may), "body", steps)?);
+    let body = obj(&[("instructions", Value::Arr(vec![ask]))]);
+    let mut out = ins[..i].to_vec();
+    out.push(node("ForEachPlayer", set_field(fe, "body", body)?));
+    out.extend(after);
+    Some(out)
+}
+
+/// In a batch attack trigger over players (`per: Whole`), `PlayerIn(Bound(b), Scoped)` names the
+/// players attacked by the batch's attackers (CR 508.1b, 508.5): keep each attacker's defending
+/// player once at the start of the body, then read `KeptPlayer(Bound(b))`.
+fn rewrite_scoped_attacked(ins: &[Value]) -> Option<Vec<Value>> {
+    if !crate::lower::evsubj::batch_attack_players() {
+        return None;
+    }
+    fn replace(v: &Value, hits: &mut usize) -> Value {
+        if kind(v) == Some("PlayerIn")
+            && kind(field(args(v), "players")) == Some("Scoped")
+            && kind(field(args(v), "player")) == Some("Bound")
+        {
+            *hits += 1;
+            return node("KeptPlayer", field(args(v), "player").clone());
+        }
+        match v {
+            Value::Obj(m) => Value::Obj(
+                m.iter()
+                    .map(|(k, x)| (k.clone(), replace(x, hits)))
+                    .collect(),
+            ),
+            Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace(x, hits)).collect()),
+            _ => v.clone(),
+        }
+    }
+    let mut hits = 0usize;
+    let body: Vec<Value> = ins.iter().map(|x| replace(x, &mut hits)).collect();
+    if hits == 0 {
+        return None;
+    }
+    let def = node(
+        "DefendingPlayerOf",
+        obj(&[("kind", Value::Str("EventSubject".into()))]),
+    );
+    let mut out = vec![keep(&def)];
+    out.extend(body);
+    Some(out)
+}
+
 /// The instructions `ins` of a body whose later step counts, or acts for, the players who did
 /// (or could not do) what a loop of the body asked of each, lowered with that number bound or
 /// those players kept; `None` for any other body.
@@ -789,15 +975,19 @@ pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusa
     if let Some(r) = super::willing::body(ins) {
         return Some(r);
     }
-    let copy =
-        match (rewrite_pair(ins).or_else(|| rewrite_kept(ins))).or_else(|| most_discarded(ins)) {
-            Some(copy) => copy,
-            None => match rewrite_empty(ins) {
-                Some(Ok(copy)) => copy,
-                Some(Err(no)) => return Some(Err(no)),
-                None => rewrite_declined(ins).or_else(|| rewrite_you(ins))?,
-            },
-        };
+    let copy = match (rewrite_pair(ins).or_else(|| rewrite_kept(ins)))
+        .or_else(|| most_discarded(ins))
+        .or_else(|| rewrite_flips(ins))
+        .or_else(|| rewrite_put_counters(ins))
+        .or_else(|| rewrite_scoped_attacked(ins))
+    {
+        Some(copy) => copy,
+        None => match rewrite_empty(ins) {
+            Some(Ok(copy)) => copy,
+            Some(Err(no)) => return Some(Err(no)),
+            None => rewrite_declined(ins).or_else(|| rewrite_you(ins))?,
+        },
+    };
     let since = crate::fields::mark();
     let lowered = instructions(&copy);
     // #3536: the reader's count of players is the copy's bound number: the members the

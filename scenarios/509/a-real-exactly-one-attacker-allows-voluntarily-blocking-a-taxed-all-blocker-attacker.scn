@@ -1,0 +1,64 @@
+# An attacker requiring exactly one blocker (692fdca7) and an attacker that can
+# only be blocked by all creatures the defending player controls (9aa2f27b)
+# attack p2 while a block-taxer (ff5caed4) attacks p3. p2 may skip 692fdca7
+# (taxed, CR 509.1c-d) and voluntarily pay {2} to block 9aa2f27b with both
+# creatures.
+scenario a-real-exactly-one-attacker-allows-voluntarily-blocking-a-taxed-all-blocker-attacker
+cites 509.1b 509.1d
+source cr-rule 509.1d
+seats 4
+format commander
+tag combat oracle multiplayer block
+def "Stand-in Cat" oracle 692fdca7-0eff-4d2d-b744-213b6f6e18fb
+def "Stand-in Beast" oracle 9aa2f27b-4c00-44c1-8bc4-014350f05b6d
+def "Stand-in Taxer" oracle ff5caed4-0276-476d-8fae-edae2536df7f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Cat" as @cat
+card p1 battlefield "Stand-in Beast" as @k
+card p1 battlefield "Stand-in Taxer" as @tax
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Forest" as @f1
+card p2 battlefield "Stand-in Forest" as @f2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cat p2
+p1 attack @k p2
+p1 attack @tax p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 choose p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+done-offered
+offered block @a @k
+
+[actions]
+p2 block @a @k
+p2 block @b @k
+p2 activate @f1
+p2 activate @f2
+
+[expect]
+decision p1 priority blockers

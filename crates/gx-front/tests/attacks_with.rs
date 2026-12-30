@@ -115,8 +115,8 @@ fn an_attack_on_your_opponents_tests_whom_each_creature_attacks() {
     );
 }
 
-/// CR 508.3c: "you attack with [a creature]" is that creature of yours attacking; "this creature and/or
-/// your commander" would be one event for both, and refuses.
+/// CR 508.3c: "you attack with [a creature]" is that creature of yours attacking; with "this creature
+/// and/or your commander" it is one event for both.
 #[test]
 fn attacking_with_a_creature_is_its_attack() {
     let on = |f: &str| {
@@ -131,7 +131,10 @@ fn attacking_with_a_creature_is_its_attack() {
     assert_eq!(v.last(), Some(&Filter::Controller(Relation::You)));
     let me = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
     let either = format!(r#"{{"kind":"AnyOf","args":[{commander},{me}]}}"#);
-    assert_eq!(on(&either), Err("shape:attack by".into()));
+    let Ok(TriggerEvent::AttacksWith { players, min, .. }) = on(&either) else {
+        panic!("{:?}", on(&either));
+    };
+    assert_eq!((players, min), (PlayerSet::One(PlayerRef::You), 1));
 }
 
 /// CR 508.3d, 603.2: "with creatures with total power 6 or greater" is an attack, with the power as a

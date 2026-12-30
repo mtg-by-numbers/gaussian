@@ -119,7 +119,15 @@ impl BlockProblem {
             }
             ask.left -= 1;
             let mut set = force;
-            let v = solve_branch(self, nodes, arcs, (skip, Some(&mut set)), ask.extra, on);
+            let v = solve_branch(
+                self,
+                nodes,
+                arcs,
+                (skip, Some(&mut set)),
+                ask.extra,
+                on,
+                false,
+            );
             let Some(v) = v.filter(|v| ask.best.is_none_or(|b| *v > b)) else {
                 continue;
             };

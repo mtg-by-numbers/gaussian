@@ -299,6 +299,61 @@ const fn chance_heard(on: On) -> u8 {
     }
 }
 
+/// The `(EventKind, qualifier)` bucket key of an ordinary `On` trigger (exhaustive over `On`).
+fn event_kind(on: On) -> (EventKind, u8) {
+    const ZONE: (EventKind, u8) = (EventKind::ZoneMove, 0);
+    const ACT: (EventKind, u8) = (EventKind::Act, 0);
+    match on {
+        // CR 603.6, 702.29c-d (`zone_classes`).
+        On::Enter | On::CreatesToken | On::PlaysLand | On::PlaysLandFrom(_) => ZONE,
+        On::Die | On::Leave | On::LeaveAlive | On::ToExile(_) | On::LeaveToHand => ZONE,
+        On::ToHand(_) | On::ToLibrary(_) | On::LeaveToCommand | On::ToGraveyard => ZONE,
+        On::Countered | On::Sacrifice | On::LeaveGraveyard | On::Unattached => ZONE,
+        On::Mills | On::Discard => ZONE,
+        On::Step(s) => (EventKind::StepBegin, step_begin(s)),
+        On::Attacks | On::EntersAttacking => (EventKind::DeclareAttacker, 0),
+        On::Blocks => (EventKind::DeclareBlocker, 0),
+        On::Tapped => (EventKind::Tap, 0),
+        On::Untapped => (EventKind::Untap, 0),
+        // 601.2i: a spell becomes cast at `CastCommitted`; a copy (707.10) is `CopyStack`.
+        On::Cast => (EventKind::CastCommitted, 0),
+        On::CopiesSpell => (EventKind::CopyStack, 0),
+        On::Draw => (EventKind::Draw, 0),
+        On::GainLife => (EventKind::GainLife, 0),
+        On::LoseLife => (EventKind::LoseLife, 0),
+        On::Damage => (EventKind::DamageDealt, 0),
+        // Engine point (CR 701.27f): wrong, "transforms" hears a tap.
+        On::Transforms if mutant::on("transforms-read-as-tapped") => (EventKind::Tap, 0),
+        On::Transforms | On::Mutates | On::ClassLevel | On::DayNightChanges => SET_FACE,
+        // CR 715.2b, 122.6, 107.14: lore, object counters of one kind, seat energy.
+        On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
+        On::Counter(k) => (EventKind::AddCounters, k),
+        On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
+        // Engine point: the bucket also hears a face change.
+        On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => SET_FACE,
+        On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
+        On::Plotted => (EventKind::LinkSet, 0),
+        On::PlayerLoses => (EventKind::SeatLeaves, 0),
+        On::PhasesOut | On::PhasesIn => (phase_kind(on), 0),
+        On::ControlChange => (EventKind::ControlChange, 0),
+        On::DamagePrevented => (prevented_kind(), 0),
+        On::BecomesMonstrous | On::CompletesDungeon | On::Designated(_) => {
+            (EventKind::Designate, 0)
+        }
+        On::Shuffles => (EventKind::Shuffle, 0),
+        On::WinsFlip | On::RollsDie => (EventKind::Chance, chance_heard(on)),
+        On::Attached => (EventKind::Attach, 0),
+        // Returned above: a state trigger has no event; the rest are `EventKind::Act`.
+        On::State | On::ManifestDread | On::RingTempts | On::CommitsCrime | On::Room => ACT,
+        On::OpeningHand(_) | On::Unlock | On::FullyUnlock | On::Unblocked => ACT,
+        On::BlockersDeclared | On::BecomesTarget | On::PlayerBecomesTarget => ACT,
+        On::Activated(_) | On::Connives | On::ExertAttack | On::Exerts | On::Fights => ACT,
+        On::Crewed | On::Expend(_) | On::Dilemma | On::Scries | On::Surveils => ACT,
+        On::Proliferates | On::ObjectActs(_) | On::Acts(_) => ACT,
+        On::Explores | On::Exploits | On::Amasses => ACT,
+    }
+}
+
 fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
@@ -311,94 +366,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     } else if for_mana {
         (EventKind::Tap, this::qualifier(t.this, MANA_C))
     } else {
-        match t.on {
-            On::Enter
-            | On::CreatesToken
-            | On::PlaysLand
-            | On::PlaysLandFrom(_)
-            | On::Die
-            | On::Leave
-            | On::LeaveAlive
-            | On::ToExile(_)
-            | On::LeaveToHand
-            | On::ToGraveyard
-            | On::Countered
-            | On::Sacrifice
-            | On::LeaveGraveyard
-            | On::Unattached
-            | On::Mills
-            | On::Discard => (EventKind::ZoneMove, 0), // CR 702.29c-d, `zone_classes`
-            On::Step(s) => (EventKind::StepBegin, step_begin(s)),
-            On::Attacks | On::EntersAttacking => (EventKind::DeclareAttacker, 0),
-            On::Blocks => (EventKind::DeclareBlocker, 0),
-            On::Tapped => (EventKind::Tap, 0),
-            On::Untapped => (EventKind::Untap, 0),
-            // 601.2i: a spell becomes cast at `CastCommitted`, its targets, X and
-            // costs set; a rolled-back proposal or a copy (707.10) emits none.
-            On::Cast => (EventKind::CastCommitted, 0),
-            // CR 707.10: the copy is not cast; its own event is `CopyStack`.
-            On::CopiesSpell => (EventKind::CopyStack, 0),
-            On::Draw => (EventKind::Draw, 0),
-            On::GainLife => (EventKind::GainLife, 0),
-            On::LoseLife => (EventKind::LoseLife, 0),
-            On::Damage => (EventKind::DamageDealt, 0),
-            // Engine point (CR 701.27f): wrong, "transforms" hears a tap.
-            On::Transforms if mutant::on("transforms-read-as-tapped") => (EventKind::Tap, 0),
-            On::Transforms | On::Mutates | On::ClassLevel | On::DayNightChanges => SET_FACE,
-            // CR 715.2b: chapter waits for lore counters on its Saga.
-            On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
-            // CR 122.6: counters of one kind put on an object.
-            On::Counter(k) => (EventKind::AddCounters, k),
-            // CR 107.14: the seat counter row (not an object's counter of that id).
-            On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
-            // Engine point: the bucket also hears a face change.
-            On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => SET_FACE,
-            On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
-            // CR 702.170a, 702.170d: the row that writes the plot mark.
-            On::Plotted => (EventKind::LinkSet, 0),
-            // CR 603.9, 603.10f: a seat leaves.
-            On::PlayerLoses => (EventKind::SeatLeaves, 0),
-            On::PhasesOut | On::PhasesIn => (phase_kind(t.on), 0),
-            // CR 603.10d: a permanent changes controller.
-            On::ControlChange => (EventKind::ControlChange, 0),
-            // CR 615.13: a prevention, whatever made it.
-            On::DamagePrevented => (prevented_kind(), 0),
-            On::BecomesMonstrous | On::CompletesDungeon => (EventKind::Designate, 0),
-            On::Designated(_) => (EventKind::Designate, 0),
-            On::Shuffles => (EventKind::Shuffle, 0),
-            // CR 705.2, 706.1: a coin flip won, or each die.
-            On::WinsFlip | On::RollsDie => (EventKind::Chance, chance_heard(t.on)),
-            On::Attached => (EventKind::Attach, 0),
-            // Returned above: a state trigger has no event.
-            On::State
-            | On::ManifestDread
-            | On::RingTempts
-            | On::CommitsCrime
-            | On::Room
-            | On::OpeningHand(_)
-            | On::Unlock
-            | On::FullyUnlock
-            | On::Unblocked
-            | On::BlockersDeclared
-            | On::BecomesTarget
-            | On::PlayerBecomesTarget
-            | On::Activated(_)
-            | On::Connives
-            | On::ExertAttack
-            | On::Exerts
-            | On::Fights
-            | On::Crewed
-            | On::Expend(_)
-            | On::Dilemma
-            | On::Scries
-            | On::Surveils
-            | On::Proliferates
-            | On::ObjectActs(_)
-            | On::Acts(_)
-            | On::Explores
-            | On::Exploits
-            | On::Amasses => (EventKind::Act, 0),
-        }
+        event_kind(t.on)
     };
     let mut f = look_back(t);
     f |= if counters {

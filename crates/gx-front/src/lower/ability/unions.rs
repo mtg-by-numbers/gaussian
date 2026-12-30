@@ -345,7 +345,7 @@ pub(super) fn tokens_but_for(a: &Value) -> Result<Vec<Effect>, Refusal> {
     ])
 }
 
-/// One counter put on a permanent the ability's controller picks as it
+/// One counter put on a permanent a player picks as it
 /// resolves: no target (CR 608.2d), one pick of one battlefield set, then the
 /// counters on it. `Picked(u8::MAX)` is the pick just made, which the compiler
 /// forgets after the counters, so later picks keep their numbers. Every other
@@ -354,9 +354,9 @@ fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
         return Err(shape("placements"));
     };
-    let set = one_of_yours(p)?.ok_or_else(|| shape("counter selection"))?;
+    let (who, set) = one_of_chooser(p)?.ok_or_else(|| shape("counter selection"))?;
     Ok(vec![
-        Effect::ChoosePermanent(gx_ir::filter::PlayerRef::You, set),
+        Effect::ChoosePermanent(who, set),
         Effect::AddCounters {
             on: ObjSet::One(ObjRef::Picked(u8::MAX)),
             counter: super::super::counter::object_kind(field(p, "kind"))?,
@@ -365,21 +365,30 @@ fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
     ])
 }
 
-/// The battlefield set the ability's controller picks exactly one permanent of for the placement
+/// The battlefield set the chooser picks exactly one permanent of for the placement
 /// `p`; `None` for another chooser, another number or another set.
 pub(in crate::lower) fn one_of_yours(p: &Value) -> Result<Option<ObjSet>, Refusal> {
+    Ok(one_of_chooser(p)?.map(|(_, set)| set))
+}
+
+/// The chooser (the ability's controller or a loop's bound player) and battlefield set for a
+/// single-permanent counter placement `p`.
+fn one_of_chooser(p: &Value) -> Result<Option<(PlayerRef, ObjSet)>, Refusal> {
     let sel = field(p, "selection");
     let count = field(sel, "count");
     let n = count.get("AsManyAsCan").or_else(|| count.get("Exactly"));
     let one = n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
     let rec = field(p, "recipients");
-    if !one
-        || kind(field(sel, "player")) != Some("AbilityController")
-        || kind(rec) != Some("Objects")
-    {
+    let chooser = field(sel, "player");
+    let who = match kind(chooser) {
+        Some("AbilityController") => PlayerRef::You,
+        Some("Bound") => player_ref(chooser)?,
+        _ => return Ok(None),
+    };
+    if !one || kind(rec) != Some("Objects") {
         return Ok(None);
     }
-    chosen_of(args(rec))
+    Ok(chosen_of(args(rec))?.map(|set| (who, set)))
 }
 
 /// The battlefield set `objects` names, which a player picks a permanent of; `None` for any other.

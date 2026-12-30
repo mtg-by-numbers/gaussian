@@ -8,6 +8,8 @@ group! {
     SearchFinds,
     /// A player who can't search is asked whether to (wrong, CR 101.2, 608.2d).
     SearchOffered,
+    /// A player who was barred from searching still shuffles under "who searched a library this way" (wrong, CR 101.2, 701.23a).
+    BarredSearchStillShuffles,
     /// A player who can't search a library searches no other zone either (wrong, CR 101.2).
     GraveyardClosedToo,
     /// A player who can't become the monarch does (wrong, CR 101.2).
@@ -22,6 +24,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::SearchFinds, "barred-search-finds"),
     (M::SearchOffered, "barred-search-offered"),
+    (M::BarredSearchStillShuffles, "barred-search-still-shuffles"),
     (M::GraveyardClosedToo, "barred-search-of-every-zone"),
     (M::CrownTaken, "barred-seat-is-monarch"),
     (M::CrownInherited, "barred-heir-is-monarch"),
@@ -49,7 +52,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-has-no-player-asked-whether-to-search",
             "a-real-artifact-leaves-a-search-of-the-graveyard-open",
             "a-real-spell-stops-each-search-for-one-turn",
+            "a-real-tempting-offer-blocked-by-cant-search-asks-nobody-and-shuffles-none",
         ],
+    ),
+    (
+        M::BarredSearchStillShuffles,
+        &["101.2"],
+        &["a-real-tempting-offer-blocked-by-cant-search-asks-nobody-and-shuffles-none"],
     ),
     (
         M::GraveyardClosedToo,
@@ -83,6 +92,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::SearchFinds, "gx-core::exec::choice::library"),
     (M::SearchOffered, "gx-core::exec::choice::barred"),
+    (M::BarredSearchStillShuffles, "gx-core::exec::obj_ops"),
     (M::GraveyardClosedToo, "gx-core::exec::choice::library"),
     (M::CrownTaken, "gx-core::exec::route::status"),
     (M::CrownInherited, "gx-core::control::leave::designations"),

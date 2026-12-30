@@ -39,9 +39,11 @@ mod numbers;
 mod operand;
 
 pub use ask::write_ask;
-pub(crate) use ask::{About, write_share};
+pub(crate) use ask::{About, write_given_attacks, write_share};
 pub use numbers::Numbers;
-pub(crate) use numbers::{code_of, told_order, unknown_order};
+pub(crate) use numbers::{
+    OrderRows, code_of, codes_of, has_apart_attacker, told_order, told_order_with, unknown_order,
+};
 
 /// Status bits every seat sees (`gx-view::seat_view`).
 pub use gx_view::seat_view::PUBLIC_STATUS;
@@ -698,10 +700,7 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
             }
             o.int("n", i64::from(c));
         }
-        K::PushAbility => {
-            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
-            named(o, f, "with", ev.b, b.as_ref(), h.left);
-        }
+        K::PushAbility => push_ability_operands(o, f, ev, a.as_ref(), b.as_ref(), h.left),
         K::Chance => {
             o.int("bound", i64::from(ev.a));
             o.int("value", i64::from(ev.b));
@@ -725,6 +724,21 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
         }
         K::Shuffle | K::EmptyPool | K::TurnBegin | K::PriorityTo => {}
         _ => named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left),
+    }
+}
+
+/// Operands of `PushAbility`: always `"obj"`, and `"with"` only when its source resolves live.
+fn push_ability_operands(
+    o: &mut Out,
+    f: &mut For<'_>,
+    ev: &Event,
+    a: Option<&Slot>,
+    b: Option<&Slot>,
+    left: u8,
+) {
+    named(o, f, "obj", obj_of(ev.a), a, left);
+    if b.is_some() {
+        named(o, f, "with", ev.b, b, left);
     }
 }
 
@@ -763,8 +777,28 @@ pub const fn action_name(a: Action) -> &'static str {
 /// structured description (source object, target, cost), decoded by
 /// `gx_core::legal::operand`.
 pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32, topic: Topic) {
+    let orders = match legal_operand::decode(code) {
+        Action::Order { row } => numbers::OrderRows::of_row(f.g, f.nums, f.seat, row),
+        _ => None,
+    };
+    write_option_with(o, f, prog, code, topic, orders.as_ref());
+}
+
+/// [`write_option`] reusing a per-question [`OrderRows`] mapping so waiting
+/// triggers are not scanned once per option.
+pub(crate) fn write_option_with(
+    o: &mut Out,
+    f: &mut For<'_>,
+    prog: &dyn Program,
+    code: u32,
+    topic: Topic,
+    orders: Option<&OrderRows>,
+) {
     o.obj();
-    o.int("id", i64::from(numbers::told_code(f, code, topic)));
+    o.int(
+        "id",
+        i64::from(numbers::told_code_with(f, code, topic, orders)),
+    );
     let act = legal_operand::decode(code);
     o.str("act", action_name(act));
     match act {
@@ -812,18 +846,59 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
         }
         Action::Choose { n } => operand::choose(o, f, n, topic),
         Action::Order { row } => {
-            o.int("n", i64::from(row));
-            let src = EmitStore::regions(f.g)
-                .pending
-                .get(row as usize)
-                .map(|p| p.source);
-            if let Some(v) = src {
-                obj_ref(o, f, "src", obj_of(v));
-            }
+            let told = orders.map_or(row, |m| m.told(row));
+            o.int("n", i64::from(told));
+            write_order_source(o, f, row);
         }
         _ => {}
     }
     o.end_obj();
+}
+
+/// `"src"` of a pending trigger option: follows the object (`resolve`), or falls back to LKI +
+/// its departed told number when the source has left its zone; writes nothing when `p.source == 0`
+/// or no live/LKI record exists.
+fn write_order_source(o: &mut Out, f: &mut For<'_>, row: u32) {
+    let source = EmitStore::regions(f.g)
+        .pending
+        .get(row as usize)
+        .map(|p| p.source)
+        .filter(|&v| v != 0);
+    let Some(v) = source else {
+        return;
+    };
+    let live = gx_state::store::resolve(EmitStore::regions(f.g).slots, ObjRef::from_u32(v));
+    if let Some(slot) = live {
+        obj_ref(o, f, "src", obj_of(u32::from(slot)));
+        return;
+    }
+    if let Some((card, own, ctl)) = lki_of(f.g, v)
+        && let Some((num, was_known)) = f.nums.past(f.seat, v)
+    {
+        o.obj_at("src");
+        o.int("o", i64::from(num));
+        if was_known && card != 0 {
+            o.int("card", i64::from(card));
+            f.defs.saw(card);
+        }
+        o.int("own", i64::from(own));
+        o.int("ctl", i64::from(ctl));
+        o.end_obj();
+    }
+}
+
+/// Last-known `(card, owner, controller)` for departed object `obj` (packed `ObjRef`).
+fn lki_of(g: &mut St, obj: u32) -> Option<(u16, u8, u8)> {
+    let r = EmitStore::regions(g);
+    let l = r.lki.iter().enumerate().find_map(|(k, l)| {
+        let used = r
+            .lki_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) == 0);
+        (used && l.old == obj).then_some(l)
+    })?;
+    let e = chars::from_bytes(&l.chars_copy);
+    Some((e.copy as u16, l.owner(), l.controller()))
 }
 
 /// `"src"`: the action's object.

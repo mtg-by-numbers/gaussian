@@ -263,7 +263,7 @@ fn defender_count<G: EmitStore + ?Sized>(
 /// The defending player of the source (CR 506.2, 508.5), or `None` when there is none.
 fn defending<G: EmitStore + ?Sized>(g: &mut G, cx: &FilterCx) -> Option<u8> {
     // Engine point (wrong): the source's controller is asked in place of the defending player.
-    if gx_state::mutant::on("defending-condition-reads-controller") {
+    if reads_controller() {
         return Some(cx.controller);
     }
     let s = crate::control::combat::defended::defending_of_source(g, cx.source);
@@ -292,13 +292,24 @@ fn defender_unbeaten<G: EmitStore + ?Sized>(
         .is_some_and(|s| against_opponents(g, at, Measure::Count(&c.filter), (c, cx, s)))
 }
 
+/// The defending player of the source, including one who has left the game (CR 506.2, 508.5,
+/// 800.4i), for reading last-known seat counters.
+fn defending_lki<G: EmitStore + ?Sized>(g: &mut G, cx: &FilterCx) -> Option<u8> {
+    // Engine point (wrong): the source's controller is asked in place of the defending player.
+    if reads_controller() {
+        return Some(cx.controller);
+    }
+    let s = crate::control::combat::defended::defending_of_source_lki(g, cx.source);
+    (s != pf::NO_DEFENDING).then_some(s)
+}
+
 /// Whether the defending player of the source has as many counters of a kind as `c` says (CR
-/// 122.1, 506.2, 508.5).
+/// 122.1, 506.2, 508.5, 800.4i).
 #[cold]
 #[inline(never)]
 fn defender_counters<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, cx: &FilterCx) -> bool {
     let [n, kind] = c.value.to_le_bytes();
-    defending(g, cx).is_some_and(|s| {
+    defending_lki(g, cx).is_some_and(|s| {
         let r = g.regions();
         let have = gx_state::event::counter::of_seat(r.seats, r.seat_facts, s.into(), kind);
         super::compare(have.into(), c.cmp, n.into())
@@ -408,4 +419,9 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
         cond::DEFENDER_COUNT => defender_count(g, v, prog, c, cx),
         _ => false,
     }
+}
+
+/// Engine point (CR 508.5): wrong, the source's controller is asked in place of the defending player.
+fn reads_controller() -> bool {
+    gx_state::mutant::on("defending-condition-reads-controller")
 }

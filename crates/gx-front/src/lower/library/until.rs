@@ -336,12 +336,15 @@ fn while_you_may(v: &Value) -> Option<PlayerRef> {
     };
     let is = |v: &Value, n: i64| kind(v) == Some("Constant") && args(v).int() == Some(n);
     let (top, by) = (field(one, "objects"), field(a, "player"));
-    let of = args(field(args(top), "objects"));
+    let of_node = field(args(top), "objects");
+    let of = args(of_node);
     let place = field(field(of, "scope"), "Players");
     let whose = field(place, "players");
     let top_card = kind(top) == Some("Take")
         && is(field(args(top), "count"), 1)
         && field(args(top), "from").str() == Some("Top")
+        && kind(of_node) == Some("Zone")
+        && matches!(field(of, "kind").str(), Some("Card" | "Any"))
         && kind(field(of, "filter")) == Some("Any")
         && field(place, "zone").str() == Some("Library")
         && kind(whose) == Some("One")

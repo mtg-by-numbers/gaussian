@@ -45,6 +45,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         routine: &Routine<'_>,
         reg: Arg,
+        chooser: u8,
         pc: u16,
     ) -> Result<bool, ExecError>
     where
@@ -66,8 +67,10 @@ impl Exec<'_> {
         };
         let (regs, back) = (self.regs, self.pc);
         self.pc = from;
-        let who = match self.first_deed(g, d, routine, end) {
+        let deed = self.first_deed(g, d, routine, end);
+        let who = match deed {
             Some((ins, at)) if ins.op == Opcode::Search => self.searcher(g, routine, &ins, at),
+            None if !library && end < u16::MAX => next_loop_search(routine, end, chooser),
             _ => None,
         };
         (self.regs, self.pc) = (regs, back);
@@ -76,4 +79,43 @@ impl Exec<'_> {
             _ => Ok(false),
         }
     }
+}
+
+/// When a `CHOOSE_MAY` inside a `FOR_EACH_SEAT` loop only records the seat into a kept-players
+/// mask (`first_deed` is `None`) and the immediately following `FOR_EACH_SEAT` loop begins with
+/// a library `SEARCH` by the looped seat (CR 101.2, 608.2d), returns `(chooser, false)`.
+fn next_loop_search(routine: &Routine<'_>, end: u16, chooser: u8) -> Option<(u8, bool)> {
+    let at = |i: u16| {
+        routine
+            .ops
+            .get(usize::from(i))
+            .and_then(|&w| Instr::decode(w).ok())
+    };
+    let next = at(end).filter(|i| i.op == Opcode::Next)?;
+    let Arg::Imm(head1) = next.args[0] else {
+        return None;
+    };
+    at(head1).filter(|i| i.op == Opcode::ForEachSeat)?;
+    let quiet = |op: Opcode| super::gone::only_reads(op) || op == Opcode::SetOp;
+    let mut loop2 = end.checked_add(1)?;
+    while let Some(ins) = at(loop2) {
+        if ins.op == Opcode::ForEachSeat {
+            break;
+        }
+        if !quiet(ins.op) {
+            return None;
+        }
+        loop2 = loop2.checked_add(1)?;
+    }
+    let fe2 = at(loop2).filter(|i| i.op == Opcode::ForEachSeat)?;
+    let [seat2, _, Arg::Imm(end2)] = fe2.args else {
+        return None;
+    };
+    let first = (loop2.saturating_add(1)..end2)
+        .map_while(at)
+        .find(|i| !quiet(i.op))?;
+    if first.op == Opcode::Search && first.args[2] == seat2 {
+        return Some((chooser, false));
+    }
+    None
 }

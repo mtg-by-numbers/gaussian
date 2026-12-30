@@ -1,0 +1,137 @@
+# CR 603.10a, 903.9a, 903.9b, 608.2h. Four seats with Oracle id 3e7df01c:
+# 1. Bounced commander replaced into the command zone (CR 903.9b) triggers once with its 3 +1/+1 counters.
+# 2. Recast commander dies and SBA moves it from graveyard to command zone (CR 903.9a): triggers once (not twice).
+# 3. Second commander exiled and SBA moves it from exile to command zone (CR 903.9a): triggers zero times.
+# 4. Creature owned by p2 and controlled by p1 leaves the game on p2's concession (CR 800.4a, LeaveOther): zero times.
+scenario a-real-commander-moves-counters-on-death-or-command-zone-return
+cites 603.1
+source cr-rule 903.9b
+seats 4
+format commander
+tag trigger zone look-back commander counters oracle multiplayer
+def "Card A" oracle 3e7df01c-75af-440d-97fd-1b1b794281b9
+def "Card B" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Bounce Spell" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Destroy Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Exile Spell" oracle 1be3eea4-eaff-469c-9689-abadac1e848c
+
+[setup]
+commander p1 "Card A" as @a
+commander p1 "Card B" battlefield as @partner
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @lent controller p1 counter +1/+1 2
+card p1 hand "Bounce Spell" as @bounce
+card p1 hand "Destroy Spell" as @kill
+card p1 hand "Exile Spell" as @exile
+mana p1 {16}{U}{U}{B}{B}{B}{B}{B}{B}{G}{G}{G}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# 1. Cast @a from command zone (enters with 3 +1/+1 counters).
+# CR 903.9b: @a is bounced to hand and replaced into the command zone -> triggers once (+3 counters on @bear).
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_COUNTERS @partner +1/+1 2
+p1 cast @bounce target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @a command
+stack 0
+counter @bear +1/+1 3
+
+# 2. Recast @a from command zone (enters with 3 +1/+1 counters), then destroy @a.
+# CR 903.9a: @a dies (triggers once), then SBA moves it from graveyard to command zone (does NOT trigger a second time).
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @kill target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @a command
+stack 0
+counter @bear +1/+1 6
+
+# 3. Recast @a again so it is on the battlefield watching @partner and @lent.
+# CR 903.9a: @partner (with 2 +1/+1 counters) is exiled, then SBA moves it to command zone -> zero triggers.
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @exile target @partner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @partner command
+stack 0
+counter @bear +1/+1 6
+
+# 4. CR 800.4a: p2 concedes while p1 controls p2's @lent (with 2 +1/+1 counters).
+# @lent leaves the battlefield for no zone (LeaveOther, not command zone) -> zero triggers.
+[actions]
+p2 concede
+
+[expect]
+decision p1 priority
+stack 0
+counter @bear +1/+1 6
+
+# 5. Ruling 2020-11-10 (CR 704.5f, 704.5q, 603.10a): six -1/-1 counters kill @a in the same SBA
+# batch that removes +1/+1 counters; @a last had 3 +1/+1 counters -> @bear gets 3 more (9).
+[actions]
+p1 op ADD_COUNTERS @a -1/-1 6
+p1 choose 1
+p1 choose target @bear
+p1 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @a command
+stack 0
+counter @bear +1/+1 9

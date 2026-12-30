@@ -1,0 +1,62 @@
+# Four seats. Mutating 0b718d21 (2/2 Octopus) on top of 540c5225 (1/6 defender) gives a 2/2
+# Octopus with defender; mutating under a second 540c5225 keeps 1/6 Shapeshifter with defender
+# (CR 613.2a, 702.140e, 727.2a).
+scenario a-real-mutate-on-top-and-under-a-chosen-form-creature
+cites 614.1c 702.140e
+source cr-rule 702.140e
+seats 4
+format commander
+tag entry mutate size oracle
+def "Plasma Form" oracle 540c5225-845e-4498-baae-0fbb836c1f38
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+
+[setup]
+autopay
+card p1 hand "Plasma Form" as @a
+card p1 hand "Plasma Form" as @b
+card p1 hand "Tide Lurker" as @m1
+card p1 hand "Tide Lurker" as @m2
+mana p1 {12}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose 2
+p1 cast @m1 face 1 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 cast @m2 face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+stats @a 2 2
+subtype @a Octopus
+has-keyword @a defender
+stats @b 1 6
+subtype @b Shapeshifter
+has-keyword @b defender

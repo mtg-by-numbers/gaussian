@@ -731,7 +731,7 @@ pub(super) fn zone_change(
     to: Zone,
     objects: &gx_ir::filter::Filter,
 ) -> Result<On, Refusal> {
-    use Zone::{Battlefield, Exile, Graveyard, Hand, Library};
+    use Zone::{Battlefield, Command, Exile, Graveyard, Hand, Library};
     // CR 508.4: "enters attacking" is the attack row that follows the entry.
     let attacking = super::library::attacking(objects);
     Ok(match (from, to) {
@@ -741,7 +741,10 @@ pub(super) fn zone_change(
         (Some(Graveyard | Exile | Hand), Battlefield) => On::Enter,
         (Some(Battlefield), Graveyard) => On::Die,
         (Some(Battlefield), Hand) => On::LeaveToHand,
-        (_, Exile) => super::library::exiled(from, objects)?,
+        (Some(Battlefield), Command) => On::LeaveToCommand,
+        (Some(Graveyard), Hand) | (None, Library) | (_, Exile) => {
+            super::library::into_zone(from, to, objects)?
+        }
         (None, Graveyard) => On::ToGraveyard,
         // CR 701.17a: a milled card is put into a graveyard from a library; the
         // row hears the graveyard bucket and `trigger_row` adds the zone test.

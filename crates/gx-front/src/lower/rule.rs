@@ -93,6 +93,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
+        | Rule::BlockedOnlyByAll
         | Rule::BlockExtra(_)
         | Rule::BlockExtraEach(_)
         | Rule::Company { .. }
@@ -985,6 +986,9 @@ fn unique(v: &Value) -> Result<Rule, Refusal> {
         Some(ZERO_LOYALTY) => Ok(Rule::KeepsAtZeroLoyalty),
         // CR 510.1a: read with its condition ([`super::statics::conditional`]).
         Some("AssignsAsThoughPowerPositive") => Ok(Rule::PositivePower),
+        // CR 509.1b, 509.1c.
+        Some("BlockedOnlyByAll") => Ok(Rule::BlockedOnlyByAll),
+        Some("BlockedByExactlyOne") => Ok(Rule::MustBeBlockedByExactlyOne),
         _ => Err("RuleChange::Unique".into()),
     }
 }

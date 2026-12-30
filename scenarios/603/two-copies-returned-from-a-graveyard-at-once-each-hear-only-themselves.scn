@@ -1,0 +1,92 @@
+# CR 603.2, 603.10a, 603.3a, 400.7. Four seats with Oracle id 34242c44: a second copy in the
+# graveyard, a copy in hand, and a copy on the battlefield do not hear the first copy return from
+# the graveyard. Returning two copies from each of p1's and p2's graveyards at once triggers each
+# returned copy once under its owner's control.
+scenario two-copies-returned-from-a-graveyard-at-once-each-hear-only-themselves
+cites 603.1
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger zone look-back hand graveyard oracle multiplayer
+def "Card A" oracle 34242c44-a987-412c-9652-5242b9b5200c
+def "Card B" oracle cbc9c731-181a-4f00-a7b0-eb7e56eac2ea
+def "Card F" oracle 49e0af9d-eb76-4ad6-b60a-430ae353728c
+
+[setup]
+card p1 graveyard "Card A" as @g1
+card p1 graveyard "Card A" as @g2
+card p1 graveyard "Card A" as @g3
+card p1 hand "Card A" as @h1
+card p1 battlefield "Card A" as @bf1
+card p2 graveyard "Card A" as @p2g1
+card p2 graveyard "Card A" as @p2g2
+card p1 hand "Card B" as @b
+card p1 hand "Card F" as @f
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# 1. Returning @g1 alone triggers only @g1 (+2 life); copies in graveyard (@g2, @g3), hand (@h1),
+# and on the battlefield (@bf1) do not hear it.
+[actions]
+p1 cast @b target @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 hand
+zone @g2 graveyard
+zone @g3 graveyard
+zone @h1 hand
+zone @bf1 battlefield
+stack 0
+life p1 42
+life p2 40
+
+# 2. Two copies returned from p1's graveyard (@g2, @g3) and two from p2's (@p2g1, @p2g2) at once:
+# p1 orders its two triggers (+4 life) and p2 orders its two triggers (+4 life, owner not active).
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p2 order 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g2 hand
+zone @g3 hand
+zone @p2g1 hand
+zone @p2g2 hand
+stack 0
+life p1 46
+life p2 44
+life p3 40
+life p4 40

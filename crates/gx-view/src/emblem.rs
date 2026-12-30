@@ -134,7 +134,11 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
     } else if zone_b == zone_bit::STACK {
         b |= 1 << 11;
     }
-    if st & status::CARRIED == 0 && !ability && !emblem {
+    // Engine points (CR 108.2b, 111.6, 707.10a): a token or a spell copy counts as a card.
+    let carried = status::CARRIED
+        & !(u16::from(gx_state::mutant::on("token-counts-as-card")) * status::TOKEN)
+        & !(u16::from(gx_state::mutant::on("copy-counts-as-card")) * status::COPY);
+    if st & carried == 0 && !ability && !emblem {
         b |= 1 << 13;
     }
     if zone_b == zone_bit::BATTLEFIELD {

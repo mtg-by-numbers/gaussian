@@ -297,8 +297,9 @@ pub enum Effect {
     CantBeRegenerated(ObjSet),
     // M1Z-7 (seam M1Z-3)
     /// The controller of the effect chooses which player, planeswalker or
-    /// battle the attacking creature is attacking (CR 508.7).
-    ReselectAttack(ObjRef),
+    /// battle the attacking creature is attacking (CR 508.7); if `true`, they may leave it as it is, which is said
+    /// of its own only where it attacks nothing any more (CR 506.4c).
+    ReselectAttack(ObjRef, bool),
     // M1Z-9 (seam M1Z-3)
     /// The controller may tap any number of untapped permanents of `set` as
     /// the effect resolves; the number tapped is bound to value register
