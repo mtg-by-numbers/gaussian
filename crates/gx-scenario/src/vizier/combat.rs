@@ -4,7 +4,7 @@ use super::Driver;
 use super::drive::Reached;
 use crate::dsl::{Arg, Verb};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::Target;
+use gx_oracle::vizier::case::{Act, Target};
 
 impl Driver<'_> {
     /// The engine slot an alias names, `usize::MAX` when unbound (so the
@@ -66,6 +66,15 @@ impl Driver<'_> {
             let prep = self.begin_pay(idx, by)?;
             self.done(by, "attackers", Verb::Attack)?;
             self.announce_bands(by, bands)?;
+            // No attack cost: the payment line is for what the attack leads to (CR 508.1h, 118.12).
+            let prep = match prep {
+                Some(prep) if self.at_priority()? && self.pay_none()? => {
+                    let _ = prep;
+                    self.eng.set_autopay(true);
+                    None
+                }
+                prep => prep,
+            };
             manual = prep.is_some();
             if prep.is_some() {
                 self.finish_or_resolve(idx, prep, None)?;
@@ -122,7 +131,10 @@ impl Driver<'_> {
             }
             self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), done()])?;
         }
-        while !bands.is_empty() && self.read()?.decision == Some((by as u8, "choose")) {
+        let handles: Vec<String> = self.handles.values().cloned().collect();
+        while self.read()?.decision == Some((by as u8, "choose"))
+            && (!bands.is_empty() || handles.iter().any(|h| self.eng.band_offered(h)))
+        {
             self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), done()])?;
         }
         Ok(())
@@ -171,6 +183,30 @@ impl Driver<'_> {
             self.blockers_declared = true;
         }
         Ok(())
+    }
+
+    /// Where `by` declares blocks while the engine asks `asked` for theirs. The attacking player is asked only where
+    /// they declare for everybody, and the defending players in turn order (CR 509.1, 802.4a): one before `asked` had
+    /// no block to make, and naming none says so. `None` for one whose turn to declare may come.
+    pub(super) fn past_block(
+        &self,
+        by: usize,
+        asked: usize,
+        active: u8,
+    ) -> Option<Result<Reached, Refusal>> {
+        let n = self.case.labels.len();
+        let turn = |p: usize| (p + n - usize::from(active)) % n;
+        let defends = self.defending.contains(&by);
+        if defends && turn(by) > turn(asked) && turn(asked) != 0 {
+            return None;
+        }
+        let none =
+            matches!(&self.case.actions[self.at], Act::Block { pairs, .. } if pairs.is_empty());
+        Some(if none && turn(asked) != 0 && defends {
+            Ok(Reached::Passed)
+        } else {
+            Err(Refusal::illegal("no blockers declaration for that player"))
+        })
     }
 
     /// Ends a declaration the engine has not closed itself (it closes one

@@ -204,16 +204,17 @@ fn seat(p: usize) -> Seat {
     Seat(p as u8)
 }
 
-/// The Oracle id of the card a quoted word names (CR 201.4); `None` for any other word and an unknown card.
-fn named_id(quoted: Option<&str>) -> Option<&'static str> {
-    crate::run::engine::id_of_name(quoted?)
+/// The Oracle id of the card a word names (CR 201.4), quoted or, where the name is one word, plain; `None` for
+/// an unknown card.
+fn named_id(word: &str) -> Option<&'static str> {
+    crate::run::engine::id_of_name(word.strip_prefix('"').unwrap_or(word))
 }
 
 /// The Oracle ids of a case's cards and of those its answers name, in the order of its `def` rows.
 fn def_ids(case: &Case) -> Vec<&str> {
     let mut defs: Vec<&str> = case.cards.iter().map(|c| c.oracle.as_str()).collect();
     defs.extend(case.actions.iter().filter_map(|a| match a {
-        Act::ChooseWord { word, .. } => named_id(word.strip_prefix('"')),
+        Act::ChooseWord { word, .. } => named_id(word),
         _ => None,
     }));
     defs.sort_unstable();
@@ -271,10 +272,11 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
             let _ = write!(t, " damage {}", c.damage);
         }
         for (k, n) in &c.counters {
-            if k.contains(char::is_whitespace) || k.contains('"') {
+            let kind = observe::counter_word(k);
+            if kind.contains(char::is_whitespace) || kind.contains('"') {
                 return Err(Refusal::unsupported("state:counter-kind", k.clone()));
             }
-            let _ = write!(t, " counter {} {n}", k.to_lowercase());
+            let _ = write!(t, " counter {kind} {n}");
         }
         t.push('\n');
     }
@@ -323,7 +325,21 @@ fn setup_order(case: &Case) -> Vec<&case::Card> {
     case.cards.iter().map(in_place).collect()
 }
 
+/// What the fixture's game begins with: its permanents have been there alike, and with nobody to act the opening hands
+/// are held (CR 103.5).
+fn begin(eng: &mut CoreEngine, case: &Case) -> Result<(), Refusal> {
+    eng.tie_battlefield_timestamps();
+    match case.opening.then(|| eng.hold_opening_hands()).flatten() {
+        Some(Err(e)) => Err(Refusal::fault(format!("opening hands: {e:?}"))),
+        _ => Ok(()),
+    }
+}
+
 fn write_turn(t: &mut String, case: &Case) -> Result<(), Refusal> {
+    // Only a game that has not begun has nobody to act (CR 103.5).
+    if case.opening && (case.turn_number != 1 || case.step != "untap") {
+        return Err(Refusal::unsupported("state:priority", "available"));
+    }
     let step = STEPS
         .iter()
         .find(|s| s.0 == case.phase && s.1 == case.step)
@@ -406,6 +422,8 @@ struct Driver<'a> {
     /// A `false` already read at a three-way option list: the fixture's second
     /// boolean picks between untap and decline (CR 608.2d).
     option_false: bool,
+    /// The case said an offered X, and the engine paid it at once: a `payment auto` next is that.
+    amount_paid: bool,
     /// The stack depth a final non-`hold` mana ability settles back to at case
     /// end (what it triggered resolves; what was held stays).
     mana_floor: Option<usize>,
@@ -451,23 +469,13 @@ struct Driver<'a> {
 }
 
 impl<'a> Driver<'a> {
-    fn new(case: &'a Case, salt: u64) -> Result<Self, Refusal> {
-        let handles = case
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(i, c)| (c.alias.clone(), format!("v{i}")))
-            .collect::<BTreeMap<_, _>>();
-        if handles.len() != case.cards.len() {
-            return Err(Refusal::invalid("an alias declared twice"));
-        }
-        if case.labels.len() > 8 {
-            return Err(Refusal::unsupported(
-                "state:players",
-                "more than eight players",
-            ));
-        }
-        let text = scenario(case, &handles)?;
+    /// The engine with the state of `case` in it.
+    fn set_up(
+        case: &Case,
+        handles: &BTreeMap<String, String>,
+        salt: u64,
+    ) -> Result<CoreEngine, Refusal> {
+        let text = scenario(case, handles)?;
         let sc = dsl::parse(&text).map_err(|p| Refusal::fault(format!("scenario text: {p}")))?;
         let mut eng = CoreEngine::with_rng_fallback(
             case_seed(&text) ^ salt.wrapping_mul(0x9e37_79b9_7f4a_7c15),
@@ -491,8 +499,29 @@ impl<'a> Driver<'a> {
                 RunRefusal::Refused(m) => Refusal::fault(m),
             });
         }
-        seed_loyalty(&mut eng, case, &handles)?;
-        eng.tie_battlefield_timestamps();
+        seed_loyalty(&mut eng, case, handles)?;
+        begin(&mut eng, case)?;
+        eng.count_turns_begun();
+        Ok(eng)
+    }
+
+    fn new(case: &'a Case, salt: u64) -> Result<Self, Refusal> {
+        let handles = case
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.alias.clone(), format!("v{i}")))
+            .collect::<BTreeMap<_, _>>();
+        if handles.len() != case.cards.len() {
+            return Err(Refusal::invalid("an alias declared twice"));
+        }
+        if case.labels.len() > 8 {
+            return Err(Refusal::unsupported(
+                "state:players",
+                "more than eight players",
+            ));
+        }
+        let eng = Self::set_up(case, &handles, salt)?;
         let primary = handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
@@ -515,6 +544,7 @@ impl<'a> Driver<'a> {
             spliced: Vec::new(),
             said: Vec::new(),
             option_false: false,
+            amount_paid: false,
             mana_floor: None,
             asked_other: false,
             depth: 0,

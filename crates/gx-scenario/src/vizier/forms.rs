@@ -33,6 +33,11 @@ impl Driver<'_> {
     /// Takes `a` when the suite words it unlike the engine's question;
     /// `false` leaves it to the ordinary answer.
     pub(super) fn answer_form(&mut self, a: &Act) -> Result<bool, Refusal> {
+        if let Act::ChooseMany { by, picks } | Act::ChooseOrdered { by, picks } = a
+            && self.act_with_hand(*by, picks)?
+        {
+            return Ok(true);
+        }
         match a {
             Act::Choose { by, value, .. } => {
                 Ok(self.named_defender(*by, value)? || self.named_top_card(*by, value)?)
@@ -122,8 +127,8 @@ impl Driver<'_> {
         Ok(true)
     }
 
-    /// "You may exile it": naming the card looked at, the top of the asked
-    /// player's library, says yes (CR 608.2d).
+    /// "You may exile it": naming the card looked at, the top of a player's
+    /// library, says yes (CR 608.2d).
     fn named_top_card(&mut self, by: usize, value: &Target) -> Result<bool, Refusal> {
         if self.pending_of(Options::TopCard)?.is_none() {
             return Ok(false);
@@ -135,10 +140,8 @@ impl Driver<'_> {
             return Ok(false);
         };
         let r = self.read()?;
-        if !objects(&r, Zone::Library, by)
-            .first()
-            .is_some_and(|top| top.handles.contains(&h))
-        {
+        let tops = (0..r.seats.len()).filter_map(|s| objects(&r, Zone::Library, s).first());
+        if !tops.into_iter().any(|top| top.handles.contains(&h)) {
             return Ok(false);
         }
         self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;

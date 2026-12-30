@@ -43,6 +43,8 @@ pub struct PendingChoice {
     pub names: bool,
     /// What an `OPTION` decision's numbers stand for; `None` for another kind.
     pub options: Option<Options>,
+    /// One of two colours is asked for each mana that is added (CR 106.1b).
+    pub either_each: bool,
     /// The words the numbers of a list of options stand for, where the card's text says them (CR 608.2d).
     pub words: &'static [&'static str],
     /// The card's text offers a number of cards ("may draw up to three cards", CR 608.2d).
@@ -108,6 +110,10 @@ pub enum Options {
     PileOf,
     /// Yes or no: act on the card just looked at (CR 608.2d).
     TopCard,
+    /// Which dungeon a venture begins, or which room it goes to (CR 701.49a, 701.49b).
+    Venture,
+    /// Whether a mutating creature spell goes on top, `1`, or under, `0` (CR 702.140c).
+    Merge,
     /// A kind among the counters on something, by its counter id (CR 122.1, 608.2d).
     CounterKind,
 }
@@ -127,6 +133,8 @@ pub enum ActionProbe {
 pub mod ckind {
     /// An optional or "unless" payment (CR 118.12).
     pub const PAY: u8 = gx_core::control::choose::kind::PAY;
+    /// A set of any of the objects listed.
+    pub const SET: u8 = gx_core::control::choose::kind::SET;
     /// An entry colour choice (CR 105.1, 614.12).
     pub const COLOUR: u8 = gx_core::control::choose::kind::COLOUR;
     /// An entry choice of a creature type or of what to copy (CR 614.12a).
@@ -174,6 +182,26 @@ impl CoreEngine {
             Some(Either::N4(g)) => g.log.put_into_library(slot),
             Some(Either::N8(g)) => g.log.put_into_library(slot),
             None => false,
+        }
+    }
+
+    /// Whether the card in `slot` was put into a library since row `since` of the event log.
+    pub fn put_since(&self, slot: usize, since: u64) -> bool {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.put_since(slot, since),
+            Some(Either::N4(g)) => g.log.put_since(slot, since),
+            Some(Either::N8(g)) => g.log.put_since(slot, since),
+            None => false,
+        }
+    }
+
+    /// How many cards were put into `seat`'s library since row `since` of the event log and shuffled there.
+    pub fn shuffled_in(&self, seat: usize, since: u64) -> usize {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.shuffled_in(seat, since),
+            Some(Either::N4(g)) => g.log.shuffled_in(seat, since),
+            Some(Either::N8(g)) => g.log.shuffled_in(seat, since),
+            None => 0,
         }
     }
 
@@ -278,6 +306,16 @@ impl CoreEngine {
         }
     }
 
+    /// Whether the card `handle` names offers to forage (CR 701.61a).
+    pub fn forages(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.forages(handle),
+            Some(Either::N4(g)) => g.forages(handle),
+            Some(Either::N8(g)) => g.forages(handle),
+            None => false,
+        }
+    }
+
     /// The subtypes of the cards that may be revealed as the card `handle` names
     /// enters (CR 614.12); empty for any other card.
     pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
@@ -377,6 +415,16 @@ impl CoreEngine {
         }
     }
 
+    /// Whether the activator of ability `index` of `handle` announces an X (CR 107.3a, 602.2b).
+    pub fn announces_x(&mut self, handle: &str, index: u8) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.announces_x(handle, index),
+            Some(Either::N4(g)) => g.announces_x(handle, index),
+            Some(Either::N8(g)) => g.announces_x(handle, index),
+            None => false,
+        }
+    }
+
     /// The mana ability of printed line `line` (from 0) of `handle` that adds the line's mode
     /// `mode` (from 0), when the line's modes compiled to one mana ability each; of the ones for
     /// each way to pay a hybrid symbol, one that can be activated now (CR 107.4e).
@@ -415,6 +463,10 @@ impl<G: Layout> Game<G> {
             (super::Prog::Real(book), Some(s)) => book.priced(s.card),
             _ => false,
         }
+    }
+    fn forages(&mut self, handle: &str) -> bool {
+        let card = self.bound(handle).map(|b| b.card);
+        matches!((&self.prog, card), (super::Prog::Real(book), Some(c)) if book.forages(c))
     }
     fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
         let at = self.live_slot(handle).or_else(|| self.follow(handle));
@@ -508,7 +560,12 @@ impl<G: Layout> Game<G> {
     }
 
     /// The byte at `off` of the frame `dec` asks from, of a `Choose` frame only when `choose`.
-    fn choose_byte(&mut self, dec: &ctl::Decision, choose: bool, off: usize) -> Option<u8> {
+    pub(super) fn choose_byte(
+        &mut self,
+        dec: &ctl::Decision,
+        choose: bool,
+        off: usize,
+    ) -> Option<u8> {
         let r = self.g.regions();
         ctl::frame_at(r.frames, r.control.used, dec.frame)
             .filter(|f| !choose || f.kind == FrameKind::Choose)
@@ -558,7 +615,8 @@ impl<G: Layout> Game<G> {
         let exert = self.exert_asked(&dec);
         let splice = self.splice_picks(&dec);
         let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
-            .then(|| self.options_of(&dec));
+            .then(|| self.options_of(&dec))
+            .or_else(|| self.merges(&dec).then_some(Options::Merge));
         let asks = self.asks(&dec, options, choices.len());
         let decline = self.commander_decline(&dec, &choices);
         let untaps =
@@ -573,6 +631,7 @@ impl<G: Layout> Game<G> {
             names: ckind == Some(gx_core::control::choose::kind::NAME),
             exert,
             options,
+            either_each: asks.either_each,
             words: asks.words,
             offers: asks.offers,
             topic: topic_name(dec.topic),
@@ -828,15 +887,35 @@ impl<G: Layout> Game<G> {
     }
 
     fn is_mana_ability(&mut self, handle: &str, index: u8) -> bool {
+        self.ability_is(handle, index, |ab| ab.mana)
+    }
+
+    fn announces_x(&mut self, handle: &str, index: u8) -> bool {
+        use gx_prog::{spell::leg, spell_legs as l};
+        let counted = [
+            leg::X_MANA,
+            l::REMOVE_COUNTERS_SELF_X,
+            l::SACRIFICE_X,
+            l::TAP_UNTAPPED_X,
+        ];
+        self.ability_is(handle, index, |ab| {
+            ab.costs.iter().any(|c| counted.contains(&c.kind))
+        })
+    }
+
+    /// Whether ability `index` of `handle` is there and is what `like` says.
+    fn ability_is(
+        &mut self,
+        handle: &str,
+        index: u8,
+        like: impl Fn(&gx_prog::spell::Ability<'_>) -> bool,
+    ) -> bool {
         let Some(slot) = self.live_slot(handle) else {
             return false;
         };
-        let Some(at) = self.ability_face(slot) else {
-            return false;
-        };
+        let at = self.ability_face(slot);
         let v = gx_view::derive::Buffer::view(&*self.d);
-        gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot, index)
-            .is_some_and(|ab| ab.mana)
+        gx_view::act_sets::ability_at(&self.prog, &v, at, slot, index).is_some_and(|ab| like(&ab))
     }
 
     fn action_legal_now(
@@ -871,6 +950,7 @@ impl<G: Layout> Game<G> {
                     S::Suspend => land::action::SUSPEND,
                     S::Foretell => land::action::FORETELL,
                     S::Plot => land::action::PLOT,
+                    S::EndEffect => land::action::END_EFFECT,
                     S::UnlockLeft => land::action::UNLOCK_LEFT,
                     S::UnlockRight => land::action::UNLOCK_RIGHT,
                     S::FaceDown => return Ok(false),

@@ -73,6 +73,8 @@ pub struct OracleBook {
     /// Per def row, the subtypes of the cards that may be revealed for it as
     /// it enters (`lines::shown_to_enter`).
     shown: Vec<Vec<String>>,
+    /// Per def row and face, how many abilities its text quotes (`lines::quotes`).
+    quotes: Vec<Vec<usize>>,
     /// Per def row, whether something may be paid as it enters (CR 614.1c, 614.12a).
     priced: Vec<bool>,
     /// Per def row, what its text says of the choices it asks for.
@@ -131,6 +133,13 @@ impl OracleBook {
         row.and_then(|r| self.priced.get(r)) == Some(&true)
     }
 
+    /// Whether `card` offers to forage.
+    pub(super) fn forages(&self, card: u16) -> bool {
+        let row = usize::from(card).checked_sub(1);
+        row.and_then(|r| self.asks.get(r))
+            .is_some_and(|a| a.forages)
+    }
+
     /// What the text of the card with the routine of `of` says of the choices it asks for.
     pub(super) fn asks(&self, of: gx_prog::spell::Spell<'_>) -> Asks {
         use gx_view::derive::Program;
@@ -152,11 +161,7 @@ impl OracleBook {
     /// (CR 113.1), as either its compiled activated-ability range or an
     /// offset past the printed lines.
     pub(super) fn printed_line(&self, card: u16, face: u8, n: usize) -> Option<PrintedLine> {
-        let all = usize::from(card)
-            .checked_sub(1)
-            .and_then(|r| self.printed.get(r))
-            .and_then(|f| f.get(usize::from(face)))
-            .and_then(Option::as_ref)?;
+        let all = self.lines(card, face)?;
         Some(match all.get(n) {
             Some(l) => PrintedLine::Line(l.rows.clone()),
             None => PrintedLine::Past {
@@ -166,16 +171,36 @@ impl OracleBook {
         })
     }
 
+    /// The one activated ability of `face` of `card`, when number `n` (from 0) is past its lines but not past
+    /// the abilities its text quotes: a count that gives each quoted ability a number of its own comes to it so.
+    pub(super) fn past_its_quotes(&self, card: u16, face: u8, n: usize) -> Option<u8> {
+        let (row, face) = (usize::from(card).checked_sub(1)?, usize::from(face));
+        let lines = self.printed.get(row)?.get(face)?.as_ref()?;
+        let quoted = *self.quotes.get(row)?.get(face)?;
+        let mut active = lines.iter().filter(|l| !l.rows.is_empty());
+        let one = active.next()?;
+        let within = (lines.len()..lines.len() + quoted).contains(&n);
+        (within && active.next().is_none()).then(|| u8::try_from(one.rows.start).ok())?
+    }
+
     /// The keyword special action printed on line `n` (from 0) of `face` of
     /// `card` (CR 113.1, 116.2), or `None` when line `n` is not one.
     pub(super) fn printed_special(&self, card: u16, face: u8, n: usize) -> Option<Special> {
+        self.lines(card, face)?.get(n)?.special
+    }
+
+    /// Whether a printed line of `face` of `card` is a keyword special action (CR 116.2).
+    pub(super) fn has_special(&self, card: u16, face: u8) -> bool {
+        let mut lines = self.lines(card, face).into_iter().flatten();
+        lines.any(|l| l.special.is_some())
+    }
+
+    fn lines(&self, card: u16, face: u8) -> Option<&Vec<lines::Line>> {
         usize::from(card)
             .checked_sub(1)
             .and_then(|r| self.printed.get(r))
             .and_then(|f| f.get(usize::from(face)))
-            .and_then(Option::as_ref)?
-            .get(n)?
-            .special
+            .and_then(Option::as_ref)
     }
 
     /// Whether `card` is a compiled token row past the fixture's own cards
@@ -454,6 +479,15 @@ impl Opened {
         cards.iter().map(of).collect()
     }
 
+    /// How many abilities the text of each face of each of `cards` quotes.
+    fn quotes(&self, cards: &[Lowered]) -> Vec<Vec<usize>> {
+        let faces = |l: &Lowered| {
+            let of = |fi| self.face_text(l, fi).map_or(0, lines::quotes);
+            (0..=l.faces.len()).map(of).collect()
+        };
+        cards.iter().map(faces).collect()
+    }
+
     /// The printed lines of each face of `l` (`lines::printed_lines`); `None`
     /// for a face that does not compile alone.
     fn printed_faces(&self, l: &Lowered) -> Vec<Option<Vec<lines::Line>>> {
@@ -470,16 +504,16 @@ impl Opened {
                 let groups = self.keyword_groups(l, fi, c);
                 let bars = if fi == 0 { bars.as_slice() } else { &[] };
                 let kept = lines::printed_lines(c, &rows, &groups, bars);
-                // Only an activated ability is asked for by its line.
-                if kept.iter().all(|l| l.rows.is_empty()) {
-                    return Some(kept);
-                }
                 let triggers = c
                     .abilities
                     .iter()
                     .filter(|a| lines::is_triggered(a))
                     .count();
                 Some(match self.face_text(l, fi) {
+                    // Only an activated ability is asked for by its line.
+                    Some(t) if kept.iter().all(|l| l.rows.is_empty()) => {
+                        lines::fill_by_paragraph(t, kept)
+                    }
                     Some(t) => lines::fill_by_paragraph(t, lines::by_text(t, kept, triggers)),
                     None => kept,
                 })
@@ -643,6 +677,7 @@ pub(super) fn build(
             face_names,
             printed_loyalty,
             shown: opened.shown(&cards),
+            quotes: opened.quotes(&cards),
             priced: cards.iter().map(|l| lines::priced(&l.card)).collect(),
             asks: (cards.iter())
                 .map(|l| (opened.face_text(l, 0)).map_or_else(Asks::default, lines::asks))

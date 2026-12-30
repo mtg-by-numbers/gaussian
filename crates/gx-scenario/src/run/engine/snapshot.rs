@@ -77,6 +77,8 @@ impl ObjectRead {
 pub struct SeatRead {
     pub life: i32,
     pub left: bool,
+    /// Whether the seat won the match that is over (CR 104.2).
+    pub won: bool,
     pub drew_empty: bool,
     /// This turn's tallies (CR 305.2, 121, 601.2i).
     pub lands: u8,
@@ -87,6 +89,8 @@ pub struct SeatRead {
     pub rad: u16,
     pub experience: u16,
     pub tickets: u16,
+    /// The venture marker: its dungeon's card plus one, and the room from 0 (CR 309.4a).
+    pub marker: (u16, u8),
     /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
     pub pool_cells: [u32; gx_state::event::mana::CELLS],
@@ -142,6 +146,21 @@ impl CoreEngine {
             Some(Either::N2(g)) => g.printed_ability(handle, n, producing),
             Some(Either::N4(g)) => g.printed_ability(handle, n, producing),
             Some(Either::N8(g)) => g.printed_ability(handle, n, producing),
+            None => super::Printed::Missing,
+        }
+    }
+
+    /// What the `n`-th ability (from 0) is that the first of `pair` has from the second (CR 113.10a).
+    pub fn given_ability(
+        &mut self,
+        pair: (&str, &str),
+        n: usize,
+        producing: Option<u8>,
+    ) -> super::Printed {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.given_ability(pair, n, producing),
+            Some(Either::N4(g)) => g.given_ability(pair, n, producing),
+            Some(Either::N8(g)) => g.given_ability(pair, n, producing),
             None => super::Printed::Missing,
         }
     }
@@ -491,7 +510,7 @@ impl<G: Layout> Game<G> {
             zones.push((z, None, self.zone_read(z, 0, &by_slot)?));
         }
         let r = self.g.regions();
-        let left = r.header.seat_fields[4];
+        let [left, won] = [4, 5].map(|i| r.header.seat_fields[i]);
         let seats = (0..usize::from(self.seats))
             .map(|i| {
                 let s = &r.seats[i];
@@ -505,6 +524,7 @@ impl<G: Layout> Game<G> {
                 SeatRead {
                     life: s.life,
                     left: left & (1 << i) != 0,
+                    won: won & (1 << i) != 0,
                     drew_empty: s.flags & zone::DREW_EMPTY != 0 || self.log.drew_empty_lost(i),
                     lands: s.lands_played,
                     draws: h[tally::DRAWS],
@@ -514,6 +534,7 @@ impl<G: Layout> Game<G> {
                     rad: s.rad,
                     experience: r.seat_facts.get(i).map_or(0, |f| f.experience),
                     tickets: r.seat_facts.get(i).map_or(0, |f| f.tickets),
+                    marker: (r.seat_facts.get(i)).map_or((0, 0), |f| (f.dungeon, f.room)),
                     pool,
                     pool_cells,
                     library_shuffles: self.log.epoch_of(i),

@@ -62,10 +62,13 @@ fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
     let one = (ms.len() == 1).then(|| ms[0]);
     match (lay, one) {
         (_, Some(m @ (WEB_PRINTED | WEB_SLUNG))) if alt => (0, 0, &[], Some(m == WEB_SLUNG)),
-        (L::BESTOW, Some(2)) => (1, 0, &[], None),
+        // Bestow, or mutate: the second way to cast it is for that cost (CR 702.103a, 702.140a).
+        (L::BESTOW | L::MUTATE, Some(2)) => (1, 0, &[], None),
         (L::ADVENTURE | L::OMEN, Some(2)) => (1, 3, &[], None),
         (L::PROTOTYPE, Some(2)) => (1, 4, &[], None),
-        (L::BESTOW | L::ADVENTURE | L::OMEN | L::PROTOTYPE, Some(1) | None) => (0, 0, &[], None),
+        (L::BESTOW | L::MUTATE | L::ADVENTURE | L::OMEN | L::PROTOTYPE, Some(1) | None) => {
+            (0, 0, &[], None)
+        }
         (L::SPLIT, Some(2)) if afm => (2, 11, &[], None),
         (L::SPLIT, None) if afm && gy => (2, 11, &[], None),
         (L::SPLIT | L::ROOM, Some(2)) => (2, 1, &[], None),
@@ -145,6 +148,28 @@ fn lone_cost_mode(i: CastInfo, ms: &[u32], alt: Option<bool>) -> Option<bool> {
         (true, [m @ (1 | 2)]) => Some(*m == 2),
         _ => None,
     }
+}
+
+/// Whether extra cost `i` is paid where the case does not say it: a cost of objects is not when none is named
+/// (CR 601.2b), and the modes may tell.
+fn kick_unsaid(
+    (info, i): (CastInfo, u8),
+    silent: bool,
+    modes: &[u32],
+    targets: &[Target],
+) -> Option<bool> {
+    let unpaid = silent && info.7 >> i & 1 != 0;
+    let told = || modes_say(info.8, modes.len(), targets.is_empty());
+    unpaid.then_some(false).or_else(told)
+}
+
+/// Whether the number of modes named, `n`, says that the extra cost is paid which alone allows it: more than one
+/// chooses without it, or none and no target (CR 702.33d).
+fn modes_say(picks: Option<[(u8, u8); 2]>, n: usize, bare: bool) -> Option<bool> {
+    let [paid, not] = picks?;
+    let more = n > usize::from(not.1) && n <= usize::from(paid.1);
+    let none = n == 0 && bare && paid.0 == 0 && not.0 > 0;
+    (more || none).then_some(true)
 }
 
 /// The answer to a kicker, entwine or gift question: the fixture's `choice`,
@@ -262,6 +287,7 @@ impl Driver<'_> {
         if info.0 == L::NORMAL {
             (face, mode) = normal_cast(info, how).ok()?;
         }
+        let (face, mode) = (self.eng).cast_permitted(&h, (face, mode))?.ok()?;
         Some((h, (face, mode)))
     }
 
@@ -285,6 +311,7 @@ impl Driver<'_> {
         if info.0 == L::NORMAL {
             (face, mode) = info.4;
         }
+        (face, mode) = ok(self.eng.cast_permitted(&h, (face, mode)))?;
         let mut args = vec![Arg::Handle(h)];
         for (k, v) in [("face", face), ("cast-as", mode)] {
             if v != 0 {
@@ -309,6 +336,7 @@ impl Driver<'_> {
                         | Act::ChooseWord { .. }
                         | Act::ChooseWords { .. }
                         | Act::ChooseDivision { .. }
+                        | Act::ChooseDungeon { .. }
                         | Act::ChooseOrdered { .. }
                         | Act::Payment {
                             kind: Payment::Splice(_),
@@ -369,13 +397,16 @@ impl Driver<'_> {
             }
         }
         let (face, mode) = face_cast(info, how, (face, mode))?;
+        let (face, mode) = ok(self.eng.cast_permitted(&h, (face, mode)))?;
         let mut args = cast_args(&h, (face, mode), *prepared);
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, *by);
         if hm {
             args.push(Arg::Word("hold-mana".into()));
         }
-        if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
+        let times = x.is_some_and(|n| n > 0) && !self.eng.costs_x(&h);
+        let one_shot = choices.is_empty() && alt.is_none() && !times;
+        if one_shot && costs.iter().any(|(k, _)| *k == "exile") {
             self.cast_with_exile((at, *by, *x, defer_mana), (&h, args), sp, targets, costs)?;
         } else {
             // The engine pays by itself, unless a later step of the case needs a permanent that
@@ -534,6 +565,35 @@ impl Driver<'_> {
         Ok(false)
     }
 
+    /// The place in `left` of the target for the open word of a spell whose words come under one name in the case
+    /// ("up to one white card, up to one blue card", CR 601.2c): one the word offers, and of several the one with
+    /// the fewest colours, as the other may be for a later word. `None` where the word offers none of them.
+    fn fits_word(&mut self, left: &[&Target]) -> Result<Option<usize>, Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(Some(0));
+        };
+        let slots: Vec<Option<usize>> = (left.iter())
+            .map(|t| self.object_slots(std::slice::from_ref(t)).first().copied())
+            .collect();
+        if slots.iter().any(Option::is_none) {
+            return Ok(Some(0));
+        }
+        let read = self.read()?;
+        let colours = |slot: usize| {
+            let mut all = read.zones.iter().flat_map(|z| &z.2);
+            all.find(|o| o.slot == slot)
+                .map_or(0, |o| o.colours.count_ones())
+        };
+        let offered = slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| Some((i, (*s)?)));
+        Ok(offered
+            .filter(|&(_, s)| super::ordinals::offers(&p, s))
+            .min_by_key(|&(_, s)| colours(s))
+            .map(|(i, _)| i))
+    }
+
     /// Answers the next share of a divided amount, when the fixture gave one
     /// (CR 601.2d); true when it answered, so the loop probes again.
     fn share(&mut self, by: usize, divisions: &[u32], at: &mut usize) -> Result<bool, Refusal> {
@@ -574,6 +634,98 @@ impl Driver<'_> {
         self.pick(by, ch)
     }
 
+    /// The objects that no cost of the spell has asked for by the end of the cast.
+    fn unpaid_objects(
+        &mut self,
+        by: usize,
+        costs: &[(&'static str, String)],
+        hold_mana: bool,
+    ) -> Result<(), Refusal> {
+        if costs.is_empty() {
+            return Ok(());
+        }
+        if hold_mana && self.mana_window_for(by)? {
+            // The mana is asked for first, the case's own lines pay it, and the object comes after.
+            let late = self.cost_handles(costs)?;
+            self.held = Some(super::held::Held::cast_costs(by, late));
+            return Ok(());
+        }
+        // No cost of the spell asked for the object: it cannot pay one (CR 601.2h).
+        Err(Refusal::illegal(
+            "the named object pays no cost of the spell",
+        ))
+    }
+
+    /// Answers a mode asked for that the case leaves out by the only one its first target fits; `false` when
+    /// several do.
+    fn mode_by_target(&mut self, by: usize, h: &str, target: &Target) -> Result<bool, Refusal> {
+        let mode = self.unique_mode(by, h, target)?;
+        if let Some(m) = mode {
+            self.pick(by, Arg::Int(i64::from(m)))?;
+        }
+        Ok(mode.is_some())
+    }
+
+    /// Answers a kicker or gift question with `v`; the modes named that a cost which takes every mode used up,
+    /// where it `may` have.
+    fn kick(
+        &mut self,
+        by: usize,
+        v: i64,
+        (h, modes, m0): (&str, &[u32], u8),
+        may: bool,
+    ) -> Result<Option<usize>, Refusal> {
+        self.pick(by, Arg::Int(v))?;
+        let used = may && self.entwine_consumed(h, modes, m0)?;
+        Ok(used.then_some(modes.len()))
+    }
+
+    /// Names the next of the targets `left`, or, of a list for several words, the next that fits the open one.
+    /// `false`, and the word closed, when none does.
+    fn next_target(
+        &mut self,
+        by: usize,
+        several: bool,
+        left: &mut Vec<&Target>,
+    ) -> Result<bool, Refusal> {
+        let next = if several {
+            self.fits_word(left)?
+        } else {
+            Some(0)
+        };
+        let Some(next) = next else {
+            self.pick(by, Arg::Word("done".into()))?;
+            return Ok(false);
+        };
+        let t = self.target(left.remove(next))?;
+        self.apply(by, Verb::Choose, vec![Arg::Word("target".into()), t])?;
+        Ok(true)
+    }
+
+    /// The answer to the optional cost `p` that is open, and whether it is a gift. X of a spell that has none is
+    /// how often the cost is paid (CR 601.2b).
+    fn optional_cost(
+        &mut self,
+        (h, p): (&str, CP),
+        x: &mut Option<u32>,
+        (choices, used): (&[(u32, CC)], &mut [bool]),
+        rest: (CastInfo, &[u32], Option<bool>),
+    ) -> Result<(i64, bool), Refusal> {
+        let (i, gift) = match p {
+            CP::Kick(k) => (k, false),
+            _ => (rest.0.2, true),
+        };
+        if let Some(n) = *x
+            && !gift
+            && choices.is_empty()
+            && !self.eng.costs_x(h)
+        {
+            *x = None;
+            return Ok((i64::from(n), gift));
+        }
+        Ok((kick_answer(choices, used, (i, gift), rest)?, gift))
+    }
+
     fn step_cast(
         &mut self,
         (at, by, mut xl, h, info, alt, hold_mana): (
@@ -594,7 +746,9 @@ impl Driver<'_> {
         let (mut gi, mut gt, mut kmd, mut woff) = (0, 0, false, None);
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
-        let (mut inferred, mut di) = (false, 0);
+        let (mut inferred, mut closed, mut di) = (false, false, 0);
+        // The targets still to name.
+        let mut left: Vec<&Target> = targets.iter().collect();
         for _ in 0..64 {
             let (p, dn, _, ua) = ok(self.eng.cast_probe(h))?;
             ualt = ua;
@@ -610,23 +764,20 @@ impl Driver<'_> {
                     self.pick(by, Arg::Int(way))?;
                 }
                 CP::Kick(_) | CP::Gift => {
-                    let (i, g) = if let CP::Kick(k) = p {
-                        (k, false)
-                    } else {
-                        (ks, true)
+                    let silent = costs.is_empty() && choices.is_empty();
+                    let km = match p {
+                        CP::Kick(k) => km.or_else(|| kick_unsaid((info, k), silent, sp, targets)),
+                        _ => km,
                     };
-                    let v = kick_answer(choices, &mut used, (i, g), (info, sp, km))?;
+                    let said = (choices, &mut used[..]);
+                    let (v, g) = self.optional_cost((h, p), &mut xl, said, (info, sp, km))?;
                     kmd = true;
-                    self.pick(by, Arg::Int(v))?;
-                    if !g && v == 1 && mi == 0 && self.entwine_consumed(h, sp, m0)? {
-                        mi = sp.len();
-                    }
+                    let entwined = !g && v == 1 && mi == 0;
+                    mi = self.kick(by, v, (h, sp, m0), entwined)?.unwrap_or(mi);
                 }
                 CP::Mode if sp.is_empty() && !targets.is_empty() && !inferred => {
                     inferred = true;
-                    if let Some(m) = self.unique_mode(by, h, &targets[0])? {
-                        self.pick(by, Arg::Int(i64::from(m)))?;
-                    } else {
+                    if !self.mode_by_target(by, h, &targets[0])? {
                         break;
                     }
                 }
@@ -643,12 +794,14 @@ impl Driver<'_> {
                     if groups.len() > 1
                         && self.group_step(by, dn, groups, (&mut gi, &mut gt, &mut woff))? => {}
                 CP::Target if ti < targets.len() => {
-                    ti += 1;
-                    gt += 1;
-                    let t = self.target(&targets[ti - 1])?;
-                    self.apply(by, Verb::Choose, vec![Arg::Word("target".into()), t])?;
+                    let named = self.next_target(by, dn && groups.len() < 2, &mut left)?;
+                    ti += usize::from(named);
+                    gt += usize::from(named);
+                    closed |= !named;
                 }
-                CP::Mode | CP::Target if dn => self.pick(by, Arg::Word("done".into()))?,
+                CP::Mode | CP::Target | CP::CostLeg if dn => {
+                    self.pick(by, Arg::Word("done".into()))?
+                }
                 CP::Share if self.share(by, divisions, &mut di)? => {}
                 CP::CostLeg if ci < costs.len() => self.pick_cost(by, costs, &mut ci)?,
                 // CR 702.180b: the creature the case names with the cast, or none.
@@ -661,15 +814,12 @@ impl Driver<'_> {
         check_unused_choices(choices, &used, ks)?;
         let ti = self.untargeted_player(h, targets, ti);
         let mode_left = (mi < sp.len()).then_some(mi > 0);
-        let target_left = (ti < targets.len()).then_some(ti + gt > 0);
-        unused_spell_choice(mode_left, target_left, xl.is_some())?;
-        if ci < costs.len() {
-            // No cost of the spell asked for the object: it cannot pay one (CR 601.2h).
-            return Err(Refusal::illegal(
-                "the named object pays no cost of the spell",
-            ));
-        }
-        Ok(())
+        // A target that fits none of the words is no target of the spell (CR 601.2c, 115.1).
+        let target_left = (ti < targets.len()).then_some(closed || ti + gt > 0);
+        // An X nothing asks for is 0 (CR 107.3b); one said with objects that pay no cost is refused with them.
+        let x_left = xl.is_some_and(|n| n > 0) && ci == costs.len();
+        unused_spell_choice(mode_left, target_left, x_left)?;
+        self.unpaid_objects(by, &costs[ci..], hold_mana)
     }
 }
 

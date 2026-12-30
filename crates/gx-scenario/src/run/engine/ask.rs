@@ -5,11 +5,14 @@
 
 use super::pending::Options;
 use super::snapshot::{resolve_dest, resolve_obj};
-use super::{CoreEngine, Either, Game, Layout, refused};
+use super::{CoreEngine, Counts, Either, Game, Layout, ScenarioTape, refused};
 use crate::run::Refusal;
+use core::mem::offset_of;
 use gx_core::control as ctl;
 use gx_core::control::choose::kind;
 use gx_core::legal::{class, code, operand::OBJECT_BASE};
+use gx_state::event::EmitStore as _;
+use gx_state::journal::Full;
 
 /// Bit of the second operand of `RESELECT`: the player the creature attacks now is the one offered
 /// (`gx-core::exec::reselect`, CR 508.4).
@@ -55,6 +58,69 @@ impl CoreEngine {
         }
     }
 
+    /// The card of the dungeon named `name`, and its place among those the open question of
+    /// `seat`'s venture offers to begin (CR 701.49a, 701.49d); `None` when no such dungeon is known.
+    pub fn dungeon_begins(&mut self, seat: u8, name: &str) -> Option<(u16, Option<u32>)> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.dungeon_begins(seat, name),
+            Some(Either::N4(g)) => g.dungeon_begins(seat, name),
+            Some(Either::N8(g)) => g.dungeon_begins(seat, name),
+            None => None,
+        }
+    }
+
+    /// The slot of the object that asks to have the card just drawn revealed ([`Game::reveal_asker`]).
+    pub fn reveal_asker(&mut self) -> Option<usize> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.reveal_asker(),
+            Some(Either::N4(g)) => g.reveal_asker(),
+            Some(Either::N8(g)) => g.reveal_asker(),
+            None => None,
+        }
+    }
+
+    /// Whether the spell that is the card of `handle` has an {X} in its mana cost (CR 107.3a).
+    pub fn costs_x(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.costs_x(handle),
+            Some(Either::N4(g)) => g.costs_x(handle),
+            Some(Either::N8(g)) => g.costs_x(handle),
+            None => false,
+        }
+    }
+
+    /// The slots of the objects with an effect whose end the seat may pay for now (CR 116.2c); `None`
+    /// in a game with no such effect.
+    pub fn endable(&mut self, seat: u8) -> Option<Vec<usize>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.endable(seat),
+            Some(Either::N4(g)) => g.endable(seat),
+            Some(Either::N8(g)) => g.endable(seat),
+            None => None,
+        }
+    }
+
+    /// Leaves the first turn for the opening hands the setup wrote: the seats keep or take a mulligan,
+    /// from the active one on, then act with their cards, and that turn begins (CR 103.5, 103.6).
+    pub fn hold_opening_hands(&mut self) -> Option<Result<(), Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.hold_opening_hands()),
+            Some(Either::N4(g)) => Some(g.hold_opening_hands()),
+            Some(Either::N8(g)) => Some(g.hold_opening_hands()),
+            None => None,
+        }
+    }
+
+    /// Whether the game has not begun its first turn (CR 103.8).
+    pub fn before_first_turn(&mut self) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.g.regions().turn_plan.turn_no == 0,
+            Some(Either::N4(g)) => g.g.regions().turn_plan.turn_no == 0,
+            Some(Either::N8(g)) => g.g.regions().turn_plan.turn_no == 0,
+            None => false,
+        }
+    }
+
     /// Kept `ShieldUse` events since the first action; `None` before a setup.
     pub fn shield_uses(&self) -> Option<u32> {
         let k = gx_state::event::EventKind::ShieldUse as u8;
@@ -72,7 +138,6 @@ impl<G: Layout> Game<G> {
     /// routine asks once for each seat of a loop (myriad, CR 702.116a): the
     /// loop head's register, read from the suspended `Resolve` frame.
     pub(super) fn asked_seat(&mut self, dec: &ctl::Decision) -> Option<u8> {
-        use core::mem::offset_of;
         use gx_prog::op::{Arg, Instr, Opcode};
         use gx_state::store::d04_control_stack::FrameResolve;
         if dec.topic != ctl::Topic::YesNo {
@@ -104,10 +169,70 @@ impl<G: Layout> Game<G> {
         u8::try_from(seat).ok()
     }
 
+    fn costs_x(&mut self, handle: &str) -> bool {
+        use gx_view::ce::part::Program as _;
+        let slot = self.live_slot(handle).or_else(|| self.follow(handle));
+        let card = slot.and_then(|s| Some(self.g.regions().slots.get(s)?.card));
+        card.and_then(|c| self.prog.spell(c, 0))
+            .is_some_and(|s| s.x != 0)
+    }
+
+    fn endable(&mut self, seat: u8) -> Option<Vec<usize>> {
+        use gx_core::control::land;
+        use gx_view::ce::part::Program as _;
+        if !self.prog.has_end_costs() {
+            return None;
+        }
+        let dec = self.pending().ok()?.filter(|d| d.answerer == seat);
+        let codes = dec.map_or_else(Vec::new, |d| self.legal_codes(&d).unwrap_or_default());
+        let slots = 0..self.g.regions().slots.len();
+        let ends = |slot: &usize| {
+            let act = land::operand(*slot as u16, land::action::END_EFFECT as u8);
+            codes.contains(&code(class::SPECIAL, act))
+        };
+        Some(slots.filter(ends).collect())
+    }
+
+    fn hold_opening_hands(&mut self) -> Result<(), Refusal> {
+        use gx_state::store::d04_control_stack::{FrameGame, FrameHeader};
+        let mut body = [0u8; FrameGame::SIZE - FrameHeader::SIZE];
+        let plan = &mut self.g.regions().turn_plan;
+        body[offset_of!(FrameGame, start) - FrameHeader::SIZE] = plan.active;
+        // The first turn gets its number as it begins.
+        plan.turn_no = 0;
+        self.control(|g, d, log, env| {
+            let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            cx.push(ctl::FrameKind::Game, ctl::game::pc::MULLIGAN, &body)?;
+            Ok(())
+        })
+    }
+
+    fn dungeon_begins(&mut self, seat: u8, name: &str) -> Option<(u16, Option<u32>)> {
+        use gx_view::ce::part::Program as _;
+        let open = self.pending_choice().ok()?.map_or(0, |p| p.choices.len());
+        let f = *self.g.regions().seat_facts.get(usize::from(seat))?;
+        let all = self.prog.dungeons();
+        // A dungeon printed on one side of a card is called by that side's name (CR 201.2).
+        let called = |d: &&gx_prog::dungeon::Dungeon| {
+            let full = self.prog.name_of(self.prog.face(d.card, 0).name);
+            full.is_some_and(|f| f.split(" // ").next() == Some(name))
+        };
+        let one = all.iter().find(called)?;
+        let card = one.card;
+        // On a room with an arrow the marker moves, and no dungeon is begun (CR 701.49b).
+        let moves =
+            (all.iter().find(|d| d.card + 1 == f.dungeon)).is_some_and(|d| !d.bottom(f.room));
+        let offered: Vec<u16> = (all.iter().filter(|d| d.named == one.named))
+            .map(|d| d.card)
+            .collect();
+        let place = offered.iter().position(|&c| c == card);
+        let place = place.filter(|_| !moves && offered.len() == open);
+        Some((card, place.and_then(|i| u32::try_from(i).ok())))
+    }
+
     /// The one player whose defenders the `RESELECT` a `Resolve` frame waits at offers;
     /// `None` when it offers every defender, or another question is open.
     fn defender_seat(&mut self) -> Option<u8> {
-        use core::mem::offset_of;
         use gx_prog::op::{Arg, Instr, Opcode};
         use gx_state::store::d04_control_stack::FrameResolve;
         let dec = self.pending().ok()??;
@@ -179,6 +304,54 @@ impl<G: Layout> Game<G> {
             )
         });
         asked.map_or(Options::Amount, |ops| asked_options(&ops))
+    }
+
+    /// Whether a mutating creature spell that resolves asks where it goes (CR 702.140c).
+    pub(super) fn merges(&mut self, dec: &ctl::Decision) -> bool {
+        use gx_view::ce::part::{Program as _, layout};
+        if dec.topic != ctl::Topic::Plain {
+            return false;
+        }
+        let r = self.g.regions();
+        let frame = ctl::frame_at(r.frames, r.control.used, dec.frame);
+        let spell = frame
+            .filter(|f| f.kind == ctl::FrameKind::Resolve)
+            .and_then(|f| {
+                let at = usize::from(f.at)
+                    + offset_of!(gx_state::store::d04_control_stack::FrameResolve, obj);
+                let word = r.frames.get(at..at + 4)?;
+                let o =
+                    gx_state::store::ObjRef::from_u32(u32::from_le_bytes(word.try_into().ok()?));
+                r.slots
+                    .get(usize::from(gx_state::store::resolve(r.slots, o)?))
+            });
+        spell.is_some_and(|s| {
+            s.face == 1 && s.stack_source == 0 && self.prog.layout(s.card) == layout::MUTATE
+        })
+    }
+
+    /// The object that asks to have the card just drawn revealed (CR 121.2, 702.94a): the card itself for its
+    /// own miracle, or the permanent whose rule asks. `None` at any other question.
+    pub(super) fn reveal_asker(&mut self) -> Option<usize> {
+        use gx_state::store::d04_control_stack::FrameChoose;
+        let dec = self.pending().ok()??;
+        let r = self.g.regions();
+        let f = ctl::frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| f.kind == ctl::FrameKind::Choose)?;
+        let at = usize::from(f.at);
+        if r.frames.get(at + offset_of!(FrameChoose, kindx)) != Some(&kind::MIRACLE) {
+            return None;
+        }
+        // Behind the asked and the yes masks: the card, then the permanent, 0 for the card's own.
+        let word = |i: usize| {
+            let at = at + FrameChoose::SIZE + 4 + 4 * i;
+            Some(u32::from_le_bytes(
+                r.frames.get(at..at + 4)?.try_into().ok()?,
+            ))
+        };
+        let by = word(1).filter(|&o| o != 0).or(word(0))?;
+        let o = gx_state::store::ObjRef::from_u32(by);
+        gx_state::store::resolve(r.slots, o).map(usize::from)
     }
 
     /// Whether a player is asked which type their unspent mana becomes as a step ends (CR 616.1): an option for the
@@ -419,6 +592,7 @@ fn asked_options(ops: &[Option<gx_prog::op::Opcode>]) -> Options {
         (Some(O::ChooseMay), Some(O::JumpIfNot)) if after == Some(O::TakeTop) => Options::TopCard,
         _ if near(O::Reselect) => Options::Defender,
         _ if near(O::PayCost) => Options::Payment,
+        _ if at == Some(O::Venture) => Options::Venture,
         _ => Options::Amount,
     }
 }
