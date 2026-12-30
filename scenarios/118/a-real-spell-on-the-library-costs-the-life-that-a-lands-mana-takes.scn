@@ -1,0 +1,29 @@
+# The spell costs {2}{B/P} and there are two mana. The second takes 1 life, so the 2 life for the symbol are not there.
+scenario a-real-spell-on-the-library-costs-the-life-that-a-lands-mana-takes
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Library Caster" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Stand-in Life Imp" oracle 64cf5d59-7bcd-4b0b-a160-c8468d4c0f60
+def "Stand-in Life Land" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Tax Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+life p1 2
+card p1 battlefield "Stand-in Library Caster"
+card p2 battlefield "Stand-in Tax Sphere"
+card p1 battlefield "Stand-in Swamp"
+card p1 battlefield "Stand-in Life Land"
+card p1 library "Stand-in Life Imp" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s top

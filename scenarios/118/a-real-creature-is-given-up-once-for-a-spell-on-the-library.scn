@@ -1,0 +1,31 @@
+# The one creature would have to be given up in place of the mana cost, and for one of the two mana that the
+# other player asks for besides.
+scenario a-real-creature-is-given-up-once-for-a-spell-on-the-library
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Any Colour Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Green Creature" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Library Player" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Stand-in Taxing Artifact" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Stand-in Two Land Sorcery" oracle 1766f1f4-0924-4436-8379-94030adcccc5
+
+[setup]
+card p1 battlefield "Stand-in Library Player"
+card p1 battlefield "Stand-in Any Colour Altar"
+card p1 battlefield "Stand-in Blue Land"
+card p1 battlefield "Stand-in Green Creature"
+card p2 battlefield "Stand-in Taxing Artifact" x 2
+card p1 library "Stand-in Two Land Sorcery" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s top

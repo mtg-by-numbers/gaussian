@@ -923,7 +923,7 @@ fn testable_way<
     };
     let spell = own.as_ref().unwrap_or(spell);
     let twice = |cx| super::twice::elsewhere(cx, memo, id, (spell, way, printed_cost));
-    Ok(ok && !(cx.env.has_casting && twice(cx)))
+    Ok(ok && !twice(cx))
 }
 
 /// Whether the walk that `memo` holds pays for the cast of `spell`, the total of its way in it, `tap` as
@@ -988,7 +988,7 @@ fn walk_pays<
                 &t,
                 admit,
             )?)
-        || (memo.way.is_some()
+        || ((printed_cost || memo.way.is_some())
             && super::list_help::judged(cx, memo, seat, (slot, card, face, 0), (&t, admit, false))))
 }
 

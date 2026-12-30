@@ -37,7 +37,7 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let s = cx.g.regions().slots.get(usize::from(slot)).copied();
     let s = s.ok_or(Skip::NoPlay)?;
     let (card, (hand, _, command)) = (s.card, super::cast_from(cx.g, seat, slot, a));
-    if !hand && !command {
+    if !hand && !command && super::elsewhere_unasked() {
         return Err(Skip::Special);
     }
     let recs = prog.casting(card, face);
