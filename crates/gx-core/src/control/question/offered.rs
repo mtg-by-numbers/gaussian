@@ -185,8 +185,10 @@ fn says<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     code: u32,
     ways: impl Iterator<Item = u8>,
 ) -> Option<bool> {
-    // While a wrong engine is on, the count and the judge answer alone: their scenarios test them.
-    if gx_state::mutant::any() {
+    // While a wrong engine is on that is none of the search itself, the count and the judge answer alone: their
+    // scenarios test them.
+    let own = ["cast-from-elsewhere-unasked"];
+    if gx_state::mutant::any() && !gx_state::mutant::one_of(&own) {
         return None;
     }
     gx_state::mutant::trial::asked(code);

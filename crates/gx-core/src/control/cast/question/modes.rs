@@ -247,7 +247,8 @@ pub(in crate::control) fn alternative<
     let from = (face, mode);
     let (face, as_) = named(face, mode);
     let beside = beside(cx, (slot, card), as_)?;
-    let here = hand || command || yard && beside.is_some();
+    // Where a permission lets it be cast it can be cast for this cost (CR 118.9, 118.9d): the caller has seen one.
+    let here = hand || command || yard && beside.is_some() || !super::elsewhere_unasked();
     let rec = if let Some(n) = nth.checked_sub(1) {
         let id = (slot, card, face);
         let way = origin::ruled::nth(cx, (seat, None), id, n)?;

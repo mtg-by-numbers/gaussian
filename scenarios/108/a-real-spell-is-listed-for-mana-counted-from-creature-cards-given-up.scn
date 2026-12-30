@@ -1,0 +1,27 @@
+# The same board with two creature cards: the elf counts both of them once they are given up, so eight mana can be made.
+scenario a-real-spell-is-listed-for-mana-counted-from-creature-cards-given-up
+cites 108.2 601.2g
+source cr-rule 108.2
+seats 4
+format commander
+tag oracle cost
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Seven" oracle 325b4288-fe1b-4e29-ae13-72924b4db3dd
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Yard Elf" oracle b52148c3-fe97-4cc0-a814-a5a0f5d426f6
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @x
+card p1 battlefield "Stand-in Bear" as @y
+card p1 battlefield "Stand-in Altar"
+card p1 battlefield "Stand-in Yard Elf"
+card p1 hand "Stand-in Seven" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
