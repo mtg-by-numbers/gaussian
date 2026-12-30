@@ -366,7 +366,10 @@ fn event(ev: &Value) -> Answer<(Expr, bool)> {
         (true, damaged(d))
     } else if let Some(s) = ev.get("Spell") {
         (at(s, "event").str() == Some("Cast")).then_some(())?;
-        (false, by(WatchEdge::Cast, s, "spells"))
+        (
+            false,
+            but_the_first(s).unwrap_or_else(|| by(WatchEdge::Cast, s, "spells")),
+        )
     } else if let Some(d) = ev.get("Discard") {
         (
             false,
@@ -395,6 +398,26 @@ fn event(ev: &Value) -> Answer<(Expr, bool)> {
         (false, zone_change(ev.get("ZoneChange")?))
     };
     Some(read.map(|e| (e, points)))
+}
+
+/// Every spell the player has cast this turn but the first: the casts `s` of the ability's controller
+/// less one, none when there was none (CR 601.2i, 107.1b); `None` for any other spells.
+fn but_the_first(s: &Value) -> Answer<Expr> {
+    let but = at(s, "spells");
+    let first = args(but);
+    if kind(but) != Some("Not") || kind(first) != Some("NthCast") {
+        return None;
+    }
+    let mine = players(at(s, "players")) == Ok(YOU);
+    Some(nth_cast(args(first)).and_then(|f| match f {
+        Filter::NthCast(of, 1) if mine && *of == Filter::Any => {
+            let all = count(WatchEdge::Cast, YOU, Filter::Any)?;
+            // Wrong lowering (scenario mutant): the first is counted with them.
+            let but = i32::from(!crate::toggle::on("casts-with-the-first"));
+            Ok(Expr::Sub(expr(all), Num::Fixed(but)))
+        }
+        _ => Err(shape("history spell filter")),
+    }))
 }
 
 /// The counters `c` that the players it names put on objects (CR 122.6), the batch `b` being one
@@ -587,6 +610,9 @@ fn damaged(d: &Value) -> Result<Expr, Refusal> {
     if let Some(to) = at(d, "recipients").get("Objects") {
         return permanent_damaged(d, to);
     }
+    if at(d, "subject").str() == Some("Source") {
+        return noncombat_by(d);
+    }
     is(d, "subject", "Recipient", "history event")?;
     let who = at(d, "recipients")
         .get("Players")
@@ -616,6 +642,19 @@ fn damaged(d: &Value) -> Result<Expr, Refusal> {
         return Err(shape("history source"));
     }
     count(edge, players(who)?, filter(of)?)
+}
+
+/// The points of noncombat damage the sources you controlled dealt to anything (CR 120.2b), of the `Damage`
+/// event `d`.
+fn noncombat_by(d: &Value) -> Result<Expr, Refusal> {
+    is(d, "kind", "Noncombat", "history event")?;
+    is(d, "recipients", "Any", "history recipient")?;
+    is(d, "source_kind", "Any", "history source")?;
+    let (who, kinds) = clause(at(d, "sources"), "ControlledBy")?;
+    if who != Some(YOU) || !kinds.iter().all(|k| kind(k) == Some("Any") || source(k)) {
+        return Err(shape("history source"));
+    }
+    count(WatchEdge::NoncombatDealtBy, YOU, all(&kinds)?)
 }
 
 /// Whether the history `h` measures the sources of damage, not what was dealt it.
@@ -761,6 +800,34 @@ fn clause<'a>(o: &'a Value, by: &str) -> Result<(Option<PlayerSet>, Vec<&'a Valu
         [who] => Ok((Some(players(args(who))?), rest)),
         _ => Err(shape("history zone change")),
     }
+}
+
+/// Whether the filter `f` tests the sum of the damage dealt to, or by, what it is asked of.
+pub(super) fn own_damage(f: &Value) -> bool {
+    let h = history(at(args(args(f)), "left")).filter(|_| kind(f) == Some("Condition"));
+    h.is_some_and(|h| {
+        at(h, "event").get("Damage").is_some() && at(h, "measure").str() == Some("TotalAmount")
+    })
+}
+
+/// The points of damage dealt this turn to the source of the ability (CR 120.3), as a condition on a filter `f`
+/// it passes: the points of one permanent, of which the filter of any candidate has no number.
+pub(super) fn source_damaged(o: &Value, f: &Value) -> Answer<Cond> {
+    if !own_damage(f) || kind(o) != Some("Source") {
+        return None;
+    }
+    let c = args(f);
+    let candidate = Value::Obj(vec![(
+        "kind".to_owned(),
+        Value::Str("Candidate".to_owned()),
+    )]);
+    let copy = super::players::who::renamed(c, &candidate, o);
+    let since = crate::fields::mark();
+    let read = super::flow::condition(&copy);
+    if read.is_ok() {
+        crate::fields::read_rewritten(since, c, &copy);
+    }
+    Some(read)
 }
 
 /// The filter every one of `parts` passes.
@@ -916,6 +983,22 @@ fn zone_change(z: &Value) -> Result<Expr, Refusal> {
             (Some(who), of) => count(WatchEdge::PutIntoGraveyard, who, of),
             _ => Err(shape("history zone change")),
         },
+        // CR 608.2h: "creatures an opponent controlled that were exiled", whoever owns them.
+        (Some("Battlefield"), Some("Exile"))
+            if let Ok((Some(who), of)) = clause(o, "ControlledBy")
+                && of.iter().all(|p| what(p)) =>
+        {
+            // Wrong lowering (CR 608.2h): counted for the player who owns it.
+            let edge = if crate::toggle::on("exiled-permanent-counts-for-its-owner") {
+                WatchEdge::Moved {
+                    from: Some(Zone::Battlefield),
+                    to: Zone::Exile,
+                }
+            } else {
+                WatchEdge::LeftTo(Zone::Exile)
+            };
+            count(edge, who, all(&of)?)
+        }
         (_, Some("Hand" | "Graveyard" | "Exile")) => {
             let (who, of) = went()?;
             moved(z, who.unwrap_or(PlayerSet::All), of)
@@ -1001,6 +1084,13 @@ pub(super) fn player_did(a: &Value) -> Answer<Cond> {
     if ev.str() == Some("WasDealtCombatDamage") {
         return Some(dealt_since(a));
     }
+    // CR 702.29c: the number of cards cycled this turn.
+    if let Some(cycled) = ev.get("Cycled").and_then(Value::arr) {
+        return Some(cycled_so_many(a, cycled));
+    }
+    if let Some(done) = played(a, ev) {
+        return Some(done);
+    }
     if !yard && !exhaust && power.is_none() {
         return None;
     }
@@ -1031,6 +1121,70 @@ pub(super) fn player_did(a: &Value) -> Answer<Cond> {
         }
     };
     Some(read())
+}
+
+/// A land played by the ability's controller this turn from elsewhere than their hand, a card they played from
+/// exile this turn (CR 305.1, 601.2a, 701.18a: to play a card is to play it as a land or to cast it), and the
+/// energy they paid or lost this turn (CR 107.14); `None` for any other event `ev`.
+fn played(a: &Value, ev: &Value) -> Answer<Cond> {
+    let some = |e| Cond::Compare(expr(e), Cmp::Ge, Num::Fixed(1));
+    let from = |edge, z| count(edge, YOU, z).map(some);
+    let exile = || Filter::CastFrom(Zone::Exile);
+    let lost = ev.get("PaidOrLostEnergy").and_then(Value::arr);
+    let card = ev.get("PlayedFromExile");
+    let land = ev.str() == Some("PlayedLandNotFromHand");
+    if !land && lost.is_none() && card.is_none() {
+        return None;
+    }
+    let read = || {
+        if kind(at(a, "player")) != Some("AbilityController") {
+            return Err(shape("player did player"));
+        }
+        is(a, "window", "ThisTurn", "player did window")?;
+        if let Some(lost) = lost {
+            let [op, n] = lost else {
+                return Err(shape("player did event"));
+            };
+            let e = count(WatchEdge::EnergyLost, YOU, Filter::Any)?;
+            return Ok(Cond::Compare(expr(e), comparison(op)?, amount(n)?));
+        }
+        let Some(card) = card else {
+            let hand = Filter::CastFrom(Zone::Hand);
+            return from(WatchEdge::LandPlayed, Filter::Not(Box::new(hand)));
+        };
+        if kind(card) != Some("Any") {
+            return Err(shape("player did card"));
+        }
+        // CR 707.12: the copy of a card that is cast from there is no card.
+        let spell = super::filter::filter(&super::anyof::spell_played(true))?;
+        let cast = from(WatchEdge::Cast, spell)?;
+        // Wrong lowering (CR 701.18a): only a spell cast from there was played.
+        if crate::toggle::on("played-from-exile-is-cast") {
+            return Ok(cast);
+        }
+        Ok(Cond::Any(vec![from(WatchEdge::LandPlayed, exile())?, cast]))
+    };
+    Some(read())
+}
+
+/// "You cycled so many cards of a kind this turn" (CR 702.29c, 603.4): the number of them, as `cycled` tests it,
+/// asked of the ability's controller.
+fn cycled_so_many(a: &Value, cycled: &[Value]) -> Result<Cond, Refusal> {
+    let [op, n, of] = cycled else {
+        return Err(shape("player did event"));
+    };
+    if kind(at(a, "player")) != Some("AbilityController") {
+        return Err(shape("player did player"));
+    }
+    is(a, "window", "ThisTurn", "player did window")?;
+    // Wrong lowering (CR 702.29a): a card discarded for anything else counts too.
+    let edge = if crate::toggle::on("cycled-this-turn-reads-discards") {
+        WatchEdge::Discarded
+    } else {
+        WatchEdge::Cycled
+    };
+    let n_of = count(edge, YOU, filter(of)?)?;
+    Ok(Cond::Compare(expr(n_of), comparison(op)?, amount(n)?))
 }
 
 /// "You've been dealt combat damage since your last turn" (CR 120.3, 500.1, 510.2): in one of the

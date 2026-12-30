@@ -342,6 +342,9 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     if let Some(a) = ev.get("AttacksAsGroup") {
         return Some(super::history::attacks_as_group(a));
     }
+    if let Some(w) = ev.get("WhileActivating") {
+        return Some(while_crafting(w));
+    }
     let f = (ev.get("Filtered")).filter(|f| super::ability::event::own_step(f).is_none())?;
     if let Some(draw) = super::ability::event::first_of_own_step(f) {
         let first = Cond::OnEvent(Box::new(Cond::FirstStepDraw));
@@ -356,6 +359,20 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
             )
         }),
     )
+}
+
+/// The event `w` of a trigger that hears it only "while you're activating a craft ability" (CR 602.2, 603.2).
+/// Another player's activation, and an ability said to be anything else, refuse.
+fn while_crafting(w: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
+    let craft = Some(field(w, "abilities"))
+        .filter(|a| kind(a) == Some("OnStack"))
+        .and_then(|a| args(a).get("Keyword")?.str());
+    let yours = super::filter::player_set(field(w, "players"))? == PlayerSet::One(PlayerRef::You);
+    if craft != Some("Craft") || !yours {
+        return Err(shape("event while activating"));
+    }
+    let asked = Effect::Intervening(Cond::OnEvent(Box::new(Cond::Crafting)));
+    Ok((Cow::Borrowed(field(w, "event")), asked))
 }
 
 /// The event of a trigger on an explore that shows a land card, or another card (CR 701.44a, 701.44b): the explore, and
@@ -688,7 +705,8 @@ fn tests_source(c: &Cond) -> bool {
         | Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_)
         | Cond::Caused(..)
-        | Cond::FirstStepDraw => false,
+        | Cond::FirstStepDraw
+        | Cond::Crafting => false,
         // Tested only when the event occurs, while the source exists.
         Cond::OnEvent(_) => false,
         Cond::Paid(_) => false,
@@ -713,6 +731,7 @@ fn tests_source(c: &Cond) -> bool {
         | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
+        | Cond::SamePlayer(..)
         | Cond::SorceryTime(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)
@@ -1116,9 +1135,8 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if super::counter::had_any(a) {
         return Ok(Cond::SubjectHadCounters);
     }
-    if let Some(c) =
-        (spent_on(o, f).or_else(|| super::arith::spent_test(o, f))).or_else(|| exiled_count(o, f))
-    {
+    let own = || exiled_count(o, f).or_else(|| super::history::source_damaged(o, f));
+    if let Some(c) = (spent_on(o, f).or_else(|| super::arith::spent_test(o, f))).or_else(own) {
         return c;
     }
     if kind(o) == Some("EventSubject") && args(f).str() == Some("ManaSpentBelowManaValue") {

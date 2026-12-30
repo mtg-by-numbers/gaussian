@@ -119,6 +119,24 @@ impl Active {
         may
     }
 
+    /// Whether `b` may block although it is tapped (CR 509.1a, 609.4).
+    pub(in crate::control::combat) fn blocks_tapped<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        b: &Unit,
+    ) -> bool {
+        let mut may = false;
+        if self.despite {
+            self.despites(cx, (b, b), |p| may |= p[despite::WHAT] == despite::UNTAPPED);
+        }
+        may
+    }
+
     /// Calls `each` with the pips of each [`Kind::Despite`] check that covers `b` as it would block `a`.
     fn despites<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,

@@ -221,6 +221,7 @@ dependencies = [
  "gx-front",
  "gx-oracle",
  "gx-prog",
+ "gx-search",
  "gx-state",
  "gx-view",
 ]

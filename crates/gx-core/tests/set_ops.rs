@@ -382,6 +382,46 @@ RET";
     assert_eq!(armed.disarm(), 0);
 }
 
+/// `SET_OP` code 0x80 (CR 111.3, 707.2): the members whose card is the one the nearest creation before the op names;
+/// with no creation before it, none of them, never all.
+#[test]
+fn the_tokens_made_are_those_of_the_creation_before_the_op() {
+    let text = "\
+LOAD r1, k0
+SET_ADD s0, r1, #0
+LOAD r2, k1
+SET_ADD s0, r2, #0
+SET_OP s1, s0, #128
+COUNT_SET r3, s1, #0
+LOSE_LIFE ctx.controller, r3
+CREATE_TOKEN r5, #1, ctx.controller
+CREATE_TOKEN r5, #2, ctx.controller
+SET_OP s1, s0, #128
+COUNT_SET r3, s1, #0
+LOSE_LIFE ctx.controller, r3
+IN_SET r4, s1, r2
+LOSE_LIFE ctx.controller, r4
+RET";
+    let mut book = Book::new(text, &[]);
+    book.regs = 0x28;
+    let mut w = World::new(book);
+    let armed = gx_alloc::check::arm();
+    let a = put_card(&mut w, 300, 1, 0);
+    let b = put_card(&mut w, 301, 2, 0);
+    w.book.consts = [a.to_u32(), b.to_u32(), 0, 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(
+        w.life(caster),
+        life - 2,
+        "none before a creation, then b alone"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
 /// `verify`'s mark check exempts swept tail words (04 "Writes to frames",
 /// 02 "Set registers"): a changed set byte of a `Resolve` tail passes, a
 /// changed register byte of the same frame fails.

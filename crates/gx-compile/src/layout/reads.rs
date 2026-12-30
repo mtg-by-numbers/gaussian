@@ -78,6 +78,12 @@ impl Row {
         self.any_filter_at_all(|f| f.done_this_turn() != 0)
     }
 
+    /// Whether any filter of this face asks which players its source has attacked this turn
+    /// (`gx_prog::side::ATTACKED_PLAYERS`, CR 508.6).
+    pub fn reads_attacked_players(&self) -> bool {
+        self.any_filter_at_all(Filter::reads_attacked_players)
+    }
+
     /// Refuses a filter for the cards exiled with the source (CR 607.2a) where the face holds no
     /// `LINK` or `HIDEAWAY` of its own, or where one of its costs exiles cards beside it (CR 607.2q): the engine writes
     /// no link for that, and the filter would find too few. A `crafted` face has the cards exiled to craft it
@@ -113,12 +119,13 @@ impl Row {
         Ok(self)
     }
 
-    /// [`Self::any_filter`], or one of its statics' scopes and conditions, its player rules or the
-    /// parts of its costs.
+    /// [`Self::any_filter`], or one of its statics' scopes and conditions, its player rules, its
+    /// combat checks or the parts of its costs.
     fn any_filter_at_all(&self, put: impl Fn(&Filter) -> bool + Copy) -> bool {
         self.any_filter(put)
             || (self.statics.iter()).any(|s| s.filters().any(put))
             || self.player_rules.iter().any(|r| put(&r.filter))
+            || (self.combat.iter()).any(|c| put(&c.who) || put(&c.by))
             || (self.abilities.iter()).any(|a| a.legs.iter().any(|l| put(&l.filter)))
     }
 

@@ -468,12 +468,16 @@ fn blocker_check(
         Rule::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
         Rule::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
         Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
+        Rule::BlockExtraEach(n) => crate::combat::block_extra_each(n, &s.scope, st),
         Rule::AssignAsUnblocked { may } => crate::combat::as_unblocked(*may, &s.scope, st),
         Rule::Company { .. } => crate::combat::company(r, &s.scope, st),
         Rule::BlocksDespite(w) => crate::combat::despite(*w, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }?;
-    Ok(gx_prog::combat::Check { flags, ..check })
+    Ok(gx_prog::combat::Check {
+        flags: flags | check.flags,
+        ..check
+    })
 }
 
 /// Whether every change of the static is a blocker rule (CR 509.1b) or combat
@@ -649,7 +653,7 @@ fn rule_part(
             return crate::rule::static_part(x, s, sc, st, combat).map(Some);
         }
     };
-    combat.push(check);
+    combat.push(crate::combat::hosted(check, &s.scope)?);
     Ok(None)
 }
 

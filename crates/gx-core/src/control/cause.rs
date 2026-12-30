@@ -14,10 +14,11 @@
 
 use core::mem::offset_of;
 
+use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_view::derive::View;
+use gx_view::derive::{Program, View};
 
 use super::activate::flag;
 use super::{FrameKind, frame_at};
@@ -78,6 +79,30 @@ pub(crate) fn now<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>) -> Option<Caus
             _ => return None,
         }
     }
+}
+
+/// Whether the player `seat` is activating a craft ability (CR 602.2, 702.167a): one is open on the control
+/// stack, whatever is done for its cost, a mana ability too (CR 602.2b, 605.3a). An ability with a part that
+/// exiles materials is one.
+#[cold]
+#[inline(never)]
+pub(crate) fn crafting<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, seat: u8) -> bool {
+    let r = g.regions();
+    let (frames, used) = (&*r.frames, r.control.used);
+    let top = frame_at(frames, used, r.control.top).filter(|_| r.control.depth != 0);
+    let craft = |at: usize| {
+        let by = frames.get(at + offset_of!(CastFrame, seat)).copied();
+        let ab = at + super::activate::ABILITY;
+        let routine = frames.get(ab..ab + 2).and_then(|b| b.try_into().ok());
+        let ab = routine.and_then(|b| prog.ability_by_routine(u16::from_le_bytes(b)));
+        // Engine point (CR 602.2, 702.167a): wrong, any ability is a craft ability.
+        ab.is_some_and(|ab| {
+            gx_state::mutant::on("crafting-is-any-activation")
+                || ab.costs.iter().any(|l| l.kind == spell_legs::CRAFT_EXILE)
+        }) && by == Some(seat)
+    };
+    core::iter::successors(top, |f| frame_at(frames, used, f.below))
+        .any(|f| f.kind == FrameKind::Activate && craft(usize::from(f.at)))
 }
 
 /// The cause of what a routine does in place of a draw, when that is what resolves: the ability of the

@@ -63,6 +63,9 @@ pub const WORDS: u8 = 17;
 /// No table: some filter asks whether something happened to an object this turn
 /// ([`crate::filter::atom::DONE_THIS_TURN`]), so each declared blocker is marked (CR 509.1g).
 pub const DONE_THIS_TURN: u8 = 18;
+/// No table: some filter asks which players its source has attacked this turn
+/// ([`crate::filter::atom::seat_quality::ATTACKED_BY_SOURCE`]), so each declared attacker keeps them (CR 508.6).
+pub const ATTACKED_PLAYERS: u8 = 19;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;

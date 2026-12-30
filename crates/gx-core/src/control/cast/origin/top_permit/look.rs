@@ -92,13 +92,14 @@ fn look_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             bit
         };
         if top != 0 {
-            show(cx, (zone::library(seat), 0), top, &mut batch)?;
+            let r = cx.g.regions();
+            let library = (zone::library(seat), r.n);
+            // A token that was put there is none of its cards (CR 108.2b).
+            let card = zone::cards(r.order, r.zones, r.index, r.slots, library).next();
+            show(cx, card, top, &mut batch)?;
         }
         if sight.hands & bit != 0 {
-            let mut at = 0;
-            while show(cx, (zone::hand(seat), at), shown, &mut batch)? {
-                at += 1;
-            }
+            show_all(cx, zone::hand(seat), shown, &mut batch)?;
         }
     }
     if sight.faces != 0 {
@@ -137,7 +138,7 @@ fn face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && chars::get(&cx.d.view(), usize::from(slot))
                 .is_some_and(|e| chars::types(&e) & CREATURE != 0)
         {
-            show(cx, (z, at), want, batch)?;
+            show(cx, Some(slot), want, batch)?;
         }
     }
     Ok(())
@@ -172,7 +173,7 @@ fn exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     .get(usize::from(slot))
                     .map_or(0, |s| u32::from(s.known));
                 if known & want != want && names(cx, seat, (&r, src), slot) {
-                    show(cx, (z, at), want, batch)?;
+                    show(cx, Some(slot), want, batch)?;
                 }
             }
         }
@@ -331,19 +332,34 @@ impl Sight {
     }
 }
 
-/// Shows card `at` of zone `z` to the seats of `want` that do not know it yet; false when the zone has no
-/// such card. Every seat sees it as revealed (CR 701.20a), one seat by a look.
+/// [`show`] for every card of zone `z`.
+fn show_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    z: u8,
+    want: u32,
+    batch: &mut Option<u16>,
+) -> Result<(), StepError> {
+    for at in 0.. {
+        let r = cx.g.regions();
+        let slot = (zone::segment(r.order, r.zones, r.index, z).get(at)).copied();
+        if !show(cx, slot, want, batch)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Shows the card in `slot` to the seats of `want` that do not know it yet; false when there is none. Every
+/// seat sees it as revealed (CR 701.20a), one seat by a look.
 fn show<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (z, at): (u8, usize),
+    slot: Option<u16>,
     want: u32,
     batch: &mut Option<u16>,
 ) -> Result<bool, StepError> {
     let r = cx.g.regions();
     let all = (1u32 << r.n) - 1;
-    let card = zone::segment(r.order, r.zones, r.index, z)
-        .get(at)
-        .and_then(|&slot| Some((slot, r.slots.get(usize::from(slot))?)));
+    let card = slot.and_then(|slot| Some((slot, r.slots.get(usize::from(slot))?)));
     let Some((slot, x)) = card else {
         return Ok(false);
     };

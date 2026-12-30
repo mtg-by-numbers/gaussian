@@ -1,0 +1,56 @@
+# Four seats. A real artifact creature (Oracle id 12fa17b2-158e-4d53-897f-81111f912b00) is exiled as the material
+# of the craft of a real artifact (Oracle id 2420828e-b886-42d3-81ba-8ee81b6e1eb8; CR 702.167a): its trigger is
+# above the craft ability, so p1 gains 1 life and draws a card first (CR 602.2b, 603.3). The one of p2 is no
+# material and hears nothing.
+scenario a-real-helper-exiled-as-the-material-of-a-craft-gives-a-life-and-a-card
+cites 702.167a
+source cr-rule 702.167a
+seats 4
+format commander
+tag keyword activate cost trigger life oracle multiplayer
+def "Tin Helper" oracle 12fa17b2-158e-4d53-897f-81111f912b00
+def "Hollow Landmark" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Hoard Pit" oracle 043192d8-6077-46c3-b43f-b7caf6762869
+
+[setup]
+card p1 battlefield "Tin Helper" as @g
+card p1 battlefield "Hollow Landmark" as @craft
+card p2 battlefield "Tin Helper" as @o
+mana p1 {2}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @craft ability 0
+p1 choose @g
+
+[expect]
+zone @g exile
+count p1 stack 2
+count p2 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+count p1 hand 1
+zone @craft exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @craft
+life p1 41
+count p1 hand 1

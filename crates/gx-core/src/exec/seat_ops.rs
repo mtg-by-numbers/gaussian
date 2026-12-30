@@ -108,7 +108,8 @@ impl Exec<'_> {
             }
             let top = {
                 let r = g.regions();
-                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
+                let lib = (zone::library(s as usize), r.n);
+                let lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
                 zone::drawn(lib, 0).and_then(|slot| {
                     r.slots.get(slot as usize).map(|sl| ObjRef {
                         slot,

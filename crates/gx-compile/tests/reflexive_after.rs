@@ -152,6 +152,28 @@ fn a_token_is_counted_before_the_guard() {
 }
 
 #[test]
+fn one_token_made_has_a_trigger_for_each_that_came_of_it() {
+    // CR 603.12, 614.6: only the tokens the creation right before the test names, and one trigger for each. An
+    // instruction for two tokens has one trigger.
+    let made = |n| {
+        let body = after(Effect::CreateTokens(Box::new(CreateTokens {
+            count: Value::Fixed(n),
+            who: PlayerRef::You,
+            face: TokenFace::default(),
+        })));
+        ops(&body).expect("tokens before a reflexive trigger compile")
+    };
+    let one = made(1);
+    let at = one.iter().position(|&o| o == Opcode::CreateToken).unwrap();
+    assert_eq!(one.get(at + 1), Some(&Opcode::SetOp), "{one:?}");
+    let each = [Opcode::ForEachIn, Opcode::Reflex, Opcode::Next];
+    assert!(one.windows(3).any(|w| w == each), "{one:?}");
+    let two = made(2);
+    assert!(!two.contains(&Opcode::SetOp), "{two:?}");
+    assert!(!two.contains(&Opcode::ForEachIn), "{two:?}");
+}
+
+#[test]
 fn a_surveil_or_scry_is_done_whatever_the_library_holds() {
     // CR 701.22d, 701.25d: nothing asks how many cards the library holds.
     for act in [Library::Surveil, Library::Scry] {

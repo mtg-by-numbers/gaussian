@@ -1,5 +1,5 @@
 # One creature gives nonland cards miracle for {0}, another gives sorcery cards miracle for {2} and is there twice, once as a copy
-# (CR 707.2). A sorcery card is asked about once for each cost, the two at {2} being one question; {2} is accepted and {0} declined, and it is cast for {2}.
+# (CR 707.2), one for each of two players. A sorcery card of p1 is asked about once for each of p1's two; {2} is accepted and {0} declined, and it is cast for {2}.
 scenario two-real-givers-of-miracle-at-two-costs-each-ask-and-a-copy-of-one-asks-no-more
 cites 702.94a 707.2
 source cr-rule 702.94a

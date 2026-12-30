@@ -35,7 +35,12 @@ pub fn is_most_life(p: &Value) -> bool {
         return false;
     }
     let a = args(p);
-    let c = field(a, "condition");
+    is_most_life_of(field(a, "binding"), field(a, "condition"), PlayerSet::All)
+}
+
+/// Whether the condition `c` says that the life of the player bound by `binding` equals the greatest life
+/// among the players `among`.
+pub(super) fn is_most_life_of(binding: &Value, c: &Value, among: PlayerSet) -> bool {
     if kind(c) != Some("Compare") {
         return false;
     }
@@ -45,13 +50,9 @@ pub fn is_most_life(p: &Value) -> bool {
         && field(args(left), "number").str() == Some("Life")
         && kind(bound) == Some("Bound")
         && args(bound).int().is_some()
-        && args(bound).int() == a.get("binding").and_then(Value::int);
+        && args(bound).int() == binding.int();
     let t = args(test);
-    let most_life = Num::Expr(Box::new(Expr::AmongPlayers(
-        true,
-        Measure::Life,
-        PlayerSet::All,
-    )));
+    let most_life = Num::Expr(Box::new(Expr::AmongPlayers(true, Measure::Life, among)));
     let greatest = kind(test) == Some("Compare")
         && t.get("comparison").and_then(Value::str) == Some("Equal")
         && super::filter::number(field(t, "value")).is_ok_and(|n| n == most_life);

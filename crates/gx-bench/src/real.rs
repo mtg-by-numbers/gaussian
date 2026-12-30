@@ -524,6 +524,8 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn once_with_prev(&self, routine: u16) -> bool { self.once_with_prev_of(routine) }
     #[rustfmt::skip]
+    fn once_ever(&self, routine: u16) -> bool { self.once_ever_of(routine) }
+    #[rustfmt::skip]
     fn trigger_cond_members(&self, routine: u16) -> [gx_prog::spell::Cond; 2] { self.trigger_members_of(routine) }
     fn has_any_player_abilities(&self) -> bool {
         self.any_player

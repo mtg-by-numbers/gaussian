@@ -243,6 +243,8 @@ pub struct TriggerRow {
     /// the previous row's: the two are events of one printed ability
     /// (`Program::once_with_prev`).
     pub once_with_prev: bool,
+    /// It "triggers only once" for as long as its source is that object (CR 603.2h, `Program::once_ever`).
+    pub once_ever: bool,
     /// Its target count read from the game (`Program::trigger_count`).
     pub count_read: Option<gx_prog::spell::CountRead>,
     /// The amount divided among its targets at 601.2d (CR 603.3d, 601.2d); 0 for none.
@@ -291,6 +293,7 @@ impl Default for TriggerRow {
             copy_names: Vec::new(),
             watches: Vec::new(),
             once_with_prev: false,
+            once_ever: false,
             count_read: None,
             divide: 0,
             totals: Vec::new(),

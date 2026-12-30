@@ -92,7 +92,7 @@ pub fn unbatched(ev: &TriggerEvent, nth: bool) -> Result<(), Refusal> {
 /// where no permanent is discarded (CR 701.9a).
 pub fn own(ev: &TriggerEvent) -> bool {
     let ev = match ev {
-        TriggerEvent::OnceEachTurn(inner) => inner.as_ref(),
+        TriggerEvent::OnceEachTurn(inner) | TriggerEvent::OnceEver(inner) => inner.as_ref(),
         other => other,
     };
     // Wrong compile (scenario mutant): the row stays a battlefield row.

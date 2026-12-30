@@ -105,6 +105,8 @@ group! {
     KeptNumberLosesItsSign,
     /// The cleanup removes the damage of a permanent that says it stays (CR 514.2, 120.6).
     DamageThatStaysIsRemoved,
+    /// A power below 0 assigns no combat damage where a rule reads it as positive (CR 510.1a, 609.4).
+    NegativePowerAssignsNone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -115,6 +117,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NextSpellCostUsesUpOne, "next-spell-cost-uses-up-one"),
     (M::KeptNumberLosesItsSign, "kept-number-loses-its-sign"),
     (M::DamageThatStaysIsRemoved, "damage-that-stays-is-removed"),
+    (M::NegativePowerAssignsNone, "negative-power-assigns-none"),
     (M::WideRuleIsItsControllers, "wide-rule-is-its-controllers"),
     (M::ObjectRuleUnread, "object-rule-unread"),
     (M::ObjectRuleIsItsObjects, "object-rule-is-its-objects"),
@@ -186,6 +189,7 @@ const LEGENDS_A_TURN: &str = "a-real-legend-rule-spares-the-permanents-of-a-play
 const FLASH: &str = "a-real-flash-spell-of-its-controller-costs-less-and-cant-be-countered";
 const FIVE: &str = "a-real-spell-of-mana-value-five-with-its-x-cant-be-countered";
 const LEGENDS: &str = "a-real-legend-rule-spares-the-permanents-of-the-player-who-says-so";
+const LOYALTY: &str = "a-planeswalker-with-loyalty-0-stays-while-a-permanent-says-so";
 const TOKENS: &str =
     "a-real-token-the-legend-rule-passes-over-is-not-counted-with-the-card-it-copies";
 const LANDS: &str = "a-real-ban-on-land-plays-wins-over-additional-ones-and-binds-whom-it-names";
@@ -273,14 +277,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-creature-keeps-the-damage-it-took-for-others-until-it-dies"],
     ),
     (
+        M::NegativePowerAssignsNone,
+        &["510.1a"],
+        &[
+            "a-creature-with-a-power-below-0-assigns-damage-as-though-it-were-positive",
+            "a-creature-assigns-the-negative-power-it-has-as-damage-is-dealt",
+        ],
+    ),
+    (
         M::ObjectRuleUnread,
-        &["101.2", "704.5j"],
-        &[SPELL, ANY_SPELL, LEGENDS, TOKENS, LEGENDS_A_TURN, FLASH, FIVE],
+        &["101.2", "704.5i", "704.5j"],
+        &[SPELL, ANY_SPELL, LEGENDS, TOKENS, LEGENDS_A_TURN, FLASH, FIVE, LOYALTY],
     ),
     (
         M::ObjectRuleIsItsObjects,
-        &["101.2", "704.5j"],
-        &[SPELL, LEGENDS],
+        &["101.2", "704.5i", "704.5j"],
+        &[SPELL, LEGENDS, LOYALTY],
     ),
     (M::LandPlayBanUnread, &["101.2", "305.2"], &[LANDS, TURN]),
     (
@@ -504,6 +516,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::player_rules",
     ),
     (M::DamageThatStaysIsRemoved, "gx-core::control::step::ends"),
+    (M::NegativePowerAssignsNone, "gx-core::control::combat::damage"),
     (M::ObjectRuleUnread, "gx-core::control::player_rules"),
     (M::ObjectRuleIsItsObjects, "gx-core::control::player_rules"),
     (M::LandPlayBanUnread, "gx-core::control::land"),

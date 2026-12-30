@@ -420,7 +420,7 @@ pub fn effect_of<'p>(
     {
         Some(sp)
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && crate::trigger::keyword::is_ward(r) {
-        Some(crate::trigger::keyword::ward_spell(r))
+        Some(crate::trigger::keyword::ward_spell(prog, r))
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0
         && let Some(sp) = crate::trigger::suspend::spell(r)
     {

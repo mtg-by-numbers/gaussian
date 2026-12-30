@@ -97,6 +97,7 @@ struct FlatTrigger {
     modes: u8,
     zone: u8,
     once_with_prev: bool,
+    once_ever: bool,
 }
 
 /// Contiguous packed lookup tables for abilities, spells, triggers, subtypes,
@@ -300,6 +301,7 @@ impl FlatBook {
                 modes: t.modes,
                 zone: t.zone,
                 once_with_prev: t.once_with_prev,
+                once_ever: t.once_ever,
             });
         }
     }
@@ -615,6 +617,13 @@ impl FlatBook {
         trigger_split(routine)
             .and_then(|(c, i)| self.get_trigger(c, i, false))
             .is_some_and(|t| t.once_with_prev)
+    }
+
+    #[inline]
+    pub(super) fn once_ever(&self, routine: u16) -> bool {
+        trigger_split(routine)
+            .and_then(|(c, i)| self.get_trigger(c, i, false))
+            .is_some_and(|t| t.once_ever)
     }
 
     #[inline]

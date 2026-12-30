@@ -12,6 +12,10 @@ group! {
     ExcessWhenUntested,
     /// "That amount of excess damage" is 0 (wrong, CR 120.10, 603.12).
     ExcessWhenNumberLost,
+    /// It triggers once, however many tokens a replacement made of one (wrong, CR 603.12, 614.6).
+    OneTriggerForDoubledTokens,
+    /// A token made in place of the one described, or besides it, counts as that one (wrong, CR 603.12, 614.6).
+    OtherTokensCountAsMade,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -44,6 +48,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-fire-counts-its-excess-damage-to-a-planeswalker",
         ],
     ),
+    (
+        M::OneTriggerForDoubledTokens,
+        &["603.3d"],
+        &[
+            "a-real-doubled-token-triggers-for-each-one-with-a-target-of-its-own",
+            "each-of-two-real-axes-made-at-once-is-attached",
+            "one-of-two-real-inklings-just-made-is-chosen-to-take-the-equipment",
+        ],
+    ),
+    (
+        M::OtherTokensCountAsMade,
+        &["614.6"],
+        &[
+            "a-real-token-made-with-two-of-other-kinds-triggers-once",
+            "a-real-token-replaced-by-another-triggers-nothing",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -52,6 +73,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenWhenUntested, "gx-front::lower::players::chosen"),
     (M::ExcessWhenUntested, "gx-front::lower::lanes::m1_t12"),
     (M::ExcessWhenNumberLost, "gx-compile::routine::reflexive"),
+    (
+        M::OneTriggerForDoubledTokens,
+        "gx-compile::routine::reflexive",
+    ),
+    (M::OtherTokensCountAsMade, "gx-compile::routine::reflexive"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -61,5 +87,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::GivenWhenUntested => "given-when-untested",
         M::ExcessWhenUntested => "excess-when-untested",
         M::ExcessWhenNumberLost => "excess-when-number-lost",
+        M::OneTriggerForDoubledTokens => "one-trigger-for-doubled-tokens",
+        M::OtherTokensCountAsMade => "other-tokens-count-as-made",
     }
 }

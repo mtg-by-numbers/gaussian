@@ -15,6 +15,8 @@ group! {
     EachSearchIsItsOwn,
     /// The search of a branch that was not taken counts as one before (CR 608.2c).
     UntakenBranchSearched,
+    /// Any ability that a player activates is a craft ability (wrong, CR 702.167a).
+    CraftingIsAnyActivation,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -22,6 +24,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SearchNotHeard, "search-not-heard"),
     (M::EachSearchIsItsOwn, "each-search-is-its-own"),
     (M::UntakenBranchSearched, "untaken-branch-searched"),
+    (M::CraftingIsAnyActivation, "crafting-is-any-activation"),
 ];
 
 /// The toggle a wrong compile turns on in `gx_compile::toggle`; an engine point has none.
@@ -29,7 +32,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ActNotRecorded => Some("act-not-recorded"),
         M::EvolvesWithoutACounter => Some("evolves-without-a-counter"),
-        M::SearchNotHeard | M::EachSearchIsItsOwn | M::UntakenBranchSearched => None,
+        M::SearchNotHeard
+        | M::EachSearchIsItsOwn
+        | M::UntakenBranchSearched
+        | M::CraftingIsAnyActivation => None,
     }
 }
 
@@ -77,6 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.23a"],
         &["a-real-creature-that-searches-the-library-as-well-is-heard"],
     ),
+    (
+        M::CraftingIsAnyActivation,
+        &["702.167a"],
+        &["a-real-helper-exiled-for-anything-but-a-craft-gives-nothing"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -85,4 +96,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EvolvesWithoutACounter, "gx-compile::routine::acts"),
     (M::SearchNotHeard, "gx-core::exec::choice"),
     (M::EachSearchIsItsOwn, "gx-core::exec::choice"),
+    (M::CraftingIsAnyActivation, "gx-core::control::cause"),
 ];

@@ -93,9 +93,8 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let faced = prog.features().faces && !back_kept();
     let (top_land, has_grave) = {
         let r = cx.g.regions();
-        let top = zone::segment(r.order, r.zones, r.index, zone::library(n))
-            .first()
-            .copied()
+        let top = zone::cards(r.order, r.zones, r.index, r.slots, (zone::library(n), r.n))
+            .next()
             .and_then(|s| r.slots.get(usize::from(s)).map(|x| (s, x.card)))
             .map(|(s, card)| (s, card, land_faces(prog, faced, card) & mask))
             .filter(|&(_, _, faces)| faces != 0);
@@ -345,7 +344,8 @@ pub(in crate::control) fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         zone::graveyard(usize::from(seat)),
         zone::library(usize::from(seat)),
     );
-    let is_top = zone::segment(r.order, r.zones, r.index, library).first() == Some(&slot);
+    let is_top =
+        zone::cards(r.order, r.zones, r.index, r.slots, (library, r.n)).next() == Some(slot);
     let Some((card, own)) = (r.slots.get(usize::from(slot)))
         .filter(|x| is_top || (0..r.n).any(|p| x.zone == zone::graveyard(p)))
         .map(|x| (x.card, x.zone == own))

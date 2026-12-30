@@ -206,6 +206,11 @@ fn player_number(a: &Value) -> Option<Result<Expr, Refusal>> {
             edge: gx_ir::arith::WatchEdge::Visited,
             filter: Box::new(gx_ir::filter::Filter::Any),
         },
+        // CR 702.29a: to cycle a card is to discard it.
+        "CardsCycledOrDiscardedThisTurn" if of() == Some(PlayerRef::You) => Expr::Watched {
+            edge: gx_ir::arith::WatchEdge::Discarded,
+            filter: Box::new(gx_ir::filter::Filter::Any),
+        },
         "UnspentMana" => Expr::Unspent(of()?), // CR 106.4
         _ => return None,
     };
@@ -222,6 +227,40 @@ fn opponents_attacked(a: &Value) -> Result<Expr, Refusal> {
         (Ok(PlayerRef::You), Some("ThisTurn")) => Ok(Expr::OpponentsAttacked(PlayerRef::You)),
         _ => Err("PlayerSet::OpponentsAttackedBy".to_owned()),
     }
+}
+
+/// The opponents you attacked, asked of each player as "you attacked that player" (CR 508.6): the player `b`
+/// binds, one or more times this turn or this combat (CR 702.121a). `None` for any other condition `c`.
+pub(super) fn attacked_by_you(b: &Value, c: &Value) -> Option<Result<Expr, Refusal>> {
+    let at = |v: &'_ Value, k: &str| v.get(k).cloned().unwrap_or(Value::Null);
+    let h = args(c)
+        .get("left")
+        .filter(|h| kind(h) == Some("EventHistory"))?;
+    let batch = args(h).get("event")?.get("Batch")?;
+    let a = batch.get("event")?.get("Attack")?;
+    let read = || {
+        let refuse = || shape("players you attacked");
+        let one = at(&at(a, "defenders"), "Players");
+        let theirs = kind(&one) == Some("One")
+            && kind(args(&one)) == Some("Bound")
+            && args(args(&one)).int() == b.int();
+        let plain = at(batch, "count").is_null()
+            && at(batch, "including").is_null()
+            && at(batch, "per").str() == Some("Defender")
+            && kind(&at(a, "attackers")) == Some("Any")
+            && at(args(h), "measure").str() == Some("Occurrences");
+        let by = player_set(a.get("by").unwrap_or(&Value::Null))?;
+        if !theirs || !plain || by != PlayerSet::One(PlayerRef::You) {
+            return Err(refuse());
+        }
+        super::players::dealt::at_least_one(args(c).get("test").unwrap_or(&Value::Null))?;
+        match at(args(h), "window").str() {
+            Some("ThisTurn") => Ok(Expr::OpponentsAttacked(PlayerRef::You)),
+            Some("ThisCombat") => Ok(Expr::OpponentsAttackedThisCombat(PlayerRef::You)),
+            _ => Err(refuse()),
+        }
+    };
+    Some(read())
 }
 
 /// Whether a number is "two to the power of N, less one".
@@ -470,12 +509,12 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::Picked(_)
         // CR 303.4, 301.5, 608.2h: the object the source is, or was last, attached to.
         | ObjRef::AttachedToSourceLki
+        // CR 509.1b: "the enchanted creature's toughness" as creatures are declared.
+        | ObjRef::AttachedToSource
         | ObjRef::RingBearer
         | ObjRef::Bound(_)) => o,
-        // Neither is a routine operand: the source's card is a filter atom,
-        // and no routine holds the object the source is attached to.
-        ObjRef::AttachedToSource
-        | ObjRef::SourceCard
+        // No routine operand: the source's card is a filter atom.
+        ObjRef::SourceCard
         | ObjRef::Moved(_)
         | ObjRef::HostOfTarget(_)
         | ObjRef::HostOfSourceHost

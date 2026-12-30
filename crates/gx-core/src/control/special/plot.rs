@@ -208,10 +208,8 @@ fn top_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Option<u16> {
     let r = cx.g.regions();
-    let library = zone::library(usize::from(seat));
-    zone::segment(r.order, r.zones, r.index, library)
-        .first()
-        .copied()
+    let library = (zone::library(usize::from(seat)), r.n);
+    zone::cards(r.order, r.zones, r.index, r.slots, library).next()
 }
 
 /// Adds the top card of `seat`'s library to `walk` when a rule lets the seat plot it, in the seat's own turn.

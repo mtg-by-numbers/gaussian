@@ -17,6 +17,9 @@ group! {
     CombatGroupIsEveryCreature,
     /// Who has as many of something has more of it (wrong, CR 508.1c, 509.1b).
     AsManyIsMore,
+    /// "Can't be blocked unless" the defending player has something is "as long as" they have it
+    /// (wrong, CR 509.1b).
+    BlockedUnlessReadAsIf,
 }
 
 /// The compile toggle each wrong compile turns on.
@@ -28,6 +31,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OneLandwalkIsEvery => "one-landwalk-is-every",
         M::CombatGroupIsEveryCreature => "combat-group-is-every-creature",
         M::AsManyIsMore => "quality-tie-is-more",
+        M::BlockedUnlessReadAsIf => "blocked-unless-read-as-if",
     }
 }
 
@@ -84,6 +88,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-attacks-and-blocks-by-lands",
         ],
     ),
+    (
+        M::BlockedUnlessReadAsIf,
+        &["509.1b"],
+        &["a-real-creature-is-blocked-only-by-a-player-with-three-of-a-kind"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -94,4 +103,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneLandwalkIsEvery, "gx-compile::combat"),
     (M::CombatGroupIsEveryCreature, "gx-compile::combat"),
     (M::AsManyIsMore, "gx-compile::layout"),
+    (M::BlockedUnlessReadAsIf, "gx-compile::combat"),
 ];

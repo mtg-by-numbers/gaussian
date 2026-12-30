@@ -44,28 +44,61 @@ impl Due {
     }
 }
 
-/// `row` with the number of its cost read, if that is one of its source (CR 508.1h, 509.1d).
+/// `row` with the number of its cost read, if that is one of its source (CR 508.1h, 509.1d), or how many more
+/// creatures its [`Kind::BlockExtra`] lets a creature block (CR 509.1a).
 pub(super) fn totalled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mut row: Row,
 ) -> Row {
-    if !matches!(row.check.kind, Kind::AttackCost | Kind::BlockCost) {
+    if !matches!(
+        row.check.kind,
+        Kind::AttackCost | Kind::BlockCost | Kind::BlockExtra
+    ) {
         return row;
     }
     let Some(check) = check_of(cx.env.derive.prog, &row) else {
         return row;
     };
+    if row.check.kind == Kind::BlockExtra {
+        if check.each != 0 {
+            row.check.pips[0] = more_blocks(cx, &check, &row);
+        }
+        return row;
+    }
     let of_it = check.flags & flags::OF_IT != 0;
     row.check.asks = of_it || !check.who.is_any() || !check.by.is_any();
     if !of_it {
-        let source =
-            (cx.g.regions().slots.get(usize::from(row.slot))).map_or(ObjRef::NONE, |s| ObjRef {
-                slot: row.slot,
-                incarnation: s.incarnation,
-            });
+        let source = source_of(cx.g, &row);
         row.check.pips = counted(cx, &check, (row.ctl, source));
     }
     row
+}
+
+/// How many creatures more the [`Kind::BlockExtra`] `check` of `row` lets one block, whose number is counted as
+/// blockers are declared (CR 509.1a).
+fn more_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    check: &Check,
+    row: &Row,
+) -> u8 {
+    let you = (row.ctl, source_of(cx.g, row));
+    let n = crate::filter_cx::read::number(cx, &check.times, you);
+    let n = i32::from(check.each).saturating_mul(n.unwrap_or(0).max(0));
+    // Engine point (CR 509.1a): wrong, the first of them is all that counts.
+    let most = if gx_state::mutant::on("block-extra-each-is-one") {
+        1
+    } else {
+        i32::from(gx_prog::combat::ANY_NUMBER) - 1
+    };
+    n.min(most) as u8
+}
+
+/// The permanent that has the check of `row`.
+fn source_of<G: GameStore>(g: &mut G, row: &Row) -> ObjRef {
+    (g.regions().slots.get(usize::from(row.slot))).map_or(ObjRef::NONE, |s| ObjRef {
+        slot: row.slot,
+        incarnation: s.incarnation,
+    })
 }
 
 /// The mana of the cost `check`, its number read with `you` and of the object beside it. A number below 0 is 0

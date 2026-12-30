@@ -461,22 +461,6 @@ fn blank_left(rows: &mut [u8], slots: &[u8], seat: u8, n: usize) {
     }
 }
 
-/// Clears, in the slot bitset `set`, the bit of every slot hidden from `seat`.
-fn clear_hidden(set: &mut [u8], slots: &[u8], seat: u8, n: usize) {
-    for (b, byte) in set.iter_mut().enumerate() {
-        for k in 0..8 {
-            let i = b * 8 + k;
-            if *byte & (1 << k) != 0
-                && slots
-                    .get(i * slot_at::SIZE..(i + 1) * slot_at::SIZE)
-                    .is_some_and(|r| hidden(r, seat, n))
-            {
-                *byte &= !(1 << k);
-            }
-        }
-    }
-}
-
 /// Clears the hidden slots' bits in the control stack's slot bitsets: the
 /// pick set (and, for a framed kind, the candidate set) of a `Choose` frame
 /// of an object kind, and the set registers of a `Resolve` frame (12
@@ -488,6 +472,15 @@ fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize)
     let mut at = usize::from(u16_at(ctl, offset_of!(Control, top)));
     let per = slots.len() / slot_at::SIZE;
     let mut cast = false;
+    let row = |i: usize| {
+        let r = slots.get(i * slot_at::SIZE..(i + 1) * slot_at::SIZE)?;
+        // Wrong copy (CR 402.3, 800.4a): a pick of a card that left with its player stays, as if it still had a zone.
+        let told = gx_state::mutant::on("seat-copy-keeps-the-picks-of-who-left");
+        let zone = if told { 0 } else { *r.get(slot_at::ZONE)? };
+        Some((hidden(r, seat, n), zone))
+    };
+    // Wrong copy (CR 609.7a): it forgets a source of damage that is gone.
+    let forgets = gx_state::mutant::on("seat-copy-forgets-a-source-that-is-gone");
     for _ in 0..depth {
         let Some(h) = frames.get(at..at + fr::HEADER) else {
             break;
@@ -501,12 +494,13 @@ fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize)
         cast |= matches!(h[fr::KIND], CAST_KIND | ACTIVATE_KIND);
         if h[fr::KIND] == CHOOSE_KIND && size >= FrameChoose::SIZE {
             let k = frames[at + offset_of!(FrameChoose, ckind)] & 0x0f;
-            let bytes = per.div_ceil(8).next_multiple_of(8);
+            let bytes = choose_pick::set_bytes(per);
+            let source = !forgets && choose_pick::of_source(&frames[at..end], per);
             let from = at + FrameChoose::SIZE;
             let sets = 1 + usize::from(choose_pick::FRAMED_KINDS >> k & 1);
             if choose_pick::OBJECT_KINDS >> k & 1 != 0 && from + sets * bytes <= end {
                 for set in frames[from..from + sets * bytes].chunks_mut(bytes) {
-                    clear_hidden(set, slots, seat, n);
+                    choose_pick::clear_hidden(set, source, row);
                 }
             }
         } else if h[fr::KIND] == RESOLVE_KIND && size > FrameResolve::SIZE {
@@ -516,7 +510,7 @@ fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize)
             let from = t + set_tail::SETS;
             if bytes > 0 && from + k * bytes <= end {
                 for set in frames[from..from + k * bytes].chunks_mut(bytes) {
-                    clear_hidden(set, slots, seat, n);
+                    choose_pick::clear_hidden(set, false, row);
                 }
             }
         }

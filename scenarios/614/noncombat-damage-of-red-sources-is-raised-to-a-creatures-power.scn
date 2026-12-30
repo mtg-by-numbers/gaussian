@@ -1,0 +1,78 @@
+# Card A (Oracle id d3b7b541), a 4/4 of p1: noncombat damage of a red source of p1 to p2 that is less than its power is as much as its
+# power instead (CR 614.1a), read as it would be dealt: 1 is 4, then 7. As much or more stays what it is, and so does damage of a green
+# source, of a red source of p2, to a creature, to p1 and in combat.
+scenario noncombat-damage-of-red-sources-is-raised-to-a-creatures-power
+cites 614.1a 208.1
+source cr-rule 614.1a
+seats 2
+format duel
+tag damage replacement oracle
+def "Card A" oracle d3b7b541-6f05-46c1-8031-c848c4bd4635
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Pinger" as @red
+card p1 battlefield "Bear" as @green
+card p2 battlefield "Pinger" as @theirs
+card p2 battlefield "Elephant" as @m
+card p1 hand "Growth" as @grow
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+life p2 60
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @red target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 56
+
+[actions]
+p1 op DEAL_DAMAGE @green p2 1
+p1 op DEAL_DAMAGE @theirs p2 1
+p1 op DEAL_DAMAGE @red @m 1
+p1 op DEAL_DAMAGE @red p1 1
+
+[expect]
+life p2 54
+damage @m 1
+life p1 19
+
+[actions]
+p1 op DEAL_DAMAGE @red p2 4
+p1 op DEAL_DAMAGE @red p2 5
+
+[expect]
+life p2 45
+
+[actions]
+p1 cast @grow target @a
+p1 pass
+p2 pass
+p1 op DEAL_DAMAGE @red p2 5
+
+[expect]
+life p2 38
+
+[actions]
+p1 op UNTAP @red
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @red p2
+p1 attack done
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 37

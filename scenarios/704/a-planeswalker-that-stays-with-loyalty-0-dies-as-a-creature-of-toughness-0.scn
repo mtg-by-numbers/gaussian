@@ -1,0 +1,50 @@
+# Card A (Oracle id 3ebd64d2) keeps a planeswalker with loyalty 0. One that has become a creature too is put into the graveyard for its
+# toughness of 0 or less all the same (CR 704.5f): the rule is about its loyalty alone (CR 704.5i). A 0/0 of p1 goes at once, and
+# so does a planeswalker of p2 with loyalty 0.
+scenario a-planeswalker-that-stays-with-loyalty-0-dies-as-a-creature-of-toughness-0
+cites 704.5f 704.5i
+source cr-rule 704.5f
+seats 2
+format duel
+tag sba loyalty planeswalker oracle
+def "Card A" oracle 3ebd64d2-c178-45a2-a51f-9869754baa0f
+def "Walker" oracle 7340dbcb-4b26-4038-be8c-a89e76294221
+def "Small Hound" oracle 139fb542-89fd-4b9e-87e6-ec925bcca93a
+def "Withering" oracle 01823ab7-b9f6-48bc-b45c-9b0fabc6f657
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Walker" as @w counter loyalty 0
+card p1 battlefield "Small Hound" as @d
+card p2 battlefield "Walker" as @v counter loyalty 0
+card p1 hand "Withering" as @one
+card p1 hand "Withering" as @two
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {B}{B}{C}{C}{C}{C}{C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p1 cast @one target @w
+p1 pass
+p2 pass
+
+[expect]
+stats @w 2 2
+counter @w loyalty 0
+zone @w battlefield
+zone @d graveyard
+zone @v graveyard
+
+[actions]
+p1 cast @two target @w
+p1 pass
+p2 pass
+
+[expect]
+zone @w graveyard
+zone @a battlefield

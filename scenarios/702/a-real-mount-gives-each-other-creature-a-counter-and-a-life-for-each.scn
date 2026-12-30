@@ -1,0 +1,55 @@
+# Four seats. A real Mount (Oracle id b00f316d-7c82-40e6-80e5-9f36434590a3) attacks while saddled (CR 702.171b): a
+# +1/+1 counter on each other creature p1 controls, and p1 gains 1 life for each of those creatures (CR 608.2c),
+# two here, neither the Mount nor the creature of p2 among them.
+scenario a-real-mount-gives-each-other-creature-a-counter-and-a-life-for-each
+cites 702.171b
+source cr-rule 702.171b
+seats 4
+format commander
+tag keyword trigger attack counters life oracle multiplayer
+def "Great Cat" oracle b00f316d-7c82-40e6-80e5-9f36434590a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Great Cat" as @m
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m
+p1 choose @a
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 1
+counter @m +1/+1 0
+counter @o +1/+1 0
+life p1 42

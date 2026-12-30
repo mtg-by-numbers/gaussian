@@ -68,7 +68,7 @@ pub const PAY_MAY: u8 = HAND | SOURCE;
 
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
-pub(super) const SOURCE_FLAG: u8 = 1;
+pub(super) const SOURCE_FLAG: u8 = gx_state::event::emit::choose_pick::SOURCE_FLAG;
 
 /// Third tail byte: the mixed frame poses seats only (`CHOOSE_SEAT`,
 /// [`begin_seats`], CR 608.2d, 102.3, 800.4a).

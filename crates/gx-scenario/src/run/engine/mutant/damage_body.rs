@@ -48,6 +48,9 @@ group! {
     ChosenSourceUnread,
     /// The text of a prevention of the next time counts the damage of one recipient alone (wrong, CR 615.8).
     NextTimeCountsTheFirst,
+    /// What was applied to damage before a text was put beside it is applied to the damage of that text too (wrong,
+    /// CR 614.5, 616.1f).
+    TextBesideStartsUnapplied,
     /// A trigger made by the text that follows prevented damage is about nothing (wrong, CR 603.12).
     TextTriggerAboutNothing,
     /// A trigger made by the text that follows prevented damage knows a source that left before as the card
@@ -78,6 +81,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NextTimeEndsWithNonePrevented, "next-time-ends-with-none-prevented"),
     (M::ChosenSourceUnread, "shield-source-kept-apart-unread"),
     (M::NextTimeCountsTheFirst, "next-time-text-counts-the-first"),
+    (M::TextBesideStartsUnapplied, "text-beside-damage-starts-unapplied"),
     (M::TextTriggerAboutNothing, "trigger-of-a-text-about-nothing"),
     (M::TextTriggerForgetsSource, "trigger-of-a-text-forgets-the-source"),
 ];
@@ -192,6 +196,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ward-gains-life-for-all-it-prevents-of-a-black-source"],
     ),
     (
+        M::TextBesideStartsUnapplied,
+        &["614.5", "616.1f"],
+        &[
+            "a-real-eye-deals-as-much-as-the-doubled-damage-and-not-twice-that",
+            "a-real-eye-between-two-doublings-is-met-by-the-second-alone",
+            "a-real-eye-deals-as-much-as-the-damage-two-doublings-made",
+        ],
+    ),
+    (
         M::ChosenSourceUnread,
         &["609.7a", "614.9"],
         &[
@@ -246,6 +259,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-equipment-prevents-as-much-damage-as-you-have-creatures",
             "a-real-instant-makes-every-damage-of-the-turn-two",
             "a-real-hydra-trades-a-counter-for-each-damage-while-it-has-one",
+            "noncombat-damage-of-red-sources-is-raised-to-a-creatures-power",
         ],
     ),
     (
@@ -257,6 +271,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-giant-prevents-the-small-damage-of-each-source",
             "a-real-giant-prevents-small-damage-unless-it-is-doubled-first",
             "a-real-accord-prevents-damage-between-two-creatures-of-one-colour",
+            "noncombat-damage-of-red-sources-is-raised-to-a-creatures-power",
         ],
     ),
     (
@@ -308,6 +323,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NextTimeEndsWithNonePrevented, "gx-core::replace::shield"),
     (M::ChosenSourceUnread, "gx-state::event::emit"),
     (M::NextTimeCountsTheFirst, "gx-core::replace::body"),
+    (M::TextBesideStartsUnapplied, "gx-core::replace::body"),
     (M::TextTriggerAboutNothing, "gx-core::exec::delay"),
     (M::TextTriggerForgetsSource, "gx-core::trigger::link"),
 ];

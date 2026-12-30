@@ -244,7 +244,8 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
         TriggerEvent::NthEachTurn(inner, _)
         | TriggerEvent::FromNthEachTurn(inner, _)
         | TriggerEvent::NthOfTurn(inner, _)
-        | TriggerEvent::OnceEachTurn(inner) => left_battlefield(inner),
+        | TriggerEvent::OnceEachTurn(inner)
+        | TriggerEvent::OnceEver(inner) => left_battlefield(inner),
         _ => false,
     }
 }
@@ -299,7 +300,7 @@ pub(super) fn names_player() -> bool {
 fn is_declaration(ev: &TriggerEvent) -> bool {
     match ev {
         TriggerEvent::AttacksWith { .. } | TriggerEvent::AttacksWhole { .. } => true,
-        TriggerEvent::OnceEachTurn(inner) => is_declaration(inner),
+        TriggerEvent::OnceEachTurn(inner) | TriggerEvent::OnceEver(inner) => is_declaration(inner),
         _ => false,
     }
 }

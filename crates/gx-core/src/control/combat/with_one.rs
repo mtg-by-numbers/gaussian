@@ -151,6 +151,7 @@ impl WithOne {
                         seat: s,
                         walker: true,
                         ctl: s,
+                        slot: slot as u16,
                     },
                     t,
                 );

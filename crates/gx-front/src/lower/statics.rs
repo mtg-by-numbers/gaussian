@@ -45,10 +45,11 @@ use cond::cond;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop};
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 use std::cell::RefCell;
 
 mod cond;
@@ -573,7 +574,15 @@ fn gated(c: &Value, one: &Value, invert: bool) -> Result<Ability, Refusal> {
     let gate = |s: &StaticAbility| cond(c, s).map(|g| if invert { negate(g) } else { g });
     match super::ability::ability(one)? {
         Ability::Static(mut s) => {
-            s.cond = Some(gate(&s)?);
+            let when = gate(&s)?;
+            // CR 510.1a: the rule itself is about a power below 0, and says nothing without that.
+            if matches!(s.changes.as_slice(), [Change::Rule(r)] if **r == Rule::PositivePower) {
+                let below = Filter::Compare(Prop::Power, Cmp::Lt, Num::Fixed(0));
+                return (when == StaticCond::SourceMatches(Box::new(below)))
+                    .then_some(Ability::Static(s))
+                    .ok_or_else(|| shape("assigned as a positive power"));
+            }
+            s.cond = Some(when);
             Ok(Ability::Static(s))
         }
         // CR 601.2f, 611.3a: "during your turn, spells you cast cost {1} less to cast".

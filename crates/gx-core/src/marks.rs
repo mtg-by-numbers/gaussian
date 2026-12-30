@@ -355,6 +355,13 @@ pub mod link {
     pub const CREWED: u16 = 0x7E98;
     /// [`CREWED`] for a permanent tapped to saddle another (CR 702.171c).
     pub const SADDLED: u16 = 0x7E99;
+    /// Id on a declared attacker holding the players it was declared against this turn, a bit a seat (CR 508.1b,
+    /// 508.6): kept through its later combats, unlike [`ATTACKED_SEATS`], which one attacker holds for each seat of
+    /// one step. An attack on a planeswalker or a battle, and a creature put onto the battlefield attacking (CR
+    /// 508.4), add none. Written with the declaration (`control::combat::attack_tap`) and only in a program that
+    /// asks ([`gx_prog::side::ATTACKED_PLAYERS`]). Its owner is the whole reference, so an object that left and came
+    /// back has none (CR 400.7). Per-turn.
+    pub const ATTACKED_PLAYERS: u16 = 0x7E9D;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
@@ -417,6 +424,9 @@ pub mod link {
     /// activated, "activate only once" (CR 602.5b): an object-lifetime mark, so
     /// CR 400.7 ends it with the object (`control::activate::costs::loyalty`).
     pub const ACT_ONCE: u16 = 0x7F65;
+    /// Id on a permanent holding the routine id of a triggered ability that has triggered, "triggers only
+    /// once" (CR 603.2h): an object-lifetime mark, so CR 400.7 ends it with the object (`trigger::pend`).
+    pub const TRIG_ONCE_EVER: u16 = 0x7FC9;
     /// Id on a spell paid with rider mana whose creature filter it passed
     /// (CR 106.6, 601.2h): bit 0 for haste until end of turn, bit 1 for
     /// indefinite haste while on the battlefield. A permission that gives the spell haste writes bit 0
@@ -747,6 +757,7 @@ pub mod link {
         (LEFT_TYPES, "LEFT_TYPES"),
         (CREWED, "CREWED"),
         (SADDLED, "SADDLED"),
+        (ATTACKED_PLAYERS, "ATTACKED_PLAYERS"),
         (RIOT, "RIOT"),
         (ENTER_PRICE, "ENTER_PRICE"),
         (UNLEASH, "UNLEASH"),
@@ -778,6 +789,7 @@ pub mod link {
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),
         (ACT_ONCE, "ACT_ONCE"),
+        (TRIG_ONCE_EVER, "TRIG_ONCE_EVER"),
         (MANA_RIDER, "MANA_RIDER"),
         (HELD, "HELD"),
         (SPENT_WU, "SPENT_WU"),

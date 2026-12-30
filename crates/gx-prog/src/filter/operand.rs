@@ -46,6 +46,9 @@ pub mod kind {
     /// What the scan's source chose as it entered: the value of kind `arg` of
     /// [`chosen`](crate::chosen) (CR 607.2d); one that chose nothing has none, and its atom fails.
     pub const CHOSEN: u8 = 13;
+    /// The `reg` of a [`PROP_OF`] that is the object the source is attached to (CR 301.5, 303.4): no target's, whose
+    /// places end at [`MAX_TARGET_REFS`](crate::filter::MAX_TARGET_REFS).
+    pub const HOST: u8 = 9;
     /// The `reg` of an [`EVENT_AMOUNT`] that is the X its source was cast with (CR 107.3m).
     pub const CAST_X: u8 = 1;
     /// The `reg` of a [`SET`] that leaves the candidate itself out: "another" of the set.
@@ -73,6 +76,7 @@ pub struct Operand {
 }
 
 const _: () = assert!(core::mem::size_of::<Operand>() == 16);
+const _: () = assert!(crate::filter::MAX_TARGET_REFS < kind::HOST as usize);
 
 impl Operand {
     /// The unused slot.
@@ -93,11 +97,16 @@ impl Operand {
     /// The earlier target whose property the operand is ("with power less than or equal to that
     /// creature's power"; CR 115.3, 601.2c): it is set with that target, not with the other operands.
     pub const fn of_target(&self) -> Option<u8> {
-        if self.kind == kind::PROP_OF && self.reg != 0 {
+        if self.kind == kind::PROP_OF && self.reg != 0 && self.reg != kind::HOST {
             Some(self.reg - 1)
         } else {
             None
         }
+    }
+
+    /// Whether it is a property of the object the source is attached to (CR 301.5, 303.4).
+    pub const fn of_host(&self) -> bool {
+        self.kind == kind::PROP_OF && self.reg == kind::HOST
     }
 }
 

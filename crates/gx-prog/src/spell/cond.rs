@@ -396,6 +396,8 @@ pub const DEFENDER_COUNTERS: u8 = 77;
 /// The damage of the event compares by `cmp` with the toughness that the creature it was dealt to had as it was dealt,
 /// whatever damage was marked on it (CR 120.3, 603.2).
 pub const DAMAGE_VS_TOUGHNESS: u8 = 79;
+/// The ability's controller is activating a craft ability (CR 602.2, 702.167a), read as the event occurs.
+pub const CRAFTING: u8 = 80;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -524,4 +526,5 @@ pub const ALL: &[(u8, &str)] = &[
     (LATER_DRAW, "LATER_DRAW"),
     (DEFENDER_COUNTERS, "DEFENDER_COUNTERS"),
     (DAMAGE_VS_TOUGHNESS, "DAMAGE_VS_TOUGHNESS"),
+    (CRAFTING, "CRAFTING"),
 ];

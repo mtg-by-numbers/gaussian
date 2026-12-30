@@ -9,7 +9,7 @@
 //! | `rule` | `CHOOSE_HAND`'s second operand (`choose_hand::rule`), a limit the game gives in a register | 608.2d |
 //! | `pile` | the mode `PILE`: any number of them are one pile, `sR` the other; `routine::pile` has the choice | 700.3 |
 //! | `also` | for each: its objects into `sN` without the picks (`#3`), the same pick over `sN`, and `SET_OP sP, sN, #2` | 608.2d |
-//! | `share` | `Again`: `sN` keeps the picks; `Most`: when `sN` has one object alone, the first pick is made without it if it leaves another ([`leave_one`]) | 608.2d, 609.3 |
+//! | `share` | `Again`: `sN` keeps the picks; `Most`: each set without what can't be sacrificed ([`gives`]), and when `sN` has one object alone, the first pick is made without it if it leaves another ([`leave_one`]) | 608.2d, 609.3, 614.17b |
 //! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
 //! | `each` | `SET_OP` empties `sK` (and `sR`); `FOR_EACH_SEAT rS`: the offered set for the seat in `rS` (`bound_count::set`), its pick, `SET_OP sK, sP, #2`; `NEXT` | 101.4, 608.2d |
 //! | `votes` | each pick adds one to its object's number (`counters_on::shared::Numbers`) and `sK` is the objects with the greatest | 701.38a |
@@ -386,6 +386,9 @@ fn offered(
     } else {
         "CHOOSE_HAND"
     };
+    if x.share == Share::Most {
+        gives(set, t);
+    }
     t.lines.push(format!("{op} r{set}, #{rule}, r{k}"));
     if let Some((first, more)) = x.also.split_first() {
         // CR 608.2d: each object fills one place, so what is picked is offered no more, unless
@@ -398,6 +401,9 @@ fn offered(
             t.next = word;
             if x.share != Share::Again {
                 left_over(next, set, t);
+            }
+            if x.share == Share::Most {
+                gives(next, t);
             }
             t.lines.push(format!("{op} r{next}, #0, r{k}"));
             // Scoped wrong compile (CR 608.2d): the later pick takes the place of the one before it.
@@ -429,12 +435,18 @@ fn leave_one(
     let [second] = &x.also[..] else {
         return Err("engine:pick of the most of several kinds".into());
     };
+    // Wrong compile (scenario mutant): any object of the first kind may be picked.
+    if on("kinds-given-up-may-be-one") {
+        return Ok(());
+    }
     let mark = t.next;
     let other = empty(t)?;
     mill_this_way::collect_into(second, other, c, t)?;
     c.regs = c.regs.max(t.next);
     t.next = mark;
     let n = t.reg()?;
+    gives(set, t);
+    gives(other, t);
     t.lines.push(format!("COUNT_SET r{n}, s{other}, #0"));
     t.lines.push(format!("EQ r{n}, r{n}, #1"));
     let several = super::flow::hole(t);
@@ -450,6 +462,13 @@ fn leave_one(
     super::flow::fill(t, several, format!("JUMP_IF_NOT r{n}, #{end}"));
     super::flow::fill(t, left, format!("JUMP_IF r{n}, #{end}"));
     Ok(())
+}
+
+/// Takes out of set register `s` what can't be sacrificed (`gx-core::exec::sets::set_op::GIVES`; CR 608.2d, 614.17b).
+/// The pick that follows stands right behind it, and is not read ahead to its move.
+fn gives(s: u8, t: &mut Text<'_>) {
+    t.lines
+        .push(format!("SET_OP s{s}, s{s}, #{}", super::attach::GIVES));
 }
 
 /// The offered objects `r` without the picks `set` of `x` (CR 700.3a).

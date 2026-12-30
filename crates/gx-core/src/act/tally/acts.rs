@@ -29,7 +29,9 @@ fn any(prog: &dyn Program, rows: &[Event]) -> bool {
     const KINDS: u128 = K::AddCounters.mask() | K::Act.mask();
     let watched = |e: u8| prog.history_watches().iter().any(|w| w.edge == e);
     rows.iter().take(MAX_ROWS).any(|e| {
-        kind_of(e.kind).is_some_and(|k| KINDS & k.mask() != 0) || begun(e).is_some_and(watched)
+        kind_of(e.kind).is_some_and(|k| KINDS & k.mask() != 0)
+            || begun(e).is_some_and(watched)
+            || e.kind == K::RemoveCounters as u8 && watched(edge::ENERGY_LOST)
     })
 }
 
@@ -55,6 +57,9 @@ pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<
         }
         return;
     }
+    if ev.kind == K::RemoveCounters as u8 {
+        return energy(watches, ev, pre);
+    }
     let what = match ev.cause {
         _ if ev.kind != K::Act as u8 => match begun(ev) {
             // Engine point (CR 603.2): wrong, no upkeep is counted.
@@ -75,6 +80,24 @@ pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<
     let both = |e: u8| one && (e == edge::SCRIED || e == edge::SURVEILLED);
     for (k, _) in (watches.iter().enumerate()).filter(|(_, w)| w.edge == what || both(w.edge)) {
         pre.watched(ev.seat(), k);
+    }
+}
+
+/// Counts the energy a player paid for a cost or lost by an effect, each counter one (CR 107.14), of the
+/// `RemoveCounters` row `ev`.
+fn energy(watches: &[gx_prog::spell::tally::Watch], ev: &Event, pre: &mut Pre<'_>) {
+    if ev.a != 0 || ev.c() & 0xff != u32::from(gx_state::event::counter::ENERGY) {
+        return;
+    }
+    let n = (ev.c() >> 8).min(u32::from(u16::MAX)) as u16;
+    // Engine point (CR 107.14): wrong, a payment counts once, however much it was.
+    let n = if gx_state::mutant::on("energy-lost-counts-once") {
+        n.min(1)
+    } else {
+        n
+    };
+    for (k, _) in (watches.iter().enumerate()).filter(|(_, w)| w.edge == edge::ENERGY_LOST) {
+        pre.watched_points(ev.seat(), k, n);
     }
 }
 

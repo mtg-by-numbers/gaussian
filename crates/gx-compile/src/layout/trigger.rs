@@ -666,7 +666,7 @@ pub(super) fn event_parts<'a>(
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
-        T::Batch(_) | T::PairOther(..) | T::OnceEachTurn(..) => {
+        T::Batch(_) | T::PairOther(..) | T::OnceEachTurn(..) | T::OnceEver(..) => {
             return Err(no_row(ev));
         }
         T::NthEachTurn(..) | T::FromNthEachTurn(..) | T::NthOfTurn(..) => {
@@ -812,6 +812,8 @@ fn no_row(ev: &TriggerEvent) -> Refusal {
             "engine:nested batch trigger".into()
         }
         TriggerEvent::OnceEachTurn(..) => "engine:nested once each turn".into(),
+        // The card's own trigger takes it off its event (`abilities`): a given or delayed one has no such limit.
+        TriggerEvent::OnceEver(..) => "engine:triggers only once, not printed".into(),
         _ => pending::trigger(ev),
     }
 }

@@ -1,0 +1,83 @@
+# Planeswalkers of the controller of Card A (Oracle id 3ebd64d2) stay with loyalty 0 (CR 704.5i): one that pays its last two counters does,
+# and one of p2 doesn't. With 0 it can still have the ability that Card A gives it activated, but not one that costs a counter. As Card A
+# goes, so does the planeswalker with 0.
+scenario a-planeswalker-with-loyalty-0-stays-while-a-permanent-says-so
+cites 704.5i 306.9
+source cr-rule 704.5i
+seats 2
+format duel
+tag sba loyalty planeswalker oracle
+def "Card A" oracle 3ebd64d2-c178-45a2-a51f-9869754baa0f
+def "Walker" oracle 7340dbcb-4b26-4038-be8c-a89e76294221
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Walker" as @w counter loyalty 2
+card p2 battlefield "Walker" as @theirs counter loyalty 2
+card p2 battlefield "Bear" as @m tapped
+card p1 battlefield "Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1 target @m
+p1 pass
+p2 pass
+
+[expect]
+zone @m graveyard
+zone @w battlefield
+counter @w loyalty 0
+not-offered activate @w 2
+not-offered activate @w 3
+
+[actions]
+p1 op DEAL_DAMAGE @b @theirs 2
+p1 pass
+
+[expect]
+zone @theirs graveyard
+zone @w battlefield
+
+[actions]
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+zone @w battlefield
+not-offered activate @w 1
+offered activate @w 2
+offered activate @w 3
+
+[actions]
+p1 activate @w ability 3
+p1 pass
+p2 pass
+
+[expect]
+counter @w loyalty 2
+life p1 21
+life p2 19
+
+[actions]
+p1 op DEAL_DAMAGE @b @w 2
+p1 pass
+
+[expect]
+zone @w battlefield
+counter @w loyalty 0
+
+[actions]
+p2 op DESTROY @a
+p2 pass
+
+[expect]
+zone @w graveyard

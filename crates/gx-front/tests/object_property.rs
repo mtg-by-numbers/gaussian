@@ -104,12 +104,9 @@ fn unsupported_information_property_or_object_keeps_refusal() {
             .as_deref(),
         Some("Expr::ObjectProperty")
     );
-    assert_eq!(
-        lower(&obj_prop("CurrentOrLastKnown", "Power", attached))
-            .err()
-            .as_deref(),
-        Some("Expr::ObjectProperty")
-    );
+    // CR 509.1b: a number of the object the source is attached to is an operand of a combat check;
+    // `gx-compile` refuses it everywhere else.
+    assert!(lower(&obj_prop("CurrentOrLastKnown", "Power", attached)).is_ok());
 }
 
 /// CR 107.3e, 603.2: X is a number of the event's spell in a cast trigger's body only, and of

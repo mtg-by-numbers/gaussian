@@ -115,32 +115,39 @@ fn filtered(f: &Value) -> Option<Vec<Value>> {
     )
 }
 
-/// "Whenever you play a card" (CR 701.18b): a player event `p` of a land played or a spell cast, from exile
-/// where it says so, as the two events (`None` for any other).
-fn plays_card(p: &Value) -> Option<Vec<Value>> {
+/// The spells whose cast plays a card (CR 701.18b), from exile with `from_exile`: the one reader of it.
+pub(super) fn spell_played(from_exile: bool) -> Value {
+    let one = |k: &str, v: Value| Value::Obj(vec![(k.into(), v)]);
+    let kind = |k: &str| one("kind", Value::Str(k.into()));
+    // CR 707.12: a copy of a card is cast, but only a card is played.
+    // Wrong lowering: a copy is played too.
+    let card = if crate::toggle::on("plays-a-copy-of-a-card") {
+        kind("Any")
+    } else {
+        kind("IsCard")
+    };
+    if !from_exile {
+        return card;
+    }
     let node = |k: &str, v: Value| {
         Value::Obj(vec![
             ("kind".into(), Value::Str(k.into())),
             ("args".into(), v),
         ])
     };
+    let exile = one("from", one("Shared", Value::Str("Exile".into())));
+    node("AllOf", Value::Arr(vec![card, node("Cast", exile)]))
+}
+
+/// "Whenever you play a card" (CR 701.18b): a player event `p` of a land played or a spell cast, from exile
+/// where it says so, as the two events (`None` for any other).
+fn plays_card(p: &Value) -> Option<Vec<Value>> {
     let one = |k: &str, v: Value| Value::Obj(vec![(k.into(), v)]);
     let any = one("kind", Value::Str("Any".into()));
-    // CR 707.12: a copy of a card is cast, but only a card is played.
-    // Wrong lowering: a copy is played too.
-    let card = if crate::toggle::on("plays-a-copy-of-a-card") {
-        any.clone()
-    } else {
-        one("kind", Value::Str("IsCard".into()))
-    };
     let (land, spells) = match p.get("event")?.str()? {
-        "PlaysCard" if kind(p.get("objects")?) == Some("Any") => ("PlaysLand", card),
+        "PlaysCard" if kind(p.get("objects")?) == Some("Any") => ("PlaysLand", spell_played(false)),
         "PlaysCardFromExile" if in_exile(p.get("objects")?) => {
-            let exile = one("from", one("Shared", Value::Str("Exile".into())));
-            (
-                "PlaysLandFromExile",
-                node("AllOf", Value::Arr(vec![card, node("Cast", exile)])),
-            )
+            ("PlaysLandFromExile", spell_played(true))
         }
         _ => return None,
     };
@@ -276,6 +283,10 @@ fn split(x: (&Value, Option<&Value>), alts: &[Value]) -> Result<Vec<Ability>, Re
         // CR 603.2h: the rows of one limit are found among a card's plain triggers only.
         if x.1.is_some() && matches!(a, TriggerEvent::OnceEachTurn(_)) {
             return Err(shape("limit on any of in a scope"));
+        }
+        // CR 603.2h: one limit for all its events, which no row of a card says.
+        if events.len() > 1 && matches!(a, TriggerEvent::OnceEver(_)) {
+            return Err(shape("any of that triggers only once"));
         }
         if events.iter().skip(i + 1).any(|b| overlap(a, b)) {
             return Err(shape("any of overlap"));
@@ -483,8 +494,7 @@ const fn occurrence(deed: PlayerDeed) -> PlayerDeed {
 }
 
 fn class(e: &TriggerEvent) -> Class {
-    use Class::Other;
-    use TriggerEvent as T;
+    use {Class::Other, TriggerEvent as T};
     match e {
         T::ZoneChange {
             to: Zone::Battlefield,
@@ -514,9 +524,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesBlocked(_) => Other(18),
         // CR 509.3g: the same declaration point, but a different engine row.
         T::AttacksUnblocked(_) => Other(23),
-        // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
-        // same engine event as a plain becomes-tapped and never proved
-        // disjoint from it.
+        // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the same engine event as a
+        // plain becomes-tapped and never proved disjoint from it.
         T::BecomesTapped(_) | T::Taps { .. } | T::TappedForMana { .. } => Other(2),
         // CR 701.26b: becoming untapped is its own occurrence.
         T::BecomesUntapped(_) => Other(42),
@@ -609,7 +618,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::NthEachTurn(inner, _)
         | T::FromNthEachTurn(inner, _)
         | T::NthOfTurn(inner, _)
-        | T::OnceEachTurn(inner) => class(inner),
+        | T::OnceEachTurn(inner)
+        | T::OnceEver(inner) => class(inner),
         T::Batch(inner) | T::PairOther(inner, _) => class(inner),
     }
 }
@@ -652,7 +662,8 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::NthEachTurn(inner, _)
         | T::FromNthEachTurn(inner, _)
         | T::NthOfTurn(inner, _)
-        | T::OnceEachTurn(inner) => objects(inner),
+        | T::OnceEachTurn(inner)
+        | T::OnceEver(inner) => objects(inner),
         T::Batch(inner) | T::PairOther(inner, _) => objects(inner),
         _ => None,
     }
@@ -667,7 +678,7 @@ fn one_object(e: &TriggerEvent) -> Option<&Filter> {
         // Damage grouped by recipient is one occurrence of several sources.
         T::Damage(x) if x.per != Per::Recipient => Some(&x.sources),
         T::Damage(_) => None,
-        T::OnceEachTurn(inner) => one_object(inner),
+        T::OnceEachTurn(inner) | T::OnceEver(inner) => one_object(inner),
         other => objects(other),
     }
 }

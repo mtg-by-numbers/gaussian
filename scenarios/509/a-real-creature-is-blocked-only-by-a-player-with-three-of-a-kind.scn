@@ -1,0 +1,68 @@
+# The creature of p1 (Oracle id b81ed78a) can't be blocked unless the defending player controls three or more
+# creatures that share a creature type (CR 509.1b, 205.3m). p2 controls two Bears and one that is every
+# creature type. p3 controls three creatures of three types, and the three of p1 do not count.
+scenario a-real-creature-is-blocked-only-by-a-player-with-three-of-a-kind
+cites 509.1b 205.3m
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Beast" oracle b81ed78a-1bcc-4a98-8d06-6c9fdff0a8d3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Morph" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Stand-in Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @a
+card p1 battlefield "Stand-in Beast" as @b
+card p1 battlefield "Stand-in Beast" as @c
+card p2 battlefield "Stand-in Bear" as @two
+card p2 battlefield "Stand-in Bear" as @too
+card p2 battlefield "Stand-in Morph" as @morph
+card p3 battlefield "Stand-in Bear" as @three
+card p3 battlefield "Stand-in Ogre" as @ogre
+card p3 battlefield "Stand-in Myr" as @myr
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 attack @giant p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @two @a
+offered block @morph @a
+
+[actions]
+p2 block @two @a
+p2 block done
+
+[expect]
+decision p3 blockers
+offered block @three @giant
+not-offered block @three @b
+not-offered block @ogre @b
+
+[actions]
+p3 block done
+
+[expect]
+blocking @two
+attacking @b

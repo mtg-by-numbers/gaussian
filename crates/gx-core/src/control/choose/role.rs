@@ -230,9 +230,9 @@ pub fn secret_of(
     let op = |pc: u16| crate::control::resolve::fused::instr_in(prog, slots, frames, at, pc);
     let hide = (0..).map_while(|pc| Some((pc, op(pc)?)));
     let (hide, _) = hide.into_iter().find(|(_, i)| i.op == Opcode::HideAnswer)?;
-    let asks = op(hide.checked_sub(1)?)?;
-    if asks.op == Opcode::ChooseSeat {
-        // `gx-compile::routine::pick_player::asked`: the seat that is left out is taken off the mask first.
+    let (asks, of_player) = crate::exec::asked_before(hide, op)?;
+    if of_player {
+        // `gx-compile::routine::pick_player::question`: the seat that is left out is taken off the mask first.
         let others =
             (hide.saturating_sub(6)..hide).any(|pc| op(pc).is_some_and(|i| i.op == Opcode::Sub));
         return Some(SecretOf::Seats { others });

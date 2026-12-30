@@ -47,6 +47,10 @@ pub enum Quality {
     Than(Than),
     /// Has at least so many of something.
     AtLeast(crate::flow::Measure, u8),
+    /// At least so many of the objects that pass the filter for it share a creature type (CR 205.3m).
+    Alike(crate::filter::Filter, u8),
+    /// No opponent of the controller has more life (CR 119.1): one with the most life among them.
+    MostLife,
     /// They have a poison counter (CR 122.1f).
     Poisoned,
     /// They are the monarch (CR 726.1).
@@ -55,6 +59,8 @@ pub enum Quality {
     Active,
     /// They attacked this turn (CR 508.1).
     Attacked,
+    /// The ability's source was declared as an attacker attacking them this turn (CR 508.1b, 508.6).
+    AttackedBySource,
     /// They lost life this turn (CR 119.3).
     LostLife,
     /// The ability's source dealt them damage this turn (CR 120.3a), combat damage only when true
@@ -67,7 +73,9 @@ impl Quality {
     pub fn counts(&self) -> Option<&crate::filter::Filter> {
         use crate::flow::Measure::Count;
         match self {
-            Self::Than(Than { by: Count(f), .. }) | Self::AtLeast(Count(f), _) => Some(f),
+            Self::Than(Than { by: Count(f), .. })
+            | Self::AtLeast(Count(f), _)
+            | Self::Alike(f, _) => Some(f),
             _ => None,
         }
     }

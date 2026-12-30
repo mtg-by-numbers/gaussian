@@ -1,0 +1,35 @@
+# CR 614.6, 603.12. Another token is made in place of the one that 2588f348 describes (5917216f). It did not make that one, so
+# "when you do" does not trigger, though a red permanent is there.
+scenario a-real-token-replaced-by-another-triggers-nothing
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle triggers tokens
+def "Stand-in Walker" oracle 2588f348-d7a3-46c8-9ace-dca53ed5ef99
+def "Red Thing" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Winged Host" oracle 5917216f-5b42-41fa-8976-401bdbeb782e
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w back-face counter loyalty 3
+card p1 battlefield "Red Thing" as @g
+card p1 battlefield "Winged Host" as @v
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+count p1 battlefield 4
+life p2 40

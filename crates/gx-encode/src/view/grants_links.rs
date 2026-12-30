@@ -374,6 +374,7 @@ impl SeatView<'_> {
             | link::DAMAGE_SEAT
             | link::DAMAGE_SEAT_ANY
             | link::ATTACKED_SEATS
+            | link::ATTACKED_PLAYERS
             | link::LAST_ATTACKS => {
                 let mut out = val & !0x00FF;
                 for seat in 0..self.seats().min(MAX_SEATS) as u8 {

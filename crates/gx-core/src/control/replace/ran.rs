@@ -167,8 +167,9 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G) -> bool {
             || kind(top) == Some(FrameKind::Replace as u8))
 }
 
-/// The effects that were applied to the draw in whose place the routine runs that makes this draw, by their
-/// numbers of now (CR 614.5); empty for a draw no such routine makes.
+/// The effects that were applied to the draw in whose place the routine runs that makes this draw, or to the
+/// damage that the routine's own damage is a part of, by their numbers of now (CR 614.5); empty for an event no such
+/// routine makes.
 #[cold]
 #[inline(never)]
 pub(crate) fn already<G: EmitStore + ?Sized>(g: &mut G, idx: &ReplIndex<'_>) -> Bits {

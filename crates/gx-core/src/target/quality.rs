@@ -22,7 +22,7 @@ use gx_view::derive::{Buffer as _, ViewId};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::trigger::cond::attacked_this_turn;
 use crate::trigger::cond::compare::{Measure, seat_against, seat_count};
-use crate::trigger::cond::designated_row;
+use crate::trigger::cond::{designated_row, distinct};
 
 /// Whether `seat` is what filter `f` asks of a target player of a spell or ability controlled by
 /// `by`, whose source is `source` and which stands on the stack as `o` (its source before that).
@@ -103,6 +103,27 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let at = (&cx.d.view(), cx.env.derive.prog);
             seat_against(cx.g, at, by, fx, (seat, other), (a.cmp, q::lead(a.value)))
         }
+        // CR 205.3m: the largest group of them that shares a creature type.
+        q::HAS if a.value & q::ALIKE != 0 => {
+            let at = (&cx.d.view(), cx.env.derive.prog);
+            let theirs = FilterCx {
+                controller: seat,
+                ..*fx
+            };
+            let shared = gx_prog::filter::values::ONE_CREATURE_TYPE;
+            let n = distinct::number(cx.g, at, &f.counted_by(), &theirs, shared);
+            n.min(i32::MAX as u32) as i32 >= q::lead(a.value)
+        }
+        // CR 102.3, 800.4a: of the opponents still in the game; a tie is enough.
+        q::MOST_LIFE => {
+            let live = cx.live_mask();
+            let at = (&cx.d.view(), cx.env.derive.prog);
+            // Engine point (CR 102.3): wrong, the asker's own life counts too.
+            let all = gx_state::mutant::on("most-life-among-all-players");
+            (0..8u8)
+                .filter(|&s| live >> s & 1 != 0 && s != seat && (all || s != other))
+                .all(|s| !seat_against(cx.g, at, Measure::Life, fx, (s, seat), (cmp::GT, 0)))
+        }
         q::HAS => {
             let at = (&cx.d.view(), cx.env.derive.prog);
             seat_count(cx.g, at, &f.counted_by(), fx, seat) >= q::lead(a.value)
@@ -111,6 +132,7 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         q::MONARCH => designated_row(cx.g, seat, gx_state::event::designation::MONARCH),
         q::ACTIVE => cx.g.regions().turn_plan.active == seat,
         q::ATTACKED => attacked_this_turn(cx.g, seat),
+        q::ATTACKED_BY_SOURCE => crate::marks::attacked_players(cx.g, fx.source) >> seat & 1 != 0,
         q::LOST_LIFE => crate::exec::tally::read(cx.g, usize::from(seat), tally::LIFE_LOST)
             .is_some_and(|n| n != 0),
         q::DAMAGED => crate::act::toxic::any_seats(cx.g, fx.source) >> seat & 1 != 0,

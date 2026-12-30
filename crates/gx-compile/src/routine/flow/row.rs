@@ -156,6 +156,11 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         | Expr::Watched { .. }
         | Expr::WatchedBy { .. }
         | Expr::DealtBy { .. }
+        | Expr::DealtTo {
+            to: ObjRef::Source,
+            by: None,
+            ..
+        }
         | Expr::Earlier(..) => Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n))),
         // CR 601.2h, 207.2c, 603.4: mana spent to cast the source or the event's subject.
         Expr::ManaSpent(o @ (ObjRef::Source | ObjRef::EventSubject), mask) => {

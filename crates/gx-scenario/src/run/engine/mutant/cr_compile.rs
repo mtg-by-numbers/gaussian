@@ -335,6 +335,7 @@ impl super::Mutation {
             Self::WhenYouDoAct(m) => Some(super::when_you_do_act::toggle(m)),
             Self::EngCaused(m) => super::eng_caused::toggle(m),
             Self::EngEarlierTurns(m) => super::eng_earlier_turns::toggle(m),
+            Self::EngWatchRecords(m) => super::eng_watch_records::toggle(m),
             Self::AttackedPlayers(m) => super::attacked_players::toggle(m),
             Self::Soulbond(m) => super::soulbond::toggle(m),
             Self::ExiledWithPermit(m) => super::exiled_with_permit::toggle(m),
@@ -378,6 +379,7 @@ impl super::Mutation {
     const fn act_toggle(self) -> Option<&'static str> {
         match self {
             Self::ActsHeard(m) => super::acts_heard::toggle(m),
+            Self::EngOnceEachTurn(m) => super::eng_once_each_turn::toggle(m),
             Self::PlaysHeard(m) => super::plays_heard::toggle(m),
             Self::EngCombatWindow(m) => super::eng_combat_window::toggle(m),
             Self::CausedRules(m) => super::caused_rules::toggle(m),
@@ -464,8 +466,8 @@ impl super::Mutation {
                 Some("intervening-on-resolve-only")
             }
             Self::Flow(super::flow::M::InterveningOnEventOnly) => Some("intervening-on-event-only"),
-            // The rule-wide loyalty mutants (CR 606.2 to 606.6, 306.5b,
-            // 704.5i) break a real planeswalker's compile the same way
+            // The rule-wide loyalty mutants (CR 606.2 to 606.6, 306.5b)
+            // break a real planeswalker's compile the same way
             // (`gx-compile::routine::m1p_loyalty`, `gx-front::lower::lanes::
             // m1p_loyalty`).
             // The rule-wide "activate only if" mutant (CR 602.1b, 602.5) drops a
@@ -490,7 +492,6 @@ impl super::Mutation {
             Self::Cr2Pwbattle(super::cr2_pwbattle::M::NoDefenseEntry) => {
                 Some("printed-defense-dropped")
             }
-            Self::Rules(super::rules::M::NoLoyaltyCheck) => Some("no-loyalty-check"),
             // M1P-6: the token-copy lane's wrong compiles; the rule-wide
             // "create N tokens creates one" (CR 701.7a) breaks a real token
             // copy's count the same way.

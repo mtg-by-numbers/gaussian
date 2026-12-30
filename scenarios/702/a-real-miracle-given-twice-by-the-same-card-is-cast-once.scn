@@ -1,5 +1,5 @@
-# Two permanents that are the same card, both p1's, each give a sorcery card in p1's hand miracle (CR 113.2c). Both offer the same cast,
-# so p1 reveals the card once, one trigger goes on the stack, and the card is cast for {2}.
+# Two permanents that are the same card, both p1's, each give a sorcery card in p1's hand miracle (CR 113.2c). Each is
+# an ability of its own: p1 is asked for each, reveals the card twice, and two triggers go on the stack. The card is cast for {2} once.
 scenario a-real-miracle-given-twice-by-the-same-card-is-cast-once
 cites 702.94a 113.2c
 source cr-rule 702.94a
@@ -35,8 +35,20 @@ p4 pass
 p1 choose 1
 
 [expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
 decision p1 priority main1
-stack 1
+stack 2
 
 [actions]
 p1 pass
@@ -47,5 +59,20 @@ p1 choose 1
 
 [expect]
 zone @m stack
-stack 1
+stack 2
 pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @m graveyard
+stack 0

@@ -79,7 +79,7 @@ mod reselect;
 mod resolved;
 #[path = "secret.rs"]
 mod secret;
-pub(crate) use secret::chosen_by;
+pub(crate) use secret::{asked_before, chosen_by};
 #[path = "status.rs"]
 mod status;
 pub(crate) use status::crown_can_be_barred;

@@ -49,7 +49,8 @@ group! {
     GainedAgainByItsControllerIsNothing,
     /// An act that can't be done is offered, or counts as done (wrong, CR 118.3, 118.12, 608.2d).
     ActAlwaysPossible,
-    /// Of two exiled cards an act puts into graveyards only one is put (wrong, CR 118.3, 608.2c).
+    /// Of two exiled cards an act puts into graveyards, or two cards it puts on a library's bottom, only one is
+    /// put (wrong, CR 118.3, 608.2c).
     PayByDoingExiledPutsOne,
 }
 
@@ -202,6 +203,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-processor-puts-two-exiled-cards-into-two-graveyards",
             "a-real-processor-that-needs-two-exiled-cards-asks-nothing-for-one",
             "a-real-processor-counters-a-spell-for-two-exiled-cards",
+            "a-real-beast-stays-for-two-cards-put-on-the-bottom-of-the-library",
+            "a-real-beast-is-sacrificed-with-one-card-to-put-on-the-bottom",
         ],
     ),
 ];

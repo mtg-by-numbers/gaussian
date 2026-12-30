@@ -261,7 +261,7 @@ fn killed_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The combat damage `u` deals (CR 510.1a): its power, or its toughness when
 /// a rule says so (CR 510.1c, 609.4), never below 0; none while an effect says
-/// it assigns none. A game whose program has
+/// it assigns none. A power below 0 may be read as positive ([`as_positive`]). A game whose program has
 /// no rule reads the power and nothing else.
 #[inline]
 pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -276,7 +276,26 @@ pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let rule = gx_state::mutant::on("combat-damage-is-toughness")
         || cx.env.derive.prog.has_rules()
             && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));
+    if u.power < 0 && !rule && as_positive(cx, u) {
+        return u32::from(u.power.unsigned_abs());
+    }
     chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
+}
+
+/// Whether `u`, whose power is below 0, says that it assigns combat damage as though that were positive (CR 510.1a,
+/// 609.4).
+#[cold]
+#[inline(never)]
+pub fn as_positive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    use gx_prog::player_rule::kind::POSITIVE_POWER;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let si = usize::from(u.obj.slot);
+    // Engine point (CR 510.1a): wrong, a power below 0 assigns none.
+    !gx_state::mutant::on("negative-power-assigns-none")
+        && crate::control::player_rules::names_object(prog, cx.g, &v, POSITIVE_POWER, si)
 }
 
 /// Whether a rule makes `u` assign combat damage by its toughness.

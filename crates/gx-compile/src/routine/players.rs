@@ -684,6 +684,7 @@ pub(super) fn cond(c: &Cond, k: u8, r: u8) -> Cond {
         Cond::Holds(d, p) => Cond::Holds(*d, player(p, k, r)),
         Cond::MaxSpeed(p) => Cond::MaxSpeed(player(p, k, r)),
         Cond::ActivePlayerIs(p) => Cond::ActivePlayerIs(player(p, k, r)),
+        Cond::SamePlayer(a, b) => Cond::SamePlayer(player(a, k, r), player(b, k, r)),
         other => other.clone(),
     }
 }

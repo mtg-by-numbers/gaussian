@@ -566,19 +566,15 @@ pub const fn next_incarnation(i: u16) -> u16 {
     }
 }
 
-/// The `k`-th card a run of draws takes from library segment `lib`: from its
+/// The `k`-th card a run of draws takes from the cards `lib` of a library ([`cards`]): from its
 /// top (CR 121.1).
 #[inline]
-pub fn drawn(lib: &[u16], k: usize) -> Option<u16> {
+pub fn drawn(mut lib: impl DoubleEndedIterator<Item = u16>, k: usize) -> Option<u16> {
     // Engine point (CR 121.1): wrong, a draw takes the bottom card.
     if crate::mutant::on("draw-takes-bottom-card") {
-        return lib
-            .len()
-            .checked_sub(k + 1)
-            .and_then(|i| lib.get(i))
-            .copied();
+        return lib.nth_back(k);
     }
-    lib.get(k).copied()
+    lib.nth(k)
 }
 
 /// The seats that know a slot's identity after it enters zone `to` (01,
@@ -775,6 +771,6 @@ pub const fn with_under(c: u32, seat: u8) -> u32 {
 mod class;
 mod fold;
 pub use class::{
-    CAUSES, ZONE_KINDS, ZQ, ZoneClass, cards_from, cards_in, classify, no_card, zone_class,
+    CAUSES, ZONE_KINDS, ZQ, ZoneClass, cards, cards_from, cards_in, classify, no_card, zone_class,
 };
 pub use fold::{Parts, reset_transient};

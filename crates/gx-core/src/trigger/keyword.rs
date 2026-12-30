@@ -15,7 +15,7 @@
 
 use self::l6_kw::{before_entry, reads_keywords};
 use self::part_filter::{on_battlefield, passes_part_filter};
-use crate::exec::pay::{PAY_UNLESS, PAY_WARD};
+use crate::exec::pay::{PAY_SCALE, PAY_UNLESS, PAY_WARD};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
@@ -216,18 +216,78 @@ const WARD_OPS: [Op; 5] = [
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
+/// [`WARD_OPS`] for "ward - pay life equal to this creature's power" (CR 702.21a, 608.2h): the power is read
+/// as the ability resolves, as it last was once the permanent left, and a power below 0 is 0 (CR 107.1b).
+/// ```text
+/// 0: GET r1, ctx.source, #power
+/// 1: MAX r1, r1, #0
+/// 2: PAY_COST r0, #PAY_WARD|PAY_UNLESS|PAY_SCALE|r1, #0
+/// 3: PAY_COST r0, #PAY_WARD|PAY_SCALE|r1|16, #0
+/// 4: JUMP_IF r0, #6
+/// 5: COUNTER ctx.event_a
+/// 6: RET
+/// ```
+const WARD_POWER_OPS: [Op; 7] = {
+    let [ask, pay, _, counter, ret] = WARD_OPS;
+    let scale = PAY_SCALE | 1 << 8;
+    let imm = (Mode::Imm as u8) << 4;
+    [
+        Op::new(
+            Opcode::Get,
+            (Mode::Reg as u8) | ((Mode::Ctx as u8) << 2) | imm,
+            1,
+            OpCtx::Source as u16,
+            gx_prog::filter::prop::POWER as u16,
+        ),
+        Op::new(
+            Opcode::Max,
+            (Mode::Reg as u8) | ((Mode::Reg as u8) << 2) | imm,
+            1,
+            1,
+            0,
+        ),
+        Op {
+            b: ask.b | scale,
+            ..ask
+        },
+        Op {
+            b: pay.b | scale,
+            ..pay
+        },
+        Op::new(
+            Opcode::JumpIf,
+            (Mode::Reg as u8) | ((Mode::Imm as u8) << 2),
+            0,
+            6,
+            0,
+        ),
+        counter,
+        ret,
+    ]
+};
+
 /// Empty routine for a synthetic ward cost-only ability.
 const WARD_COST_OPS: [Op; 1] = [Op::new(Opcode::Ret, 0, 0, 0, 0)];
 
 /// The `Spell` view for a resolving Ward trigger (CR 702.21a).
-pub fn ward_spell(ability: u16) -> Spell<'static> {
+pub fn ward_spell(prog: &dyn Program, ability: u16) -> Spell<'static> {
+    let reads = |l: &gx_prog::spell::Leg| l.kind == gx_prog::spell_legs::LIFE_VALUE;
+    // Engine point (CR 702.21a): wrong, a ward that costs life equal to a power costs none.
+    let of_power = ability & (WARD_MASK | WARD_TABLE) == WARD_LIFE_BASE | WARD_TABLE
+        && ward_cost_ability(prog, ability).is_some_and(|ab| ab.costs.iter().any(reads))
+        && !gx_state::mutant::on("ward-of-power-costs-nothing");
+    let (ops, regs): (&[Op], _) = if of_power {
+        (&WARD_POWER_OPS, 2)
+    } else {
+        (&WARD_OPS, 1)
+    };
     Spell {
         cost: [0; 8],
         additional: [0; 8],
         targets: &[],
-        ops: &WARD_OPS,
+        ops,
         consts: &[],
-        regs: 1,
+        regs,
         timing: Timing::Instant,
         routine: ability,
         modes: 0,

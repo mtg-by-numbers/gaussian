@@ -332,6 +332,35 @@ fn act_of_exiled(part: &Value, (payer, r): (&Value, i64)) -> Option<Vec<Value>> 
     ])
 }
 
+/// "Put two cards from your graveyard on the bottom of your library": the choice of that many cards of a zone of
+/// the payer's and the move of them, all at once (CR 118.3, 401.4, 608.2d). One card is `pay::moved`'s.
+fn act_of_moved(part: &Value, (payer, r): (&Value, i64)) -> Option<Vec<Value>> {
+    let mv = part.get("Move")?;
+    let [sel] = field(mv, "selections").arr()? else {
+        return None;
+    };
+    let (n, from) = (field(sel, "choose").get("Exactly")?, field(sel, "objects"));
+    if kind(from) != Some("Zone") || kind(n) != Some("Constant") {
+        return None;
+    }
+    // Wrong lowering (scenario mutant): one card is put, however many the act names.
+    let one = node("Constant", Value::Int(1));
+    let n = if crate::toggle::on("pay-by-doing-exiled-puts-one") {
+        &one
+    } else {
+        n
+    };
+    let put = object(vec![
+        ("destination", field(mv, "destination").clone()),
+        ("objects", node("Selected", Value::Int(r))),
+        ("qualifiers", Value::Arr(vec![])),
+    ]);
+    Some(vec![
+        step("ChooseObjects", pick_of(n, from.clone(), payer), r),
+        step("Move", put, u32::MAX.into()),
+    ])
+}
+
 /// "Remove a counter from each of two creatures you control": the choice among those that have one and
 /// the removal from what was chosen (CR 118.3, 122.1, 608.2d). `r`, the payment's result, names the choice.
 fn act_of_picks(removals: &Value, r: i64) -> Option<Vec<Value>> {
@@ -386,8 +415,9 @@ fn act_steps(part: &Value, (payer, r): (&Value, i64)) -> Option<Vec<Value>> {
         all.then(|| field(sel, "objects").clone())
     };
     let who = || node("One", payer.clone());
-    if let Some(steps) = act_of_exiled(part, (payer, r)) {
-        return Some(steps);
+    let chosen = act_of_exiled(part, (payer, r)).or_else(|| act_of_moved(part, (payer, r)));
+    if chosen.is_some() {
+        return chosen;
     }
     let (k, a) = if let Some(x) = part.get("ChangeTapState") {
         let objects = whole(x).filter(|_| matches!(field(x, "symbol"), Value::Bool(false)))?;

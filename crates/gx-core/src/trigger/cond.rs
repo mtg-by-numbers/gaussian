@@ -33,7 +33,7 @@ pub(crate) use view::{caused_view, holds_view, holds_view_for, number_view};
 pub(crate) mod compare;
 mod counter_nth;
 mod damage;
-mod distinct;
+pub(crate) mod distinct;
 mod nth;
 mod some_player;
 mod targets;
@@ -947,6 +947,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             ev.is_some_and(|e| targets::any(g, &v, prog, (&c.filter, &cx), e, how, |_| true))
         }
         // CR 603.2, 608.2: what causes the event, as it occurs.
+        cond::CRAFTING => crate::control::cause::crafting(g, prog, ctl),
         cond::CAUSED => ev.is_some_and(|e| caused::holds((g, &v, prog), c, (&cx, ctl), e)),
         k if distinct::property(k).is_some() => distinct::holds(g, &v, prog, c, &cx),
         // CR 603.4, 702.105a, 508.3a: seat comparisons and attacked-player tests; unknown kinds are false.

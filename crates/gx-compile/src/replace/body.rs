@@ -52,6 +52,7 @@ fn applies(w: BodyWhen) -> (u8, u8) {
         BodyWhen::AtLeast(n) => (when::AT_LEAST, n),
         BodyWhen::AtMost(n) => (when::AT_MOST, n),
         BodyWhen::SharesColour => (when::SHARES_COLOUR, 0),
+        BodyWhen::BelowSet => (when::BELOW_SET, 0),
     }
 }
 
@@ -210,6 +211,9 @@ fn step(s: &BodyStep, rider: usize, run: &mut Option<u8>, st: &Subtypes) -> Resu
         }
         BodyAct::Destroy => return Err("engine:destroyed instead of damaged".into()),
         BodyAct::Set => (act::SET, BodyOn::You, 0),
+        // Counter kinds stand below the numbers, and 0 is one of them.
+        BodyAct::SetTo(BodyNumber::Counters(_)) => return Err("engine:replacement body act".into()),
+        BodyAct::SetTo(n) => (act::SET, whose(*n), read(*n, st)?),
         BodyAct::ShuffleIn => (act::SHUFFLE_IN, BodyOn::Affected, 0),
         BodyAct::Heal => (act::HEAL, BodyOn::Affected, 0),
         BodyAct::More(n) => (act::MORE, whose(*n), read(*n, st)?),

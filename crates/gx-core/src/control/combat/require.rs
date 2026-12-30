@@ -508,7 +508,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Pref {
     let mut p = Pref {
         base: u8::from(must_attack(cx, u)),
-        target_reqs: active.attack_target_reqs(u),
+        target_reqs: active.attack_target_reqs(cx, u),
         ..Pref::default()
     };
     if p.base != 0 {
@@ -570,6 +570,7 @@ fn free_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         seat: w.controller,
         walker: true,
         ctl: w.controller,
+        slot: w.obj.slot,
     };
     active.attack_cost(cx, u, at).free()
 }

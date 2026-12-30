@@ -138,7 +138,9 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             MOVED
         }
         TriggerEvent::Batch(x) if damaged_players(x) => DEALT_TO,
-        TriggerEvent::OnceEachTurn(x) | TriggerEvent::NthEachTurn(x, _) => return body(x, f),
+        TriggerEvent::OnceEachTurn(x)
+        | TriggerEvent::OnceEver(x)
+        | TriggerEvent::NthEachTurn(x, _) => return body(x, f),
         _ => NONE,
     };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));

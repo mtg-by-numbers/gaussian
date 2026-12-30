@@ -348,6 +348,8 @@ pub enum BodyWhen {
     AtMost(u8),
     /// Damage to an object by another one that shares a colour with it (CR 105.2).
     SharesColour,
+    /// Less damage than the number its [`BodyAct::SetTo`] makes of it.
+    BelowSet,
 }
 
 /// One step of a [`DamageBody`], done `times` times the damage plus `fixed`.
@@ -398,6 +400,8 @@ pub enum BodyAct {
     Run(Box<crate::effect::Body>),
     /// What the damage would be dealt to is destroyed (CR 701.8a).
     Destroy,
+    /// The damage becomes the number (CR 614.1a).
+    SetTo(BodyNumber),
 }
 
 /// A number read as the damage would be dealt (CR 614.6, 615.1).

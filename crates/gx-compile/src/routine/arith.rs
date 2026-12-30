@@ -971,16 +971,6 @@ impl Performed {
         }
     }
 
-    /// Leaves the count of a mode's own effects for an arm in it; gives what [`Self::mode`] was.
-    pub(super) fn leave_mode(&mut self) -> bool {
-        core::mem::take(&mut self.mode)
-    }
-
-    /// Puts back what [`Self::leave_mode`] gave.
-    pub(super) fn set_mode(&mut self, mode: bool) {
-        self.mode = mode;
-    }
-
     /// Whether effect `i` of the list compiled is counted from the mode's own first one.
     pub(super) fn is_mode(&self) -> bool {
         self.mode

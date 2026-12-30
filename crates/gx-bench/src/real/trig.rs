@@ -47,6 +47,12 @@ impl RealBook {
         self.flat.once_with_prev(routine)
     }
 
+    /// Whether the row of `routine` triggers only once (`Program::once_ever`; CR 603.2h).
+    #[inline]
+    pub(super) fn once_ever_of(&self, routine: u16) -> bool {
+        self.flat.once_ever(routine)
+    }
+
     /// The members of that row's compound `cond`
     /// (`Program::trigger_cond_members`; CR 603.4).
     #[inline]

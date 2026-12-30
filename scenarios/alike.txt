@@ -76,6 +76,7 @@ MonarchNotHandedOver MonarchToNextSeat MonarchNotHandedOver: crown dropped, nobo
 NinjutsuDropsDefender NinjutsuNotAttacking NinjutsuDropsDefender: attacked target not recorded; NinjutsuNotAttacking: compile omits enter-attacking
 NoApnapRestart RaisedChoiceAfterPicker NoApnapRestart: the choice a seat's pick raises is asked of that seat alone, as a one-seat choice; RaisedChoiceAfterPicker: that choice is an APNAP round that starts at that seat, not the active one
 NoShroud ShroudReadAsHexproof NoShroud: card table drops shroud; ShroudReadAsHexproof: shroud swapped for hexproof
+OnceEverForgotten OnceEverIsEachTurn OnceEverForgotten: the engine keeps no mark of the one trigger; OnceEverIsEachTurn: the front end reads "only once" as "only once each turn"
 OneAtATime UnionArmsSplit OneAtATime: batch open and close removed; UnionArmsSplit: batch open moved just before the loop
 OpponentHistoryEvery OpponentHistoryStrict OpponentHistoryEvery: needs every opponent, not some; OpponentHistoryStrict: at-least compared as more-than
 OpponentsIncludeYou WalkerOwnLeader OpponentsIncludeYou: an opponents-only attack row also hears an attack on its controller; WalkerOwnLeader: an attacker of a planeswalker is its own player for the per-player leader

@@ -675,6 +675,9 @@ pub enum TriggerEvent {
     /// A permanent that is not saddled becomes so (CR 702.171b), the first time each turn: it stays saddled until the
     /// turn ends.
     BecomesSaddled(Filter),
+    /// "This ability triggers only once" around the inner event (CR 603.2h): an occurrence triggers it unless it has
+    /// triggered since its source became the object it is.
+    OnceEver(Box<TriggerEvent>),
 }
 
 /// A kind of sticker (CR 123.1) that a trigger of [`TriggerEvent::Stickered`] hears.
