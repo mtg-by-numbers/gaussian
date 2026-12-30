@@ -700,6 +700,12 @@ pub enum Repl {
         /// Which step is skipped (CR 502, 503, 504).
         step: Step,
     },
+    /// You skip your combat phases, each of them or only the next one (CR 500.11, 614.10): what an effect gives a
+    /// player for a time ([`crate::effect::SeatAbility`]).
+    SkipCombat {
+        /// Only the next one, which uses it up.
+        next: bool,
+    },
     /// "If a player would gain life, that player gains none, or loses that much
     /// life, instead" (CR 119.3, 614.1a).
     GainLifeInstead {

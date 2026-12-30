@@ -115,7 +115,9 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 84] = [
+    let mut ota = bs(OnlyTheseAttack, "OnlyTheseAttack/0", "only these attack");
+    ota.4 = pr.into();
+    let table: [Row; 88] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -157,6 +159,15 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(CantAttackUnless(l), "attack where", "CantAttackUnless/0"),
         rr(AttackNearest, "attack where", "AttackNearest/0"),
         rr(
+            AttackDespite {
+                despite: gx_ir::rule::AttackBar::Sickness,
+                whom: Filter::Any,
+                walkers: true,
+            },
+            "attack where",
+            "AttackDespite/0",
+        ),
+        rr(
             CantBlockUnless(Filter::Player(Box::new(gx_ir::players::Quality::Poisoned))),
             "attack where",
             "CantAttackUnless/1",
@@ -178,6 +189,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(DamageStays, "player rule", pr),
         rr(KeepsAtZeroLoyalty, "player rule", pr),
         rr(PositivePower, "player rule", pr),
+        rr(DespiteHexproofByAll, "player rule", pr),
+        rr(NoWardTriggers, "player rule", pr),
         rr(CantPlayLands, "player rule", pr),
         rr(DecidesBlocks, "player rule", pr),
         rr(HandSizeBy(-1), "player rule", pr),
@@ -264,6 +277,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         ),
         bs(au, "AssignAsUnblocked/0", "as unblocked"),
         ncd,
+        ota,
         (
             MustBlock,
             "BlockRequire/0".into(),
@@ -307,6 +321,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | DamageStays
             | KeepsAtZeroLoyalty
             | PositivePower
+            | DespiteHexproofByAll
+            | NoWardTriggers
             | DespiteHexproof
             | CantPlayLands
             | HandSizeBy(_)
@@ -335,7 +351,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | MustBeBlockedByTwo
             | MustBeBlockedByAllMatching(_)
             | MustAttackHostController
-            | MustAttackOneOf(_) => {}
+            | MustAttackOneOf(_)
+            | AttackDespite { .. } => {}
             MustAttackThatCombat => {}
             CantAttackYou { .. }
             | CantAttackUnless(_)
@@ -343,7 +360,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | CantAttackIf(_)
             | BlockedBy(_)
             | MaxBlockers(_) => {}
-            CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | BlockExtraEach(_) | NoCombatDamage => {}
+            CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | BlockExtraEach(_) | NoCombatDamage | OnlyTheseAttack => {}
             AssignAsUnblocked { .. } | Company { .. } | BlocksDespite(_) => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
         }

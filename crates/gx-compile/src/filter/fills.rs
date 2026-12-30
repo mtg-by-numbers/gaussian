@@ -80,6 +80,9 @@ pub const GOING: u16 = REPLACEMENT | needs::PRINTED;
 /// The spell of a permission to cast from a zone, as that spell would be (CR 601.3e): the choices and counters of
 /// the permission's source, what happened to the card this turn, and whether the spell has cycling.
 pub const PERMITTED: u16 = CHOICE | needs::OPERANDS | needs::DEFENDER | needs::PRINTED;
+/// What a permanent may enter as a copy of (CR 614.12a, 707.5): a number read as the choice is made, "the mana spent to
+/// cast it" among them (CR 601.2h).
+pub const ENTRY_COPY: u16 = needs::OPERANDS;
 /// The same of a replacement an effect made, whose maker may be gone with its choice.
 pub const MADE: u16 = counters::AT_SCOPE | needs::MARK;
 /// The source of combat damage, live as it is dealt (CR 510.2): its counters,

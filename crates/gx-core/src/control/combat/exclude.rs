@@ -130,7 +130,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             }
             if !has_slot(excl, slot as u16)
                 && let Some(u) = super::unit(self.0, slot)
-                && attack::candidate(self.0, &u, seat, &mut uc)
+                && attack::candidate(self.0, &scan.active, &u, seat, &mut uc)
             {
                 let fit = match &whole {
                     Some(w) => Some(w.fit(self.0, &scan, &u, (slot + 1, excl))?),

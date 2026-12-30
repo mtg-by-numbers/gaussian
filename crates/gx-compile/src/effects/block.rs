@@ -12,7 +12,7 @@ use gx_ir::continuous::Continuous;
 use gx_ir::effect::Recipient;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::rule::Rule;
-use gx_prog::combat::Scope as CheckScope;
+use gx_prog::combat::{Check, Scope as CheckScope};
 
 /// Whether `r` loads its runtime seat or attacker `ObjRef` into
 /// [`ATTACK_PLAYER_REG`] before `ADD_EFFECT` (CR 508.1d, 509.1c).
@@ -171,6 +171,24 @@ fn bars_target(
     }
 }
 
+/// The check that the objects of effect `x` alone can attack (CR 508.1c): objects that are named, not described.
+fn these_alone(x: &Continuous) -> Result<Check, Refusal> {
+    match x.on {
+        Recipient::Live(_) | Recipient::Objects(ObjSet::Zone { .. }) => {
+            Err("engine:only these attack set".to_owned())
+        }
+        _ => Ok(crate::combat::only_these_attack()),
+    }
+}
+
+/// `check`, unless it asks what the source of a static keeps of a player: an effect has no such source.
+fn of_an_effect(check: Check) -> Result<Check, Refusal> {
+    match crate::layout::quality::asks_kept(&check.who) {
+        true => Err("engine:attack where player by effect".to_owned()),
+        false => Ok(check),
+    }
+}
+
 /// The part of effect `x` for its rule `r` (CR 611.2c).
 pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<EffectPart, Refusal> {
     if let Some(op) = crate::rule::effect_op(r) {
@@ -227,6 +245,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
             )?
         }
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),
+        Rule::OnlyTheseAttack => these_alone(x)?,
         Rule::AssignAsUnblocked { may } => {
             let scope = creatures(x, one, "engine:as unblocked set")?;
             crate::combat::as_unblocked_effect(*may, scope)
@@ -254,7 +273,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         _ => return Err(crate::rule::refusal(r, "effect")),
     };
     let mut p = EffectPart::new(Op::Rule(0), from_regs);
-    p.block = Some(Box::new(check));
+    p.block = Some(Box::new(of_an_effect(check)?));
     Ok(p)
 }
 

@@ -110,11 +110,23 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     cx.event_ref = event_ref::fill(g, v, prog, f, q);
     cx.source_ref = source_ref::fill(g, v, prog, f, cx.source, q);
     cx.common_colours = common_colour::fill(g, v, f, cx.controller);
-    // CR 607.5: an ability gained with the one it is linked to reads the cards that one exiled.
+    cx.origin = asked_by(g, f, (q, cx.source));
+}
+
+/// `FilterCx::origin` for `f`, asked by the ability on the stack as `q` or, for `q` 0, by one that `source` has
+/// now: a condition, a trigger's subject, a replacement effect. An ability gained or copied with the one it is
+/// linked to reads the cards that one exiled, and no others (CR 607.5). 0 for a filter that names no such cards.
+#[inline]
+pub(crate) fn asked_by<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &Filter,
+    (q, source): (u32, u32),
+) -> u32 {
     let of_set = f.reads_attached() && f.shares_with_linked();
     if of_set || f.reads_seat_history() && f.exiled_with().is_some() {
-        cx.origin = crate::exec::origin(crate::chosen::choices(&g.regions()), (q, cx.source));
+        return crate::exec::origin(crate::chosen::choices(&g.regions()), (q, source));
     }
+    0
 }
 
 /// The seat whose cards "own" means in `f`, for a spell or ability of seat `by`: `by` (CR 109.5),
@@ -173,7 +185,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let event_object = if f.reads_event_became() {
         crate::act::lki::event_became(cx.g, q)
     } else if f.reads_event_object() {
-        regs::event_object(cx.g, q)
+        regs::event_object(cx.g, q, f.combat_history().is_some())
     } else {
         0
     };

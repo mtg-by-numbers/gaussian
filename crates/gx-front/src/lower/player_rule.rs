@@ -247,15 +247,18 @@ fn of_every(v: &Value) -> Option<Loyalty> {
 /// The controller of the rule.
 const YOU: PlayerSet = PlayerSet::One(PlayerRef::You);
 
-/// The rule that lets its controller target permanents through hexproof (CR 609.4, 702.11b). Through shroud,
-/// and for the spells and abilities of other players, it refuses.
+/// The rule that lets its controller, or everybody, target permanents through hexproof (CR 609.4, 702.11b). Through
+/// shroud, and for the spells and abilities of others, it refuses.
 pub(super) fn despite(v: &Value) -> Result<Rule, Refusal> {
     let field = |k: &str| v.get(k).unwrap_or(&Value::Null);
     let by = field("sources");
     let yours = kind(by) == Some("ControlledBy") && player_set(args(by))? == YOU;
-    let known = super::statics::check_keys(v, &["keyword", "sources"]).is_ok();
-    if known && yours && field("keyword").str() == Some("Hexproof") {
+    let known = super::statics::check_keys(v, &["keyword", "sources"]).is_ok()
+        && field("keyword").str() == Some("Hexproof");
+    if known && yours {
         Ok(Rule::DespiteHexproof)
+    } else if known && kind(by) == Some("Any") {
+        Ok(Rule::DespiteHexproofByAll)
     } else {
         Err("RuleChange::TargetableDespite".to_owned())
     }
@@ -495,7 +498,11 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
             | "MustAttack" | "AdditionalVote",
             _,
         )) => Change::Rule(Box::new(changed(rule)?)),
-        Some(("TargetableDespite", v)) => Change::Rule(Box::new(despite(v)?)),
+        // CR 702.11c: that a player can be a target is said of your own spells and abilities.
+        Some(("TargetableDespite", v)) => match despite(v)? {
+            Rule::DespiteHexproof => Change::Rule(Box::new(Rule::DespiteHexproof)),
+            _ => return Err("RuleChange::TargetableDespite".to_owned()),
+        },
         Some(("KeywordAccess", v)) => Change::Rule(Box::new(permit::plots(v)?)),
         Some(("Decides", v)) => Change::Rule(Box::new(decides(v)?)),
         Some(("UntapLimit", v)) => Change::Rule(Box::new(untap_limit(v)?)),

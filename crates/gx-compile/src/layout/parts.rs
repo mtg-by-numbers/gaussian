@@ -398,13 +398,14 @@ pub(super) fn spell_modes(
     st: &Subtypes,
 ) -> Result<(), Refusal> {
     use gx_ir::effect::Effect;
+    let modal = modal_part(&b.effects);
     if b.modes_by_other {
-        if !matches!(b.effects.as_slice(), [Effect::Modal(_)]) {
+        if !matches!(modal, [Effect::Modal(_)]) {
             return Err("engine:modes chooser".into());
         }
         row.mode_chooser = spell::mode_chooser::ANOTHER;
     }
-    match b.effects.as_slice() {
+    match modal {
         [Effect::Modal(m)] => {
             if m.modes.iter().any(|(_, v)| has_modal_pick(v)) {
                 return Err("engine:modes pick".into());
@@ -451,6 +452,8 @@ pub(super) fn spell_modes(
             );
         }
         _ if has_modal_pick(&b.effects) => return Err("engine:modes pick".into()),
+        // Modes that are not the first thing the spell says would never be chosen as it is cast.
+        e if super::kicked::has_modes(e) => return Err("engine:modes".into()),
         _ => {}
     }
     Ok(())
@@ -883,10 +886,24 @@ pub(super) fn check_gift_targets(b: &Body) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The modal choice alone of a spell that says more after its modes, followed whichever was chosen (CR 608.2c);
+/// else all of `effects`.
+fn modal_part(effects: &[gx_ir::effect::Effect]) -> &[gx_ir::effect::Effect] {
+    match effects.split_first() {
+        Some((first, more))
+            if super::kicked::has_modes(core::slice::from_ref(first))
+                && !super::kicked::has_modes(more) =>
+        {
+            core::slice::from_ref(first)
+        }
+        _ => effects,
+    }
+}
+
 /// Whether the targets of spell body `b` are its modes'.
 fn in_modes(b: &Body) -> bool {
     use gx_ir::effect::Effect as E;
-    match b.effects.as_slice() {
+    match modal_part(&b.effects) {
         [E::Modal(_) | E::ModalWeighted(_)] => true,
         [E::ModalPick(p)] => p.by != PickBy::AsCast,
         _ => false,

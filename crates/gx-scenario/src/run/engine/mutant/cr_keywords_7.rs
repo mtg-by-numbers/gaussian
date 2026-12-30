@@ -298,6 +298,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.57a"],
         &["a-real-instant-has-the-owner-cast-only-the-half-within-the-number"],
     ),
+    (M::ActedOnce, &["608.2h"], &["a-real-planeswalker-has-an-opponent-skip-a-turn-for-each-heads"]),
+    (
+        M::ActedOnce,
+        &["701.53a"],
+        &["a-real-sorcery-incubates-twice-for-the-number-of-lands", "a-real-cat-incubates-as-often-as-its-x-and-turns-a-token", "a-real-elf-incubates-twice-turns-every-token-or-arms-its-phyrexians", "a-real-praetor-turns-into-a-saga-that-breeds-arms-and-clears-the-board"],
+    ),
     (
         M::ActedOnce,
         &["701.44a"],

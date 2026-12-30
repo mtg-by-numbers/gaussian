@@ -792,6 +792,18 @@ pub(super) fn ward_on<
         let Some(e) = chars::get(&cx.d.view(), si) else {
             continue;
         };
+        // CR 101.2, 603.2: a permanent can say that the ward abilities of others don't trigger. Engine point: they do.
+        if !gx_state::mutant::on("silenced-ward-triggers")
+            && crate::control::player_rules::names_object(
+                cx.env.derive.prog,
+                cx.g,
+                &cx.d.view(),
+                gx_prog::player_rule::kind::NO_WARD_TRIGGERS,
+                si,
+            )
+        {
+            continue;
+        }
         // The layer-6 steps of the real `chars` walk (CR 613.1f, 613.6, 613.8a):
         // the trace holds the characteristics the walk had when each entry
         // applied, so no replay of the entries is needed (#1577, #1578). One

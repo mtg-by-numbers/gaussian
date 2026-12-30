@@ -25,7 +25,7 @@ use gx_prog::filter::prop;
 use gx_prog::op::choose_hand;
 
 /// The combat phase as a turn-plan entry id (`PHASE | phase::COMBAT`).
-const COMBAT_PHASE: u16 = 0x80 | 2;
+pub(crate) const COMBAT_PHASE: u16 = 0x80 | 2;
 
 /// The postcombat main phase as the second entry of the pair (`(PHASE | phase::MAIN2) << 8`, CR 505.1a).
 const THEN_MAIN: u16 = (0x80 | 3) << 8;

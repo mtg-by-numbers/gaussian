@@ -66,6 +66,16 @@
 //!
 //! `52b88034` destroys a target of each opponent. A published note of 2014 passes over an opponent with nothing
 //! legal; another card's, of 2018, removes such an ability (CR 603.3d). Off until the rules say which.
+//!
+//! `dcd97730` becomes a copy with a card type and subtypes that replace the copied object's types. The card data
+//! omits the card-type replacement, so copying an artifact or enchantment creature retains its other card types
+//! (CR 205.1a, 707.9b). Off until the card data sets the card type too.
+//!
+//! `b5585eb5` names the defending player of the creature it is attached to also when that creature isn't attacking.
+//! Off until the engine says who that is when there is none (CR 508.5).
+//!
+//! `0ad48edf` adds a combat phase after "this main phase". The card data drops the word "main", so the phase is also
+//! added when it resolves in another phase, as in an upkeep (CR 500.8). Off until the card data keeps the word.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -84,6 +94,18 @@ const LOST_IN_A_PAYMENT: &str = "engine:automatic payment answers another player
 /// The refusal of a card that sets a card type and, by the data, only adds the subtype beside it.
 const SUBTYPE_ADDED: &str =
     "card data:a subtype beside a set card type is added, not set (CR 205.1a)";
+
+/// The refusal of a card whose copy exception sets a card type that the card data omits.
+const CARD_TYPE_NOT_SET: &str =
+    "card data:a copy exception card type is omitted, leaving other card types (CR 205.1a, 707.9b)";
+
+/// The refusal of a card that names the defending player of a creature that may not be attacking.
+const NOT_ATTACKING: &str =
+    "engine:the defending player of a creature that isn't attacking (CR 508.5)";
+
+/// The refusal of a card that adds a phase after a main phase, by the data after any phase.
+const ANY_PHASE: &str =
+    "card data:a phase added after this main phase is added after any (CR 500.8)";
 
 /// The refusal of a card that clashes with a player it names.
 const GONE_CLASHES: &str =
@@ -157,6 +179,9 @@ const HELD: &[(&str, &str)] = &[
     ("fe4a9464-1581-40a3-a50f-fc4df8f91444", TEXT_IN_TEXT),
     ("9ffb5615-124e-4848-9e0d-120851bd50e5", X_NEEDS_MANA),
     ("52b88034-bf0f-4d29-b776-40ce421f1107", PASSED_OVER),
+    ("dcd97730-b793-4c0c-b158-625ac3656b4a", CARD_TYPE_NOT_SET),
+    ("b5585eb5-4df3-4ae2-8c39-a8e7a9706dc2", NOT_ATTACKING),
+    ("0ad48edf-49e2-4f3a-b50e-11231a616752", ANY_PHASE),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

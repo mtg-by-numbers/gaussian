@@ -1,0 +1,55 @@
+# Four seats. A real creature (Oracle id 5ff0c25f-4593-460b-9d7f-d9c37f135a18) attacks p4 and
+# another attacks p2 and is blocked. As the first one deals combat damage to p4, its defending player, it deals
+# damage equal to its power to the blocking creature of p2 (CR 508.5, 603.2).
+scenario a-real-beast-that-damages-its-defending-player-damages-each-blocking-creature
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle multiplayer combat trigger
+def "Reef Beast" oracle 5ff0c25f-4593-460b-9d7f-d9c37f135a18
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Reef Beast" as @t
+card p1 battlefield "Field Hound" as @c
+card p2 battlefield "Reef Beast" as @b
+card p3 battlefield "Field Hound" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p4
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+life p4 37
+zone @b battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+zone @o battlefield

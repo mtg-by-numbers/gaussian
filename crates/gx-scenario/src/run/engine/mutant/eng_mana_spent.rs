@@ -69,7 +69,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ManaSpentReadsZero,
         &["601.2h"],
-        &["a-real-spell-reads-the-mana-spent-to-cast-it"],
+        &[
+            "a-real-spell-reads-the-mana-spent-to-cast-it",
+            "a-creature-enters-as-a-copy-of-what-costs-no-more-than-the-mana-spent-on-it",
+        ],
     ),
     (
         M::ManaSpentReadsZero,

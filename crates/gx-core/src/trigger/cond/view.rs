@@ -62,6 +62,7 @@ fn context<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, source: u32) -> 
         attached,
         protector: crate::chosen::protector_cx(g, &c.filter, source),
         mark: crate::target::mark_of(g, &c.filter, source),
+        origin: crate::filter_cx::asked_by(g, &c.filter, (0, source)),
         ..FilterCx::default()
     };
     if c.filter.reads_chosen() {

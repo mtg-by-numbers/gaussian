@@ -1,0 +1,45 @@
+# Four seats. Five distinct Dragons of all five colours are controlled alongside a counter ban
+# (Oracle id f0b4331b-ddd3-4f11-ba16-67c651c8954c). The upkeep trigger of 3ceb23f5 resolves, no
+# +1/+1 counters are put on any Dragon, and its controller does not win the game (CR 122.1a,
+# 608.2c, 614.17b).
+scenario a-real-enchantment-does-not-win-when-counters-are-prevented
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger replacement win oracle multiplayer
+def "Wyrm Hall" oracle 3ceb23f5-abb1-4569-a1e4-1eed9a9babcf
+def "No Counter Seal" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+def "White Wyrm" oracle f4e0e2e0-8d64-40a3-92da-3951a696b5f3
+def "Blue Wyrm" oracle de1316f2-1cca-4ac4-aead-0fd8b4036d88
+def "Black Wyrm" oracle 12e4d2bd-83e9-4120-a2e8-0645c0ed2387
+def "Red Wyrm" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Green Wyrm" oracle a9e59ee4-02a6-498c-82f0-f4f2ff334d65
+
+[setup]
+card p1 battlefield "Wyrm Hall" as @hall
+card p2 battlefield "No Counter Seal" as @seal
+card p1 battlefield "White Wyrm" as @w
+card p1 battlefield "Blue Wyrm" as @u
+card p1 battlefield "Black Wyrm" as @b
+card p1 battlefield "Red Wyrm" as @r
+card p1 battlefield "Green Wyrm" as @g
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 untap
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 0
+counter @u +1/+1 0
+counter @b +1/+1 0
+counter @r +1/+1 0
+counter @g +1/+1 0
+decision p1 priority

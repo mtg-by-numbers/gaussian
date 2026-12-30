@@ -9,8 +9,9 @@
 //! [`MORE_MAX`] more). The plan holds eight entries: what is over is taken out of it ([`Edit::Drop`]),
 //! and one use of a repeated entry becomes an entry of its own as it begins ([`Edit::Split`]).
 //!
-//! The two ids are all an entry says, so equal entries are the same phase. An added phase with
-//! something of its own (only some creatures attack in it) has no entry and is refused.
+//! The two ids are all an entry says, so equal entries are the same phase. What an
+//! effect says of one added combat phase alone (only some creatures attack in it) stands in its own record,
+//! which names the phase by how many wait (`ce::dur::DURING_ADDED_COMBAT`).
 //!
 //! `AddStep` carries all three edits ([`edit`]). Which entries are over or have begun stands in the
 //! `Turn` frame, so `gx-core::control::turn` decides; the functions here only move the bytes.

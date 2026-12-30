@@ -10,14 +10,47 @@
 
 use super::ability::trigger_event;
 use super::filter::{filter, refuse};
-use super::{Refusal, null, shape};
+use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::again::TriggersAgain;
-use gx_ir::filter::Filter;
+use gx_ir::change::Change;
+use gx_ir::filter::{Filter, ObjSet, Zone};
+use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility};
 
-/// `Ability::TriggerRule` (the payload `x`) as [`Ability::TriggersAgain`].
+/// "Ward abilities of [permanents] don't trigger" (the payload `x`; CR 702.21a): a rule about those permanents, asked
+/// where such an ability would trigger. `None` for any other rule.
+fn no_ward(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let never = x.get("rule").and_then(Value::str) == Some("DoesntTrigger");
+    let all = x.get("abilities").filter(|a| kind(a) == Some("AllOf"))?;
+    let [on, ward, of] = args(all).arr()? else {
+        return None;
+    };
+    let is = |v: &Value, k: &str, what: &str| kind(v) == Some(k) && args(v).str() == Some(what);
+    let whole = never
+        && null(x.get("cause"))
+        && is(on, "OnStack", "Triggered")
+        && is(ward, "HasKeywordFamily", "Ward")
+        && kind(of) == Some("AbilityOf");
+    whole.then(|| {
+        Ok(Ability::Static(StaticAbility {
+            scope: Scope::Objects(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: filter(args(of))?,
+            }),
+            changes: vec![Change::Rule(Box::new(Rule::NoWardTriggers))],
+            cond: None,
+        }))
+    })
+}
+
+/// `Ability::TriggerRule` (the payload `x`) as [`Ability::TriggersAgain`], or as a rule about ward ([`no_ward`]).
 pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
+    if let Some(r) = no_ward(x) {
+        return r;
+    }
     let never = match x.get("rule").and_then(Value::str) {
         Some("TriggersAgain") => false,
         Some("DoesntTrigger") => true,

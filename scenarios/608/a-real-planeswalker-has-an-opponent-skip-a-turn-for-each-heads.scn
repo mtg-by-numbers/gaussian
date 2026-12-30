@@ -1,0 +1,52 @@
+# Four seats. The last ability of a real planeswalker (Oracle id 0dc76b7f-6405-44a1-8c55-31fa480ff70b) flips five
+# coins; the target opponent skips their next turn for each heads (CR 705.1, 608.2c, 614.10a). Three heads: p2
+# skips three turns and takes the fourth; p3 loses none.
+scenario a-real-planeswalker-has-an-opponent-skip-a-turn-for-each-heads
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag loyalty coin skip turn oracle multiplayer
+def "Grave Walker" oracle 0dc76b7f-6405-44a1-8c55-31fa480ff70b
+
+[setup]
+card p1 battlefield "Grave Walker" as @s counter loyalty 7
+tape coin heads
+tape coin tails
+tape coin heads
+tape coin heads
+tape coin tails
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 3 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+zone @s graveyard
+
+[actions]
+p1 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+count p2 library 7
+count p3 library 5

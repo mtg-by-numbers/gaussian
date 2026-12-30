@@ -135,6 +135,7 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration, st: &Subtypes) -> Result<
         D::WhileYouControlTappedSource => super::WHILE_CONTROLLED_AND_TAPPED,
         D::UntilPaid(_) => super::UNTIL_PAID,
         D::EndOfItsNextCombat => super::END_OF_ITS_NEXT_COMBAT,
+        D::DuringAddedCombat => super::DURING_ADDED_COMBAT,
         D::UntilNextEndStep => super::UNTIL_STEP | super::END_STEP << 8,
         // Only [`duration`] has the player at hand.
         D::DuringNextTurnOf(_) => return Err("engine:next turn effect".to_owned()),

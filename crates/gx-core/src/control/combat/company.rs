@@ -253,7 +253,7 @@ impl Whole {
                 continue;
             };
             let target = declared(cx, &u);
-            if target.is_none() && !attack::candidate(cx, &u, scan.seat, unless) {
+            if target.is_none() && !attack::candidate(cx, &scan.active, &u, scan.seat, unless) {
                 continue;
             }
             let (n, got, losses, on) = if asked {

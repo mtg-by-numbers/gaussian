@@ -250,6 +250,7 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::ThisTurn(_)
+        | Filter::CombatHistory(_)
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
         | Filter::ArrivedThisTurn(_)

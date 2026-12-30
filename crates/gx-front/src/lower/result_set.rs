@@ -195,7 +195,10 @@ fn parse(v: &Value) -> Option<Read<'_>> {
 
 /// The set `v` names when [`resolve`] marked the moved set in it.
 pub(in crate::lower) fn read(v: &Value) -> Answer<ObjSet> {
-    if kind(v) == Some("Affected") && v.get(EFFECT).is_some() {
+    if kind(v) == Some("Affected")
+        && v.get(EFFECT).is_some()
+        && v.get(super::results::HOW).is_none()
+    {
         return Some(index(v).map(ObjSet::Affected));
     }
     let r = parse(v)?;

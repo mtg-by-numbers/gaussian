@@ -64,8 +64,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {
             return Err("engine:attacking player not built".into());
         }
-        // CR 122.1, 611.3a: a count of counters is no walk test; the program
-        // scope counts them (`program_scope`, FILT-14).
+        // CR 122.1, 611.3a: the program scope counts counters (`program_scope`, FILT-14).
         Filter::Counters { .. } => return Err(atom("counters")),
         // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
         // the source's seat mask; a static's affected set is read with none.
@@ -77,7 +76,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 122.6: the program scope reads the turn's mark (`program_scope`).
         Filter::CountersPut { .. } => return Err(atom("counters put")),
         // CR 702.95b: the program scope reads the pair (`program_scope`).
-        Filter::Paired { .. } => return Err(atom("paired")),
+        Filter::Paired { .. } | Filter::CombatHistory(_) => return Err(atom("paired, combat")),
         // CR 508.1: the program scope reads the mark of the last turns (`program_scope`).
         Filter::AttackedLastTurn { .. } | Filter::ThisTurn(_) => return Err(atom("turn fact")),
         Filter::AttackedControllerThisCombat => {
@@ -108,11 +107,9 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::PowerVsToughness(_) | Filter::TotalSize(..) | Filter::BaseSize(..) => {
             return Err(atom("compare"));
         }
-        // CR 301.5, 303.4: permanents attached to an object are tested by the
-        // program scope (`program_scope`).
+        // CR 301.5, 303.4: the program scope tests it (`program_scope`).
         Filter::AttachedTo(_) | Filter::AttachedToMatching(_) => return Err(atom("attached to")),
-        // CR 509.1h, 509.2: creatures blocked by an object are tested by the
-        // program scope (`program_scope`).
+        // CR 509.1h, 509.2: the program scope tests it (`program_scope`).
         Filter::BlockedBy(_) => return Err(atom("blocked by")),
         Filter::BlockingObject(_) => return Err(atom("blocking an object")),
         // CR 700.9: a static's scope does not read the attachment chain yet.

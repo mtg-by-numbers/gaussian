@@ -355,6 +355,7 @@ impl super::Mutation {
             Self::UntapSkip(m) => Some(super::untap_skip::toggle(m)),
             Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
             Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
+            Self::EachDefender(m) => Some(super::each_defender::toggle(m)),
             Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
             Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
             Self::PaidExileLink(m) => Some(super::paid_exile_link::toggle(m)),
@@ -390,7 +391,7 @@ impl super::Mutation {
             Self::CameInstead(m) => super::came_instead::toggle(m),
             Self::LibraryEnds(m) => super::library_ends::toggle(m),
             Self::OwnFlash(m) => super::own_flash::toggle(m),
-            Self::AsResolves(m) => Some(super::as_resolves::toggle(m)),
+            Self::AsResolves(m) => super::as_resolves::toggle(m),
             _ => None,
         }
     }

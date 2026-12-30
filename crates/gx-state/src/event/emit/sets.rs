@@ -150,8 +150,12 @@ pub mod tail {
     pub const LKI_N: usize = core::mem::offset_of!(T, lki_n);
     /// `batch`: the event batch the collect register accepts (u32).
     pub const BATCH: usize = core::mem::offset_of!(T, batch);
-    /// `capture`: 1 when the running `MOVE_SET` keeps its members' images.
+    /// `capture`: what the running `MOVE_SET` asked for beside its members, [`CAPTURE_IMAGES`] and [`CAPTURE_ONE`].
     pub const CAPTURE: usize = core::mem::offset_of!(T, capture);
+    /// Bit of `capture`: the members' last-known images.
+    pub const CAPTURE_IMAGES: u8 = 1;
+    /// Bit of `capture`: one card for each melded or merged permanent (CR 713.8e, 731.3).
+    pub const CAPTURE_ONE: u8 = 2;
     /// `run`: the targets-pool run of the last batch's member images (u16).
     pub const RUN: usize = core::mem::offset_of!(T, run);
     /// `hurt`: the seats the last collected damage step dealt damage to.

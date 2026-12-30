@@ -163,6 +163,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const POINTS: &[(M, &str)] = &[
     (M::InsteadIgnored, "leaves-exiled-ignored"),
     (M::CantIgnored, "cant-ignored"),
+    (M::SkipIgnored, "combat-skip-of-an-effect-unread"),
 ];
 
 impl<G: Layout> Game<G> {

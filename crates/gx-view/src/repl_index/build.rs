@@ -661,6 +661,17 @@ pub fn shield_prevents(prog: &dyn Program, sh: &gx_state::store::d07_replacement
     })
 }
 
+/// Whether the live shield row `sh` says where the one spell that it keeps goes as it resolves (CR 608.2n).
+pub fn body_resolves(prog: &dyn Program, sh: &gx_state::store::d07_replacement::Shield) -> bool {
+    sh.flags & shield_flag::BODY != 0
+        && sh.flags & shield_flag::KEPT_FOR_TEXT == 0
+        && shield_def_of(prog, sh).is_some_and(|def| {
+            def.kind == EventKind::ZoneMove
+                && def.qualifier == super::qual::RESOLVED
+                && def.affected == super::filter::SELF
+        })
+}
+
 /// The damage source the text of the live body row `sh` names ([`chosen_source`], CR 609.7a); `None` for a row whose text names none.
 pub fn body_source(
     prog: &dyn Program,

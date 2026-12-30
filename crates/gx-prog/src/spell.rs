@@ -787,8 +787,8 @@ pub mod this;
 mod cond_row;
 pub use cond_row::{
     ATTACKS_TURN, BECAME_TAPPED, BLOCKED, Cond, DONE_THIS_TURN, GOT_CHARGE, GOT_COUNTER,
-    GOT_PLUS_ONE, TARGETED_TURN, WAS_VISITED, first_tapped, first_targeted, first_time, mana_spent,
-    obj_turn_nth, tally_nth, turn_history,
+    GOT_PLUS_ONE, TARGETED_TURN, WAS_BLOCKED, WAS_VISITED, first_tapped, first_targeted,
+    first_time, mana_spent, obj_turn_nth, tally_nth, turn_history,
 };
 
 pub mod tally;

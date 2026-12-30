@@ -68,6 +68,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::CantAttackYou { .. }
         | Rule::CantAttackUnless(_)
         | Rule::AttackNearest
+        | Rule::AttackDespite { .. }
         | Rule::CantBlockUnless(_)
         | Rule::CantAttackIf(_) => Kind::AttackWhere,
         Rule::BlockedBy(_)
@@ -79,7 +80,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::Company { .. }
         | Rule::BlocksDespite(_)
         | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
-        Rule::NoCombatDamage => Kind::NoCombatDamage,
+        Rule::NoCombatDamage | Rule::OnlyTheseAttack => Kind::NoCombatDamage,
         Rule::CantBeRegenerated => Kind::NoRegen,
         Rule::CantHappen(_) => Kind::CantHappen,
         // Every other rule is about a player; `tests/rule_table.rs` names each and what it does.

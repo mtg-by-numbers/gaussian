@@ -411,6 +411,11 @@ pub const DONE_THIS_TURN: u8 = 81;
 /// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
 /// [`ATTACKING_EVENT_PLAYER`] is. With none chosen it matches nothing.
 pub const ATTACKING_CHOSEN_PLAYER: u8 = 83;
+
+/// What the candidate did in combat (`value` is a [`combat_history`] word; CR 508.1, 509.1g): `EQ` it did one of these
+/// things, `NE` it did none. Read against [`Candidate::worn`](super::Candidate::worn) bit [`worn::COMBAT_HISTORY`],
+/// under the terms of [`HAS_DEALT`].
+pub const COMBAT_HISTORY: u8 = 84;
 /// The candidate's power and toughness added up, compared with `value` (CR 208.1).
 pub const POWER_PLUS_TOUGHNESS: u8 = 85;
 
@@ -636,24 +641,18 @@ pub const ROWS: &[Row] = &[
     row!(STICKERED, needs: n::MARK, parts: p::DAMAGE, own: f::STICKERS),
     // CR 508.1b, 607.2d: combat rows and the player the source chose.
     row!(ATTACKING_CHOSEN_PLAYER, needs: n::DEFENDER | n::CHOSEN, parts: p::COMBAT | p::CHOSEN, own: f::COMBAT),
+    // CR 508.1, 509.1g: the marks of who blocked whom, and the combat phase that is on.
+    row!(COMBAT_HISTORY, needs: n::MARK, parts: p::DAMAGE | p::TARGETS, own: f::LINK | f::COMBAT, ctx: f::LINK),
     row!(POWER_PLUS_TOUGHNESS, chars: cf::CHARS_PT),
 ];
 
-/// The row of `kind`, at place `kind - 1` or, past a number that no kind has, before it (`tests/id_registry.rs` keeps the
-/// kinds in order); [`Row::NONE`] (parts `UNKNOWN`, nothing else) for a number that is no kind.
+/// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
+/// gap); [`Row::NONE`] (parts `UNKNOWN`, nothing else) for a number that is no kind.
 pub const fn row(kind: u8) -> &'static Row {
-    let mut at = if (kind as usize) < ROWS.len() {
-        kind as usize
-    } else {
-        ROWS.len()
-    };
-    while let Some((_, [r, ..])) = ROWS.split_at_checked(at.wrapping_sub(1)) {
-        if r.kind <= kind {
-            return if r.kind == kind { r } else { &Row::NONE };
-        }
-        at -= 1;
+    match ROWS.split_at_checked((kind as usize).wrapping_sub(1)) {
+        Some((_, [r, ..])) if r.kind == kind => r,
+        _ => &Row::NONE,
     }
-    &Row::NONE
 }
 
 /// The numbers of [`FACT`]. 0 to 15 are the bits of
@@ -772,6 +771,9 @@ pub mod seat_quality {
     pub const ATTACKED_BY_SOURCE: i16 = 12;
     /// None of the other player's opponents has more life than it (CR 119.1, 102.3).
     pub const MOST_LIFE: i16 = 13;
+    /// The [`lead`]th count, a mask of players, has the other player's bit; the count is one of the player's own
+    /// last turn (`crate::spell::tally::span::OWN_LAST_TURN`), which the program's link names.
+    pub const KEPT: i16 = 14;
     /// Mask of the quality.
     pub const WHAT: i16 = 15;
     /// The other player is the one the triggering event names (CR 603.2), else the controller.
@@ -822,6 +824,38 @@ pub mod crewed {
     }
     /// The [`needs`](super::super::needs) of an [`EVENT_OBJECT`] atom beside its kind's.
     pub const EVENT_NEEDS: u16 = super::n::EVENT_PLAYER;
+}
+
+/// The `value` of a [`COMBAT_HISTORY`] atom: what the candidate did, any of three bits, in which time and with whom.
+pub mod combat_history {
+    /// It was declared as an attacker.
+    pub const ATTACKED: i16 = 1;
+    /// It was declared as a blocker.
+    pub const BLOCKED: i16 = 2;
+    /// It was blocked.
+    pub const WAS_BLOCKED: i16 = 4;
+    /// In the combat phase that is on, not in the turn.
+    pub const THIS_COMBAT: i16 = 8;
+    /// The bits that name the other creature: [`ANY`] and on.
+    pub const WITH: i16 = 48;
+    /// Any creature.
+    pub const ANY: i16 = 0;
+    /// The ability's source.
+    pub const SOURCE: i16 = 16;
+    /// The object the triggering event names (CR 603.2): the atom then needs that object too ([`needs`]).
+    pub const EVENT_OBJECT: i16 = 32;
+    /// The target whose number stands from bit [`TARGET_SHIFT`] on (CR 608.2b).
+    pub const TARGET: i16 = 48;
+    /// See [`TARGET`].
+    pub const TARGET_SHIFT: u32 = 6;
+    /// The [`needs`](super::super::needs) of an atom of `value` beside its kind's.
+    pub const fn needs(value: i16) -> u16 {
+        match value & WITH {
+            EVENT_OBJECT => super::n::EVENT_PLAYER,
+            TARGET => super::n::TARGETS,
+            _ => 0,
+        }
+    }
 }
 
 /// The `value` of a [`COUNTERS_PUT`] atom (CR 122.6, 102.2).
@@ -912,6 +946,8 @@ pub mod worn {
     pub const HAS_DEALT: u8 = 128;
     /// What the filter names happened to it this turn (CR 509.1g), the same bit.
     pub const DONE_THIS_TURN: u8 = 128;
+    /// It did in combat what the filter names (CR 509.1g), the same bit.
+    pub const COMBAT_HISTORY: u8 = 128;
     /// It has a sticker of a kind the filter names (CR 123.4), the same bit.
     pub const STICKERED: u8 = 128;
 }

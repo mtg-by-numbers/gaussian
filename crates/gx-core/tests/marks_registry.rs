@@ -292,6 +292,18 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7E80",
+        "mirror of marks::link::BLOCKED_PAIR.0: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E8F",
+        "mirror of marks::link::BLOCKED_PAIR.1: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7E98",
         "mirror of marks::link::CREWED: gx-blob is below gx-core \
          (gx-scenario tests/blob_link_tag.rs holds them equal)",

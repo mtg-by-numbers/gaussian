@@ -428,6 +428,14 @@ const PINNED: &[Pinned] = &[
         0,
         p::COMBAT | p::CHOSEN,
     ),
+    (
+        "COMBAT_HISTORY",
+        n::MARK,
+        0,
+        f::LINK | f::COMBAT,
+        f::LINK,
+        p::DAMAGE | p::TARGETS,
+    ),
     ("POWER_PLUS_TOUGHNESS", 0, cf::CHARS_PT, 0, 0, 0),
 ];
 
@@ -446,7 +454,8 @@ const EARLIER_BY_NEEDS: &[&str] = &[
     "ALIKE",
 ];
 
-/// Kinds whose `parts` carries `parts::TARGETS` (9: `parts.rs:89..=96`).
+/// Kinds whose `parts` carries `parts::TARGETS` (10: `parts.rs:89..=96`); `COMBAT_HISTORY` needs a target only
+/// with a value that names one.
 /// Difference from `EARLIER_BY_NEEDS`: `BLOCKED_BY_TARGET` and `BLOCKING_TARGET`
 /// carry `parts::COMBAT` without `parts::TARGETS` because the combat fill reads
 /// their target (`gx-core/src/control/combat/mod.rs:649..=671`).
@@ -460,6 +469,7 @@ const EARLIER_BY_PARTS: &[&str] = &[
     "SHARES_TYPE",
     "TARGET_HOST",
     "ALIKE",
+    "COMBAT_HISTORY",
 ];
 
 fn one_atom(kind: u8) -> Filter {
@@ -510,5 +520,15 @@ fn every_atom_kind_matches_pinned_table() {
     assert_eq!(needs_targets, EARLIER_BY_NEEDS);
     assert_eq!(parts_targets, EARLIER_BY_PARTS);
     assert_eq!(EARLIER_BY_NEEDS.len(), 11);
-    assert_eq!(EARLIER_BY_PARTS.len(), 9);
+    assert_eq!(EARLIER_BY_PARTS.len(), 10);
+}
+
+/// CR 509.1g, 115.3: "blocked by that target" names its target in the value.
+#[test]
+fn a_combat_history_atom_names_its_target_only_where_it_has_one() {
+    use atom::combat_history as v;
+    let at = |value| Atom { kind: atom::COMBAT_HISTORY, cmp: cmp::EQ, value, clauses: 0xff };
+    assert_eq!(at(v::BLOCKED | v::TARGET | 2 << v::TARGET_SHIFT).earlier(), Some(2));
+    assert_eq!(at(v::BLOCKED | v::SOURCE).earlier(), None);
+    assert_eq!(at(v::BLOCKED | v::EVENT_OBJECT).earlier(), None);
 }

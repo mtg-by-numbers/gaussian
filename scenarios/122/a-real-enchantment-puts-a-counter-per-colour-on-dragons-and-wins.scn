@@ -1,0 +1,84 @@
+# Four seats. A real enchantment (Oracle id 3ceb23f5-abb1-4569-a1e4-1eed9a9babcf) grants
+# indestructible to Dragons its controller controls (not non-Dragons, not an opponent's Dragon).
+# At its controller's upkeep (not an opponent's), it chooses one Dragon per colour in WUBRG order
+# (asking when two share a colour, automatic when one exists), puts a +1/+1 counter on each, and
+# wins the game when five distinct Dragons receive counters (CR 122.1a, 105.1, 608.2d, 113.7a).
+# Destroying the enchantment in response does not stop the resolving trigger from winning.
+scenario a-real-enchantment-puts-a-counter-per-colour-on-dragons-and-wins
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag counters trigger static win oracle multiplayer
+def "Wyrm Hall" oracle 3ceb23f5-abb1-4569-a1e4-1eed9a9babcf
+def "White Wyrm" oracle f4e0e2e0-8d64-40a3-92da-3951a696b5f3
+def "Blue Wyrm" oracle de1316f2-1cca-4ac4-aead-0fd8b4036d88
+def "Black Wyrm" oracle 12e4d2bd-83e9-4120-a2e8-0645c0ed2387
+def "Red Wyrm" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Green Wyrm" oracle a9e59ee4-02a6-498c-82f0-f4f2ff334d65
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Break Spell" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Wyrm Hall" as @hall
+card p1 battlefield "White Wyrm" as @w1
+card p1 battlefield "White Wyrm" as @w2
+card p1 battlefield "Blue Wyrm" as @u
+card p1 battlefield "Black Wyrm" as @b
+card p1 battlefield "Red Wyrm" as @r
+card p1 battlefield "Green Wyrm" as @g
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Red Wyrm" as @oppwyrm tapped
+card p2 battlefield "Green Wood" as @f1
+card p2 battlefield "Green Wood" as @f2
+card p2 hand "Break Spell" as @break
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 untap
+
+[expect]
+has-keyword @w1 indestructible
+not-keyword @bear indestructible
+not-keyword @oppwyrm indestructible
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 activate @f1 ability 0
+p2 activate @f2 ability 0
+p2 cast @break target @hall
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @hall graveyard
+not-keyword @w1 indestructible
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @w1
+offered choose @w2
+not-offered choose @u
+
+[actions]
+p1 choose @w2
+
+[expect]
+counter @w1 +1/+1 0
+counter @w2 +1/+1 1
+power @w2 5
+counter @u +1/+1 1
+counter @b +1/+1 1
+counter @r +1/+1 1
+counter @g +1/+1 1
+winner p1

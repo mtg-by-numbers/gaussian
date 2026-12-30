@@ -20,9 +20,9 @@ use gx_ir::arith::Expr::{
 };
 use gx_ir::effect::{Body, Carries, Counter, Effect, LifeFor, Recipient, Target};
 use gx_ir::filter::Filter::{
-    AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, Crewed, CrewedBy,
-    DealtDamageTo, HasAttached, HasTargetMatching, Not, NthCast, SameObject, SharesNameWith,
-    SharesWith, WasDealtDamageBy,
+    AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, CreatedWith, Crewed,
+    CrewedBy, DealtDamageTo, ExiledWith, HasAttached, HasTargetMatching, Not, NthCast, SameObject,
+    SharesNameWith, SharesWith, WasDealtDamageBy,
 };
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -653,7 +653,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::SharesWithSet(_, s) | Filter::SharesWithOther(_, s) => obj_set(s, seen),
-        Filter::ExiledWith { .. } | Filter::CreatedWith => source_link(f, seen),
+        ExiledWith { .. } | CreatedWith | Filter::CombatHistory(_) => source_link(f, seen),
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
@@ -725,10 +725,12 @@ fn filter(f: &Filter, seen: &mut Seen) {
     }
 }
 
-/// Notes the link by which the filter asks for what its source exiled, or that it asks for what it created.
+/// Notes the link by which the filter asks for what its source exiled, that it asks for what it created, or the
+/// object with which a creature blocked.
 fn source_link(f: &Filter, seen: &mut Seen) {
     match f {
-        Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
+        ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
+        Filter::CombatHistory(h) => h.with.iter().for_each(|o| obj_ref(*o, seen)),
         _ => seen.created = true,
     }
 }

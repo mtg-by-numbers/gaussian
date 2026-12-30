@@ -36,6 +36,7 @@ pub(super) fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<(), StepError> {
+    super::history::attacked(cx)?;
     // One pull for the whole batch: nothing is emitted until `propose` (F39).
     super::pull(cx)?;
     match stage_attackers(cx, 0, Part::All) {

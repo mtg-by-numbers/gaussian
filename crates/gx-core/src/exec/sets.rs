@@ -855,16 +855,18 @@ impl Exec<'_> {
         // Bit 8 of the cause operand: keep the members' last-known images
         // (CR 608.2h, 400.7j), which `act::lki` captures before the batch.
         // Bit 9: a destroy that can't be regenerated (CR 701.8, 701.19c). Bit 10: every player sees
-        // which cards move ([`super::zone_move::shown`]). Bit 12: see [`kept`].
+        // which cards move ([`super::zone_move::shown`]). Bit 12: see [`kept`]. Bit 13: `set_tail::CAPTURE_ONE`.
         let no_regen =
             Self::imm(c) & 0x200 != 0 && !gx_state::mutant::on("move-set-ignores-no-regen");
         if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld)
-            || Self::imm(c) & !gx_prog::op::FOUND_IN_PUBLIC > 0x7ff
+            || Self::imm(c) & !(gx_prog::op::FOUND_IN_PUBLIC | gx_prog::op::ONE_FOR_EACH) > 0x7ff
             || (no_regen && cause != Cause::Destroy)
         {
             return Err(bad);
         }
-        let capture = u64::from(Self::imm(c) >> 8 & 1);
+        let one = Self::imm(c) & gx_prog::op::ONE_FOR_EACH != 0;
+        let capture =
+            u64::from(Self::imm(c) >> 8 & 1) | (u64::from(one) * u64::from(set_tail::CAPTURE_ONE));
         let (pos, by_library, down) = self.set_position(zop, pc, op)?;
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;

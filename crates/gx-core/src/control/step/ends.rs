@@ -254,12 +254,21 @@ fn wake_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
-    use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, ce_scope, record_to_words};
     if cx.live_mask() & 1u8.checked_shl(u32::from(seat)).unwrap_or(0) == 0 {
         return Ok(());
     }
+    write_again(cx, |g, from| ce::wakes(g, seat, from))
+}
+
+/// Writes each record that `next` gives, from an index on, again in its place as what it gives, with the set it locked
+/// and the timestamp it had (CR 611.2c, 613.7b).
+fn write_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    next: impl Fn(&G, usize) -> Option<(usize, gx_state::store::d06_layers::CeRecord)>,
+) -> Result<(), StepError> {
+    use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, ce_scope, record_to_words};
     let (mut batch, mut from) = (None, 0);
-    while let Some((k, now)) = ce::wakes(&*cx.g, seat, from) {
+    while let Some((k, now)) = next(&*cx.g, from) {
         let mut words = [0u16; RECORD_WORDS + 2 * crate::exec::effect::LOCKED_WORDS_MAX];
         record_to_words(&now, &mut words);
         let mut used = RECORD_WORDS;
@@ -282,6 +291,27 @@ fn wake_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let add = Event::new(K::CeAdd, b).with_c(k as u32);
         let staged = words.get(..used).ok_or_else(|| full(used))?;
         cx.emit_with(&add.with_flags(CE_ADD_KEEP_TS), staged)?;
+        from = k + 1;
+    }
+    Ok(())
+}
+
+/// CR 500.8, 611.2a: the effects made for the added combat phase that comes now, the one of `waiting`, apply from here
+/// to its end as it `begins`, and end with it when it is skipped (CR 500.11).
+#[cold]
+#[inline(never)]
+pub fn added_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    waiting: u32,
+    begins: bool,
+) -> Result<(), StepError> {
+    if begins {
+        return write_again(cx, |g, from| ce::wakes_in_combat(g, waiting, from));
+    }
+    let mut from = 0;
+    while let Some((k, _)) = ce::wakes_in_combat(&*cx.g, waiting, from) {
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
         from = k + 1;
     }
     Ok(())

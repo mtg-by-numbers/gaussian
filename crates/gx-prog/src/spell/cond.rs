@@ -393,6 +393,10 @@ pub const LATER_DRAW: u8 = 76;
 /// high byte is the seat counter's id (CR 122.1). False while there is no such player.
 pub const DEFENDER_COUNTERS: u8 = 77;
 
+/// The player the damage event was dealt to is the defending player (CR 506.2, 508.5) of the source, or with
+/// `value` 1 of what it is attached to. Read as the event occurs.
+pub const DAMAGED_DEFENDER: u8 = 78;
+
 /// The damage of the event compares by `cmp` with the toughness that the creature it was dealt to had as it was dealt,
 /// whatever damage was marked on it (CR 120.3, 603.2).
 pub const DAMAGE_VS_TOUGHNESS: u8 = 79;
@@ -525,6 +529,7 @@ pub const ALL: &[(u8, &str)] = &[
     (ITS_TURN, "ITS_TURN"),
     (LATER_DRAW, "LATER_DRAW"),
     (DEFENDER_COUNTERS, "DEFENDER_COUNTERS"),
+    (DAMAGED_DEFENDER, "DAMAGED_DEFENDER"),
     (DAMAGE_VS_TOUGHNESS, "DAMAGE_VS_TOUGHNESS"),
     (CRAFTING, "CRAFTING"),
 ];

@@ -147,6 +147,17 @@ impl Kept {
     }
 }
 
+/// The row of a player who skips their combat phases, or the `next` one alone (CR 614.10).
+fn skips_combat(next: bool) -> gx_prog::player_rule::PlayerRule {
+    use gx_prog::player_rule::{PlayerRule, skip};
+    let step = crate::layout::parts::step_id(gx_ir::ability::Step::BeginCombat);
+    PlayerRule {
+        kind: kind::SKIP_STEP,
+        n: skip::encode(step) | if next { skip::ONCE } else { 0 },
+        ..PlayerRule::NONE
+    }
+}
+
 /// The row of the ability of `x`, by the owner of the printed one.
 fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let a = &x.ability;
@@ -169,6 +180,10 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
         }
         Ability::Replacement(Repl::CantCast { who, spells }) => {
             crate::player_rule::ban((*who, spells), None, st, &mut face)?;
+        }
+        // CR 500.11, 614.10: read among the effects alone (`gx-core` `control::turn`).
+        Ability::Replacement(Repl::SkipCombat { next }) => {
+            face.player_rules.push(skips_combat(*next));
         }
         // CR 509.1a: read among the effects alone, so a printed one has no place.
         Ability::Static(s) if decides_blocks(s) => {
@@ -200,7 +215,11 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
         }
         // CR 611.2c: asked of a permanent as the legend rule looks at it (`names_object`).
         _ if matches!(r.what(), kind::NO_LEGEND_RULE | kind::TARGETABLE_DESPITE) => true,
-        kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA | kind::DECIDES_BLOCKS => true,
+        kind::HAND_SIZE
+        | kind::CANT_PLAY_LANDS
+        | kind::RETAIN_MANA
+        | kind::DECIDES_BLOCKS
+        | kind::SKIP_STEP => true,
         // CR 601.3e, 611.2a: a permission to cast spells as though they had flash, under no condition.
         kind::FLASH_FOR => r.n == 0,
         // Hexproof is a row of the turn (`crate::routine::turn_rule`).

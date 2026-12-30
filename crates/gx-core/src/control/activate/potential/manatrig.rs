@@ -39,6 +39,8 @@ pub(in crate::control::activate) struct ForMana {
     pub(in crate::control::activate) ty: u8,
     /// Whether its source is snow.
     pub(in crate::control::activate) snow: bool,
+    /// What its source chose as it entered (CR 607.2d; [`super::word::chosen_ty`]).
+    pub(in crate::control::activate) chosen: u16,
     /// Its entry.
     pub(in crate::control::activate) entry: TrigEntry,
 }
@@ -114,6 +116,7 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         sac: false,
         ty: 0,
         snow: false,
+        chosen: u16::from(unit::NO_TYPE),
         entry: TrigEntry::ZERO,
     }; MAX_FOR_MANA];
     let mut n = 0;
@@ -149,10 +152,14 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 sac,
                 ty: e.qualifier,
                 snow: mana::slot_is_snow(d, ObjRef::from_u32(e.source).slot),
+                chosen: u16::from(unit::NO_TYPE),
                 entry: e,
             };
             n += 1;
         }
+    }
+    for row in rows.iter_mut().take(n) {
+        row.chosen = super::word::chosen_ty(cx, ObjRef::from_u32(row.entry.source).slot);
     }
     Ok((rows, n))
 }
@@ -262,8 +269,10 @@ fn sac_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut [u32
         return;
     };
     for &op in t.effect.ops {
-        if let Some(w) = fixed(op, t.effect.consts) {
-            mana::merge(gain, mana::with_snow(w, row.snow));
+        if let Some(w) =
+            fixed(op, t.effect.consts).and_then(|w| super::word::settled(w, (row.chosen, row.snow)))
+        {
+            mana::merge(gain, w);
         }
     }
 }

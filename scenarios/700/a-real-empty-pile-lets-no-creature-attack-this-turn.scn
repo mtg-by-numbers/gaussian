@@ -1,0 +1,36 @@
+# p1 puts every creature of p2 into one pile (Oracle id 2fc42640), and p2 chooses the empty one (CR 700.3d). No creature can
+# attack this turn (CR 508.1c).
+scenario a-real-empty-pile-lets-no-creature-attack-this-turn
+cites 700.3 700.3d
+source cr-rule 700.3
+seats 2
+format duel
+tag combat oracle pile trigger
+def "Stand-in Piles" oracle 2fc42640-983a-49ca-9020-7756135077b4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Piles" as @piles
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p1 choose @a
+p1 choose @b
+p2 choose no
+p2 pass
+p1 pass
+p2 pass-to p2 main2
+
+[expect]
+decision p2 priority main2
+untapped @a
+untapped @b

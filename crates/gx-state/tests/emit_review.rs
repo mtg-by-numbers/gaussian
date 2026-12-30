@@ -54,6 +54,20 @@ fn checked(g: &mut St, d: &mut Dv, ev: Event) -> Result<ObjRef, EmitError> {
     r
 }
 
+/// CR 614.10a: every pending skip is one occurrence the player misses, so the eighth, which the plan can't count,
+/// is an error and leaves the seven there are.
+#[test]
+fn an_eighth_pending_skip_is_an_error_and_never_lost() {
+    let (mut g, mut d) = game();
+    let one = || Event::new(K::SkipNext, 1).with_seat(1).with_c(4);
+    for _ in 0..7 {
+        checked(&mut g, &mut d, one()).unwrap();
+    }
+    let full = em::<NoJournal>(&mut g, &mut d, one(), &[]);
+    assert!(matches!(full, Err(EmitError::Capacity(_))), "{full:?}");
+    assert_eq!(g.turn_plan.skips[1] >> 12 & 7, 7);
+}
+
 /// CR 500.11: a skip is the skipping player's own.
 #[test]
 fn skip_next_is_per_seat() {
@@ -135,7 +149,7 @@ fn skip_next_is_per_seat() {
 }
 
 /// CR 614.10a: two "skip your next X" effects stack and decrement one at a time,
-/// saturate at 7, and roll back byte-equal under an Undo mark (#870).
+/// up to seven, and roll back byte-equal under an Undo mark (#870).
 #[test]
 fn skip_next_stacks_two_occurrences_and_decrements_one_at_a_time() {
     let (mut g, mut d) = game();
@@ -150,10 +164,10 @@ fn skip_next_stacks_two_occurrences_and_decrements_one_at_a_time() {
     assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 1);
     em::<gx_state::journal::Undo>(&mut g, &mut d, dec, &[]).unwrap();
     assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 0);
-    // Decrementing at 0 stays at 0; incrementing past 7 saturates at 7.
+    // Decrementing at 0 stays at 0; it counts up to 7.
     em::<gx_state::journal::Undo>(&mut g, &mut d, dec, &[]).unwrap();
     assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 0);
-    for _ in 0..9 {
+    for _ in 0..7 {
         em::<gx_state::journal::Undo>(&mut g, &mut d, add, &[]).unwrap();
     }
     assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 7);

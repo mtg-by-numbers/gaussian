@@ -194,11 +194,34 @@ fn skip_next_lowers_supported_parts_and_actors() {
 }
 
 #[test]
-fn skip_next_refuses_turn_bounded_parts_bad_times_and_non_single_actors() {
-    for part in ["AllCombatPhasesNextTurn", "CombatPhaseThisTurn"] {
-        let op = keyword(&format!(r#"{{"Skip":{{"part":"{part}","times":null}}}}"#), YOU);
-        assert_eq!(effects_of(&op), Err(format!("SkippedPart::{part}")));
+fn the_combat_phases_of_one_turn_are_a_rule_of_the_player_for_that_turn() {
+    use gx_ir::ability::{Ability, Repl};
+    use gx_ir::continuous::Duration;
+    let of = |part: &str, times: &str| {
+        let skip = format!(r#"{{"Skip":{{"part":"{part}","times":{times}}}}}"#);
+        effects_of(&keyword(&skip, YOU))
+    };
+    for (part, next, until) in [
+        ("CombatPhaseThisTurn", true, Duration::EndOfTurn),
+        (
+            "AllCombatPhasesNextTurn",
+            false,
+            Duration::DuringNextTurnOf(PlayerRef::You),
+        ),
+    ] {
+        let rule = Effect::SeatAbility(Box::new(gx_ir::effect::SeatAbility {
+            seat: PlayerRef::You,
+            ability: Ability::Replacement(Repl::SkipCombat { next }),
+            until,
+            next_spell: false,
+        }));
+        assert_eq!(of(part, "null"), Ok(vec![rule]));
+        assert!(of(part, r#"{"kind":"Constant","args":2}"#).is_err());
     }
+}
+
+#[test]
+fn skip_next_refuses_bad_times_and_non_single_actors() {
     for times in [
         r#"{"kind":"Constant","args":0}"#,
         r#"{"kind":"Constant","args":5}"#,

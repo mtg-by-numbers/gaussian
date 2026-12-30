@@ -1,0 +1,65 @@
+# Four seats. A resolved instant (Oracle id 2c1201b2) counts for each attacking creature the nonbasic lands of its
+# own defending player: two of p2, one of p3, and three of p4, whose planeswalker is attacked (CR 508.5, 508.5a).
+# Basic lands and the attacking player's lands do not count, and a creature that does not attack gets nothing.
+scenario each-real-attacker-counts-its-own-defending-players-lands
+cites 508.5a 608.2h
+source cr-rule 508.5a
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Raid" oracle 2c1201b2-5036-4e68-b36d-cdaf54b4993d
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Seat" oracle 39451b4d-cd7a-40da-b457-cb51b609173f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 hand "Stand-in Raid" as @raid
+card p1 battlefield "Stand-in Mountain" as @m1
+card p1 battlefield "Stand-in Mountain" as @m2
+card p1 battlefield "Stand-in Mountain" as @m3
+card p1 battlefield "Stand-in Seat" as @own
+card p1 battlefield "Stand-in Bear" as @one
+card p1 battlefield "Stand-in Bear" as @two
+card p1 battlefield "Stand-in Bear" as @three
+card p1 battlefield "Stand-in Bear" as @home
+card p2 battlefield "Stand-in Seat" as @l1
+card p2 battlefield "Stand-in Seat" as @l2
+card p2 battlefield "Stand-in Forest" as @l3
+card p3 battlefield "Stand-in Seat" as @l4
+card p3 battlefield "Stand-in Forest" as @l5
+card p4 battlefield "Stand-in Seat" as @l6
+card p4 battlefield "Stand-in Seat" as @l7
+card p4 battlefield "Stand-in Seat" as @l8
+card p4 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p3
+p1 attack @three @walker
+p1 attack done
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 cast @raid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @one 4 2
+stats @two 3 2
+stats @three 5 2
+stats @home 2 2

@@ -24,7 +24,7 @@ const NO_NUMBER: i32 = i32::MIN;
 /// filled by its routine, and the announced X by [`super::prepare`]; neither
 /// is read here. A value is never left [`gx_prog::filter::X_UNANNOUNCED`],
 /// which would make its atom hold: it is clamped inside `i16`.
-pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: &Filter,
     fx: &mut FilterCx,

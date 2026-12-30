@@ -17,6 +17,8 @@ pub const GOT_PLUS_ONE: u16 = gx_prog::spell::GOT_PLUS_ONE;
 pub const GOT_CHARGE: u16 = gx_prog::spell::GOT_CHARGE;
 /// It was declared as a blocker (CR 509.1g), which a filter asks (`gx_view::chars::last_attack::done`).
 pub const BLOCKED: u16 = gx_prog::spell::BLOCKED;
+/// It became blocked (CR 509.1h), declared or by an effect; asked as [`BLOCKED`] is.
+pub const WAS_BLOCKED: u16 = gx_prog::spell::WAS_BLOCKED;
 /// It is an Attraction that was visited (CR 701.52a), so that the player's count of them has it once.
 pub const VISITED: u16 = gx_prog::spell::WAS_VISITED;
 

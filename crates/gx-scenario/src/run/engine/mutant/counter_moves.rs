@@ -26,6 +26,14 @@ group! {
     LostAreEveryKind,
     /// As many counters count as removed as objects were picked (wrong, CR 608.2c).
     RemovedAreThePicks,
+    /// A chosen counter kind among listed ones always puts the first kind without asking (wrong, CR 608.2d).
+    ChosenCounterFirstOnly,
+    /// Putting a counter per colour skips the fifth colour (wrong, CR 105.1).
+    PerColourSkipsLast,
+    /// Counting permanents given counters per colour counts picks even when prevented (wrong, CR 608.2c).
+    PerColourCountsChosen,
+    /// Putting a counter per colour skips putting a second counter on a multicoloured permanent (wrong, CR 105.2b).
+    PerColourOncePerObject,
 }
 
 /// No wrong lowering here is rule-wide: each is scoped to its scenario.
@@ -92,6 +100,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.6"],
         &["a-real-attack-takes-a-lore-counter-off-each-picked-saga"],
     ),
+    (
+        M::ChosenCounterFirstOnly,
+        &["122.1b"],
+        &[
+            "a-real-sorcery-puts-a-chosen-keyword-counter-on-each-token",
+            "a-real-sorcery-chooses-a-counter-for-each-doubled-token",
+        ],
+    ),
+    (
+        M::PerColourSkipsLast,
+        &["122.1a"],
+        &["a-real-enchantment-puts-a-counter-per-colour-on-dragons-and-wins"],
+    ),
+    (
+        M::PerColourCountsChosen,
+        &["122.6"],
+        &["a-real-enchantment-does-not-win-when-counters-are-prevented"],
+    ),
+    (
+        M::PerColourOncePerObject,
+        &["122.1a"],
+        &["a-real-enchantment-counts-distinct-dragons-across-colours"],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -106,6 +137,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MissingPutAnyway, "gx-compile::routine::counters_on::picked"),
     (M::LostAreEveryKind, "gx-compile::routine::counter"),
     (M::RemovedAreThePicks, "gx-compile::routine::arith"),
+    (M::ChosenCounterFirstOnly, "gx-front::lower::counter"),
+    (M::PerColourSkipsLast, "gx-compile::routine::counters_on"),
+    (M::PerColourCountsChosen, "gx-compile::routine::counters_on"),
+    (M::PerColourOncePerObject, "gx-compile::routine::counters_on"),
 ];
 
 /// The toggle name a wrong lowering turns on.
@@ -121,5 +156,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::MissingPutAnyway => "missing-counter-put-anyway",
         M::LostAreEveryKind => "player-loses-every-kind",
         M::RemovedAreThePicks => "removed-counters-are-the-picks",
+        M::ChosenCounterFirstOnly => "chosen-counter-first-only",
+        M::PerColourSkipsLast => "per-colour-skips-last",
+        M::PerColourCountsChosen => "per-colour-counts-chosen",
+        M::PerColourOncePerObject => "per-colour-once-per-object",
     }
 }

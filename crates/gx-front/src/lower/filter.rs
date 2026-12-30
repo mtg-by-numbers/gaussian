@@ -843,7 +843,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     Ok(match kind(v) {
         Some("Any") => Filter::Any,
         Some("AllOf") => Filter::AllOf(all(a)?),
-        Some("AnyOf") => Filter::AnyOf(all(a)?),
+        Some("AnyOf") => super::history::object::any_of(all(a)?),
         Some("Not") => Filter::Not(Box::new(filter(a)?)),
         Some("CardType") => Filter::Type(card_type(s())?),
         Some("Supertype") => Filter::Supertype(supertype(s())?),
@@ -1528,7 +1528,20 @@ fn attacking(a: &Value) -> Result<Filter, Refusal> {
         (None, Some(p)) => (p, true),
         _ => return Err(shape("attacking defender")),
     };
-    match relation_of(player_set(players)?) {
+    let players = player_set(players)?;
+    // CR 508.1b: "attacking a player" and not a planeswalker or a battle, whoever the player is.
+    if !walkers && players == PlayerSet::All {
+        // Test-only wrong lowering (docs/hld/16-scenarios.md, "Oracle faces").
+        if crate::toggle::on("attacking-a-player-is-attacking") {
+            return Ok(Filter::Attacking);
+        }
+        return Ok(Filter::AnyOf(
+            [Relation::You, Relation::Opponent]
+                .map(Filter::AttackingPlayer)
+                .into(),
+        ));
+    }
+    match relation_of(players) {
         Some(r @ (Relation::You | Relation::Opponent)) => Ok(if walkers {
             Filter::AttackingPlayerOrWalker(r)
         } else {

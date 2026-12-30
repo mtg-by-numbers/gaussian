@@ -1,0 +1,159 @@
+# 60a63eb4 exiles each spell cast from a hand as it resolves. Each time that is an effect about one spell, over when that spell is
+# gone (CR 400.7, 608.2n), and p1 casts 22 in one turn: the last is exiled as the first was (CR 614.1a).
+scenario more-real-spells-are-exiled-as-they-resolve-in-one-turn-than-the-table-has-rows
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement oracle
+def "Arm Imprint" oracle 60a63eb4-b0f7-4930-9bf6-afd42261d4d0
+def "Hot Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Arm Imprint"
+card p1 hand "Hot Shock" as @s1
+card p1 hand "Hot Shock" as @s2
+card p1 hand "Hot Shock" as @s3
+card p1 hand "Hot Shock" as @s4
+card p1 hand "Hot Shock" as @s5
+card p1 hand "Hot Shock" as @s6
+card p1 hand "Hot Shock" as @s7
+card p1 hand "Hot Shock" as @s8
+card p1 hand "Hot Shock" as @s9
+card p1 hand "Hot Shock" as @s10
+card p1 hand "Hot Shock" as @s11
+card p1 hand "Hot Shock" as @s12
+card p1 hand "Hot Shock" as @s13
+card p1 hand "Hot Shock" as @s14
+card p1 hand "Hot Shock" as @s15
+card p1 hand "Hot Shock" as @s16
+card p1 hand "Hot Shock" as @s17
+card p1 hand "Hot Shock" as @s18
+card p1 hand "Hot Shock" as @s19
+card p1 hand "Hot Shock" as @s20
+card p1 hand "Hot Shock" as @s21
+card p1 hand "Hot Shock" as @s22
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+life p2 60
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+autopay
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s2 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s3 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s4 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s5 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s6 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s7 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s8 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s9 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s10 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s11 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s12 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s13 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s14 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s15 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s16 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s17 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s18 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s19 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s20 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s21 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @s22 target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+zone @s1 exile
+zone @s22 exile

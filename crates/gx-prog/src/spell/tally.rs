@@ -399,6 +399,9 @@ pub mod edge {
     /// Noncombat damage dealt to a player or a permanent (CR 120.2b): its points count for the player who
     /// controls the source as it is dealt, or last did (CR 608.2h), the filter asked of the source then.
     pub const NONCOMBAT_DEALT_BY: u8 = 35;
+    /// A permanent turned face up (CR 708.8), for the player whose special action, spell or ability did it (CR
+    /// 116.2b, 608.2c); the filter is any.
+    pub const TURNED_UP: u8 = 36;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {
@@ -476,6 +479,8 @@ pub mod span {
     /// The turns of the game before this one: 1 when it happened in one of them, else 0. Never a number:
     /// the turn that ends may be written twice, where the next one is skipped (CR 500.11, 614.10).
     pub const THIS_GAME: u8 = 3;
+    /// The seat's own last turn that is over, whole: a number, or a mask of seats.
+    pub const OWN_LAST_TURN: u8 = 4;
 }
 
 /// The first id of what the row keeps of earlier turns (`gx_state::event::tally::HISTORY_FROM`):
@@ -500,6 +505,8 @@ impl Kept {
     pub fn next(self, was: u16, now: u16, own: bool) -> u16 {
         match self.span {
             span::LAST_TURN => now,
+            span::OWN_LAST_TURN if own => now,
+            span::OWN_LAST_TURN => was,
             span::SINCE_OWN_TURN if own => 0,
             _ => u16::from(was != 0 || now != 0),
         }

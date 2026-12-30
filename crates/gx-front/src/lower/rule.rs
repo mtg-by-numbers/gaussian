@@ -78,7 +78,7 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Rela
 use gx_ir::flow::Measure;
 use gx_ir::keyword::Keyword;
 use gx_ir::players::Quality;
-use gx_ir::rule::{AsThough, Attachment, Attacked, Declared, Happening, Rule};
+use gx_ir::rule::{AsThough, Attachment, AttackBar, Attacked, Declared, Happening, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
@@ -880,18 +880,53 @@ pub(super) fn blocked_as_though(x: &Value) -> Option<Result<StaticAbility, Refus
     })
 }
 
-/// The rule an `AttackException` body `v` lowers to (CR 702.3b, 508.1a): the
-/// one shape "may attack although it has defender, at any defender" is
-/// [`Rule::IgnoreDefender`]. Another defender set, another ignored thing or
-/// an unread key refuses by name.
+/// The rule an `AttackException` body `v` lowers to (CR 302.6, 508.1a, 609.4, 702.3b): what does not keep the
+/// creatures from attacking, and whom they can attack so. "Although it has defender, at any defender" is
+/// [`Rule::IgnoreDefender`]. Another defender set, another ignored thing or an unread key refuses by name.
 fn attack_exception(v: &Value) -> Result<Rule, Refusal> {
-    let exact = v.obj().is_some_and(|p| p.len() == 2)
-        && v.get("defenders").is_some_and(any)
-        && v.get("ignore").and_then(Value::str) == Some("Defender");
-    if exact {
-        Ok(Rule::IgnoreDefender)
-    } else {
-        Err("RuleChange::AttackException".into())
+    let refuse = || Refusal::from("RuleChange::AttackException");
+    super::statics::check_keys(v, &["defenders", "ignore"])?;
+    let despite = match v.get("ignore").and_then(Value::str) {
+        Some("Defender") => AttackBar::Defender,
+        Some("SummoningSickness") => AttackBar::Sickness,
+        _ => return Err(refuse()),
+    };
+    let whom = v.get("defenders").ok_or_else(refuse)?;
+    if any(whom) {
+        return Ok(match despite {
+            AttackBar::Defender => Rule::IgnoreDefender,
+            AttackBar::Sickness => Rule::AttackDespite {
+                despite,
+                whom: Filter::Any,
+                walkers: true,
+            },
+        });
+    }
+    let (who, walkers) = match single(whom) {
+        Some(("Players", p)) => (p, false),
+        Some(("PlayersAndPlaneswalkers", p)) => (p, true),
+        _ => return Err(refuse()),
+    };
+    // CR 609.4: "players who attacked you during their last turn".
+    if kind(who) == Some("Matching") {
+        let part = |k| args(who).get(k).unwrap_or(&Value::Null);
+        let binding = part("binding");
+        let first = Value::Int(0);
+        let binding = if binding.is_null() { &first } else { binding };
+        let which = super::players::quality::matching(binding, part("condition"))?;
+        return Ok(Rule::AttackDespite {
+            despite,
+            whom: Filter::Player(Box::new(which)),
+            walkers,
+        });
+    }
+    match super::filter::player_set(who)? {
+        PlayerSet::Opponents(PlayerRef::You) => Ok(Rule::AttackDespite {
+            despite,
+            whom: Filter::Player(Box::new(Quality::Not(PlayerRef::You))),
+            walkers,
+        }),
+        _ => Err(refuse()),
     }
 }
 

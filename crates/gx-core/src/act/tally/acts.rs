@@ -35,8 +35,12 @@ fn any(prog: &dyn Program, rows: &[Event]) -> bool {
     })
 }
 
-/// The edge of the beginning `ev`: of an upkeep step (CR 503.1), or of an extra turn (CR 500.7).
+/// The edge of the row `ev`, no action of its own kind: the beginning of an upkeep step (CR 503.1) or of an extra turn
+/// (CR 500.7), or a permanent turned face up (CR 708.8). A card shown as it is cast names no player and counts for none.
 fn begun(ev: &Event) -> Option<u8> {
+    if ev.kind == K::TurnFaceUp as u8 {
+        return Some(edge::TURNED_UP);
+    }
     // Engine point (CR 500.7): wrong, every turn is an extra one.
     let extra = ev.flags() & 1 != 0 || gx_state::mutant::on("every-turn-is-an-extra-turn");
     if ev.kind == K::TurnBegin as u8 && extra {

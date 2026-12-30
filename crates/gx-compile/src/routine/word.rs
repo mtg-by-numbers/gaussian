@@ -135,7 +135,8 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
             } => Some(s),
             _ => None,
         },
-        Effect::Continuous(c) => match &mut c.on {
+        // CR 508.1c: "only the chosen creatures can attack" is one effect of all of them.
+        Effect::Continuous(c) if !crate::effects::only_these(c) => match &mut c.on {
             Recipient::Objects(s) => Some(s),
             _ => None,
         },
