@@ -307,7 +307,8 @@ pub trait EmitStore {
     fn regions_ref(&self) -> RegionsRef<'_>;
     /// True when `ev` (`ZoneMove`) targets a slot carrying a pile.
     fn is_pile_leave(&mut self, ev: &Event) -> bool {
-        pile::is_pile_leave(self.regions().slots, ev)
+        let r = self.regions();
+        pile::is_pile_leave(r.slots, r.n, ev)
     }
     /// Borrows `regions()` together with the pile pool (`piles`, `piles_free`).
     fn regions_piles(&mut self) -> (Regions<'_, Self::Marks>, pile::PilePool<'_>) {

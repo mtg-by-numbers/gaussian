@@ -52,7 +52,9 @@ use crate::lower::result_set::{CARDS, kept, player_cards};
 use crate::lower::{Refusal, args, constant, kind, null, shape};
 use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule, Share};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
+use gx_ir::flow::Cond;
 use gx_ir::players::Seats;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// This lane's hooks; [`run`] is asked by `ability::instructions`.
 pub const HOOKS: Hooks = Hooks {
@@ -305,6 +307,8 @@ impl Reads<'_> {
                 .and_then(|k| Some(kept_where(whose(&k), &still_in(field(a, "zone"))?))),
             // CR 608.2c, 608.2h: "that card's mana value / power / toughness / color count".
             Some("ObjectProperty") => self.prop_of_kept(a),
+            // CR 608.2c: difference between two chosen objects' property (`Max(P0 - P1, P1 - P0)`).
+            Some("Maximum") => self.pair_diff(a),
             // CR 608.2c: "if it's a creature card".
             Some("ObjectMatches") if self.result(field(a, "object")) => {
                 Some(any_of(kept_where(Value::Int(self.id), field(a, "filter"))))
@@ -313,6 +317,10 @@ impl Reads<'_> {
             // CR 707.2: "become a copy of that card".
             Some("CopyOf") if !self.many && self.result(field(a, "object")) => {
                 Some(with(v, "args", with(a, "object", node(KEPT_ONE, Value::Int(self.id)))))
+            }
+            // CR 201.2a, 701.23a: "cards with the same name as the chosen card".
+            Some("SharesNameWith") if !self.many && self.result(a) => {
+                Some(node("SharesNameWith", node(KEPT_ONE, Value::Int(self.id))))
             }
             // CR 611.2a: a permission that lasts while the pick is in exile.
             None if v.get("WhileExiled").is_some_and(|x| self.result(x)) => {
@@ -324,6 +332,10 @@ impl Reads<'_> {
             crate::fields::read(v);
             return new;
         }
+        self.mark_children(v)
+    }
+
+    fn mark_children(&self, v: &Value) -> Option<Value> {
         match v {
             Value::Obj(m) => {
                 let mut out: Option<Vec<(String, Value)>> = None;
@@ -429,7 +441,7 @@ fn of_cards(v: &Value) -> bool {
 fn holds(v: &Value, id: i64) -> bool {
     let a = args(v);
     match kind(v) {
-        Some(KEPT_SET) => a.int() == Some(id),
+        Some(KEPT_SET | KEPT_ONE) => a.int() == Some(id),
         Some(KEPT_WHERE) => field(a, "id").int() == Some(id),
         _ => match v {
             Value::Obj(m) => m.iter().any(|(_, x)| holds(x, id)),
@@ -596,7 +608,9 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
                 None => (1, prepared(args(op), a, base)),
             })
         }
-        "PutCounters" | "RemoveCounters" if each.is_none() => Some((1, picked_counters(op, a, base + at)?)),
+        "PutCounters" | "RemoveCounters" if each.is_none() => {
+            picked_counters(op, a, &ins[at + 1..], base + at)
+        }
         "PutSticker" | "PutStickers" if each.is_none() => Some((1, picked_for_a_sticker(op, a, base + at)?)),
         _ => None,
     }
@@ -1189,11 +1203,89 @@ fn constraint(c: &Value) -> Refusal {
 /// controller picks (`ability::unions`). That every player picks a permanent for a counter stays
 /// refused: the picks of all players are kept as one set, and a permanent that two of them chose
 /// would get one counter in place of two (CR 101.4).
+/// Whether `v` contains a 2-object `pair_diff_prop` read of result `r`.
+fn has_pair_diff(v: &Value, r: i64) -> bool {
+    if kind(v) == Some("Maximum") && pair_diff_prop(args(v), r).is_some() {
+        return true;
+    }
+    match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| has_pair_diff(x, r)),
+        Value::Arr(xs) => xs.iter().any(|x| has_pair_diff(x, r)),
+        _ => false,
+    }
+}
+
+/// `Max(P(res[0]) - P(res[1]), P(res[1]) - P(res[0]))` over a 2-object pick: rewritten to
+/// `Aggregate(Maximum, P, KeptSet(id)) - Aggregate(Minimum, P, KeptSet(id))`.
+fn pair_diff_prop(a: &Value, r: i64) -> Option<Value> {
+    let [lhs, rhs] = a.arr()? else {
+        return None;
+    };
+    let sub_pair = |v: &Value| -> Option<(Value, i64, i64)> {
+        if kind(v) != Some("Subtract") {
+            return None;
+        }
+        let [x, y] = args(v).arr()? else {
+            return None;
+        };
+        let prop_of = |e: &Value| -> Option<(Value, i64)> {
+            if kind(e) != Some("ObjectProperty") {
+                return None;
+            }
+            let ea = args(e);
+            if field(ea, "information").str() != Some("CurrentOrLastKnown") {
+                return None;
+            }
+            let o = field(ea, "object");
+            if kind(o) != Some("Result") || field(args(o), "result").int() != Some(r) {
+                return None;
+            }
+            Some((field(ea, "property").clone(), field(args(o), "index").int()?))
+        };
+        let ((p1, i1), (p2, i2)) = (prop_of(x)?, prop_of(y)?);
+        (p1 == p2 && matches!(p1.str(), Some("Power" | "Toughness" | "ManaValue")))
+            .then_some((p1, i1, i2))
+    };
+    let ((p1, a0, a1), (p2, b0, b1)) = (sub_pair(lhs)?, sub_pair(rhs)?);
+    (p1 == p2 && ((a0 == 0 && a1 == 1 && b0 == 1 && b1 == 0) || (a0 == 1 && a1 == 0 && b0 == 0 && b1 == 1)))
+        .then_some(p1)
+}
+
+impl Reads<'_> {
+    fn pair_diff(&self, a: &Value) -> Option<Value> {
+        let prop = pair_diff_prop(a, self.r)?;
+        let agg = |which: &str| {
+            node(
+                "Aggregate",
+                obj(vec![
+                    ("aggregation", Value::Str(which.into())),
+                    ("property", prop.clone()),
+                    ("objects", node(KEPT_SET, Value::Int(self.id))),
+                ]),
+            )
+        };
+        Some(node("Subtract", Value::Arr(vec![agg("Maximum"), agg("Minimum")])))
+    }
+}
+
+/// Whether `v` reads `Selected(r)` anywhere.
+fn reads_selected(v: &Value, r: i64) -> bool {
+    if kind(v) == Some("Selected") && args(v).int() == Some(r) {
+        return true;
+    }
+    match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| reads_selected(x, r)),
+        Value::Arr(xs) => xs.iter().any(|x| reads_selected(x, r)),
+        _ => false,
+    }
+}
+
 fn picked_counters(
     op: &Value,
     inst: &Value,
+    rest: &[Value],
     at: usize,
-) -> Option<Result<Vec<Effect>, Refusal>> {
+) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     use crate::lower::ability::one_of_yours;
     let x = args(op);
     let off = kind(op) == Some("RemoveCounters");
@@ -1205,15 +1297,63 @@ fn picked_counters(
     if null(Some(sel)) || kind(on) != Some("Objects") {
         return None;
     }
+    let r = field(inst, "result").int();
+    let read_later = r.is_some_and(|r| !rest.is_empty() && rest.iter().any(|v| reads_selected(v, r)));
     match one_of_yours(p) {
-        Ok(Some(_)) if !off => return None,
+        Ok(Some(_)) if !off && !read_later => return None,
         Ok(_) => {}
-        Err(e) => return Some(Err(e)),
+        Err(e) => return Some((1, Err(e))),
+    }
+    if read_later {
+        let r = r?;
+        let to = with(on, "args", node("Selected", Value::Int(r)));
+        let put = with(&with(p, "recipients", to), "selection", Value::Null);
+        let put = with(op, "args", with(x, list, Value::Arr(vec![put])));
+        let act = node("Effect", with(inst, "operation", put));
+        let mut after = Vec::with_capacity(1 + rest.len());
+        after.push(act);
+        after.extend_from_slice(rest);
+        let n = i64::try_from(at).ok()?;
+        if n >= IDS - STEPS - PLACED - 1 {
+            return Some((1 + rest.len(), Err(shape("pick read"))));
+        }
+        let reads = Reads {
+            r,
+            prepared: false,
+            id: i64::from(KEPT) + STEPS + PLACED + n,
+            from: args(on),
+            many: many(field(sel, "count")),
+            also: &[],
+            enters: false,
+            shown: None,
+            each: None,
+            piles: None,
+            votes: false,
+            share: Share::Apart,
+        };
+        let since = crate::fields::mark();
+        let out = picked(
+            field(sel, "player"),
+            (field(sel, "count"), false, None),
+            (reads, Vec::new()),
+            &after,
+            at,
+        );
+        if out.is_ok() {
+            crate::fields::read_rewritten(since, op, field(args(&after[0]), "operation"));
+        }
+        return Some((1 + rest.len(), out));
     }
     let to = with(on, "args", node("Prepared", Value::Int(0)));
     let put = with(&with(p, "recipients", to), "selection", Value::Null);
     let put = with(op, "args", with(x, list, Value::Arr(vec![put])));
-    acted_on(op, (field(sel, "player"), field(sel, "count"), args(on)), node("Effect", with(inst, "operation", put)), at)
+    acted_on(
+        op,
+        (field(sel, "player"), field(sel, "count"), args(on)),
+        node("Effect", with(inst, "operation", put)),
+        at,
+    )
+    .map(|out| (1, out))
 }
 
 /// The sticker `op` puts on one object of a zone, not named: whoever puts it picks the object first (CR 608.2d). `None`
@@ -1348,7 +1488,7 @@ fn steps_from(
         _ => return Err(format!("SelectionChooser::{}", chooser.str().unwrap_or("?"))),
     };
     // Each step's own picks are marked in the steps after it and the action.
-    let reads = Reads {
+    let mut reads = Reads {
         r: field(step, "binding").int().ok_or_else(|| shape("pick read"))?,
         prepared: true,
         id: i64::from(KEPT) + STEPS + i,
@@ -1365,11 +1505,62 @@ fn steps_from(
     if !later.is_empty() {
         return Err(shape("pick in several steps"));
     }
+    if let Some(pp) = field(step, "count").get("PerPlayer") {
+        if at_random || rule.is_some() || kinds.is_some() {
+            return Err(shape("pick count"));
+        }
+        let seats = per_player_seats(field(pp, "players"))?;
+        let each_count = field(pp, "each");
+        let from_bf = per_player_from(reads.from, 0).ok_or_else(|| shape("pick count"))?;
+        reads.each = Some((seats, 0));
+        reads.many = true;
+        reads.from = &from_bf;
+        let since = crate::fields::mark();
+        let out = picked(by, (each_count, false, None), (reads, Vec::new()), rest, base);
+        if out.is_ok() {
+            crate::fields::read_rewritten(since, field(step, "objects"), &from_bf);
+        }
+        return out;
+    }
     if let Some(kinds) = kinds {
         let sets = of_each(step, kinds, must).filter(|_| !at_random).ok_or_else(|| shape("pick for each"))?;
         return picked(by, (&one_of(must), false, None), (reads, sets), rest, base);
     }
     picked(by, (field(step, "count"), at_random, rule), (reads, Vec::new()), rest, base)
+}
+
+/// The seats of a `Count::PerPlayer` step (`All`, `OpponentsOf(AbilityController)`, or
+/// `OthersThan(AbilityController)`).
+fn per_player_seats(p: &Value) -> Result<Seats, Refusal> {
+    match kind(p) {
+        Some("All") if null(Some(args(p))) => Ok(Seats::All),
+        Some("OpponentsOf" | "OthersThan") if kind(args(p)) == Some("AbilityController") => {
+            Ok(Seats::Opponents)
+        }
+        _ => Err(shape("pick count")),
+    }
+}
+
+/// Restricts battlefield `Zone` object set `from` to permanents controlled by `Bound(b)`.
+fn per_player_from(from: &Value, b: i64) -> Option<Value> {
+    if kind(from) != Some("Zone") {
+        return None;
+    }
+    let a = args(from);
+    if field(a, "scope").get("Shared").and_then(Value::str) != Some("Battlefield") {
+        return None;
+    }
+    let ctl = node(
+        "ControlledBy",
+        node("One", node("Bound", Value::Int(b))),
+    );
+    let old = field(a, "filter");
+    let filt = if kind(old) == Some("Any") {
+        ctl
+    } else {
+        node("AllOf", Value::Arr(vec![old.clone(), ctl]))
+    };
+    Some(node("Zone", with(a, "filter", filt)))
 }
 
 /// The `sets` one is taken from at random to be destroyed: "destroy one of them at random" takes one that is not
@@ -1398,6 +1589,7 @@ fn picked(
     base: usize,
 ) -> Result<Vec<Effect>, Refusal> {
     let whole = Value::Arr(rest.to_vec());
+    let pair = has_pair_diff(&whole, reads.r);
     let marked = reads.mark(&whole).unwrap_or(whole);
     if reads.left(&marked) {
         return Err(shape("pick read"));
@@ -1434,6 +1626,7 @@ fn picked(
     let several = matches!(sets[..], [ObjSet::Union(_), ..]);
     let mut sets = sets.into_iter();
     let from = sets.next().ok_or_else(|| shape("pick set"))?;
+    let pair_from = pair.then(|| from.clone());
     let (keep, left) = (id(reads.id)?, id(reads.id + IDS)?);
     let up = reads.piles.is_some_and(|p| p.face_down).then(|| {
         // Wrong lowering (scenario mutant): the pile that is face down is shown.
@@ -1469,6 +1662,11 @@ fn picked(
     let since = crate::fields::mark();
     let list = marked.arr().unwrap_or(&[]);
     out.extend(instructions_at(list, base + out.len())?);
+    // CR 608.2c (ruling 2025-11-17): a 2-object difference pick does nothing if fewer than 2 can be chosen.
+    if let Some(pair_from) = pair_from {
+        let cond = Cond::Compare(Num::Count(Box::new(pair_from)), Cmp::Ge, Num::Fixed(2));
+        out = vec![Effect::If { cond, then: out, otherwise: Vec::new() }];
+    }
     // A card of several zones enters attached to the source alone, read before this lane.
     if several && out.iter().any(|e| matches!(e, Effect::PutAttached { .. })) {
         return Err(shape("pick attached"));

@@ -126,6 +126,18 @@ impl Exec<'_> {
         if self.permit_row(g, Self::imm(i)).is_some_and(another) {
             self.end_earlier(g, (obj, (ev.b >> 16) as u16), pc)?;
         }
+        // CR 406.3: a player instructed to play a card exiled face down may look at it.
+        // Wrong engine (`permit-face-down-not-shown-to-player`): leaves it hidden from them.
+        if !gx_state::mutant::on("permit-face-down-not-shown-to-player")
+            && let Some(si) = live(g, obj)
+            && let r = g.regions_ref()
+            && r.slots.get(si).is_some_and(|s| {
+                s.zone == gx_state::zone::exile(r.n)
+                    && s.status & gx_state::zone::status::FACE_DOWN != 0
+            })
+        {
+            self.stage(Event::new(K::LookAt, 0).with_a(obj).with_b(1 << seat), pc)?;
+        }
         self.stage(ev, pc)
     }
 

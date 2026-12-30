@@ -137,7 +137,7 @@ fn part(s: &str) -> Part {
 fn hidden(op: Opcode, slot: Slot, n: u16) -> Option<u8> {
     match slot {
         // A kind of counter that a register holds.
-        Slot::Counter => counter_in(n),
+        Slot::Counter => counter_in(n & gx_prog::op::COUNTER_KIND_MASK),
         // A part for all there are names a seat's register beside its own operand.
         Slot::Effect if n & LIVE_SCOPE != 0 => Some((n >> 8 & 0xF) as u8).filter(|&r| r != 0),
         Slot::Key => delayed::player_of(n).or(delayed::number_of(n)),
@@ -147,11 +147,23 @@ fn hidden(op: Opcode, slot: Slot, n: u16) -> Option<u8> {
     }
 }
 
+/// Virtual putting-seat register packed into an `ADD_COUNTERS` immediate before `fit` runs
+/// (`0` = controller, `1 + r` for virtual register `r`).
+fn virtual_putter(n: u16) -> Option<u8> {
+    (n >> gx_prog::op::COUNTER_PUTTER_SHIFT)
+        .checked_sub(1)
+        .map(|r| r as u8)
+}
+
 /// The registers that name a kind or a number of counters in number `n` of an op the pass refuses.
 fn counters(op: Opcode, slot: Slot, n: u16) -> Set {
     use gx_prog::op::{CHOICE_COUNTER, CHOICE_NEXT_COUNTER, COUNT_IN, OPTION_BASE};
     let at = |r: u16| if r < REGS { bit(r as u8) } else { 0 };
     match (op, slot) {
+        (Opcode::AddCounters, Slot::Counter) => {
+            counter_in(n & gx_prog::op::COUNTER_KIND_MASK).map_or(0, bit)
+                | gx_prog::op::counter_putter(n).map_or(0, bit)
+        }
         (Opcode::MoveCounters, Slot::Counter) => {
             counter_in(n & 0xFF).map_or(0, bit) | at((n >> 8).wrapping_sub(COUNT_IN))
         }
@@ -246,6 +258,11 @@ fn step(line: &str, base: usize, words: &[u32]) -> Result<Step, Refusal> {
     }
     if let (Opcode::PayCost, Part::Num(ix)) = (op, s.parts[1]) {
         s.reads |= paid_from(ix);
+    }
+    if let (Opcode::AddCounters, Part::Num(n)) = (op, s.parts[1])
+        && let Some(r) = virtual_putter(n)
+    {
+        s.reads |= bit(r);
     }
     let f = s.filter.and_then(|at| Filter::decode(words.get(at..)?));
     match f {
@@ -560,10 +577,25 @@ fn renamed(l: &str, s: &Step, to: &dyn Fn(u8) -> u8) -> Result<String, Refusal> 
             Part::Reg(0) if s.op == Opcode::Follow && k == 2 => "r0".to_owned(),
             Part::Reg(r) if k > 0 || !set => format!("r{}", to(r)),
             Part::Num(ix) if s.op == Opcode::PayCost && k == 1 => format!("#{}", paid(ix, to)?),
+            Part::Num(n) if s.op == Opcode::AddCounters && k == 1 => {
+                format!("#{}", counter_putter_moved(n, to)?)
+            }
             _ => a.to_owned(),
         });
     }
     Ok(format!("{name} {}", args.join(", ")))
+}
+
+/// The counter immediate `n` of an `ADD_COUNTERS` with its putting-seat register moved `to` its place.
+fn counter_putter_moved(n: u16, to: &dyn Fn(u8) -> u8) -> Result<u16, Refusal> {
+    let Some(r) = virtual_putter(n) else {
+        return Ok(n);
+    };
+    let moved = u16::from(to(r)) + 1;
+    if moved > (u16::MAX >> gx_prog::op::COUNTER_PUTTER_SHIFT) {
+        return Err(FULL.into());
+    }
+    Ok((n & gx_prog::op::COUNTER_KIND_MASK) | (moved << gx_prog::op::COUNTER_PUTTER_SHIFT))
 }
 
 /// The index `ix` of a `PAY_COST` with the registers it names moved `to` their places: with a scale
@@ -585,6 +617,21 @@ fn paid(ix: u16, to: &dyn Fn(u8) -> u8) -> Result<u16, Refusal> {
     })
 }
 
+/// The register that number `n`, operand `i` of `op`, says the op writes; `None` for a number that says no such thing.
+fn written(op: Opcode, (i, slot): (usize, Slot), n: u16) -> Option<Set> {
+    match (op, slot) {
+        // CR 701.12g: the exchange says in this register whether it was made.
+        (Opcode::ExchangeLife, Slot::IndexOr) => Some(bit(gx_prog::op::life_for::unpack(n).0)),
+        // CR 608.2c, 701.27, 701.28: a `SET_FACE` probe writes whether it can turn.
+        (Opcode::SetFace, Slot::Index) if i == 2 => {
+            Some(gx_prog::op::face_can::unpack(n).map_or(0, bit))
+        }
+        // CR 701.25a: how many cards a surveil kept on top.
+        (Opcode::Surveil, Slot::IndexOr) => Some(bit(n as u8)),
+        _ => None,
+    }
+}
+
 /// The registers op `line` reads and those it writes, one bit each, for a check over finished
 /// routines. Of an op with no line in [`shown`], those its operands show and [`hidden`] finds.
 pub fn uses(line: &str, base: usize, words: &[u32]) -> (u16, u16) {
@@ -595,19 +642,14 @@ pub fn uses(line: &str, base: usize, words: &[u32]) -> (u16, u16) {
             return (0, 0);
         };
         let (mut reads, mut own) = (0, 0);
-        for (a, slot) in rest.split(", ").zip(op.info().slots) {
+        for (i, (a, slot)) in rest.split(", ").zip(op.info().slots).enumerate() {
             match (part(a), slot) {
                 (Part::Reg(r), Slot::Dst) => own |= bit(r),
                 (Part::Reg(r), _) => reads |= bit(r),
-                // CR 701.12g: the exchange says in this register whether it was made.
-                (Part::Num(n), Slot::IndexOr) if op == Opcode::ExchangeLife => {
-                    own |= bit(gx_prog::op::life_for::unpack(n).0);
-                }
-                // CR 701.25a: how many cards a surveil kept on top.
-                (Part::Num(n), Slot::IndexOr) if op == Opcode::Surveil => own |= bit(n as u8),
-                (Part::Num(n), _) => {
-                    reads |= hidden(op, slot, n).map_or(0, bit) | counters(op, slot, n)
-                }
+                (Part::Num(n), _) => match written(op, (i, slot), n) {
+                    Some(w) => own |= w,
+                    None => reads |= hidden(op, slot, n).map_or(0, bit) | counters(op, slot, n),
+                },
                 _ => {}
             }
         }
@@ -807,5 +849,29 @@ mod tests {
         ] {
             assert_eq!(super::by_rule(line), rule, "{line}");
         }
+    }
+
+    /// The putting-seat register packed into `ADD_COUNTERS` moves with its register.
+    #[test]
+    fn add_counters_putter_register_moves_with_fit() {
+        use gx_prog::op::{COUNTER_KIND_MASK, COUNTER_PUTTER_SHIFT, counter_putter};
+        let imm = 1u16 | ((9u16 + 1) << COUNTER_PUTTER_SHIFT);
+        let text =
+            format!("LOAD r9, ctx.controller\nLOAD r8, #2\nADD_COUNTERS r0, #{imm}, r8\nRET");
+        let done = on_eight(&text, 1).expect("fits");
+        let seat: u8 = done[0]
+            .strip_prefix("LOAD r")
+            .and_then(|s| s.split_once(','))
+            .and_then(|(r, _)| r.parse().ok())
+            .expect("seat register");
+        let moved: u16 = done[2]
+            .split(", ")
+            .nth(1)
+            .and_then(|s| s.strip_prefix('#'))
+            .and_then(|s| s.parse().ok())
+            .expect("counter imm");
+        assert!(seat < 8, "{done:?}");
+        assert_eq!(counter_putter(moved), Some(seat), "{done:?}");
+        assert_eq!(moved & COUNTER_KIND_MASK, 1, "{done:?}");
     }
 }

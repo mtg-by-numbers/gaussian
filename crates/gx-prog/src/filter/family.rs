@@ -263,11 +263,14 @@ impl Filter {
         atoms.filter_map(of).next().map(usize::from)
     }
 
-    /// Whether an atom reads the ability's source by its creature types, so
-    /// [`FilterCx::source_ref`](super::FilterCx::source_ref) must be filled (CR 205.3m, 608.2h).
+    /// Whether an atom reads the ability's source (its creature types or shared property), so
+    /// [`FilterCx::source_ref`](super::FilterCx::source_ref) must be filled (CR 105.2, 205.3m, 608.2h).
     pub fn reads_source_ref(&self) -> bool {
+        use super::host_ref::{SHARES_SOURCE_CREATURE_TYPE, of, shared};
         self.atoms.iter().take(usize::from(self.atoms_n)).any(|a| {
-            a.kind == atom::HOST_REF && a.value == super::host_ref::SHARES_SOURCE_CREATURE_TYPE
+            a.kind == atom::HOST_REF
+                && (a.value == SHARES_SOURCE_CREATURE_TYPE
+                    || shared(a.value).is_some_and(|(_, o)| o == of::SOURCE))
         })
     }
 

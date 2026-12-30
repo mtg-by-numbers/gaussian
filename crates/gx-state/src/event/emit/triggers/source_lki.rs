@@ -93,8 +93,8 @@ impl<B: MarkOps> Regions<'_, B> {
         let slot = self
             .slots
             .get(si)
-            .filter(|s| s.zone == zone::stack(self.n) && s.stack_source != 0)
-            .filter(|s| !paid || (!host && s.cast_flags & ACTIVATED != 0))
+            .filter(|s| s.zone == zone::stack(self.n) && (s.stack_source != 0 || paid))
+            .filter(|s| !paid || (!host && (s.stack_source == 0 || s.cast_flags & ACTIVATED != 0)))
             .copied()
             .ok_or(bad)?;
         let (img, facts) =

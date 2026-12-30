@@ -55,6 +55,7 @@ fn sets_state(p: &Part) -> bool {
             | Op::RemoveSubtypes
             | Op::SetSubtypes
             | Op::SetCreatureSubtypes
+            | Op::ClearLandSubtypes
             | Op::AddColors
             | Op::SetColors
             | Op::AddKeywords

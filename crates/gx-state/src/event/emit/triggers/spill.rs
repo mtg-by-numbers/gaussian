@@ -448,7 +448,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(pool_full());
         }
         s.spell = obj;
-        s.nspell = words.div_ceil(WORDS_PER_ENTRY) as u8 + u8::from(slot.stack_source != 0);
+        s.nspell = words.div_ceil(WORDS_PER_ENTRY) as u8 + u8::from(ability::has_extra(slot));
         Ok(())
     }
 
@@ -505,7 +505,7 @@ impl<B: MarkOps> Regions<'_, B> {
         s.nspell = 0;
         let ability = crate::store::resolve(self.slots, ObjRef::from_u32(s.spell))
             .and_then(|si| self.slots.get(usize::from(si)).copied())
-            .filter(|x| x.stack_source != 0);
+            .filter(ability::has_extra);
         let head = ability.map_or(head, |x| self.chain_ability(s, head, &x));
         let (mut first, mut prev) = (head, self.spill_last(head));
         for chunk in words.get(..total).unwrap_or(&[]).chunks(WORDS_PER_ENTRY) {

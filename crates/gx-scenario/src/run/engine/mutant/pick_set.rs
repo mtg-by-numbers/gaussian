@@ -39,6 +39,13 @@ group! {
     UnseenCardIsChosen,
     /// "You may play one of them" offers no land (wrong, CR 305.4, 601.1).
     PlayOneOfThemCasts,
+    /// A MIN fold over a kept set initializes the accumulator to 0 instead of i16::MAX (wrong, CR 608.2c).
+    MinFoldInitializesZero,
+    /// A MAX fold over a moved or kept set initializes the accumulator to 0 instead of -i16::MAX (wrong, CR 107.1b).
+    MaxFoldInitializesZero,
+    /// A player-or-planeswalker recipient choice offers only the player and never their
+    /// planeswalkers (wrong, CR 608.2d).
+    RecipientChoicePlayerOnly,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -48,6 +55,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SeatAtRandomTakesFirst, "random-seat-takes-first"),
     (M::PickRuleIgnored, "pick-rule-ignored"),
     (M::TotalPowerClampsAtStart, "total-power-clamps-at-start"),
+    (M::RecipientChoicePlayerOnly, "recipient-choice-player-only"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -61,6 +69,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::RuleWithNobodyAhead => Some("rule-with-nobody-ahead"),
         M::UnseenCardIsChosen => Some("unseen-card-is-chosen"),
         M::PlayOneOfThemCasts => Some("play-one-of-them-casts"),
+        M::MinFoldInitializesZero => Some("min-fold-initializes-zero"),
+        M::MaxFoldInitializesZero => Some("max-fold-initializes-zero"),
         _ => None,
     }
 }
@@ -162,6 +172,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-total-power-choice-can-stop-with-done-while-a-negative-power-pick-could-make-room",
         ],
     ),
+    (
+        M::MinFoldInitializesZero,
+        &["608.2h"],
+        &["a-real-power-difference-spell-pumps-and-grants-trample-to-chosen-pair"],
+    ),
+    (
+        M::MaxFoldInitializesZero,
+        &["608.2h"],
+        &["r05-04cc9177-both-negative-power"],
+    ),
+    (
+        M::RecipientChoicePlayerOnly,
+        &["608.2h"],
+        &[
+            "random-opponent-or-their-planeswalker-takes-first-spell-damage",
+            "enchanted-players-upkeep-damages-player-or-their-planeswalker",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -173,10 +201,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChanceDestroysIndestructible, "gx-front::lower::lanes::pick_set"),
     (M::PickRuleIgnored, "gx-core::control::choose::rule"),
     (M::TotalPowerClampsAtStart, "gx-core::control::choose"),
+    (M::RecipientChoicePlayerOnly, "gx-core::control::choose::mixed"),
     (M::FaceDownPileIsShown, "gx-front::lower::lanes::pick_set"),
     (M::FaceDownPileIsTold, "gx-compile::routine::pile"),
     (M::EachPickEntersUnderYou, "gx-front::lower::lanes::pick_set"),
     (M::RuleWithNobodyAhead, "gx-compile::player_rule"),
     (M::UnseenCardIsChosen, "gx-compile::routine::linked"),
     (M::PlayOneOfThemCasts, "gx-compile::effects::play"),
+    (M::MinFoldInitializesZero, "gx-compile::routine::mill_this_way"),
+    (M::MaxFoldInitializesZero, "gx-compile::routine::mill_this_way"),
 ];

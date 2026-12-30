@@ -167,6 +167,29 @@ pub(super) fn yard_cost(
     )
 }
 
+/// CR 702.162a: More Than Meets the Eye — mana-only alternative cost to cast the card converted
+/// (back face up). Stored with `flags: 0, subtype: CONVERTED` so it is never mistaken for a
+/// graveyard cast or a front-face alternative cost.
+pub(super) fn converted(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let bad = || "engine:mechanic MoreThanMeetsTheEye".to_owned();
+    let r = alternative(c, st).map_err(|_| bad())?;
+    if r.alt.kind != 0 {
+        return Err(bad());
+    }
+    push_unique(
+        rows,
+        prog::Casting {
+            flags: 0,
+            subtype: prog::Casting::CONVERTED,
+            ..r
+        },
+    )
+}
+
 /// CR 601.3, 113.6: the permission `x` to cast the card from its owner's graveyard, or from exile,
 /// for its own mana cost `own`, `None` when `x` is another way to cast. A bare one is a record of its own,
 /// which holds while the condition of a `Casting::If` around it does; one with more parts to pay
@@ -247,6 +270,19 @@ pub(super) fn mutate(rows: &mut Rows) -> Result<(), Refusal> {
         prog::Casting {
             yard_own: true,
             subtype,
+            ..Default::default()
+        },
+    )
+}
+
+/// CR 601.3, 702.152a, 702.185a: the permission to cast the card from its owner's graveyard for its
+/// blitz or warp alternative cost alone.
+pub(super) fn alt_only(rows: &mut Rows) -> Result<(), Refusal> {
+    push_unique(
+        rows,
+        prog::Casting {
+            yard_own: true,
+            subtype: prog::Casting::ALT_ONLY,
             ..Default::default()
         },
     )

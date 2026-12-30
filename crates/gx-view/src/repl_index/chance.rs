@@ -15,6 +15,8 @@ pub const HEARS_FLIP_WON: u8 = 7;
 /// The qualifier of a trigger on a die rolled (CR 706.1).
 pub const HEARS_DIE: u8 = Purpose::Die as u8 + 1;
 pub const REROLL_ARG: u16 = 0xFFF;
+/// Roll one additional die and ignore the lowest roll (CR 706.2b, 706.6).
+pub const EXTRA_KEEP_HIGH_ARG: u16 = 0xFFE;
 
 /// The class a definition's entry is built with: the wrong engine of CR 706.2b swaps the reroll
 /// class with the additions' (`die-add-before-reroll`), read once at the index build.
@@ -57,6 +59,7 @@ pub const fn mana_cost(e: &ReplEntry) -> u16 {
         && e.qualifier == QUAL_DIE
         && routine::form(e.routine) == routine::ADD
         && arg != REROLL_ARG
+        && arg != EXTRA_KEEP_HIGH_ARG
     {
         (arg >> 7) & 0x1F
     } else {

@@ -602,10 +602,7 @@ fn object_property(a: &Value) -> Option<Expr> {
     }
     // CR 608.2c, 608.2h: "that creature", the one an earlier instruction of
     // the body moved (`m1_thisway` marks the `Transition`), as it last existed.
-    // A moved object's capture does not carry a colour count.
-    if p != Prop::ColorCount
-        && let Some(s) = moved_one(a.get("object").unwrap_or(&Value::Null))
-    {
+    if let Some(s) = moved_one(a.get("object").unwrap_or(&Value::Null)) {
         return Some(Expr::Sum(p, s));
     }
     let o = match obj_ref(object).ok()? {
@@ -624,7 +621,8 @@ fn object_property(a: &Value) -> Option<Expr> {
         // CR 509.1b: "the enchanted creature's toughness" as creatures are declared.
         | ObjRef::AttachedToSource
         | ObjRef::RingBearer
-        | ObjRef::Bound(_)) => o,
+        | ObjRef::Bound(_)
+        | ObjRef::EventOther) => o,
         // No routine operand: the source's card is a filter atom.
         ObjRef::SourceCard
         | ObjRef::Moved(_)
@@ -632,7 +630,6 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::HostOfSourceHost
         | ObjRef::GrantingObject
         | ObjRef::SourceOf(_)
-        | ObjRef::EventOther
         | ObjRef::HostOfBound(_) => return None,
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
         ObjRef::SourceBecame | ObjRef::EventDestination => return None,
@@ -836,6 +833,20 @@ fn without_two_colours(v: &Value) -> Value {
 /// "Each creature it devoured" (CR 702.82b), or a number of the card its cost showed; `None` for a read of
 /// another instruction. Creatures of a kind are refused: their types as they were sacrificed are not kept.
 fn devoured(a: &Value) -> Option<Result<Expr, Refusal>> {
+    if text(a, "what") == Some("LeftGraveyard") {
+        let null = |k: &str| super::null(a.get(k));
+        let plain = null("by") && null("filter") && null("result");
+        let mv = a
+            .get("measure")
+            .and_then(|m| m.get("Greatest"))
+            .and_then(Value::str)
+            == Some("ManaValue");
+        return Some(if plain && mv {
+            Ok(Expr::Most(Prop::ManaValue, ObjSet::EventGroup))
+        } else {
+            Err(shape("earlier read"))
+        });
+    }
     if text(a, "what") != Some("Devoured") {
         return super::lanes::paid_cast::shown(a);
     }

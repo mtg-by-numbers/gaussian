@@ -856,6 +856,10 @@ pub(super) fn step(
     if let Some(done) = super::divided::step(list, i, c, t) {
         return done;
     }
+    // CR 712.11a, 303.4h: a card returning transformed and attached is one op.
+    if let Some(done) = super::attach::put_attached_transformed(list, i, c, t) {
+        return done;
+    }
     // CR 611.2e: compiled with the put before it.
     if super::entering::follows(list, i) {
         return Ok(());
@@ -976,7 +980,7 @@ fn performing(
             t.carry = Some(a);
             Ok(())
         }
-        Effect::Pay(_) => {
+        Effect::Pay(_) | Effect::PayPerCounter(..) => {
             let before = t.chosen_pays.len();
             super::line(e, c, t)?;
             if let Some(&(_, k)) = t.chosen_pays.get(before) {

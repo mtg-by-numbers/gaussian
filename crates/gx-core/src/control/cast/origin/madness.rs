@@ -110,11 +110,10 @@ pub(in crate::control::cast) fn spell_of<'p, G: EmitStore>(
 
 /// Whether stack object `o` was cast for its madness cost (CR 702.35b, 118.9).
 pub(in crate::control::cast) fn cast_with<G: EmitStore>(g: &mut G, o: ObjRef) -> bool {
-    !gx_state::mutant::on("madness-branch-unpaid")
-        && g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .is_some_and(|s| s.cast_as == super::MADNESS)
+    g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .is_some_and(|s| s.cast_as == super::MADNESS)
 }
 
 /// Whether `seat` can cast face `face` of the card in `slot` for its madness

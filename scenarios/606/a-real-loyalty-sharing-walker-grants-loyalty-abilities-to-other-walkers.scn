@@ -1,0 +1,80 @@
+# CR 606.2, 606.3, 613.1f, 201.5b: a planeswalker whose static grants its loyalty abilities to
+# other planeswalkers its controller controls gives them to a red ally planeswalker; activating
+# the granted -8 searches for a card sharing a colour with the ally (not the giver), uses up only
+# the ally's per-turn loyalty limit, and disappears when the giver leaves the battlefield.
+scenario a-real-loyalty-sharing-walker-grants-loyalty-abilities-to-other-walkers
+cites 606.2 606.3 613.1f
+source cr-rule 606.2
+seats 4
+format commander
+tag activate loyalty grant oracle multiplayer
+def "Loyalty Sharer" oracle 06425cb9-d157-4155-a727-78656df12458
+def "Red Walker" oracle f4da7a43-e9d5-47ea-b2f0-3cf55a156f4a
+def "Red Burn" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Green Pump" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Walker Kill" oracle 03df6a57-37c9-46d3-83b3-4a6240100714
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 battlefield "Loyalty Sharer" as @sharer counter loyalty 2
+card p1 battlefield "Red Walker" as @ally counter loyalty 9
+card p1 hand "Walker Kill" as @kill
+mana p1 {1}{B}{B}
+card p1 library "Red Burn" as @burn
+card p1 library "Green Pump" as @pump
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+# @ally has its own 3 loyalty abilities (0..2) and @sharer's three loyalty abilities (3..5).
+offered activate @ally 0
+offered activate @ally 3
+offered activate @ally 5
+
+[actions]
+# Activate @sharer's -8 (index 5) through @ally: searches for an instant/sorcery sharing a colour with @ally (red).
+p1 activate @ally ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @burn
+p1 choose @burn
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# @burn resolved for free dealing 3 to p2; @ally is at 1 loyalty and cannot activate another loyalty ability.
+life p2 37
+counter @ally loyalty 1
+not-offered activate @ally 0
+not-offered activate @ally 3
+# @sharer's own per-turn loyalty limit is independent of @ally's.
+offered activate @sharer 0
+
+[actions]
+p1 activate @sharer ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+# Destroy @sharer: @ally loses the granted loyalty abilities.
+p1 cast @kill target @sharer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sharer graveyard
+not-offered activate @ally 3
+not-offered activate @ally 4
+not-offered activate @ally 5

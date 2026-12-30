@@ -774,3 +774,282 @@ fn no_seat_can_tell_which_card_a_question_about_permissions_is_for() {
     assert!(!told[0].is_empty(), "p1 knows which");
     assert!(told[1..].iter().all(String::is_empty), "{told:?}");
 }
+
+/// Checks one live-play class for #7825: (1) twin stores with the source in different hidden slots
+/// give every seat byte-identical copies at the split point after the source is shuffled into a
+/// library; (2) the class's wrong engine leaks on every seat; (3) the seat's redacted copy loads
+/// via `StoreCodec::decode` and plays on to the same final state as the full game.
+fn check_hidden_ref_class(
+    name: &str,
+    full_text: &str,
+    split_marker: &str,
+    split_actions: usize,
+    wrong: &'static str,
+) {
+    let split_text = full_text
+        .split(split_marker)
+        .next()
+        .unwrap_or_else(|| panic!("{name}: missing split marker {split_marker:?}"));
+    let (a_text, b_text) = other_slots(split_text, 1);
+    let (a, b) = (
+        dsl::parse(&a_text).unwrap_or_else(|e| panic!("{name} twin a: {e:?}")),
+        dsl::parse(&b_text).unwrap_or_else(|e| panic!("{name} twin b: {e:?}")),
+    );
+    let told = twin::told(&a, &b).unwrap_or_else(|e| panic!("{name} told: {e}"));
+    assert!(
+        told.iter().all(String::is_empty),
+        "{name}: hidden slot leaked at split point: {told:?}"
+    );
+    if gx_state::mutant::LIVE {
+        let leaked = twin::told_with_mutant(wrong, &a, &b)
+            .unwrap_or_else(|e| panic!("{name} mutant {wrong}: {e}"));
+        assert!(
+            leaked.iter().all(|w| !w.is_empty()),
+            "{name}: wrong engine {wrong} must leak on every seat: {leaked:?}"
+        );
+    }
+    let full = dsl::parse(full_text).unwrap_or_else(|e| panic!("{name} full: {e:?}"));
+    twin::play_on_from_seat_copy(&full, split_actions, 1)
+        .unwrap_or_else(|e| panic!("{name}: play-on from p2's seat copy failed: {e}"));
+}
+
+/// CR 400.2, 400.7, 401.2 (#7825): live-play proof for all five reference classes — waiting
+/// trigger (`Pending`), stack ability (`Slot::stack_source` + `Lki::old`), delayed trigger
+/// (`Delayed`), prevention shield (`Shield`), and lasting effect (`CeRecord`).
+#[test]
+fn hidden_pile_refs_across_all_classes_hide_slots_and_play_on() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+
+    // 1. Waiting trigger (Pending::subject / Pending::source)
+    let pending_scn = std::fs::read_to_string(root.join(
+        "scenarios/701/a-discarded-creature-revealed-and-shuffled-away-is-still-a-creature-card.scn",
+    ))
+    .expect("pending scenario");
+    check_hidden_ref_class(
+        "pending",
+        &pending_scn,
+        "\n[expect]\nzone @big library",
+        1,
+        "seat-copy-skips-hidden-pending",
+    );
+
+    // 2. Stack ability (Slot::stack_source + Lki::old)
+    let stack_scn = r#"scenario stack-source-shuffled-away
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+def "Pinger" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+def "Haster" oracle 399770b9-eab7-4512-aa1d-65c5bd81094f
+
+[setup]
+card p1 hand "Pinger" as @src
+card p1 battlefield "Haster" as @haste
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @src battlefield
+p1 activate @haste target @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @src target p2
+p1 op MOVE @src library
+p1 op SHUFFLE p1
+
+[expect]
+zone @src library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+"#;
+    check_hidden_ref_class(
+        "stack_source",
+        stack_scn,
+        "\n[expect]\nzone @src library",
+        9,
+        "seat-copy-skips-hidden-stack-source",
+    );
+
+    // 3. Delayed trigger (Delayed::source)
+    let delayed_scn = r#"scenario delayed-source-shuffled-away
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+def "Copier" oracle a34b7416-cfe3-4a1e-a8c1-a3056b747519
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Copier" as @src
+card p1 battlefield "Bear" as @bear
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 op MOVE @src battlefield
+p1 activate @src target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @src library
+p1 op SHUFFLE p1
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+"#;
+    check_hidden_ref_class(
+        "delayed",
+        delayed_scn,
+        "\n[expect]\ntokens p1 1 creature",
+        8,
+        "seat-copy-skips-hidden-delayed",
+    );
+
+    // 4. Shield (Shield::source)
+    let shield_scn = r#"scenario shield-source-shuffled-away
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+def "Preventer" oracle 4d979fbf-5009-47a1-8d77-b1ce80bbe90d
+def "Pinger" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+def "Haster" oracle 399770b9-eab7-4512-aa1d-65c5bd81094f
+
+[setup]
+card p1 hand "Preventer" as @src
+card p1 battlefield "Pinger" as @ping
+card p1 battlefield "Haster" as @haste
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @src battlefield
+p1 activate @haste target @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @src target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @src library
+p1 op SHUFFLE p1
+
+[expect]
+zone @src library
+
+[actions]
+p1 activate @ping target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+"#;
+    check_hidden_ref_class(
+        "shield",
+        shield_scn,
+        "\n[expect]\nzone @src library",
+        13,
+        "seat-copy-skips-hidden-shield",
+    );
+
+    // 5. Lasting continuous effect (CeRecord::src)
+    let ce_scn = r#"scenario ce-source-shuffled-away
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+def "Switcher" oracle 019d0013-52fd-4261-9cc8-7efcee5a4616
+def "Body" oracle b5aae2f9-ced6-41d3-9121-418831ef5b8f
+def "Haster" oracle 399770b9-eab7-4512-aa1d-65c5bd81094f
+
+[setup]
+card p1 hand "Switcher" as @src
+card p1 battlefield "Haster" as @haste
+card p2 battlefield "Body" as @body
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @src battlefield
+p1 activate @haste target @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @src target @body
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @src library
+p1 op SHUFFLE p1
+
+[expect]
+zone @src library
+
+[actions]
+p1 pass
+
+[expect]
+stats @body 5 4
+"#;
+    check_hidden_ref_class(
+        "ce",
+        ce_scn,
+        "\n[expect]\nzone @src library",
+        13,
+        "seat-copy-skips-hidden-ce",
+    );
+}

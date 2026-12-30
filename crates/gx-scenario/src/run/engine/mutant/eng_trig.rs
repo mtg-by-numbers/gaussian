@@ -336,7 +336,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
     (
         M::MadnessBranchUnpaid,
-        "gx-core::control::cast::origin::madness",
+        "gx-core::control::cast::origin::alt_ask",
     ),
     (
         M::MadnessXUnannounced,

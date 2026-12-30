@@ -89,6 +89,9 @@ pub(in crate::chars) trait Board: Sized {
             static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
             static_cond::EXILE_AT_LEAST => self.exile_holds(q, ctl),
+            static_cond::LIBRARY_AT_LEAST if mask == static_cond::LIBRARY_TOP_MATCHES => {
+                self.library_top_holds(q, ctl)
+            }
             static_cond::LIBRARY_AT_LEAST => self.library_holds(n, ctl),
             static_cond::LINKED_CREATURE_CARD if mask != 0 => self.linked_holds(q),
             static_cond::LINKED_CREATURE_CARD => {
@@ -145,6 +148,7 @@ pub(in crate::chars) trait Board: Sized {
                     | static_cond::HOST_MATCHES
                     | static_cond::SOURCE_MATCHES
                     | static_cond::EXILE_AT_LEAST
+                    | static_cond::LIBRARY_AT_LEAST
                     | static_cond::COLOURS_AMONG
             ) {
                 filter = crate::ce::cond::entry_filter(self.facts(), self.prog(), slot, e);
@@ -510,6 +514,24 @@ pub(in crate::chars) trait Board: Sized {
         };
         let have = stored_slots(f, zone::exile(f.n)).filter(|&si| card(si) && passes(si));
         have.count() >= usize::from(n)
+    }
+
+    /// Whether the top card of `ctl`'s library passes `q.filter` (CR 401.5, 611.3a).
+    #[cold]
+    #[inline(never)]
+    fn library_top_holds(&self, q: &Ask<'_>, ctl: u8) -> bool {
+        let Some(gate) = q.filter else {
+            return false;
+        };
+        let f = self.facts();
+        let lib = (zone::library(usize::from(ctl)), f.n);
+        let Some(slot) = zone::cards(f.order, f.zones, f.index, f.slots, lib).next() else {
+            return false;
+        };
+        let si = usize::from(slot);
+        let mut w = ChEntry::ZERO;
+        crate::chars::base::write_base(f, self.prog(), si, false, &mut w);
+        self.cx().program_filter(gate, q.e, &w, ctl, si)
     }
 
     /// Whether the `LIBRARY_AT_LEAST` condition holds for its controller `ctl`: at least `n` cards in

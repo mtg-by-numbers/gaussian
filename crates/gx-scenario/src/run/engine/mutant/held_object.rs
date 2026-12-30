@@ -29,6 +29,8 @@ group! {
     MovedFollowedIsTheSource,
     /// A trigger that lasts for the turn keeps no card that a move before it made (wrong, CR 603.7c).
     MadeCardForgotten,
+    /// A delayed sacrifice's "if you/they do" follow-up runs even when the held creature was not sacrificed (wrong, CR 603.7c, 701.21a).
+    HeldSacrificeIfDropped,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -46,8 +48,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7c"],
         &["a-real-sorcery-copies-the-card-it-exiled-for-each-creature-that-deals-its-damage"],
     ),
+    (
+        M::HeldSacrificeIfDropped,
+        &["603.7c"],
+        &["a-real-combat-steal-instant-sacrifices-at-end-step-and-gains-toughness-life"],
+    ),
     (M::KeptSetFirstOnly, &["603.7c"], &["a-real-delayed-destruction-takes-the-target-and-its-source"]),
-    (M::SacrificeByYouOnly, &["701.21a"], &["a-real-delayed-sacrifice-is-made-by-the-creatures-new-controller"]),
+    (
+        M::SacrificeByYouOnly,
+        &["701.21a"],
+        &[
+            "a-real-delayed-sacrifice-is-made-by-the-creatures-new-controller",
+            "a-real-golem-blocker-sacrifices-at-end-of-combat-and-creates-a-wall-token",
+        ],
+    ),
     (M::KeptObjectIsTheSource, &["603.7c"], &["a-real-taken-creature-of-small-mana-value-is-sacrificed-later"]),
     (M::KeptAttackerStaysPhasedIn, &["603.7c"], &["a-real-attacker-phases-out-at-end-of-combat"]),
     (M::ReturnMadeTheSource, &["400.7j"], &["a-real-enchantment-returns-every-creature-with-haste-at-the-next-combat"]),
@@ -89,6 +103,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnCostCardForgotten, "gx-front::lower::lanes::m1p_delayed"),
     (M::MovedFollowedIsTheSource, "gx-front::lower::lanes::sb_delayed"),
     (M::MadeCardForgotten, "gx-front::lower::lanes::sb_delayed"),
+    (M::HeldSacrificeIfDropped, "gx-front::lower::lanes::held_ref"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -106,5 +121,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::OwnCostCardForgotten => "own-cost-card-forgotten",
         M::MovedFollowedIsTheSource => "moved-followed-object-is-the-source",
         M::MadeCardForgotten => "made-card-forgotten",
+        M::HeldSacrificeIfDropped => "held-sacrifice-if-dropped",
     }
 }

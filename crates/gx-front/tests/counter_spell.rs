@@ -125,10 +125,22 @@ fn a_counter_destination_lowers_and_a_conditional_one_refuses() {
         Some("shape:counter destination")
     );
 
-    let conditional = counter_op(GRAVEYARD_DEST, r#"{"kind":"Always"}"#);
+    let conditional = counter_op(
+        r#"{"Exile":{"visibility":"FaceUp","counters":[],"states":[]}}"#,
+        r#"{"kind":"CardType","args":"Creature"}"#,
+    );
     assert_eq!(
-        ability::effect(&conditional).err().as_deref(),
-        Some("shape:counter destination")
+        ability::effect(&conditional),
+        Ok(Effect::CounterWhen {
+            on: ObjSet::One(ObjRef::Target(0)),
+            to: Destination::Exile,
+            when: Box::new(Filter::Type(gx_ir::filter::CardType::Creature)),
+        })
+    );
+    let unknown_when = counter_op(GRAVEYARD_DEST, r#"{"kind":"Always"}"#);
+    assert_eq!(
+        ability::effect(&unknown_when).err().as_deref(),
+        Some("ObjectFilter::Always")
     );
 
     let with_counters = counter_op(

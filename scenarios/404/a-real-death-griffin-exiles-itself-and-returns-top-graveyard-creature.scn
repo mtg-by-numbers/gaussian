@@ -1,0 +1,46 @@
+# 7fe9d30f (CR 404.2, 111.7): when this dies, exile it, then return the top
+# creature card of your graveyard to the battlefield. A noncreature above the
+# creature is skipped; the griffin itself is exiled first so it does not return
+# itself.
+scenario a-real-death-griffin-exiles-itself-and-returns-top-graveyard-creature
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag oracle graveyard trigger multiplayer
+def "Stand-in Griffin" oracle 7fe9d30f-c778-4769-a3ae-3cb48cd23e07
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Griffin" as @grif
+card p1 graveyard "Stand-in Shock" as @noncr
+card p1 graveyard "Stand-in Bear" as @cr
+card p2 hand "Stand-in Shock" as @s1
+mana p2 {R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s1 target @grif
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# @grif dies -> death trigger on stack -> resolves: exiles @grif, returns @cr.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known-to @noncr p2
+zone @grif exile
+zone @cr battlefield
+zone @noncr graveyard
+decision p1 priority

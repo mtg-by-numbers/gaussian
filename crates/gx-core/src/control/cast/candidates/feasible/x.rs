@@ -303,7 +303,12 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let need = u32::from(prog.mode_pick(spell.routine).least());
         return modes::hold_at(cx, spell, (o, seat), (0, need), w * 64 + b as u16);
     } else if u16::from(spell.modes) | spell.divide != 0 {
-        return modes::feasible(cx, spell, slot, seat);
+        let skip = if casting {
+            crate::control::cast::origin::inactive_alt_mask_for(prog, card, face, alt)
+        } else {
+            0
+        };
+        return modes::feasible(cx, spell, slot, seat, (kicked, skip));
     } else {
         let skip = if casting {
             crate::control::cast::origin::inactive_alt_mask_for(prog, card, face, alt)

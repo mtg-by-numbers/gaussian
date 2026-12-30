@@ -133,6 +133,18 @@ pub(in crate::control::cast) fn announce<
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    // CR 601.2b, 702.35a: a madness cast's alternative cost is already chosen, so designate it
+    // before targets and division (CR 601.2c, 601.2d) can read `AltCostPaid(Madness)`.
+    if cx
+        .g
+        .regions()
+        .slots
+        .get(usize::from(o.slot))
+        .is_some_and(|s| s.cast_as == MADNESS)
+        && !gx_state::mutant::on("madness-alt-cost-late")
+    {
+        designate_alt(cx, o, None)?;
+    }
     if alt_pending(cx, f, o)
         && let Some(flow) = alt_cast::announce(cx, f, o, seat, spell)?
     {
@@ -316,7 +328,17 @@ pub(in crate::control::cast) fn designate_alt<
         _ if let Some(cost) = given => cost,
         // CR 702.94a, 118.9a: for a given miracle, whatever other cost the card prints.
         MADNESS if miracle::given_cost(cx.g, prog, o.slot).is_some() => 0,
+        // Engine point (CR 702.35b): wrong, a madness cast leaves no mark of its cost.
+        MADNESS if gx_state::mutant::on("madness-branch-unpaid") => 0,
         MADNESS => alt::MADNESS,
+        // CR 702.152a, 702.185a: a graveyard cast by a blitz/warp permission designates that
+        // alternative cost so its rider fires on entry.
+        super::YARD
+            if gx_view::chars::casting_active(prog, s.card, s.face)
+                .any(gx_prog::casting::Casting::yard_alt) =>
+        {
+            cost_of(prog, s.card, s.face)
+        }
         // Engine point (CR 601.3): wrong, a cast by its own permission leaves no mark.
         super::YARD if !gx_state::mutant::on("own-yard-cast-not-marked") => alt::OWN_YARD,
         _ => cost_of(prog, s.card, s.face),

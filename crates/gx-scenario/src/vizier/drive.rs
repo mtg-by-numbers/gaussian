@@ -363,19 +363,19 @@ impl Driver<'_> {
     }
 
     /// What the mana ability activated at `at` triggered is over before an action that needs it (CR 603.3b).
-    fn triggers_of_mana(&mut self, at: usize, before: usize) -> Result<(), Refusal> {
+    fn triggers_of_mana(&mut self, at: usize, by: usize, before: usize) -> Result<(), Refusal> {
         if self.stack_count()? <= before {
             return Ok(());
         }
-        if self.next_waits_for_triggers(at) {
+        if self.next_waits_for_triggers(at, by) {
             self.resolve(Some(at), before)?;
         }
         self.settle_on(at, before)
     }
 
     /// Whether the triggers of the mana ability activated at `at` are over before the case goes on: unless what it
-    /// does next is to spend the mana, or to make more, or to pass, which is how it resolves them itself.
-    fn next_waits_for_triggers(&self, at: usize) -> bool {
+    /// does next is to spend the mana, or to make more, or `by` passes, which is how it resolves them itself.
+    fn next_waits_for_triggers(&self, at: usize, by: usize) -> bool {
         let mut later = self.case.actions.iter().skip(at + 1);
         let next = later.find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
         next.is_some_and(|a| {
@@ -385,8 +385,7 @@ impl Driver<'_> {
                     | Act::Cast { .. }
                     | Act::BeginCast { .. }
                     | Act::Payment { .. }
-                    | Act::Pass(_)
-            )
+            ) && !matches!(a, Act::Pass(p) if *p == by)
         })
     }
 
@@ -662,7 +661,7 @@ impl Driver<'_> {
         let no_prep = prep.is_none();
         self.finish_or_resolve(at, prep, res_to)?;
         if mana && !*hold && no_prep {
-            self.triggers_of_mana(at, before)?;
+            self.triggers_of_mana(at, *by, before)?;
         }
         let bind = creating
             .as_deref()

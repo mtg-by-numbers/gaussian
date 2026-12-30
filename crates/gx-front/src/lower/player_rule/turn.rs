@@ -73,6 +73,7 @@ fn lasts(d: &Value) -> Option<Duration> {
         Some("Indefinite") => Duration::Indefinite,
         None if your_next_turn(d) => Duration::UntilYourNextTurn,
         None if while_you_control_source(d) => Duration::WhileYouControlSource,
+        None if d.get("ExtraTurn").is_some() => Duration::DuringExtraTurn,
         None => Duration::DuringNextTurnOf(next_turn_of(d)?),
         _ => return None,
     })

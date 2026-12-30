@@ -123,7 +123,25 @@ fn of_player(event: &Value, x: &Value) -> Option<Repl> {
         .or_else(|| super::replace_draw::repl(player, x))
         .or_else(|| super::replace_draw::loss(player, x))
         .or_else(|| super::replace_draw::scry(player, x))
+        .or_else(|| roll_extra_die(player, x))
         .or_else(|| deed(player, x))
+}
+
+/// The replacement of its controller's roll by one with an added die whose lowest result is ignored
+/// (CR 706.2b, 706.6).
+fn roll_extra_die(player: &Value, x: &Value) -> Option<Repl> {
+    if field(player, "event").str() != Some("RollDice") {
+        return None;
+    }
+    if filter::player_set(field(player, "players")).ok()? != PlayerSet::One(PlayerRef::You) {
+        return None;
+    }
+    let [one] = field(field(x, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let chg = change(one)?;
+    (chg.get("RollExtraDie").and_then(Value::str) == Some("Lowest"))
+        .then_some(Repl::RollExtraDieLowest)
 }
 
 /// What enters is changed, for as long as the effect is there (CR 614.1c, 614.1d, 614.12): an `Enter` of
@@ -151,6 +169,7 @@ fn entering(e: &Value, x: &Value) -> Option<Repl> {
     let to = match (k.as_str(), v) {
         ("SetTapped", Value::Bool(true)) => Entering::Tapped,
         ("SetTapped", Value::Bool(false)) => Entering::Untapped,
+        ("SetController", v) if kind(v) == Some("AbilityController") => Entering::UnderYou,
         ("SetDestination", v) if v.str() == Some("Exile") => Entering::Exiled,
         ("SetDestination", v) if v.str() == Some("OwnersLibraryShuffled") => Entering::Shuffled,
         ("AddCounters", v) => match filter::number(field(v, "amount")).ok()? {
@@ -424,7 +443,7 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         return Some(each);
     }
     if !you_create(event) {
-        return any_tokens_times(event, x);
+        return tokens_under_you(event, x).or_else(|| any_tokens_times(event, x));
     }
     let limit = field(event, "tokens");
     let kind_filter = if kind(limit) == Some("Any") {
@@ -464,6 +483,21 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         that_many,
         change: Box::new(change),
     })
+}
+
+/// Tokens an opponent would create are created under the replacement's controller instead
+/// (CR 614.1a, 111.2, 616.1b).
+fn tokens_under_you(event: &Value, x: &Value) -> Option<Repl> {
+    let who = field(event, "controllers");
+    if !field(event, "creators").is_null()
+        || !matches!(field(event, "each"), Value::Bool(false))
+        || kind(field(event, "tokens")) != Some("Any")
+        || filter::player_set(who).ok() != Some(PlayerSet::Opponents(PlayerRef::You))
+    {
+        return None;
+    }
+    let set_ctl = only_change(x)?.get("SetController")?;
+    (kind(set_ctl) == Some("AbilityController")).then_some(Repl::TokensUnderYou)
 }
 
 /// Every creation of tokens makes several times as many: whoever creates

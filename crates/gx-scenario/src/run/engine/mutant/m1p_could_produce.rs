@@ -17,6 +17,9 @@ group! {
     /// An activated ability whose cost is paid one way of several has the first way
     /// alone (wrong, CR 601.2b, 602.2b).
     AbilityCostPaidTheFirstWay,
+    /// A fixed-X ability that reads an exiled card lowers without its exile-existence gate
+    /// (wrong, CR 107.3b, 602.2b).
+    FixedXExileGateDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -52,6 +55,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-equip-ability-costs-two-mana-or-one-black",
         ],
     ),
+    (
+        M::FixedXExileGateDropped,
+        &["602.2b"],
+        &[
+            "a-real-imprint-portal-fixes-x-to-exiled-mana-value",
+            "a-real-imprint-foundry-fixes-x-to-exiled-creature-mv",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -62,6 +73,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::AbilityCostPaidTheFirstWay,
         "gx-compile::layout::split",
     ),
+    (M::FixedXExileGateDropped, "gx-front::lower::activators"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -70,5 +82,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::CouldProduceGateDropped => "could-produce-gate-dropped",
         M::CouldTwinDropped => "could-twin-dropped",
         M::AbilityCostPaidTheFirstWay => "ability-cost-paid-the-first-way",
+        M::FixedXExileGateDropped => "fixed-x-exile-gate-dropped",
     }
 }

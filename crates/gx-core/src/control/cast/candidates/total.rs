@@ -360,6 +360,9 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     // Of the picks to come `need` must end on a candidate; one whose target is no longer legal may keep it, for nothing,
     // or change too (`free`).
     let (mut need, mut free) = (0usize, 0usize);
+    if !run.keep && !run.open && !gx_state::mutant::on("run-exact-bars-ignore-need") {
+        need = run.total.saturating_sub(i + 1);
+    }
     for &t in later
         .unwrap_or(&[])
         .iter()
@@ -419,6 +422,68 @@ pub(crate) fn run_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         put(&mut bars, c, false);
     }
     Ok((bars, rest(None)))
+}
+
+/// The most picks that the `TargetTotal` row covering place `i` of `spell` can fill
+/// (CR 601.2c, 107.3a), capped at `places`; `None` when place `i` carries no comparison row.
+#[cold]
+#[inline(never)]
+pub(crate) fn max_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (spell, i): (&Spell<'_>, usize),
+    at: (u16, u8, u32),
+    places: usize,
+) -> Result<Option<usize>, StepError> {
+    if !cx.env.target_totals || i >= 8 || gx_state::mutant::on("x-count-ignores-total") {
+        return Ok(None);
+    }
+    let Some(row) = cx
+        .env
+        .derive
+        .prog
+        .target_totals(spell.routine)
+        .iter()
+        .find(|row| row.mask >> i & 1 != 0)
+        .copied()
+    else {
+        return Ok(None);
+    };
+    if !matches!(row.cap, TotalCap::Alike | TotalCap::Apart) {
+        return Ok(None);
+    }
+    let Some(spec) = spell.targets.get(i) else {
+        return Ok(Some(0));
+    };
+    let mut set = Some([0u32; SLOT_WORDS]);
+    super::candidates(cx, spec, at.0, (at.1, at.2), |c| {
+        put(&mut set, c, true);
+        true
+    })?;
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    let slots = SLOT_WORDS as u32 * 32;
+    let pool = || (OBJECT_BASE..OBJECT_BASE + slots).filter(|&c| holds(&set, c));
+    let val = |c: u32| prop_at(&v, (c - OBJECT_BASE) as usize, row.prop);
+    let have = match row.cap {
+        TotalCap::Alike => pool()
+            .map(|c| {
+                let x = val(c);
+                pool().filter(|&d| val(d) == x).count()
+            })
+            .max()
+            .unwrap_or(0),
+        TotalCap::Apart => pool()
+            .filter(|&c| {
+                let x = val(c);
+                (row.prop != TotalProp::Name || x != 0)
+                    && !pool()
+                        .take_while(|&d| d < c)
+                        .any(|d| !agree(row.prop, TotalCap::Apart, val(d), x))
+            })
+            .count(),
+        _ => 0,
+    };
+    Ok(Some(have.min(places)))
 }
 
 /// Puts the candidate `c` into `set`, or takes it out.

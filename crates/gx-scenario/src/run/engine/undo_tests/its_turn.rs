@@ -18,3 +18,21 @@ fn a_next_turn_that_a_trigger_waits_for_is_undone_and_forked() {
         "603/a-real-token-made-in-its-players-turn-goes-at-their-next-end-step",
     );
 }
+
+/// A sleeping `DURING_EXTRA_TURN` effect waits past a stacked extra turn, wakes on its own extra
+/// turn, and ends at cleanup; undone, forked, saved and loaded at every action.
+#[test]
+fn an_extra_turn_effect_when_stacked_is_undone_and_forked() {
+    each_action_undone_and_forked(
+        "500/a-real-power-up-bans-power-up-only-during-its-own-extra-turn-when-stacked",
+    );
+}
+
+/// A sleeping `DURING_EXTRA_TURN` effect ends when its extra turn is skipped; undone, forked,
+/// saved and loaded at every action.
+#[test]
+fn an_extra_turn_effect_when_skipped_is_undone_and_forked() {
+    each_action_undone_and_forked(
+        "500/a-real-power-up-extra-turn-ban-ends-when-its-extra-turn-is-skipped",
+    );
+}

@@ -585,6 +585,9 @@ pub(in crate::routine) fn looked_to_bottom(
         |l: &String| l.is_empty() || l.starts_with("CHOOSE_MAY") || l.starts_with("JUMP_IF");
     if x.n != Value::Fixed(1)
         || x.player != *whose
+        || x.zone != Zone::Library
+        || x.bottom
+        || x.filter != Filter::Any
         || !t.lines.iter().skip(*at).all(asked)
         || t.batched
     {
@@ -646,15 +649,20 @@ pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     Ok(())
 }
 
-/// Who comes to know the looked-at cards: the ability's controller only (CR 701.20e). The wrong
-/// engine (`look-at-first-seat`) shows them to the owner of another player's zone, or to the
-/// active player for the controller's own.
-fn viewer(whose: &PlayerRef, owner: &str) -> String {
-    match (crate::toggle::on("look-at-first-seat"), whose) {
-        (false, _) => "ctx.controller".to_owned(),
-        (true, PlayerRef::You) => "ctx.active".to_owned(),
-        (true, _) => owner.to_owned(),
+/// Who comes to know the looked-at cards: `looker` only (CR 701.20e). The wrong
+/// engine (`look-at-first-seat`) shows them to the owner of the zone instead (or to the
+/// active player when the controller looks at their own zone).
+fn viewer_by(by: &PlayerRef, whose: &PlayerRef, looker: &str, owner: &str) -> String {
+    match (crate::toggle::on("look-at-first-seat"), by, whose) {
+        (false, _, _) => looker.to_owned(),
+        (true, PlayerRef::You, PlayerRef::You) => "ctx.active".to_owned(),
+        (true, _, _) => owner.to_owned(),
     }
+}
+
+/// [`viewer_by`] when the ability's controller is the looker.
+fn viewer(whose: &PlayerRef, owner: &str) -> String {
+    viewer_by(&PlayerRef::You, whose, "ctx.controller", owner)
 }
 
 /// Compiles `Effect::LookAtRandomInHand { player, n }` (CR 701.20e, 608.2b):
@@ -682,9 +690,10 @@ pub(in crate::routine) fn random_hand(
     Ok(())
 }
 
-/// Compiles `Effect::LookAtTop { whose, n }` (CR 701.20e, 401.2, 107.1b): `TAKE_TOP s1, <whose>,
-/// <n>`, then a `LOOK_AT` of each card, to `ctx.controller` only, in one batch. Nothing moves.
+/// Compiles `Effect::LookAtTop { by, whose, n }` (CR 701.20e, 401.2, 107.1b): `TAKE_TOP s1,
+/// <whose>, <n>`, then a `LOOK_AT` of each card, to `by` only, in one batch. Nothing moves.
 pub(in crate::routine) fn look_top(
+    by: &PlayerRef,
     whose: &PlayerRef,
     n: &Value,
     c: &mut Compiled,
@@ -705,6 +714,8 @@ pub(in crate::routine) fn look_top(
         v => crate::routine::value::amount(v, c, t)?,
     };
     let seat = player(whose, t)?;
+    let looker = player(by, t)?;
+    let seen_by = viewer_by(by, whose, &looker, &seat);
     c.library = true;
     let r = t.reg()?;
     if t.this_way.read() {
@@ -713,19 +724,14 @@ pub(in crate::routine) fn look_top(
         }
         let set = crate::routine::sacrifice::free_set(t, "look")?;
         t.lines.push(format!("TAKE_TOP s{set}, {seat}, {count}"));
-        each_in(
-            set,
-            r,
-            &format!("LOOK_AT {{o}}, {}", viewer(whose, &seat)),
-            t,
-        );
+        each_in(set, r, &format!("LOOK_AT {{o}}, {seen_by}"), t);
         crate::routine::sacrifice::capture(set, *n != Value::Fixed(1), t)?;
         crate::routine::sacrifice::record_this_way_reg(t, set);
         return Ok(());
     }
     t.lines.push(format!("TAKE_TOP s1, {seat}, {count}"));
-    each_in(1, r, &format!("LOOK_AT {{o}}, {}", viewer(whose, &seat)), t);
-    t.top_seen = (*n == Value::Fixed(1)).then(|| (*whose, t.pc()));
+    each_in(1, r, &format!("LOOK_AT {{o}}, {seen_by}"), t);
+    t.top_seen = (*by == PlayerRef::You && *n == Value::Fixed(1)).then(|| (*whose, t.pc()));
     Ok(())
 }
 
@@ -775,4 +781,24 @@ fn look_hand_inner(
         c,
         t,
     )
+}
+
+/// Compiles `Effect::LookAtObjects(set)` (CR 701.20e, 708.5): a `LOOK_AT` of each object in `set`,
+/// to `ctx.controller` only. Nothing moves and no other seat learns the objects.
+pub(in crate::routine) fn look_objects_effect(
+    set: &gx_ir::filter::ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:look in a mana ability".into());
+    }
+    let reveal_all = crate::toggle::on("look-at-first-seat");
+    crate::routine::each_obj(set, t.batched, false, t, c, |o| {
+        if reveal_all {
+            format!("REVEAL {o}, #255")
+        } else {
+            format!("LOOK_AT {o}, ctx.controller")
+        }
+    })
 }

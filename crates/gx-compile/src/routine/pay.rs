@@ -579,10 +579,21 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     Ok(())
 }
 
+/// Whether cost part `p` can scale once per counter in [`line_per`] (CR 702.24a).
+fn per_counter_part(p: &CostPart) -> bool {
+    matches!(
+        p,
+        CostPart::Mana(_)
+            | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
+            | CostPart::Discard { random: false, .. }
+            | CostPart::Sacrifice { .. }
+    )
+}
+
 /// Compiles "you may pay `x` for each `k` counter on this" into `t` (CR
 /// 702.24a): the count goes into a register first, read as the source is
 /// now, and both ops carry [`PAY_SCALE`] with that register's number above
-/// [`PAYER_SHIFT`]. Only a mana cost scales: a leg past mana refuses
+/// [`PAYER_SHIFT`]. Only scalable parts lower here; any other refuses
 /// `engine:pay per counter part`.
 pub(super) fn line_per(
     x: &Pay,
@@ -590,7 +601,7 @@ pub(super) fn line_per(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !x.cost.parts.iter().all(|p| matches!(p, CostPart::Mana(_))) {
+    if !x.cost.parts.iter().all(per_counter_part) {
         return Err("engine:pay per counter part".into());
     }
     if x.cost

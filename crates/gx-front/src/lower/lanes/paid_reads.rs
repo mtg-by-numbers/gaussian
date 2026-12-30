@@ -46,7 +46,7 @@ fn copy(a: &Value) -> Option<Value> {
     if let Some(new) = crate::lower::pay::moved::moves(a) {
         return if reads(&new) { copy(&new) } else { Some(new) };
     }
-    if !reads(a) {
+    if !reads(a) && !reads_recorded_pay(a) {
         return None;
     }
     if kind(a) == Some("WithPresentation") {
@@ -67,27 +67,33 @@ fn copy(a: &Value) -> Option<Value> {
                 changed = true;
             }
         }
-        return changed.then(|| with(a, "args", out)).filter(|v| !reads(v));
+        return changed.then(|| with(a, "args", out)).filter(all_taken);
     }
     let new = match body_map_with(a, &|ins, lead| rewrite(ins, lead, false)) {
         Ok(Some(new)) => new,
         _ => modal_map(a, |ins| rewrite(ins, 0, false)).ok()??,
     };
-    (!reads(&new)).then_some(new)
+    all_taken(&new).then_some(new)
 }
 
 /// [`copy`] for one arm of a `CostBranch` (e.g. Entwine, CR 702.42a): `m1_thisway`
 /// does not walk `CostBranch`, so mandatory sacrifices mark their `Transition`
 /// effect index directly here.
 pub(in crate::lower) fn copy_branch(a: &Value) -> Option<Value> {
-    if !reads(a) {
+    if !reads(a) && !reads_recorded_pay(a) {
         return None;
     }
     let new = match body_map_with(a, &|ins, lead| rewrite(ins, lead, true)) {
         Ok(Some(new)) => new,
         _ => modal_map(a, |ins| rewrite(ins, 0, true)).ok()??,
     };
-    (!reads(&new)).then_some(new)
+    all_taken(&new).then_some(new)
+}
+
+/// Whether the rewrite left no read of what a payment took: a copy that keeps one would come back to this
+/// lane when it is lowered, without end.
+fn all_taken(v: &Value) -> bool {
+    !reads(v) && !reads_recorded_pay(v)
 }
 
 /// Whether `v` holds a read of what a payment made as the ability resolves took.
@@ -103,6 +109,48 @@ fn reads(v: &Value) -> bool {
     }
 }
 
+/// Whether `v` holds a `Recorded { by: null, result: r }` for an optional single-object
+/// `PayCost` move to hand in `v`.
+fn reads_recorded_pay(v: &Value) -> bool {
+    let mut rs = Vec::new();
+    collect_move_pays(v, &mut rs);
+    !rs.is_empty() && rs.iter().any(|&r| has_recorded(v, r))
+}
+
+fn collect_move_pays(v: &Value, out: &mut Vec<i64>) {
+    if let Some((r, None)) = payment(v)
+        && has_move_part(v)
+    {
+        out.push(r);
+    }
+    match v {
+        Value::Arr(xs) => xs.iter().for_each(|x| collect_move_pays(x, out)),
+        Value::Obj(m) => m.iter().for_each(|(_, x)| collect_move_pays(x, out)),
+        _ => {}
+    }
+}
+
+fn has_move_part(inst: &Value) -> bool {
+    let op = field(args(inst), "operation");
+    matches!(
+        field(field(args(op), "cost"), "parts").arr(),
+        Some([part]) if part.get("Move").is_some()
+    )
+}
+
+fn has_recorded(v: &Value, r: i64) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| has_recorded(x, r)),
+        Value::Obj(m) => {
+            (kind(v) == Some("Recorded")
+                && field(args(v), "result").int() == Some(r)
+                && field(args(v), "by").is_null())
+                || m.iter().any(|(_, x)| has_recorded(x, r))
+        }
+        _ => false,
+    }
+}
+
 /// How the copy names what payment `r` took.
 struct Took {
     r: i64,
@@ -112,6 +160,8 @@ struct Took {
     /// Whether the payment stayed as a `PayCost` (so `Matching` becomes a
     /// pre-move `MovedBefore` test directly).
     optional: bool,
+    /// Whether `Recorded(r)` is also rewritten to `Query(0, Transition(Before, r))`.
+    recorded: bool,
 }
 
 fn rewrite(ins: &[Value], lead: usize, mark_sac: bool) -> Swap<Vec<Value>> {
@@ -125,17 +175,18 @@ fn rewrite(ins: &[Value], lead: usize, mark_sac: bool) -> Swap<Vec<Value>> {
     Ok(hit.then_some(out))
 }
 
-/// Rewrites a single sacrifice payment at `out[i]` and its later reads.
+/// Rewrites a single sacrifice, discard, or return-to-hand payment at `out[i]` and its later reads.
 fn rewrite_sacrifice(
     out: &mut [Value],
     i: usize,
     lead: usize,
     mark_sac: bool,
 ) -> Result<bool, crate::lower::Refusal> {
-    let Some((r, new)) = sacrifice(&out[i]) else {
+    let Some((r, new)) = payment(&out[i]) else {
         return Ok(false);
     };
-    if !out[i + 1..].iter().any(reads) {
+    let recorded = new.is_none() && has_move_part(&out[i]);
+    if !out[i + 1..].iter().any(|x| reads(x) || (recorded && has_recorded(x, r))) {
         return Ok(false);
     }
     let idx = if new.is_none() || mark_sac {
@@ -150,7 +201,12 @@ fn rewrite_sacrifice(
             *x = made(x, r, idx);
         }
     }
-    let took = Took { r, idx, optional };
+    let took = Took {
+        r,
+        idx,
+        optional,
+        recorded,
+    };
     for x in &mut out[i + 1..] {
         *x = marked(x, &took);
     }
@@ -200,52 +256,93 @@ fn node(k: &str, a: Value) -> Value {
     obj(vec![("kind", Value::Str(k.into())), ("args", a)])
 }
 
-/// The result id of `inst` when it is the controller's payment of one
-/// sacrifice of one object they choose, and the plain `Sacrifice` it is when
-/// it is not optional.
-fn sacrifice(inst: &Value) -> Option<(i64, Option<Value>)> {
+/// The result id of `inst` when it is a single-object sacrifice, optional single-card
+/// discard, or optional single-permanent return to hand, and the plain `Sacrifice` it
+/// becomes when mandatory.
+fn payment(inst: &Value) -> Option<(i64, Option<Value>)> {
     let op = field(args(inst), "operation");
     let a = args(op);
-    if kind(inst) != Some("Effect")
-        || kind(op) != Some("PayCost")
-        || kind(field(a, "player")) != Some("AbilityController")
-    {
+    if kind(inst) != Some("Effect") || kind(op) != Some("PayCost") {
         return None;
     }
     let [part] = field(field(a, "cost"), "parts").arr()? else {
         return None;
     };
-    let sac = part.get("Sacrifice")?;
-    let one = field(sac, "choose").get("Exactly")?;
-    if kind(one) != Some("Constant")
-        || args(one).int() != Some(1)
-        || kind(field(sac, "objects")) != Some("Zone")
-    {
-        return None;
-    }
     let r = field(args(inst), "result").int()?;
     let Value::Bool(optional) = field(a, "optional") else {
         return None;
     };
-    if *optional {
+    let you = kind(field(a, "player")) == Some("AbilityController");
+    if let Some(sac) = part.get("Sacrifice") {
+        let one = field(sac, "choose").get("Exactly")?;
+        if kind(one) != Some("Constant")
+            || args(one).int() != Some(1)
+            || kind(field(sac, "objects")) != Some("Zone")
+        {
+            return None;
+        }
+        if *optional {
+            return you.then_some((r, None));
+        }
+        crate::lower::filter::player_ref(field(a, "player")).ok()?;
+        let players = node("One", field(a, "player").clone());
+        let choose = obj(vec![("AsManyAsCan", one.clone())]);
+        let new = node(
+            "Sacrifice",
+            with(&with(sac, "players", players), "choose", choose),
+        );
+        return Some((
+            r,
+            Some(with(inst, "args", with(args(inst), "operation", new))),
+        ));
+    }
+    if !*optional || !you {
+        return None;
+    }
+    if let Some(d) = part.get("Discard") {
+        let count = field(d, "count");
+        if kind(count) == Some("Constant")
+            && args(count).int() == Some(1)
+            && field(d, "random") == &Value::Bool(false)
+        {
+            return Some((r, None));
+        }
+    }
+    if let Some(m) = part.get("Move")
+        && field(m, "destination").get("OwnersHand").is_some()
+        && let Some([sel]) = field(m, "selections").arr()
+        && let Some(one) = field(sel, "choose").get("Exactly")
+        && kind(one) == Some("Constant")
+        && args(one).int() == Some(1)
+        && kind(field(sel, "objects")) == Some("Zone")
+    {
         return Some((r, None));
     }
-    let players = node("One", field(a, "player").clone());
-    let choose = obj(vec![("AsManyAsCan", one.clone())]);
-    let new = node(
-        "Sacrifice",
-        with(&with(sac, "players", players), "choose", choose),
-    );
-    Some((
-        r,
-        Some(with(inst, "args", with(args(inst), "operation", new))),
-    ))
+    None
 }
 
 /// `v` with each read of what `took` names as the set it moved, in the
 /// instructions of an `If`'s arms too, but not in a body of its own (a delayed
 /// or reflexive trigger, CR 603.7c), whose reads stay and refuse.
 fn marked(v: &Value, took: &Took) -> Value {
+    if took.recorded
+        && kind(v) == Some("Recorded")
+        && field(args(v), "result").int() == Some(took.r)
+        && field(args(v), "by").is_null()
+    {
+        let named = obj(vec![
+            ("phase", Value::Str("Before".into())),
+            ("result", Value::Int(took.r)),
+        ]);
+        let mut trans = node("Transition", named);
+        if let Some(i) = took.idx {
+            trans = with(&trans, EFFECT, Value::Int(i));
+        }
+        return node(
+            "Query",
+            obj(vec![("index", Value::Int(0)), ("objects", trans)]),
+        );
+    }
     if let Some(new) = results::put_there(v, &|of| set(of, took, "After"))
         .or_else(|| test(v, took))
         .or_else(|| set(v, took, "Before"))

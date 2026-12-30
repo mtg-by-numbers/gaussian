@@ -20,6 +20,15 @@ group! {
     /// "For each spell countered this way" counts one that can't be countered and stays on the
     /// stack (wrong, CR 701.6a).
     CountedThoughNotCountered,
+    /// A live rules-only effect scoped to the event player binds to the ability's controller instead
+    /// (wrong, CR 611.2c).
+    LiveSeatUsesSelf,
+    /// Life lost in a life-total exchange sums every seat's life loss instead of the actor's
+    /// (wrong, CR 701.12c).
+    ExchangeLifeMeasuresAllSeats,
+    /// A conditional counter-to-exile ignores `destination_when` and exiles non-matching spells
+    /// too (wrong, CR 701.6a, 614.6).
+    CounterDestWhenIgnored,
 }
 
 const SACRIFICE_ALL: &str = "a-real-sacrifice-of-all-your-creatures-counts-the-indestructible-one";
@@ -32,7 +41,6 @@ const COUNTERED: [&str; 2] = [
     "a-real-counter-of-every-spell-draws-for-those-it-countered-alone",
     "a-real-counter-of-opponents-spells-makes-none-for-one-that-cant-be-countered",
 ];
-
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
@@ -46,6 +54,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[NONTOKEN, NONARTIFACT],
     ),
     (M::CountedThoughNotCountered, &["701.6a"], &COUNTERED),
+    (
+        M::LiveSeatUsesSelf,
+        &["611.1"],
+        &["a-real-enchantment-lets-the-active-player-draw-and-stops-their-attacks"],
+    ),
+    (
+        M::ExchangeLifeMeasuresAllSeats,
+        &["701.12c"],
+        &["a-real-creature-exchanges-life-totals-and-draws-for-life-lost"],
+    ),
+    (
+        M::CounterDestWhenIgnored,
+        &["701.6a"],
+        &["a-real-counter-exiles-permanent-spells-to-cast-free-but-sends-instants-to-graveyard"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -60,6 +83,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::mill_this_way",
     ),
     (M::CountedThoughNotCountered, "gx-compile::routine::results"),
+    (M::LiveSeatUsesSelf, "gx-compile::effects::live"),
+    (M::ExchangeLifeMeasuresAllSeats, "gx-compile::routine::arith"),
+    (M::CounterDestWhenIgnored, "gx-compile::routine::dest"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -70,5 +96,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::MovedCountReadsEmpty => "moved-count-reads-empty",
         M::MovedBeforeFilterIgnored => "moved-before-filter-ignored",
         M::CountedThoughNotCountered => "counted-though-not-countered",
+        M::LiveSeatUsesSelf => "live-seat-uses-self",
+        M::ExchangeLifeMeasuresAllSeats => "exchange-life-measures-all-seats",
+        M::CounterDestWhenIgnored => "counter-dest-when-ignored",
     }
 }

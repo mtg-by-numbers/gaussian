@@ -1,0 +1,37 @@
+# Four seats, two concede leaving only p1 and p2 (CR 608.2d, 800.4a). p1 may
+# choose creatureless p2 as the first player (no counters placed), then chooses
+# p1 as the second player (draws a card); with no third player left, no third
+# choice is asked and no Treasure tokens are created.
+scenario two-remaining-players-skip-third-gift-and-allow-creatureless-first
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer choice leave trigger
+def "Gift Giver" oracle 0222dc7c-459b-4909-a037-72b2eb248599
+
+[setup]
+card p1 battlefield "Gift Giver" as @giver
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p3 concede
+p4 concede
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose p2
+p1 choose p1
+
+[expect]
+decision p1 priority
+count p1 hand 1
+count p1 battlefield 1
+count p2 battlefield 0
+stack 0

@@ -154,7 +154,7 @@ impl OracleBook {
         (1u16..)
             .zip(&self.asks)
             .find(|(card, asks)| **asks != Asks::default() && has(*card))
-            .map_or_else(Asks::default, |(_, asks)| *asks)
+            .map_or_else(Asks::default, |(_, asks)| asks.clone())
     }
 
     /// The printed ability line `n` (from 0) of `face` of card id `card`
@@ -193,6 +193,11 @@ impl OracleBook {
     pub(super) fn has_special(&self, card: u16, face: u8) -> bool {
         let mut lines = self.lines(card, face).into_iter().flatten();
         lines.any(|l| l.special.is_some())
+    }
+
+    /// How many printed lines `face` of `card` has (CR 113.1), or `None` if unknown.
+    pub(super) fn line_count(&self, card: u16, face: u8) -> Option<usize> {
+        self.lines(card, face).map(Vec::len)
     }
 
     fn lines(&self, card: u16, face: u8) -> Option<&Vec<lines::Line>> {
@@ -327,7 +332,7 @@ impl Prog {
                 let plain = |s: &str| s.replace(['\'', '\u{2019}'], "");
                 b.subtypes
                     .iter()
-                    .find(|(k, _)| plain(k) == name)
+                    .find(|(k, _)| plain(k).eq_ignore_ascii_case(name))
                     .map(|(_, &id)| id)
             }),
         }

@@ -1,0 +1,54 @@
+# CR 608.2h, 101.4: e6f2ba06. p2 exiles a creature that p3 owns, and p2 is dealt damage equal to its power.
+# With no creature on any other side the spell resolves and deals none.
+scenario a-real-each-opponent-exile-deals-damage-to-the-controller-not-the-owner
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag exile spell-mastery lki damage oracle multiplayer
+def "Card A" oracle e6f2ba06-2c92-48b7-a95f-ea6bf35aa0fe
+def "Card T" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Card S" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Card A" as @s1
+card p1 hand "Card A" as @s2
+card p1 graveyard "Card S" as @i1
+card p1 graveyard "Card S" as @i2
+# p3 owns @stolen, p2 controls it -> p2 exiles it and p2 takes 4 damage (p3 takes 0).
+card p3 battlefield "Card T" as @stolen controller p2
+mana p1 {4}{R}{R}{W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @stolen
+
+[expect]
+zone @stolen exile
+life p2 36
+life p3 40
+life p4 40
+
+[actions]
+# Second cast with NO opponents' creatures -> resolves cleanly with 0 damage.
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+life p2 36
+life p3 40
+life p4 40

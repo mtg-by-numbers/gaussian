@@ -1,0 +1,68 @@
+# CR 608.2d, 101.4 (ruling 2024-02-02). Four seats with 79a63064:
+# When 79a63064 enters, p1 chooses up to one nonbasic land per player in turn order (none are
+# targets, so p2's hexproof nonbasic land 134d5b82 can be chosen and destroyed).
+# - p1 declines their own nonbasic land (@nb1 stays, p1 does not search).
+# - p1 chooses p2's hexproof nonbasic land (@hex2 destroyed, p2 searches basic land tapped).
+# - p3 has only a basic land (no choice offered, p3 does not search).
+# - p1 chooses p4's nonbasic land (@nb4 destroyed, p4 searches basic land tapped).
+scenario a-real-creature-destroys-up-to-one-nonbasic-land-per-player-and-they-search
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag pick land nonbasic hexproof destroy search oracle multiplayer
+def "Land Crusher" oracle 79a63064-f25b-4c34-867e-a9d32da97b14
+def "Dual Land" oracle 74b7fe23-5d3a-4092-8d78-7c0eba8f6f73
+def "Hexproof Land" oracle 134d5b82-7940-4b33-a922-7f9d1f403e50
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Land Crusher" as @buzz
+card p1 battlefield "Dual Land" as @nb1
+card p2 battlefield "Hexproof Land" as @hex2
+card p3 battlefield "Blue Isle" as @only3
+card p4 battlefield "Dual Land" as @nb4
+mana p1 {2}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Blue Isle" as @bas2
+card p2 library "Filler Card" x 7
+card p3 library "Filler Card" x 8
+card p4 library "Black Mire" as @bas4
+card p4 library "Filler Card" x 7
+tape shuffle p2 1 2 3 4 5 6 7
+tape shuffle p4 1 2 3 4 5 6 7
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @buzz
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @hex2
+p1 choose @nb4
+p2 choose yes
+p2 choose @bas2
+p4 choose yes
+p4 choose @bas4
+
+[expect]
+zone @buzz battlefield
+has-keyword @buzz flying
+has-keyword @buzz trample
+zone @nb1 battlefield
+zone @hex2 graveyard
+zone @only3 battlefield
+zone @nb4 graveyard
+zone @bas2 battlefield
+tapped @bas2
+zone @bas4 battlefield
+tapped @bas4
+stack 0

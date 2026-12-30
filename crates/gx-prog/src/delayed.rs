@@ -40,10 +40,13 @@ pub const THIS_COMBAT: u16 = 1;
 /// With [`PROGRAM`]: what it follows, the object of a [`NAMED`] key or the seat of a [`PLAYER`] key, is
 /// what the damage of its event is dealt to (CR 120.3, 603.7c).
 pub const DEALT_TO: u16 = 2;
+/// With [`PROGRAM`]: `Delayed.source` becomes the single live object held in the [`HELD`] set register
+/// (e.g. a haunting card moved into exile, CR 702.55c); an empty set makes no delayed trigger.
+pub const SOURCE_HELD: u16 = 4;
 
-/// Whether the filter operand `f` is a compiled card's ([`PROGRAM`], with either of its two bits).
+/// Whether the filter operand `f` is a compiled card's ([`PROGRAM`], with any of its bits).
 pub const fn is_program(f: u16) -> bool {
-    f & !(THIS_COMBAT | DEALT_TO) == PROGRAM
+    f & !(THIS_COMBAT | DEALT_TO | SOURCE_HELD) == PROGRAM
 }
 
 /// The `Delayed.expires` of a record that ends with the combat phase (CR 511.3); any other is the number of

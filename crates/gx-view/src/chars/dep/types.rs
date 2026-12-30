@@ -29,7 +29,7 @@ type WideSubtypes = [u16; WIDE];
 const fn subtype_output_reads_types(op: Op) -> bool {
     matches!(
         op,
-        Op::AddSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes
+        Op::AddSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes | Op::ClearLandSubtypes
     )
 }
 
@@ -40,9 +40,11 @@ pub(crate) const fn writes(op: Op) -> FieldMask {
     match op {
         Op::AddTypes => cf::CHARS_TYPES,
         Op::SetTypes | Op::RemoveTypes => cf::CHARS_TYPES | cf::CHARS_SUBTYPES,
-        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {
-            cf::CHARS_SUBTYPES
-        }
+        Op::AddSubtypes
+        | Op::RemoveSubtypes
+        | Op::SetSubtypes
+        | Op::SetCreatureSubtypes
+        | Op::ClearLandSubtypes => cf::CHARS_SUBTYPES,
         _ => 0,
     }
 }
@@ -127,27 +129,25 @@ fn clear_wide_for_set(
     }
 }
 
-/// Mirrors `subtype::apply` on a `WideSubtypes` buffer without overflowing the
-/// 4-cell inline limit during speculative dependency probing.
-fn apply_wide_subtype(
+/// Clears land subtypes from `cur` without disturbing other subtype kinds (CR 205.3i, 305.7).
+fn clear_wide_land(prog: &dyn Program, cur: &mut WideSubtypes) {
+    for id in cur.iter_mut() {
+        if *id != 0 && prog.subtype_types(*id) & ty::LAND != 0 {
+            *id = 0;
+        }
+    }
+}
+
+fn apply_wide_op(
     prog: &dyn Program,
     cur: &mut WideSubtypes,
     all_out: &mut bool,
     p: &Part,
+    ids: [u16; 4],
     t: u16,
 ) {
     let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
     let all = p.arg == ALL_CREATURE_TYPES;
-    let ids = if all {
-        [0; 4]
-    } else {
-        [
-            p.arg as u16,
-            (p.arg >> 16) as u16,
-            (p.arg >> 32) as u16,
-            (p.arg >> 48) as u16,
-        ]
-    };
     match p.op {
         Op::SetSubtypes => {
             clear_wide_for_set(prog, cur, all_out, ids, all, t);
@@ -164,10 +164,33 @@ fn apply_wide_subtype(
             }
             *all_out = all;
         }
+        Op::ClearLandSubtypes if t & ty::LAND != 0 => clear_wide_land(prog, cur),
         Op::AddSubtypes if all && can_all => *all_out = true,
         Op::RemoveSubtypes if all => *all_out = false,
         _ => {}
     }
+}
+
+/// Mirrors `subtype::apply` on a `WideSubtypes` buffer without overflowing the
+/// 4-cell inline limit during speculative dependency probing.
+fn apply_wide_subtype(
+    prog: &dyn Program,
+    cur: &mut WideSubtypes,
+    all_out: &mut bool,
+    p: &Part,
+    t: u16,
+) {
+    let ids = if p.arg == ALL_CREATURE_TYPES {
+        [0; 4]
+    } else {
+        [
+            p.arg as u16,
+            (p.arg >> 16) as u16,
+            (p.arg >> 32) as u16,
+            (p.arg >> 48) as u16,
+        ]
+    };
+    apply_wide_op(prog, cur, all_out, p, ids, t);
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {
             if *c != 0 && ids.contains(c) {

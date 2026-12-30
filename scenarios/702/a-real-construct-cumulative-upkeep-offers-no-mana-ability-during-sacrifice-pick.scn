@@ -1,0 +1,47 @@
+# Four seats. A real creature (Oracle id b6e36e77-0cea-4b7a-b968-774b1e74a992) has a non-mana
+# cumulative upkeep cost (sacrifice a creature), so no mana ability (Oracle id
+# 7779525d-080d-4669-bb65-af532bf0983e) is offered during its upkeep payment (CR 605.3a).
+# Sacrificing that creature for mana before the trigger resolves leaves too few creatures to
+# pay for two age counters, so the construct is sacrificed (CR 702.24a, 118.3).
+scenario a-real-construct-cumulative-upkeep-offers-no-mana-ability-during-sacrifice-pick
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost sacrifice mana oracle multiplayer
+def "Stand-in Construct" oracle b6e36e77-0cea-4b7a-b968-774b1e74a992
+def "Burst Elemental" oracle 7779525d-080d-4669-bb65-af532bf0983e
+
+[setup]
+card p1 battlefield "Stand-in Construct" as @c counter age 1
+card p1 battlefield "Burst Elemental" as @elem
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c age 2
+decision p1 choose
+not-offered activate @elem
+
+[actions]
+p1 choose 1
+p1 choose @c @elem
+
+[expect]
+zone @c graveyard
+zone @elem graveyard
+decision p1 priority upkeep

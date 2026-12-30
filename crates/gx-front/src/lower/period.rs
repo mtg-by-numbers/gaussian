@@ -66,6 +66,11 @@ fn period(n: &str) -> Option<Period> {
         "BeforeEndStep" => Period::BeforeEndStep,
         "MainPhase" => Period::Main,
         "FirstCombat" => Period::FirstCombat,
+        "BeforeAttackersDeclared" => Period::BeforeAttackers,
+        "BeforeCombat" => Period::BeforeCombat,
+        "AfterCombat" => Period::AfterCombat,
+        "FirstEndStep" => Period::FirstEndStep,
+        "ExtraTurn" => Period::ExtraTurn,
         _ => Period::Step(step(n)?),
     })
 }
@@ -87,6 +92,7 @@ fn part(names: &[&str], whose: Turns) -> Option<Period> {
 /// The one step window `n` names (CR 500.1).
 fn step(n: &str) -> Option<Step> {
     Some(match n {
+        "UntapStep" => Step::Untap,
         "Upkeep" => Step::Upkeep,
         "DrawStep" => Step::Draw,
         "DeclareAttackers" => Step::DeclareAttackers,
@@ -120,9 +126,30 @@ fn read(c: &Value) -> Option<(Vec<&str>, Turns)> {
     Some((names, whose))
 }
 
+/// Whether `c` is `AnyOf([Window("BeforeCombat"), AllOf([Window("BeforeBlockersDeclared"), Window("Combat")])])`
+/// in either order (CR 506.8b, 506.8c, 506.8e).
+fn before_combat_or_blockers(c: &Value) -> bool {
+    let Some([a, b]) = args(c).arr().filter(|_| kind(c) == Some("AnyOf")) else {
+        return false;
+    };
+    let is_before = |v: &Value| name(v) == Some("BeforeCombat");
+    let is_cb = |v: &Value| {
+        read(v).is_some_and(|(ns, t)| {
+            t == Turns::Any && ns.as_slice() == ["BeforeBlockersDeclared", "Combat"]
+        })
+    };
+    (is_before(a) && is_cb(b)) || (is_before(b) && is_cb(a))
+}
+
 /// The time a cast or an activation is limited to (CR 506.8, 506.8a-506.8g,
 /// 601.3, 602.5b), or `None` for a condition that asks anything else.
 pub(super) fn window(c: &Value) -> Option<CombatWindow> {
+    if before_combat_or_blockers(c) {
+        return Some(CombatWindow::During(
+            Period::BeforeCombatOrBeforeBlockers,
+            Turns::Any,
+        ));
+    }
     let (names, whose) = read(c)?;
     Some(match (names.as_slice(), whose) {
         (["Combat"], Turns::Any) => CombatWindow::DuringCombat,
@@ -131,6 +158,13 @@ pub(super) fn window(c: &Value) -> Option<CombatWindow> {
         ([], t) if t != Turns::Any => CombatWindow::During(Period::Turn, t),
         (_, t) => CombatWindow::During(part(&names, t)?, t),
     })
+}
+
+/// A window (with optional turn owner) for a static condition (`StaticCond::DuringWindow`).
+pub(super) fn static_window(c: &Value) -> Option<(Period, Turns)> {
+    let (names, whose) = read(c)?;
+    let p = part(&names, whose)?;
+    Some((p, whose))
 }
 
 /// "If it's your combat phase", "during your main phase" (CR 500.1, 603.4):

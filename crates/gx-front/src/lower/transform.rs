@@ -33,7 +33,12 @@ pub fn state(v: &Value) -> Option<Filter> {
         ])),
         Some("Blocked") => Some(Filter::Blocked),
         Some("BlockedThisTurn") => Some(Filter::CombatHistory(CombatHistory::BLOCKED_THIS_TURN)),
-        // CR 302.6: known of the player whose turn it is.
+        // CR 302.6: `status::SICK` is cleared at its controller's untap step and stays clear across
+        // opponents' turns, so "controlled continuously since the beginning of your most recent
+        // turn" holds unconditionally; "since the beginning of the turn" holds of the active player.
+        Some("ControlledSinceMostRecentTurn") => {
+            Some(Filter::ThisTurn(TurnFact::ControlledSinceItBegan))
+        }
         Some("ControlledSinceTurnBegan") if super::evsubj::of_active_player() => {
             Some(Filter::ThisTurn(TurnFact::ControlledSinceItBegan))
         }

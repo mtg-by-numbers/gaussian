@@ -773,7 +773,7 @@ fn put_read(
         }
         Dest::Zone(Destination::Hand) => Zone::Hand,
         Dest::Zone(Destination::Graveyard) => Zone::Graveyard,
-        Dest::Zone(Destination::Exile) => Zone::Exile,
+        Dest::Zone(Destination::Exile | Destination::ExileFaceDown) => Zone::Exile,
         Dest::BattlefieldAttacking | Dest::Zone(_) => return Err("engine:put zone".into()),
     };
     let reg = t.reg()?;
@@ -895,6 +895,16 @@ pub(in crate::routine) fn put_found(
         // CR 406.1, 607.2a: the found cards exiled, linked where the face reads a link.
         Dest::Zone(Destination::Exile) => {
             t.lines.push(format!("MOVE_SET s0, #{EXILED}, #{EXILE}"));
+            super::linked::moved(0, EXILED, t)?;
+        }
+        Dest::Zone(Destination::ExileFaceDown) => {
+            // Wrong compile (scenario mutant, CR 406.3): exiles face up so all players see it.
+            let to = if crate::toggle::on("search-exile-face-down-is-face-up") {
+                EXILED
+            } else {
+                EXILED | EXILE_FACE_DOWN
+            };
+            t.lines.push(format!("MOVE_SET s0, #{to}, #{EXILE}"));
             super::linked::moved(0, EXILED, t)?;
         }
         Dest::BattlefieldAttacking | Dest::Zone(_) => return Err("engine:put zone".into()),

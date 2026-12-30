@@ -398,3 +398,33 @@ fn the_colours_of_your_choice_cards_lower() {
     .expect("faces decode");
     assert_eq!(seen, 7, "every id is one face");
 }
+
+/// CR 608.2d, 105.3, 205.2a: a listed card-type choice read by `ChosenFilter`
+/// and a colour choice read by `SettableColor/TheChosenColor` lower through
+/// `lower::chosen`.
+#[test]
+fn chosen_filter_card_type_and_settable_colour_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const IDS: [&str; 3] = [
+        "3ea060d8-449c-4a5e-8883-b45bd7707b5b",
+        "6052822d-47a2-4d69-a32d-40cdd600d7a9",
+        "f905b72d-734a-44e8-b118-c8de889994a9",
+    ];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !IDS.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        if let Err(r) = lower::judge(&schema, f) {
+            panic!("{} refuses: {r:?}", f.oracle_id);
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 3, "every id is one face");
+}

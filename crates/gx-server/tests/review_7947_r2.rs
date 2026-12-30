@@ -232,13 +232,17 @@ fn book() -> RealBook {
             "r153-r2-morph-a",
             9,
             (2, 2),
-            vec![Ability::Keyword(Keyword::Morph(ManaCost::default()))],
+            vec![Ability::Keyword(Keyword::Morph(Box::new(Cost {
+                parts: vec![CostPart::Mana(ManaCost::default())],
+            })))],
         ),
         &plain_creature(
             "r153-r2-morph-b",
             9,
             (3, 3),
-            vec![Ability::Keyword(Keyword::Morph(ManaCost::default()))],
+            vec![Ability::Keyword(Keyword::Morph(Box::new(Cost {
+                parts: vec![CostPart::Mana(ManaCost::default())],
+            })))],
         ),
         &sorcery("r153-r2-steal", 0, vec![steal], vec![]),
         &sorcery("r153-r2-wrath", 0, vec![wrath], vec![]),

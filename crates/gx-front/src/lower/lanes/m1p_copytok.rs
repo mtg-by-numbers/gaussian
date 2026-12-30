@@ -83,8 +83,16 @@ fn add_ability(w: &Value, out: &mut CopyExcept) -> Result<(), Refusal> {
         out.add_keywords.push(k);
         return Ok(());
     }
-    if let Some(Ok(Ability::Keyword(Keyword::Changeling))) = super::m1p_kw::ability(w) {
-        out.add_keywords.push(Keyword::Changeling);
+    if plain == Some("Changeling")
+        || matches!(
+            super::m1p_kw::ability(w),
+            Some(Ok(Ability::Keyword(Keyword::Changeling)))
+        )
+    {
+        // Wrong lowering (scenario mutant `CopyExceptDropsChangeling`, CR 707.9a, 702.73a).
+        if !crate::toggle::on("copy-except-drops-changeling") {
+            out.add_keywords.push(Keyword::Changeling);
+        }
         return Ok(());
     }
     let given = Value::Obj(vec![

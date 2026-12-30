@@ -430,15 +430,37 @@ pub(crate) fn while_counter(a: &Value) -> Option<&Value> {
         .then(|| fa.get("kind"))?
 }
 
-/// Credits the `WhileMatches` object of `a` that [`while_counter`] found equal
-/// to the target `affected` names: what lowering `affected` read since `since`
+/// Whether `a`'s duration is `WhileMatches { object, filter: Tapped }` where `object` is the
+/// one object `a` affects: "for as long as it remains tapped" (CR 611.2b).
+pub(crate) fn while_affected_tapped(a: &Value) -> bool {
+    let Some(w) = a.get("duration").and_then(|d| d.get("WhileMatches")) else {
+        return false;
+    };
+    let (Some(o), Some(f)) = (w.get("object"), w.get("filter")) else {
+        return false;
+    };
+    let Some(one) = a.get("affected").and_then(|x| x.get("Objects")) else {
+        return false;
+    };
+    let same = match kind(o) {
+        Some("Affected") => o.obj().is_some_and(|p| p.len() == 1),
+        _ => kind(one) == Some("One") && Some(o) == one.get("args"),
+    };
+    w.obj().is_some_and(|p| p.len() == 2)
+        && same
+        && kind(f) == Some("Tapped")
+        && f.obj().is_some_and(|p| p.len() == 1)
+}
+
+/// Credits the `WhileMatches` object of `a` that [`while_counter`] or [`while_affected_tapped`]
+/// found equal to the target `affected` names: what lowering `affected` read since `since`
 /// is that object, read (#3536).
 fn read_counter_object(a: &Value, since: crate::fields::Mark) {
     let one = a.get("affected").and_then(|x| x.get("Objects"));
     let w = a.get("duration").and_then(|d| d.get("WhileMatches"));
     if let (Some(one), Some(o)) = (one, w.and_then(|w| w.get("object")))
         && kind(o) != Some("Affected")
-        && while_counter(a).is_some()
+        && (while_counter(a).is_some() || while_affected_tapped(a))
     {
         crate::fields::read_rewritten(since, o, args(one));
     }
@@ -621,6 +643,7 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         // CR 611.2a, 400.7j: "until this card is cast from exile".
         _ if d.get("UntilCast").and_then(kind) == Some("Source") => Duration::UntilSourceCast,
         _ if while_counter(a).is_some() => counter_duration(a)?,
+        _ if while_affected_tapped(a) => Duration::WhileAffectedTapped,
         _ if d.get("UntilPaid").is_some() => until_paid(a, d.get("UntilPaid").unwrap_or(d))?,
         _ => while_duration(d)
             .or_else(|| leaves_duration(d))

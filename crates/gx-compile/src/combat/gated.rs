@@ -100,6 +100,9 @@ fn as_check(r: &Rule, c: &StaticCond) -> Option<Rule> {
     match crate::rule::kind(r) {
         Kind::Blocker | Kind::Lure | Kind::CombatReq | Kind::AttackWhere => Some(r.clone()),
         _ if *r == Rule::CantBeBlocked && late(c) => Some(Rule::BlockedBy(Filter::Any)),
+        _ if *r == Rule::CantAttack && matches!(c, StaticCond::DuringWindow(..)) => {
+            Some(Rule::CantAttackUnless(Filter::Zone(Zone::Library)))
+        }
         _ => None,
     }
 }
@@ -195,6 +198,8 @@ fn state(c: &StaticCond) -> Option<IrCond> {
         StaticCond::Not(x) if **x == StaticCond::DuringYourTurn => {
             IrCond::Not(Box::new(IrCond::ActivePlayerIs(PlayerRef::You)))
         }
+        // CR 500.1, 500.7, 506.8: a named part of a turn.
+        StaticCond::DuringWindow(p, t) => IrCond::During(*p, *t),
         // CR 702.178a, 702.179e: "max speed".
         StaticCond::MaxSpeed => IrCond::MaxSpeed(PlayerRef::You),
         StaticCond::YouAreMonarch => IrCond::Holds(SeatDesignation::Monarch, PlayerRef::You),

@@ -347,9 +347,9 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
 /// by now.
 fn host_of(ev: &TriggerEvent) -> Option<ObjRef> {
     match ev {
-        TriggerEvent::BecomesAttached { .. } | TriggerEvent::ActsOn { .. } => {
-            Some(ObjRef::EventOther)
-        }
+        TriggerEvent::BecomesAttached { .. }
+        | TriggerEvent::ActsOn { .. }
+        | TriggerEvent::Exploits(_) => Some(ObjRef::EventOther),
         TriggerEvent::BecomesUnattached(f) if is_self_source(f) => Some(ObjRef::AttachedToSource),
         _ => None,
     }
@@ -399,11 +399,17 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     let declares = |p: &Value| p.get("event").and_then(Value::str) == Some("Attacks");
     let named = ev.get("Batch").is_some_and(by) || ev.get("Player").is_some_and(declares);
     let turn = ev.get("Turn").and_then(|t| t.get("players"));
-    let step = turn.and_then(|p| match kind(p) {
-        Some("All") => Some(false),
-        Some("One") if kind(args(p)) == Some("AbilityController") => Some(true),
-        _ => None,
-    });
+    let batch_attack = ev
+        .get("Batch")
+        .and_then(|b| b.get("event")?.get("Attack"))
+        .is_some();
+    let step = turn
+        .and_then(|p| match kind(p) {
+            Some("All") => Some(false),
+            Some("One") if kind(args(p)) == Some("AbilityController") => Some(true),
+            _ => None,
+        })
+        .or_else(|| batch_attack.then_some(false));
     let step = STEP_OF.with(|c| c.replace(step));
     let whole_players = ev.get("Batch").is_some_and(|b| {
         b.get("per").and_then(Value::str) == Some("Whole")
@@ -441,9 +447,11 @@ fn attack_of(ev: &Value) -> (bool, bool) {
 }
 
 /// Runs `f`, the lowering of a filter asked of the source when `own`, else of what "that player" controls: of the
-/// active player alone, in a trigger on a step of its controller's or of each player's turn (CR 603.2b, 102.1).
+/// active player alone, in a trigger on a step of its controller's or of each player's turn (CR 603.2b, 102.1),
+/// or on an attack trigger naming the attacking player (CR 508.1a).
 pub(super) fn active_players<T>(own: bool, f: impl FnOnce() -> T) -> T {
-    let before = ACTIVE.with(|c| c.replace(STEP_OF.with(Cell::get) == Some(own)));
+    let active = STEP_OF.with(Cell::get) == Some(own) || (!own && ATTACKER_NAMED.with(Cell::get));
+    let before = ACTIVE.with(|c| c.replace(active));
     let out = f();
     ACTIVE.with(|c| c.set(before));
     out

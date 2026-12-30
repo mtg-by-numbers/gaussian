@@ -217,8 +217,10 @@ fn one_text(text: &mut Body, more: &Body, said: &Value) -> Result<(), Refusal> {
 }
 
 fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
-    // A Saga's chapters, one triggered ability each (CR 715.2).
-    if let Some(r) = super::saga::push(card, one_shot, a) {
+    // A Saga's chapters (CR 715.2) or cumulative upkeep paid/declined trigger (CR 702.24a).
+    if let Some(r) = super::saga::push(card, one_shot, a)
+        .or_else(|| mech::kw3::cumulative::attach_trigger(card, a))
+    {
         return r;
     }
     // A family that splits one printed ability into several (CR 603.2).
@@ -264,20 +266,12 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         card.abilities.extend(abs?);
         return Ok(());
     }
-    // Squad: an optional repeatable cost and an enters trigger that makes
-    // token copies (CR 702.157a).
-    if let Some(abs) = mech::kw2::squad::abilities(a) {
-        card.abilities.extend(abs?);
-        return Ok(());
-    }
-    // Offspring: an optional cost and an enters trigger that makes a 1/1 token
-    // copy (CR 702.175a).
-    if let Some(abs) = mech::kw2::offspring::abilities(a) {
-        card.abilities.extend(abs?);
-        return Ok(());
-    }
-    // Modular: entry counters and a dies trigger (CR 702.43a).
-    if let Some(abs) = mech::kw3::kw4::modular::abilities(a) {
+    // Squad, Offspring, Modular, and Prowl expansions.
+    if let Some(abs) = mech::kw2::squad::abilities(a)
+        .or_else(|| mech::kw2::offspring::abilities(a))
+        .or_else(|| mech::kw3::kw4::modular::abilities(a))
+        .or_else(|| mech::kw2::freerunning::prowl(a, &card.subtypes).map(|r| r.map(|x| vec![x])))
+    {
         card.abilities.extend(abs?);
         return Ok(());
     }

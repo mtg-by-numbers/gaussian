@@ -76,6 +76,7 @@ pub(super) fn late(op: Op) -> bool {
             | Op::SetChosenLand
             | Op::AddTypesLinked(_)
             | Op::SetCreatureTypes(_)
+            | Op::ClearLandTypes
             | Op::Copy { .. }
     )
 }
@@ -248,6 +249,9 @@ pub(super) fn counted_cond(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
         // CR 611.3a, 106.4: read from the pool in the walk.
         StaticCond::UnspentAtLeast(n) => (cond::UNSPENT_AT_LEAST, (0, n)),
         StaticCond::LibraryAtLeast(n) => (cond::LIBRARY_AT_LEAST, (0, n)),
+        StaticCond::LibraryTopMatches(_) => {
+            (cond::LIBRARY_AT_LEAST, (cond::LIBRARY_TOP_MATCHES, 0))
+        }
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
         StaticCond::HandAtLeast(n) => (cond::HAND_AT_LEAST, (0, n)),
         // CR 611.3a, 402.3: every player's hand is counted in the walk.

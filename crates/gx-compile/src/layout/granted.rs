@@ -541,6 +541,7 @@ pub(crate) fn in_its_turn(
             gx_ir::ability::Waits::NextTurn => cond::NEXT_TURN_OF_ANY,
             gx_ir::ability::Waits::TheirStep => cond::TURN_OF_KEPT,
             gx_ir::ability::Waits::TheirNextTurn => cond::NEXT_TURN_OF_KEPT,
+            gx_ir::ability::Waits::Haunt => 0,
         },
         ..gx_prog::spell::Cond::NONE
     };

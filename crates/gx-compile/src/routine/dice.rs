@@ -152,9 +152,47 @@ struct Rolls {
     tmp: u8,
 }
 
-/// The dice of `x`, rolled one after the other as one instruction (CR 706.1): each is an event of its own,
-/// so an effect that changes a result does so before the result is counted, and one that is ignored
-/// counts for nothing (CR 706.2, 706.6).
+/// Encodes the summary descriptor for a batched `RollDice` into `c.words` and returns its offset
+/// (`gx-core::exec::arith::CHANCE_BATCH_TAG`).
+fn batch_desc(best: u8, keep: &[(Kept, u8)], c: &mut Compiled) -> Result<u16, Refusal> {
+    let off = u16::try_from(c.words.len()).map_err(|_| "compile:dice words")?;
+    if keep.len() > 7 {
+        return Err("compile:dice kept count".into());
+    }
+    let flags = u32::from(crate::toggle::on("last-result-is-the-highest"))
+        | u32::from(crate::toggle::on("total-is-the-highest-result")) << 1
+        | u32::from(crate::toggle::on("even-results-are-odd")) << 2
+        | u32::from(crate::toggle::on("equal-results-are-different")) << 3;
+    let hdr = u32::from(best & 7) | ((keep.len() as u32) << 8) | (flags << 16);
+    c.words.push(hdr);
+    for &(k, r) in keep {
+        let w = match k {
+            Kept::Total => u32::from(r & 7),
+            Kept::Different => u32::from(r & 7) | (1 << 3),
+            Kept::Odd(false) => u32::from(r & 7) | (2 << 3),
+            Kept::Odd(true) => u32::from(r & 7) | (3 << 3),
+            Kept::Nth(i) => u32::from(r & 7) | (4 << 3) | (u32::from(i) << 8),
+            Kept::Matching(cmp, n) => {
+                let kind = match cmp {
+                    Cmp::Eq => 5u32,
+                    Cmp::Ne => 6,
+                    Cmp::Lt => 7,
+                    Cmp::Le => 8,
+                    Cmp::Gt => 9,
+                    Cmp::Ge => 10,
+                };
+                let n = i16::try_from(n).map_err(|_| "compile:dice match value")?;
+                u32::from(r & 7) | (kind << 3) | (u32::from(n as u16) << 16)
+            }
+        };
+        c.words.push(w);
+    }
+    Ok(off)
+}
+
+/// The dice of `x`, rolled together as one batch (CR 706.1, 706.2b, 706.6): replacements that add
+/// an extra die and ignore the lowest apply once to the whole roll, modifiers apply to each kept
+/// die, and ignored dice are neither counted nor heard by per-result triggers.
 fn rolls(x: &Dice, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.batched {
         return Err("engine:dice in a batch".into());
@@ -183,9 +221,7 @@ fn rolls(x: &Dice, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     }
     t.lines.push(format!("SUB r{0}, r{0}, #{NO_ROLL}", s.best));
     let nth = |k: &Kept| matches!(k, Kept::Nth(_));
-    if keep.iter().any(|(k, _)| nth(k)) {
-        each_kept(x, &seat, (&keep, &s), t)?;
-    } else {
+    if crate::toggle::on("every-die-is-heard") && !keep.iter().any(|(k, _)| nth(k)) {
         let from = super::amount(&x.times, c, t)?;
         let (left, die) = (t.reg()?, t.reg()?);
         t.lines.push(format!("LOAD r{left}, {from}"));
@@ -195,13 +231,12 @@ fn rolls(x: &Dice, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         t.lines.push(format!("SUB r{left}, r{left}, #1"));
         t.lines.push(format!("ROLL r{die}, #{}, {seat}", x.sides));
         counted(die, (&keep, &s), t)?;
-        // Test-only wrong compile (CR 603.2, 706.1): each die is a roll of its own to what hears it.
-        if crate::toggle::on("every-die-is-heard") {
-            heard(&seat, die, t)?;
-        }
+        heard(&seat, die, t)?;
         t.lines.push(format!("JUMP #{head}"));
         let end = t.pc();
         fill(t, exit, format!("JUMP_IF r{die}, #{end}"));
+    } else {
+        batched_rolls(x, &seat, (&keep, &s), c, t)?;
     }
     // CR 706.6: nobody hears of an instruction whose dice were all ignored, or that had none.
     t.lines
@@ -215,21 +250,35 @@ fn rolls(x: &Dice, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// A fixed number of dice, each with its result kept in a register of its own ([`Kept::Nth`]).
-fn each_kept(
+/// Emits the batched `BATCH_OPEN`..`BATCH_CLOSE` die loop for `x` (CR 706.1, 706.2b, 706.6).
+fn batched_rolls(
     x: &Dice,
     seat: &str,
     (keep, s): (&[(Kept, u8)], &Rolls),
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let all = (0..).zip(keep).all(|(i, (k, _))| *k == Kept::Nth(i));
-    if !all || i32::try_from(keep.len()).map(Value::Fixed) != Ok(x.times.clone()) {
-        return Err("compile:dice kept one by one".into());
+    if keep.iter().any(|(k, _)| matches!(k, Kept::Nth(_))) {
+        let all = (0..).zip(keep).all(|(i, (k, _))| *k == Kept::Nth(i));
+        if !all || i32::try_from(keep.len()).map(Value::Fixed) != Ok(x.times.clone()) {
+            return Err("compile:dice kept one by one".into());
+        }
     }
-    for &(_, r) in keep {
-        t.lines.push(format!("ROLL r{r}, #{}, {seat}", x.sides));
-        counted(r, (&[], s), t)?;
-    }
+    let off = batch_desc(s.best, keep, c)?;
+    let from = super::amount(&x.times, c, t)?;
+    let (left, desc) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{left}, {from}"));
+    t.lines.push(format!("LOAD r{desc}, #{off}"));
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(format!("LE r{}, r{left}, #0", s.tmp));
+    let exit = hole(t);
+    t.lines.push(format!("SUB r{left}, r{left}, #1"));
+    t.lines.push(format!("ROLL r{desc}, #{}, {seat}", x.sides));
+    t.lines.push(format!("JUMP #{head}"));
+    let end = t.pc();
+    fill(t, exit, format!("JUMP_IF r{}, #{end}", s.tmp));
+    t.lines.push("BATCH_CLOSE".into());
     Ok(())
 }
 
@@ -301,9 +350,7 @@ fn new_face(die: u8, r: u8, s: &Rolls, t: &mut Text<'_>) -> Result<(), Refusal> 
     let known = hole(t);
     t.lines.push(format!("ADD r{faces}, r{faces}, r{bit}"));
     t.lines.push(format!("ADD r{r}, r{r}, #1"));
-    // Test-only wrong compile (CR 706.4): a result there was before counts once more.
-    let again = crate::toggle::on("equal-results-are-different");
-    let end = t.pc() - usize::from(again);
+    let end = t.pc();
     fill(t, known, format!("JUMP_IF r{tmp}, #{end}"));
     t.next = mark;
     Ok(())

@@ -229,6 +229,20 @@ pub(super) fn grant(table: &mut [u32], slot: usize, routine: u16) -> Result<(), 
     )
 }
 
+/// Routine ids already granted to `slot` so far in this layer-6 walk.
+pub(super) fn routines_of(table: &[u32], slot: usize) -> impl Iterator<Item = u16> + '_ {
+    let n = len(table);
+    table
+        .get(1..1 + n)
+        .unwrap_or(&[])
+        .iter()
+        .copied()
+        .filter(move |&x| {
+            slot_of(x) == slot as u32 && kind_of(x) == chars_spill_kind::GRANTED_TRIGGER
+        })
+        .map(|x| x as u16)
+}
+
 /// Records a granted trigger that carries a word of its grant ([`Of`]) on `slot`, in walk order.
 fn grant_with(
     table: &mut [u32],

@@ -1,0 +1,84 @@
+# CR 107.3b, 602.2b, 607.2a: an imprint artifact (Oracle id
+# 47068c31-d07d-473c-aa89-6de8625f74df) taps for {X}, the exiled card's
+# mana value, and makes a token copy of that card. With no exiled
+# card, activation is not offered; with a 2-MV creature exiled, it requires
+# {2} (not offered at {1}), asks no X choice, and creates a 2/2 token copy.
+# Four seats.
+scenario a-real-imprint-foundry-fixes-x-to-exiled-creature-mv
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated cost imprint
+def "Stand-in Foundry" oracle 47068c31-d07d-473c-aa89-6de8625f74df
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Foundry" as @f1
+card p1 hand "Stand-in Foundry" as @f2
+card p1 hand "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Peak" as @m1
+card p1 hand "Stand-in Peak" as @m2
+mana p1 {4}{4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# First foundry declines imprint: no exiled card -> activation not offered.
+p1 cast @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @f1 battlefield
+not-offered activate @f1
+
+[actions]
+# Second foundry exiles the 2-MV creature: with only 1 mana available, not offered.
+p1 cast @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+
+[expect]
+zone @bear exile
+not-offered activate @f2
+
+[actions]
+# Play second land for 2 total mana -> now offered; activate with no X choice.
+p1 play @m2
+
+[expect]
+offered activate @f2
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @f2
+pool p1 0
+count p1 battlefield 5

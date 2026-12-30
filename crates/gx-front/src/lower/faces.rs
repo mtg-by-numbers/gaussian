@@ -50,6 +50,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
         // the partner and the melded card come from the record's context.
         let meld = front.layout == "meld";
         let mut one = judge_as(schema, front, meld)?;
+        mark_own_name(&mut one);
         if meld {
             one.layout = Layout::Meld;
             one.meld = front.meld.clone();
@@ -137,6 +138,34 @@ pub fn records(l: &Lowered) -> usize {
         l.faces.len()
     } else {
         l.faces.len() + 1
+    }
+}
+
+/// Rewrites `Filter::Named(card.name)` inside `GainKeywordsOf` to `SharesNameWith(Source)`
+/// so the compiler knows the exclusion names the source's own printed name.
+fn mark_own_name(one: &mut Lowered) {
+    use gx_ir::ability::Ability;
+    use gx_ir::change::Change;
+    use gx_ir::filter::{Filter, ObjRef, ObjSet};
+    fn rewrite(f: &mut Filter, own: &str) {
+        match f {
+            Filter::Named(n) if n == own => *f = Filter::SharesNameWith(ObjRef::Source),
+            Filter::Not(inner) => rewrite(inner, own),
+            Filter::AllOf(v) | Filter::AnyOf(v) => v.iter_mut().for_each(|x| rewrite(x, own)),
+            _ => {}
+        }
+    }
+    let own = one.name.clone();
+    for a in &mut one.card.abilities {
+        if let Ability::Static(s) = a {
+            for c in &mut s.changes {
+                if let Change::GainKeywordsOf(of) = c
+                    && let ObjSet::Zone { filter, .. } = &mut of.set
+                {
+                    rewrite(filter, &own);
+                }
+            }
+        }
     }
 }
 

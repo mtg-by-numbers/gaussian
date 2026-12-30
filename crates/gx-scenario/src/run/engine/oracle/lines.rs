@@ -705,11 +705,11 @@ pub(super) fn shown_to_enter(text: &str) -> Vec<String> {
 }
 
 /// What a card's text says of the choices it asks for as it resolves (CR 608.2d).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::run::engine) struct Asks {
     /// The words of the one list it has a player choose from, in the order in which the engine numbers them
     /// (`gx_front::lower::chosen`); empty for a text with no such list, or with two.
-    pub(in crate::run::engine) words: &'static [&'static str],
+    pub(in crate::run::engine) words: Vec<&'static str>,
     /// It offers a number of cards ("may draw up to three cards"); "draws up to four cards" has the player say one.
     pub(in crate::run::engine) offers: bool,
     /// It adds mana of one of two colours for each of something, a colour asked for each mana.
@@ -737,16 +737,38 @@ fn either_each(text: &str) -> bool {
     })
 }
 
+/// Parses an English `"a, b, ..., or z"` or `"a or b"` list of two or more distinct words from
+/// `vocab`, returning each matched word in its canonical spelling.
+fn word_list(phrase: &str, vocab: &[&'static str]) -> Option<Vec<&'static str>> {
+    let clause = phrase.split(['.', '\n', ';', '—', ':']).next()?.trim();
+    let (head, tail) = clause.split_once(" or ")?;
+    let mut out = Vec::new();
+    let mut push = |raw: &str| {
+        let w = raw.trim();
+        let canon = vocab.iter().copied().find(|v| v.eq_ignore_ascii_case(w))?;
+        if out.contains(&canon) {
+            return None;
+        }
+        out.push(canon);
+        Some(())
+    };
+    for part in head.split(',') {
+        let p = part.trim();
+        if !p.is_empty() {
+            push(p)?;
+        }
+    }
+    push(tail)?;
+    (out.len() >= 2).then_some(out)
+}
+
 /// [`Asks::words`] of `text`.
-fn listed(text: &str) -> &'static [&'static str] {
-    const LISTS: [(&str, &[&str]); 7] = [
-        (
-            "votes for blue, black, red, or green",
-            &["blue", "black", "red", "green"],
-        ),
+fn listed(text: &str) -> Vec<&'static str> {
+    const COLOURS: [&str; 5] = ["white", "blue", "black", "red", "green"];
+    const FIXED: [(&str, &[&str]); 6] = [
         ("hoose a card type", &gx_front::lower::chosen::CARD_TYPES),
-        ("hoose creature or land.", &["Creature", "Land"]),
         ("hoose odd or even", &gx_front::lower::chosen::PARITY),
+        ("friend or foe", &["Friend", "Foe"]),
         (
             "hoose a basic land type",
             &gx_front::lower::chosen::BASIC_LANDS,
@@ -760,10 +782,25 @@ fn listed(text: &str) -> &'static [&'static str] {
             &gx_front::lower::chosen::PERMANENTS,
         ),
     ];
-    let mut on = LISTS.iter().filter(|(ask, _)| text.contains(ask));
-    match (on.next(), on.next()) {
-        (Some(&(_, words)), None) => words,
-        _ => &[],
+    let mut found: Vec<Vec<&'static str>> = FIXED
+        .iter()
+        .filter(|(ask, _)| text.contains(ask))
+        .map(|(_, words)| words.to_vec())
+        .collect();
+    for (lead, vocab) in [
+        ("votes for ", &COLOURS[..]),
+        ("hoose ", &gx_front::lower::chosen::CARD_TYPES[..]),
+        ("hoose ", &COLOURS[..]),
+    ] {
+        for (i, m) in text.match_indices(lead) {
+            if let Some(words) = word_list(&text[i + m.len()..], vocab) {
+                found.push(words);
+            }
+        }
+    }
+    match found.as_slice() {
+        [only] => only.clone(),
+        _ => Vec::new(),
     }
 }
 
@@ -774,6 +811,10 @@ mod tests {
     #[test]
     fn the_list_a_text_asks_from_is_read_from_its_words() {
         assert_eq!(listed("Choose odd or even. Exile them."), ["Odd", "Even"]);
+        assert_eq!(
+            listed("For each player, choose friend or foe."),
+            ["Friend", "Foe"]
+        );
         let land = "{T}: Target land becomes the basic land type of your choice.";
         assert_eq!(listed(land)[1], "Island");
         assert!(listed("Draw a card.").is_empty());
@@ -785,6 +826,19 @@ mod tests {
             listed("Choose creature or land. Reveal it."),
             ["Creature", "Land"]
         );
+        assert_eq!(
+            listed("Choose artifact, creature, or enchantment."),
+            ["Artifact", "Creature", "Enchantment"]
+        );
+        assert_eq!(
+            listed("Each player votes for white, blue, or red."),
+            ["white", "blue", "red"]
+        );
+        assert_eq!(
+            listed("Each player votes for blue, black, red, or green."),
+            ["blue", "black", "red", "green"]
+        );
+        assert!(listed("Each player votes for time or money.").is_empty());
         assert!(asks("Destroy each. Add {B} or {G} for each permanent destroyed.").either_each);
         assert!(!asks("{T}: Add {B} or {G}. Draw a card for each Elf.").either_each);
         assert!(!asks("Add {G} for each Elf.").either_each);

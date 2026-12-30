@@ -269,7 +269,7 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::YardWhere { n, filter: f } => Ok(spell::Leg {
             kind: gx_prog::spell_legs::REQUIRES_YARD,
             n: u16::from(*n),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: yard_where_filter(f, st)?,
         }),
         // CR 602.5b, 205.2a: delirium, the card types among every card of the
         // activator's graveyard.
@@ -306,6 +306,18 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         // CR 602.5b: names or colours, both zones, "fewer than", a life
         // total, two conditions; anything else refuses by name.
         c => act_mode::more(c, st),
+    }
+}
+
+/// Compiles an `ActCond::YardWhere` filter, granting `needs::MARK` for `ExiledWith` (CR 607.2a).
+fn yard_where_filter(
+    f: &gx_ir::filter::Filter,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    if matches!(f, gx_ir::filter::Filter::ExiledWith { .. }) {
+        filter::compile_with(f, Site::Other, st, gx_prog::filter::needs::MARK)
+    } else {
+        filter::compile(f, Site::Other, st)
     }
 }
 
@@ -748,7 +760,8 @@ pub(super) fn zone_change(
         (None, Graveyard) => On::ToGraveyard,
         // CR 701.17a: a milled card is put into a graveyard from a library; the
         // row hears the graveyard bucket and `trigger_row` adds the zone test.
-        (Some(Library), Graveyard) => On::ToGraveyard,
+        // CR 702.55a: a haunt instant/sorcery put into a graveyard from the stack during resolution.
+        (Some(Library | Zone::Stack), Graveyard) => On::ToGraveyard,
         // The program's `On` has no event for a move into a library or out of
         // one to anywhere but a graveyard.
         (_, Library) => return Err("engine:zone change trigger to library".into()),

@@ -994,8 +994,22 @@ pub(super) fn fold_where(
     };
     let (seat, f) = &of_loops_player(f, t);
     let found = filter_ref(c, f, t)?;
-    let (acc, o, yes, val) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
-    t.lines.push(format!("LOAD r{acc}, #0"));
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (o, yes, val) = (t.reg()?, t.reg()?, t.reg()?);
+    // Wrong compiles (scenario mutants `MinFoldInitializesZero` / `MaxFoldInitializesZero`, CR 107.1b):
+    // MIN or MAX starts at 0 instead of the extreme sentinel.
+    let min = op == "MIN" && !crate::toggle::on("min-fold-initializes-zero");
+    let max = op == "MAX" && !crate::toggle::on("max-fold-initializes-zero");
+    let sent = i16::MAX as u16;
+    if min {
+        t.lines.push(format!("LOAD r{acc}, #{sent}"));
+    } else if max {
+        t.lines.push(format!("LOAD r{acc}, #0"));
+        t.lines.push(format!("SUB r{acc}, r{acc}, #{sent}"));
+    } else {
+        t.lines.push(format!("LOAD r{acc}, #0"));
+    }
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("TEST r{yes}, {found}, r{o}"));
@@ -1023,6 +1037,20 @@ pub(super) fn fold_where(
     if let Some(at) = other {
         fill(t, at, format!("JUMP_IF_NOT r{val}, #{next}"));
     }
+    if min {
+        t.lines.push(format!("EQ r{val}, r{acc}, #{sent}"));
+        let done = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF_NOT r{val}, #{done}"));
+        t.lines.push(format!("LOAD r{acc}, #0"));
+    } else if max {
+        t.lines.push(format!("LOAD r{val}, #0"));
+        t.lines.push(format!("SUB r{val}, r{val}, #{sent}"));
+        t.lines.push(format!("EQ r{val}, r{acc}, r{val}"));
+        let done = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF_NOT r{val}, #{done}"));
+        t.lines.push(format!("LOAD r{acc}, #0"));
+    }
+    t.release(mark, c);
     Ok(format!("r{acc}"))
 }
 

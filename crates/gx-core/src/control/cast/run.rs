@@ -135,13 +135,24 @@ fn full(need: usize, free: usize) -> StepError {
     })
 }
 
-/// The run word's own place, given the count mask and where its picks start: the place X
-/// bounds, else (an "any number" word has no count bit) the place before the picks.
-pub(super) fn place_of(counts: u16, start: usize) -> Option<usize> {
-    match counts & 0xff {
-        0 => start.checked_sub(1),
-        m => Some(m.trailing_zeros() as usize),
+/// The run word's own place, given the routine's metadata and where its picks start: the place X
+/// bounds, else the `trigger_count` start, else a 1-place `TargetTotal`, else the place before the picks.
+pub(super) fn place_of(prog: &dyn Program, routine: u16, start: usize) -> Option<usize> {
+    let counts = prog.target_counts(routine);
+    if counts & 0xff != 0 {
+        return Some((counts & 0xff).trailing_zeros() as usize);
     }
+    if let Some(r) = prog.trigger_count(routine) {
+        return Some(usize::from(r.start));
+    }
+    if let Some(t) = prog
+        .target_totals(routine)
+        .iter()
+        .find(|t| t.mask.is_power_of_two())
+    {
+        return Some(t.mask.trailing_zeros() as usize);
+    }
+    start.checked_sub(1)
 }
 
 /// The run word of `routine`, whose frame is at `at`, given the announced X: an X past
@@ -169,7 +180,7 @@ fn of_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(None);
     };
     let counts = prog.target_counts(routine);
-    let Some(place) = place_of(counts, start) else {
+    let Some(place) = place_of(prog, routine, start) else {
         return Ok(None);
     };
     let x = at.map_or(0, |at| cx.read(at + X_AT, 2) as usize);
@@ -972,7 +983,7 @@ pub(in crate::control) fn pick_spec(
 /// The own place of `spell`'s run word, which holds no target: its picks do (CR 601.2c).
 pub(super) fn word_place(prog: &dyn Program, spell: &Spell<'_>) -> Option<usize> {
     let start = usize::from(prog.run_word(spell.routine)).checked_sub(1)?;
-    place_of(prog.target_counts(spell.routine), start)
+    place_of(prog, spell.routine, start)
 }
 
 /// Rechecks the picks of `spell`'s run word on stack object `o` as it resolves (CR
@@ -992,7 +1003,7 @@ pub(crate) fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let Some(start) = usize::from(prog.run_word(spell.routine)).checked_sub(1) else {
         return Ok((0, 0));
     };
-    let place = place_of(prog.target_counts(spell.routine), start).ok_or(StepError::OutOfRange)?;
+    let place = place_of(prog, spell.routine, start).ok_or(StepError::OutOfRange)?;
     let spec = spell.targets.get(place).ok_or(StepError::OutOfRange)?;
     let (ts, n) = super::targets_run(cx.g, o);
     let (mut live, mut chosen) = (0, 0);

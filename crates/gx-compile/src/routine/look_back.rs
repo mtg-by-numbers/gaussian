@@ -400,6 +400,11 @@ fn size_read_late(v: &Value) -> bool {
         && matches!(v, Value::Count(s) if results::plain(s).is_some())
 }
 
+/// Whether a property fold over effect `k` can be captured right after `e` (milled or revealed).
+fn fold_early(k: u8, e: &Effect, t: &Text<'_>) -> bool {
+    results::facts(k, t) & results::fact::MILLED != 0 || reveals(e)
+}
+
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later
 /// instruction makes once cards can have moved again, and keeps the register (CR 608.2i).
 pub(super) fn keep(
@@ -433,7 +438,7 @@ pub(super) fn keep(
             continue;
         }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
-        if usize::from(k) != i || (property && results::facts(k, t) & results::fact::MILLED == 0) {
+        if usize::from(k) != i || (property && !fold_early(k, e, t)) {
             continue;
         }
         // A read by player is made for one seat at a time, so no register here holds it. In

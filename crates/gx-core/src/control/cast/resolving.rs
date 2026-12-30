@@ -67,7 +67,7 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     card: ObjRef,
     free: bool,
 ) -> Result<(), StepError> {
-    begin_resolving_face(cx, seat, card, free, 0, 0)
+    begin_resolving_face(cx, seat, card, (free, false), 0, 0)
 }
 
 /// Casts `card` as `face` in `mode` during a resolution (CR 608.2g, 709.3,
@@ -76,11 +76,11 @@ pub fn begin_resolving_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: ObjRef,
-    free: bool,
+    (free, any_type): (bool, bool),
     face: u8,
     mode: u8,
 ) -> Result<(), StepError> {
-    begin_resolving_face(cx, seat, card, free, face, mode)
+    begin_resolving_face(cx, seat, card, (free, any_type), face, mode)
 }
 
 /// Whether `seat` can legally and affordably cast `card` as `(face, mode)`
@@ -140,12 +140,22 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // CR 101.2, 601.3: "can't" beats the instruction to cast it.
     let from =
         crate::target::code_of(slot.zone, cx.g.regions().n).unwrap_or(crate::exec::zone_code::HAND);
+    let any_type = !free && flags & cast_flag::ANY_TYPE != 0;
     super::ban::casting(
         cx,
         seat,
         (card.slot, slot.card, face, mode, from),
         spell.x != 0,
-        |cx| super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face),
+        |cx| {
+            super::origin::testable_any(
+                cx,
+                seat,
+                (card.slot, slot.card),
+                &spell,
+                (!free, any_type),
+                face,
+            )
+        },
     )
 }
 
@@ -177,7 +187,7 @@ pub fn begin_resolving_transformed<
     if !ok {
         return Ok(());
     }
-    begin_resolving_face(cx, seat, card, free, 1, cast_as::TRANSFORMED)
+    begin_resolving_face(cx, seat, card, (free, false), 1, cast_as::TRANSFORMED)
 }
 
 /// Casts `card` as `face` during the resolution of its madness trigger,
@@ -214,15 +224,12 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: ObjRef,
-    free: bool,
+    (free, any_type): (bool, bool),
     face: u8,
     mode: u8,
 ) -> Result<(), StepError> {
-    let flags = if free {
-        crate::exec::cast_flag::FREE
-    } else {
-        0
-    };
+    let flags = (u16::from(free) * crate::exec::cast_flag::FREE)
+        | (u16::from(any_type) * crate::exec::cast_flag::ANY_TYPE);
     if !face_payable(cx, seat, card, flags, (face, mode))? {
         return Ok(());
     }
@@ -231,6 +238,12 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;
     if free {
         r.flags = flag::FREE;
+    } else if any_type {
+        if mode == gx_state::event::emit::cast_as::NORMAL {
+            r.cast_as = super::origin::exile_permit::HELD_CAST_AS;
+        } else {
+            r.price |= super::price::ANY_TYPE;
+        }
     }
     begin::open(cx, r)
 }

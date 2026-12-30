@@ -52,6 +52,8 @@ fn hand_cast(free: bool) -> Effect {
         count: 1,
         into_exile: None,
         plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     }))
 }
 

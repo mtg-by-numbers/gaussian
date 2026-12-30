@@ -371,6 +371,8 @@ pub mod unusable {
     pub const CYCLING: u8 = 5;
     /// All but mana abilities and loyalty abilities (CR 605.1a, 606.1).
     pub const NOT_MANA_OR_LOYALTY: u8 = 6;
+    /// Power-up abilities (CR 702.193a).
+    pub const POWER_UP: u8 = 7;
 
     /// The bit for a ban that holds only during combat (CR 506.1).
     pub const IN_COMBAT: u8 = 1;
@@ -602,6 +604,9 @@ pub const DESPITE_BY_ALL: u8 = 2;
 
 /// `n` of [`kind::CANT_BE_COUNTERED`]: the rule is about abilities too, not spells alone (CR 113.7a, 701.6a).
 pub const NOR_ABILITIES: u8 = 1;
+/// `n` of [`kind::CANT_BE_COUNTERED`]: bit 7 set means the spell can't be countered only by spells
+/// (not abilities) that have at least one colour in bits `0..5` (WUBRG order; CR 101.2, 701.6a).
+pub const BY_SPELL_COLOURS: u8 = 0x80;
 
 /// The condition a rule of the kinds [`gate::takes`] names holds under, in the top three bits of its
 /// `n`: 0 for none, else 1 plus the index into `Program::repl_cond` (CR 611.3a).

@@ -36,7 +36,10 @@ use crate::count::amount::link_of;
 use crate::filter::{Lit, Refusal, Subtypes};
 use gx_ir::casting::Casting;
 use gx_ir::value::Value;
-use gx_prog::count::{COUNT_YARD, REL_HOST, amount_linked, amount_of, set_arg, set_link};
+use gx_prog::count::{
+    COUNT_YARD, REL_HOST, SET_BATTLEFIELD, SET_LOYALTY, SET_NON_LINKED, SET_OTHER, SET_SOURCE,
+    SET_TOP_LIBRARY, amount_linked, amount_of, set_arg, set_link,
+};
 use gx_prog::filter::{atom, cmp};
 use gx_prog::keyword_set::{COUNTER_SHIFT, LINKED};
 
@@ -143,7 +146,7 @@ pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
     for p in &mut r.parts {
         match &mut p.op {
             Op::SetPtLinked(n) | Op::AddTypesLinked(n) => *n = mapped(*n),
-            Op::GrantActivatedOf(a) if *a & COUNT_YARD == 0 => {
+            Op::GrantActivatedOf(a) if *a & SET_NON_LINKED == 0 => {
                 *a = set_arg(*a as u16, mapped(set_link(*a)));
             }
             Op::GrantKeywordsOf(a) if *a & LINKED != 0 => {
@@ -407,11 +410,27 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>, st: &Subtypes) ->
     })
 }
 
-/// The word of the cards whose activated abilities an object has (CR 113.10, 613.1f): a count word
-/// of cards in graveyards, or the types of the cards exiled with the source and their link.
-pub(crate) fn set_word(of: &ObjSet, st: &Subtypes) -> Result<u64, Refusal> {
+/// The word of the cards or permanents whose activated or loyalty abilities an object has
+/// (CR 113.10, 606.2, 613.1f).
+pub(crate) fn set_word(of: &ObjSet, loyalty: bool, st: &Subtypes) -> Result<u64, Refusal> {
     const YARD: u64 = 0xFFFF | 3 << 16 | COUNT_YARD | 0xFFFF << 32;
     let no = || Err("engine:activated abilities of this set".to_owned());
+    let flag = if loyalty { SET_LOYALTY } else { 0 };
+    if loyalty {
+        return match of {
+            ObjSet::One(ObjRef::Source) => Ok(SET_LOYALTY | SET_SOURCE),
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            } => battlefield_set_word(filter, st).map(|w| w | SET_LOYALTY | SET_BATTLEFIELD),
+            _ => no(),
+        };
+    }
+    if let ObjSet::Top(t) = of {
+        let one = t.n == Value::Fixed(1) && t.player == gx_ir::filter::PlayerRef::You;
+        return if one { Ok(SET_TOP_LIBRARY) } else { no() };
+    }
     let word = |s: ObjSet| crate::count::arg(&Value::Count(Box::new(s)), st);
     if let Some((link, rest)) = picked(of) {
         // The rest of the filter is read as a graveyard's is; only its types have room.
@@ -421,13 +440,45 @@ pub(crate) fn set_word(of: &ObjSet, st: &Subtypes) -> Result<u64, Refusal> {
             filter: rest,
         };
         return match word(yard) {
-            Some(w) if w & !(0xFFFF | COUNT_YARD) == 0 => Ok(set_arg(w as u16, link)),
+            Some(w) if w & !(0xFFFF | COUNT_YARD) == 0 => Ok(set_arg(w as u16, link) | flag),
             _ => no(),
         };
     }
     match word(of.clone()) {
-        Some(w) if w & COUNT_YARD != 0 && w & !YARD == 0 && w & REL_HOST != REL_HOST => Ok(w),
+        Some(w) if w & COUNT_YARD != 0 && w & !YARD == 0 && w & REL_HOST != REL_HOST => {
+            Ok(w | flag)
+        }
         _ => no(),
+    }
+}
+
+/// Encodes a battlefield permanent filter (`Planeswalker & Not(Source)`, etc.) for `GrantActivatedOf`.
+fn battlefield_set_word(filter: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
+    let mut asks = Vec::new();
+    crate::effects::play::conjuncts(filter, &mut asks);
+    let mut other = 0u64;
+    let mut kept = Vec::new();
+    for f in asks {
+        if matches!(f, Filter::Not(inner) if **inner == Filter::SameObject(ObjRef::Source)) {
+            other = SET_OTHER;
+        } else if !matches!(f, Filter::Permanent) {
+            kept.push(f.clone());
+        }
+    }
+    let rest = match kept.len() {
+        0 => Filter::Any,
+        1 => kept.remove(0),
+        _ => Filter::AllOf(kept),
+    };
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: rest,
+    };
+    const BF_MASK: u64 = 0xFFFF | 3 << 16 | 0xFFFF << 32;
+    match crate::count::arg(&Value::Count(Box::new(set)), st) {
+        Some(w) if w & !BF_MASK == 0 && w & REL_HOST != REL_HOST => Ok(w | other),
+        _ => Err("engine:activated abilities of this set".to_owned()),
     }
 }
 

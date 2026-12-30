@@ -130,11 +130,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FilterIgnored,
         &["608.2h"],
-        &["a-real-mill-lets-you-cast-one-instant-or-sorcery-card-it-milled"],
-    ),
-    (
-        M::FilterIgnored,
-        &["608.2h"],
         &["a-real-destroy-draws-only-for-a-permanent-you-controlled-or-a-token"],
     ),
     (

@@ -196,8 +196,9 @@ fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
         );
         trig(&ann, "")
     };
-    let cut = compile(&modal(r#""AnyNumber""#)).unwrap_err();
-    assert!(cut.contains("word of any number past eight places"), "{cut}");
+    let row = compile(&modal(r#""AnyNumber""#)).expect("modal trigger");
+    // One run of targets, not eight places, in a mode too (CR 601.2c, 603.3d, 700.2c).
+    assert!(row.triggers.iter().any(|t| t.run_word != 0 && t.targets.len() < 8));
     assert!(compile(&modal(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
 
     let refl = |c: &str| {

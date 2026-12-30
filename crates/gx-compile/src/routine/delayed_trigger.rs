@@ -370,7 +370,7 @@ fn lasts(d: &DelayedTrigger, batched: bool) -> Result<u16, Refusal> {
 pub(crate) fn waits(d: &DelayedTrigger) -> Option<Waits> {
     // Wrong compile (scenario mutant, CR 603.7b): it waits for no turn, and fires in every one.
     d.waits
-        .filter(|_| !crate::toggle::on("delayed-fires-every-time"))
+        .filter(|&w| w != Waits::Haunt && !crate::toggle::on("delayed-fires-every-time"))
 }
 
 /// The key bit of a trigger that waits for one turn ([`waits`]; CR 603.7a). The record keeps that turn
@@ -404,7 +404,12 @@ fn filter(d: &DelayedTrigger) -> Result<u16, Refusal> {
     let held = Recipients::Players(PlayerSet::One(PlayerRef::Held));
     let to = matches!(d.subject, Some(Followed::Damaged(_)))
         || matches!(&d.event, TriggerEvent::Damage(x) if x.recipients == held);
-    Ok(delayed::PROGRAM | ends | if to { delayed::DEALT_TO } else { 0 })
+    let haunt = if d.waits == Some(Waits::Haunt) {
+        delayed::SOURCE_HELD
+    } else {
+        0
+    };
+    Ok(delayed::PROGRAM | ends | if to { delayed::DEALT_TO } else { 0 } | haunt)
 }
 
 /// The register of the player that `d` keeps, read now (through the copy register, CR 603.7c, 608.2h).

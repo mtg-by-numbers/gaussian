@@ -149,15 +149,22 @@ pub(crate) const SCALE_ON: u16 = 0x8000;
 /// The key bit of the payment's number.
 const J: u16 = 1 << 15;
 
+/// How many times a payment asked for `n` times is made.
+#[inline]
+fn times_paid(n: u32) -> u32 {
+    // Engine point (CR 702.24a): wrong, a cost for each of `n` is paid once.
+    if gx_state::mutant::on("pay-scale-ignored") {
+        1
+    } else {
+        n
+    }
+}
+
 /// `ab` with its mana cost paid `n` times (CR 702.24a); `None` when a pip
 /// passes what a cost can hold, a payment no one can make. No time at all, a cost of energy alone takes
 /// none, so a player with none can pay it (CR 118.5, 107.14).
 pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
-    let n = if gx_state::mutant::on("pay-scale-ignored") {
-        1
-    } else {
-        n
-    };
+    let n = times_paid(n);
     let mut cost = ab.cost;
     for p in &mut cost {
         *p = u8::try_from(u32::from(*p).checked_mul(n)?).ok()?;
@@ -168,6 +175,43 @@ pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
         n == 0 && ab.costs.iter().all(energy) && !gx_state::mutant::on("no-energy-asks-for-some");
     let costs = if none { &[] } else { ab.costs };
     Some(Ability { cost, costs, ..ab })
+}
+
+/// Scales the cost legs of a `PAY_SCALE` payment by `n` into `buf` (CR 702.24a, 118.3, 118.5):
+/// fixed life, sacrifice, and discard legs multiply their count by `n`, dropping legs whose scaled
+/// count is 0. Returns `None` on overflow or more than 15 legs.
+pub(crate) fn scale_legs(
+    costs: &[gx_prog::spell::Leg],
+    n: u32,
+    buf: &mut [gx_prog::spell::Leg; 15],
+) -> Option<usize> {
+    use gx_prog::spell::leg;
+    if costs.len() > buf.len() {
+        return None;
+    }
+    let n = times_paid(n);
+    let mut len = 0;
+    for &l in costs {
+        let mut l = l;
+        if matches!(l.kind, leg::SACRIFICE | leg::DISCARD | leg::LIFE) {
+            // Engine point (CR 702.24a, 118.3): wrong, a scaled non-mana cost leg takes at most one.
+            let mult = if gx_state::mutant::on("scaled-cost-leg-takes-one") {
+                n.min(1)
+            } else {
+                n
+            };
+            let total = u32::from(l.n).checked_mul(mult)?;
+            if total == 0 {
+                continue;
+            }
+            l.n = u16::try_from(total).ok()?;
+        }
+        if let Some(slot) = buf.get_mut(len) {
+            *slot = l;
+            len += 1;
+        }
+    }
+    Some(len)
 }
 
 /// The key of payment `j` of the routine `routine`: what
@@ -455,6 +499,32 @@ pub(crate) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     })
 }
 
+/// Whether `seat` can pay the resolving cost `ab` with optional scale `scale` (CR 702.24a, 118.3).
+fn ready_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    me: u16,
+    ab: &Ability<'_>,
+    scale: Option<u32>,
+) -> Result<bool, StepError> {
+    let Some(n) = scale else {
+        return activate::cost_only::ready_any(cx, seat, me, ab);
+    };
+    let mut leg_buf = [gx_prog::spell::Leg {
+        kind: 0,
+        n: 0,
+        filter: gx_prog::filter::Filter::ANY,
+    }; 15];
+    let Some(len) = scale_legs(ab.costs, n, &mut leg_buf) else {
+        return Ok(false);
+    };
+    let scaled = Ability {
+        costs: leg_buf.get(..len).unwrap_or(&[]),
+        ..*ab
+    };
+    activate::cost_only::ready_any(cx, seat, me, &scaled)
+}
+
 /// The pay family's choice in a resolution: the module docs' two phases.
 pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -502,7 +572,8 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // is made; more life, or energy, than the payer has is not offered.
     let short = !activate::cost_only::units_ready(cx, seat, &ab, n.unwrap_or(0));
     let me = activate::cost_only::place(cx, src);
-    if gone || short || !activate::cost_only::ready_any(cx, seat, me, &ab)? {
+    let ready = ready_for(cx, seat, me, &ab, n.filter(|_| x.is_none()))?;
+    if gone || short || !ready {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         // Engine point (CR 400.7): a payment that moves a source that left
         // counts as made, though nothing moved.

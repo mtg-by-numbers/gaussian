@@ -134,7 +134,7 @@ const CLASSES: &[Class] = &[
     Class {
         name: "morph_flex",
         has: |row| !row.morph_legs.is_empty(),
-        served: |book, id, row| book.morph_flex(id) == row.morph_legs.as_slice(),
+        served: |book, id, row| legs(book.morph_flex(id)) == legs(&row.morph_legs),
     },
     Class {
         name: "plot_flex",
@@ -223,6 +223,17 @@ fn given_cond_served(book: &RealBook, id: u16, i: usize) -> bool {
             && g.cond_arg == s.arg
             && g.cond_filter == s.cond_filter.as_ref()
     })
+}
+
+/// `of` with each subtype a filter asks for left open: its number is the place in the table of the release or of
+/// the few cards of a [`RealBook`], so one word has two.
+fn legs(of: &[gx_prog::spell::Leg]) -> Vec<gx_prog::spell::Leg> {
+    let mut of = of.to_vec();
+    let atoms = of.iter_mut().flat_map(|l| &mut l.filter.atoms);
+    for a in atoms.filter(|a| a.kind == atom::SUBTYPE) {
+        a.value = 0;
+    }
+    of
 }
 
 fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {

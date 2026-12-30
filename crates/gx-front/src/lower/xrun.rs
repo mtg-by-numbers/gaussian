@@ -523,6 +523,23 @@ pub(in crate::lower) fn read(a: &Value, max: gx_ir::value::Value) -> Option<Abil
 /// the announced X or a number read from the game, is the most picks too. A constant alone in its body
 /// keeps its places (`lanes::m1_t5`). `None` for any other shape.
 pub(in crate::lower) fn divided(a: &Value) -> Option<Ability> {
+    divided_in(a, false)
+}
+
+/// [`divided`] for a `CostBranch` spell whose divided total may be a small constant (< 8),
+/// returning its body and total so the branch can gate the amount by `TargetRead` (CR 601.2d).
+pub(in crate::lower) fn divided_run(a: &Value) -> Option<(Body, Num)> {
+    let Ability::Spell(b) = divided_in(a, true)? else {
+        return None;
+    };
+    let total = match &b.divided {
+        Some(TargetForm::Divided { total, .. }) => total.clone(),
+        _ => return None,
+    };
+    Some((b, total))
+}
+
+fn divided_in(a: &Value, allow_small: bool) -> Option<Ability> {
     let since = crate::fields::mark();
     let mut out = a.clone();
     let x = inner(&mut out)?;
@@ -547,7 +564,7 @@ pub(in crate::lower) fn divided(a: &Value) -> Option<Ability> {
         return None;
     }
     let (count, read) = match &total {
-        Num::Fixed(n) if alone && *n < 8 => return None,
+        Num::Fixed(n) if !allow_small && alone && *n < 8 => return None,
         Num::Fixed(_) => (Value::Str("AnyNumber".into()), None),
         n => {
             // CR 107.3m, 603.3d: a trigger announces no X; its X is that of its source's cast.
@@ -640,14 +657,15 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
 
 /// The word `t` at slot `p` of a `triggered` ability or another: its spec without a total or comparison of the picks (CR
 /// 601.2c), its count flags, and that total. `read`: its number is read from the game.
-fn own_place(
+pub(in crate::lower) fn own_place(
     t: &Value,
     p: i64,
     read: bool,
     triggered: bool,
 ) -> Option<(Value, (bool, bool), Option<Total>)> {
     let total = match read {
-        true => total_of(t, triggered).filter(|(prop, _)| *prop != TotalProp::Controller),
+        true => total_of(t, triggered)
+            .filter(|&(prop, cap)| (prop, cap) != (TotalProp::Controller, TotalCap::Apart)),
         false => summed(t, triggered),
     };
     let mut spec = t.clone();
@@ -661,11 +679,12 @@ fn own_place(
     Some((spec, count, total))
 }
 
-/// The one total or comparison that the "any number of target" object word `t` carries (CR 601.2c), of an ability that is
+/// The one total or comparison that a variable object word `t` carries (CR 601.2c), of an ability that is
 /// `triggered` or not. A word of targets of different players has a place for each player there can be, and keeps them.
 pub(in crate::lower) fn summed(t: &Value, triggered: bool) -> Option<Total> {
-    variable_with(t, Some(triggered)).filter(|v| *v == Var::Any)?;
-    total_of(t, triggered).filter(|(prop, _)| *prop != TotalProp::Controller)
+    variable_with(t, Some(triggered))?;
+    total_of(t, triggered)
+        .filter(|&(prop, cap)| (prop, cap) != (TotalProp::Controller, TotalCap::Apart))
 }
 
 /// Gives `body` the row `total` of its run word at `place`.

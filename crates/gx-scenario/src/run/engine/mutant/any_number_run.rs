@@ -46,6 +46,10 @@ group! {
     RunReadsAPlayerAsASlot,
     /// The players among the targets of a run word are left out as it resolves (CR 115.4, 120.3a).
     RunWordDropsPlayers,
+    /// An exact-X word with a comparison total does not bound X by the largest compatible group (CR 601.2c, 107.3a).
+    XCountIgnoresTotal,
+    /// An exact-X run word with a comparison total offers picks that leave too few compatible targets (CR 601.2c).
+    RunExactBarsIgnoreNeed,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -70,6 +74,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ChangeReadsTheSlot, "change-reads-the-slot"),
     (M::RunReadsAPlayerAsASlot, "run-reads-a-player-as-a-slot"),
     (M::RunWordDropsPlayers, "run-word-drops-players"),
+    (M::XCountIgnoresTotal, "x-count-ignores-total"),
+    (M::RunExactBarsIgnoreNeed, "run-exact-bars-ignore-need"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -202,6 +208,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-destroys-none-of-nine-creatures-once-one-has-another-toughness",
         ],
     ),
+    (
+        M::XCountIgnoresTotal,
+        &["601.2c"],
+        &[
+            "a-real-x-exile-from-one-graveyard-bounds-x-and-bars-small-yards",
+            "a-real-x-return-of-different-mana-values-caps-x-by-distinct-values",
+        ],
+    ),
+    (
+        M::RunExactBarsIgnoreNeed,
+        &["601.2c"],
+        &["a-real-x-exile-from-one-graveyard-bounds-x-and-bars-small-yards"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -226,4 +245,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChangeReadsTheSlot, "gx-core::control::cast::must"),
     (M::RunReadsAPlayerAsASlot, "gx-core::control::cast::targets"),
     (M::RunWordDropsPlayers, "gx-core::exec::route"),
+    (M::XCountIgnoresTotal, "gx-core::control::cast::candidates::total"),
+    (M::RunExactBarsIgnoreNeed, "gx-core::control::cast::candidates::total"),
 ];

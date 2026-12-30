@@ -1,0 +1,44 @@
+# Four seats. CR 706.2b, 706.6: a real faerie (Oracle id b6003419-1a2a-46f3-b32c-47b825324f78)
+# with a real X-dice spell (Oracle id 89e90361-822f-42b6-9ed9-d94e6d24fb95, X = 2) rolls
+# 2 + 1 = 3 dice for the whole roll (not 4), ignores the single lowest die (2, 1, 4 -> ignore 1 ->
+# keep 2 and 4 -> two even results, four -1/-1 counters on the 2/2, zero Bird tokens), and
+# consumes exactly 3 tape rolls.
+scenario a-real-faerie-rolls-one-extra-die-for-x-dice-and-ignores-the-lowest
+cites 706.2b 706.6
+source cr-rule 706.2b
+seats 4
+format commander
+tag oracle multiplayer dice replace
+def "Dice Faerie" oracle b6003419-1a2a-46f3-b32c-47b825324f78
+def "X Dice Spell" oracle 89e90361-822f-42b6-9ed9-d94e6d24fb95
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+tape die 6 2
+tape die 6 1
+tape die 6 4
+card p1 battlefield "Dice Faerie" as @pix
+card p1 battlefield "Black Swamp" x 4
+card p1 hand "X Dice Spell" as @am
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @am x 2 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+zone @bear graveyard
+tokens p1 0 creature
+decision p1 priority

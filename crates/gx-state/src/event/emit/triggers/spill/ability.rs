@@ -48,7 +48,11 @@ pub(super) fn retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -> u32) 
     let Some(e) = entry(l, spill).and_then(|at| spill.get_mut(at)) else {
         return false;
     };
-    let v = f(u32::from(e.items[0]) | u32::from(e.items[1]) << 16);
+    let raw = u32::from(e.items[0]) | u32::from(e.items[1]) << 16;
+    if raw == 0 {
+        return false;
+    }
+    let v = f(raw);
     (e.items[0], e.items[1]) = (v as u16, (v >> 16) as u16);
     true
 }
@@ -56,6 +60,14 @@ pub(super) fn retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -> u32) 
 /// Whether stack object `s` keeps an image: a spell, or an activated ability (CR 608.2h).
 pub(super) fn has_image(s: &Slot) -> bool {
     s.stack_source == 0 || s.cast_flags & ACTIVATED != 0
+}
+
+/// Whether stack object `s` keeps an [`lki_spill_kind::ABILITY`] entry beside its `SPELL` entries:
+/// an activated ability, or a spell holding a paid LKI row in `pile` (CR 608.2h, 707.10).
+pub(super) fn has_extra(s: &Slot) -> bool {
+    // Engine point (D17, CR 608.2h): wrong, a spell's held image drops its paid row early.
+    s.stack_source != 0
+        || (s.pile & LKI_MASK != 0 && !crate::mutant::on("spell-image-drops-paid-row"))
 }
 
 /// Whether event-group entry `t` is the image of an ability whose source is `source` and which holds no row of
@@ -87,16 +99,19 @@ pub fn lki_awaits(
 }
 
 impl<B: MarkOps> Regions<'_, B> {
-    /// The rows the image in LKI row `l` holds, or none when `l` holds no image of an ability.
+    /// The rows the image in LKI row `l` holds, or none when `l` holds no extra entry.
+    /// For a spell (`a.source == 0`), `cast_flags` holds spell flags rather than an LKI row.
     #[cold]
     #[inline(never)]
     fn image_rows(&self, l: &Lki) -> Option<[u16; 2]> {
         let a = lki_row_ability(l, self.lki_spill)?;
         let img = lki_row_spell(l, self.lki_spill)?;
-        Some([
-            lki_row(a.paid & LKI_MASK),
-            lki_row(img.cast_flags & LKI_MASK),
-        ])
+        let src = if a.source != 0 {
+            lki_row(img.cast_flags & LKI_MASK)
+        } else {
+            NO_LKI
+        };
+        Some([lki_row(a.paid & LKI_MASK), src])
     }
 
     /// [`Self::image_rows`] for the release of `l`; a row without a chain has none.
@@ -190,8 +205,8 @@ impl<B: MarkOps> Regions<'_, B> {
         ids.first().filter(|_| n != 0).map(|&id| usize::from(id))
     }
 
-    /// Journals one more holder of each row ability `obj` holds, for the image about to be taken of it, and
-    /// returns them for [`Self::image_rows_put`]. None for a spell.
+    /// Journals one more holder of each row `obj` holds, for the image about to be taken of it, and
+    /// returns them for [`Self::image_rows_put`]. None for a spell that holds no paid row.
     pub(in crate::event::emit) fn image_rows_save(
         &mut self,
         obj: ObjRef,
@@ -201,6 +216,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let Some(si) = crate::store::resolve(self.slots, obj) else {
             return Ok(rows);
         };
+        if !self.slots.get(usize::from(si)).is_some_and(has_extra) {
+            return Ok(rows);
+        }
         for row in self.ability_lki(usize::from(si)) {
             rows.push(row, 1);
         }

@@ -172,6 +172,27 @@ pub(in crate::lower) fn mover<'a>(
     kinds: &[&str],
 ) -> Result<Option<(i64, &'a Value)>, Refusal> {
     let whole = made(&ins[..j], r).filter(|m| m.place != Place::Arm);
+    // CR 608.2d: a `WithSelections` lowers to its pick step(s) followed by its action; the action's
+    // effect is the last one of the instruction.
+    if let Some(m) = whole
+        .as_ref()
+        .filter(|m| kind(m.op) == Some("WithSelections"))
+        && let Some(act) = raw(args(m.op), "action")
+        && kind(act).is_some_and(|k| kinds.contains(&k))
+    {
+        if m1_thisway::paired(kinds, args(act)) {
+            return Ok(None);
+        }
+        let at = start(&ins[..=m.at])?.checked_sub(1);
+        let more = at.is_some_and(|at| at > start(&ins[..m.at]).unwrap_or(usize::MAX));
+        return match at.filter(|_| more) {
+            Some(at) => Ok(Some((
+                i64::try_from(at).map_err(|_| shape("this way source"))?,
+                args(act),
+            ))),
+            None => Ok(None),
+        };
+    }
     let Some(m) = whole.filter(|m| kind(m.op).is_some_and(|k| kinds.contains(&k))) else {
         return Ok(None);
     };
@@ -524,8 +545,18 @@ fn mark(n: &Value, at: i64, how: &str) -> Value {
 /// `lanes::paid_cast`).
 fn read_elsewhere(ins: &[Value], a: &Value) -> bool {
     match a.get("what").and_then(Value::str) {
-        Some("Revealed" | "Devoured" | "Evidence") => true,
-        Some("Exiled") => a.get("measure").is_none() && crate::lower::library::until::asked(ins),
+        Some("Revealed" | "Devoured" | "Evidence" | "LeftGraveyard") => true,
+        Some("Sacrificed") => {
+            a.get("measure").is_none() && crate::lower::lanes::paid_cast::has_additional()
+        }
+        Some("Exiled") => {
+            a.get("measure").is_none()
+                && (crate::lower::library::until::asked(ins)
+                    || matches!(by(a.get("by")), Ok(By::Bound))
+                        && ins
+                            .iter()
+                            .any(|x| kind(x) == Some("ForEachPlayer") && doers(x, "Exiled") == 1))
+        }
         _ => false,
     }
 }
@@ -1232,11 +1263,34 @@ pub(in crate::lower) fn matching(objects: &Value) -> bool {
     kind(objects) == Some("Matching") && matches!(of, Some("Recorded" | "MovedBy" | "Earlier"))
 }
 
-/// `ObjectProperty { object: Result { index: 0, result: r } }` of an exile of one top card:
-/// the card as it is in exile (CR 400.7j, 608.2h). Any other instruction is another reader's.
+/// `ObjectProperty { object: Result { index: 0, result: r } }` of an exile of one top card, or
+/// `ObjectProperty { object: Earlier { by: Bound(b), what: "Exiled" } }` of a per-player exile
+/// loop: the exiled object as it last existed (CR 400.7j, 608.2h).
 fn exiled_card(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let a = args(n);
     let o = a.get("object").unwrap_or(&Value::Null);
+    let known = a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown");
+    if !known || prop(a.get("property")).is_err() {
+        return Ok(None);
+    }
+    if kind(o) == Some("Earlier") && args(o).get("what").and_then(Value::str) == Some("Exiled") {
+        if !matches!(by(args(o).get("by"))?, By::Bound) {
+            return Ok(None);
+        }
+        let all: usize = ins[..j].iter().map(|x| doers(x, "Exiled")).sum();
+        let Some(k) = ins[..j]
+            .iter()
+            .position(|x| kind(x) == Some("ForEachPlayer") && doers(x, "Exiled") == 1)
+            .filter(|_| all == 1)
+        else {
+            return Ok(None);
+        };
+        let Some(at) = index(&ins[..k], &ins[..=k])? else {
+            return Ok(None);
+        };
+        crate::fields::read(o);
+        return Ok(Some(mark(n, at, HELD)));
+    }
     let (Some("Result"), Some(0)) = (kind(o), args(o).get("index").and_then(Value::int)) else {
         return Ok(None);
     };
@@ -1251,8 +1305,7 @@ fn exiled_card(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         kind: "Move",
         op,
     };
-    let known = a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown");
-    if !p.exiles_top_card() || !known || prop(a.get("property")).is_err() {
+    if !p.exiles_top_card() {
         return Ok(None);
     }
     // A card in exile has its own characteristics, as it had in the library.
@@ -1407,7 +1460,11 @@ fn prop(p: Option<&Value>) -> Result<Prop, Refusal> {
 /// The loop's player a marked `MovedBy`, or the `InSet` around one, names, or the ability's
 /// controller.
 fn relation(v: &Value) -> Result<Relation, Refusal> {
-    let p = args(v).get("player").or_else(|| args(v).get("by"));
+    let src = match kind(v) {
+        Some("ObjectProperty") => args(v).get("object").map(args).unwrap_or(&Value::Null),
+        _ => args(v),
+    };
+    let p = src.get("player").or_else(|| src.get("by"));
     let p = p.unwrap_or(&Value::Null);
     let p = if kind(p) == Some("One") { args(p) } else { p };
     if kind(p) == Some("AbilityController") {
@@ -1487,10 +1544,7 @@ pub(in crate::lower) fn number(v: &Value) -> Answer<Num> {
         if crate::toggle::on("earlier-source-read") {
             return Ok(Num::Expr(Box::new(Expr::Of(p?, ObjRef::Source))));
         }
-        Ok(Num::Expr(Box::new(Expr::Sum(
-            p?,
-            ObjSet::Moved(m1_thisway::index(v)?),
-        ))))
+        Ok(Num::Expr(Box::new(Expr::Sum(p?, moved(v)?))))
     };
     match kind(v) {
         Some("ObjectProperty") if v.get(HOW).is_some() => Some(sum(prop(a.get("property")))),

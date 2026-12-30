@@ -990,7 +990,32 @@ pub(crate) fn at_declaration(
 /// defending player for the second's `by` (the engine reads it so).
 pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(sc, st).map_err(|_| "engine:attack where scope".to_owned())?;
-    let (kind, flags, by) = match x {
+    let (kind, flags, by) = attack_where_rule(x, flags, st)?;
+    let mut pips = [0; 8];
+    pips[gx_prog::combat::company::ROLE] = u8::from(matches!(x, Rule::CantBlockUnless(_)));
+    match x {
+        Rule::AttackDespite { despite, .. } => {
+            pips[attack_despite::WHAT] = match despite {
+                AttackBar::Sickness => attack_despite::SICK,
+                AttackBar::Defender => attack_despite::DEFENDER,
+            };
+        }
+        Rule::MaxAttackersOnSelf(n) => pips[0] = *n,
+        _ => {}
+    }
+    Ok(Check {
+        kind,
+        scope,
+        flags,
+        pips,
+        who,
+        by,
+        ..Check::NONE
+    })
+}
+
+fn attack_where_rule(x: &Rule, flags: u8, st: &Subtypes) -> Result<(Kind, u8, Filter), Refusal> {
+    Ok(match x {
         Rule::CantAttackYou { what, owner } => (
             Kind::CantAttackYou,
             flags
@@ -1036,6 +1061,7 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
             crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
         ),
         Rule::AttackNearest => (Kind::AttackNearest, flags, Filter::ANY),
+        Rule::MaxAttackersOnSelf(_) => (Kind::MaxAttackersOnPermanent, flags, Filter::ANY),
         Rule::AttackDespite { whom, walkers, .. } => (
             Kind::AttackDespite,
             if *walkers {
@@ -1049,22 +1075,5 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
             },
         ),
         _ => return Err("engine:attack where scope".to_owned()),
-    };
-    let mut pips = [0; 8];
-    pips[gx_prog::combat::company::ROLE] = u8::from(matches!(x, Rule::CantBlockUnless(_)));
-    if let Rule::AttackDespite { despite, .. } = x {
-        pips[attack_despite::WHAT] = match despite {
-            AttackBar::Sickness => attack_despite::SICK,
-            AttackBar::Defender => attack_despite::DEFENDER,
-        };
-    }
-    Ok(Check {
-        kind,
-        scope,
-        flags,
-        pips,
-        who,
-        by,
-        ..Check::NONE
     })
 }

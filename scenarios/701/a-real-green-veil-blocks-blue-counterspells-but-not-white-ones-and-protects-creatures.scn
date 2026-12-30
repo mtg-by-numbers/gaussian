@@ -1,0 +1,67 @@
+scenario a-real-green-veil-blocks-blue-counterspells-but-not-white-ones-and-protects-creatures
+cites 701.6a
+source cr-rule 701.6a
+# CR 701.6a, 115.1, 611.2a: a turn rule that stops blue and black spells from countering your
+# spells lets a blue counterspell resolve without countering, still lets a white counterspell
+# counter your spell, blocks black spells from targeting your creatures, and lets red spells target.
+seats 4
+format commander
+tag oracle multiplayer rule counter target
+def "Green Veil" oracle 03f5946b-e000-4b39-a49f-1c31668b51bd
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "White Counter" oracle 1b721ad3-d0f6-4eec-9bf0-f57ea9dfa392
+def "Black Removal" oracle 1c2ce0d0-8c3e-48e8-b1fd-54658bdb9af9
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Green Veil" as @veil
+card p1 hand "Field Bear" as @bear1
+card p1 hand "Field Bear" as @bear2
+card p1 battlefield "Field Bear" as @bear3
+card p2 hand "Blue Counter" as @blue_counter
+card p2 hand "Black Removal" as @black_kill
+card p3 hand "White Counter" as @white_counter
+card p4 hand "Red Bolt" as @red_bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{G}{G}{1}{1}
+mana p2 {U}{U}{B}{B}{1}
+mana p3 {W}{2}
+mana p4 {R}
+turn p1 main1
+priority p1
+
+[actions]
+# Resolve the green veil turn rule.
+p1 cast @veil
+p1 pass-to p1 empty
+# Cast @bear1; p2's blue counterspell targets it, resolves, and fails to counter it.
+p1 cast @bear1
+p1 pass
+p2 cast @blue_counter target @bear1
+p2 pass-to p1 empty
+# Cast @bear2; p3's white counterspell targets it, resolves, and counters it onto p1's library.
+p1 cast @bear2
+p1 pass
+p2 pass
+p3 cast @white_counter target @bear2
+p3 pass-to p1 empty
+# p4's red spell can still target and destroy p1's @bear3.
+p1 pass
+p2 pass
+p3 pass
+p4 cast @red_bolt target @bear3
+p4 pass-to p1 empty
+# Pass priority to p2: only @bear1 is on the battlefield and black spells cannot target it.
+p1 pass
+
+[expect]
+zone @bear1 battlefield
+zone @bear2 library
+zone @bear3 graveyard
+zone @blue_counter graveyard
+zone @white_counter graveyard
+not-castable @black_kill

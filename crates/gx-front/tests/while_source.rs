@@ -171,8 +171,12 @@ fn the_source_staying_tapped_lowers_to_its_own_duration() {
         panic!("lowers: {r:?}");
     };
     assert_eq!(duration, Duration::WhileSourceTapped);
+    let tgt = r#"{"WhileMatches":{"object":{"kind":"Target","args":{"slot":0,"index":0}},"filter":{"kind":"Tapped"}}}"#;
+    let Ok(Effect::Continuous(Continuous { duration: tdur, .. })) = effect(&grant(tgt)) else {
+        panic!("target tapped lowers");
+    };
+    assert_eq!(tdur, Duration::WhileAffectedTapped);
     for d in [
-        r#"{"WhileMatches":{"object":{"kind":"Target","args":{"slot":0,"index":0}},"filter":{"kind":"Tapped"}}}"#,
         r#"{"WhileMatches":{"object":{"kind":"Source"},"filter":{"kind":"Untapped"}}}"#,
         r#"{"WhileMatches":null}"#,
     ] {

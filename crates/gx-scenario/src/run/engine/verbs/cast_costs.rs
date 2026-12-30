@@ -404,6 +404,15 @@ impl<G: Layout> Game<G> {
         pause
     }
 
+    pub(in crate::run::engine) fn autopay(&mut self) -> bool {
+        self.g
+            .regions()
+            .header
+            .seat_fields
+            .get(SEAT_FLAGS)
+            .is_some_and(|&b| b & verify::AUTOPAY != 0)
+    }
+
     pub(in crate::run::engine) fn set_autopay(&mut self, on: bool) {
         if let Some(b) = self.g.regions().header.seat_fields.get_mut(SEAT_FLAGS) {
             *b = if on {
@@ -567,5 +576,20 @@ impl<G: Layout> Game<G> {
             (FrameKind::Cast, cast::stage::MANA) => !costs_only,
             _ => false,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exile_cost_leg_matches_any_exile_part() {
+        assert!(pays("exile", spell_legs::EXILE_FROM_GRAVEYARD));
+        assert!(pays("exile", spell_legs::EXILE_GY_X));
+        assert!(pays("exile", spell_legs::EXILE_FROM_HAND));
+        assert!(pays("exile", spell_legs::CRAFT_EXILE));
+        assert!(!pays("exile", leg::SACRIFICE));
+        assert!(!pays("exile", leg::DISCARD));
     }
 }

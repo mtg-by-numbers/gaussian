@@ -181,19 +181,24 @@ impl Exec<'_> {
                 self.turn_face_up(g, si, pc)
             }
             Opcode::SetFace => {
+                let probe = gx_prog::op::face_can::unpack(Self::imm(c));
                 let Some(si) = self
                     .val(routine, a, pc, op)?
                     .and_then(|v| live_existing(g, v))
                 else {
+                    if let Some(dst) = probe {
+                        self.set(Arg::Reg(dst), 0);
+                    }
                     return Ok(());
                 };
-                // 02 `SET_FACE`: `b` the face-change code, `c` a door's face (F12). What the
-                // permanent copies is read, also when nothing has read it since a load.
+                // 02 `SET_FACE`: `b` the face-change code, `c` a door's face (F12) or a
+                // `face_can` probe. What the permanent copies is read, also when nothing has
+                // read it since a load.
                 let derive = &mut self.work.derive;
                 derive
                     .pull(&*g, d, gx_view::derive::ViewId::Chars)
                     .map_err(derive_err(pc))?;
-                self.set_face(g, &d.view(), si, (b, c), pc)
+                self.set_face(g, d, si, (b, c), pc)
             }
             _ => Err(ExecError::Unsupported(op)),
         }

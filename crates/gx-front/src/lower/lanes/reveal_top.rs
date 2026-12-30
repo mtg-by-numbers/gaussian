@@ -95,11 +95,13 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
                 n: gx_ir::value::Value::Fixed(1),
             }))
         })),
-        LOOK_TOP => {
-            Some(player_ref(field(a, "whose")).and_then(|whose| {
-                number(field(a, "count")).map(|n| Effect::LookAtTop { whose, n })
-            }))
-        }
+        LOOK_TOP => Some(player_ref(field(a, "whose")).and_then(|whose| {
+            number(field(a, "count")).map(|n| Effect::LookAtTop {
+                by: PlayerRef::You,
+                whose,
+                n,
+            })
+        })),
         LOOK_HAND => Some(player_ref(field(a, "player")).map(Effect::LookAtHand)),
         BOTTOM => Some(
             lower_set(field(a, "objects"))
@@ -199,6 +201,8 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
         count: 1,
         into_exile: None,
         plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     }));
     Ok(if cap.is_none() && up_to_one {
         Effect::May(vec![eff])
@@ -865,7 +869,9 @@ fn rewrite_pay_leaf(v: &Value, is_look: bool, at: i64, moved: &[i64]) -> Option<
             ));
         }
     }
-    if !is_look && matches!(kind(v), Some("Matching" | "Query" | "Move" | "PlayCards")) {
+    if (!is_look && matches!(kind(v), Some("Matching" | "Query" | "Move" | "PlayCards")))
+        || (is_look && kind(v) == Some("Matching"))
+    {
         let key = if kind(v) == Some("PlayCards") {
             "cards"
         } else {
@@ -879,7 +885,11 @@ fn rewrite_pay_leaf(v: &Value, is_look: bool, at: i64, moved: &[i64]) -> Option<
             && field(args(o), "result")
                 .int()
                 .is_some_and(|r| moved.contains(&r));
-        if query_ok && ((moved.is_empty() && is_your_top_one(o)) || trans) {
+        if query_ok
+            && ((moved.is_empty()
+                && (is_your_top_one(o) || (kind(v) == Some("Query") && is_your_library(o))))
+                || trans)
+        {
             crate::fields::consume(o, "CR 701.20b: top card is the revealed card");
             return Some(with(v, "args", with(args(v), key, marked_obs(0, at))));
         }

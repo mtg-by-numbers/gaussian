@@ -33,6 +33,8 @@ group! {
     EachObjectAnywhere,
     /// The X of a cycling ability reads as 0 in the trigger of the card cycled (wrong, CR 107.3a).
     CycledXReadsZero,
+    /// The X paid in a morph cost reads as 0 in the turned-face-up trigger (wrong, CR 107.3, 702.37e).
+    MorphXReadsZero,
     /// An effect on the object a delayed trigger holds is on nothing (wrong, CR 603.7c).
     HeldEffectOnNothing,
     /// A delayed trigger holds none of the group an earlier instruction acted on (wrong, CR 603.7c).
@@ -133,6 +135,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OneNameForARoom, "door-names-one-for-each-room"),
     (M::LostAreTheLiving, "lost-players-are-the-living"),
     (M::CycledXReadsZero, "cycled-x-reads-zero"),
+    (M::MorphXReadsZero, "morph-x-reads-zero"),
     (M::ActivationsLessThisOne, "activations-less-this-one"),
     (M::CountedActivationsLimited, "counted-activations-limited"),
     (M::GivenAbilitiesShareACount, "given-abilities-share-a-count"),
@@ -241,6 +244,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EachObjectAnywhere,
         &["614.6"],
         &["a-real-elephant-gives-no-token-for-a-permanent-exiled-in-place-of-a-graveyard"],
+    ),
+    (
+        M::MorphXReadsZero,
+        &["702.37e"],
+        &[
+            "a-real-morph-x-trigger-reads-the-x-paid",
+            "a-real-morph-xx-trigger-creates-x-tokens",
+        ],
     ),
     (
         M::CycledXReadsZero,
@@ -404,6 +415,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::InTurnLeavesYouOut, "gx-compile::routine::each_object"),
     (M::EachObjectAnywhere, "gx-compile::routine::each_object"),
     (M::CycledXReadsZero, "gx-core::trigger::carry"),
+    (M::MorphXReadsZero, "gx-core::trigger::carry"),
     (M::HeldEffectOnNothing, "gx-compile::effects"),
     (M::HeldGroupEmpty, "gx-compile::routine::delayed_trigger"),
     (M::AttachEachForced, "gx-compile::routine::attach"),

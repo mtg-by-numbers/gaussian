@@ -306,7 +306,7 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: s.cast_as,
             cast_x: s.cast_x,
             cast_flags: s.cast_flags,
-            paid: if s.stack_source != 0 { s.pile } else { 0 },
+            paid: s.pile,
             amount: s.counters_1,
             stack_source: s.stack_source,
             stack_ability: s.stack_ability,
@@ -333,8 +333,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let base = u32::from_le_bytes(l.chars_copy.get(at..at + 4)?.try_into().ok()?);
         let runs = |n: usize| (n != 0).then_some((0, n));
         // Engine point (CR 113.7a, 608.2h): wrong, the copy of an ability that left has no source.
-        let ability = triggers::lki_row_ability(l, self.lki_spill)
-            .filter(|_| !crate::mutant::on("ability-image-without-source"));
+        let extra = triggers::lki_row_ability(l, self.lki_spill);
+        let ability =
+            extra.filter(|a| a.source != 0 && !crate::mutant::on("ability-image-without-source"));
         let face = (base >> 16) as u8;
         let o = Original {
             card: base as u16,
@@ -342,8 +343,8 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: img.cast_as,
             cast_x: img.cast_x,
             cast_flags: img.cast_flags,
-            // Engine point (CR 608.2h): wrong, what the ability's cost paid is not known to its copy.
-            paid: ability
+            // Engine point (CR 608.2h): wrong, what the ability or spell's cost paid is not known to its copy.
+            paid: extra
                 .filter(|_| !crate::mutant::on("ability-image-without-paid-object"))
                 .map_or(0, |a| a.paid),
             amount: ability.map_or(0, |a| a.amount),
@@ -385,16 +386,19 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(deltas)
     }
 
-    /// The rows a copy `o` of an ability that left the stack holds, as the ability did (CR 608.2h, 707.10).
+    /// The rows a copy `o` of an ability or spell that left the stack holds, as the original did
+    /// (CR 608.2h, 707.10).
     fn held_lki_deltas(&self, o: &Original) -> Result<triggers::LkiDeltas, EmitError> {
         let mut deltas = triggers::LkiDeltas::EMPTY;
+        let mut push = |word: u16| {
+            let row = word & crate::event::push_ability::LKI_MASK;
+            deltas.push(row.checked_sub(1).unwrap_or(triggers::NO_LKI), 1);
+        };
+        push(o.paid);
         if o.stack_source != 0 {
-            for word in [o.paid, o.cast_flags] {
-                let row = word & crate::event::push_ability::LKI_MASK;
-                deltas.push(row.checked_sub(1).unwrap_or(triggers::NO_LKI), 1);
-            }
-            self.lki_room(&deltas, K::CopyStack)?;
+            push(o.cast_flags);
         }
+        self.lki_room(&deltas, K::CopyStack)?;
         Ok(deltas)
     }
 

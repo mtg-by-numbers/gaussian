@@ -143,7 +143,7 @@ fn other_order(p: &PendingChoice, n: i64) -> Option<i64> {
     }
     // Of "odd or even" a case counts even first, the engine odd (CR 107.1).
     // As something enters it counts odd first and the engine even: both ways round it is the other place.
-    let parity = p.words == PARITY || p.entry == Some(EntryAsk::Parity);
+    let parity = p.words.as_slice() == PARITY || p.entry == Some(EntryAsk::Parity);
     (parity && (1..=2).contains(&n)).then_some(2 - n)
 }
 
@@ -188,16 +188,22 @@ pub(super) fn three_way(p: &PendingChoice) -> bool {
 }
 
 /// The engine's answer to a fixture's `true`/`false` at an option list: the
-/// first arm is `true`, the second `false` (`ChooseOne`, CR 608.2d).
+/// first arm is `true`, the second `false` (`ChooseOne`, CR 608.2d), and likewise
+/// a "friend or foe" choice (`Secret::Word` numbers from 1: `p.choices[0]` is
+/// `true`, `p.choices[1]` is `false`).
 fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
     if p.ckind != Some(crate::run::engine::ckind::OPTION) {
         return None;
     }
-    match word {
-        w if w.eq_ignore_ascii_case("true") => Some(0),
-        w if w.eq_ignore_ascii_case("false") => Some(1),
-        _ => None,
+    let i = match word {
+        w if w.eq_ignore_ascii_case("true") => 0,
+        w if w.eq_ignore_ascii_case("false") => 1,
+        _ => return None,
+    };
+    if p.words.as_slice() == ["Friend", "Foe"] {
+        return p.choices.get(i).copied().map(i64::from);
     }
+    Some(i as i64)
 }
 
 /// The engine's answer to a value asked for as something enters, by its name (CR 107.1, 205.2a, 305.6).
@@ -1223,7 +1229,7 @@ impl Driver<'_> {
                 .collect(),
             _ => Vec::new(),
         };
-        if !ordered && self.pending_choice()?.is_some_and(|p| p.mode) {
+        if self.pending_choice()?.is_some_and(|p| p.mode) {
             return self.pick_modes(by, ordinals);
         }
         let word = if ordered {
@@ -1339,8 +1345,12 @@ impl Driver<'_> {
             self.option_false = true;
             return Ok(true);
         }
-        // With no second option offered one `false` declines.
-        if is_false && !p.choices.contains(&1) {
+        // With no second option offered one `false` declines; a `tap` or `untap`
+        // that the engine barred (already in that state, CR 608.2d, 701.26) leaves
+        // the permanent as it is.
+        let barred = (word.eq_ignore_ascii_case("tap") && !p.choices.contains(&0))
+            || (word.eq_ignore_ascii_case("untap") && !p.choices.contains(&1));
+        if (is_false && !p.choices.contains(&1)) || barred {
             self.apply(by, Verb::Choose, vec![Arg::Int(2)])?;
             return Ok(true);
         }
@@ -1706,5 +1716,44 @@ impl Driver<'_> {
         }
         self.note_explicit_slots(picked);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::option_answer;
+    use crate::run::engine::{PendingChoice, ckind};
+
+    fn option_choice(words: Vec<&'static str>, choices: Vec<u32>) -> PendingChoice {
+        PendingChoice {
+            topic: "plain",
+            ckind: Some(ckind::OPTION),
+            choices,
+            done: false,
+            mode: false,
+            required: 1,
+            seat: Some(0),
+            exert: None,
+            names: false,
+            splice: false,
+            kick: false,
+            untaps: false,
+            options: None,
+            words,
+            offers: false,
+            either_each: false,
+            entry: None,
+            decline: None,
+        }
+    }
+
+    #[test]
+    fn option_answer_maps_friend_or_foe_to_one_based_choices() {
+        let foe = option_choice(vec!["Friend", "Foe"], vec![1, 2]);
+        assert_eq!(option_answer(&foe, "true"), Some(1));
+        assert_eq!(option_answer(&foe, "false"), Some(2));
+        let plain = option_choice(vec![], vec![0, 1]);
+        assert_eq!(option_answer(&plain, "true"), Some(0));
+        assert_eq!(option_answer(&plain, "false"), Some(1));
     }
 }

@@ -1,0 +1,74 @@
+# Four seats. A real creature (Oracle id b6e36e77-0cea-4b7a-b968-774b1e74a992) triggers on
+# upkeep and p1 copies the trigger with a real artifact (Oracle id
+# cf751552-156f-4f81-ac94-9814dce099f9). The copy puts the first age counter and sacrifices
+# one creature; the original then puts a second age counter and sacrifices two creatures
+# (CR 702.24a, 702.24b).
+scenario a-real-construct-cumulative-upkeep-copied-trigger-shares-age-counters
+cites 702.24a 702.24b
+source cr-rule 702.24b
+seats 4
+format commander
+tag keyword trigger cost sacrifice copy oracle multiplayer
+def "Stand-in Construct" oracle b6e36e77-0cea-4b7a-b968-774b1e74a992
+def "Stand-in Echoer" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Construct" as @c
+await-ability @trig @c
+card p1 battlefield "Stand-in Echoer" as @echo
+card p1 battlefield "Stand-in Forest" x 2
+card p1 battlefield "Stand-in Hound" as @a1
+card p1 battlefield "Stand-in Hound" as @a2
+card p1 battlefield "Stand-in Hound" as @a3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 activate @echo target @trig
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c age 1
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c age 2
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose @a2 @a3
+
+[expect]
+zone @c battlefield
+counter @c age 2
+zone @a1 graveyard
+zone @a2 graveyard
+zone @a3 graveyard
+decision p1 priority upkeep

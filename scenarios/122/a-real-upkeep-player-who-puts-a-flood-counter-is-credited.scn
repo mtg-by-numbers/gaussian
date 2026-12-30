@@ -1,0 +1,34 @@
+# CR 122.6: at the beginning of p2's upkeep, p1's artifact has p2 put a flood counter on target
+# non-Island land p2 controls of p2's choice. Because p2 is the player putting the counter, p2's
+# replacement, which adds one to the counters p2 puts on their own permanents, applies
+# and the land gets 2 flood counters.
+scenario a-real-upkeep-player-who-puts-a-flood-counter-is-credited
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counter replacement trigger oracle multiplayer
+def "Artifact A" oracle 0e7cf14a-6149-4ba9-b3f5-c5faf9f772bc
+def "Plus One" oracle 699610c9-c991-4faf-b712-d015ef0799ad
+def "Land A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Artifact A"
+card p2 battlefield "Plus One"
+card p2 battlefield "Land A" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 untap
+priority p2
+
+[actions]
+p2 choose @land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @land flood 2

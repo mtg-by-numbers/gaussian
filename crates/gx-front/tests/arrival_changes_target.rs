@@ -51,6 +51,7 @@ const ENTER_CHANGED: &[&str] = &[
     "892c8fd1-9553-4ced-84ec-9fc35c314c76",
     "9038a457-ce01-4f6d-9e2b-5220f08b4290",
     "922c6e1b-abcf-40e0-847e-9ebb7d0b6fd4",
+    "93cddbad-92ef-4b30-a0e7-981aee714bce",
     "943fc88d-c281-46bb-9dc7-1052f789362b",
     "947b40a2-e272-4ef6-85fb-3d767a21bc7a",
     "98a389f4-2905-47f3-b60e-3d4afb3e5cb0",
@@ -77,6 +78,7 @@ const ENTER_CHANGED: &[&str] = &[
     "dcc51bcb-a61e-471f-8a01-7fcbc069fcba",
     "f9b46a1a-474f-4fac-8d71-131c1720e4c0",
     "fdfac093-a5c0-47b4-9052-e0af517d83cf",
+    "ffc1fe11-0ecb-4497-a266-0817c79477e9",
 ];
 
 fn text(id: &str) -> Option<String> {

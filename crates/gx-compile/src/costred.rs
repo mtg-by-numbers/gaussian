@@ -263,14 +263,17 @@ pub(crate) fn seat_row(
     st: &Subtypes,
     rows: &mut Rows,
 ) -> Result<(), Refusal> {
-    let kept = match m.scale {
+    let (kept, once_scale) = match m.scale {
         _ if m.of != Priced::Spells => return Err("engine:seat ability".into()),
-        Scale::Fixed => false,
-        Scale::Number(_) if !m.increase && m.who == Who::You => true,
+        Scale::Fixed => (false, Scale::Fixed),
+        Scale::PerControlled(t) if !m.increase && m.who == Who::You => {
+            (false, Scale::PerControlled(t))
+        }
+        Scale::Number(_) if !m.increase && m.who == Who::You => (true, Scale::Fixed),
         _ => return Err("engine:seat ability".into()),
     };
     let once = CostMod {
-        scale: Scale::Fixed,
+        scale: once_scale,
         ..m.clone()
     };
     row(&once, st, rows)?;

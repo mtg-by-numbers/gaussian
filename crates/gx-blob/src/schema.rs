@@ -105,8 +105,11 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// player's own last turn, an effect lasts for an added combat phase, and a move to a hand says that one card of each
 /// permanent counts; 30: an attacker whose attacked permanent left combat has no target and says whether that was a
 /// planeswalker, a card in a graveyard keeps the combat phase it was put there in, and the mark of what a creature
-/// enlisted stays until the combat phase ends).
-pub const HISTORY_REV: u16 = 30;
+/// enlisted stays until the combat phase ends; 31: an effect lasts while the permanent it affects stays tapped, or
+/// sleeps until an added turn begins and lasts through it, a delayed trigger says that it waits only while the card
+/// that made it stays in exile, and a spell, like an ability, keeps the row of what its cost sacrificed, on the stack
+/// and in the copy that is held of it once it left).
+pub const HISTORY_REV: u16 = 31;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

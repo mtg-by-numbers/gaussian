@@ -56,6 +56,8 @@ pub mod share {
 pub mod of {
     /// The object the triggering event is about (CR 603.2, 608.2h).
     pub const EVENT: u8 = 0;
+    /// The ability's own source, now or as it last existed (CR 105.2, 608.2h).
+    pub const SOURCE: u8 = 1;
     /// The object routine register `of - REGISTER` holds (CR 608.2c).
     pub const REGISTER: u8 = 8;
 }
@@ -151,6 +153,7 @@ pub(super) fn eval(value: i16, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
         SHARES_EVENT_CREATURE_TYPE | SHARES_EVENT_NAME => &cx.event_ref,
         SHARES_SOURCE_CREATURE_TYPE => &cx.source_ref,
         SHARES_SET => return (i16::from(c.worn & atom::worn::SHARES_SET != 0), 1),
+        v if shared(v).is_some_and(|(_, o)| o == of::SOURCE) => &cx.source_ref,
         v if shared(v).is_some() => &cx.event_ref,
         _ => &cx.host,
     };

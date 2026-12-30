@@ -462,6 +462,45 @@ impl Exec<'_> {
         self.stage(ev, pc)
     }
 
+    /// Resolves the counter immediate `b` of `ADD_COUNTERS`/`REMOVE_COUNTERS` into
+    /// `(raw_kind, putting_seat)` (CR 122.6, 608.2d). Returns `Ok(None)` when the
+    /// named kind or putting seat is absent.
+    fn counter_kind_and_putter<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        b: Arg,
+        (pc, op): (u16, Opcode),
+    ) -> Result<Option<(u16, u8)>, ExecError> {
+        let raw_arg = Self::imm(b);
+        let putter_reg = (op == Opcode::AddCounters)
+            .then(|| gx_prog::op::counter_putter(raw_arg))
+            .flatten();
+        let b_kind = if op == Opcode::AddCounters {
+            raw_arg & gx_prog::op::COUNTER_KIND_MASK
+        } else {
+            raw_arg
+        };
+        let Some(raw) = self.counter_named(routine, b_kind, (pc, op))? else {
+            return Ok(None);
+        };
+        let putter = if let Some(reg) = putter_reg
+            && !gx_state::mutant::on("add-counters-putter-is-controller")
+        {
+            let Some(seat_val) = self.val(routine, Arg::Reg(reg), pc, op)? else {
+                return Ok(None);
+            };
+            let s = Self::seat(g, seat_val, pc, op)?;
+            if departed(g, s) {
+                return Ok(None);
+            }
+            s
+        } else {
+            self.ctx_of(Ctx::Controller) as u8
+        };
+        Ok(Some((raw, putter)))
+    }
+
     /// `ADD_COUNTERS`/`REMOVE_COUNTERS`: CR 122.1 puts them on a permanent or
     /// a player; a negative count does nothing (CR 107.1b).
     pub(super) fn counters<G: EmitStore + ?Sized>(
@@ -477,12 +516,11 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        // CR 608.2d: the kind a player picked; none was there, nothing happens.
-        let Some(raw) = self.counter_named(routine, Self::imm(b), (pc, op))? else {
+        let Some((raw, putter)) = self.counter_kind_and_putter(g, routine, b, (pc, op))? else {
             return Ok(());
         };
         if raw == KINDS_OF_COUNTER && op == Opcode::AddCounters {
-            return self.put_counters_of(g, (o, n), pc);
+            return self.put_counters_of(g, (o, n), putter, pc);
         }
         let scaled = raw == EACH_KIND_COUNTER;
         let (entering, id) = Self::counter_id(op, if scaled { 0 } else { raw });
@@ -554,7 +592,7 @@ impl Exec<'_> {
                 }
                 cw = u32::from(id) | n << 8;
             }
-            self.by_controller(Event::new(kind, 0).with_a(o).with_c(cw))
+            self.by_seat(Event::new(kind, 0).with_a(o).with_c(cw), putter)
         };
         let each = every.then_some((kinds.get(..held).unwrap_or(&[]), count, scaled));
         self.stage_kinds(g, (ev, o), each, pc)
@@ -579,6 +617,12 @@ impl Exec<'_> {
     /// the counters in `b` and the player who does in `seat`: the ability's
     /// controller (CR 122.6, 122.6a; a move is a removal and a put, CR 122.5).
     pub(super) fn by_controller(&self, ev: Event) -> Event {
+        self.by_seat(ev, self.ctx_of(Ctx::Controller) as u8)
+    }
+
+    /// `ev`, a counter row on an object, crediting `seat` as the player who puts
+    /// or removes the counters (CR 122.6, 122.6a).
+    pub(super) fn by_seat(&self, ev: Event, seat: u8) -> Event {
         let ev = ev.with_b(self.ctx_of(Ctx::Source));
         // Engine points (`gx-scenario` `eng_counter_putter`): the row names no
         // seat, so "you put" or "you remove" hears the active player.
@@ -587,11 +631,7 @@ impl Exec<'_> {
         } else {
             gx_state::mutant::on("remove-counters-op-names-no-remover")
         };
-        if none {
-            ev
-        } else {
-            ev.with_seat(self.ctx_of(Ctx::Controller) as u8)
-        }
+        if none { ev } else { ev.with_seat(seat) }
     }
 
     /// Stages `ev`, or (`each`, an id 0 `ADD_COUNTERS`) one row per kind: each kind

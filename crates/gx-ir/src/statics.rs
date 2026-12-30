@@ -72,6 +72,8 @@ pub enum StaticCond {
     DuringYourTurn,
     /// Applies only during combat (CR 506.1, 611.3a): kept by a ban on activating abilities.
     DuringCombat,
+    /// Applies only during a named part of a turn (CR 500.1, 500.7, 506.8, 611.3a).
+    DuringWindow(crate::casting::Period, crate::casting::Turns),
     // M1Z-4 (seam M1Z-3)
     /// Applies only while the controller of the object the static's source is
     /// attached to is the monarch (CR 726, 611.3a).
@@ -288,6 +290,9 @@ pub enum StaticCond {
         /// The least number of doors.
         n: u8,
     },
+    /// Applies only while the top card of the static's controller's library passes the filter
+    /// (CR 401.5, 611.3a).
+    LibraryTopMatches(Box<Filter>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -386,6 +391,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::NoDraws(n) => (28, i32::from(*n), 0, None),
         // The set holds no bits in the key, as the filters above.
         Change::GainActivatedOf(_) => (29, 0, 0, None),
+        Change::GainLoyaltyOf(_) => (37, 0, 0, None),
         Change::PlayRevealed { hand, alone } => (30, i32::from(*hand), i32::from(*alone), None),
         Change::PlayFromExile { .. } => (31, terms(c), 0, None),
         Change::CostInstead { .. } => (38, terms(c), 0, None),

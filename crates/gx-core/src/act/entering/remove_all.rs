@@ -522,6 +522,15 @@ fn apply_subtypes(prog: &dyn Program, ent: &mut Prospective, part: &Part) {
             }
             ent.changeling = all;
         }
+        Op::ClearLandSubtypes if ent.types & sub_ty::LAND != 0 => {
+            for id in ent
+                .subtypes
+                .iter_mut()
+                .filter(|id| **id != 0 && prog.subtype_types(**id) & sub_ty::LAND != 0)
+            {
+                *id = 0;
+            }
+        }
         Op::AddSubtypes if all && can_all => ent.changeling = true,
         Op::RemoveSubtypes => {
             if all {
@@ -577,7 +586,11 @@ fn apply_part(
             ent.types = t as u16;
             retain_fitting(prog, ent);
         }
-        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {
+        Op::AddSubtypes
+        | Op::RemoveSubtypes
+        | Op::SetSubtypes
+        | Op::SetCreatureSubtypes
+        | Op::ClearLandSubtypes => {
             apply_subtypes(prog, ent, part);
             if chars::is_basic_land_set(prog, part)
                 && ent.types & sub_ty::LAND != 0

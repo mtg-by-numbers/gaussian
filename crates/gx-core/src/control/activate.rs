@@ -142,6 +142,7 @@ pub(in crate::control) use walk::cost_mana;
 pub(crate) use walk::{controlled, each, every_mana_mask, mana_mask, try_controlled};
 use walk::{walk, walk_lazy};
 pub(crate) use xcost::of_cost_paid as x_of_cost_paid;
+pub(crate) use xcost::of_turn_up as x_of_turn_up;
 
 const H: usize = FrameHeader::SIZE;
 pub(in crate::control) const OBJ: usize = offset_of!(CastFrame, obj);
@@ -539,6 +540,10 @@ fn mana_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             at != 0 && afford::judged(cx, (seat, slot, at - 1), ab, af)
         });
+    }
+    if ab.cost == [0; 8] && !ab.mana && costs::reduce::moves(ab) {
+        let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+        return afford::pays_with_admit(cx, seat, slot, ab, af, admit);
     }
     afford::pays_in(cx, (seat, slot, at), ab, paying, af)
 }

@@ -37,6 +37,18 @@ pub(super) fn has_counter<G: EmitStore + ?Sized>(
             .is_some_and(|si| crate::exec::counters::counters_on(g, si, id) != 0)
 }
 
+/// Whether an effect of duration `dur_kind` that lasts for as long as `scope` remains tapped
+/// finds it tapped now on the battlefield (CR 611.2b). True for any other duration.
+pub(super) fn affected_tapped<G: EmitStore + ?Sized>(g: &mut G, dur_kind: u8, scope: u32) -> bool {
+    dur_kind != gx_state::event::emit::dur::WHILE_AFFECTED_TAPPED
+        || crate::exec::live_existing(g, scope).is_some_and(|si| {
+            g.regions()
+                .slots
+                .get(si)
+                .is_some_and(|s| s.status & zone::status::TAPPED != 0)
+        })
+}
+
 /// Duration `(dur_kind, until)` for a "for as long as" continuous effect on
 /// its source (CR 611.2b); `None` when the source's status prevents the
 /// duration from starting (gone from the battlefield, phased out, or already
@@ -53,6 +65,9 @@ pub(super) fn while_until(
     use gx_state::event::emit::dur;
     if dur_kind == dur::WHILE_COUNTER {
         return lone.map(|id| (dur_kind, u32::from(id)));
+    }
+    if dur_kind == dur::WHILE_AFFECTED_TAPPED {
+        return lone.map(|_| (dur_kind, 0));
     }
     let st = status?;
     // CR 702.26b, 702.26f: nothing sees a permanent that is phased out.
@@ -79,6 +94,7 @@ pub(super) const fn ends_by_state(dur_kind: u8) -> bool {
             | dur::WHILE_TAPPED
             | dur::WHILE_CONTROLLED_AND_TAPPED
             | dur::WHILE_COUNTER
+            | dur::WHILE_AFFECTED_TAPPED
             | dur::WHILE_PHASED_IN
     )
 }
@@ -152,6 +168,8 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::UNTIL_PAID
                 | dur::DURING_NEXT_TURN_OF
                 | dur::DURING_ADDED_COMBAT
+                | dur::WHILE_AFFECTED_TAPPED
+                | dur::DURING_EXTRA_TURN
         )
     })
 }
@@ -274,6 +292,7 @@ pub(super) fn sets_state(p: &Part) -> bool {
             | Op::RemoveSubtypes
             | Op::SetSubtypes
             | Op::SetCreatureSubtypes
+            | Op::ClearLandSubtypes
             | Op::AddColors
             | Op::SetColors
             | Op::AddKeywords

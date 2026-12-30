@@ -244,6 +244,7 @@ fn made_with_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
         _ => Err("compile:counters of a made token".into()),
     };
     t.bound.pop();
+    let kind = super::counter::with_putter(kind, Some(s));
     t.lines.push(format!("ADD_COUNTERS r{o}, #{kind}, {}", n?));
     close(head, |e| format!("FOR_EACH_IN r{o}, s0, #{e}"), t);
     t.lines.push("BATCH_CLOSE".into());
@@ -701,6 +702,7 @@ fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
     match to {
         Recipient::Players(p) => Recipient::Players(set(p, k, r)),
         Recipient::Objects(s) => Recipient::Objects(super::bound_count::set(s, k, r)),
+        Recipient::PlayerOrPlaneswalker(p) => Recipient::PlayerOrPlaneswalker(player(p, k, r)),
         other => other.clone(),
     }
 }
@@ -987,6 +989,7 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
         Effect::FlipCoins(f) => bind_flips(f, k, r),
         Effect::RollDice(x) => bind_dice(x, k, r),
         Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
+        Effect::LookAtObjects(s) => Effect::LookAtObjects(super::bound_count::set(s, k, r)),
         Effect::AddManaFor(p, made) => {
             Effect::AddManaFor(player(p, k, r), Box::new(bind(made, k, r)))
         }
@@ -997,7 +1000,8 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
         // CR 608.2c, 701.26: "untap each nonland permanent they control", at each seat.
         Effect::Tap(s) => Effect::Tap(super::bound_count::set(s, k, r)),
         Effect::Untap(s) => Effect::Untap(super::bound_count::set(s, k, r)),
-        Effect::LookAtTop { whose, n } => Effect::LookAtTop {
+        Effect::LookAtTop { by, whose, n } => Effect::LookAtTop {
+            by: player(by, k, r),
             whose: player(whose, k, r),
             n: n.clone(),
         },

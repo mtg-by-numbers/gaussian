@@ -56,7 +56,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::cost::ManaCost;
-use gx_ir::effect::{Body, Effect, TargetCount, TargetRead, TargetTotal};
+use gx_ir::effect::{Body, Effect, TargetCount, TargetForm, TargetRead, TargetTotal};
 use gx_ir::flow::Cond;
 use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted, PickBy, PickWhen};
 use gx_ir::value::Value as Num;
@@ -279,42 +279,37 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         any_only: !allow_pick,
         run: false,
     };
-    let Filled {
-        mut targets,
-        list,
-        counts,
-        totals,
-        weights,
-        same,
-    } = shape_of.fill_flat(options)?;
-    if list.len() < 2 || usize::from(max) > list.len() {
+    let mut f = shape_of.fill_flat(options)?;
+    if f.list.len() < 2 || usize::from(max) > f.list.len() || (most.is_some() && f.read.is_some()) {
         return Err(shape("modes count"));
     }
     if other && (budget > 0 || repeat || min != 1 || max != 1) {
         return Err(shape("modes rules"));
     }
     if distinct {
-        apart(&mut targets, &list)?;
+        apart(&mut f.targets, &f.list)?;
     }
-    let modal = Modal { modes: list };
     let effect = modal_effect(
-        modal,
+        Modal { modes: f.list },
         (min, max, by),
         (budget, repeat),
         (surcharge, when),
-        (weights, same),
+        (f.weights, f.same),
     );
     Ok(Body {
-        targets,
+        targets: f.targets,
         effects: memory.into_iter().chain([effect]).collect(),
-        counts,
-        totals,
+        counts: f.counts,
+        totals: f.totals,
+        divided: f.divided,
         modes_by_other: other && !crate::toggle::on("modes-by-other-forgotten"),
-        read: most.map(|max| TargetRead {
-            start: 0,
-            places: 0,
-            max,
-        }),
+        read: most
+            .map(|max| TargetRead {
+                start: 0,
+                places: 0,
+                max,
+            })
+            .or(f.read),
         ..Default::default()
     })
 }
@@ -563,12 +558,14 @@ fn opponent_chooser(chooser: Option<&Value>) -> bool {
             .is_some_and(|a| is(a, "kind", "AbilityController"))
 }
 
-/// The target list, the modes' effects, count entries, and total caps a modal body fills.
+/// The target list, the modes' effects, count entries, total caps, read count, and division a modal body fills.
 type Lists<'a> = (
     &'a mut Vec<gx_ir::effect::Target>,
     &'a mut Vec<(u8, Vec<Effect>)>,
     &'a mut Vec<TargetCount>,
     &'a mut Vec<TargetTotal>,
+    &'a mut Option<TargetRead>,
+    &'a mut Option<TargetForm>,
 );
 
 /// The targets of a modal spell that has a variable word: its routine keeps two
@@ -598,6 +595,8 @@ struct Word<'a> {
     counts: &'a mut Vec<TargetCount>,
     /// Where any total-property cap goes (CR 601.2c).
     totals: &'a mut Vec<TargetTotal>,
+    /// Where a read-count run word's count goes (CR 601.2c, 603.3d).
+    read: &'a mut Option<TargetRead>,
     /// Lower the word as one place and a run word, or not at all (`modeword::run_mode`).
     run: bool,
 }
@@ -609,6 +608,8 @@ struct Filled {
     list: Vec<(u8, Vec<Effect>)>,
     counts: Vec<TargetCount>,
     totals: Vec<TargetTotal>,
+    read: Option<TargetRead>,
+    divided: Option<TargetForm>,
     weights: Vec<u8>,
     same: Vec<bool>,
 }
@@ -660,14 +661,20 @@ impl Copies {
         // Scoped wrong lowering (CR 601.2c, 107.3a): the word keeps the places the other
         // modes leave, so X past them is never offered.
         self.run = self.room.is_some()
-            && !self.any_only
             && words.count() == 1
             && !crate::toggle::on("modal-x-word-keeps-places");
         let mut f = Filled::default();
         for (&o, own) in options.iter().zip(fixed) {
             self.add(
                 (o, own),
-                (&mut f.targets, &mut f.list, &mut f.counts, &mut f.totals),
+                (
+                    &mut f.targets,
+                    &mut f.list,
+                    &mut f.counts,
+                    &mut f.totals,
+                    &mut f.read,
+                    &mut f.divided,
+                ),
                 (&mut f.weights, &mut f.same),
             )?;
         }
@@ -679,7 +686,7 @@ impl Copies {
     fn add(
         &self,
         (o, own): (&Value, usize),
-        (targets, list, counts, totals): Lists<'_>,
+        (targets, list, counts, totals, read, divided): Lists<'_>,
         (weights, same): (&mut Vec<u8>, &mut Vec<bool>),
     ) -> Result<(), Refusal> {
         let weight = o
@@ -718,9 +725,10 @@ impl Copies {
                     any_only,
                     counts: &mut *counts,
                     totals: &mut *totals,
+                    read: &mut *read,
                     run: true,
                 };
-                one_mode_in(parts, targets, Some(word)).ok().flatten()
+                one_mode_in(parts, targets, Some(word), None).ok().flatten()
             });
             let mode = match run {
                 Some(mode) => mode,
@@ -730,9 +738,11 @@ impl Copies {
                         any_only,
                         counts: &mut *counts,
                         totals: &mut *totals,
+                        read: &mut *read,
                         run: false,
                     });
-                    one_mode_in(parts, targets, word)?.ok_or_else(|| shape("mode word"))?
+                    let div = (!self.repeat && self.budget == 0).then_some(&mut *divided);
+                    one_mode_in(parts, targets, word, div)?.ok_or_else(|| shape("mode word"))?
                 }
             };
             list.push(mode);
@@ -753,7 +763,7 @@ pub(super) fn one_mode(
     mode_body: Option<&Value>,
     targets: &mut Vec<gx_ir::effect::Target>,
 ) -> Result<(u8, Vec<Effect>), Refusal> {
-    one_mode_in((ann, mode_body), targets, None)?.ok_or_else(|| shape("mode word"))
+    one_mode_in((ann, mode_body), targets, None, None)?.ok_or_else(|| shape("mode word"))
 }
 
 /// [`one_mode`] of a spell of which one mode is chosen (CR 702.183a), one of whose modes may carry a
@@ -768,14 +778,44 @@ pub(super) fn one_mode_any(
     let has = ann.is_some_and(|a| super::modeword::mode_has_word(a, true));
     let own = ann.map_or(0, |a| super::modeword::mode_places(a, true));
     let word = (MAX_TARGETS + own).checked_sub(all).filter(|_| has);
+    let mut no_read = None;
     let word = word.map(|room| Word {
         room,
         any_only: true,
         counts,
         totals,
+        read: &mut no_read,
         run: false,
     });
-    one_mode_in((ann, mode_body), targets, word)?.ok_or_else(|| shape("mode word"))
+    one_mode_in((ann, mode_body), targets, word, None)?.ok_or_else(|| shape("mode word"))
+}
+
+/// A single divided mode of a modal spell (`lanes::m1_t5::part_at`, CR 700.2c, 601.2d).
+fn divided_mode(
+    (ann, mode_body): (Option<&Value>, Option<&Value>),
+    targets: &mut Vec<gx_ir::effect::Target>,
+    divided: Option<&mut Option<TargetForm>>,
+) -> Result<Option<(u8, Vec<Effect>)>, Refusal> {
+    let (Some(a), Some(b), Some(div)) = (ann, mode_body, divided) else {
+        return Ok(None);
+    };
+    if div.is_some() {
+        return Ok(None);
+    }
+    let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
+    let Some(res) = lanes::m1_t5::part_at(a, b, first) else {
+        return Ok(None);
+    };
+    let b = res?;
+    if !b.counts.is_empty() || !b.totals.is_empty() || b.read.is_some() {
+        return Err(shape("divided target"));
+    }
+    if targets.len() + b.targets.len() > MAX_TARGETS {
+        return Err("engine:mode targets".into());
+    }
+    *div = b.divided;
+    targets.extend(b.targets);
+    Ok(Some((first, b.effects)))
 }
 
 /// [`one_mode`] with a variable word ([`Word`]). `None`, with nothing written: the word
@@ -784,10 +824,14 @@ fn one_mode_in(
     (ann, mode_body): (Option<&Value>, Option<&Value>),
     targets: &mut Vec<gx_ir::effect::Target>,
     word: Option<Word<'_>>,
+    divided: Option<&mut Option<TargetForm>>,
 ) -> Result<Option<(u8, Vec<Effect>)>, Refusal> {
     let run = word.as_ref().is_some_and(|w| w.run);
+    if !run && let Some(mode) = divided_mode((ann, mode_body), targets, divided)? {
+        return Ok(Some(mode));
+    }
     let spread = ann.zip(mode_body).and_then(|(a, b)| match &word {
-        Some(w) if w.run => super::modeword::run_mode(a, b),
+        Some(w) if w.run => super::modeword::run_mode(a, b, w.any_only),
         w => super::modeword::spread_mode(
             a,
             b,
@@ -880,6 +924,12 @@ fn record_word(w: Word<'_>, s: &super::modeword::ModeSpread, first: u8) {
             });
         }
     }
+    if let Some(r) = &s.read {
+        *w.read = Some(TargetRead {
+            start: first + r.start,
+            ..r.clone()
+        });
+    }
 }
 
 /// Shifts target references inside each target spec's `filter` of a mode
@@ -934,7 +984,7 @@ pub(in crate::lower) fn shift(v: &Value, by: i64) -> Value {
                         let moved = match (n.as_str(), k) {
                             ("args", Some("Target")) => slot(x, by),
                             ("Target", _) if !skip_ext => slot(x, by),
-                            ("args", Some("Targets")) => match x.int() {
+                            ("args", Some("Targets" | "DistributedShare")) => match x.int() {
                                 Some(s) => Value::Int(s + by),
                                 None => shift(x, by),
                             },

@@ -176,6 +176,9 @@ group! {
     FaceDownSubtypeDropped,
     /// A creature card that is no manifested or cloaked one turns up for its mana cost (wrong, CR 708.7).
     FaceDownPutTurnsUpForMana,
+    /// A `SET_FACE` probe only checks that the permanent is on the battlefield, ignoring transform/convert rules
+    /// and "can't transform" effects (wrong, CR 608.2c, 701.27g, 701.28f, 701.28g).
+    FaceCanIgnoresRules,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -237,6 +240,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FaceDownPutIsPlain, "face-down-put-is-plain"),
     (M::FaceDownSubtypeDropped, "face-down-subtype-dropped"),
     (M::FaceDownPutTurnsUpForMana, "face-down-put-turns-up-for-mana"),
+    (M::FaceCanIgnoresRules, "face-can-ignores-rules"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -489,6 +493,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-token-copy-of-a-real-face-down-artifact-creature-is-one-too",
         ],
     ),
+    (
+        M::FaceCanIgnoresRules,
+        &["701.27g"],
+        &["a-real-transform-if-you-do-skips-when-second-trigger-cannot-transform"],
+    ),
 ];
 
 /// The module each engine point breaks (the rule-map Home column).
@@ -550,4 +559,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FaceDownPutIsPlain, "gx-core::exec::library"),
     (M::FaceDownSubtypeDropped, "gx-view::chars::subtype"),
     (M::FaceDownPutTurnsUpForMana, "gx-core::control::special"),
+    (M::FaceCanIgnoresRules, "gx-core::exec::faces"),
 ];

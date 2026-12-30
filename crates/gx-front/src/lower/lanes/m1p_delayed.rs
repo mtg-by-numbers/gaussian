@@ -533,6 +533,13 @@ fn has_target(v: &Value) -> bool {
 /// ability: with the set the trigger holds for it (CR 603.7c), beside the number or the player it has `kept` already.
 fn lower_keeping(d: &Value, had: Kept) -> Result<Effect, Refusal> {
     let body = d.get("body").unwrap_or(&Value::Null);
+    let sac_body;
+    let body = if let Some(b) = held_ref::sacrifice_if(body) {
+        sac_body = b;
+        &sac_body
+    } else {
+        body
+    };
     if held_ref::pays(body) {
         return Err(denied());
     }

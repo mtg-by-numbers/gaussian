@@ -124,20 +124,21 @@ impl Exec<'_> {
         if marked && crate::marks::turn_rule::shields(g, prog, si) {
             return Ok(true);
         }
-        if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {
+        if prog.rare() & gx_prog::rare::WIDE_RULE == 0
+            && !crate::control::player_rules::can_give(prog)
+        {
             return Ok(false);
         }
         self.work
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
-        let kind = gx_prog::player_rule::kind::CANT_BE_COUNTERED;
-        Ok(crate::control::player_rules::names_object(
+        Ok(crate::control::player_rules::cant_be_countered(
             prog,
             g,
             &d.view(),
-            kind,
             si,
+            self.stack_obj,
         ))
     }
 

@@ -213,6 +213,7 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
         Recipient::Objects(s) | Recipient::Live(s) => obj_set(s, seen),
         Recipient::Players(p) => player_set(p, seen),
         Recipient::AttackedBy(o) => obj_ref(*o, seen),
+        Recipient::PlayerOrPlaneswalker(p) => player_ref(*p, seen),
     }
 }
 
@@ -541,6 +542,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::DestroyNoRegen(s)
         | Effect::Counter(s, _)
         | Effect::Move(s, _) => obj_set(s, seen),
+        Effect::CounterWhen { on, when, .. } => {
+            obj_set(on, seen);
+            filter(when, seen);
+        }
         Effect::PutSticker(x) => {
             player_ref(x.who, seen);
             obj_set(&x.on, seen);
@@ -901,9 +906,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::TakeInitiative(p)
         | Effect::KeepPlayer(p)
         | Effect::Venture(p) => player_ref(*p, seen),
-        Effect::LookAtRandomInHand { player: p, .. }
-        | Effect::LookAtHand(p)
-        | Effect::LookAtTop { whose: p, .. } => player_ref(*p, seen),
+        Effect::LookAtRandomInHand { player: p, .. } | Effect::LookAtHand(p) => {
+            player_ref(*p, seen)
+        }
+        Effect::LookAtTop { by, whose, .. } => {
+            player_ref(*by, seen);
+            player_ref(*whose, seen);
+        }
+        Effect::LookAtObjects(s) => obj_set(s, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }
         | Effect::SacrificeAny { players, set } => {
@@ -1019,7 +1029,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::SkipNextUntapLive(s)
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
-        Effect::SkipSeatsNextUntap(p, s) => {
+        Effect::SkipSeatsNextUntap(p, s) | Effect::SkipSeatsNextUntapSnapshot(p, s) => {
             player_ref(*p, seen);
             obj_set(s, seen);
         }

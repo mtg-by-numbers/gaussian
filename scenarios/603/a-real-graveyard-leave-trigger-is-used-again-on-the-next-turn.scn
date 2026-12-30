@@ -1,0 +1,67 @@
+# CR 603.2h, 608.2h: 6777863c triggers once each turn, so a card that leaves on p1's turn and one that leaves
+# on p2's turn give a token each.
+scenario a-real-graveyard-leave-trigger-is-used-again-on-the-next-turn
+cites 603.2h 608.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger zone graveyard token counters oracle multiplayer
+def "Card A" oracle 6777863c-e52c-4a7c-b8d2-a16b1438b3d2
+def "Card L" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card F" oracle 4aafb7e7-b9fc-44ae-9c54-da11fd9dcc17
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card F" as @f1
+card p1 battlefield "Card F" as @f2
+card p1 graveyard "Card L" as @g1
+card p1 graveyard "Card L" as @g2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Turn 1: exile @g2 -> accept -> 1 token.
+p1 activate @f1 ability 0 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+# Advance to p2 main1 -> once-each-turn resets. Exile @g1 -> accept -> 2 tokens.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @f2 ability 0 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Trigger goes on stack -> active player p2 gets priority first.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 1
+
+[expect]
+tokens p1 2 creature

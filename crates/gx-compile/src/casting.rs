@@ -389,8 +389,10 @@ pub(crate) fn row_with_watches(
         | Casting::YardCost(_)
         | Casting::OwnFrom(..)
         | Casting::YardMutate
+        | Casting::YardAlt
         | Casting::Mayhem(_)
         | Casting::Disturb(_)
+        | Casting::MoreThanMeetsTheEye(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
@@ -476,7 +478,9 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::YardCost(c) => yard::yard_cost(c, st, rows, 0),
         Casting::Mayhem(c) => yard::yard_cost(c, st, rows, prog::Casting::MAYHEM),
         Casting::YardMutate => yard::mutate(rows),
+        Casting::YardAlt => yard::alt_only(rows),
         Casting::Disturb(c) => yard::yard_cost(c, st, rows, prog::Casting::DISTURB),
+        Casting::MoreThanMeetsTheEye(c) => yard::converted(c, st, rows),
         Casting::AltKeyword(k) => alt_keyword(*k, rows),
         _ => rider(x, rows),
     }
@@ -592,6 +596,7 @@ pub(crate) const fn alt_code(k: AltCost) -> u8 {
         AltCost::Madness => prog::alt::MADNESS,
         AltCost::Foretell => prog::alt::FORETELL,
         AltCost::OwnYard => prog::alt::OWN_YARD,
+        AltCost::Prowl => prog::alt::PROWL,
     }
 }
 
@@ -902,6 +907,12 @@ const fn period_code(p: gx_ir::casting::Period) -> u8 {
         P::FirstCombat => C::FIRST_COMBAT,
         P::CombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
         P::CombatAfterBlockers => C::DURING_COMBAT_AFTER_BLOCKERS,
+        P::BeforeAttackers => C::BEFORE_ATTACKERS,
+        P::BeforeCombat => C::BEFORE_COMBAT,
+        P::AfterCombat => C::AFTER_COMBAT,
+        P::BeforeCombatOrBeforeBlockers => C::BEFORE_COMBAT_OR_BEFORE_BLOCKERS,
+        P::FirstEndStep => C::FIRST_END_STEP,
+        P::ExtraTurn => C::EXTRA_TURN,
     }
 }
 

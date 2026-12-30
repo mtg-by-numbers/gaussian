@@ -445,6 +445,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         (to, from): (u32, u32),
+        putter: u8,
         pc: u16,
     ) -> Result<(), ExecError> {
         let Some(ts) = live_existing(g, to) else {
@@ -461,7 +462,7 @@ impl Exec<'_> {
             held = kinds_on(g, si, &mut kinds);
             for &id in kinds.get(..held).unwrap_or(&[]) {
                 let n = counters_on(g, si, id);
-                self.put_kind(to, (id, n), pc)?;
+                self.put_kind(to, (id, n), putter, pc)?;
             }
             return Ok(());
         }
@@ -469,7 +470,7 @@ impl Exec<'_> {
             return Ok(());
         };
         for c in cells {
-            self.put_kind(to, (c as u8, c >> 8), pc)?;
+            self.put_kind(to, (c as u8, c >> 8), putter, pc)?;
             held += 1;
             // Mutant: only the first kind it had is put on (CR 122.8 broken).
             if held == 1 && gx_state::mutant::on("put-its-counters-first-kind-only") {
@@ -480,7 +481,13 @@ impl Exec<'_> {
     }
 
     /// Stages `n` counters of kind `id` put on `to`.
-    fn put_kind(&mut self, to: u32, (id, n): (u8, u32), pc: u16) -> Result<(), ExecError> {
+    fn put_kind(
+        &mut self,
+        to: u32,
+        (id, n): (u8, u32),
+        putter: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
         let n = n.min(0xFFFF);
         if n == 0 {
             return Ok(());
@@ -488,7 +495,7 @@ impl Exec<'_> {
         let on = Event::new(K::AddCounters, 0)
             .with_a(to)
             .with_c(u32::from(id) | n << 8);
-        self.stage(self.by_controller(on), pc)
+        self.stage(self.by_seat(on, putter), pc)
     }
 
     /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely an impossible

@@ -46,7 +46,6 @@ mod blocked;
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
-pub(crate) use kicked::has_modes;
 mod library;
 mod manatrig;
 mod nth;

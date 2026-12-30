@@ -286,6 +286,7 @@ impl Exec<'_> {
                     return None;
                 }
                 let s = self.val(routine, seat_arg, pc, ins.op).ok()??;
+                let (s, flags) = super::super::library::put_seat_flags(ins.op, s, flags);
                 let seat = Self::put_seat(g, s, sl.owner(), flags, pc).ok()?;
                 Some(
                     super::super::entering_barred(g, d, &mut self.work.derive, (si, seat, flags))

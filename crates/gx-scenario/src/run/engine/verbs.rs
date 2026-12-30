@@ -8,7 +8,7 @@
 use super::{CoreEngine, Counts, Either, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
-use gx_core::control::{Ctx, DecisionKind, FrameKind, Topic, cast};
+use gx_core::control::{Ctx, Decision, DecisionKind, FrameKind, Topic, cast};
 use gx_core::legal::{self, class, code};
 use gx_state::event::emit::cast_as;
 use gx_state::{journal::Full, store::ObjRef, zone};
@@ -73,7 +73,10 @@ const FROM_EXILE: Offers = (&[(0, 12), (1, 12), (2, 12), (3, 12), (4, 12), (6, 1
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CastPending {
     None,
-    AltCost,
+    /// Alternative-cost question at announce (CR 118.9, 601.2b): bit 0 is the
+    /// mana cost, bit 1 the card's own alternative cost, and bits 2.. are costs
+    /// given by rules.
+    AltCost(u16),
     CostChoice,
     Kick(u8),
     Gift,
@@ -643,7 +646,50 @@ impl<G: Layout> Game<G> {
         gx_state::facts::get(facts, gx_state::facts::ALT) != 0
     }
 
-    fn cast_probe(&mut self, h: &str) -> Result<(CastPending, bool, bool, bool), Refusal> {
+    fn announce_pending(
+        &mut self,
+        (d, card, face, as_, fl, fr, cur, addl): (Decision, u16, u8, u8, u8, u8, u8, u16),
+    ) -> Result<CastPending, Refusal> {
+        let instead = as_ != cast_as::NORMAL || fl & cast::flag::ALT != 0;
+        let rs = self.cast_rows(card, face);
+        let ha = rs.iter().any(|c| c.alternative());
+        let hc = rs.iter().any(|c| c.choice());
+        let wp = gx_prog::casting::rider::WARP;
+        let wok = !(self.prog.has_alt_riders() && self.prog.alt_rider(card, face) == wp && fr != 1);
+        let aok = fl & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
+            && !matches!(as_, 8 | 12 | 16 | cast_as::FACE_DOWN);
+        let mut ways = 0u16;
+        if aok {
+            for c in self.legal_codes(&d)? {
+                if gx_core::legal::class_of(c) == class::CHOOSE {
+                    let arg = gx_core::legal::arg_of(c);
+                    if arg < 16 {
+                        ways |= 1u16 << arg;
+                    }
+                }
+            }
+        }
+        let asked = cast::asked(&mut *self.g, &self.prog, d.frame);
+        Ok(if ha && wok && aok && ways == 0b11 {
+            CastPending::AltCost(0b11)
+        } else if aok && matches!(asked, None | Some(cast::Asked::Other)) && ways & !0b11 != 0 {
+            CastPending::AltCost(ways)
+        } else if cast::way_of(addl) == cast::UNSAID && hc {
+            CastPending::CostChoice
+        } else {
+            match asked {
+                Some(cast::Asked::Kick(_, _)) => CastPending::Kick(cur),
+                Some(cast::Asked::Gift) => CastPending::Gift,
+                Some(cast::Asked::Mode) => CastPending::Mode,
+                Some(cast::Asked::X) => CastPending::X,
+                Some(cast::Asked::Mana(..)) => CastPending::Mana,
+                _ if self.flex_pending((card, face), instead)? => CastPending::Flex,
+                _ => CastPending::None,
+            }
+        })
+    }
+
+    fn cast_probe(&mut self, h: &str) -> Result<(CastPending, bool, bool), Refusal> {
         use core::mem::offset_of as off;
         use gx_state::store::d05_cast_resolve::CastFrame as CF;
         let d = self.pending()?.filter(|d| d.kind == DecisionKind::Choose);
@@ -651,9 +697,10 @@ impl<G: Layout> Game<G> {
         let (mut p, mut ann) = (CastPending::None, None);
         let (ob_h, fa) = {
             let r = self.g.regions();
-            let fa = cast_costs::paying(r.frames, r.control.used, r.control.top).is_some_and(|f| {
-                f.kind == FrameKind::Cast
-                    && r.frames[usize::from(f.at) + off!(CF, flags)] & cast::flag::ALT != 0
+            let top_cast = cast_costs::paying(r.frames, r.control.used, r.control.top)
+                .filter(|f| f.kind == FrameKind::Cast);
+            let fa = top_cast.is_some_and(|f| {
+                r.frames[usize::from(f.at) + off!(CF, flags)] & cast::flag::ALT != 0
             });
             let ob_h = sl.and_then(|i| {
                 r.slots
@@ -686,42 +733,15 @@ impl<G: Layout> Game<G> {
             }
             (ob_h, fa)
         };
-        if let Some((d, card, face, as_, fl, fr, cur, addl)) = ann {
-            let instead = as_ != cast_as::NORMAL || fl & cast::flag::ALT != 0;
-            let rs = self.cast_rows(card, face);
-            let ha = rs.iter().any(|c| c.alternative());
-            let hc = rs.iter().any(|c| c.choice());
-            let wp = gx_prog::casting::rider::WARP;
-            let wok =
-                !(self.prog.has_alt_riders() && self.prog.alt_rider(card, face) == wp && fr != 1);
-            let aok = fl & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
-                && !matches!(as_, 8 | 12 | 16 | cast_as::FACE_DOWN);
-            let two = d.count == 2
-                && self.listed(code(class::CHOOSE, 0))?
-                && self.listed(code(class::CHOOSE, 1))?;
-            p = if ha && wok && aok && two {
-                CastPending::AltCost
-            } else if cast::way_of(addl) == cast::UNSAID && hc {
-                CastPending::CostChoice
-            } else {
-                match cast::asked(&mut *self.g, &self.prog, d.frame) {
-                    Some(cast::Asked::Kick(_, _)) => CastPending::Kick(cur),
-                    Some(cast::Asked::Gift) => CastPending::Gift,
-                    Some(cast::Asked::Mode) => CastPending::Mode,
-                    Some(cast::Asked::X) => CastPending::X,
-                    Some(cast::Asked::Mana(..)) => CastPending::Mana,
-                    _ if self.flex_pending((card, face), instead)? => CastPending::Flex,
-                    _ => CastPending::None,
-                }
-            };
+        if let Some(ann) = ann {
+            p = self.announce_pending(ann)?;
         }
         let dn = matches!(
             p,
             CastPending::Mode | CastPending::Target | CastPending::CostLeg
         ) && self.listed(code(class::DONE, 0))?;
-        let win = p == CastPending::Mana && self.window_open()?;
         let alt = fa || ob_h.is_some_and(|o| self.alt_fact(o));
-        Ok((p, dn, win, alt))
+        Ok((p, dn, alt))
     }
 }
 
@@ -740,15 +760,30 @@ impl CoreEngine {
             Either::N8(g) => g.cast_permitted(h, fm),
         })
     }
-    pub fn cast_probe(
-        &mut self,
-        h: &str,
-    ) -> Option<Result<(CastPending, bool, bool, bool), Refusal>> {
+    pub fn cast_probe(&mut self, h: &str) -> Option<Result<(CastPending, bool, bool), Refusal>> {
         Some(match self.game.as_mut()? {
             Either::N2(g) => g.cast_probe(h),
             Either::N4(g) => g.cast_probe(h),
             Either::N8(g) => g.cast_probe(h),
         })
+    }
+
+    pub fn autopay(&mut self) -> bool {
+        match self.game.as_mut() {
+            Some(Either::N2(g)) => g.autopay(),
+            Some(Either::N4(g)) => g.autopay(),
+            Some(Either::N8(g)) => g.autopay(),
+            None => false,
+        }
+    }
+
+    pub fn has_cost_instead(&self) -> bool {
+        match self.game.as_ref() {
+            Some(Either::N2(g)) => g.prog.rare() & gx_prog::rare::COST_INSTEAD != 0,
+            Some(Either::N4(g)) => g.prog.rare() & gx_prog::rare::COST_INSTEAD != 0,
+            Some(Either::N8(g)) => g.prog.rare() & gx_prog::rare::COST_INSTEAD != 0,
+            None => false,
+        }
     }
 
     /// The way to pay the cost choice a cast asks for ([`cast_costs`]), for an object named as `kind`.

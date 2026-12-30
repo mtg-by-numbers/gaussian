@@ -112,6 +112,10 @@ pub(super) fn yard_castable<
         held = super::given::was_given(cx, slot, Casting::yard);
     }
     if !held {
+        // CR 601.3, 702.152a, 702.185a: cast from graveyard using its blitz or warp cost alone.
+        if !exiled && chars::casting_active(prog, card, 0).any(Casting::yard_alt) {
+            return super::alt_cast::own_castable(cx, (seat, slot, card, 0), false, memo, false);
+        }
         return Ok(false);
     }
     Ok(own_ways(cx, seat, (slot, card, 0), &spell, memo))

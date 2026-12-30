@@ -31,6 +31,11 @@ group! {
     HarmonizeXIgnoresTap,
     /// A copy of a spell was cast as the spell was: it escaped or was foretold too (CR 707.10, 702.138b, 702.143c).
     CopyWasCastToo,
+    /// Haunt's delayed trigger fires even after the haunting card has left exile (wrong, CR 702.55c).
+    HauntTriggersAfterLeavingExile,
+    /// A haunting card's exiled trigger uses the haunt ability's controller instead of the card's owner
+    /// (wrong, CR 702.55c, 113.8).
+    HauntTriggerUsesAbilityController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -46,6 +51,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HarmonizeTargetIgnoresTap, "harmonize-target-ignores-tap"),
     (M::HarmonizeXIgnoresTap, "harmonize-x-ignores-tap"),
     (M::CopyWasCastToo, "copy-was-cast-too"),
+    (M::HauntTriggersAfterLeavingExile, "haunt-triggers-after-leaving-exile"),
+    (M::HauntTriggerUsesAbilityController, "haunt-trigger-uses-ability-controller"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -134,6 +141,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-copy-of-a-spell-cast-from-a-graveyard-by-its-own-permission-gets-no-counter",
         ],
     ),
+    (
+        M::HauntTriggersAfterLeavingExile,
+        &["702.55c"],
+        &["a-real-haunt-creature-exiles-and-triggers-only-while-in-exile"],
+    ),
+    (
+        M::HauntTriggerUsesAbilityController,
+        &["702.55c"],
+        &["a-real-stolen-haunt-creature-owner-gets-tokens"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -149,4 +166,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HarmonizeTargetIgnoresTap, "gx-core::control::cast::origin"),
     (M::HarmonizeXIgnoresTap, "gx-core::control::cast::origin"),
     (M::CopyWasCastToo, "gx-state::facts"),
+    (M::HauntTriggersAfterLeavingExile, "gx-core::trigger::observe"),
+    (M::HauntTriggerUsesAbilityController, "gx-core::exec::delay"),
 ];

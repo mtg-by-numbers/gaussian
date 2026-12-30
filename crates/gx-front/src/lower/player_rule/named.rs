@@ -84,7 +84,11 @@ pub(super) fn permission(a: &Value) -> Option<&Value> {
     };
     let named = match from.as_str() {
         "Exile" => {
-            cards_of(cards).is_some() || one_set(cards) || own_card(cards) || among_exiled(cards)
+            cards_of(cards).is_some()
+                || one_set(cards)
+                || own_card(cards)
+                || paid_card(cards)
+                || among_exiled(cards)
         }
         "Graveyard" => target(cards) || own_card(cards) || exiles(p) && one_set(cards),
         _ => false,
@@ -115,10 +119,20 @@ fn own_card(cards: &Value) -> bool {
     kind(cards) == Some("One") && kind(args(cards)) == Some("Source")
 }
 
+/// Whether `cards` is the card an activation cost put into exile (CR 400.7j).
+fn paid_card(cards: &Value) -> bool {
+    kind(cards) == Some("One")
+        && crate::lower::filter::paid_object(args(cards), ("After", "Performed")).is_some()
+}
+
 /// Whether `cards` is a set the reader of sets takes as it is: the one form of a move's cards, or
-/// a set an earlier instruction kept (`lanes::pick_set`), or those of it that are still in exile.
+/// a set an earlier instruction kept (`lanes::pick_set`), or those of it that are still in exile,
+/// or the trigger's event group.
 fn one_set(cards: &Value) -> bool {
-    matches!(kind(cards), Some("InZone" | KEPT_SET | KEPT_WHERE))
+    matches!(
+        kind(cards),
+        Some("InZone" | "EventGroup" | KEPT_SET | KEPT_WHERE)
+    )
 }
 
 /// The member that [`one_form`] gives a set it leaves as it is.
@@ -158,7 +172,9 @@ fn wants(a: &Value, p: &Value) -> bool {
             .and_then(|t| t.get(k))
             .filter(|v| !null(Some(v)))
     };
-    let held = d.get("WhileExiled").is_some() || d.get("WhileAnyExiled").is_some();
+    let held = d.get("WhileExiled").is_some()
+        || d.get("WhileAnyExiled").is_some()
+        || d.get("UntilCast").is_some();
     let upkeep = d
         .get("UntilNext")
         .and_then(|u| u.get("point"))
@@ -564,7 +580,7 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
             (kind(who) == Some("AbilityController")).then_some(GrantUntil::WhileSourceControlled)
         }
         // Each card's permission ends as it leaves, whether or not another stays.
-        ("WhileExiled" | "WhileAnyExiled", x) => {
+        ("WhileExiled" | "WhileAnyExiled" | "UntilCast", x) => {
             let same = || {
                 let r = moved(x).or_else(|| moved(args(x).get("objects")?))?;
                 Some(r == own()?)
@@ -640,8 +656,9 @@ pub(super) fn effect(a: &Value) -> Option<Result<Effect, Refusal>> {
         return Some(p.and_then(|p| grant_from_source(a, &p)));
     }
     let p = permission(a).filter(|p| {
-        p.get("cards")
-            .is_some_and(|c| one_set(c) || own_card(c) || target(c) || c.get(AS_IT_IS).is_some())
+        p.get("cards").is_some_and(|c| {
+            one_set(c) || own_card(c) || paid_card(c) || target(c) || c.get(AS_IT_IS).is_some()
+        })
     })?;
     Some(grant(a, p))
 }
@@ -714,7 +731,7 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
 }
 
 fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
-    let play = play(a, p)?;
+    let mut play = play(a, p)?;
     let exile =
         matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
     let cards = match set(p.get("cards").ok_or_else(deny)?)? {
@@ -723,9 +740,14 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         ObjSet::MovedWhere(k, _) if crate::toggle::on("among-exiled-is-each") => ObjSet::Moved(k),
         s @ (ObjSet::MovedWhere(..)
         | ObjSet::Moved(_)
-        | ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => s,
+        | ObjSet::EventGroup
+        | ObjSet::One(ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_))) => s,
         _ => return Err(deny()),
     };
+    // Wrong lowering (scenario mutant `EventGroupPermitThisTurnOnly`, CR 611.2a).
+    if cards == ObjSet::EventGroup && crate::toggle::on("event-group-permit-this-turn-only") {
+        play.until = GrantUntil::EndOfTurn;
+    }
     let several = matches!(cards, ObjSet::Moved(_) | ObjSet::MovedWhere(..));
     if play.count != GrantCount::Each && !several {
         return Err(deny());

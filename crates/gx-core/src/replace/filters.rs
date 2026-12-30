@@ -227,7 +227,11 @@ pub(super) fn affected_ok_hot<G: EmitStore + Source + ?Sized>(
     if let Some(r) = damage_amount::affected_obj(g, ch, e, ev) {
         return r;
     }
-    let you = you_of(g, ch, e);
+    let you = if e.shield != NIL && e.source == u32::from(gx_state::event::SEAT_NONE) {
+        doer_of(g, ch, e)
+    } else {
+        you_of(g, ch, e)
+    };
     if e.affected_filter == filter::OPPONENT_NONTOKEN_CREATURE {
         return matches!(affected(ev), Affected::Obj(v) if rider::nontoken_opponent_creature(g, ch, v, you));
     }
@@ -358,7 +362,11 @@ fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) 
     if gx_state::mutant::on("discard-instead-to-graveyard") {
         return false;
     }
-    let you = you_of(g, ch, e);
+    let you = if e.shield != NIL && e.source == u32::from(gx_state::event::SEAT_NONE) {
+        doer_of(g, ch, e)
+    } else {
+        you_of(g, ch, e)
+    };
     let causer = crate::control::cause::now(g, ch).map(|c| c.seat);
     relation_ok(e.source_filter, false, causer, you)
 }
@@ -425,7 +433,11 @@ fn filtered_source_ok<G: EmitStore + ?Sized>(
     if let Some(r) = source_mod::quality(g, ch, e.source_filter, src) {
         return r;
     }
-    let you = you_of(g, ch, e);
+    let you = if e.shield != NIL && e.source == u32::from(gx_state::event::SEAT_NONE) {
+        doer_of(g, ch, e)
+    } else {
+        you_of(g, ch, e)
+    };
     let mut seat = source_controller(g, ch, src);
     // Engine point (CR 614.2): a replacement of damage "from a source" judges
     // the one the damage hits, not the source that deals it.

@@ -22,6 +22,9 @@ group! {
     /// target after it would be chosen, so it offers nothing when that one has no
     /// candidate (CR 702.33g, 601.2c).
     UnkickedLookaheadReadsKickedTarget,
+    /// A kicked divided spell still checks its unkicked-only target when listed (CR 601.2b, 601.2c,
+    /// 702.33d).
+    DividedKickedChecksUnkickedTarget,
     /// A gift promise whose required gift-only target has no legal candidate is
     /// still offered (CR 702.174m, 601.2c, 734.1).
     GiftDeadEndUnchecked,
@@ -132,6 +135,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KickDeadEndUnchecked, "kick-dead-end-unchecked"),
     (M::KickDeadEndReadsNoTargets, "kick-dead-end-reads-no-targets"),
     (M::UnkickedLookaheadReadsKickedTarget, "unkicked-lookahead-reads-kicked-target"),
+    (M::DividedKickedChecksUnkickedTarget, "divided-kicked-checks-unkicked-target"),
     (M::GiftDeadEndUnchecked, "gift-dead-end-unchecked"),
     (M::NoRegenShieldApplies, "no-regen-shield-applies"),
     (M::RegenerationBanUnread, "regeneration-ban-unread"),
@@ -431,6 +435,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-attack-sacrifice-exiled-by-a-replacement-still-gives-the-bonus",
         ],
     ),
+    (
+        M::DividedKickedChecksUnkickedTarget,
+        &["702.33d"],
+        &["a-real-kicked-divided-damage-lists-kicked-only-with-no-creatures"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -439,6 +448,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KickDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::KickDeadEndReadsNoTargets, "gx-core::control::cast::announce"),
     (M::UnkickedLookaheadReadsKickedTarget, "gx-core::control::cast"),
+    (M::DividedKickedChecksUnkickedTarget, "gx-core::control::cast::modes"),
     (M::GiftDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::NoRegenShieldApplies, "gx-core::replace::regen"),
     (M::RegenerationBanUnread, "gx-core::replace::regen"),

@@ -230,6 +230,9 @@ pub enum Change {
         /// Only during their own turns.
         your_turn: bool,
     },
+    /// Layer 6: has every loyalty ability of the objects of the set, read anew as it changes
+    /// (CR 113.10, 606.2, 613.1f, 611.3a). Appended under D-LABEL.
+    GainLoyaltyOf(Box<crate::filter::ObjSet>),
 }
 
 /// The cost of a [`Change::CostInstead`].

@@ -85,6 +85,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let one = one
         .or_else(|| super::costred::next_spell_x(a))
         .or_else(|| spell_rider(a))
+        .or_else(|| super::costred::each_spell_less(a))
         .or_else(|| phased_tapped(a));
     if let Some(e) = one.or_else(|| lasting(a)) {
         return e;

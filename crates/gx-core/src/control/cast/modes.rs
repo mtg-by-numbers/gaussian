@@ -64,7 +64,12 @@ pub(crate) fn range<G: EmitStore + ?Sized>(
 
 /// Whether the run word of modal `spell` on stack object `o` is the word of a mode that
 /// was not chosen (CR 700.2c, 601.2b: the modes are chosen before X and the targets).
-pub(super) fn word_unchosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn word_unchosen<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     spell: &Spell<'_>,
@@ -78,7 +83,7 @@ pub(super) fn word_unchosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return false;
     }
     let chosen = range_with(cx.g, prog, spell, o, cx.env.has_casting);
-    super::run::place_of(prog.target_counts(spell.routine), start).is_some_and(|p| !chosen.has(p))
+    super::run::place_of(prog, spell.routine, start).is_some_and(|p| !chosen.has(p))
 }
 
 /// [`range`] with explicit `check_alt` (cached `cx.env.has_casting`, or false
@@ -122,8 +127,22 @@ pub(crate) fn divided<G: EmitStore + ?Sized>(
         m | u8::from(w == gx_state::event::stack_word::UNCHOSEN) << i
     });
     // Engine point (CR 601.2d): wrong, a target of another word takes a share.
-    if spell.modes != 0 || gx_state::mutant::on("other-word-takes-a-share") {
+    if gx_state::mutant::on("other-word-takes-a-share") {
         return p.without(gone);
+    }
+    if spell.modes != 0 {
+        let shared = spell.ops.iter().fold(0u8, |m, op| {
+            if let Ok(ins) = gx_prog::op::Instr::decode(*op)
+                && ins.op == gx_prog::op::Opcode::TargetShare
+                && let gx_prog::op::Arg::Imm(j) = ins.args[1]
+                && j < 8
+            {
+                m | 1 << j
+            } else {
+                m
+            }
+        });
+        return p.without(gone | !shared);
     }
     let end = upto::divided_end(prog.up_to_targets(spell.routine));
     p.without(gone | (0xff00u16 >> (8 - end)) as u8)
@@ -294,23 +313,35 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     spell: &Spell<'_>,
     slot: u16,
     seat: u8,
+    (kicked, skip): (bool, u8),
 ) -> Result<bool, StepError> {
     if spell.modes != 0 {
         let prog = cx.env.derive.prog;
         return feasible_modal(cx, prog, spell, slot, seat);
     }
+    // Engine point (CR 601.2b, 601.2c, 702.33d): wrong, a kicked divided spell still checks its
+    // unkicked-only target.
+    let kicked = kicked && !gx_state::mutant::on("divided-kicked-checks-unkicked-target");
     let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
-    let req = (0..spell.targets.len())
-        .filter(|&i| !upto::optional(up_to, i))
+    let active = |i: usize, t: &gx_prog::spell::Target| {
+        !super::candidates::feasible::joint::not_with(t, kicked)
+            && !(i < 8 && (skip >> i) & 1 != 0)
+            && !upto::optional(up_to, i)
+    };
+    let req = spell
+        .targets
+        .iter()
+        .enumerate()
+        .filter(|&(i, t)| active(i, t))
         .count();
     if spell.divide > 0 && req > usize::from(spell.divide) {
         return Ok(false);
     }
     for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m: a gift-only target is only chosen after a promise;
-        // 702.33g: a kicked-only one only when kicked (not yet announced);
+        // 702.33g: a kicked-only one only when kicked, an unkicked-only one only unkicked;
         // 115.6, 601.2c: an "up to" target may be left unchosen.
-        if t.gift_only || t.kicked_only || upto::optional(up_to, i) {
+        if !active(i, t) {
             continue;
         }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
@@ -320,10 +351,23 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     // CR 115.3: a divided spell's targets are one instance of "target": each
     // required spec needs a distinct choice.
     if spell.divide > 0 && req > 1 {
-        return super::candidates::feasible::joint::distinct(
+        let sk = super::candidates::feasible::joint::inactive_mask(spell.targets, kicked, skip);
+        if sk == 0 {
+            return super::candidates::feasible::joint::distinct(
+                cx,
+                spell.targets,
+                up_to,
+                slot,
+                (seat, 0),
+            );
+        }
+        let rg = 0..spell.targets.len().min(8);
+        return super::candidates::feasible::joint::distinct_words(
             cx,
             spell.targets,
+            rg,
             up_to,
+            sk,
             slot,
             (seat, 0),
         );
@@ -649,9 +693,10 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         _ => i,
     };
-    // CR 700.2c: a modal spell's word may lie before another chosen mode's places.
+    // CR 601.2c, 700.2c: a run word's own place is never decided as a fixed target, even
+    // when an earlier place (of another mode or an unkicked-only branch) was skipped.
     let rg = match &run {
-        Some(r) if spell.modes > 0 => rg.without(1 << r.place),
+        Some(r) => rg.without(1 << r.place),
         _ => rg,
     };
     if let Some(r) = &run
@@ -663,10 +708,10 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         .next_from(i)
         .or_else(|| super::splice::next_target(cx.g, prog, o, main, i))
     else {
-        // CR 700.2c, 601.2c: the picks follow the last place of the chosen modes, which
-        // need not be the body's last place. Engine point: the stage ends at that place,
-        // so the word of a mode that is not the body's last gets no pick.
-        let jump = spell.modes > 0 && !gx_state::mutant::on("modal-run-word-picks-skipped");
+        // CR 700.2c, 601.2c: the picks follow the last place, which need not follow an
+        // active fixed target (e.g. a modal word, or a kicked run word after an unkicked-only
+        // place). Engine point: the stage ends without jumping to the run word's picks.
+        let jump = !gx_state::mutant::on("modal-run-word-picks-skipped");
         if let Some(r) = run.filter(|_| jump) {
             cx.set(at + CURSOR, 1, r.start as u64)?;
             return Ok(Flow::Continue);

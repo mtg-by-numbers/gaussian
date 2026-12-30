@@ -62,7 +62,8 @@ fn classify_recipient(
             Recipient::Target(_)
             | Recipient::Objects(_)
             | Recipient::Live(_)
-            | Recipient::AttackedBy(_),
+            | Recipient::AttackedBy(_)
+            | Recipient::PlayerOrPlaneswalker(_),
         )
         | None => {}
     }

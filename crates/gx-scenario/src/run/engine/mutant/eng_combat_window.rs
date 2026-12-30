@@ -71,6 +71,10 @@ group! {
     /// "During combat on your turn before blockers" is open in the first combat phase alone (wrong, CR 506.8c).
     /// Front toggle `combat-part-apart-in-a-named-turn`.
     NamedTurnFirstCombatOnly,
+    /// `FIRST_END_STEP` holds during an added second end step too (wrong, CR 513.1, 500.8).
+    FirstEndStepAllowsSecond,
+    /// `EXTRA_TURN` never holds, so "during extra turns" restrictions are ignored (wrong, CR 500.7).
+    ExtraTurnWindowIgnored,
 }
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -114,6 +118,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TurnedUpByItsOwner, "turned-up-by-its-owner"),
     (M::AttackerAlwaysBeingDeclared, "attacker-is-always-being-declared"),
     (M::AddedStepWaitsForOlderPhase, "added-step-waits-for-an-older-phase"),
+    (M::FirstEndStepAllowsSecond, "first-end-step-allows-second"),
+    (M::ExtraTurnWindowIgnored, "extra-turn-window-ignored"),
 ];
 
 /// No rule-wide mutants.
@@ -188,6 +194,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TurnedUpByItsOwner, &["603.1"], &["a-discard-is-spared-by-a-permanent-its-player-turned-face-up-this-turn"]),
     (M::AttackerAlwaysBeingDeclared, &["702.20b"], &["a-real-enchantment-hears-an-attacker-with-vigilance-tapped-after-the-declaration"]),
     (M::AddedStepWaitsForOlderPhase, &["500.8"], &["a-real-upkeep-step-added-later-comes-before-a-combat-phase-added-earlier"]),
+    (M::FirstEndStepAllowsSecond, &["500.8", "513.1"], &["a-real-end-step-blink-adds-one-extra-end-step-only-on-first-end-step"]),
+    (M::ExtraTurnWindowIgnored, &["500.1"], &["a-real-extra-turn-sphinx-takes-extra-turn-and-cant-attack-in-extra-turn"]),
 ];
 
 /// Module each engine point breaks.
@@ -224,4 +232,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackerAlwaysBeingDeclared, "gx-core::control::combat::declared"),
     (M::AddedStepWaitsForOlderPhase, "gx-core::control::turn"),
     (M::NamedTurnFirstCombatOnly, "gx-front::lower::period"),
+    (M::FirstEndStepAllowsSecond, "gx-core::control::cast::turn_bound"),
+    (M::ExtraTurnWindowIgnored, "gx-core::control::cast::turn_bound"),
 ];

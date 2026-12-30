@@ -147,6 +147,14 @@ impl Driver<'_> {
             Ok(format!("{:?} {:?}", r.seats, r.zones))
         };
         let before = table(self)?;
+        // When an earlier leg was unpayable and skipped by the engine, the open
+        // ask is already the leg whose pick the case names next (CR 118.12, 608.2d). Both ways to forage
+        // are numbered, so there the number is the way (CR 701.61a).
+        let n = if n > 0 && !self.forage_asked(by) && self.first_leg_takes_next(by) {
+            0
+        } else {
+            n
+        };
         for _ in 0..n {
             if !self.pay_ask_for(by)? {
                 return Err(Refusal::illegal("no such way to pay"));
@@ -161,6 +169,18 @@ impl Driver<'_> {
             self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
         }
         Ok(())
+    }
+
+    fn first_leg_takes_next(&mut self, by: usize) -> bool {
+        let named: Vec<Target> = match self.later(self.at).next() {
+            Some(Act::Choose { by: b, value, .. }) if *b == by => vec![value.clone()],
+            Some(Act::ChooseMany {
+                by: b,
+                picks: PickList::Targets(ts),
+            }) if *b == by && !ts.is_empty() => ts.clone(),
+            _ => return false,
+        };
+        self.way_takes(by, &named, 0) == Some(true)
     }
 
     /// Whether the case's next action names an object the open optional pick

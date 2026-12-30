@@ -13,6 +13,8 @@ fn cards_shown_by_a_static_are_undone_saved_and_loaded() {
         "402/a-real-hand-of-every-player-is-shown-by-either-of-two-sources",
         "401/a-real-top-card-is-castable-only-while-the-equipment-is-attached",
         "401/a-real-top-card-is-castable-only-after-its-permanent-attacked-this-turn",
+        "708/a-real-activated-ability-lets-you-look-at-others-face-down-creatures-until-end-of-turn",
+        "708/a-real-face-down-look-ability-ends-at-cleanup-for-new-creatures",
     ] {
         each_action_undone_and_forked(name);
     }

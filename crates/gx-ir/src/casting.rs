@@ -72,6 +72,8 @@ pub enum AltCost {
     Foretell,
     /// No cost, as that: it was cast from a graveyard as its own permission says (CR 601.3).
     OwnYard,
+    /// CR 702.76a.
+    Prowl,
 }
 
 /// One way to cast, for the card that has it.
@@ -252,6 +254,8 @@ pub enum Casting {
     OwnFrom(crate::filter::Zone, Box<crate::cost::Cost>),
     /// CR 601.3, 702.140a: its owner may cast it from their graveyard for its mutate cost, and no other.
     YardMutate,
+    /// CR 601.3, 702.152a, 702.185a: its owner may cast it from their graveyard for its blitz or warp cost, and no other.
+    YardAlt,
     // given abilities (D-LABEL append)
     /// CR 601.3, 702.8a, 603.7: it may be cast as though it had flash, for no more mana. Cast when only this let it be, the
     /// permanent it becomes is sacrificed by its controller at the beginning of the next cleanup step.
@@ -261,6 +265,9 @@ pub enum Casting {
     /// [`Kicked`](crate::flow::Cond::Kicked) then says that the cost was paid or that the condition
     /// held. A copy wasn't cast, so of the two it has the cost alone (CR 707.10).
     OptionalOr(Box<crate::cost::Cost>, Box<crate::flow::Cond>),
+    /// CR 702.162a: More Than Meets the Eye — may cast this card converted (back face up) from any
+    /// zone from which it may be played, by paying this mana cost rather than its mana cost.
+    MoreThanMeetsTheEye(Box<crate::cost::Cost>),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).
@@ -305,6 +312,19 @@ pub enum Period {
     /// Any combat phase after its blockers are declared (CR 506.8c, 506.8f); closed
     /// for one whose declare blockers step is skipped.
     CombatAfterBlockers,
+    /// Before the first combat phase's attackers are declared (CR 506.8a, 506.8d, 506.8e).
+    BeforeAttackers,
+    /// Before the first combat phase begins (CR 506.8d, 506.8e).
+    BeforeCombat,
+    /// After the first combat phase ends (CR 506.8d).
+    AfterCombat,
+    /// Before the first combat phase begins, or during any combat phase before its blockers are declared
+    /// (CR 506.8b, 506.8c, 506.8e).
+    BeforeCombatOrBeforeBlockers,
+    /// The first end step of the turn (CR 513.1, 500.8).
+    FirstEndStep,
+    /// Any extra turn (CR 500.7).
+    ExtraTurn,
 }
 
 /// Whose turns a [`Period`] is in (CR 102.1).

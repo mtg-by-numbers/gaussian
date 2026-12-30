@@ -139,9 +139,16 @@ fn creature_types_set_add_listed_and_all() {
         lower(&k("Subtypes", r#"{"Remove":["Stub"]}"#)),
         Ok(CdaChange::RemoveSubtypes(vec!["Stub".into()]))
     );
-    // Every subtype of a set taken away at once refuses.
+    // Clearing land subtypes lowers to an empty land-type set (CR 205.3i, 305.7); other sets refuse.
     assert_eq!(
         lower(&k("Subtypes", r#"{"Clear":"Land"}"#)),
+        Ok(CdaChange::LandTypes {
+            mode: Mode::Set,
+            types: vec![],
+        })
+    );
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Clear":"Artifact"}"#)),
         Err("shape:creature types".into())
     );
 }

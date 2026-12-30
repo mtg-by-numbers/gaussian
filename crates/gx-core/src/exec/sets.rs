@@ -122,6 +122,9 @@ pub mod cast_flag {
     /// The bit of `HIDDEN`'s link operand for "you may cast that card": it is not played,
     /// so an option whose face is a land never counts (CR 305.9, 601.1).
     pub const HIDDEN_CAST: u16 = 0x100;
+    /// Mana of any type may be spent to cast the spell (`CAST` only; shares bit 16 with `NEW_TARGETS`,
+    /// which only names a spell already on the stack, CR 609.4b).
+    pub const ANY_TYPE: u16 = 16;
     /// "Cast an instant spell": only a face that is one is cast (CR 601.3e, 715.3a,
     /// 709.3a). The type asked for is the spell's, not the card's.
     pub const INSTANT_FACE: u16 = 1024;
@@ -740,21 +743,26 @@ impl Exec<'_> {
         if (n as i32) < 0 || super::each::left(g, s) {
             return Ok(());
         }
-        let from_bottom = n & 0x8000 != 0;
-        let one = n >> 16 == TAKE_ONE >> 16;
+        let from_bottom = n & 0x8000 != 0 && !gx_state::mutant::on("take-bottom-reads-top");
+        let one = n & TAKE_ONE != 0;
+        let graveyard = n & 0x2_0000 != 0 && !gx_state::mutant::on("take-graveyard-reads-library");
         let n = (n & 0x7fff) as usize;
         let taken = if one { n.saturating_sub(1)..n } else { 0..n };
-        // One walk of the library, gathered before a word is written.
+        // One walk of the library or graveyard, gathered before a word is written.
         let mut words = [0u64; crate::control::activate::SLOT_WORDS / 2];
         {
             let r = g.regions();
-            let lib = (zone::library(s as usize), r.n);
-            let mut lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
-            let mut from_bottom = from_bottom.then(|| lib.clone().rev());
+            let z = if graveyard {
+                zone::graveyard(s as usize)
+            } else {
+                zone::library(s as usize)
+            };
+            let mut cards = zone::cards(r.order, r.zones, r.index, r.slots, (z, r.n));
+            let mut from_bottom = from_bottom.then(|| cards.clone().rev());
             let mut next = || {
                 from_bottom
                     .as_mut()
-                    .map_or_else(|| lib.next(), Iterator::next)
+                    .map_or_else(|| cards.next(), Iterator::next)
             };
             for i in 0..taken.end {
                 let Some(slot) = next().map(usize::from) else {

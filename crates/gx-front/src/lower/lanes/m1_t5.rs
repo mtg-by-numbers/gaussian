@@ -389,8 +389,16 @@ fn spread(a: &Value, w: &Word) -> Option<(Value, usize)> {
 
 /// One divided spell, activated or triggered ability (see the module).
 fn ability(a: &Value) -> Answer<Ability> {
+    ability_at(a, 0)
+}
+
+/// [`ability`] with its spread target references and shares shifted up by `by`
+/// (a mode after earlier modes' targets, CR 700.2c).
+fn ability_at(a: &Value, by: u8) -> Answer<Ability> {
     // CR 601.2c, 601.2d: a word of objects bounded by the amount alone is a run word.
-    if let Some(ab) = crate::lower::xrun::divided(a) {
+    if by == 0
+        && let Some(ab) = crate::lower::xrun::divided(a)
+    {
         return Some(Ok(ab));
     }
     // CR 207.2c: an ability word around the ability says nothing about its targets.
@@ -399,10 +407,27 @@ fn ability(a: &Value) -> Answer<Ability> {
         a = a.get("args")?.get("ability")?;
     }
     let w = word(a)?;
-    let (spread, rest_len) = spread(a, &w)?;
+    let (mut spread, rest_len) = spread(a, &w)?;
+    let unshifted = (by > 0).then(|| spread.clone());
+    if by > 0
+        && let Value::Obj(top) = &mut spread
+        && let Some((_, Value::Obj(f))) = top.iter_mut().find(|(n, _)| n == "args")
+    {
+        for (n, v) in f.iter_mut() {
+            match n.as_str() {
+                "announcement" => *v = crate::lower::modal::shift_ann(v, i64::from(by)),
+                "body" => *v = crate::lower::modal::shift(v, i64::from(by)),
+                _ => {}
+            }
+        }
+    }
     let since = crate::fields::mark();
     let lowered = super::super::ability::ability(&spread);
     if lowered.is_ok() {
+        // CR 700.2c: the words of a later mode, whose places only moved up behind the earlier modes' targets.
+        if let Some(own) = &unshifted {
+            crate::fields::read_rewritten(since, own, &spread);
+        }
         credit_trailing(since, a, &spread, rest_len);
     }
     Some(lowered.and_then(|mut ab| {
@@ -434,6 +459,11 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// The body of a mode or of a reflexive trigger (CR 700.2c, 603.12) whose `announcement` and `body`
 /// are those of `a` with a divided word, lowered as a spell's own; `None` for any other.
 pub(in crate::lower) fn part(ann: &Value, body: &Value) -> Answer<gx_ir::effect::Body> {
+    part_at(ann, body, 0)
+}
+
+/// [`part`] for a mode whose targets begin at index `by` in the modal spell's target list (CR 700.2c).
+pub(in crate::lower) fn part_at(ann: &Value, body: &Value, by: u8) -> Answer<gx_ir::effect::Body> {
     let a = Value::Obj(vec![
         ("kind".into(), Value::Str("Spell".into())),
         (
@@ -444,7 +474,7 @@ pub(in crate::lower) fn part(ann: &Value, body: &Value) -> Answer<gx_ir::effect:
             ]),
         ),
     ]);
-    match ability(&a)? {
+    match ability_at(&a, by)? {
         Ok(Ability::Spell(b)) => Some(Ok(b)),
         Ok(_) => Some(Err(shape("divided target"))),
         Err(r) => Some(Err(r)),

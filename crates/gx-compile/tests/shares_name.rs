@@ -114,8 +114,14 @@ fn a_colour_or_type_shared_with_a_target_compiles_and_anything_else_refuses_by_n
         );
         assert!(row.is_ok(), "{p:?}: {:?}", row.err());
         // CR 603.2: a spell has no event to name an object.
+        // CR 105.2, 608.2h: a colour may be shared with the spell itself; a type of it is not asked for.
+        let row = layout::compile(
+            &sorcery(Filter::SharesWith(p, ObjRef::Source)),
+            &Subtypes::default(),
+        );
+        let why = (p != SharedProp::Colours).then_some("engine:filter shares with");
+        assert_eq!(row.err().as_deref(), why, "{p:?} the source");
         for (o, why) in [
-            (ObjRef::Source, "engine:filter shares with"),
             (ObjRef::Target(4), "engine:filter shares with"),
             (ObjRef::EventSubject, "engine:event group outside batch trigger"),
         ] {

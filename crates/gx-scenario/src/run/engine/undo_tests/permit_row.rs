@@ -112,3 +112,18 @@ fn the_one_use_of_a_graveyard_permission_is_undone_and_forked() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// Exert, event-group, and paid-cost exile permissions plus three-zone same-name search after a
+/// hand pick: undone, forked, saved, and loaded at every action.
+#[test]
+fn exert_event_group_paid_permits_and_three_zone_search_are_undone_and_forked() {
+    for name in [
+        "406/a-real-exert-attacker-exiles-two-playable-until-end-of-next-turn",
+        "406/a-real-creature-lets-you-play-cards-exiled-from-opponents-libraries-with-any-mana",
+        "406/a-real-enchantment-manifests-and-lets-you-play-exiled-face-down-permanent-this-turn",
+        "701/a-real-sorcery-picks-from-revealed-hand-and-exiles-same-name-across-three-zones",
+        "701/a-real-green-veil-blocks-blue-counterspells-but-not-white-ones-and-protects-creatures",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

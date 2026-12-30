@@ -649,7 +649,7 @@ fn a_draw_becomes_a_card_revealed_and_then_moved_or_drawn() {
         panic!("the revealed card is refused")
     };
     assert!(matches!(instead, DrawnInstead::Run(_)) && !optional);
-    assert!(read(&top("Graveyard")).is_err());
+    assert!(read(&top("Exile")).is_err());
 }
 
 /// CR 614.6: an opponent's draw is replaced by what the replacement's controller does; that player

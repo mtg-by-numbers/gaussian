@@ -204,33 +204,8 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
         _ => return Err("engine:seat ability".into()),
     }
     let rules = &face.player_rules;
-    // A use each turn is written on the permanent that has the rule (CR 514.2), which an effect is not.
-    let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
-        _ if matches!(
-            r.what(),
-            kind::CANT_CAST | kind::CANT_ACTIVATE | kind::CANT_SEARCH | kind::CANT_BECOME_MONARCH
-        ) =>
-        {
-            true
-        }
-        // CR 611.2c: asked of a permanent as the legend rule looks at it (`names_object`).
-        _ if matches!(r.what(), kind::NO_LEGEND_RULE | kind::TARGETABLE_DESPITE) => true,
-        kind::HAND_SIZE
-        | kind::CANT_PLAY_LANDS
-        | kind::RETAIN_MANA
-        | kind::DECIDES_BLOCKS
-        | kind::SKIP_STEP => true,
-        // CR 601.3e, 611.2a: a permission to cast spells as though they had flash, under no condition.
-        kind::FLASH_FOR => r.n == 0,
-        // Hexproof is a row of the turn (`crate::routine::turn_rule`).
-        kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
-        kind::DAMAGE_FLOOR => gx_prog::player_rule::gate::index(r.n).is_none(),
-        kind::EXTRA_LANDS | kind::PLAY_FROM_TOP | kind::PLAY_LANDS_FROM_GRAVE => true,
-        kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,
-        _ => false,
-    };
     if !face.repl_conds.is_empty()
-        || !rules.iter().all(known)
+        || !rules.iter().all(known_rule)
         // An effect has no permanent that names a player.
         || rules.iter().any(|r| r.names_player())
         || rules.is_empty() == face.cost_mods.mods.is_empty()
@@ -246,6 +221,44 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
         cost_mods: face.cost_mods.mods,
         ..StaticRow::default()
     })
+}
+
+/// Whether `r` is a player rule that an effect record (`gx-core` `control::player_rules::seat_records`)
+/// reads. A use each turn is written on the permanent that has the rule (CR 514.2), which an effect is not.
+fn known_rule(r: &gx_prog::player_rule::PlayerRule) -> bool {
+    match r.kind {
+        _ if matches!(
+            r.what(),
+            kind::CANT_CAST | kind::CANT_ACTIVATE | kind::CANT_SEARCH | kind::CANT_BECOME_MONARCH
+        ) =>
+        {
+            true
+        }
+        // CR 611.2c: asked of a permanent as the legend rule looks at it (`names_object`).
+        _ if matches!(r.what(), kind::NO_LEGEND_RULE | kind::TARGETABLE_DESPITE) => true,
+        _ if r.what() == kind::CANT_BE_COUNTERED
+            && r.n & gx_prog::player_rule::BY_SPELL_COLOURS != 0 =>
+        {
+            true
+        }
+        kind::HAND_SIZE
+        | kind::CANT_PLAY_LANDS
+        | kind::RETAIN_MANA
+        | kind::DECIDES_BLOCKS
+        | kind::SKIP_STEP => true,
+        // CR 601.3e, 611.2a: a permission to cast spells as though they had flash, under no condition.
+        kind::FLASH_FOR => r.n == 0,
+        // Hexproof is a row of the turn (`crate::routine::turn_rule`).
+        kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
+        kind::DAMAGE_FLOOR => gx_prog::player_rule::gate::index(r.n).is_none(),
+        // CR 606.3, 611.2a: a temporary loyalty-ability timing grant, under no condition.
+        kind::LOYALTY_GRANT => gx_prog::player_rule::gate::index(r.n).is_none(),
+        kind::EXTRA_LANDS | kind::PLAY_FROM_TOP | kind::PLAY_LANDS_FROM_GRAVE => true,
+        // CR 708.5, 611.2a: a temporary permission to look at others' face-down creatures.
+        kind::SHOWN => r.n & gx_prog::player_rule::shown::FACE_DOWN != 0,
+        kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,
+        _ => false,
+    }
 }
 
 /// The one part of each of its effects' records: the row they name, appended to the statics the card
@@ -276,6 +289,19 @@ pub(super) fn parts(
 /// `ADD_EFFECT` of no object, its operand the player who has the ability; what the record keeps
 /// ([`Kept`]) is in the first X register.
 pub(crate) fn line(x: &SeatAbility, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if x.until == gx_ir::continuous::Duration::DuringExtraTurn {
+        let Some(turn) = t
+            .lines
+            .iter_mut()
+            .rev()
+            .find(|l| l.starts_with("ADD_TURN "))
+        else {
+            return Err("engine:effect of an extra turn".into());
+        };
+        if !turn.ends_with(", #1") {
+            turn.push_str(", #1");
+        }
+    }
     let dur = super::live::duration(x.until, None, c, t)?;
     let kept = Kept::of(x);
     let value = kept.map(|k| k.load(x, c, t)).transpose()?;

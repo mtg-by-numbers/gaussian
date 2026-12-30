@@ -101,12 +101,15 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         | Effect::BecomeRenowned(s)
         | Effect::MayPlayThisTurn(s, _) => obj_set(s, seen),
         Effect::ExiledGains(s, _) => acted(s, seen),
-        Effect::SkipSeatsNextUntap(p, s) => {
+        Effect::SkipSeatsNextUntap(p, s) | Effect::SkipSeatsNextUntapSnapshot(p, s) => {
             player_ref(*p, seen);
             obj_set(s, seen);
         }
         Effect::PlayGrant(x) => {
-            obj_set(&x.cards, seen);
+            match &x.cards {
+                ObjSet::One(ObjRef::Paid(k)) if *k < 8 => held_paid(*k, true, seen),
+                s => obj_set(s, seen),
+            }
             player_ref(x.play.player, seen);
         }
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
@@ -271,8 +274,9 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::KeepPlayer(p)
         | Effect::LookAtHand(p)
         | Effect::ChooseCardName(p, _)
-        | Effect::LookAtTop { whose: p, .. }
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
+        Effect::LookAtTop { by, whose, .. } => players(&[*by, *whose], seen),
+        Effect::LookAtObjects(s) => obj_set(s, seen),
         Effect::Secret(s) => secret(s, seen),
         Effect::CopySpell(x) => {
             obj_ref(x.spell, seen);
@@ -285,8 +289,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
             copy_to(&x.to, seen);
         }
         Effect::FightEach { fighters, others } => {
-            obj_set(fighters, seen);
-            obj_set(others, seen);
+            [fighters, others].iter().for_each(|s| obj_set(s, seen))
         }
         Effect::Sacrifice { players, set, .. } | Effect::SacrificeN { players, set, .. } => {
             player_set(players, seen);
@@ -348,5 +351,11 @@ pub(super) fn held_paid(k: u8, copy: bool, seen: &mut Seen) {
     match copy {
         true => seen.paid_held.1 |= 1 << k,
         false => seen.paid_held.0 |= 1 << k,
+    }
+}
+
+fn players(ps: &[gx_ir::filter::PlayerRef], seen: &mut Seen) {
+    for &p in ps {
+        player_ref(p, seen);
     }
 }

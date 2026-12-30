@@ -374,6 +374,17 @@ fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
     })
 }
 
+/// Lowers the abilities of a normal-layout face, handling paired Haunt faces (CR 702.55a-c) first.
+fn lower_normal_abilities(card: &mut Card, one_shot: bool, abs: &[Value]) -> Result<(), Refusal> {
+    if let Some(res) = mech::kw3::kw4::returns::haunt_face(card, one_shot, abs) {
+        return res;
+    }
+    for a in abs {
+        push_ability(card, one_shot, a)?;
+    }
+    Ok(())
+}
+
 /// [`lower_face`] with the face's kicker costs known to the flow family, its
 /// card types known to the statics lowering (CR 205.2).
 fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
@@ -408,9 +419,7 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
                     None,
                 ))
             } else {
-                for a in abs {
-                    push_ability(&mut card, one_shot, a)?;
-                }
+                lower_normal_abilities(&mut card, one_shot, abs)?;
                 // CR 603.11: a static and the triggers after it share a paragraph.
                 card.paragraphs = paragraphs::of(&card.abilities);
                 Ok((mech::kw3::bestow::layout(&card), Vec::new(), None))

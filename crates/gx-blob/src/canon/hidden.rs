@@ -76,7 +76,7 @@ pub(super) fn name(p: &Parts<'_>, w: &mut W<'_>, seat: u8) {
 /// Second pass, over what the first one wrote: the new numbers.
 pub(super) fn number(p: &Parts<'_>, w: &mut W<'_>, seat: u8) -> Result<(), CanonError> {
     if any(p, seat) {
-        order(p, w)?;
+        order(p, w, Some((seat, p.n)))?;
     }
     stay(p, w);
     for owner in 0..p.n {
@@ -179,9 +179,9 @@ fn place(z: u8, pos: u16) -> u32 {
 }
 
 /// Rewrites everything that names a slot, and the names of the cards themselves.
-pub(super) fn rewrite(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
+pub(super) fn rewrite(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>, seat: u8) {
     rewrite_slots(p, w, o);
-    rewrite_pools(p, w, o);
+    rewrite_pools(p, w, o, Some((seat, p.n)));
     rewrite_rest(p, w, o);
     for (s, &was) in o.slots.iter_mut().zip(w.was.iter()) {
         if was != 0 && was != HIDDEN_INCARNATION {

@@ -58,6 +58,8 @@ pub mod kind {
     pub const DRAW: u8 = 1;
     /// A seat's departure (`SeatLeaves`, CR 104.3).
     pub const SEAT_LEAVES: u8 = 58;
+    /// A coin flip or die roll (`Chance`, CR 705, 706).
+    pub const CHANCE: u8 = 57;
     /// An act (`Act`): here only one that is about to be done.
     pub const ACT: u8 = 62;
     /// The game's end (`GameOver`, CR 104.2).
@@ -607,6 +609,36 @@ fn prevent_then(you: bool, dk: DamageClass, then: DamageThen) -> Result<ReplDef,
     })
 }
 
+/// CR 706.2b, 706.6: roll an additional die and ignore the lowest roll before
+/// numerical modifiers apply (`CLASS_REROLL = 3`, `EXTRA_KEEP_HIGH_ARG = 0xFFE`).
+fn roll_extra_die_lowest() -> ReplDef {
+    ReplDef {
+        kind: kind::CHANCE,
+        zq: 0,
+        qualifier: qual::DIE,
+        class: 3,
+        flags: 0,
+        routine: routine::code(routine::ADD, 0xFFE),
+        affected: filter::YOU,
+        source: filter::ANY,
+    }
+}
+
+/// CR 702.89a, 614.1a: if the enchanted permanent would be destroyed, instead remove all damage marked on it
+/// and destroy this Aura.
+fn umbra_armor() -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: DIE,
+        qualifier: qual::DESTROYED,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::UMBRA_ARMOR, 0),
+        affected: filter::HOST,
+        source: filter::ANY,
+    }
+}
+
 /// The replacements of an amount: "you gain twice that much life instead"
 /// (sb-run16, CR 614.1a), "that much plus `n`", and "you get twice that many
 /// {E} instead" (CR 107.14), the seat's energy row.
@@ -703,19 +735,10 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             token_rows::times(*n, filter::YOU)
         }
         Repl::AnyTokensTimes(n) => token_rows::times(*n, filter::ANY),
-        // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
-        // instead remove all damage marked on it and destroy this Aura.
+        Repl::TokensUnderYou => token_rows::under_you(),
         Repl::UmbraArmor if crate::toggle::on("umbra-armor-dropped") => return Ok(()),
-        Repl::UmbraArmor => ReplDef {
-            kind: kind::ZONE_MOVE,
-            zq: DIE,
-            qualifier: qual::DESTROYED,
-            class: class::OTHER,
-            flags: 0,
-            routine: routine::code(routine::UMBRA_ARMOR, 0),
-            affected: filter::HOST,
-            source: filter::ANY,
-        },
+        Repl::UmbraArmor => umbra_armor(),
+        Repl::RollExtraDieLowest => roll_extra_die_lowest(),
     };
     out.push(def);
     Ok(())

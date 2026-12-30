@@ -113,6 +113,9 @@ pub enum Kind {
     AttackDespite = 23,
     /// Only the objects that its effect locked can attack (CR 508.1c, 611.2c); a check of an effect alone.
     OnlyTheseAttack = 26,
+    /// No more than `pips[0]` creatures may be declared as attackers attacking a permanent in scope that
+    /// passes [`Check::who`] each combat (CR 508.1c).
+    MaxAttackersOnPermanent = 27,
 }
 
 /// The pip byte of a [`Kind::AttackDespite`] check: what it passes over.

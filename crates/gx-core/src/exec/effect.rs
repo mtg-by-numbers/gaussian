@@ -517,6 +517,20 @@ impl Exec<'_> {
             let n = staged + crate::control::turn::combats_waiting(g);
             return Ok((n != 0).then_some((dur_kind, n)));
         }
+        if dur_kind == dur::DURING_EXTRA_TURN {
+            // CR 500.7, 611.2a: the extra turn was added just before, in this batch or an earlier
+            // one of the resolution; its tag (1..=15) names that turn alone.
+            let tag = (self.work.staged.iter().take(self.staged))
+                .rev()
+                .find(|e| e.event_kind() == Some(K::AddTurn))
+                .map(|e| e.flags())
+                .or_else(|| {
+                    let p = &g.regions_ref().turn_plan;
+                    (p.n_extra() > 0).then(|| p.extra_turns.get(1).copied().unwrap_or(0))
+                })
+                .unwrap_or(0);
+            return Ok((tag != 0).then_some((dur_kind, u32::from(tag))));
+        }
         if dur_kind == dur::END_OF_COMBAT_OF {
             // CR 611.2a, 109.4: whose phase is found as one goes on; the one that goes on now is not the next.
             let Some(si) = live_existing(g, on.1).filter(|_| on.0) else {
@@ -585,6 +599,11 @@ impl Exec<'_> {
         dur_kind: u8,
         (one, scope, id): (bool, u32, u8),
     ) -> Option<u8> {
+        if dur_kind == dur::WHILE_AFFECTED_TAPPED {
+            let there = one
+                && (guard::affected_tapped(g, dur_kind, scope) || self.staged_for(K::Tap, scope));
+            return there.then_some(0);
+        }
         let there = one
             && (guard::has_counter(g, dur_kind, (scope, id))
                 || self.staged_for(K::AddCounters, scope));

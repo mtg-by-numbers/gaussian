@@ -217,15 +217,51 @@ pub const fn link_tag(obj: u32) -> u16 {
     (o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12)
 }
 
-/// Decodes a non-zero 16-bit link tag into `(slot, low_4_incarnation_bits)`.
-/// `0` means no tagged object (`None`).
+/// What a `LinkedAbilityRecord`'s `value` holds (CR 607.2a; 12 "Redact"; #7825).
+/// One rule shared by `hidden_refs::stand_in` (both passes), `incarnation::tag_full`,
+/// `canon::link_edges`, and [`To::tag`]:
+/// - non-tag links are [`LinkValue::NotATag`];
+/// - rows with no live owner (`owner.incarnation == 0`) or non-public rows whose `value` was
+///   blanked to `0` by `blank_links_section` / `redact_links` because `owner` is hidden from the
+///   viewing seat are [`LinkValue::Blank`];
+/// - every other tag-valued row is [`LinkValue::Tag(slot, inc4)`], including `value == 0`
+///   (`slot 0, inc 0 mod 16`, e.g. incarnation 16) when `owner` is public.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LinkValue {
+    Tag(u16, u16),
+    Blank,
+    NotATag,
+}
+
+/// Classifies a link row's `value` using the single rule of [`LinkValue`].
 #[inline]
-pub(super) const fn decode_link_tag(tag: u16) -> Option<(u16, u16)> {
-    if tag == 0 {
-        None
-    } else {
-        Some((tag & 0x0FFF, tag >> 12))
+pub(super) fn link_value(link: u16, owner: u32, value: u16, owner_hidden: bool) -> LinkValue {
+    if !is_tag_valued_link(link) {
+        return LinkValue::NotATag;
     }
+    if value == 0
+        && (ObjRef::from_u32(owner).incarnation == 0
+            || (owner_hidden && !crate::redact::PUBLIC_LINKS.contains(&link)))
+    {
+        return LinkValue::Blank;
+    }
+    LinkValue::Tag(value & 0x0FFF, value >> 12)
+}
+
+/// Whether `owner` is hidden from `view` (`Some((seat, n))`): true when `owner`'s slot is hidden
+/// from `seat` now, or was already rewritten to a stand-in (`slot >= STAND_IN_BASE`).
+#[inline]
+pub(super) fn link_owner_hidden(owner: u32, slots: &[Slot], view: Option<(u8, usize)>) -> bool {
+    let Some((seat, n)) = view else {
+        return false;
+    };
+    let o = ObjRef::from_u32(owner);
+    o.incarnation != 0
+        && slots
+            .get(usize::from(o.slot))
+            .map_or(o.slot >= super::hidden_refs::STAND_IN_BASE, |s| {
+                crate::redact::hidden_from(s.zone, s.known, seat, n)
+            })
 }
 
 /// Where each slot's object goes: how every place that names one is rewritten.
@@ -294,10 +330,10 @@ impl To<'_> {
         }
     }
 
-    /// A 16-bit link tag; `0` and out-of-range slots stay.
-    fn tag(self, v: u16) -> u16 {
-        let Some((slot, inc)) = decode_link_tag(v) else {
-            return 0;
+    /// A 16-bit link tag; blanked rows, non-tag rows, and out-of-range slots stay.
+    fn tag(self, link: u16, owner: u32, v: u16, owner_hidden: bool) -> u16 {
+        let LinkValue::Tag(slot, inc) = link_value(link, owner, v, owner_hidden) else {
+            return v;
         };
         if usize::from(slot) >= self.inv.len() {
             return v;
@@ -334,6 +370,14 @@ macro_rules! rw {
     };
 }
 
+/// Destructures every field of `$r: &mut $t`, binding the fields before the semicolon as `&mut`
+/// and ignoring the rest by name so a new field on `$t` fails to compile at the visit site.
+macro_rules! visit_fields {
+    ($r:expr, $t:ident: $($f:ident),+; $($plain:ident),+ $(,)?) => {
+        let $t { $($f,)+ $($plain: _),+ } = $r;
+    };
+}
+
 /// Fails to build when a record has a field that is not listed: those before the semicolon name slots
 /// and are rewritten by hand in this module, the others name none.
 macro_rules! fields {
@@ -348,10 +392,6 @@ fields!(Slot: attached, stack_source, attach_head, attach_next;
     incarnation, card, face, zone, bits_owner, known, status, damage, timestamp, counters_0, counters_1,
     counters_2, spill, cast_x, cast_flags, stack_ability, targets_at, choice_at, pile, cast_as, down, base,
     origin, cmdr, ctl_base);
-fields!(LinkedAbilityRecord: owner, value; link);
-fields!(CeRecord: src, scope, until, regs; ts, routine, part, layer, bits_controller, dur_kind);
-fields!(Pending: source, subject;
-    ability, amount, batch, source_lki, subject_lki, controller, flags, group_at, reserve);
 fields!(SeatFacts: ring_bearer;
     turns_taken, ring_level, room, dungeon, dungeons_done, start_life, experience, tickets, ctl_by, reserve);
 fields!(CounterCell: slot; cell, stamp, next);
@@ -416,15 +456,39 @@ pub(super) fn rewrite_slots(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
 
 /// Visits every `ObjRef` stored in a continuous-effect record.
 pub(super) fn visit_ce_record(r: &mut CeRecord, f: &mut impl FnMut(u32) -> u32) {
-    (r.src, r.scope) = (f(r.src), f(r.scope));
-    if until_is_obj(r) {
-        r.until = f(r.until);
+    let (has_until, excl) = (until_is_obj(r), live_excl(r));
+    visit_fields!(r, CeRecord: src, scope, until, regs;
+        ts, routine, part, layer, bits_controller, dur_kind);
+    (*src, *scope) = (f(*src), f(*scope));
+    if has_until {
+        *until = f(*until);
     }
-    let excl = live_excl(r);
     if excl != 0 {
         let m = f(excl);
-        (r.regs[0], r.regs[1]) = (m as u16 as i16, (m >> 16) as u16 as i16);
+        (regs[0], regs[1]) = (m as u16 as i16, (m >> 16) as u16 as i16);
     }
+}
+
+/// Per-class skip flags used only by `hidden_refs` wrong-engine mutants.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Skip {
+    pub(super) pending: bool,
+    pub(super) stack_source: bool,
+    pub(super) delayed: bool,
+    pub(super) shields: bool,
+    pub(super) ce: bool,
+    pub(super) links: bool,
+}
+
+impl Skip {
+    const NONE: Self = Self {
+        pending: false,
+        stack_source: false,
+        delayed: false,
+        shields: false,
+        ce: false,
+        links: false,
+    };
 }
 
 /// Visits every `ObjRef` and 16-bit link tag in every pool of `o`: shared by
@@ -432,35 +496,74 @@ pub(super) fn visit_ce_record(r: &mut CeRecord, f: &mut impl FnMut(u32) -> u32) 
 pub(super) fn visit_pool_refs(
     o: &mut PartsMut<'_>,
     f: &mut impl FnMut(u32) -> u32,
-    tag: &mut impl FnMut(u32, u16) -> u16,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
 ) {
+    visit_pool_refs_skip(o, Skip::NONE, f, tag);
+}
+
+fn visit_pool_refs_skip(
+    o: &mut PartsMut<'_>,
+    skip: Skip,
+    f: &mut impl FnMut(u32) -> u32,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
+) {
+    visit_trigger_and_shield_refs(o, skip, f);
+    visit_link_and_effect_refs(o, skip, f, tag);
+}
+
+fn visit_trigger_and_shield_refs(o: &mut PartsMut<'_>, skip: Skip, f: &mut impl FnMut(u32) -> u32) {
     rw!(o.lki, f, Lki: old, new_ref, attached; from, to, bits_owner, refs, chars_copy);
     visit_held_images(o.lki, o.lki_free, o.lki_spill, f);
-    for (i, r) in o.pending.iter_mut().enumerate() {
-        if used(o.pending_free, i) {
-            (r.source, r.subject) = (f(r.source), f(r.subject));
+    if !skip.pending {
+        for (i, r) in o.pending.iter_mut().enumerate() {
+            if used(o.pending_free, i) {
+                visit_fields!(r, Pending: source, subject;
+                    ability, amount, batch, source_lki, subject_lki, controller, flags, group_at, reserve);
+                (*source, *subject) = (f(*source), f(*subject));
+            }
         }
     }
-    rw!(o.delayed, f, Delayed: source, named;
-        routine, subject_filter, named_lki, expires, kind, qualifier, controller, flags, player, reserve, number);
-    rw!(o.trig, f, TrigMark: source; ability, bits_last_turn);
-    rw!(o.shields, f, Shield: source, recipient; remaining, source_filter, rider, bits_controller, flags);
+    if !skip.delayed {
+        rw!(o.delayed, f, Delayed: source, named;
+            routine, subject_filter, named_lki, expires, kind, qualifier, controller, flags, player, reserve, number);
+    }
+    if !skip.links {
+        rw!(o.trig, f, TrigMark: source; ability, bits_last_turn);
+    }
+    if !skip.shields {
+        rw!(o.shields, f, Shield: source, recipient; remaining, source_filter, rider, bits_controller, flags);
+    }
     rw!(o.combatants, f, Combatant: obj, target, declared_target; flags, bits_band, defending, reserve);
-    for (i, r) in o.links.iter_mut().enumerate() {
-        let orig_owner = r.owner;
-        r.owner = f(r.owner);
-        if used(o.links_free, i) && is_tag_valued_link(r.link) {
-            r.value = tag(orig_owner, r.value);
+}
+
+fn visit_link_and_effect_refs(
+    o: &mut PartsMut<'_>,
+    skip: Skip,
+    f: &mut impl FnMut(u32) -> u32,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
+) {
+    if !skip.links {
+        for (i, r) in o.links.iter_mut().enumerate() {
+            let LinkedAbilityRecord { owner, value, link } = r;
+            let orig_owner = *owner;
+            *owner = f(*owner);
+            if used(o.links_free, i) && is_tag_valued_link(*link) {
+                *value = tag(*link, orig_owner, *value);
+            }
         }
     }
     rw!(o.piles, f, Pile: obj;
         len, flags, refs, comp_0_top, comp_1, comp_2, comp_3, comp_4, comp_5, comp_6, comp_7, comp_8, comp_9);
     rw!(o.stickers, f, Sticker: obj; sticker, owner, sticker_kind, value, ts);
-    for r in o.ce.iter_mut() {
-        visit_ce_record(r, f);
+    if !skip.ce {
+        for r in o.ce.iter_mut() {
+            visit_ce_record(r, f);
+        }
     }
-    for t in o.targets.iter_mut() {
-        *t = ObjRef::from_u32(f(t.to_u32()));
+    if !skip.pending {
+        for t in o.targets.iter_mut() {
+            *t = ObjRef::from_u32(f(t.to_u32()));
+        }
     }
     visit_choices(o.slots, o.facts, o.choices, f);
 }
@@ -470,19 +573,43 @@ pub(super) fn visit_pool_refs(
 pub(super) fn visit_all_refs(
     o: &mut PartsMut<'_>,
     f: &mut impl FnMut(u32) -> u32,
-    tag: &mut impl FnMut(u32, u16) -> u16,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
+) {
+    visit_all_refs_skip(o, Skip::NONE, f, tag);
+}
+
+pub(super) fn visit_all_refs_skip(
+    o: &mut PartsMut<'_>,
+    skip: Skip,
+    f: &mut impl FnMut(u32) -> u32,
+    tag: &mut impl FnMut(u16, u32, u16) -> u16,
 ) {
     for s in o.slots.iter_mut() {
-        (s.attached, s.stack_source) = (f(s.attached), f(s.stack_source));
+        visit_fields!(s, Slot: attached, stack_source;
+            attach_head, attach_next, incarnation, card, face, zone, bits_owner, known, status, damage,
+            timestamp, counters_0, counters_1, counters_2, spill, cast_x, cast_flags, stack_ability,
+            targets_at, choice_at, pile, cast_as, down, base, origin, cmdr, ctl_base);
+        *attached = f(*attached);
+        if !skip.stack_source {
+            *stack_source = f(*stack_source);
+        }
     }
-    visit_pool_refs(o, f, tag);
+    visit_pool_refs_skip(o, skip, f, tag);
     frames::visit_frames(o.frames, o.control, o.slots.len(), f, tag);
 }
 
 /// Rewrites every pool's references to CIx.
-pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
+pub(super) fn rewrite_pools(
+    p: &Parts<'_>,
+    w: &W<'_>,
+    o: &mut PartsMut<'_>,
+    view: Option<(u8, usize)>,
+) {
     let to = w.to();
-    visit_pool_refs(o, &mut |v| to.obj(v), &mut |_, t| to.tag(t));
+    visit_pool_refs(o, &mut |v| to.obj(v), &mut |link, owner, t| {
+        let owner_hidden = link_owner_hidden(owner, p.slots, view);
+        to.tag(link, owner, t, owner_hidden)
+    });
     for (i, r) in o.links.iter_mut().enumerate() {
         if is_seat_rule_link(r.link) && used(p.links.1, i) {
             r.owner = ObjRef::NONE.to_u32();

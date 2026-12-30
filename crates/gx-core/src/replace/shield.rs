@@ -130,10 +130,17 @@ fn serves<G: Source + ?Sized>(g: &G, e: &ReplEntry, staged: &[Event], ev: &Event
         return true;
     }
     let src = source(ev);
+    let one_only = gx_state::mutant::on("made-next-enter-one-only");
     staged
         .iter()
         .filter(|r| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield))
-        .all(|r| Some(r.a) == src)
+        .all(|r| {
+            if ev.event_kind() == Some(K::ZoneMove) && !one_only {
+                r.batch == ev.batch
+            } else {
+                Some(r.a) == src
+            }
+        })
 }
 
 /// Engine point `prevented-damage-triggers` (CR 120.8, 603.2g; wrong): fully
@@ -205,7 +212,7 @@ fn ended<G: Source + ?Sized>(
         return Ok(());
     };
     let once = match ev.event_kind() {
-        Some(K::DamageDealt | K::Draw) => true,
+        Some(K::DamageDealt | K::Draw | K::ZoneMove) => true,
         // A loss replaced by a text ends nothing by itself (CR 614.6).
         Some(K::SeatLeaves) => super::body::is_body(e.routine),
         _ => false,

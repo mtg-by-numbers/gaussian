@@ -44,6 +44,8 @@ pub(super) struct Offers {
     tokens: Vec<usize>,
     /// The length of the event log then, and the coins called since.
     pub(super) log: u64,
+    /// By engine handle, each object's slot at `log` (before a shuffle permutes library slots).
+    pub(super) slots: Vec<(String, usize)>,
     called: usize,
     /// Each seat's venture marker then: its dungeon and room (CR 309.4a).
     markers: Vec<(u16, u8)>,
@@ -61,6 +63,13 @@ impl Driver<'_> {
         let on = |o: &ObjectRead| (!o.counters.is_empty()).then(|| (o.slot, o.counters.clone()));
         let counters =
             (read.as_ref()).map_or_else(Vec::new, |r| battlefield(r).filter_map(on).collect());
+        let slots = read.as_ref().map_or_else(Vec::new, |r| {
+            r.zones
+                .iter()
+                .flat_map(|z| &z.2)
+                .flat_map(|o| o.handles.iter().map(move |h| (h.clone(), o.slot)))
+                .collect()
+        });
         let token = |o: &ObjectRead| o.token().then_some(o.slot);
         let tokens = read.map_or_else(Vec::new, |r| battlefield(&r).filter_map(token).collect());
         self.auto_choice.offers = Offers {
@@ -69,6 +78,7 @@ impl Driver<'_> {
             tokens,
             resolved,
             log,
+            slots,
             markers,
             coin_called: self.auto_choice.offers.coin_called,
             ..Offers::default()

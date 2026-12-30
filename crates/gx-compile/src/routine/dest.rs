@@ -200,6 +200,20 @@ fn held_exile(s: &ObjSet, d: Destination, t: &super::Text<'_>) -> Option<u8> {
     }
 }
 
+/// Dispatches `Effect::Counter` and `Effect::CounterWhen` to [`counter`] / [`counter_when`].
+pub(super) fn counter_any(
+    e: &Effect,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        Effect::Counter(s, d) => counter(s, *d, alone, c, t),
+        Effect::CounterWhen { on, to, when } => counter_when(on, *to, when, alone, c, t),
+        _ => Ok(()),
+    }
+}
+
 /// Compiles `Counter(s, d)`: each spell countered goes to `d` (CR 701.6a, 614.6); the graveyard,
 /// where the rules put it, is not written.
 pub(super) fn counter(
@@ -209,18 +223,148 @@ pub(super) fn counter(
     c: &mut Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
-    let (to, _) = match d {
-        Destination::Graveyard => {
-            return super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"));
-        }
-        Destination::Exile | Destination::Hand => set_zone(d)?,
-        Destination::LibraryTop | Destination::LibraryBottom => {
-            c.library = true;
-            set_zone(d)?
-        }
-        _ => return Err("compile:counter destination".into()),
+    if t.this_way.read()
+        && !alone
+        && d != Destination::Graveyard
+        && let ObjSet::One(o) = s
+    {
+        return counter_tracked(*o, d, None, c, t);
+    }
+    let Some(to) = counter_to(d, c)? else {
+        return super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"));
     };
     super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}, #{to}"))
+}
+
+/// The destination operand of `COUNTER` for `d` (`None` for the default graveyard).
+fn counter_to(d: Destination, c: &mut Compiled) -> Result<Option<u16>, Refusal> {
+    match d {
+        Destination::Graveyard => Ok(None),
+        Destination::Exile | Destination::Hand => Ok(Some(set_zone(d)?.0)),
+        Destination::LibraryTop | Destination::LibraryBottom => {
+            c.library = true;
+            Ok(Some(set_zone(d)?.0))
+        }
+        _ => Err("compile:counter destination".into()),
+    }
+}
+
+/// Emits `COUNTER` on `obj` to `to`, optionally gated by `when` (CR 701.6a, 614.6).
+fn emit_counter_to(
+    obj: &str,
+    to: u16,
+    when: Option<&Filter>,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(when) = when.filter(|_| !crate::toggle::on("counter-dest-when-ignored")) else {
+        t.lines.push(format!("COUNTER {obj}, #{to}"));
+        return Ok(());
+    };
+    let fid = super::filter_ref(c, when, t)?;
+    let mark = t.next;
+    let cond = t.reg()?;
+    t.lines.push(format!("TEST r{cond}, {fid}, {obj}"));
+    let jump = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("COUNTER {obj}"));
+    let skip = t.lines.len();
+    t.lines.push(String::new());
+    let then = t.pc();
+    t.lines.push(format!("COUNTER {obj}, #{to}"));
+    let end = t.pc();
+    t.lines[jump] = format!("JUMP_IF r{cond}, #{then}");
+    t.lines[skip] = format!("JUMP #{end}");
+    t.release(mark, c);
+    Ok(())
+}
+
+/// Compiles a single-spell `COUNTER` whose result is read by a later instruction (e.g.
+/// `PlayGrant` over `InZone(Exile, Moved(at))`, CR 400.7, 614.6, 701.6a): records the new object
+/// in a set only when the spell was actually countered AND `when` (if any) matched so this effect
+/// itself redirected it (never when another replacement effect exiled a non-matching spell).
+fn counter_tracked(
+    o: ObjRef,
+    d: Destination,
+    when: Option<&Filter>,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(to) = counter_to(d, c)? else {
+        return Err("compile:counter destination".into());
+    };
+    let obj = super::resolve_obj(o, t)?;
+    let s = super::sacrifice::free_set_past_library(t, "kept counter")?;
+    let mark = t.next;
+    let n = t.reg()?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    if let Some(when) = when.filter(|_| !crate::toggle::on("counter-dest-when-ignored")) {
+        let fid = super::filter_ref(c, when, t)?;
+        let cond = t.reg()?;
+        t.lines.push(format!("TEST r{cond}, {fid}, {obj}"));
+        let jump = t.lines.len();
+        t.lines.push(String::new());
+        t.lines.push(format!("COUNTER {obj}"));
+        let done = t.lines.len();
+        t.lines.push(String::new());
+        let then = t.pc();
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+        t.lines.push(format!("COUNTER {obj}, #{to}"));
+        let left = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{left}, s{s}, #0"));
+        t.lines.push(format!("SUB r{n}, r{n}, r{left}"));
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        let skip = t.lines.len();
+        t.lines.push(String::new());
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        let end = t.pc();
+        t.lines[jump] = format!("JUMP_IF r{cond}, #{then}");
+        t.lines[done] = format!("JUMP #{end}");
+        t.lines[skip] = format!("JUMP_IF_NOT r{n}, #{end}");
+    } else {
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+        t.lines.push(format!("COUNTER {obj}, #{to}"));
+        let left = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{left}, s{s}, #0"));
+        t.lines.push(format!("SUB r{n}, r{n}, r{left}"));
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        let skip = t.lines.len();
+        t.lines.push(String::new());
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        let end = t.pc();
+        t.lines[skip] = format!("JUMP_IF_NOT r{n}, #{end}");
+    }
+    t.release(mark, c);
+    super::results::leave(t, t.this_way.at, super::results::Place::Set(s));
+    Ok(())
+}
+
+/// Compiles `CounterWhen { on, to, when }`: counters a single spell, redirecting to `to` only
+/// when it matches `when` (CR 701.6a, 614.6).
+pub(super) fn counter_when(
+    s: &ObjSet,
+    d: Destination,
+    when: &Filter,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    if alone {
+        return Err("compile:counter destination".into());
+    }
+    let ObjSet::One(o) = s else {
+        return Err("compile:counter destination".into());
+    };
+    if t.this_way.read() && d != Destination::Graveyard {
+        return counter_tracked(*o, d, Some(when), c, t);
+    }
+    let Some(to) = counter_to(d, c)? else {
+        return counter(s, d, alone, c, t);
+    };
+    let obj = super::resolve_obj(*o, t)?;
+    emit_counter_to(&obj, to, Some(when), c, t)
 }
 
 /// The routine text of a move to `d`, `{o}` standing for the moved object.

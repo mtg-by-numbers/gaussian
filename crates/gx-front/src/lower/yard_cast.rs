@@ -239,6 +239,11 @@ fn way((from, entry): (Zone, bool), terms: &Value) -> Result<Casting, Refusal> {
         Some(("Using", k)) if from == Zone::Graveyard && k.str() == Some("Mutate") => {
             return Ok(Casting::YardMutate);
         }
+        Some(("Using", k))
+            if from == Zone::Graveyard && matches!(k.str(), Some("Blitz" | "Warp")) =>
+        {
+            return Ok(Casting::YardAlt);
+        }
         Some(("Additional", c)) => (true, c),
         Some(("Alternate", c)) => (false, c),
         _ => return Err(deny()),

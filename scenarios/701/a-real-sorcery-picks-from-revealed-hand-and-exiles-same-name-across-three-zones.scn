@@ -1,0 +1,77 @@
+# Four seats. A real sorcery (Oracle id a7ebe748-c3de-402f-8a6e-236a6413c0f8)
+# has target player reveal their hand, lets you choose a non-basic-land card
+# from it, then searches that player's graveyard, hand, and library for all
+# cards with the same name as the chosen card and exiles them (CR 701.23a,
+# 701.23b, 400.2). Public graveyard copies are found automatically, hidden hand
+# and library copies may be found, and battlefield copies are untouched.
+scenario a-real-sorcery-picks-from-revealed-hand-and-exiles-same-name-across-three-zones
+cites 701.23a 701.23b
+source cr-rule 701.23a
+seats 4
+format commander
+tag search exile hand graveyard library oracle multiplayer
+def "Stand-in Extractor" oracle a7ebe748-c3de-402f-8a6e-236a6413c0f8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Extractor" as @s
+mana p1 {2}{U}{B}
+card p2 hand "Stand-in Plain" as @h_land
+card p2 hand "Stand-in Bear" as @h_bear1
+card p2 hand "Stand-in Bear" as @h_bear2
+card p2 hand "Stand-in Bolt" as @h_bolt
+card p2 graveyard "Stand-in Bear" as @g_bear
+card p2 library "Stand-in Bear" as @l_bear
+card p2 library "Stand-in Bolt" as @l_other
+card p2 battlefield "Stand-in Bear" as @bf_bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 7
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p2 1 2 3 4 5 6 7 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Basic land is not a legal choice; Bear and Bolt are offered.
+decision p1 choose
+not-offered choose @h_land
+offered choose @h_bear1
+offered choose @h_bolt
+
+[actions]
+p1 choose @h_bear1
+
+[expect]
+# 3-zone search offers the matching cards in p2's hand and library, not Bolt or basic land.
+decision p1 choose
+done-offered
+known-to @l_other p1
+offered choose @h_bear1
+offered choose @h_bear2
+offered choose @l_bear
+not-offered choose @h_bolt
+not-offered choose @h_land
+
+[actions]
+p1 choose @h_bear1
+p1 choose @h_bear2
+p1 choose @l_bear
+
+[expect]
+zone @g_bear exile
+zone @h_bear1 exile
+zone @h_bear2 exile
+zone @l_bear exile
+zone @bf_bear battlefield
+zone @h_bolt hand
+zone @h_land hand

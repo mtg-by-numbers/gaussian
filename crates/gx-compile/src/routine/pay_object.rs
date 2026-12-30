@@ -71,8 +71,9 @@ pub(super) fn line(
         return None;
     }
     let exiled = exiles_became(x) && t.became == Zone::Graveyard;
+    let top = exiles_top(x);
     let f = named(x);
-    if f.is_none() && !exiled {
+    if f.is_none() && !exiled && top.is_none() {
         return None;
     }
     if payer.is_some() && hits_source_controller(t.effects) {
@@ -81,10 +82,54 @@ pub(super) fn line(
         ));
     }
     let payer = payer.unwrap_or(&PlayerRef::You);
-    Some(match f {
-        Some(f) => emit(&f, payer, c, t),
-        None => exile_became(payer, c, t),
+    Some(match (f, top) {
+        (Some(f), _) => emit(&f, payer, c, t),
+        (_, Some(top)) => exile_top(top, payer, c, t),
+        _ => exile_became(payer, c, t),
     })
+}
+
+/// Whether `x` is "exile the top/bottom (filtered) card of a library/graveyard" and nothing else.
+fn exiles_top(x: &Pay) -> Option<&gx_ir::filter::Top> {
+    let [
+        CostPart::Move {
+            set: ObjSet::Top(top),
+            count: 1,
+            to: Destination::Exile,
+        },
+    ] = x.cost.parts.as_slice()
+    else {
+        return None;
+    };
+    Some(top)
+}
+
+/// Optional/unless payment exiling one card taken from an end of a zone (CR 404.2, 608.2d).
+fn exile_top(
+    top: &gx_ir::filter::Top,
+    payer: &PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let n = super::pay::ordinal(t);
+    let paid = t.reg()?;
+    let mark = t.next;
+    let s = sacrifice::free_set(t, "pay exile")?;
+    super::each_obj::take_from_end(top, s, c, t)?;
+    t.release(mark, c);
+    t.lines.push(format!("COUNT_SET r{paid}, s{s}, #0"));
+    let gone = super::flow::hole(t);
+    let seat = player(payer, t)?;
+    t.lines.push(format!("CHOOSE_MAY r{paid}, {seat}"));
+    t.release(mark, c);
+    let no = super::flow::hole(t);
+    t.lines.push(format!("MOVE_SET s{s}, #5, #3"));
+    t.lines.push(format!("COUNT_SET r{paid}, s{s}, #0"));
+    let end = t.pc();
+    super::flow::fill(t, gone, format!("JUMP_IF_NOT r{paid}, #{end}"));
+    super::flow::fill(t, no, format!("JUMP_IF_NOT r{paid}, #{end}"));
+    t.chosen_pays.push((n, paid));
+    Ok(())
 }
 
 /// Whether `x` is "exile it" of the card the ability's source became and nothing else.

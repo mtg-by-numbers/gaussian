@@ -1,0 +1,44 @@
+# CR 606.3 (ruling 2026-08-21): an instant that lets you activate loyalty abilities of Jace
+# planeswalkers you control on any player's turn any time you could cast an instant and
+# empowers Jace 8 creates a Jace token (not putting counters on a nontoken Jace), lets you
+# activate a Jace planeswalker on an opponent's turn, and still limits each to once per turn.
+scenario a-real-instant-lets-jace-planeswalkers-activate-at-instant-speed
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+def "MachInst" oracle 89bd056d-8f5b-4d0e-b80a-58a984e21100
+def "JaceWalker" oracle 4126bab7-6a2a-43b2-ba65-77299f9bb8cf
+def "BlueLand" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+[setup]
+card p1 hand "MachInst" as @inst
+card p1 battlefield "JaceWalker" counter loyalty 4 as @jace
+card p1 battlefield "BlueLand" as @u1
+card p1 battlefield "BlueLand" as @u2
+card p1 battlefield "BlueLand" as @u3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+[actions]
+# p2 passes priority in p2's main1; p1 casts @inst.
+p2 pass
+p3 pass
+p4 pass
+p1 cast @inst pay @u1 pay @u2 pay @u3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Still p2's main1: p2 passes priority to p1, who can now activate @jace at instant speed.
+p2 pass
+p3 pass
+p4 pass
+[expect]
+# Ruling 2026-08-21: Empower Jace 8 created a Jace token and did not put counters on nontoken @jace.
+tokens p1 1 planeswalker
+counter @jace loyalty 4
+decision p1 priority main1
+offered activate @jace 0

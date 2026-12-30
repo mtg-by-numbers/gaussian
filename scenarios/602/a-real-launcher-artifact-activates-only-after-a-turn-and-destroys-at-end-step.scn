@@ -1,0 +1,84 @@
+# CR 302.6, 602.5b: four seats; 11720db4 can be activated only if its controller has
+# controlled it continuously since the beginning of their most recent turn, can be activated
+# multiple times in one turn (targeting different players), and is destroyed at the beginning
+# of the next end step (2004-10-04 rulings).
+scenario a-real-launcher-artifact-activates-only-after-a-turn-and-destroys-at-end-step
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag artifact activated delay oracle multiplayer
+def "Iron Cannon" oracle 11720db4-5b6b-49ba-bf31-4d944921d6f1
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Iron Cannon" as @cannon
+card p1 battlefield "Plain Forest" as @f1
+card p1 battlefield "Plain Forest" as @f2
+card p1 battlefield "Plain Forest" as @f3
+card p1 battlefield "Plain Forest" as @f4
+card p1 battlefield "Plain Forest" as @f5
+card p1 battlefield "Plain Forest" as @f6
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1 number 3
+priority p1
+
+[actions]
+# Cast Iron Cannon in p1's main1: it is not controlled since the start of p1's most recent turn.
+p1 cast @cannon pay @f1 pay @f2 pay @f3 pay @f4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cannon battlefield
+not-offered activate @cannon
+
+[actions]
+# Advance to p1's next turn (turn 7): now p1 has controlled it continuously since turn start.
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+# Activate twice, targeting p2 and p3 (2004-10-04 ruling: does not tap).
+p1 activate @f1
+p1 activate @f2
+p1 activate @cannon target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @f3
+p1 activate @f4
+p1 activate @cannon target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+zone @cannon battlefield
+
+[actions]
+# At the beginning of the next end step, both delayed triggers fire and destroy Iron Cannon.
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cannon graveyard

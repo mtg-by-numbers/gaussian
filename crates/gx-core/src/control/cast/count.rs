@@ -114,6 +114,11 @@ fn fillable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: (u16, u8, u32),
     places: usize,
 ) -> Result<usize, StepError> {
+    if cx.env.target_totals
+        && let Some(have) = candidates::total::max_picks(cx, (spell, i), at, places)?
+    {
+        return Ok(have);
+    }
     let mut have = 0usize;
     match spell.targets.get(i) {
         Some(t) if t.filter.needs & needs::TARGETS != 0 => {

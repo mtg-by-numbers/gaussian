@@ -10,9 +10,14 @@ const WARD: &str = "ed854708-5a65-4293-bebc-d7c639407ba5";
 const BLAST: &str = "92f4bdfd-1c84-4541-bc46-2a65c39de717";
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 
-/// Four seats (40 shield rows): 6 prevention shields (4 players + 2 creatures), 1 spell held on
-/// the stack, then 36 resolved spells (rows 7..39 filled, spells 34..36 reclaim dead rows via
-/// `ShieldEnd` + `ShieldAdd` in one batch), then the held spell resolves and damage tests the
+/// The spells of [`full_table_reclaim_scenario`] that are aimed at one creature.
+const GONE: usize = 31;
+
+/// Four seats (40 shield rows): 8 prevention shields (4 players + 4 creatures), 1 spell held on
+/// the stack, then 31 spells aimed at one creature. The last one kills it, and its row and the
+/// creature's shield are used up; the other 30 never resolve, so their rows stay (CR 608.2b). Of five
+/// spells more, all on the stack at once, two take the free rows and three reclaim dead rows via
+/// `ShieldEnd` + `ShieldAdd` in one batch. Then they and the held spell resolve and damage tests the
 /// live prevention shields.
 fn full_table_reclaim_scenario() -> String {
     let n = 36;
@@ -34,6 +39,7 @@ card p1 battlefield \"Arm Imprint\"
 card p1 battlefield \"Ward Fox\" as @fox
 card p1 battlefield \"Moss Bear\" as @mine
 card p2 battlefield \"Moss Bear\" as @theirs
+card p2 battlefield \"Moss Bear\" as @victim counter -1/-1 1
 card p1 hand \"All Blast\" as @blast
 card p1 hand \"Hot Shock\" as @held
 "
@@ -70,20 +76,16 @@ p3 pass
 p4 pass
 ",
     );
-    for i in 1..=n {
-        s.push_str(&format!(
-            "p1 cast @s{i} target p2
-p1 pass
-p2 pass
-p3 pass
-p4 pass
-p1 pass
-p2 pass
-p3 pass
-p4 pass
-"
-        ));
+    let round = "p1 pass\np2 pass\np3 pass\np4 pass\n";
+    // Each cast is followed by the round in which the trigger that says where it goes resolves.
+    for i in 1..=GONE {
+        s.push_str(&format!("p1 cast @s{i} target @victim\n{round}"));
     }
+    s.push_str(&round.repeat(GONE));
+    for i in GONE + 1..=n {
+        s.push_str(&format!("p1 cast @s{i} target p2\n{round}"));
+    }
+    s.push_str(&round.repeat(n - GONE));
     s.push_str(&format!(
         "p1 pass
 p2 pass
@@ -106,9 +108,12 @@ life p1 39
 life p2 {}
 zone @held exile
 zone @blast exile
+zone @victim graveyard
+zone @s1 graveyard
+zone @s{GONE} exile
 zone @s{n} exile
 ",
-        120 - 2 * (n + 1) - 1
+        120 - 2 * (n - GONE + 1) - 1
     ));
     s
 }
@@ -123,10 +128,10 @@ fn resolved_spell_reclaim_is_undone_saved_and_loaded() {
     let Some((mut e, acts, wants)) = game(&sc) else {
         return;
     };
-    // Play through the first 33 resolved spells (6 prevention + 1 held + 33 resolved = 40 rows),
-    // then undo/save/load/fork every remaining action (spells 34..36 reclaiming dead rows,
+    // Play through the 31 spells (8 prevention + 1 held + 31 = 40 rows), then undo/save/load/fork
+    // every remaining action (the five spells more, three of them reclaiming dead rows, those and
     // the held spell resolving, and All Blast testing the live prevention shields).
-    let tail = 3 * 9 + 4 + 9;
+    let tail = 5 * 5 + 5 * 4 + 4 + 9;
     let prefix = acts.len() - tail;
     for a in &acts[..prefix] {
         e.apply(a).expect("prefix action");

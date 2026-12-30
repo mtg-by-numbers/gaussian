@@ -659,6 +659,9 @@ impl Program for RealBook {
     fn has_cant_enter(&self) -> bool {
         self.replace.cant_enter()
     }
+    fn has_chance_rows(&self) -> bool {
+        self.replace.chance()
+    }
     fn repl_token(&self, card: u16, rider: u16) -> u16 {
         self.replace.token(card, rider)
     }

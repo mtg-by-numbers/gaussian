@@ -180,6 +180,25 @@ fn single_element_union_has_same_meaning() {
     assert!(!same_meaning(&union_two, &[], &union_two, &single));
 }
 
+/// Cards seen in a library are those still there; on the battlefield, or of another look, they are not
+/// the same words (CR 400.7).
+#[test]
+fn seen_cards_still_in_their_zone_have_same_meaning() {
+    let v = |s: &str| gx_front::json::parse(s.as_bytes()).expect("json");
+    let within = |n: u8, zone: &str| {
+        v(&format!(
+            r#"{{"args":{{"objects":{{"args":{n},"kind":"Observed"}},"zone":"{zone}"}},"kind":"InZone"}}"#
+        ))
+    };
+    let seen = v(r#"{"args":0,"kind":"Observed"}"#);
+    let there = within(0, "Library");
+    assert!(same_meaning(&seen, &[], &seen, &there));
+    assert!(same_meaning(&there, &[], &there, &seen));
+    for other in [within(1, "Library"), within(0, "Battlefield")] {
+        assert!(!same_meaning(&seen, &[], &seen, &other));
+    }
+}
+
 #[test]
 fn skips_member_consumed_with_reason() {
     let rec = synthetic_rec(

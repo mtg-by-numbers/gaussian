@@ -4,7 +4,8 @@
 //! live `Lki` row `old -> new_ref`, or unpacked `Replace` `ZoneMove` from `a`.
 
 use super::frames::replace_links_and_tags;
-use super::rewrite::{HIDDEN_NAMED, HIDDEN_SPELL, is_tag_valued_link, visit_all_refs};
+use super::hidden_refs::STAND_IN_BASE;
+use super::rewrite::{HIDDEN_NAMED, HIDDEN_SPELL, LinkValue, link_value, visit_all_refs};
 use super::{CanonError, PartsMut, W, used};
 use crate::redact::hidden_from;
 use gx_state::facts;
@@ -28,17 +29,17 @@ fn live_obj(v: u32, len: usize) -> Option<ObjRef> {
     (r.incarnation != 0 && !is_hidden(r.incarnation) && usize::from(r.slot) < len).then_some(r)
 }
 
-fn tag_full(owner: u32, t: u16, len: usize, acc: &[u64]) -> Option<(u16, u16)> {
+fn tag_full(link: u16, owner: u32, t: u16, len: usize, acc: &[u64]) -> Option<(u16, u16)> {
     let o = ObjRef::from_u32(owner);
-    if o.incarnation == 0
-        || acc
-            .get(usize::from(o.slot))
-            .is_some_and(|&a| a & HIDDEN_BIT != 0)
-        || (t == 0 && gx_state::mutant::on("seat-copy-skips-zero-link-tag"))
-    {
+    let owner_hidden = acc
+        .get(usize::from(o.slot))
+        .map_or(o.slot >= STAND_IN_BASE, |&a| a & HIDDEN_BIT != 0);
+    let LinkValue::Tag(slot, inc4) = link_value(link, owner, t, owner_hidden) else {
+        return None;
+    };
+    if t == 0 && gx_state::mutant::on("seat-copy-skips-zero-link-tag") {
         return None;
     }
-    let (slot, inc4) = (t & 0x0FFF, t >> 12);
     let raw = *acc
         .get(usize::from(slot))
         .filter(|_| usize::from(slot) < len)?;
@@ -119,8 +120,7 @@ fn collect_links(o: &mut PartsMut<'_>, w: &mut W<'_>, n: &mut usize) -> Result<(
     let len = o.slots.len();
     for (i, r) in o.links.iter().enumerate() {
         if used(o.links_free, i)
-            && is_tag_valued_link(r.link)
-            && let Some((s, full)) = tag_full(r.owner, r.value, len, w.acc)
+            && let Some((s, full)) = tag_full(r.link, r.owner, r.value, len, w.acc)
         {
             push(w.edges, n, s, full, 0)?;
         }
@@ -135,10 +135,10 @@ fn collect_links(o: &mut PartsMut<'_>, w: &mut W<'_>, n: &mut usize) -> Result<(
         }
     }
     let mut err = None;
-    replace_links_and_tags(o.frames, o.control, o.slots, |is_link, a, b| {
+    replace_links_and_tags(o.frames, o.control, o.slots, |is_link, link, a, b| {
         if is_link && b != 0 && !is_hidden(b) && (a as usize) < len {
             err = err.or_else(|| push(w.edges, n, a as u16, b, LINKED).err());
-        } else if !is_link && let Some((s, full)) = tag_full(a, b, len, w.acc) {
+        } else if !is_link && let Some((s, full)) = tag_full(link, a, b, len, w.acc) {
             err = err.or_else(|| push(w.edges, n, s, full, 0).err());
         }
     });
@@ -173,7 +173,7 @@ fn collect(
             }
             v
         },
-        &mut |_, t| t,
+        &mut |_, _, t| t,
     );
     if let Some(e) = err {
         return Err(e);
@@ -245,8 +245,8 @@ pub(super) fn renumber(
                 .to_u32()
             })
         },
-        &mut |owner, t| {
-            tag_full(owner, t, len, w.acc).map_or(t, |(s, full)| {
+        &mut |link, owner, t| {
+            tag_full(link, owner, t, len, w.acc).map_or(t, |(s, full)| {
                 (s & 0x0FFF) | ((lookup(w, s, full) & 0x000F) << 12)
             })
         },

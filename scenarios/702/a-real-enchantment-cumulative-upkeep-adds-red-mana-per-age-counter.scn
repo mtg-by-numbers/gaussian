@@ -1,0 +1,42 @@
+# Four seats. A real enchantment (Oracle id 796009b3-73b5-42c0-a490-66f12be5a42e) with
+# cumulative upkeep—add {R} starts with two age counters. At its controller's upkeep the
+# trigger puts a third age counter; paying adds {R}{R}{R} to the pool in upkeep (CR 702.24a).
+scenario a-real-enchantment-cumulative-upkeep-adds-red-mana-per-age-counter
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost mana oracle multiplayer
+def "Stand-in Braid" oracle 796009b3-73b5-42c0-a490-66f12be5a42e
+
+[setup]
+card p1 battlefield "Stand-in Braid" as @b counter age 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b age 3
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @b battlefield
+counter @b age 3
+pool p1 3
+decision p1 priority upkeep

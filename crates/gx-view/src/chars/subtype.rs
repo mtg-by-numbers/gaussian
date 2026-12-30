@@ -111,7 +111,11 @@ pub fn creature_type(prog: &dyn Program, id: u16) -> bool {
 pub(super) fn is_op(op: Op) -> bool {
     matches!(
         op,
-        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes
+        Op::AddSubtypes
+            | Op::RemoveSubtypes
+            | Op::SetSubtypes
+            | Op::SetCreatureSubtypes
+            | Op::ClearLandSubtypes
     )
 }
 
@@ -326,6 +330,20 @@ fn clear_for_set(
     }
 }
 
+/// Clears only land subtypes from `cur` (CR 205.3i, 305.7); creature/artifact/enchantment subtypes stay.
+fn clear_land_subtypes(prog: &dyn Program, cur: &mut ObjectSubtypes, flags: &mut u8) {
+    if gx_state::mutant::on("clear-land-subtypes-clears-all") {
+        *cur = NONE;
+        *flags &= !ch_flag::ALL_CREATURE_TYPES;
+        return;
+    }
+    for id in cur.iter_mut() {
+        if *id != 0 && prog.subtype_types(*id) & ty::LAND != 0 {
+            *id = 0;
+        }
+    }
+}
+
 /// CR 305.7: when `Op::SetSubtypes` sets a land's subtype to one or more basic
 /// land types, remove its printed keywords, protection, and printed abilities.
 fn strip_for_basic_land(prog: &dyn Program, x: &mut ChEntry, ids: [u16; 4], all: bool, t: u16) {
@@ -343,21 +361,19 @@ fn strip_for_basic_land(prog: &dyn Program, x: &mut ChEntry, ids: [u16; 4], all:
 /// whose card-type kinds both are requested and match `x`'s current card
 /// types; skips any added or set subtype id whose kind fits none of `x`'s
 /// current card types (an id no list names stays), and sets
-/// `ALL_CREATURE_TYPES` only on a creature or kindred. More ids than the cells
-/// hold (eight, #1994) is a capacity stall (02 "Limits").
-pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
-    let t = super::types(x);
+fn apply_op(
+    prog: &dyn Program,
+    x: &mut ChEntry,
+    cur: &mut ObjectSubtypes,
+    p: &Part,
+    ids: [u16; 4],
+    t: u16,
+) {
     let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
-    // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
-    // replaces it only when creature/kindred types are being replaced, a
-    // remove ends it only when it removes every one; CR 205.3d grants it only
-    // to creatures and kindred.
     let all = p.arg == ALL_CREATURE_TYPES;
-    let ids = if all { [0; 4] } else { ids(p.arg) };
-    let mut cur = of(prog, x);
     match p.op {
         Op::SetSubtypes => {
-            clear_for_set(prog, &mut cur, &mut x.flags, ids, all, t);
+            clear_for_set(prog, cur, &mut x.flags, ids, all, t);
             if all && can_all {
                 x.flags |= ch_flag::ALL_CREATURE_TYPES;
             }
@@ -373,10 +389,31 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
                 x.flags |= ch_flag::ALL_CREATURE_TYPES;
             }
         }
+        // CR 205.3i, 305.7: only the land subtypes go; creature/artifact/enchantment subtypes stay.
+        Op::ClearLandSubtypes if t & ty::LAND != 0 => {
+            clear_land_subtypes(prog, cur, &mut x.flags);
+        }
         Op::AddSubtypes if all && can_all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
         Op::RemoveSubtypes if all => x.flags &= !ch_flag::ALL_CREATURE_TYPES,
         _ => {}
     }
+}
+
+/// `ALL_CREATURE_TYPES` only on a creature or kindred. More ids than the cells
+/// hold (eight, #1994) is a capacity stall (02 "Limits").
+pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
+    let t = super::types(x);
+    // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
+    // replaces it only when creature/kindred types are being replaced, a
+    // remove ends it only when it removes every one; CR 205.3d grants it only
+    // to creatures and kindred.
+    let ids = if p.arg == ALL_CREATURE_TYPES {
+        [0; 4]
+    } else {
+        ids(p.arg)
+    };
+    let mut cur = of(prog, x);
+    apply_op(prog, x, &mut cur, p, ids, t);
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {
             if *c != 0 && ids.contains(c) {

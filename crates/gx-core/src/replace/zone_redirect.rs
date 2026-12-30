@@ -79,7 +79,14 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
             matches!(affected(ev), Affected::Obj(v) if opponent_owned_nontoken_creature(g, ch, e, v))
         }
         filter::ENTERING_OPPONENT_CREATURE => {
-            let Some(you) = you_of(g, ch, e) else {
+            let you = if e.shield != gx_view::repl_index::NIL
+                && e.source == u32::from(gx_state::event::SEAT_NONE)
+            {
+                super::filters::doer_of(g, ch, e)
+            } else {
+                you_of(g, ch, e)
+            };
+            let Some(you) = you else {
                 return Some(false);
             };
             crate::act::entering::grant::entering_read(g, prog, ch, staged, ev)
@@ -127,6 +134,40 @@ fn opponent_owned_nontoken_creature<G: EmitStore + ?Sized>(
         && s.status & (status::TOKEN | status::COPY) == 0
         && gx_view::chars::get(ch, si)
             .is_some_and(|c| gx_view::chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)
+}
+
+/// `ZONE_REPL` [`routine::UNDER_YOU`]: the entering permanent enters under the replacement's
+/// controller's control instead (CR 614.1c, 616.1b).
+pub(super) fn under_you<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    // Engine point (CR 614.1c, 616.1b, wrong): entering controller change is ignored.
+    if gx_state::mutant::on("enter-under-you-ignored") {
+        return Ok(0);
+    }
+    let Some(ctl) = super::filters::doer_of(g, ch, e) else {
+        return Ok(0);
+    };
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let moved = if ev.cause == Cause::Create as u8 {
+        let patched = ev.flags() & gx_state::event::emit::CREATE_PATCH != 0;
+        let ev = ev.with_seat(ctl);
+        if patched {
+            ev
+        } else {
+            ev.with_b((ev.b & 0x00FF_FFFF) | (u32::from(ctl) << 24))
+        }
+    } else {
+        ev.with_c(zone::with_under(ev.c(), ctl))
+    };
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = moved;
+    }
+    Ok(result::MODIFIED)
 }
 
 /// Runs `ZONE_REPL`'s `arg` on row `at`; returns the result bit.

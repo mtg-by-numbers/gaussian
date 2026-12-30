@@ -1006,10 +1006,11 @@ fn printed(a: &Value) -> Option<Effect> {
     {
         return None;
     }
-    // "The next time" is one event: cards are drawn one at a time (CR 121.2) and a player loses once.
+    // "The next time" is one event: cards are drawn one at a time (CR 121.2), a player loses once,
+    // and simultaneous entries share one batch (CR 614.1c).
     let one = matches!(
         &repl,
-        Repl::DrawInstead { .. } | Repl::TextInstead(Replaced::YourLoss, _)
+        Repl::DrawInstead { .. } | Repl::TextInstead(Replaced::YourLoss, _) | Repl::Entering(_)
     );
     if once && !one && it.is_none() {
         return None;

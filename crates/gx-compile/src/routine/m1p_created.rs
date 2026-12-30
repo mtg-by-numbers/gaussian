@@ -47,8 +47,11 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         // CR 603.2h: the once-each-turn action is the flow family's.
         Effect::MayOnceEachTurn(_) | Effect::MayCast(_) => crate::routine::flow::line(e, c, t),
         Effect::CreateTokenCopiesEach(k) => crate::routine::m1p::copytok::each(k, c, t),
-        Effect::LookAtTop { whose, n } => crate::routine::m1p::look::look_top(whose, n, c, t),
+        Effect::LookAtTop { by, whose, n } => {
+            crate::routine::m1p::look::look_top(by, whose, n, c, t)
+        }
         Effect::LookAtHand(whose) => crate::routine::m1p::look::look_hand_effect(whose, c, t),
+        Effect::LookAtObjects(set) => crate::routine::m1p::look::look_objects_effect(set, c, t),
         Effect::GainControlThen(..) => crate::routine::seam::line(e, c, t),
         Effect::DieExileThisTurn(set) => {
             if let Some(objects) = hurt_by_spell(set, t) {

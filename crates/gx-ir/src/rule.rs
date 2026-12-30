@@ -103,6 +103,8 @@ pub enum Rule {
     /// No creature but the objects of the effect can attack while it lasts (CR 508.1c): one that comes later, or one
     /// of them that left and came back (CR 400.7), can't either.
     OnlyTheseAttack,
+    /// No more than `n` creatures can attack this permanent each combat (CR 508.1c).
+    MaxAttackersOnSelf(u8),
     /// The objects attack each combat if able (CR 508.1d).
     MustAttack,
     /// The objects attack in one combat phase if able, the one that ends the effect
@@ -242,6 +244,8 @@ pub enum Rule {
     // rules of players and of the counter action
     /// The spells can't be countered (CR 101.2, 701.6a).
     CantBeCountered,
+    /// The spells can't be countered by spells of any colour in the WUBRG bitmask (CR 101.2, 701.6a).
+    CantBeCounteredBySpells(u8),
     /// The permanents, or the seat's opponents, can be the targets of the spells and abilities of the rule's
     /// controller as though they didn't have hexproof (CR 609.4, 702.11b, 702.11c).
     DespiteHexproof,
@@ -426,6 +430,8 @@ pub enum Activated {
     Cycling,
     /// All but mana abilities and loyalty abilities (CR 605.1a, 606.1).
     NotManaOrLoyalty,
+    /// Power-up abilities (CR 702.193a).
+    PowerUp,
 }
 
 /// An event that a [`Rule::CantHappen`] forbids.
@@ -515,6 +521,7 @@ impl Rule {
             Self::CrewBonus(n) => (21, i32::from(*n)),
             Self::SaddleBonus(n) => (53, i32::from(*n)),
             Self::CantCrew | Self::OnlyTheseAttack => (21, hash_of(self)),
+            Self::MaxAttackersOnSelf(n) => (22, i32::from(*n)),
             Self::UntapEachOtherStep => (22, 0),
             Self::FlashSpells(f) => (23, hash_of(f)),
             Self::CastFromGraveyard(f) => (24, hash_of(f)),
@@ -566,6 +573,7 @@ impl Rule {
             Self::AttacksWithOne { you } => (58, i32::from(*you)),
             Self::PlotsTop(f) => (60, hash_of(f)),
             Self::AdditionalVote(may) => (64, i32::from(*may)),
+            Self::CantBeCounteredBySpells(m) => (65, i32::from(*m)),
             Self::CantSearch | Self::CantBecomeMonarch | Self::DamageStays => (62, hash_of(self)),
             Self::KeepsAtZeroLoyalty | Self::PositivePower => (62, hash_of(self)),
             _ => unreachable!(),

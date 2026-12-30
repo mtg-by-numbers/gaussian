@@ -150,20 +150,35 @@ pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         cx.pull(ViewId::Chars)?;
         let code = (rec.alt.n & 0xFF) as u8;
         let second = code & spell_legs::SECOND != 0;
-        let n = if code == spell_legs::MATCHES {
-            paid_matches(cx, o, seat, &rec.alt.filter, si) as i16
+        let (word, x) = if code == spell_legs::OBJECT {
+            // Engine point (CR 400.7j, 608.2h): wrong, the paid object is not recorded on the spell.
+            if gx_state::mutant::on("spell-paid-object-unrecorded") {
+                continue;
+            }
+            let Some(incarnation) = cx.g.regions().slots.get(si).map(|s| s.incarnation) else {
+                continue;
+            };
+            let paid = ObjRef {
+                slot: si as u16,
+                incarnation,
+            };
+            (stack_word::CHOICES, paid.to_u32())
         } else {
-            number(cx, si, code & !spell_legs::SECOND)
-        };
-        // The first number is X, a second one word 0 of the choice run, as an ability's are.
-        // Engine point (CR 400.7j): wrong, the second is not written.
-        if second && gx_state::mutant::on("spell-second-number-unwritten") {
-            continue;
-        }
-        let (word, x) = if second {
-            (stack_word::CHOICES, i32::from(n).cast_unsigned())
-        } else {
-            (stack_word::X, u32::from(x_word(n)))
+            let n = if code == spell_legs::MATCHES {
+                paid_matches(cx, o, seat, &rec.alt.filter, si) as i16
+            } else {
+                number(cx, si, code & !spell_legs::SECOND)
+            };
+            // The first number is X, a second one word 0 of the choice run, as an ability's are.
+            // Engine point (CR 400.7j): wrong, the second is not written.
+            if second && gx_state::mutant::on("spell-second-number-unwritten") {
+                continue;
+            }
+            if second {
+                (stack_word::CHOICES, i32::from(n).cast_unsigned())
+            } else {
+                (stack_word::X, u32::from(x_word(n)))
+            }
         };
         let b = cx.batch()?;
         let ev = Event::new(K::StackWord, b)

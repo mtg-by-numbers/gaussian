@@ -112,6 +112,9 @@ pub const CARDS_THEMSELVES: u16 = 1 << 15;
 /// The flag of a [`CONTROLS_AT_LEAST`] row, in the place of a card type, that counts the counters on the
 /// permanents that pass its filter and not the permanents (CR 122.1, 611.3a).
 pub const COUNTERS_ON_THEM: u16 = 1 << 15;
+/// The flag of a [`LIBRARY_AT_LEAST`] row that tests whether the top card of the controller's library
+/// passes `Program::static_cond_filter` (CR 401.5, 611.3a).
+pub const LIBRARY_TOP_MATCHES: u16 = 1 << 15;
 /// The word the source's controller chose as it entered is the one of index `arg.1` (CR 607.2d, 607.2f, 614.12b).
 pub const CHOSEN_WORD: u8 = 30;
 /// The same flag with a second bit: the row counts the unlocked doors of the Rooms that pass its filter

@@ -41,6 +41,14 @@ pub(crate) fn army(who: PlayerRef) -> Result<Filter, Refusal> {
     Ok(Filter::AllOf(parts))
 }
 
+/// Emits `ADD_COUNTERS` for the amassed Army in register `o`, crediting `who` (CR 122.6, 701.47a).
+fn emit_amass_counters(who: &PlayerRef, o: u8, n: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let putter = super::super::counter::putter_reg(who, t)?.map(|(r, _)| r);
+    let kind = super::super::counter::with_putter(PLUS_ONE, putter);
+    t.lines.push(format!("ADD_COUNTERS r{o}, #{kind}, {n}"));
+    Ok(())
+}
+
 /// Compiles `Effect::Amass { who, n, .. }` into `t`; the subtype rides the
 /// effect's part.
 pub(in crate::routine) fn line(
@@ -110,9 +118,8 @@ pub(in crate::routine) fn line(
     if let Some(s) = kept {
         t.lines.push(format!("SET_ADD s{s}, r{o}, #0"));
     }
-    // Scoped wrong compile (CR 701.47a): the chosen Army gets no counters.
     if !crate::toggle::on("amass-counters-dropped") {
-        t.lines.push(format!("ADD_COUNTERS r{o}, #{PLUS_ONE}, {n}"));
+        emit_amass_counters(who, o, &n, t)?;
     }
     // Scoped wrong compile (CR 701.47a): the Army does not become the
     // subtype. The table keeps its part, so later parts keep their slots.

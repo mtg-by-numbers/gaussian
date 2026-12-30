@@ -34,7 +34,13 @@ fn zones(f: &Facts<'_>, prog: &dyn Program, orders: &[u8], ents: &[u8]) -> u8 {
             return zone_bit::ALL;
         };
         match p.op {
-            Op::SetPtCount | Op::ModPtCount | Op::GrantActivatedOf => z |= count_zones(p.arg),
+            Op::SetPtCount | Op::ModPtCount => z |= count_zones(p.arg),
+            Op::GrantActivatedOf => {
+                z |= count_zones(p.arg);
+                if p.arg & gx_prog::count::SET_TOP_LIBRARY != 0 {
+                    z |= zone_bit::LIBRARY;
+                }
+            }
             Op::GrantStatic | Op::GrantKeywordsOf => return zone_bit::ALL,
             op if op.is_pt_count() || ce::cond_at(ents, i) == 0 => return zone_bit::ALL,
             _ => {}

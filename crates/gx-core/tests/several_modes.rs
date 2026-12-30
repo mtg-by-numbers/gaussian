@@ -31,6 +31,7 @@ use gx_ir::effect::{Body, Effect, Players, Recipient, Target as IrTarget, Target
 use gx_ir::filter::{Filter, ObjRef as IrObj, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::modal::Modal;
 use gx_ir::value::Value;
+use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{GENERIC, ModePick, Spell, Target, Timing};
 use gx_state::event::{Event, EventKind as K, mana};
@@ -155,6 +156,8 @@ fn compile(targets: Vec<IrTarget>, modes: Vec<(u8, Vec<Effect>)>) -> (Vec<Op>, u
 struct Book {
     pair: (Vec<Op>, u8),
     rising: (Vec<Op>, u8),
+    /// Reads the share of every target: a target of a modal spell whose share no line reads has none.
+    shares: (Vec<Op>, u8),
 }
 
 impl Book {
@@ -187,7 +190,14 @@ impl Book {
                 (0, vec![damage(0)]),
             ],
         );
-        Self { pair, rising }
+        let mut shares = vec![Op::ZERO; 5];
+        let lines: Vec<String> = (0..4).map(|i| format!("TARGET_SHARE r{i}, #{i}")).collect();
+        assemble(&format!("{}\nRET", lines.join("\n")), &mut shares).unwrap();
+        Self {
+            pair,
+            rising,
+            shares: (shares, 4),
+        }
     }
     fn spell_of(&self, card: u16) -> Option<Spell<'_>> {
         let (targets, (ops, regs), modes, x, divide): (&[Target], _, u8, bool, u16) = match card {
@@ -195,8 +205,8 @@ impl Book {
             RISING => (&RISING_TARGETS, &self.rising, 3, false, 0),
             X_CHARM => (&RISING_TARGETS, &self.rising, 3, true, 0),
             BUDGET | SPREE | COPIES => (&RISING_TARGETS, &self.rising, 3, false, 0),
-            TRI_DIV => (&TRI_DIV_TARGETS, &self.pair, 3, false, 2),
-            PAIR_DIV => (&PAIR_DIV_TARGETS, &self.pair, 3, false, 2),
+            TRI_DIV => (&TRI_DIV_TARGETS, &self.shares, 3, false, 2),
+            PAIR_DIV => (&PAIR_DIV_TARGETS, &self.shares, 3, false, 2),
             _ => return None,
         };
         Some(Spell {

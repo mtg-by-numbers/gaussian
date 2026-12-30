@@ -93,7 +93,7 @@ fn the_window_leads_and_the_reselect_follows() {
 /// A window no reader has a case for keeps its refusal (CR 500.1).
 #[test]
 fn another_window_refuses() {
-    let Some(r) = judge(&card("ExtraTurn", &reselect(false, false))) else {
+    let Some(r) = judge(&card("CleanupStep", &reselect(false, false))) else {
         return;
     };
     assert!(r.is_err(), "lowered: {:?}", r.map(|l| l.card.abilities));

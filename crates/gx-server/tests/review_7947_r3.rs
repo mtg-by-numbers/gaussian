@@ -151,13 +151,17 @@ fn program() -> (RealBook, Vec<String>) {
             "r153-r3-morph-a",
             9,
             (2, 2),
-            vec![Ability::Keyword(Keyword::Morph(ManaCost::default()))],
+            vec![Ability::Keyword(Keyword::Morph(Box::new(Cost {
+                parts: vec![CostPart::Mana(ManaCost::default())],
+            })))],
         ),
         &plain_creature(
             "r153-r3-morph-b",
             9,
             (3, 3),
-            vec![Ability::Keyword(Keyword::Morph(ManaCost::default()))],
+            vec![Ability::Keyword(Keyword::Morph(Box::new(Cost {
+                parts: vec![CostPart::Mana(ManaCost::default())],
+            })))],
         ),
         &tax_enchant,
         &must_atk,

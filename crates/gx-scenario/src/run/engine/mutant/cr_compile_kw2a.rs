@@ -69,6 +69,11 @@ group! {
     /// Cumulative upkeep keeps the permanent when the cost is not paid
     /// (wrong, CR 702.24a).
     CumulativeUpkeepKeepsUnpaid,
+    /// Cumulative upkeep's paid/declined trigger is dropped (wrong, CR 702.24a).
+    CumulativeUpkeepTriggerDropped,
+    /// Cumulative upkeep's declined trigger hangs on the sacrifice succeeding
+    /// instead of on not paying alone (wrong, CR 702.24a, 101.2).
+    CumulativeUpkeepDeclinedNeedsSacrifice,
     /// Backup puts its counters but grants nothing (wrong, CR 702.165a).
     BackupGrantDropped,
     /// Backup grants only while the backup creature is still on the
@@ -200,6 +205,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::CumulativeUpkeepTriggerDropped,
+        &["702.24a"],
+        &[
+            "a-real-enchantment-declined-cumulative-upkeep-deals-damage-by-age-counters",
+            "a-real-enchantment-paid-cumulative-upkeep-searches-creature-by-age-counters",
+        ],
+    ),
+    (
+        M::CumulativeUpkeepDeclinedNeedsSacrifice,
+        &["702.24a", "101.2"],
+        &["a-real-enchantment-declined-cumulative-upkeep-still-triggers-when-cant-be-sacrificed"],
+    ),
+    (
         M::BackupGrantDropped,
         &["702.165a"],
         &["a-real-backup-creature-grows-and-arms-another-creature"],
@@ -234,6 +252,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CumulativeUpkeepPaysOnce, "gx-front::lower::mech::kw3::cumulative"),
     (M::CumulativeUpkeepNoAge, "gx-front::lower::mech::kw3::cumulative"),
     (M::CumulativeUpkeepKeepsUnpaid, "gx-front::lower::mech::kw3::cumulative"),
+    (
+        M::CumulativeUpkeepTriggerDropped,
+        "gx-front::lower::mech::kw3::cumulative",
+    ),
+    (
+        M::CumulativeUpkeepDeclinedNeedsSacrifice,
+        "gx-front::lower::mech::kw3::cumulative",
+    ),
     (M::BackupGrantDropped, "gx-front::lower::backup"),
     (M::BackupGrantNeedsSource, "gx-front::lower::backup"),
 ];
@@ -262,6 +288,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CumulativeUpkeepPaysOnce => "cumulative-upkeep-pays-once",
         M::CumulativeUpkeepNoAge => "cumulative-upkeep-no-age",
         M::CumulativeUpkeepKeepsUnpaid => "cumulative-upkeep-keeps-unpaid",
+        M::CumulativeUpkeepTriggerDropped => "cumulative-upkeep-trigger-dropped",
+        M::CumulativeUpkeepDeclinedNeedsSacrifice => "cumulative-upkeep-declined-needs-sacrifice",
         M::BackupGrantDropped => "backup-grant-dropped",
         M::BackupGrantNeedsSource => "backup-grant-needs-source",
     }

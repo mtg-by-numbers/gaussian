@@ -43,7 +43,7 @@ impl Exec<'_> {
         let (add, after_step) = match a {
             _ if then_main => (add, false),
             Arg::Imm(w) => match (w & !AFTER_STEP).to_le_bytes() {
-                [x, 0] if matches!(x, id::UPKEEP | BEGINNING) || x == add => {
+                [x, 0] if matches!(x, id::UPKEEP | id::END | BEGINNING) || x == add => {
                     (x, w & AFTER_STEP != 0)
                 }
                 _ => return Err(ExecError::Operand { pc, op }),

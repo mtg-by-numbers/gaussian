@@ -25,6 +25,13 @@ pub const SPELL_SOURCE: u8 = 0x04;
 /// its event amount is that excess. It shares a bit with [`FROM_ZONE`],
 /// which only an enter row carries.
 pub const EXCESS: u8 = 0x04;
+/// A graveyard row (`On::ToGraveyard`) for Haunt on an instant or sorcery
+/// (CR 702.55a): hears the card only when put into a graveyard from the stack
+/// as it resolves (`Cause::Resolve`, `ev.b == 0`), never when countered or
+/// fizzled. Shares `0x04` with [`FROM_ZONE`] (`On::Enter`), [`SPELL_SOURCE`]
+/// (`On::Cast`), [`EXCESS`] (`On::Damage`) and [`FOR_MANA_TAPPER`]
+/// (`On::Tapped`): every test also checks `On::ToGraveyard`.
+pub const HAUNT_RESOLVE: u8 = 0x04;
 /// "This ability triggers only once each turn" (CR 603.2h) on a row that
 /// is not a counters-put row (that row carries its own mark): once it
 /// has triggered in a turn, its later events that turn are spent, and

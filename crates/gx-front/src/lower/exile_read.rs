@@ -11,14 +11,14 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::lanes::m1_thisway::{EFFECT, EXILERS, Swap, exiles, with};
+use super::lanes::m1_thisway::{EFFECT, Swap, exiles, with};
 use super::results::mover;
 use crate::json::Value;
 use crate::lower::{args, kind};
 
 /// `n` when it is `InZone { zone: Exile, objects: Transition { phase: After, result: r } }`
-/// naming an earlier `Move` to exile in `src[..limit]`, marked with the mover's index
-/// (CR 400.7, 406.1, 608.2c).
+/// naming an earlier `Move` or `Counter` to exile in `src[..limit]`, marked with the mover's index
+/// (CR 400.7, 406.1, 608.2c, 701.6a).
 pub(in crate::lower) fn exiled_in_zone(src: &[Value], limit: usize, n: &Value) -> Swap<Value> {
     if kind(n) != Some("InZone") {
         return Ok(None);
@@ -35,7 +35,7 @@ pub(in crate::lower) fn exiled_in_zone(src: &[Value], limit: usize, n: &Value) -
     let Some(r) = args(t).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some((i, op)) = mover(src, limit, r, EXILERS)? else {
+    let Some((i, op)) = mover(src, limit, r, &["Move", "Counter"])? else {
         return Ok(None);
     };
     if !exiles(op) {

@@ -261,6 +261,14 @@ fn ability_term(v: &Value) -> bool {
         && at(args(v), "form").str() == Some("TheChosenAbility")
 }
 
+/// Whether `v` is the colour term naming the chosen colour (CR 105.3, 613.1e).
+fn settable_colour(v: &Value) -> bool {
+    kind(v) == Some("Term")
+        && at(args(v), "family").str() == Some("SettableColor")
+        && at(args(v), "form").str() == Some("TheChosenColor")
+        && empty(at(args(v), "operands"))
+}
+
 /// The keyword that option `o` of a choice of an ability gives; `None` for another option.
 fn keyword(o: &Value) -> Option<&Value> {
     let a = args(o);
@@ -281,6 +289,9 @@ fn mana_field(k: &str, v: &Value) -> bool {
 fn names(v: &Value) -> Option<Sort> {
     if ability_term(v) || kind(v) == Some("ChosenAbility") {
         return Some(Sort::Ability);
+    }
+    if settable_colour(v) {
+        return Some(Sort::Colour);
     }
     if v.obj()?.iter().any(|(k, x)| mana_field(k, x)) {
         return Some(Sort::Colour);
@@ -308,7 +319,7 @@ fn reads(v: &Value, s: Sort, own: &mut bool, other: &mut bool) {
         Value::Arr(xs) => xs.iter().for_each(|x| reads(x, s, own, other)),
         Value::Obj(kv) => {
             match names(v) {
-                Some(of) if of == s => *own = true,
+                Some(of) if of == s || (of == Sort::Filter && s == Sort::CardType) => *own = true,
                 Some(_) => *other = true,
                 None => {
                     *other |= matches!(kind(v), Some("Chosen" | "ChooseValue"))
@@ -400,6 +411,24 @@ fn list(ws: &[&str]) -> Value {
     Value::Arr(ws.iter().map(|w| word(w)).collect())
 }
 
+/// The `Term(SettableColor, SimpleColorList, [SimpleColor])` node for `cs[0]`.
+fn settable_colour_node(cs: &[&str]) -> Value {
+    let white = crate::toggle::on("chosen-colour-arm-white");
+    let c = if white { "White" } else { cs[0] };
+    let one = tagged(
+        "Vocabulary",
+        object([("family", word("SimpleColor")), ("form", word(c))]),
+    );
+    tagged(
+        "Term",
+        object([
+            ("family", word("SettableColor")),
+            ("form", word("SimpleColorList")),
+            ("operands", Value::Arr(vec![one])),
+        ]),
+    )
+}
+
 /// The node `v` with the value `n` named, when `v` itself names the choice. What `n` can't name
 /// stays, and is refused where it is read.
 fn node(v: &Value, n: &Named<'_>) -> Option<Value> {
@@ -418,6 +447,7 @@ fn node(v: &Value, n: &Named<'_>) -> Option<Value> {
                 object([("colors", list(&cs)), ("mode", mode().clone())]),
             )
         }
+        Named::Colours(cs) if settable_colour(v) => settable_colour_node(cs),
         Named::Colours(cs) if colour() => tagged("Color", word(cs[0])),
         Named::Colourless if colour() => object([("kind", word("Colorless"))]),
         Named::Artifact if colour() => tagged("CardType", word("Artifact")),
@@ -435,7 +465,9 @@ fn node(v: &Value, n: &Named<'_>) -> Option<Value> {
             tagged("Subtypes", of)
         }
         Named::Land(t) if names(v) == Some(Sort::LandType) => tagged("Subtype", word(t)),
-        Named::Card(t) if names(v) == Some(Sort::CardType) => tagged("CardType", word(t)),
+        Named::Card(t) if names(v) == Some(Sort::CardType) || kind(v) == Some("ChosenFilter") => {
+            tagged("CardType", word(t))
+        }
         Named::Filter(f) if kind(v) == Some("ChosenFilter") => (*f).clone(),
         Named::Odd(odd) if kind(v) == Some("ChosenParity") => {
             tagged("Constant", Value::Int(i64::from(*odd)))
@@ -509,17 +541,26 @@ fn subsets(rest: &[Value]) -> Result<Effect, Refusal> {
     Ok(Effect::ChooseSubset(lists))
 }
 
+/// Whether instruction `j` falls inside a [`matched`] choice starting before it:
+/// references inside the choice's arms are resolved inside each arm ([`arm`]),
+/// where effect indexes start at 0 (CR 608.2c, 608.2d).
+pub(in crate::lower) fn spans(ins: &[Value], j: usize) -> bool {
+    (0..j).any(|at| matched(ins, at).is_some_and(|(used, _)| at + used > j))
+}
+
 /// Lowers `rest` with its reads of the choice naming `n`. #3536: on the
 /// first arm (`credit`), each member of `rest` the naming changed is read
 /// where that lowering read its named copy (one naming changes the same nodes
 /// as any).
 fn arm(rest: &[Value], n: &Named<'_>, credit: bool) -> Result<Vec<Effect>, Refusal> {
     let arm: Vec<Value> = rest.iter().map(|x| named(x, n)).collect();
+    let marked = super::lanes::m1_thisway::rewrite(&arm)?;
+    let run = marked.as_deref().unwrap_or(&arm);
     let since = crate::fields::mark();
-    let lowered = crate::lower::ability::instructions(&arm);
+    let lowered = crate::lower::ability::instructions(run);
     if credit && lowered.is_ok() {
         rest.iter()
-            .zip(&arm)
+            .zip(run)
             .for_each(|(x, c)| crate::fields::read_rewritten(since, x, c));
     }
     if let (Named::Ability(o) | Named::Filter(o), true) = (n, lowered.is_ok()) {
@@ -528,8 +569,91 @@ fn arm(rest: &[Value], n: &Named<'_>, credit: bool) -> Result<Vec<Effect>, Refus
     lowered
 }
 
+/// Whether `add` is `AddMana(1, Chosen)` for the controller with no restriction.
+fn adds_one_chosen(add: &Value) -> bool {
+    let aa = args(add);
+    let amt = at(at(aa, "mana"), "Amount");
+    kind(add) == Some("AddMana")
+        && kind(at(aa, "players")) == Some("One")
+        && kind(args(at(aa, "players"))) == Some("AbilityController")
+        && empty(at(aa, "restriction"))
+        && at(amt, "color").str() == Some("Chosen")
+        && kind(at(amt, "amount")) == Some("Constant")
+        && at(at(amt, "amount"), "args").int() == Some(1)
+}
+
+/// The object set named by a `ChoosableColor` term `opt`, when it names cards in your graveyard or
+/// permanents on the battlefield.
+fn mana_among_set(opt: &Value) -> Option<Result<gx_ir::filter::ObjSet, Refusal>> {
+    if kind(opt) != Some("Term") || at(args(opt), "family").str() != Some("ChoosableColor") {
+        return None;
+    }
+    match (
+        at(args(opt), "form").str()?,
+        at(args(opt), "operands").arr()?,
+    ) {
+        ("ColorsOfCardsInPlayersGraveyard", [f, p])
+            if kind(f) == Some("Filter")
+                && kind(p) == Some("Player")
+                && kind(args(p)) == Some("AbilityController") =>
+        {
+            Some(
+                super::filter::filter(args(f)).map(|filter| gx_ir::filter::ObjSet::Zone {
+                    zone: gx_ir::filter::Zone::Graveyard,
+                    players: Some(gx_ir::filter::PlayerSet::One(PlayerRef::You)),
+                    filter,
+                }),
+            )
+        }
+        ("ColorAmoungPermanents", [objs]) if kind(objs) == Some("Objects") => {
+            Some(super::filter::set(args(objs)))
+        }
+        _ => None,
+    }
+}
+
+/// A choice of a colour among a set of objects (`ColorsOfCardsInPlayersGraveyard`
+/// or `ColorAmoungPermanents`) followed by `AddMana(1, Chosen)` for the controller
+/// (CR 105.2, 106.1, 605.1a), delegated to `mana::among::one_of`.
+fn mana_among(ins: &[Value], at_idx: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    let (inst, next) = (ins.get(at_idx)?, ins.get(at_idx + 1)?);
+    if kind(inst) != Some("Effect") || kind(next) != Some("Effect") {
+        return None;
+    }
+    let (a, b) = (args(inst), args(next));
+    let op = at(a, "operation");
+    if kind(op) != Some("ChooseValue")
+        || !adds_one_chosen(at(b, "operation"))
+        || number(at(a, "result")).is_none_or(|r| r < UNUSED)
+    {
+        return None;
+    }
+    let o = args(op);
+    let t = at(o, "terms");
+    let n = at(at(t, "count"), "Exactly");
+    let plain = ["except", "ordered", "random", "secret", "unchosen"]
+        .iter()
+        .all(|k| empty(at(t, k)));
+    if at(o, "kind").str() != Some("Color")
+        || kind(at(o, "choosers")) != Some("One")
+        || kind(args(at(o, "choosers"))) != Some("AbilityController")
+        || kind(n) != Some("Constant")
+        || at(n, "args").int() != Some(1)
+        || !plain
+    {
+        return None;
+    }
+    let [opt] = at(t, "options").arr()? else {
+        return None;
+    };
+    Some((2, mana_among_set(opt)?.and_then(super::mana::among::one_of)))
+}
+
 /// Lowers the choice at `ins[at]` ([`matched`]); `None` for any other instruction.
 pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    if let Some(res) = mana_among(ins, at) {
+        return Some(res);
+    }
     let (used, what) = matched(ins, at)?;
     let rest = &ins[at + 1..at + used];
     if what.many {

@@ -67,7 +67,10 @@ pub(crate) fn free_tag<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program) -> 
     let r = g.regions();
     (1..=TAGS).find(|&t| {
         let tag = u16::from(t);
-        t != running && !queued(&r, tag) && !waited_for(&r, prog, tag)
+        t != running
+            && !queued(&r, tag)
+            && !waited_for(&r, prog, tag)
+            && !gx_view::ce::has_extra_turn_tag(r.ce, r.ce_free, u32::from(t))
     })
 }
 

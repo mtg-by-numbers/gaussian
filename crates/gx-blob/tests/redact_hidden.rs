@@ -251,3 +251,386 @@ fn a_seat_copy_holds_no_generator() {
         assert!(copy.rng().is_none(), "the copy of seat {seat} tells the next shuffles");
     }
 }
+
+/// CR 400.2, 400.7, 401.2, 402.3 (#7825): every stored reference and 16-bit link tag naming a
+/// prior incarnation of a card that now lies in a hidden library or hand is rewritten by the one
+/// `hidden_refs::stand_in` rule to the same non-zero stand-in `ObjRef`, keeping twin stores
+/// byte-identical, preserving LKI equality across all fields, and staying idempotent.
+#[test]
+fn all_stored_refs_to_hidden_pile_card_map_to_equal_stand_in() {
+    use gx_blob::canon::hidden_refs::STAND_IN_BASE;
+    use gx_blob::canon::link_tag;
+    use gx_state::store::ObjRef;
+
+    let build = |which: u16| {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(7));
+        let mut d = Box::new(Dv::ZERO);
+        let lib = pack_dest(zone::library(1), Pos::Bottom);
+        let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+        // Create 8 cards for p2 in slots 0..8; `which` starts on the battlefield, the rest in library.
+        for slot in 0..8u16 {
+            let dest = if slot == which { bf } else { lib };
+            let ev = Event::zone_move(0, u32::from(slot), dest, Cause::Create)
+                .with_b((100 + u32::from(slot)) | (1u32 << 24));
+            em(&mut g, &mut d, ev, &[]);
+        }
+        let old_ref = g.obj(which).unwrap().to_u32();
+        // Move `which` into p2's library (hidden from all 4 seats).
+        em(&mut g, &mut d, Event::zone_move(1, old_ref, lib, Cause::Effect), &[]);
+
+        // Push a stack ability at slot 20 whose `stack_source` is `old_ref`.
+        em(
+            &mut g,
+            &mut d,
+            Event::new(K::PushAbility, 2)
+                .with_seat(1)
+                .with_a(20)
+                .with_b(old_ref)
+                .with_c(1),
+            &[],
+        );
+
+        // Populate every remaining reference class with `old_ref` and its 16-bit link tag.
+        zone::set_bit(&mut g.lki_free, 0, false);
+        g.lki[0].old = old_ref;
+        g.lki[0].from = zone::battlefield(N);
+        g.lki[0].to = zone::library(1);
+
+        zone::set_bit(&mut g.pending_free, 0, false);
+        g.pending[0].source = old_ref;
+        g.pending[0].subject = old_ref;
+        g.pending[0].group_at = 1; // A run of one from entry 0 (`stack_word`).
+
+        zone::set_bit(&mut g.targets_free, 0, false);
+        g.targets[0] = ObjRef::from_u32(old_ref);
+
+        zone::set_bit(&mut g.delayed_free, 0, false);
+        g.delayed[0].source = old_ref;
+        g.delayed[0].named = old_ref;
+
+        // Public permanent at slot 21 to hold a tag-valued link to `old_ref`.
+        let pub_obj = em(
+            &mut g,
+            &mut d,
+            Event::zone_move(0, 21, bf, Cause::Create).with_b(200),
+            &[],
+        );
+
+        zone::set_bit(&mut g.links_free, 0, false);
+        g.links[0].owner = old_ref;
+        g.links[0].link = 0x7F5B; // public link kind
+
+        zone::set_bit(&mut g.links_free, 1, false);
+        g.links[1].owner = pub_obj;
+        g.links[1].link = 0x0001; // card-link id (tag-valued)
+        g.links[1].value = link_tag(old_ref);
+
+        zone::set_bit(&mut g.trig_free, 0, false);
+        g.trig_records[0].source = old_ref;
+
+        zone::set_bit(&mut g.shields_free, 0, false);
+        g.shields[0].source = old_ref;
+        g.shields[0].recipient = old_ref;
+
+        zone::set_bit(&mut g.ce_free, 0, false);
+        g.ce[0].src = old_ref;
+        g
+    };
+
+    let (ga, gb) = (build(2), build(5));
+    let want = ObjRef {
+        slot: STAND_IN_BASE,
+        incarnation: 1,
+    }
+    .to_u32();
+    let want_tag = (STAND_IN_BASE & 0x0FFF) | (1 << 12);
+
+    for seat in 0..N as u8 {
+        let ba = seat_blob(&ga, seat);
+        let bb = seat_blob(&gb, seat);
+        assert_eq!(ba, bb, "seat {seat}: twin copies must not leak hidden card's old slot");
+
+        let mut seen = Box::new(St::EMPTY);
+        seen.decode(&ba).expect("redacted copy decodes cleanly");
+        assert_eq!(seen.slots[20].stack_source, want, "Slot::stack_source");
+        assert_eq!(seen.lki[0].old, want, "Lki::old");
+        assert_eq!(seen.pending[0].source, want, "Pending::source");
+        assert_eq!(seen.pending[0].subject, want, "Pending::subject");
+        assert_eq!(seen.targets[0].to_u32(), want, "targets[]");
+        assert_eq!(seen.delayed[0].source, want, "Delayed::source");
+        assert_eq!(seen.delayed[0].named, want, "Delayed::named");
+        assert_eq!(seen.links[0].owner, want, "LinkedAbilityRecord::owner");
+        assert_eq!(seen.links[1].value, want_tag, "LinkedAbilityRecord::value tag");
+        assert_eq!(seen.trig_records[0].source, want, "TrigMark::source");
+        assert_eq!(seen.shields[0].source, want, "Shield::source");
+        assert_eq!(seen.shields[0].recipient, want, "Shield::recipient");
+        assert_eq!(seen.ce[0].src, want, "CeRecord::src");
+
+        // Idempotent: copy of a copy is identical.
+        assert_eq!(seat_blob(&seen, seat), ba, "seat {seat}: copy of copy matches");
+    }
+}
+
+/// CR 400.2, 607.2a: a 16-bit link tag of `0` on a live tag-valued link row
+/// (`owner.incarnation != 0`) is the tag of slot 0 at incarnation 16 (not "no link").
+/// Both `hidden_refs::stand_in` and `incarnation::renumber` must apply the same rule,
+/// so twins with the hidden card at slot 0 vs slot 3 produce byte-identical seat copies.
+#[test]
+fn slot_zero_inc16_link_tag_uses_same_stand_in_as_other_slots() {
+    use gx_blob::canon::hidden_refs::STAND_IN_BASE;
+    use gx_blob::canon::link_tag;
+    use gx_state::store::ObjRef;
+
+    let build = |x_slot: u32| {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(9));
+        let mut d = Box::new(Dv::ZERO);
+        let lib = pack_dest(zone::library(1), Pos::Bottom);
+        let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+        for s in 0..4u32 {
+            let ev = Event::zone_move(0, s, lib, Cause::Create)
+                .with_b((100 + s) | (1u32 << 24));
+            em(&mut g, &mut d, ev, &[]);
+        }
+        let pub_obj = em(
+            &mut g,
+            &mut d,
+            Event::zone_move(0, 20, bf, Cause::Create).with_b(500),
+            &[],
+        );
+        let old_ref = ObjRef {
+            slot: x_slot as u16,
+            incarnation: 16,
+        }
+        .to_u32();
+        zone::set_bit(&mut g.links_free, 0, false);
+        g.links[0].owner = pub_obj;
+        g.links[0].link = 0x0001;
+        g.links[0].value = link_tag(old_ref);
+        g
+    };
+
+    let (ga, gb) = (build(0), build(3));
+    assert_eq!(ga.links[0].value, 0, "slot 0 inc 16 packs to link tag 0");
+    let want_tag = (STAND_IN_BASE & 0x0FFF) | (1 << 12);
+
+    for seat in 0..N as u8 {
+        let ba = seat_blob(&ga, seat);
+        let bb = seat_blob(&gb, seat);
+        assert_eq!(
+            ba, bb,
+            "seat {seat}: slot 0 inc 16 link tag 0 must not diverge from slot 3"
+        );
+        let mut da = Box::new(St::EMPTY);
+        da.decode(&ba).unwrap();
+        assert_eq!(da.links[0].value, want_tag, "seat {seat}: tag mapped to stand-in");
+        assert_eq!(seat_blob(&da, seat), ba, "seat {seat}: idempotent");
+    }
+}
+
+/// CR 400.7, 607.2a: when multiple prior incarnations of the same hidden-pile slot
+/// exist and two share the same low 4 bits (e.g. inc 1 and inc 17), a 16-bit link tag
+/// must resolve to the latest incarnation (inc 17), matching the engine's tag reader,
+/// regardless of encounter order.
+#[test]
+fn link_tag_collision_mod16_resolves_to_latest_incarnation() {
+    use gx_blob::canon::link_tag;
+    use gx_state::store::ObjRef;
+
+    for reversed in [false, true] {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(10));
+        let mut d = Box::new(Dv::ZERO);
+        let lib = pack_dest(zone::library(1), Pos::Bottom);
+        let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+        for s in 0..4u32 {
+            let ev = Event::zone_move(0, s, lib, Cause::Create)
+                .with_b((100 + s) | (1u32 << 24));
+            em(&mut g, &mut d, ev, &[]);
+        }
+        let pub_obj = em(
+            &mut g,
+            &mut d,
+            Event::zone_move(0, 20, bf, Cause::Create).with_b(500),
+            &[],
+        );
+        let inc1 = ObjRef {
+            slot: 2,
+            incarnation: 1,
+        }
+        .to_u32();
+        let inc3 = ObjRef {
+            slot: 2,
+            incarnation: 3,
+        }
+        .to_u32();
+        let inc17 = ObjRef {
+            slot: 2,
+            incarnation: 17,
+        }
+        .to_u32();
+        let refs = if reversed {
+            [inc17, inc3, inc1]
+        } else {
+            [inc1, inc3, inc17]
+        };
+        for (i, r) in refs.into_iter().enumerate() {
+            zone::set_bit(&mut g.lki_free, i, false);
+            g.lki[i].old = r;
+        }
+        zone::set_bit(&mut g.links_free, 0, false);
+        g.links[0].owner = pub_obj;
+        g.links[0].link = 0x0001;
+        g.links[0].value = link_tag(inc17);
+
+        let b = seat_blob(&g, 0);
+        let mut dec = Box::new(St::EMPTY);
+        dec.decode(&b).unwrap();
+        let r0 = ObjRef::from_u32(dec.lki[0].old);
+        let r1 = ObjRef::from_u32(dec.lki[1].old);
+        let r2 = ObjRef::from_u32(dec.lki[2].old);
+        let latest = if reversed { r0 } else { r2 };
+        let oldest = if reversed { r2 } else { r0 };
+        let tag_slot = dec.links[0].value & 0x0FFF;
+
+        assert_ne!(r0.slot, r1.slot, "inc1 and inc3 must get different stand-ins");
+        assert_ne!(r0.slot, r2.slot, "inc1 and inc17 must get different stand-ins");
+        assert_eq!(
+            tag_slot, latest.slot,
+            "reversed={reversed}: 16-bit tag must resolve to latest incarnation (inc17), not inc1 ({})",
+            oldest.slot
+        );
+    }
+}
+
+/// CR 400.2, 607.2a (#7825): a non-public tag-valued link row whose owner is hidden from
+/// the viewing seat is blanked to `0` by `blank_links_section`; `stand_in` and `renumber`
+/// must keep it blank (`0`) whether slot 0 is hidden or public (twin stores byte-equal),
+/// while a public owner's real tag `0` (slot 0, incarnation 16) is still rewritten.
+#[test]
+fn blanked_hidden_owner_link_zero_stays_blank_and_public_slot0_inc16_rewrites() {
+    use gx_blob::canon::link_tag;
+    use gx_state::store::ObjRef;
+    const STAND_IN_BASE: u16 = gx_state::store::n8::S as u16;
+
+    let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+    let lib = pack_dest(zone::library(1), Pos::Bottom);
+
+    // Part 1 & 2: hidden owner with non-public tag-valued link (blanked to 0 by redact),
+    // tested with slot 0 hidden AND with slot 0 public.
+    for slot0_hidden in [false, true] {
+        let build = |owner_slot: u32, raw_value: u16| {
+            let mut g = Box::new(St::EMPTY);
+            g.set_rng(&Xoshiro256::from_seed(11));
+            let mut d = Box::new(Dv::ZERO);
+            if slot0_hidden {
+                for s in 0..4u32 {
+                    let ev = Event::zone_move(0, s, lib, Cause::Create)
+                        .with_b((100 + s) | (1u32 << 24));
+                    em(&mut g, &mut d, ev, &[]);
+                }
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::zone_move(0, 10, bf, Cause::Create).with_b(500),
+                    &[],
+                );
+            } else {
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::zone_move(0, 0, bf, Cause::Create).with_b(500),
+                    &[],
+                );
+                g.slots[0].incarnation = 16;
+                for s in 1..5u32 {
+                    let ev = Event::zone_move(0, s, lib, Cause::Create)
+                        .with_b((100 + s) | (1u32 << 24));
+                    em(&mut g, &mut d, ev, &[]);
+                }
+            }
+            let owner_ref = ObjRef {
+                slot: owner_slot as u16,
+                incarnation: g.slots[owner_slot as usize].incarnation,
+            }
+            .to_u32();
+            zone::set_bit(&mut g.links_free, 0, false);
+            g.links[0].owner = owner_ref;
+            g.links[0].link = 0x0001;
+            g.links[0].value = raw_value;
+            g
+        };
+        let (s_a, s_b) = if slot0_hidden { (0, 2) } else { (1, 3) };
+        let ga = build(s_a, 0x1234);
+        let gb = build(s_b, 0x5678);
+
+        let ba = seat_blob(&ga, 0);
+        let bb = seat_blob(&gb, 0);
+        assert_eq!(
+            ba, bb,
+            "slot0_hidden={slot0_hidden}: twin copies with blanked hidden-owner link must be byte-equal"
+        );
+        let mut da = Box::new(St::EMPTY);
+        da.decode(&ba).unwrap();
+        assert_eq!(
+            da.links[0].value, 0,
+            "slot0_hidden={slot0_hidden}: blanked hidden-owner link value must stay 0"
+        );
+        assert_eq!(seat_blob(&da, 0), ba, "slot0_hidden={slot0_hidden}: idempotent");
+    }
+
+    // Part 3: public owner with a real tag on slot 0 incarnation 16 (raw value 0) still rewrites
+    // both when slot 0 is hidden (to stand-in) and when slot 0 is public (to renumbered inc).
+    for slot0_hidden in [false, true] {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(12));
+        let mut d = Box::new(Dv::ZERO);
+        if slot0_hidden {
+            em(
+                &mut g,
+                &mut d,
+                Event::zone_move(0, 0, lib, Cause::Create).with_b(100 | (1u32 << 24)),
+                &[],
+            );
+        } else {
+            em(
+                &mut g,
+                &mut d,
+                Event::zone_move(0, 0, bf, Cause::Create).with_b(100),
+                &[],
+            );
+            g.slots[0].incarnation = 16;
+        }
+        let pub_owner = em(
+            &mut g,
+            &mut d,
+            Event::zone_move(0, 10, bf, Cause::Create).with_b(500),
+            &[],
+        );
+        let tagged = ObjRef {
+            slot: 0,
+            incarnation: 16,
+        }
+        .to_u32();
+        zone::set_bit(&mut g.links_free, 0, false);
+        g.links[0].owner = pub_owner;
+        g.links[0].link = 0x0001;
+        g.links[0].value = link_tag(tagged);
+        assert_eq!(g.links[0].value, 0);
+
+        let b = seat_blob(&g, 0);
+        let mut dec = Box::new(St::EMPTY);
+        dec.decode(&b).unwrap();
+        let want = if slot0_hidden {
+            (STAND_IN_BASE & 0x0FFF) | (1 << 12)
+        } else {
+            (dec.slots[0].incarnation & 0x000F) << 12
+        };
+        assert_eq!(
+            dec.links[0].value, want,
+            "slot0_hidden={slot0_hidden}: public owner's tag 0 (slot 0 inc 16) must rewrite"
+        );
+        assert_eq!(seat_blob(&dec, 0), b, "slot0_hidden={slot0_hidden}: idempotent");
+    }
+}

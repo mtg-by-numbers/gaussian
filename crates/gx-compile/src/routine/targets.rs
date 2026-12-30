@@ -582,6 +582,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::Top(x) => {
             player_ref(x.player, seen);
             value(&x.n, seen);
+            filter(&x.filter, seen);
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
@@ -623,6 +624,7 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
         Recipient::Objects(s) | Recipient::Live(s) => obj_set(s, seen),
         Recipient::Players(p) => player_set(p, seen),
         Recipient::AttackedBy(o) => obj_ref(*o, seen),
+        Recipient::PlayerOrPlaneswalker(p) => player_ref(*p, seen),
     }
 }
 
@@ -652,6 +654,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::ControllerHas { filter: x, .. } => filter(x, seen),
         SameObject(o) | AttachedTo(o) | DealtDamageTo(o) => obj_ref(*o, seen),
         SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
+        SharesWith(_, ObjRef::Paid(p)) if *p < 8 => seam::held_paid(*p, true, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::SharesWithSet(_, s) | Filter::SharesWithOther(_, s) => obj_set(s, seen),
         ExiledWith { .. } | CreatedWith | Filter::CombatHistory(_) => source_link(f, seen),
@@ -1096,6 +1099,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             note_moved(s, seen);
             obj_set(s, seen);
         }
+        Effect::CounterWhen { on, when, .. } => counter_when(on, when, seen),
         Effect::AddCountersEach { on, .. } | Effect::CountersWhole(on, ..) => obj_set(on, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
@@ -1149,6 +1153,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         other => effect_rest(other, seen),
     }
+}
+
+/// The targets a conditional counter reads.
+fn counter_when(on: &ObjSet, when: &Filter, seen: &mut Seen) {
+    note_moved(on, seen);
+    obj_set(on, seen);
+    filter(when, seen);
 }
 
 /// The targets a keyword action reads.

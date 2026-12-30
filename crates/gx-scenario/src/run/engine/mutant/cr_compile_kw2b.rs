@@ -143,6 +143,9 @@ group! {
     /// Freerunning drops its combat-damage condition, offering the alternative
     /// cost unconditionally (wrong, CR 702.173a).
     FreerunningConditionDropped,
+    /// Prowl drops its combat-damage condition, offering the alternative cost
+    /// unconditionally (wrong, CR 702.76a).
+    ProwlConditionDropped,
     /// Printed annihilator N is not compiled into an attack trigger (wrong,
     /// CR 702.86a).
     AnnihilatorNotCompiled,
@@ -486,6 +489,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ProwlConditionDropped,
+        &["702.76a"],
+        &["a-real-prowl-creature-enables-from-changeling-and-draws-when-paid"],
+    ),
+    (
         M::AnnihilatorNotCompiled,
         &["702.86", "702.86a"],
         &[
@@ -618,6 +626,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::FreerunningConditionDropped,
         "gx-front::lower::mech::kw2::freerunning",
     ),
+    (
+        M::ProwlConditionDropped,
+        "gx-front::lower::mech::kw2::freerunning",
+    ),
     (M::AnnihilatorNotCompiled, "gx-compile::mech::annihilator"),
     (M::AnnihilatorCountOne, "gx-compile::mech::annihilator"),
     (M::AnnihilatorGrantDropped, "gx-compile::layout::granted"),
@@ -685,6 +697,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::NinjutsuNotAttacking => "ninjutsu-not-attacking",
         M::NinjutsuFromGraveyard => "ninjutsu-works-from-graveyard",
         M::FreerunningConditionDropped => "freerunning-condition-dropped",
+        M::ProwlConditionDropped => "prowl-condition-dropped",
         M::AnnihilatorNotCompiled => "annihilator-not-compiled",
         M::AnnihilatorCountOne => "annihilator-count-one",
         M::AnnihilatorGrantDropped => "annihilator-grant-dropped",

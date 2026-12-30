@@ -592,6 +592,7 @@ fn leaves(op: &Value) -> bool {
         }
         Some("PlayCards") => casts(args(op)),
         Some("SetTapped") => offered_tap(op),
+        Some("Counter") => crate::lower::lanes::m1_thisway::exiles(args(op)),
         k => k.is_some_and(|k| MOVERS.contains(&k)),
     }
 }
@@ -609,8 +610,10 @@ fn leavers(v: &Value) -> usize {
             }
             let own = kind(v) == Some("Effect")
                 && kind(args(v).get("operation").unwrap_or(&Value::Null)).is_some_and(|k| {
+                    let op = args(v).get("operation").unwrap_or(&Value::Null);
                     MOVERS.contains(&k)
-                        || offered_tap(args(v).get("operation").unwrap_or(&Value::Null))
+                        || offered_tap(op)
+                        || (k == "Counter" && crate::lower::lanes::m1_thisway::exiles(args(op)))
                         || matches!(k, "Search" | "LookAt" | "Reveal" | "RevealUntil" | "Scry")
                 });
             usize::from(own) + m.iter().map(|(_, x)| leavers(x)).sum::<usize>()
@@ -764,7 +767,7 @@ fn cards_only(op: &Value) -> bool {
 /// The zone mover `op` sends its objects to; `None` for a library, where none is found ([`in_library`]).
 fn sent_to(op: &Value) -> Option<&'static str> {
     match kind(op) {
-        Some("Move") => {}
+        Some("Move" | "Counter") => {}
         Some("Draw") => return Some("Hand"),
         Some("PlayCards") => return Some("Stack"),
         _ => return Some("Graveyard"),

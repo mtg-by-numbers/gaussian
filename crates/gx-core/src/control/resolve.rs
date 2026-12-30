@@ -870,3 +870,18 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     Ok(())
 }
+
+/// The constant-pool words of the resolving routine in frame `at`.
+pub(crate) fn frame_words<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    at: usize,
+) -> &'p [u32] {
+    let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
+    let prog = cx.env.derive.prog;
+    let (_, found, _, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
+    found
+        .map(|spell| splice::half(prog, (fused, fl, routine), spell).consts)
+        .unwrap_or(&[])
+}

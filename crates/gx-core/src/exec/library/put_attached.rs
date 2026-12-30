@@ -76,21 +76,22 @@ impl Exec<'_> {
     }
 
     /// The [`Host`] operand `c` gives the object in slot `sl` entering under
-    /// `seat`.
+    /// `seat` (on its back face when `back` is true, CR 712.11a).
     pub(super) fn enter_host<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         routine: &Routine<'_>,
         c: Arg,
-        (si, sl, seat): (usize, Slot, u8),
+        (si, sl, seat, back): (usize, Slot, u8, bool),
         pc: u16,
     ) -> Result<Host, ExecError>
     where
         G::Derived: Buffer,
     {
         let prog = self.work.derive.prog;
-        let kind = prog.face(sl.card, sl.face).attach;
+        let face_idx = if back { 1 } else { sl.face };
+        let kind = prog.face(sl.card, face_idx).attach;
         // The wrong engines (scoped points `PutAttachedNonAttachmentAttaches`
         // and `PutAttachedAuraIllegalHostEnters`) attach what may not be, and
         // let an Aura with no legal host enter.
@@ -112,7 +113,7 @@ impl Exec<'_> {
             // Engine point (CR 303.4h, 702.5d, wrong): nothing enters attached to a player.
             let fits = aura
                 && !gx_state::mutant::on("put-attached-to-no-player")
-                && self.enchants_seat(g, d, (si, seat), h as u8, pc)?;
+                && self.enchants_seat(g, d, (si, sl.card, seat, back), h as u8, pc)?;
             let host = gx_state::event::emit::player_host(h as u8).to_u32();
             return Ok(if fits { Host::Attach(host) } else { miss });
         }
@@ -124,20 +125,25 @@ impl Exec<'_> {
             incarnation: s.incarnation,
         });
         match host {
-            Some(host) if wrong_none || wrong_aura || self.fits(g, d, (si, seat), h, pc)? => {
+            Some(host)
+                if wrong_none
+                    || wrong_aura
+                    || self.fits(g, d, (si, sl.card, seat, back), h, pc)? =>
+            {
                 Ok(Host::Attach(host.to_u32()))
             }
             _ => Ok(miss),
         }
     }
 
-    /// Whether the object in slot `si`, entering under `seat`, could enchant or be attached to the permanent in
-    /// slot `h`, by the characteristics of both now (CR 303.4h, 301.5e).
+    /// Whether the object in slot `si`, entering under `seat` (on its back face when `back` is
+    /// true), could enchant or be attached to the permanent in slot `h`, by the characteristics of
+    /// both now (CR 303.4h, 301.5e, 712.11a).
     fn fits<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
-        (si, seat): (usize, u8),
+        (si, card, seat, back): (usize, u16, u8, bool),
         h: usize,
         pc: u16,
     ) -> Result<bool, ExecError>
@@ -150,8 +156,13 @@ impl Exec<'_> {
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
         let v = d.view();
-        let Some(mut e) = gx_view::chars::get(&v, si) else {
-            return Ok(false);
+        let mut e = if back {
+            gx_view::chars::face_entry(prog, card, 1)
+        } else {
+            let Some(e) = gx_view::chars::get(&v, si) else {
+                return Ok(false);
+            };
+            e
         };
         e.set_controller(seat);
         let r = g.regions();
@@ -159,13 +170,13 @@ impl Exec<'_> {
         Ok(aura::fits(&r, (&v, patches), prog, (si, &e), h))
     }
 
-    /// Whether the Aura in slot `si`, entering under `seat`, could enchant player `host`, still in the game
-    /// (CR 303.4h, 702.5d, 702.16c).
+    /// Whether the Aura in slot `si`, entering under `seat` (on its back face when `back` is
+    /// true), could enchant player `host`, still in the game (CR 303.4h, 702.5d, 702.16c, 712.11a).
     fn enchants_seat<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
-        (si, seat): (usize, u8),
+        (si, card, seat, back): (usize, u16, u8, bool),
         host: u8,
         pc: u16,
     ) -> Result<bool, ExecError>
@@ -178,8 +189,13 @@ impl Exec<'_> {
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
         let v = d.view();
-        let Some(mut e) = gx_view::chars::get(&v, si) else {
-            return Ok(false);
+        let mut e = if back {
+            gx_view::chars::face_entry(prog, card, 1)
+        } else {
+            let Some(e) = gx_view::chars::get(&v, si) else {
+                return Ok(false);
+            };
+            e
         };
         e.set_controller(seat);
         let me = g.regions().slots.get(si).map_or(0, |s| {
@@ -212,6 +228,6 @@ impl Exec<'_> {
         let seat = self.ctx_of(gx_prog::op::Ctx::Controller) as u8;
         // Engine point (CR 303.4i, 608.2d, wrong): a permanent it can't be attached to is a choice too.
         let any = gx_state::mutant::on("put-attached-offers-any-host");
-        Ok(!there && (any || self.fits(g, d, (x, seat), h, pc)?))
+        Ok(!there && (any || self.fits(g, d, (x, 0, seat, false), h, pc)?))
     }
 }

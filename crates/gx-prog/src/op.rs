@@ -144,6 +144,26 @@ pub const fn counter_in(id: u16) -> Option<u8> {
         None
     }
 }
+
+/// Where the counter immediate of `ADD_COUNTERS` says who puts the counters (CR 122.6):
+/// `0` for the ability's controller, `1 + r` for the seat held in register `r`.
+pub const COUNTER_PUTTER_SHIFT: u16 = 12;
+
+/// Mask of the counter kind and flags below [`COUNTER_PUTTER_SHIFT`].
+pub const COUNTER_KIND_MASK: u16 = (1 << COUNTER_PUTTER_SHIFT) - 1;
+
+const _: () = assert!(0x401 <= COUNTER_KIND_MASK && COUNTER_IN + enc::REGS <= COUNTER_KIND_MASK);
+
+/// The register holding the putting seat of an `ADD_COUNTERS` counter operand (`None` for the
+/// ability's controller).
+pub const fn counter_putter(imm: u16) -> Option<u8> {
+    let p = imm >> COUNTER_PUTTER_SHIFT;
+    if p >= 1 && p <= enc::REGS {
+        Some((p - 1) as u8)
+    } else {
+        None
+    }
+}
 /// The most options a `CHOOSE_VALUE` option choice offers: the card types a card can have are nine (CR 205.2a).
 pub const OPTION_MAX: u16 = 9;
 /// A flag of the option immediate: a seat that has left is not asked and the
@@ -181,6 +201,26 @@ pub mod life_for {
     /// What [`pack`] put together.
     pub const fn unpack(how: u16) -> (u8, bool) {
         ((how & 15) as u8, how & TOUGHNESS != 0)
+    }
+}
+/// `SET_FACE`'s third operand when the routine asks whether a transform, convert or flip
+/// can happen (CR 608.2c, 608.2d, 701.27, 701.28): the probe bit set and the low four bits
+/// naming the destination register (1 if it would turn, 0 otherwise; no event is staged).
+pub mod face_can {
+    const PROBE: u16 = 0x10;
+
+    /// Packs destination register `dst` into a `SET_FACE` probe operand.
+    pub const fn pack(dst: u8) -> u16 {
+        PROBE | (dst as u16 & 15)
+    }
+
+    /// The destination register if `c` is a probe operand, else `None`.
+    pub const fn unpack(c: u16) -> Option<u8> {
+        if c & PROBE != 0 {
+            Some((c & 15) as u8)
+        } else {
+            None
+        }
     }
 }
 /// `SHIELD`'s `form` operand (02 "Op catalogue"; CR 615.7): `0x00..=0x7F` stages

@@ -278,7 +278,8 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
                 def.affected = filter::YOU;
                 true
             }
-            (filter::ANY, None) => false,
+            (filter::ANY | filter::ENTERING_OPPONENT_CREATURE, None) => false,
+            (filter::OPPONENT, None) if def.kind == crate::replace::kind::ZONE_MOVE => false,
             (code, None) if code >= filter::PROGRAM => false,
             _ => return Err("engine:made replacement recipients".into()),
         };

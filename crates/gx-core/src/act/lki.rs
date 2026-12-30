@@ -445,15 +445,14 @@ fn awaits_lki(r: Rows<'_>, s: &gx_state::store::d01_store_identity_zones::Slot, 
     s.stack_source == src && awaits_row(r, s.cast_flags, src)
 }
 
-/// Whether `s` is an activated ability whose cost named an object (its choice
-/// word 0, `power_x`) and that holds no row for `src` yet (CR 602.2b, 608.2h).
+/// Whether `s` is a spell or activated ability whose cost named an object (its choice
+/// word 0, `power_x` / `paid_cost`) and that holds no row for `src` yet (CR 400.7j, 602.2b, 608.2h).
 fn may_await_paid(
     r: Rows<'_>,
     s: &gx_state::store::d01_store_identity_zones::Slot,
     src: u32,
 ) -> bool {
-    s.stack_source != 0
-        && s.cast_flags & push_ability::ACTIVATED != 0
+    (s.stack_source == 0 || s.cast_flags & push_ability::ACTIVATED != 0)
         && s.choice_at != 0
         && awaits_row(r, s.pile, src)
 }
@@ -573,6 +572,9 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
             continue;
         };
         if s.stack_source == 0 {
+            if s.choice_at != 0 {
+                stack_has_ability = true;
+            }
             continue;
         }
         stack_has_ability = true;

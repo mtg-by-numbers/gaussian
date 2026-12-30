@@ -225,6 +225,7 @@ fn recip(r: &Recipient) -> u8 {
         Recipient::Objects(s) | Recipient::Live(s) => set(s),
         Recipient::Players(ps) => pset(ps),
         Recipient::AttackedBy(o) => obj(o),
+        Recipient::PlayerOrPlaneswalker(p) => player(p),
     }
 }
 
@@ -306,6 +307,7 @@ fn of_object(e: &Effect) -> u8 {
         | Effect::Untap(s)
         | Effect::Move(s, _)
         | Effect::Counter(s, _)
+        | Effect::CounterWhen { on: s, .. }
         | Effect::Regenerate(s)
         | Effect::RemoveDamage(s)
         | Effect::CantBeRegenerated(s)
@@ -334,6 +336,7 @@ fn of_object(e: &Effect) -> u8 {
         // CR 301.5c: an Equipment put onto the battlefield with an illegal host enters unattached,
         // so `PutAttached` does not require its host target.
         Effect::SkipSeatsNextUntap(p, s)
+        | Effect::SkipSeatsNextUntapSnapshot(p, s)
         | Effect::PutOntoBattlefieldWithCounters {
             set: s,
             controller: p,
@@ -383,10 +386,11 @@ fn of_player(e: &Effect) -> u8 {
         | Effect::Venture(p)
         | Effect::Populate(p)
         | Effect::TakeInitiative(p)
-        | Effect::LookAtTop { whose: p, .. }
         | Effect::LookAtHand(p)
         | Effect::LookAtRandomInHand { player: p, .. }
         | Effect::ChooseMove { player: p, .. } => player(p),
+        Effect::LookAtTop { by, whose, .. } => player(by) | player(whose),
+        Effect::LookAtObjects(s) => set(s),
         Effect::ExchangeLife(p, other) => {
             let b = match other {
                 LifeFor::Life(q) => player(q),

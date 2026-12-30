@@ -246,22 +246,124 @@ fn next_less(
     })))
 }
 
+/// The card type of a `GrantAbility(Mechanic(Affinity, CardType(t)))` change, or `None`.
+fn next_affinity(c: &Value) -> Option<Result<gx_ir::filter::CardType, Refusal>> {
+    if kind(c) != Some("GrantAbility") || kind(args(c)) != Some("Mechanic") {
+        return None;
+    }
+    let m = args(args(c));
+    if m.get("mechanic").and_then(Value::str) != Some("Affinity") {
+        return None;
+    }
+    if ["amount", "cost"]
+        .iter()
+        .any(|k| !matches!(m.get(k), None | Some(Value::Null)))
+    {
+        return Some(Err(shape("granted affinity args")));
+    }
+    let of = m.get("filter").unwrap_or(&Value::Null);
+    Some(match kind(of) {
+        Some("CardType") => match filter(of) {
+            Ok(Filter::Type(t)) => Ok(t),
+            Ok(_) => Err(shape("granted affinity for")),
+            Err(e) => Err(e),
+        },
+        _ => Err(shape("granted affinity for")),
+    })
+}
+
 /// `ChangeSpell` of the next spell a player casts, whose one change is a reduction of its cost
-/// ([`next_less`]), or `None`.
+/// or affinity for a card type ([`next_less`], CR 601.2f, 611.2a, 702.41a), or `None`.
 pub(super) fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
     let n = a.get("subject")?.get("Next")?;
     let [c] = a.get("changes")?.arr()? else {
         return None;
     };
-    let m = args(c)
+    let less = if let Some(m) = args(c)
         .get("Reduce")
-        .filter(|_| kind(c) == Some("SpellCost"))?;
+        .filter(|_| kind(c) == Some("SpellCost"))
+    {
+        reductions(m, |n| Ok(Scale::Number(n)))
+    } else {
+        let t = next_affinity(c)?;
+        t.map(|t| (vec![(None, 1)], Scale::PerControlled(t), false))
+    };
     if n.get("from_hand") != Some(&Value::Bool(false)) {
         return Some(Err(shape("next spell from hand")));
     }
     let spells = n.get("spells").unwrap_or(&Value::Null);
     let of = (n.get("player"), spells, n.get("this_turn"));
-    Some(reductions(m, |n| Ok(Scale::Number(n))).and_then(|less| next_less(of, less)))
+    Some(less.and_then(|less| next_less(of, less)))
+}
+
+/// `EffectOn` of each spell the controller casts this turn, whose one effect takes `{N}` off its
+/// cost (CR 601.2f, 611.2a), or `None`.
+pub(super) fn each_spell_less(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let each = a.get("subject")?.get("EachSpell")?;
+    let [term] = a.get("effects")?.arr()? else {
+        return None;
+    };
+    let t = args(term);
+    let said = |k: &str| t.get(k).and_then(Value::str);
+    if (said("family"), said("form")) != (Some("SpellEffect"), Some("DecreaseManaCost")) {
+        return None;
+    }
+    if a.get("until").and_then(Value::str) != Some("EndOfTurn") {
+        return Some(Err(shape("effect on an object duration")));
+    }
+    let [sym] = t.get("operands")?.arr()? else {
+        return Some(Err(shape("each spell cost")));
+    };
+    let s = args(sym);
+    let generic = kind(sym) == Some("Term")
+        && s.get("family").and_then(Value::str) == Some("CostReductionSymbol")
+        && s.get("form").and_then(Value::str) == Some("CostReduceGeneric");
+    let n = generic
+        .then(|| s.get("operands")?.arr())
+        .flatten()
+        .and_then(|xs| match xs {
+            [v] if kind(v) == Some("Integer") => args(v).int().and_then(|i| u8::try_from(i).ok()),
+            _ => None,
+        });
+    let Some(n) = n.filter(|&n| n > 0) else {
+        return Some(Err(shape("each spell cost")));
+    };
+    let spells = if is_cast_by_you(each) {
+        Ok(Filter::Any)
+    } else if kind(each) == Some("AllOf") {
+        let parts = args(each).arr().unwrap_or(&[]);
+        if parts.iter().filter(|p| is_cast_by_you(p)).count() != 1 {
+            return Some(Err(shape("each spell cost")));
+        }
+        parts
+            .iter()
+            .filter(|p| !is_cast_by_you(p))
+            .map(filter)
+            .collect::<Result<Vec<_>, _>>()
+            .map(|mut v| match v.len() {
+                1 => v.pop().unwrap_or(Filter::Any),
+                _ => Filter::AllOf(v),
+            })
+    } else {
+        return Some(Err(shape("each spell cost")));
+    };
+    Some(spells.map(|spells| {
+        Effect::SeatAbility(Box::new(SeatAbility {
+            seat: PlayerRef::You,
+            ability: Ability::CostMod(Box::new(CostMod {
+                of: Priced::Spells,
+                who: Who::You,
+                spells,
+                pips: vec![(None, n)],
+                increase: false,
+                scale: Scale::Fixed,
+                coloured_only: false,
+                cond: None,
+            })),
+            until: Duration::EndOfTurn,
+            next_spell: false,
+        }))
+    }))
 }
 
 /// `EffectOn` of the next spell a player casts, whose one effect takes {X} off its cost

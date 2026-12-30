@@ -160,6 +160,38 @@ pub(super) fn resolved<R>(ab: &Ability<'_>, x: u8, body: impl FnOnce(&Ability<'_
     body(&one)
 }
 
+/// `body` on `ab` with each scaled cost-only leg (`SCALE_ON`) multiplied by its count (CR 702.24a).
+fn scaled_cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, &Ability<'_>) -> R,
+) -> R {
+    use crate::exec::pay::{SCALE_AT, SCALE_ON, scale_legs};
+    let cost_only = cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::COST_ONLY != 0;
+    let s = if cost_only {
+        cx.read(f.at as usize + SCALE_AT, 2) as u16
+    } else {
+        0
+    };
+    if s & SCALE_ON == 0 || ab.costs.is_empty() {
+        return body(cx, ab);
+    }
+    let mut buf = [gx_prog::spell::Leg {
+        kind: 0,
+        n: 0,
+        filter: gx_prog::filter::Filter::ANY,
+    }; LEGS];
+    let Some(len) = scale_legs(ab.costs, u32::from(s & !SCALE_ON), &mut buf) else {
+        return body(cx, ab);
+    };
+    let one = Ability {
+        costs: buf.get(..len).unwrap_or(&[]),
+        ..*ab
+    };
+    body(cx, &one)
+}
+
 /// `body` on `ab` as the cost stage of frame `f` reads it ([`resolved`]). `body`
 /// takes `f` by value (`move`): borrowed, each answer of any frame copies it first.
 #[inline]
@@ -180,7 +212,7 @@ pub(super) fn at_costs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         let x = announced(cx, f);
         resolved(ab, x, |r| body(cx, r))
     } else {
-        body(cx, ab)
+        scaled_cost_only(cx, f, ab, body)
     };
     cx.cost_x = was;
     out
@@ -202,6 +234,19 @@ pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     x: u8,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
+    pays_at_as(cx, (seat, slot), (ab, false), x, af)
+}
+
+/// [`pays_at`], with `made` true for a cost-only frame (such as turning face
+/// up for a morph cost with `{X}`, CR 702.37e, 106.6) so restricted mana uses
+/// `admit::cost_only` rather than `admit::listing`.
+fn pays_at_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (ab, made): (&Ability<'_>, bool),
+    x: u8,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     resolved(ab, x, |r| {
         let one = Ability {
             cost: with_x(ab, x),
@@ -212,7 +257,10 @@ pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             return Ok(false);
         }
         if flex::any(&one) {
-            flex::pays(cx, seat, slot, (&one, false), af)
+            flex::pays(cx, seat, slot, (&one, made), af)
+        } else if made {
+            let admit = crate::control::admit::cost_only(cx, (slot, one.effect.routine), &one.cost);
+            super::afford::pays_with_admit(cx, seat, slot, &one, af, admit)
         } else {
             super::afford::pays(cx, seat, slot, &one, af)
         }
@@ -275,6 +323,35 @@ pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx.x_of(f) as u8
 }
 
+/// The X announced for a morph/disguise turn-face-up special action whose
+/// `TURN_FACE_UP` op is currently running (CR 107.3, 702.37e); 0 when turned
+/// face up by an effect without paying a morph cost.
+pub(crate) fn of_turn_up<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
+    use crate::control::{FrameKind, frame_at};
+    let r = g.regions();
+    let Some(f) = frame_at(r.frames, r.control.used, r.control.top) else {
+        return 0;
+    };
+    if f.kind != FrameKind::Activate {
+        return 0;
+    }
+    let at = usize::from(f.at);
+    let flags = r.frames.get(at + super::FLAGS).copied().unwrap_or(0);
+    let ab = r
+        .frames
+        .get(at + super::ABILITY..at + super::ABILITY + 2)
+        .and_then(|b| b.try_into().ok())
+        .map_or(0, u16::from_le_bytes);
+    if flags & super::flag::COST_ONLY == 0 || ab != crate::control::special::COST_KEY {
+        return 0;
+    }
+    let x = at + X_AT;
+    r.frames
+        .get(x..x + 2)
+        .and_then(|b| b.try_into().ok())
+        .map_or(0, u16::from_le_bytes)
+}
+
 /// The X announced for the ability whose cost is being paid (CR 107.3a, 602.2b), 0 for one with no X:
 /// the innermost activation, for a choice about the cost may stand above it.
 pub(crate) fn of_cost_paid<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
@@ -328,7 +405,8 @@ fn pays_begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     x: u8,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
-    let counted = pays_at(cx, (seat, slot), ab, x, af)?;
+    let made = cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::COST_ONLY != 0;
+    let counted = pays_at_as(cx, (seat, slot), (ab, made), x, af)?;
     let sure = resolved(ab, x, |r| {
         // The search is not asked where the cost takes more objects than there are, and its mana brings none.
         let few = tap_x(ab) && !counted && !super::costs::comes(r);

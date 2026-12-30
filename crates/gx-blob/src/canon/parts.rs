@@ -245,7 +245,15 @@ macro_rules! canon_layout {
                     let mut w = buffers(work);
                     let freed = self.lki_spill_pool.free;
                     let wiped = incarnation::wipe_freed(&mut self.lki_spill, freed);
-                    let inc = incarnation::renumber(&mut parts_mut(self), &mut w, (seat, N))? | wiped;
+                    let hid_refs = crate::canon::hidden_refs::stand_in(
+                        &mut parts_mut(self),
+                        &mut w,
+                        (seat, N),
+                    )?;
+                    let inc =
+                        incarnation::renumber(&mut parts_mut(self), &mut w, (seat, N))?
+                            | wiped
+                            | hid_refs;
                     if !down && !told && !marked {
                         if !inc {
                             return Ok(None);
@@ -256,10 +264,10 @@ macro_rules! canon_layout {
                         crate::codec::empty_marks(&mut self.mark_buffer);
                         hidden::name(&parts(self), &mut w, seat);
                         *out = *self;
-                        hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
+                        hidden::rewrite(&parts(self), &w, &mut parts_mut(out), seat);
                         *self = *out;
                         hidden::number(&parts(self), &mut w, seat)?;
-                        hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
+                        hidden::rewrite(&parts(self), &w, &mut parts_mut(out), seat);
                         hidden::settle(&parts(self), &w, &mut parts_mut(out));
                     }
                     let (work, out): (&'a Work, &'a Store) = (work, out);

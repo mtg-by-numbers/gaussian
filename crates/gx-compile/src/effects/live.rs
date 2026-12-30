@@ -136,6 +136,8 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration, st: &Subtypes) -> Result<
         D::UntilPaid(_) => super::UNTIL_PAID,
         D::EndOfItsNextCombat => super::END_OF_ITS_NEXT_COMBAT,
         D::DuringAddedCombat => super::DURING_ADDED_COMBAT,
+        D::WhileAffectedTapped => super::WHILE_AFFECTED_TAPPED,
+        D::DuringExtraTurn => super::DURING_EXTRA_TURN,
         D::UntilNextEndStep => super::UNTIL_STEP | super::END_STEP << 8,
         // Only [`duration`] has the player at hand.
         D::DuringNextTurnOf(_) => return Err("engine:next turn effect".to_owned()),
@@ -225,8 +227,21 @@ pub(super) fn line(
         }
         Some(p) => {
             let r = crate::routine::player(&p, t)?;
-            let n = r.strip_prefix('r').and_then(|n| n.parse::<u8>().ok());
-            Some(n.ok_or("engine:live effect filter")?)
+            let n = match r.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()) {
+                Some(n) => n,
+                None => {
+                    let dst = t.reg()?;
+                    // Wrong compile (scenario mutant `LiveSeatUsesSelf`, CR 611.2c): binds to controller.
+                    let src = if crate::toggle::on("live-seat-uses-self") {
+                        "ctx.controller"
+                    } else {
+                        &r
+                    };
+                    t.lines.push(format!("ADD r{dst}, {src}, #0"));
+                    dst
+                }
+            };
+            Some(n)
         }
     };
     let excl_op = match exclude {

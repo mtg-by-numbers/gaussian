@@ -54,6 +54,8 @@ group! {
     SomePlayerIsTheLastOne,
     /// The set of players an earlier loop kept holds every player (wrong, CR 608.2c).
     KeptPlayersAreAll,
+    /// Adding a departed player's seat bit poisons the kept-players mask (wrong, CR 800.4a).
+    KeptDeadSeatPoisonsMask,
     /// "The greatest number of cards a player discarded this way" counts the hands once they are
     /// empty (wrong, CR 608.2h).
     HandsCountedAfterTheDiscards,
@@ -122,10 +124,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PerPlayerDiscardsInTurn,
-        &["608.2h"],
+        &["101.4", "608.2h"],
         &[
             "a-real-creature-lets-only-the-players-who-discarded-search",
             "a-real-spell-has-each-player-draw-as-many-cards-as-they-discarded",
+            "a-real-devil-attack-discards-at-random-in-one-event",
         ],
     ),
     (
@@ -284,8 +287,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::KeptPlayersAreAll,
-        &["101.4", "608.2h"],
+        &["101.4", "508.1b", "608.2h"],
         &[
+            "a-real-devil-attack-has-controller-and-attacked-players-draw-and-discard",
             "a-real-upkeep-counters-offer-acts-together-and-bars-acceptors-attacking-you",
             "a-real-spell-damages-only-the-opponents-who-discarded-their-hand",
             "a-real-sweeper-draws-first-for-each-player-with-a-large-creature",
@@ -337,6 +341,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-player-whose-lent-sacrifice-goes-back-still-loses-life-under-unless",
             "a-player-whose-chosen-sacrifice-leaves-with-its-owner-still-loses-life-under-unless",
         ],
+    ),
+    (
+        M::KeptDeadSeatPoisonsMask,
+        &["800.4"],
+        &["a-real-devil-attack-survives-departed-attacked-player"],
     ),
 ];
 
@@ -405,6 +414,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::players",
     ),
     (M::KeptPlayersAreAll, "gx-compile::routine::players::kept"),
+    (
+        M::KeptDeadSeatPoisonsMask,
+        "gx-compile::routine::players::kept",
+    ),
     (M::TokensForAllButYou, "gx-front::lower::ability::unions"),
     (
         M::HandsCountedAfterTheDiscards,
@@ -444,6 +457,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OfferOfNothingAsked => "offer-of-nothing-asked",
         M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
+        M::KeptDeadSeatPoisonsMask => "kept-dead-seat-poisons-mask",
         M::TokensForAllButYou => "tokens-for-all-but-you",
         M::HandsCountedAfterTheDiscards => "counts-the-hands-after-the-discards",
         M::TheFirstNumberAlone => "takes-the-first-number-alone",

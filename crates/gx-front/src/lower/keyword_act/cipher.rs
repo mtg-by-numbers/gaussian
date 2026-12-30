@@ -70,6 +70,8 @@ fn trigger() -> Ability {
         count: 1,
         into_exile: None,
         plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     };
     Ability::Triggered {
         event: TriggerEvent::Damage(Box::new(DamageEvent {

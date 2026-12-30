@@ -24,6 +24,8 @@ group! {
     AbilityImageHoldsNoRows,
     /// A source that left after its ability did is not known to that ability's image (wrong, CR 113.7a, 608.2h).
     AbilityImageForgetsALaterSource,
+    /// A spell's held image does not hold its paid-cost LKI row, freeing it early (wrong, CR 707.10, 608.2h).
+    SpellImageDropsPaidRow,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +46,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::AbilityImageForgetsALaterSource,
         "ability-image-forgets-a-later-source",
     ),
+    (M::SpellImageDropsPaidRow, "spell-image-drops-paid-row"),
 ];
 
 /// No point is rule-wide: each is claim-scoped to its scenarios.
@@ -100,6 +103,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-countered-ability-is-copied-after-its-source-left-with-its-owner",
         ],
     ),
+    (
+        M::SpellImageDropsPaidRow,
+        &["707.10", "608.2h"],
+        &[
+            "a-real-sacrifice-spell-copy-from-held-image-keeps-sacrificed-colors",
+            "a-real-sacrifice-spell-copy-from-held-image-keeps-sacrificed-subtypes",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -115,6 +126,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilityImageHoldsNoRows, "gx-state::event::emit::triggers"),
     (
         M::AbilityImageForgetsALaterSource,
+        "gx-state::event::emit::triggers",
+    ),
+    (
+        M::SpellImageDropsPaidRow,
         "gx-state::event::emit::triggers",
     ),
 ];

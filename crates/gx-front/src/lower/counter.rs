@@ -170,13 +170,10 @@ fn double(a: &Value) -> Result<Effect, Refusal> {
 }
 
 /// A `Counter` operation (CR 701.6a): counters objects to their owner's graveyard, or to the zone
-/// the effect names instead (CR 614.6). One that names it for some spells only is refused.
+/// the effect names instead (CR 614.6), optionally only when the spell matches `destination_when`.
 fn counter(a: &Value) -> Result<Effect, Refusal> {
     use gx_ir::effect::Destination as D;
     let refuse = || shape("counter destination");
-    if !null(a.get("destination_when")) {
-        return Err(refuse());
-    }
     let to = super::ability::destination(field(a, "destination")).map_err(|_| refuse())?;
     if !matches!(
         to,
@@ -184,7 +181,12 @@ fn counter(a: &Value) -> Result<Effect, Refusal> {
     ) {
         return Err(refuse());
     }
-    set(field(a, "objects")).map(|s| Effect::Counter(s, to))
+    let on = set(field(a, "objects"))?;
+    if null(a.get("destination_when")) {
+        return Ok(Effect::Counter(on, to));
+    }
+    let when = Box::new(super::filter::filter(field(a, "destination_when"))?);
+    Ok(Effect::CounterWhen { on, to, when })
 }
 
 /// The `gx-view` counter-pool id of a non-±1/±1 power/toughness counter

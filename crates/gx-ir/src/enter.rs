@@ -274,6 +274,8 @@ pub enum Entering {
     Shuffled,
     /// It enters tapped and attacking; its controller chooses whom or what (CR 508.4, 614.1d).
     Attacking,
+    /// It enters under the replacement's controller's control instead (CR 614.1c, 616.1b).
+    UnderYou,
 }
 
 /// "As this enters, you may pay this" (CR 614.1c, 614.12a, 118.12), and what hangs on it.

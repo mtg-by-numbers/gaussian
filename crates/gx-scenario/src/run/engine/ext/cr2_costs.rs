@@ -173,9 +173,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 601.3, 118.9: a card's cast from its owner's graveyard for a cost of its own
         // (the same face nibble as escape's: the record decides which it is).
         "yard-cost" => Some((YARD, 3)),
-        // CR 702.146a: a card with disturb, cast transformed from its owner's graveyard
+        // CR 702.146a, 702.162a: a card with disturb or More Than Meets the Eye, cast transformed
         // (`gx_core::control::cast::origin::disturb`, face 1).
-        "disturb" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 1)),
+        "disturb" | "converted" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 1)),
         // CR 702.180a: a card with harmonize, cast from its owner's graveyard for that cost.
         "harmonize" => Some((FLASHBACK, 0)),
         // CR 702.127a: the aftermath half of a split card, cast from its owner's graveyard.

@@ -86,6 +86,10 @@ fn code(d: Duration) -> u16 {
         Duration::DuringNextTurnOf(_) => 20 | 1 << 8,
         // `ce::dur::DURING_ADDED_COMBAT` (CR 500.8, 611.2a).
         Duration::DuringAddedCombat => 21,
+        // `ce::dur::WHILE_AFFECTED_TAPPED` (CR 611.2b).
+        Duration::WhileAffectedTapped => 22,
+        // `ce::dur::DURING_EXTRA_TURN` (CR 500.7, 611.2a).
+        Duration::DuringExtraTurn => 23,
         // `ce::dur::UNTIL_STEP` (CR 611.2a), the end step's code 10 above it.
         Duration::UntilNextEndStep => 2 | 10 << 8,
     }

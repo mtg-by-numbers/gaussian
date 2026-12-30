@@ -60,6 +60,11 @@ pub(in crate::lower) fn one_number() -> bool {
     ONE_NUMBER.with(Cell::get)
 }
 
+/// Whether the face being lowered has an additional casting cost ([`OWN`]).
+pub(in crate::lower) fn has_additional() -> bool {
+    OWN.with(|o| o.borrow().at.is_some())
+}
+
 /// What cost part `p` takes: `choose` of a sacrifice, or of the one selection of a move, or how many
 /// counters its one removal takes.
 fn choose(p: &Value) -> &Value {

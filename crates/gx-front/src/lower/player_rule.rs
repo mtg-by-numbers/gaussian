@@ -722,8 +722,40 @@ pub fn replacement(a: &Value) -> Option<Result<Ability, Refusal>> {
         .map(|r| Ok(Ability::Replacement(r)))
 }
 
-/// The spells of a change `c` that gives them "can't be countered" and nothing else, whatever turn it is.
-fn shield(c: &Value) -> Option<&Value> {
+/// Extracts a WUBRG colour bitmask from a colour `Filter` operand of `CantBeCounteredBySpells`.
+fn colour_mask(v: &Value) -> Option<u8> {
+    let bit = |c: &str| match c {
+        "White" => Some(1u8 << 0),
+        "Blue" => Some(1u8 << 1),
+        "Black" => Some(1u8 << 2),
+        "Red" => Some(1u8 << 3),
+        "Green" => Some(1u8 << 4),
+        _ => None,
+    };
+    let f = (kind(v) == Some("Filter")).then(|| args(v))?;
+    match kind(f)? {
+        "Color" => bit(args(f).str()?),
+        "AnyOf" => {
+            let xs = args(f).arr()?;
+            if xs.is_empty() {
+                return None;
+            }
+            let mut m = 0u8;
+            for x in xs {
+                if kind(x) != Some("Color") {
+                    return None;
+                }
+                m |= bit(args(x).str()?)?;
+            }
+            Some(m)
+        }
+        _ => None,
+    }
+}
+
+/// The spells of a change `c` that gives them "can't be countered" (or "can't be countered by
+/// [colour] spells") and nothing else, whatever turn it is.
+fn shield(c: &Value) -> Option<(&Value, Option<u8>)> {
     let ("SpellsHaveAbilities", x) = only(args(c)).filter(|_| kind(c) == Some("PlayerRule"))?
     else {
         return None;
@@ -733,36 +765,56 @@ fn shield(c: &Value) -> Option<&Value> {
         return None;
     };
     let t = args(one);
-    let shield = kind(one) == Some("Term")
-        && t.get("family").and_then(Value::str) == Some("SpellEffect")
-        && t.get("form").and_then(Value::str) == Some("CantBeCountered")
-        && super::null(t.get("operands").filter(|o| o.arr() != Some(&[])))
-        && super::null(x.get("nth_each_turn"))
-        && super::null(x.get("from"));
-    x.get("spells").filter(|_| shield)
+    if kind(one) != Some("Term")
+        || t.get("family").and_then(Value::str) != Some("SpellEffect")
+        || !super::null(x.get("nth_each_turn"))
+        || !super::null(x.get("from"))
+    {
+        return None;
+    }
+    let by_colours = match t.get("form").and_then(Value::str)? {
+        "CantBeCountered" if super::null(t.get("operands").filter(|o| o.arr() != Some(&[]))) => {
+            None
+        }
+        "CantBeCounteredBySpells" => {
+            let [op] = t.get("operands").and_then(Value::arr)? else {
+                return None;
+            };
+            Some(colour_mask(op)?)
+        }
+        _ => return None,
+    };
+    Some((x.get("spells")?, by_colours))
 }
 
-/// "[Spells you cast] can't be countered" (CR 101.2, 701.6a): the rule over the spells on the stack that
-/// their controller cast. A copy was not cast (CR 707.10).
-fn shielded(x: &Value, spells: &Value) -> Result<Ability, Refusal> {
+/// "[Spells you cast / control] can't be countered" (CR 101.2, 701.6a): the rule over the spells
+/// on the stack. A copy was not cast (CR 707.10), while "spells you control" covers copies too.
+fn shielded(x: &Value, spells: &Value, by_colours: Option<u8>) -> Result<Ability, Refusal> {
     use gx_ir::filter::{ObjSet, Zone};
     super::statics::check_keys(x, &["kind", "affected", "changes"])?;
     if who(x.get("affected").unwrap_or(&Value::Null))? != YOU {
         return Err(shape("player rule players"));
     }
-    let mut all = vec![Filter::Controller(Relation::You), Filter::WasCast];
+    let mut all = vec![Filter::Controller(Relation::You)];
+    if by_colours.is_none() {
+        all.push(Filter::WasCast);
+    }
     match filter(spells)? {
         Filter::Any => {}
         Filter::AllOf(more) => all.extend(more),
         f => all.push(f),
     }
+    let rule = match by_colours {
+        Some(m) => Rule::CantBeCounteredBySpells(m),
+        None => Rule::CantBeCountered,
+    };
     Ok(Ability::Static(StaticAbility {
         scope: Scope::Objects(ObjSet::Zone {
             zone: Zone::Stack,
             players: None,
             filter: Filter::AllOf(all),
         }),
-        changes: vec![Change::Rule(Box::new(Rule::CantBeCountered))],
+        changes: vec![Change::Rule(Box::new(rule))],
         cond: None,
     }))
 }
@@ -943,9 +995,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         return None;
     }
     if let [one] = changes
-        && let Some(spells) = shield(one)
+        && let Some((spells, by_colours)) = shield(one)
     {
-        return Some(shielded(x, spells));
+        return Some(shielded(x, spells, by_colours));
     }
     if let [one] = changes
         && let Some(ban) = kept_from(one)

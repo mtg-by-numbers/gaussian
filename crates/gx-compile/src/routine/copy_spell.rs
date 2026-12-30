@@ -176,10 +176,16 @@ fn guards(spell: ObjRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
         return Err("engine:copy spell in a mana ability".into());
     }
     // CR 701.6a, 707.10: a spell already countered in this routine left the stack and has no held image.
-    if t.effects
-        .iter()
-        .any(|e| matches!(e, Effect::Counter(gx_ir::filter::ObjSet::One(o), _) if *o == spell))
-    {
+    if t.effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::Counter(gx_ir::filter::ObjSet::One(o), _)
+                | Effect::CounterWhen {
+                    on: gx_ir::filter::ObjSet::One(o),
+                    ..
+                } if *o == spell
+        )
+    }) {
         return Err("engine:copy countered spell".into());
     }
     if t.batched {

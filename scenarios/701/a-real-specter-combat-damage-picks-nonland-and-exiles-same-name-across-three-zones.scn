@@ -1,0 +1,79 @@
+# Four seats. A real creature (Oracle id f20f0bf4-c74b-4df7-a849-270c35f5d99e)
+# triggers on combat damage to a player: that player reveals their hand, you
+# choose a nonland card from it, and you search that player's graveyard, hand,
+# and library for all cards with the same name and exile them (CR 701.23a,
+# 701.23b, 400.2).
+scenario a-real-specter-combat-damage-picks-nonland-and-exiles-same-name-across-three-zones
+cites 701.23a 701.23b
+source cr-rule 701.23a
+seats 4
+format commander
+tag combat trigger search exile oracle multiplayer
+def "Stand-in Specter" oracle f20f0bf4-c74b-4df7-a849-270c35f5d99e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Specter" as @sp
+card p2 hand "Stand-in Plain" as @h_land
+card p2 hand "Stand-in Bear" as @h_bear
+card p2 hand "Stand-in Bolt" as @h_bolt
+card p2 graveyard "Stand-in Bear" as @g_bear
+card p2 library "Stand-in Bear" as @l_bear
+card p2 library "Stand-in Bolt" as @l_other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 7
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p2 1 2 3 4 5 6 7 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sp p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @h_land
+offered choose @h_bear
+offered choose @h_bolt
+
+[actions]
+p1 choose @h_bear
+
+[expect]
+decision p1 choose
+done-offered
+known-to @l_other p1
+offered choose @h_bear
+offered choose @l_bear
+not-offered choose @h_bolt
+not-offered choose @h_land
+
+[actions]
+p1 choose @h_bear
+p1 choose @l_bear
+
+[expect]
+zone @g_bear exile
+zone @h_bear exile
+zone @l_bear exile
+zone @h_land hand
+zone @h_bolt hand

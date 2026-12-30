@@ -238,13 +238,13 @@ impl Counts {
         (self.lib_rows.iter()).any(|r| put(r) && usize::from(r.slot) == slot)
     }
 
-    /// How many cards were put into `seat`'s library at or after the log's row `since` and shuffled there.
-    pub fn shuffled_in(&self, seat: usize, since: u64) -> usize {
+    /// The slots of cards put into `seat`'s library at or after the log's row `since` and shuffled there.
+    pub fn shuffled_in(&self, seat: usize, since: u64) -> Vec<usize> {
         let of = |r: &&LibRow| usize::from(r.seat) == seat && r.at >= since;
         let rows = || self.lib_rows.iter().filter(of);
         let last = rows().rfind(|r| r.what == LibWhat::Shuffle).map(|r| r.at);
         let put = |r: &&LibRow| r.what == LibWhat::Put && last.is_some_and(|at| r.at < at);
-        rows().filter(put).count()
+        rows().filter(put).map(|r| usize::from(r.slot)).collect()
     }
 
     /// Whether the card in `slot` last moved out of a library.

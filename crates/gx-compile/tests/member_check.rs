@@ -124,7 +124,7 @@ const HARMLESS: [(&str, &str); 6] = [
 
 /// Values that are what their member means when it is not written, by the end of the path and the
 /// start of the value, each with why.
-const DEFAULTS: [(&str, &str, &str); 7] = [
+const DEFAULTS: [(&str, &str, &str); 10] = [
     (".Mana[]", "{Generic:0,", "{0} is no mana (CR 107.4b)"),
     (
         "targets[].count",
@@ -155,6 +155,21 @@ const DEFAULTS: [(&str, &str, &str); 7] = [
         ".index",
         "0",
         "the first object of a single-object result unless another index is named (CR 608.2c)",
+    ),
+    (
+        ".args.entry",
+        "{controller:null,counters:[],states:[],tapped:false,}",
+        "a token enters untapped, with no counter, under its creator's control unless said (CR 110.5b, 111.2)",
+    ),
+    (
+        ".Battlefield.arrival",
+        "{controller:null,counters:[],states:[],tapped:false,}",
+        "a permanent enters untapped and with no counter unless said (CR 110.5b, 122.6)",
+    ),
+    (
+        ".RemoveCounters.removals[].player",
+        "{kind:\"AbilityController\",}",
+        "the player who activates an ability pays its costs (CR 602.2b, 601.2h)",
     ),
 ];
 
@@ -278,6 +293,17 @@ fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
             .and_then(Value::arr)
             .is_some_and(|x| x.contains(v))
     {
+        return true;
+    }
+    // Cards looked at, and those of them still in the zone they were seen in: one that left it is a new
+    // object, which the text does not find (CR 400.7).
+    let still_there = |all: &Value, there: &Value| {
+        kind(all) == "Observed"
+            && kind(there) == "InZone"
+            && ["Library", "Hand"].contains(&there.get("args").and_then(|a| a.get("zone")).and_then(Value::str).unwrap_or(""))
+            && there.get("args").and_then(|a| a.get("objects")) == Some(all)
+    };
+    if still_there(v, other) || still_there(other, v) {
         return true;
     }
     // A one-element union is the set it wraps (CR 608.2c).

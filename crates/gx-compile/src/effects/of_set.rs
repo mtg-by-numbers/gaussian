@@ -19,7 +19,10 @@ use gx_ir::effect::Recipient;
 use gx_ir::filter::{CardType, Filter, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::keyword_set::{COUNTER_SHIFT, EXILED, LINKED, MORE, QUALITIES};
+use gx_prog::keyword_set::{
+    BATTLEFIELD_OPP, COUNTER_SHIFT, EXCLUDE_OWN_NAME, EXILED, LINKED, MORE, PROT_COLOUR_ONLY,
+    QUALITIES,
+};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 
 /// The bits that a quality's byte takes in what a record keeps.
@@ -30,7 +33,7 @@ fn list(ks: &[Keyword]) -> Result<u64, Refusal> {
     ks.iter().try_fold(0, |m, k| {
         Ok(m | match k {
             Keyword::Landwalk(0) => kw::LANDWALK,
-            Keyword::Protection(0) => kw::PROTECTION,
+            Keyword::Protection(0 | 0x1F) => kw::PROTECTION,
             // CR 702.11e: every "hexproof from" is an ability of hexproof.
             Keyword::Hexproof => kw::HEXPROOF | kw::HEXPROOF_FROM,
             // Nothing but its bit says what a grant of it gives.
@@ -50,9 +53,14 @@ fn list(ks: &[Keyword]) -> Result<u64, Refusal> {
 /// with its source, whose link `routine::linked` maps to the ability's paragraph (CR 607.2a, 603.11).
 pub(crate) fn static_word(of: &KeywordsOf, st: &Subtypes) -> Result<u64, Refusal> {
     let no = || Refusal::from("engine:keywords of this set");
+    let prot_col = if of.keywords.contains(&Keyword::Protection(0x1F)) {
+        PROT_COLOUR_ONLY
+    } else {
+        0
+    };
     if let Some((link, Filter::Any)) = crate::routine::linked::picked(&of.set) {
         note(of, st);
-        return Ok(list(&of.keywords)? | LINKED | u64::from(link) << COUNTER_SHIFT);
+        return Ok(list(&of.keywords)? | LINKED | prot_col | u64::from(link) << COUNTER_SHIFT);
     }
     let ObjSet::Zone {
         zone,
@@ -64,6 +72,9 @@ pub(crate) fn static_word(of: &KeywordsOf, st: &Subtypes) -> Result<u64, Refusal
     };
     let mut asks = Vec::new();
     super::play::conjuncts(filter, &mut asks);
+    if *zone == Zone::Battlefield {
+        return battlefield_word(of, &asks, prot_col, st);
+    }
     // CR 108.2b: what is in either zone is a card.
     asks.retain(|f| !matches!(f, Filter::Card));
     let counter = match asks.as_slice() {
@@ -84,7 +95,39 @@ pub(crate) fn static_word(of: &KeywordsOf, st: &Subtypes) -> Result<u64, Refusal
         _ => return Err(no()),
     };
     note(of, st);
-    Ok(list(&of.keywords)? | u64::from(counter) << COUNTER_SHIFT | place)
+    Ok(list(&of.keywords)? | u64::from(counter) << COUNTER_SHIFT | place | prot_col)
+}
+
+/// Static `GrantKeywordsOf` over creatures controlled by opponents on the battlefield (CR 613.1f).
+fn battlefield_word(
+    of: &KeywordsOf,
+    asks: &[&Filter],
+    prot_col: u64,
+    st: &Subtypes,
+) -> Result<u64, Refusal> {
+    let (mut creature, mut opp, mut excl_own) = (false, false, false);
+    for f in asks {
+        match f {
+            Filter::Permanent => {}
+            Filter::Type(CardType::Creature) => creature = true,
+            Filter::Controller(gx_ir::filter::Relation::Opponent) => opp = true,
+            Filter::Not(inner)
+                if matches!(
+                    &**inner,
+                    Filter::SharesNameWith(gx_ir::filter::ObjRef::Source)
+                ) =>
+            {
+                excl_own = true;
+            }
+            _ => return Err("engine:keywords of this set".to_owned()),
+        }
+    }
+    if !(creature && opp) {
+        return Err("engine:keywords of this set".to_owned());
+    }
+    note(of, st);
+    let excl = if excl_own { EXCLUDE_OWN_NAME } else { 0 };
+    Ok(list(&of.keywords)? | BATTLEFIELD_OPP | excl | prot_col)
 }
 
 /// The program gives an id to each protection that a card prints when some object can have it from others.

@@ -159,42 +159,7 @@ impl Active {
             let Some(&row) = self.rows.get(i) else {
                 continue;
             };
-            let kind = row.check.kind;
-            if !matches!(
-                kind,
-                Kind::CantAttackYou | Kind::CantAttackUnless | Kind::AttackNearest
-            ) || kind == Kind::CantAttackUnless && row.of_blockers()
-                || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, u)
-            {
-                continue;
-            }
-            let prog = cx.env.derive.prog;
-            let Some(c) = super::effect_block::check_of(prog, &row) else {
-                continue;
-            };
-            if !passes(cx, &c.who, u, (row.ctl, row.slot)) {
-                continue;
-            }
-            // CR 508.1b: the check is about the player, and `d` is a planeswalker or a battle.
-            if kind == Kind::CantAttackUnless
-                && row.check.flags & flags::PLAYER_ONLY != 0
-                && !matches!(d, Defending::Player(_))
-                // Engine point (CR 508.1c): wrong, a planeswalker of that player is barred too.
-                && !gx_state::mutant::on("attacked-player-bars-their-planeswalkers")
-            {
-                continue;
-            }
-            let hit = if kind == Kind::AttackNearest {
-                passed_by(cx, &row, u.controller, d)
-            } else if kind == Kind::CantAttackYou {
-                keeps_from_you(cx, &c, &row, d)
-            } else {
-                // "Unless" the defender controls one, or (`DEFENDER_CONTROLS`) "if" they do.
-                controls(cx, &c, &row, d.seat())
-                    == (row.check.flags & flags::DEFENDER_CONTROLS != 0)
-            };
-            // Engine point (CR 508.1c): the wrong engine's check names every defender.
-            if hit || gx_state::mutant::on("attack-where-forbids-all") {
+            if !row_allows_attack(cx, row, u, d) {
                 return false;
             }
         }
@@ -357,6 +322,88 @@ pub(super) fn who_are<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (0..8u8)
         .filter(|&s| live >> s & 1 != 0 && s != row.ctl && controls(cx, &c, row, s))
         .fold(0, |m, s| m | 1 << s)
+}
+
+/// Whether attack-where check `row` allows creature `u` to attack defender `d` (CR 508.1c).
+fn row_allows_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: Row,
+    u: &Unit,
+    d: Defending,
+) -> bool {
+    let kind = row.check.kind;
+    if kind == Kind::MaxAttackersOnPermanent {
+        return !max_attackers_on_perm_full(cx, row, u, d);
+    }
+    if !matches!(
+        kind,
+        Kind::CantAttackYou | Kind::CantAttackUnless | Kind::AttackNearest
+    ) || kind == Kind::CantAttackUnless && row.of_blockers()
+        || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, u)
+    {
+        return true;
+    }
+    let prog = cx.env.derive.prog;
+    let Some(c) = super::effect_block::check_of(prog, &row) else {
+        return true;
+    };
+    if !passes(cx, &c.who, u, (row.ctl, row.slot)) {
+        return true;
+    }
+    // CR 508.1b: the check is about the player, and `d` is a planeswalker or a battle.
+    if kind == Kind::CantAttackUnless
+        && row.check.flags & flags::PLAYER_ONLY != 0
+        && !matches!(d, Defending::Player(_))
+        // Engine point (CR 508.1c): wrong, a planeswalker of that player is barred too.
+        && !gx_state::mutant::on("attacked-player-bars-their-planeswalkers")
+    {
+        return true;
+    }
+    let hit = if kind == Kind::AttackNearest {
+        passed_by(cx, &row, u.controller, d)
+    } else if kind == Kind::CantAttackYou {
+        keeps_from_you(cx, &c, &row, d)
+    } else {
+        // "Unless" the defender controls one, or (`DEFENDER_CONTROLS`) "if" they do.
+        controls(cx, &c, &row, d.seat()) == (row.check.flags & flags::DEFENDER_CONTROLS != 0)
+    };
+    // Engine point (CR 508.1c): the wrong engine's check names every defender.
+    !(hit || gx_state::mutant::on("attack-where-forbids-all"))
+}
+
+/// Whether `d` is a permanent already at its `MaxAttackersOnPermanent` cap (CR 508.1c).
+fn max_attackers_on_perm_full<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: Row,
+    u: &Unit,
+    d: Defending,
+) -> bool {
+    let Defending::Permanent { slot, .. } = d else {
+        return false;
+    };
+    if gx_state::mutant::on("max-attackers-on-perm-unread") {
+        return false;
+    }
+    let Some(w) = unit(cx, usize::from(slot)) else {
+        return false;
+    };
+    if !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, &w) {
+        return false;
+    }
+    let Some(c) = super::effect_block::check_of(cx.env.derive.prog, &row) else {
+        return false;
+    };
+    if !passes(cx, &c.who, &w, (row.ctl, row.slot)) {
+        return false;
+    }
+    let target = w.obj.to_u32();
+    let cur =
+        cx.g.regions()
+            .combatants
+            .iter()
+            .filter(|a| a.obj != 0 && a.target == target && a.obj != u.obj.to_u32())
+            .count();
+    cur >= usize::from(row.check.pips[0])
 }
 
 /// Whether `seat` is what the check's `by` asks of a player, or controls a permanent that passes it,

@@ -18,3 +18,13 @@ fn attractions_are_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+#[test]
+fn multi_die_extra_roll_is_undone_saved_and_loaded() {
+    for name in [
+        "706/a-real-class-orders-extra-die-with-reroll-and-plus-modifier-on-two-dice",
+        "706/two-real-classes-roll-two-extra-dice-on-a-roll-of-two-and-ignore-the-two-lowest",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

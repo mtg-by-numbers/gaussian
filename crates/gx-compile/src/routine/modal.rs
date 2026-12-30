@@ -58,6 +58,8 @@ pub(super) fn line(
     let tight = t.targets.len() + 2 > usize::from(gx_prog::op::REGS);
     let (mut word, mut mark) = (None, t.next);
     let mut paid = false;
+    let first_mode = t.pc();
+    let saved_other = t.other_arm.clone();
     for (m, (start, effects)) in x.modes.iter().enumerate() {
         // CR 700.2d: the same mode again names its payment by the number of the first time's.
         if paid && same.get(m) == Some(&true) {
@@ -109,7 +111,11 @@ pub(super) fn line(
         let own = Performed::of_mode(&mode, &t.performed);
         let amounts = core::mem::replace(&mut t.performed, own);
         let objects = t.own_objects();
+        if m > 0 && saved_other.end == 0 {
+            t.other_arm = first_mode..t.pc();
+        }
         let done = super::created::mode_lines(effects, c, t);
+        t.other_arm = saved_other.clone();
         (t.this_way, t.performed) = (outer, amounts);
         t.made_objects(objects);
         done?;
@@ -128,7 +134,12 @@ pub(super) fn line(
 fn only_target(start: u8, effects: &[Effect], targets: &[Target]) -> Option<u8> {
     let one = |s: &ObjSet| matches!(s, ObjSet::One(ObjRef::Target(k)) if *k == start);
     let act = match effects {
-        [Effect::Destroy(s) | Effect::Counter(s, _) | Effect::Move(s, _)] => one(s),
+        [
+            Effect::Destroy(s)
+            | Effect::Counter(s, _)
+            | Effect::CounterWhen { on: s, .. }
+            | Effect::Move(s, _),
+        ] => one(s),
         [
             Effect::AddCounters {
                 on,

@@ -494,6 +494,7 @@ fn added(a: &Value) -> Answer<Effect> {
     let what = match at(a, "phases").str()? {
         "Upkeep" => AddedPart::Upkeep,
         "Combat" => AddedPart::Combat,
+        "End" => AddedPart::End,
         _ => return None,
     };
     let who = Some(at(a, "actor")).filter(|w| kind(w) == Some("One"))?;

@@ -234,7 +234,7 @@ pub(super) fn trigger_row_with(
     let (got, members) = blocked::pair_row(ev, pair_other, (members, (got, marks)), st)?;
     let (cond, once) = targeting::cond((ev, body), got, st)?;
     let (cond, members) = once_cond((library::entered((ev, this), cond)?, members), once_ix)?;
-    let mut this = manatrig::finish(this | once | gives_cascade(ev, body), cond, (for_mana, ev))?;
+    let mut this = manatrig::finish(this | once | body_bits(ev, body), cond, (for_mana, ev))?;
     group_tests(batch, &cond, &members)?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     this |= manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
@@ -504,7 +504,8 @@ fn names_another(ev: &TriggerEvent) -> bool {
         | TriggerEvent::Activated { .. }
         | TriggerEvent::BecomesAttached { .. }
         | TriggerEvent::BecomesUnattached(_)
-        | TriggerEvent::ActsOn { .. } => true,
+        | TriggerEvent::ActsOn { .. }
+        | TriggerEvent::Exploits(_) => true,
         _ => false,
     }
 }
@@ -535,6 +536,32 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool, st: 
             }
             _ => 0,
         }
+}
+
+/// Extra `this` bits determined from the trigger body (`gives_cascade` and `haunt_resolve`).
+fn body_bits(ev: &TriggerEvent, body: &Body) -> u8 {
+    gives_cascade(ev, body) | haunt_resolve(ev, body)
+}
+
+/// The mark of a Haunt instant/sorcery resolution trigger (CR 702.55a): a
+/// `ZoneChange { from: Some(Stack), to: Graveyard }` whose body creates a
+/// `Waits::Haunt` delayed trigger.
+fn haunt_resolve(ev: &TriggerEvent, body: &Body) -> u8 {
+    let stack_to_gy = matches!(
+        ev,
+        TriggerEvent::ZoneChange {
+            from: Some(gx_ir::filter::Zone::Stack),
+            to: gx_ir::filter::Zone::Graveyard,
+            ..
+        }
+    );
+    let is_haunt = body.effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::DelayedTrigger(d) if d.waits == Some(gx_ir::ability::Waits::Haunt)
+        )
+    });
+    u8::from(stack_to_gy && is_haunt) * this::HAUNT_RESOLVE
 }
 
 /// The mark of a row that gives cascade to the spells it hears (CR 702.85a): only cascade, of the

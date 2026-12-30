@@ -1,9 +1,9 @@
 //! `gx-compile::effects::play`: "you may play/cast a card of a set" (CR 608.2g, 608.2d, 118.9).
 
 use super::{
-    CAST_ANY, CAST_BY, CAST_EXILE_FILTER, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE,
-    CAST_INTO_EXILE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE, CAST_PLAY, CAST_SORCERY_FACE,
-    filter_ref,
+    CAST_ANY, CAST_ANY_TYPE, CAST_BY, CAST_EXILE_FILTER, CAST_FACE_FILTER, CAST_FREE,
+    CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE, CAST_PLAY,
+    CAST_SORCERY_FACE, filter_ref,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
@@ -189,7 +189,7 @@ fn of_types(f: &Filter) -> bool {
 }
 
 /// The tests that all have to hold for `f` to hold.
-pub(super) fn conjuncts<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
+pub(crate) fn conjuncts<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
     match f {
         Filter::AllOf(v) => v.iter().for_each(|x| conjuncts(x, out)),
         _ => out.push(f),
@@ -246,10 +246,11 @@ fn flags(x: &PlayCards, may: bool) -> u16 {
         // Wrong compile (scenario mutant, CR 305.2): "play" is read as "cast", and no land is offered.
         | (u16::from(x.plays && !crate::toggle::on("play-one-of-them-casts")) * CAST_PLAY)
         | (u16::from(x.into_exile.is_some()) * CAST_INTO_EXILE)
+        | (u16::from(x.any_mana_type) * CAST_ANY_TYPE)
 }
 
 /// The test of the spells that the cast `x` exiles, where it is not all of them.
-fn exiles_some(x: &PlayCards) -> Option<&Filter> {
+pub(crate) fn exiles_some(x: &PlayCards) -> Option<&Filter> {
     // Wrong compile (scenario mutant, CR 614.1a): every spell cast this way is exiled.
     let all = crate::toggle::on("cast-exiles-every-spell");
     x.into_exile.as_ref().filter(|f| **f != Filter::Any && !all)
@@ -298,12 +299,23 @@ pub(crate) fn play_cards(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let linked = crate::routine::linked::picked(&x.set);
+    let both;
     let f = match (&linked, &x.set) {
         (Some((_, rest)), _) => rest,
         (None, ObjSet::Zone { filter, .. }) => filter,
-        (None, ObjSet::Top(_) | ObjSet::Without(..) | ObjSet::Held) => &Filter::Any,
+        (None, ObjSet::Top(top)) => match &x.spell_filter {
+            None => &top.filter,
+            Some(f) if top.filter == Filter::Any => f,
+            Some(f) => {
+                both = Filter::AllOf(vec![top.filter.clone(), f.clone()]);
+                &both
+            }
+        },
+        (None, ObjSet::Without(..) | ObjSet::Held) => {
+            x.spell_filter.as_ref().unwrap_or(&Filter::Any)
+        }
         (None, ObjSet::EventGroupWhere(f)) if matches!(**f, Filter::Zone(Zone::Graveyard)) => {
-            &Filter::Any
+            x.spell_filter.as_ref().unwrap_or(&Filter::Any)
         }
         _ => return Err("engine:play cards set".into()),
     };

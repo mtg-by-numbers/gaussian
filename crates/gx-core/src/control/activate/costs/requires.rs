@@ -619,7 +619,7 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     l: &Leg,
 ) -> bool {
-    let set = match l.filter.exiled_with().filter(|_| spell_legs::among(l)) {
+    let set = match l.filter.exiled_with() {
         Some(link) => with_source(cx, slot, link),
         None => super::fit_set(cx, l, (seat, slot, false, None, None)),
     };
