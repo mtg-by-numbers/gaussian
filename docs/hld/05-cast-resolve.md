@@ -191,6 +191,9 @@ that the source is gone, as after `Sacrifice this`. With a counter to spare the
 land stays and can still be the land that the spell costs. If something else in
 the same payment can add or remove counters, the row is open and that step is
 played in the game.
+Every count of what mana abilities sacrifice asks the same (`question::after::sacrifices`,
+`uses_up`): such a land is not sacrificed for more mana, and it is a card that comes into
+the graveyard before a cost exiles cards from there.
 
 #### Activation sets
 

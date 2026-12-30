@@ -1,0 +1,49 @@
+# The land pays one mana and is then the fifth card in the graveyard, which the cast exiles (CR 605.3b).
+scenario a-real-land-at-its-last-counter-is-a-card-to-escape-with
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle multiplayer
+def "Seam Mine" oracle 0c828f10-4775-492f-9224-1e2814ad2cad
+def "Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Dust Grip" oracle 9c44e556-4c7a-48bf-a108-c584f69c2cfa
+def "Bright Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Seam Mine" as @l counter mining 1
+card p1 battlefield "Mire" as @s1
+card p1 battlefield "Mire" as @s2
+card p1 battlefield "Mire" as @s3
+card p1 graveyard "Dust Grip" as @c
+card p1 graveyard "Bright Ring" as @g1
+card p1 graveyard "Bright Ring" as @g2
+card p1 graveyard "Bright Ring" as @g3
+card p1 graveyard "Bright Ring" as @g4
+card p2 graveyard "Bright Ring" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @c escape
+
+[actions]
+p1 cast @c as escape target @t
+p1 activate @l ability 0
+p1 activate @s1 ability 0
+p1 activate @s2 ability 0
+p1 activate @s3 ability 0
+p1 choose @l
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+
+[expect]
+zone @l exile
+zone @c stack
+decision p1 priority

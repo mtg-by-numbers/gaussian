@@ -125,6 +125,9 @@ group! {
     /// A source with counters to spare is taken to be sacrificed as its mana ability resolves, as one without is
     /// (wrong, CR 601.2h, 605.3b).
     CountersToSpareEndTheSource,
+    /// Of what a mana ability sacrifices only its cost is read, not its source that goes with the last counter: it is
+    /// sacrificed for mana once more, and is no card to come into the graveyard (wrong, CR 605.3b, 701.21a).
+    SourceThatEndsIsKept,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -167,6 +170,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeWhatLeavesFeltElsewhere, "judge-what-leaves-felt-elsewhere"),
     (M::SourceGoneWithItsManaUnsaid, "source-gone-with-its-mana-unsaid"),
     (M::CountersToSpareEndTheSource, "counters-to-spare-end-the-source"),
+    (M::SourceThatEndsIsKept, "source-that-ends-is-kept"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -416,7 +420,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CountersToSpareEndTheSource,
         &["605.3b"],
-        &["a-real-land-with-a-counter-to-spare-pays-and-is-the-sacrifice-too"],
+        &["a-real-land-with-a-counter-to-spare-pays-and-is-the-sacrifice-too", "a-real-land-with-a-counter-to-spare-is-sacrificed-for-more-mana"],
+    ),
+    (
+        M::SourceThatEndsIsKept,
+        &["605.3b"],
+        &["a-real-land-at-its-last-counter-is-not-sacrificed-for-more-mana", "a-real-land-at-its-last-counter-is-a-card-to-escape-with", "a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile"],
     ),
 ];
 
@@ -460,4 +469,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeWhatLeavesFeltElsewhere, "gx-core::control::question::steady::apart"),
     (M::SourceGoneWithItsManaUnsaid, "gx-core::control::activate::potential::slot::scan"),
     (M::CountersToSpareEndTheSource, "gx-core::control::activate::question::after"),
+    (M::SourceThatEndsIsKept, "gx-core::control::activate::question::after"),
 ];

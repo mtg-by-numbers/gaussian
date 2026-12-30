@@ -38,7 +38,7 @@ use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
-mod after;
+pub(in crate::control) mod after;
 pub(super) use after::{Ends, buries, ends, puts};
 pub(super) mod comes;
 pub(super) mod exact;

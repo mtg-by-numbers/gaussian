@@ -94,6 +94,43 @@ pub(in crate::control::activate) fn ends<
     counted(cx, slot, ab, far)
 }
 
+/// Whether `ab` surely sacrifices its source in `slot` as it is used: as its cost, or since that takes the last
+/// counter ([`ends`]). Every count of what a mana ability sacrifices asks here.
+#[inline]
+pub(in crate::control) fn sacrifices<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    // Engine point (wrong): only what the cost says is read.
+    costs::sacrifices_self(ab)
+        || ends(cx, slot, ab, false) == Ends::Goes
+            && !gx_state::mutant::on("source-that-ends-is-kept")
+}
+
+/// Whether the source of `ab` in `slot` can be gone once `ab` was used, wherever it goes: there is nothing to
+/// use, give up or tap after that.
+#[inline]
+pub(in crate::control) fn uses_up<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    costs::removes_self(ab)
+        || ends(cx, slot, ab, false) != Ends::Stays
+            && !gx_state::mutant::on("source-that-ends-is-kept")
+}
+
 /// [`ends`] of an ability that can sacrifice its source.
 #[cold]
 #[inline(never)]

@@ -10,6 +10,7 @@ use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 
 use super::super::{Bar, ability_of, costs, flex, operand, plain, walk};
+use crate::control::activate::question::after;
 use crate::control::question::after::After;
 use crate::control::question::given;
 use crate::control::{Ctx, GameStore, StepError};
@@ -144,7 +145,7 @@ fn gives_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut leaves = |i: u8| {
         all >> i & 1 != 0
             && ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i)
-                .is_some_and(|ab| costs::removes_self(&ab))
+                .is_some_and(|ab| after::uses_up(cx, slot, &ab))
     };
     if (0..64u8).any(&mut leaves) {
         (eats.more, eats.objs) = (true, u8::MAX);

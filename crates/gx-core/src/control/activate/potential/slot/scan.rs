@@ -22,7 +22,7 @@ use super::super::legs::{self, Budget};
 use super::super::{Ctx, GameStore, StepError, chosen_ty};
 use super::lost_ab;
 use crate::control::activate::bar::Lost;
-use crate::control::activate::question::{Ends, ends};
+use crate::control::activate::question::{Ends, after, ends};
 use crate::control::activate::{costs, try_ready};
 use crate::mana;
 
@@ -132,7 +132,7 @@ impl<'e> Scan<'e> {
         }
         track.step(cx.env.derive.prog, &ab, own && plain);
         self.tap_pool |= u64::from(pooled) << i;
-        self.has_self_sac |= self_sac;
+        self.has_self_sac |= after::uses_up(cx, slot, &ab);
         self.any_tap |= ab.tap;
         self.max_spend = (self.max_spend.0.max(sp.0), self.max_spend.1.max(sp.1));
         self.n += 1;
