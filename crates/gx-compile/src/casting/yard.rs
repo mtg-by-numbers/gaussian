@@ -233,6 +233,25 @@ fn priced(
     yard_cost(&gx_ir::cost::Cost { parts }, st, rows, 0)
 }
 
+/// CR 601.3, 702.140a: the permission to cast the card from its owner's graveyard for its mutate cost. The
+/// spell is the card's mutating face (`crate::bestow::mutating`), which has that cost.
+pub(super) fn mutate(rows: &mut Rows) -> Result<(), Refusal> {
+    // Wrong compile (CR 118.9): the permission is for the mana cost.
+    let subtype = if crate::toggle::on("yard-mutate-at-the-mana-cost") {
+        0
+    } else {
+        prog::Casting::MUTATE
+    };
+    push_unique(
+        rows,
+        prog::Casting {
+            yard_own: true,
+            subtype,
+            ..Default::default()
+        },
+    )
+}
+
 /// CR 702.81a: retrace grants a graveyard cast permission with a required
 /// discard-a-land additional cost. Multiple instances are redundant; never
 /// combined with an alternative cost or another non-mana cost leg (stage

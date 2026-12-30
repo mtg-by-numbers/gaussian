@@ -211,9 +211,9 @@ pub fn filter_count(pool: &[CounterCell], s: &Slot, kind: u8) -> i16 {
 #[inline(never)]
 pub fn over_limit(
     prog: &dyn crate::derive::Program,
-    (v, piles): (
+    (v, patches): (
         &crate::derive::View<'_>,
-        &[gx_state::store::d11_copy_faces::Pile],
+        &[gx_state::store::d11_copy_faces::Patch],
     ),
     (s, si): (&Slot, usize),
     e: &gx_state::store::d06_layers::ChEntry,
@@ -223,7 +223,7 @@ pub fn over_limit(
         return None;
     }
     let copies = crate::chars::copies(v.ce_orders);
-    let mut faces = crate::chars::ability_faces(prog, (copies, piles), s, v.chars, si);
+    let mut faces = crate::chars::ability_faces(prog, (copies, patches), s, v.chars, si);
     let (kind, held, over) = faces.find_map(|(card, face)| {
         let (kind, max) = prog.counter_limit(card, face)?;
         let held = held(kind);

@@ -216,7 +216,7 @@ fn the_rest_to_the_graveyard_is_counted_afterwards() {
         Value::Count(Box::new(ObjSet::Moved(0))),
     ));
     // The rest's move, then the count of the set it left.
-    let pair = want("MOVE_SET s1, #3, #0; COUNT_SET r0, s1, #0");
+    let pair = want("MOVE_SET s1, #3, #0; COUNT_SET r0, s1, #1");
     let pair = pair.trim_start_matches('[').trim_end_matches(']');
     // The assembler pads the text with one empty op.
     let pair = pair.trim_end_matches(", Op { opcode: 0, modes: 0, a: 0, b: 0, c: 0 }");

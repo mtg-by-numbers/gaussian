@@ -186,7 +186,7 @@ where
         let source = if w.edge == edge::DEALT_TO { ev.b } else { ev.a };
         let cx = FilterCx { source, ..cx };
         let mut cand = chars::candidate(pcx.prog, &e, ev.a, &w.filter, slot);
-        chars::fill_face(&mut cand, &w.filter, (&[], pcx.prog), slot, &e);
+        chars::fill_face(&mut cand, &w.filter, (&[][..], pcx.prog), slot, &e);
         if any || pf::test(&w.filter, &cand, &cx) {
             hits |= 1 << sum;
         }

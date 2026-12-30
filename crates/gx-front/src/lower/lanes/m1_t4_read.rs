@@ -3,7 +3,7 @@
 //! word `count: UpTo(<expr>)` (times kicked, the event's amount, a count of
 //! objects or players): the expr is lowered to a [`TargetRead`] and the word is
 //! spread over the places the other targets leave of eight, as `UpTo(Constant)`
-//! of that many is (`m1_t4`); the engine reads the expr as the ability's
+//! of that many is (`total_word`); the engine reads the expr as the ability's
 //! targets are chosen and asks no place past it. The same for a spell and an
 //! activated ability, read as it is cast or activated (CR 601.2c, 602.2b) when
 //! the expr does not name the announced X. A word beside another "up to"
@@ -14,7 +14,7 @@
 //!
 //! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
 
-use super::m1_t4::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, node, raw};
+use crate::lower::total_word::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, node, raw};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::shape;
@@ -301,7 +301,7 @@ fn join(v: &mut Value) {
 
 /// The triggered ability `a` of a permanent that becomes monstrous, its X the event's amount (CR 701.37c):
 /// a trigger announces none, and refers to the X of the ability that made it monstrous.
-pub(super) fn monstrous_x(a: &Value) -> Option<Value> {
+pub(in crate::lower) fn monstrous_x(a: &Value) -> Option<Value> {
     let mut out = a.clone();
     let x = inner(&mut out)?;
     let ev = raw(raw(raw(x, "args")?, "event")?, "Object")?;
@@ -367,7 +367,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if let Some(ab) = crate::lower::xrun::read(a, max.clone()) {
         return Some(Ok(ab));
     }
-    let lowered = super::m1_t4::ability(&spread)?;
+    let lowered = crate::lower::total_word::ability(&spread)?;
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
         body.read = Some(TargetRead { start, places, max });

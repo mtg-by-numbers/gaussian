@@ -233,15 +233,13 @@ fn passes_row<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     ch: &View<'_>,
     (ent, me): (&Entering, u32),
-    (granter, k): (u16, u16),
+    (granter, k): (&Granter<'_>, u16),
 ) -> bool {
-    let si = usize::from(granter);
+    let si = usize::from(granter.slot);
     let (Some(e), Some(source)) = (chars::get(ch, si), crate::chosen::obj_of(g, si)) else {
         return false;
     };
-    let card = copy_val::card(e.copy);
-    let face = chars::printed_face(prog, card, copy_val::face(e.copy));
-    let Some(f) = prog.repl_filter(card, face, k) else {
+    let Some(f) = prog.repl_filter(granter.at.0, granter.at.1, k) else {
         return false;
     };
     // Engine point (CR 614.1c): the row is not tested, so every object gets the counters.
@@ -255,7 +253,13 @@ fn passes_row<G: EmitStore + ?Sized>(
     };
     let as_it_enters = ent.entry(prog);
     let mut c = chars::candidate(prog, &as_it_enters, me, f, None);
-    chars::fill_family(&mut c, f, &[], prog, &as_it_enters);
+    chars::fill_family(
+        &mut c,
+        f,
+        (&[][..], &*g.regions().patches),
+        prog,
+        &as_it_enters,
+    );
     // CR 601.2a: the spell it was says where it was cast from; what was not cast says nothing.
     if f.reads_cast_from() && !gx_state::mutant::on("entry-grant-cast-unread") {
         let from = gx_state::facts::get(crate::facts::of(g, None, me), gx_state::facts::ZONE);
@@ -410,6 +414,8 @@ struct Granter<'a> {
     ctl: u8,
     slot: u16,
     chosen: u16,
+    /// The card and face they are on: of a merged permanent, any of its cards' (CR 702.140e).
+    at: (u16, u8),
     grants: &'a [Grant],
 }
 
@@ -430,6 +436,7 @@ impl<'a> Granters<'a> {
             ctl: 0,
             slot: 0,
             chosen: 0,
+            at: (0, 0),
             grants: &[],
         }; GRANTERS],
         n: 0,
@@ -532,27 +539,24 @@ impl<'a> Granters<'a> {
                 if e.flags & ch_flag::LOST_ALL != 0 {
                     continue;
                 }
-                let src_face = copy_val::face(e.copy);
-                if src_face & copy_val::PROFILE != 0 {
-                    continue;
+                for at in chars::value_faces(prog, r.patches, e.copy) {
+                    let grants = prog.entry_grants(at.0, at.1);
+                    if grants.is_empty() {
+                        continue;
+                    }
+                    let n = out.n;
+                    let Some(cell) = out.list.get_mut(n) else {
+                        return Err(ReplError::Staging);
+                    };
+                    *cell = Granter {
+                        ctl: e.controller(),
+                        slot: raw,
+                        chosen: 0,
+                        at,
+                        grants,
+                    };
+                    out.n += 1;
                 }
-                let src_card = copy_val::card(e.copy);
-                let grants =
-                    prog.entry_grants(src_card, chars::printed_face(prog, src_card, src_face));
-                if grants.is_empty() {
-                    continue;
-                }
-                let n = out.n;
-                let Some(cell) = out.list.get_mut(n) else {
-                    return Err(ReplError::Staging);
-                };
-                *cell = Granter {
-                    ctl: e.controller(),
-                    slot: raw,
-                    chosen: 0,
-                    grants,
-                };
-                out.n += 1;
             }
         }
         // A chosen-type grant reads the mark its granter's own entry wrote
@@ -654,7 +658,7 @@ fn reaches<G: EmitStore + ?Sized>(
         gr.subtype
     };
     let reached = match gr.row() {
-        Some(k) => passes_row(g, prog, ch, (ent, me), (granter.slot, k)),
+        Some(k) => passes_row(g, prog, ch, (ent, me), (granter, k)),
         None => matches_entering(ent, prog, gr, subtype),
     };
     reached && !(gr.flags & grant_flags::NONTOKEN != 0 && ent.token)

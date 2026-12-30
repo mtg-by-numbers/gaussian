@@ -55,9 +55,9 @@ pub(crate) mod spent;
 mod split;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
 pub(crate) use grant::TapPay;
-pub(crate) use grant::has_granted_convoke;
 pub(in crate::control) use grant::helped;
 pub use grant::spell_records;
+pub(crate) use grant::{PatchPool, has_granted_convoke};
 pub(super) use grant::{due, grant_any_controller, grant_any_spell, grant_ignored, helps};
 
 /// The window's one convoke/improvise action, `CHOOSE | OPEN` (before `delve::OPEN`).

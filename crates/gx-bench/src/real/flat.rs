@@ -323,7 +323,7 @@ impl FlatBook {
         let has_yard = casting
             .of_card(card)
             .iter()
-            .any(|c| c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged())
+            .any(gx_prog::casting::Casting::cast_from_yard)
             || r.split & gx_view::ce::part::split::AFTERMATH != 0;
         if has_yard {
             set_bit(&mut self.yard_cast_mask, card);

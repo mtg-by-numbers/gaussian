@@ -95,7 +95,8 @@ fn may_function(
     slot.zone != gx_state::zone::NONE
         && slot.status & hidden == 0
         && (slot.zone >= gx_state::zone::battlefield(n) || named.is_none_or(here))
-        && statics.is_none_or(|w| slot.pile != 0 || part::CardMasks::has(w, slot.card))
+        && statics
+            .is_none_or(|w| copy_val::patch(slot.base) != 0 || part::CardMasks::has(w, slot.card))
 }
 
 /// The statics of face `face` of `card`: none for a face-down profile, the copiable values of a
@@ -115,19 +116,36 @@ pub(super) fn statics_of(prog: &dyn Program, card: u16, face: u8) -> &[part::Sta
 /// (`copies`) skip when it is clear.
 #[inline]
 pub(crate) fn source_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> (u16, u8) {
-    let own = || {
-        (
-            slot.card,
-            crate::chars::printed_face(prog, slot.card, slot.face),
-        )
-    };
-    entry_copy(f, prog, slot, si).map_or_else(own, |v| {
-        let card = copy_val::card(v);
-        (
-            card,
-            crate::chars::printed_face(prog, card, copy_val::face(v)),
-        )
-    })
+    let v = source_value(f, prog, slot, si);
+    let card = copy_val::card(v);
+    (
+        card,
+        crate::chars::printed_face(prog, card, copy_val::face(v)),
+    )
+}
+
+/// The copiable value that [`source_face`] is of, with the patch that holds the lower components of a merged
+/// permanent (CR 702.140e, 707.2).
+#[inline]
+fn source_value(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> u32 {
+    entry_copy(f, prog, slot, si).unwrap_or_else(|| own_value(slot))
+}
+
+/// The copiable value of the object in `slot` under no copy effect.
+#[inline(always)]
+fn own_value(slot: &Slot) -> u32 {
+    copy_val::pack(slot.card, slot.face, copy_val::patch(slot.base))
+}
+
+/// The face that `entry`'s static of component `nth` of its source `slot` is on, 0 the top.
+pub(crate) fn component_face(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot): (usize, &Slot),
+    nth: usize,
+) -> Option<(u16, u8)> {
+    let patch = copy_val::patch(source_value(f, prog, slot, si));
+    crate::chars::lower_faces(prog, f.patches, patch).nth(nth.checked_sub(1)?)
 }
 
 /// [`source_face`] of the source slot of entry `e`.
@@ -195,7 +213,7 @@ fn copies_part(prog: &dyn Program, r: &gx_state::store::d06_layers::CeRecord) ->
         .is_some_and(|p| p.layer == layer::L1A && p.op == part::Op::Copy)
 }
 
-/// The characteristics (`chars::SETS_*`) a copy exception gives a value for
+/// The characteristics (`chars::SETS_*`) a copy exception gives a value for, to component `nth` (0 the top)
 /// on the object in slot `si`: its entry copy record's patch when `copying`
 /// finds one, else a token's or copy's own (CR 707.2, 707.10); `0` for none.
 #[inline]
@@ -203,7 +221,7 @@ fn exception_sets(
     f: &Facts<'_>,
     prog: &dyn Program,
     (si, slot): (usize, &Slot),
-    copying: bool,
+    (copying, nth): (bool, usize),
 ) -> u8 {
     let entry = if copying {
         entry_copy(f, prog, slot, si)
@@ -212,13 +230,15 @@ fn exception_sets(
     };
     let patch = match entry {
         Some(v) => copy_val::patch(v),
-        None if slot.status & (status::TOKEN | status::COPY) != 0 => copy_val::patch(slot.base),
-        None => 0,
+        None => copy_val::patch(slot.base),
     };
     if patch == 0 {
         return 0;
     }
-    crate::chars::defines(prog, f.patches, copy_val::pack(0, 0, patch))
+    match nth.checked_sub(1) {
+        None => crate::chars::defines(prog, f.patches, copy_val::pack(0, 0, patch)),
+        Some(nth) => crate::chars::defines_below(prog, f.patches, (patch, nth)),
+    }
 }
 
 /// Whether a part of `st` defines a characteristic that `sets` names (CR 604.3,
@@ -257,8 +277,7 @@ pub(super) fn face_for(
 }
 
 /// The faces whose statics the object in slot `si` has, its own first ([`face_for`]): of a merged
-/// permanent every component's (CR 702.140e), unless a copy effect gives it another card's values
-/// (CR 707.2, 731.2a).
+/// permanent every component's (CR 702.140e), and of what copies one (CR 707.2, 731.2a).
 #[inline]
 pub(super) fn faces_for<'a>(
     f: &'a Facts<'_>,
@@ -266,14 +285,19 @@ pub(super) fn faces_for<'a>(
     (si, slot): (usize, &Slot),
     copying: bool,
 ) -> impl Iterator<Item = (u16, u8)> + 'a {
-    let top = face_for(f, prog, (si, slot), copying);
-    let copied = copying && slot.pile != 0 && top != face_for(f, prog, (si, slot), false);
-    let piles = if copied { &[] } else { f.piles };
-    core::iter::once(top).chain(crate::chars::lower_faces(prog, piles, slot))
+    let v = if copying {
+        source_value(f, prog, slot, si)
+    } else {
+        own_value(slot)
+    };
+    let card = copy_val::card(v);
+    let top = crate::chars::printed_face(prog, card, copy_val::face(v));
+    let lower = crate::chars::lower_faces(prog, f.patches, copy_val::patch(v));
+    core::iter::once((card, top)).chain(lower)
 }
 
-/// Whether `test` holds for some face of [`faces_for`]: for one face, that is no merged permanent, it
-/// costs the test alone.
+/// Whether `test` holds for some face of [`faces_for`]: for one that copies nothing and has no patch it costs
+/// the test alone.
 #[inline(always)]
 pub(super) fn any_face(
     f: &Facts<'_>,
@@ -282,8 +306,8 @@ pub(super) fn any_face(
     copying: bool,
     test: impl Fn((u16, u8)) -> bool,
 ) -> bool {
-    if slot.pile == 0 {
-        return test(face_for(f, prog, (si, slot), copying));
+    if !copying && copy_val::patch(slot.base) == 0 {
+        return test(face_for(f, prog, (si, slot), false));
     }
     faces_for(f, prog, (si, slot), copying).any(test)
 }
@@ -479,7 +503,7 @@ fn add_face_statics(
         incarnation: slot.incarnation,
     };
     let level = class_level(prog, slot.ctl_base);
-    let sets = exception_sets(f, prog, (si, slot), has_copy);
+    let sets = exception_sets(f, prog, (si, slot), (has_copy, nth));
     let unsolved = prog.has_cases() && !gx_state::event::emit::is_solved(slot.ctl_base);
     for (idx, st) in statics.iter().enumerate() {
         if sets != 0 && defines_set(prog, st, sets) {

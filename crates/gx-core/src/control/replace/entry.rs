@@ -26,6 +26,7 @@ pub(super) mod devour;
 mod placing;
 mod price;
 pub(super) mod tribute;
+pub(crate) mod tucked;
 mod turn;
 pub(super) mod turns;
 use copy::{copied_value, copy_none, copy_staged};
@@ -93,7 +94,12 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     // The order of cards that go into a library waits until every replacement has applied (CR 401.4, 616.1).
     let late = |ev: &Event| ahead && crate::act::placed::is(ev);
-    let any = first_mark(cx, f, (&o, k), |ev| asks(ev, false).filter(|_| !late(ev)))?;
+    let n = cx.seats();
+    let any = first_mark(cx, f, (&o, k), |ev| {
+        let order = gx_state::event::emit::pile::order_waits(ev, n);
+        let mark = asks(ev, false).filter(|_| !late(ev));
+        mark.or(order.then_some(tucked::TAG))
+    })?;
     if !ahead {
         return Some(any);
     }
@@ -232,9 +238,7 @@ pub(in crate::control) fn entry_except<
     if gx_prog::chosen::of_link(link) != Some(k) {
         return None;
     }
-    let (card, face) = copy::entering_face(cx, f, row)?;
-    let prog = cx.env.derive.prog;
-    prog.entry(card, face).except.checked_sub(1)
+    copy::entering_entry(cx, f, row)?.except.checked_sub(1)
 }
 
 /// The `Choose` kind a mark link asks for.
@@ -267,6 +271,9 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     };
     if packed::is(f) && !packed::holds(cx.g, f, row) {
         return packed::again(cx, f, false).map(|()| Flow::Continue);
+    }
+    if link == tucked::TAG {
+        return tucked::run(cx, f, row);
     }
     let seats = cx.seats();
     let live = cx.live_mask();
@@ -588,6 +595,9 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     };
     if link == crate::chosen::TRIBUTE_LINK {
         return tribute::answer(cx, f, row, value);
+    }
+    if link == tucked::TAG {
+        return tucked::answer(cx, f, row, value);
     }
     let Some(value) = value else {
         if link == crate::chosen::ENTRY_COPY_LINK {
@@ -951,7 +961,8 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     // CR 303.4f, 702.16c: a player with protection from the Aura is no legal host.
     let barred = crate::control::player_rules::protected_seats(prog, cx.g, &v, &(e, own));
     let live = live & !barred;
-    let (r, (piles, _)) = cx.g.regions_piles();
+    let r = cx.g.regions();
+    let patches = &*r.patches;
     let bf = gx_state::zone::battlefield(r.n);
     let mut n = 0;
     for s in 0..r.n as u8 {
@@ -963,7 +974,7 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         }
     }
     for &h in gx_state::zone::segment(r.order, r.zones, r.index, bf) {
-        if crate::act::entering::aura::fits(&r, (&v, piles), prog, (si, &e), usize::from(h)) {
+        if crate::act::entering::aura::fits(&r, (&v, patches), prog, (si, &e), usize::from(h)) {
             n += 1;
             if !each(OBJECT_BASE + u32::from(h)) {
                 break;

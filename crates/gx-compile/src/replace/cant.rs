@@ -126,7 +126,10 @@ fn event(h: Happening, objects: &Filter, st: &Subtypes) -> Result<Option<(u8, u8
         Happening::Untap if crate::toggle::on("untap-ban-dropped") => return Ok(None),
         Happening::Untap => (kind::UNTAP, qual::ANY, 0),
         // Wrong compile (scenario mutant `EventBanDropped`): the event happens.
-        Happening::TurnFaceUp | Happening::PhaseIn | Happening::BecomeSuspected
+        Happening::TurnFaceUp
+        | Happening::PhaseIn
+        | Happening::BecomeSuspected
+        | Happening::Sacrificed
             if crate::toggle::on("event-ban-dropped") =>
         {
             return Ok(None);
@@ -138,6 +141,7 @@ fn event(h: Happening, objects: &Filter, st: &Subtypes) -> Result<Option<(u8, u8
         }
         Happening::PhaseIn => (kind::PHASE_IN, qual::ANY, 0),
         Happening::BecomeSuspected => (kind::DESIGNATE, qual::SUSPECTED, 0),
+        Happening::Sacrificed => (kind::ZONE_MOVE, qual::SACRIFICED, 0),
     }))
 }
 
@@ -185,7 +189,12 @@ pub(crate) fn object_events(
         } else {
             &objects
         };
-        out.push(drop_row(on, pf.code(of)?));
+        // CR 701.21a: a sacrifice goes from the battlefield to a graveyard.
+        let zq = if h == Happening::Sacrificed { DIE } else { 0 };
+        out.push(ReplDef {
+            zq,
+            ..drop_row(on, pf.code(of)?)
+        });
     }
     // CR 611.3a: a ban with a condition holds while that does.
     if let Some(c) = &s.cond {

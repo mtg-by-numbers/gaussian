@@ -27,6 +27,7 @@
 use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::keyword::Keyword;
+use gx_prog::filter::needs;
 use gx_prog::player_rule::{PlayerRule, from_exile, kind, limited, permit, yards};
 
 /// The M1P-4 lane's resolving-effect compile path: not built.
@@ -126,7 +127,7 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         Change::CastFromHandFree(filter) => PlayerRule {
             kind: kind::CAST_FROM_HAND_FREE,
             n: 0,
-            filter: crate::filter::compile(filter, Site::Other, st)?,
+            filter: counting(filter, st, needs::OPERANDS)?,
         },
         Change::PlayFromGraveyardPerType => PlayerRule {
             kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
@@ -226,18 +227,27 @@ fn limited_zone(from: gx_ir::filter::Zone, (lands, free): (bool, bool)) -> Resul
     })
 }
 
-/// Compiles a `PlayLimited` filter, admitting only source-counter operands (CR 122.1, 601.3) and what
-/// happened to the card this turn (CR 404.1; `top_permit::passes_at` fills those).
+/// Compiles a `PlayLimited` filter, admitting what [`counting`] does and what happened to the card this
+/// turn (CR 404.1; `top_permit::passes_at` fills those).
 fn limited_filter(
     filter: &gx_ir::filter::Filter,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    let fills = crate::filter::fills::PERMITTED;
+    counting(filter, st, crate::filter::fills::PERMITTED)
+}
+
+/// Compiles a permission's filter at a site that fills `fills`, whose numbers are the counters of the
+/// permission's source or one count of objects (CR 122.1, 107.1a, 601.3): `top_permit::passes_as` reads no other.
+fn counting(
+    filter: &gx_ir::filter::Filter,
+    st: &Subtypes,
+    fills: u16,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    use gx_prog::filter::operand::kind;
     let f = crate::filter::compile_with(filter, Site::Other, st, fills)?;
-    if f.ops
-        .iter()
-        .take(usize::from(f.ops_n))
-        .any(|o| o.kind != gx_prog::filter::operand::kind::COUNTERS_OF)
+    let ops = || f.ops.iter().take(usize::from(f.ops_n));
+    if ops().any(|o| !matches!(o.kind, kind::COUNTERS_OF | kind::COUNT))
+        || ops().filter(|o| o.kind == kind::COUNT).count() > 1
     {
         return Err(crate::filter::NUMBER.into());
     }

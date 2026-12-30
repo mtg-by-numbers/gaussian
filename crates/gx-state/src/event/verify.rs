@@ -10,6 +10,7 @@ use super::facet::{self, FacetSet};
 use super::tally;
 use crate::facts::{MARK_SRC, TURN_HISTORY};
 use crate::store::d01_store_identity_zones::{Header, Seat, SeatFacts, Slot};
+use crate::store::d04_control_stack::Control;
 use crate::store::d06_layers::CeRecord;
 use crate::zone::{self, status};
 
@@ -689,12 +690,12 @@ pub enum PatchError {
         id: u8,
         /// `Patch::refs` stored in the pool.
         stored: u8,
-        /// Holders found by scanning CE records, slot bases, LKI rows and children.
+        /// Holders found by scanning CE records, slot bases, LKI rows, the target images of the frames and children.
         counted: u16,
     },
 }
 
-/// Scans every patch holder (`ce`, `slots`, `lki`, child `patches`) and verifies
+/// Scans every patch holder (`ce`, `slots`, `lki`, the frames' target images, child `patches`) and verifies
 /// 11's patch-lifetime invariant: every live patch's `refs` equals its holder
 /// count, every holder names a live patch, and every free patch row is zero.
 pub fn check_patches(
@@ -703,8 +704,8 @@ pub fn check_patches(
     ce_free: &[u32],
     lki: &[crate::store::d01_store_identity_zones::Lki],
     lki_free: &[u32],
-    patches: &[crate::store::d11_copy_faces::Patch],
-    patches_free: &[u32],
+    (patches, patches_free): (&[crate::store::d11_copy_faces::Patch], &[u32]),
+    (frames, control): (&[u8], &Control),
 ) -> Result<(), PatchError> {
     let is_free =
         |words: &[u32], i: usize| words.get(i / 32).is_none_or(|w| w & (1 << (i % 32)) != 0);
@@ -728,7 +729,8 @@ pub fn check_patches(
         }
     }
     for s in slots {
-        if s.zone != zone::NONE && s.status & status::CARRIED != 0 {
+        // A merged permanent holds the abilities of its lower cards (CR 702.140e).
+        if s.zone != zone::NONE && (s.status & status::CARRIED != 0 || s.pile != 0) {
             bump(super::emit::copy_val::patch(s.base))?;
         }
     }
@@ -736,6 +738,19 @@ pub fn check_patches(
         if !is_free(lki_free, k) {
             bump(super::emit::patch::lki_patch(&l.chars_copy))?;
         }
+    }
+    // The target images of the frames (CR 608.2h).
+    let u16_at = |o: usize| {
+        let b = frames.get(o..o + 2).and_then(|b| b.try_into().ok());
+        usize::from(b.map_or(0, u16::from_le_bytes))
+    };
+    let mut at = usize::from(control.top);
+    for _ in 0..control.depth {
+        use super::emit::frame;
+        for id in super::emit::image_patches(frames, at, u16_at(at + frame::SIZE)) {
+            bump(id)?;
+        }
+        at = u16_at(at + frame::BELOW);
     }
     for (k, p) in patches.iter().enumerate() {
         let id = (k + 1) as u8;
@@ -779,8 +794,8 @@ macro_rules! patch_refs {
                     &self.ce_free,
                     &self.lki,
                     &self.lki_free,
-                    &self.patches,
-                    &self.patches_free,
+                    (&self.patches, &self.patches_free),
+                    (&self.frames, &self.control),
                 )
             }
         }

@@ -8,7 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::lanes::m1_t4::{field_mut, node, raw};
+use super::total_word::{field_mut, node, raw};
 use super::{Refusal, shape};
 use crate::json::Value;
 

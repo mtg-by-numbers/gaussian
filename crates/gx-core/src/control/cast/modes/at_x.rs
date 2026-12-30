@@ -4,7 +4,7 @@
 //! are not chosen together.
 //!
 //! Cost: `x::moves`, one compare for a spell with no `{X}`; the rest runs only while a permanent
-//! with protection from a mana value is on the battlefield.
+//! with protection from a mana value is on the battlefield, or for a spell with a mode whose target reads X.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md) "X max".
 
@@ -59,7 +59,12 @@ pub(in crate::control::cast) fn offered<
 
 /// Whether the modes of `word`, and `need` more, can take their targets at X = `x`, with
 /// `Ctx::x_value` set for it.
-fn hold_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn hold_at<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     of: (ObjRef, u8),

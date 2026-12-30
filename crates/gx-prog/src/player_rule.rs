@@ -282,8 +282,8 @@ pub mod whom {
     pub const MASK: u8 = 3 << 6;
 }
 
-/// The bits of a [`kind::CANT_CAST`] rule's `n`: 0, or a `Program::repl_cond` index (CR 101.2,
-/// 601.3): when [`COND`] (bit 7) is set, bits `4..7` hold the `0..=7` index.
+/// The bits of a [`kind::CANT_CAST`] rule's `n`: 0, [`KEPT`](ban::KEPT), [`NOT_SORCERY_TIME`](ban::NOT_SORCERY_TIME),
+/// [`EXILED`](ban::EXILED), or a `Program::repl_cond` index (CR 101.2, 601.3): when [`COND`] (bit 7) is set, bits `4..7` hold the `0..=7` index.
 pub mod ban {
     /// Bit 7 set: the ban is gated by a `Program::repl_cond` row.
     pub const COND: u8 = 0x80;
@@ -292,6 +292,14 @@ pub mod ban {
     /// name, when the filter reads the chosen name, else the mana value of the spells (CR 202.3). Never
     /// with [`COND`].
     pub const KEPT: u8 = 1;
+
+    /// Bit 1 set: it holds whenever the player could not cast a sorcery (CR 307.5): "can cast spells only any
+    /// time they could cast a sorcery". Never with [`COND`].
+    pub const NOT_SORCERY_TIME: u8 = 2;
+
+    /// Bit 2 set: the name its filter reads as the chosen one is that of each card exiled with the permanent
+    /// under link 0 (CR 201.2a, 607.2a). Never with [`KEPT`].
+    pub const EXILED: u8 = 4;
 
     /// Packs the condition of a ban (`cond_idx` in `0..8`).
     pub const fn encode_cond(cond_idx: u8) -> u8 {

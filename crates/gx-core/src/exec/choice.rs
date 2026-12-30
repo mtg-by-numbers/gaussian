@@ -372,7 +372,7 @@ impl Exec<'_> {
                 let st = (&*r.slots, &*r.counter_spill);
                 gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
                 gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
-                gx_view::chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
+                gx_view::chars::fill_family(&mut c, f, (v.chars_spill, &*r.patches), prog, &e); // CR 702.51a
                 crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
                 crate::filter_cx::shared::fill(&mut c, f, g, (&v, prog), (si, &cx)); // CR 109.3
                 pf::test(f, &c, &cx)
@@ -398,7 +398,7 @@ impl Exec<'_> {
         // CR 700.9, 608.2h: what was attached to it, and its counters, as it left.
         c.worn |= crate::act::lki::kept_worn(&e);
         // CR 702.51a: a departed member has the face it had.
-        gx_view::chars::fill_family(&mut c, f, &[], prog, &e);
+        gx_view::chars::fill_family(&mut c, f, (&[][..], &*g.regions().patches), prog, &e);
         crate::filter_cx::shared::fill_departed(&mut c, f, g, (&d.view(), prog), (&e, &cx)); // CR 109.3
         Ok(pf::test(f, &c, &cx))
     }

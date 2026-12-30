@@ -7,8 +7,15 @@ the store. Layer 1 of the `chars` walk turns the two into copiable values: a
 4-byte **copy value** that a copy effect can snapshot by value. No frame has its
 own code path through `chars`.
 
-Merged permanents (CR 731) are not playable yet: the store and every reader of a
-face handle `SetFace{MERGE}`, but no op or program emits it (#2377).
+A merged permanent (CR 731) is made by a resolving mutating creature spell
+(`gx_core::control::resolve::mutate`, CR 702.140): `SetFace{MERGE}` and the `Cease` of the spell.
+A copy of one enters with what each of its cards says of how it enters (CR 614.12, 707.2):
+`gx_core::act::entering::own::value_entry`, the one reader of an entry by copy value. Two cards that
+both say so are a counted stall; no card with mutate has such a text, so at most one does.
+A creature that a copy effect makes another card for a time merges twice (CR 613.2a): as its own cards make it, and in
+the record of the effect, whose copy value has the new card too (`pile::MERGE_COPIES`). As the effect ends the first is left.
+An effect that replaces where "a card" is put applies to a merged token for its cards alone (CR 731.3e): the move
+keeps a second destination for them (`pile::ORIG_DEST`).
 
 Every face change is one event, `SetFace` with a face-change code (D5); a spell
 copy is a new object created through `act`. Mechanism: the layer walk in
@@ -69,7 +76,7 @@ main face (716.4), and a designation keeps the later cast permission. A later
 | Face changes | one event kind, `SetFace` with a face-change code (transform, convert, flip, meld, merge, unlock, day and night), plus `TurnFaceUp` and `TurnFaceDown` (D5); same incarnation unless the object changes zone | one event kind per frame; swap the object (incarnation bump) | 712.15, 708.8 and 731.2c: the permanent stays the same object; one kind keeps the catalogue under 64 kinds |
 | Spell and ability copies | a new object through `act(ZoneMove{cause Create})`, whose fold copies the stack fields and target records | `memcpy` of the stack record into a free slot | `emit` is the single mutation door: a copy must journal, bump the incarnation, set dirty and be seen by triggers ("whenever you copy") like any other creation (707.10, 707.12) |
 | Patch lifetime | a reference count in the patch, changed only by event folds; the fold that drops it to zero frees it | free by scan; keep forever | 707.9b exceptions live as long as something copies through them; a count in the store survives fork, undo and blob export |
-| Merged permanents | one object plus a pile record listing its components | one object per component with links | 731.2: one permanent, one ObjRef; components matter only for characteristics and leaving the battlefield |
+| Merged permanents | one object plus a pile record listing its components | one object per component with links | 731.2: one permanent, one ObjRef; components matter only for characteristics and leaving the battlefield. The pile holds what each part is as a card, for turning and leaving; the copiable values, the cards under the top among them, are one value in `slot.base` with one patch for each lower card, so a copy of it has them with no reader of its own (707.2, 702.140e) |
 | Day and night | a header designation with a turn-based check in the untap step | a game-wide effect | 732.1: a designation of the game; 732.2 is a turn-based action |
 
 </details>
@@ -123,7 +130,8 @@ nothing staged could free it, a live row of the same content: the pool holds
 sizes, not tokens, and a full pool is the counted capacity stall.
 
 **Patch lifetime.** A patch's `refs` counts its holders: `CeRecord`s whose copy
-value names it, slot `base` values that name it, LKI records, and child patches.
+value names it, slot `base` values that name it, LKI records, the target images a `Resolve` frame keeps (from their
+`TargetLki` to its `FramePop`), and child patches.
 Only event folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause
 Create}` whose base names it add one; so does the `ZoneMove` fold that writes an
 LKI record whose copied `chars` entry has a copy value naming the patch, since
@@ -156,7 +164,7 @@ frame beyond this table, tested top to bottom.
 |---|---|---|
 | token or spell copy | its `base` CopyVal | 111.4, 707.10 |
 | copy of a flip card | the half its own `FLIPPED` status names: a status is not copied | 110.5b, 707.2, 710.2 |
-| merged permanent | the top component's face; abilities of every component, the top's first (`gx_view::chars` `pile_faces`; a face-down component gives none) | 731.2a, 702.140e |
+| merged permanent | the top component's face; abilities of every component, the top's first and then the last to join (`gx_view::chars` `pile_faces` over the patch chain; a face-down component gives none), and the colours that an ability of a lower one defines (604.3a) | 731.2a, 702.140e, 604.3a |
 | on the stack, cast as a half | that half | 709.3b |
 | on the stack, fused | both halves combined | 709.4d |
 | on the stack or battlefield, cast as inset or prototype | the inset or prototype row | 716.3b, 719.3b, 721.3b |

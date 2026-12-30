@@ -418,14 +418,39 @@ impl Exec<'_> {
         }
     }
 
-    /// The last turn the record lasts: this one for "this turn" (CR 603.7b, 514.2).
-    fn expiry<G: EmitStore + ?Sized>(g: &mut G, program: bool, key: u32) -> u16 {
+    /// The flags that say what a record follows and when it ends: of the program's operand `filter` (`None` for an
+    /// engine routine), its `key`, and whether something is `named`.
+    fn end_flags(filter: Option<u16>, key: u32, named: bool) -> u8 {
+        let has = |bits: u16| key & u32::from(bits);
+        let mut flags = ((key >> 7) & 1) as u8;
+        let named_key = filter.is_some() && has(delayed::NAMED) != 0;
+        if named_key {
+            flags |= link::NAMED;
+        } else if named {
+            flags |= link::UNTIL;
+        }
+        let until = has(delayed::PLAYER | delayed::UNTIL_TURN) == u32::from(delayed::UNTIL_TURN);
+        if filter.is_some() && !named_key && until {
+            flags |= link::UNTIL_TURN;
+        }
+        if filter.is_some_and(|f| f & delayed::DEALT_TO != 0) {
+            flags |= link::DEALT_TO;
+        }
+        flags
+    }
+
+    /// The last turn the record lasts: this one for "this turn" (CR 603.7b, 514.2), or the end of
+    /// this combat (CR 511.3).
+    fn expiry<G: EmitStore + ?Sized>(g: &mut G, (program, filter): (bool, u16), key: u32) -> u16 {
+        if program && filter & delayed::THIS_COMBAT != 0 {
+            return delayed::COMBAT_ENDS;
+        }
         // Engine point (CR 603.7b): "this turn" is never read, so it lasts.
         if program
             && key & u32::from(delayed::THIS_TURN) != 0
             && !gx_state::mutant::on("delayed-this-turn-lasts")
         {
-            u16::try_from(g.regions().turn_plan.turn_no).unwrap_or(u16::MAX - 1)
+            u16::try_from(g.regions().turn_plan.turn_no).unwrap_or(u16::MAX - 2)
         } else {
             u16::MAX
         }
@@ -600,8 +625,9 @@ impl Exec<'_> {
         let Some(key) = self.val(at.routine, c, pc, op)? else {
             return Ok(());
         };
-        let program = filter == u32::from(delayed::PROGRAM);
-        if !program && filter & u32::from(delayed::PROGRAM) != 0 {
+        let filter = u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?;
+        let program = delayed::is_program(filter);
+        if !program && filter & delayed::PROGRAM != 0 {
             return Err(ExecError::Operand { pc, op });
         }
         let (routine, kind, qualifier) = if program {
@@ -646,29 +672,17 @@ impl Exec<'_> {
             return Ok(());
         };
         let (named_lki, kept) = self.lki_row(g, (program, key), routine, source);
-        let mut flags = kept | ((key >> 7) & 1) as u8;
-        if named_key {
-            flags |= link::NAMED;
-        } else if named != 0 {
-            flags |= link::UNTIL;
-        }
-        if program
-            && !named_key
-            && key & u32::from(delayed::PLAYER | delayed::UNTIL_TURN)
-                == u32::from(delayed::UNTIL_TURN)
-        {
-            flags |= link::UNTIL_TURN;
-        }
+        let mut flags = kept | Self::end_flags(program.then_some(filter), key, named != 0);
         if held_set.is_some() {
             flags |= Self::held_flags((program, routine), kind);
         }
         flags |= u8::from(phase_until) * link::PHASE_UNTIL;
-        let expires = Self::expiry(g, program, key);
+        let expires = Self::expiry(g, (program, filter), key);
         let rec = Delayed {
             source,
             named,
             routine,
-            subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
+            subject_filter: if program { delayed::PROGRAM } else { filter },
             named_lki,
             expires,
             kind,

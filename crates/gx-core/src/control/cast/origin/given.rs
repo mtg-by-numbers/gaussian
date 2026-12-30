@@ -316,7 +316,9 @@ pub(super) fn own_others<
     (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
 ) -> bool {
     let prog = cx.env.derive.prog;
-    if prog.layout(card) == layout::NORMAL || !was_given(cx, slot, Casting::yard) {
+    // CR 702.140a: a permission of the card's own for its mutate cost is for its mutating face, its one other.
+    let mutating = || chars::casting_active(prog, card, 0).any(Casting::yard_mutate);
+    if prog.layout(card) == layout::NORMAL || !(mutating() || was_given(cx, slot, Casting::yard)) {
         return true;
     }
     for (_, face, mode) in others(prog, (card, true)) {

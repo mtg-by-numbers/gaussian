@@ -400,7 +400,7 @@ pub(in crate::lower) fn chosen_of(objects: &Value) -> Result<Option<ObjSet>, Ref
 /// Whether `v` is an object/player union to batch (excluding a 5+-target word
 /// gathered as one set by `gx-compile::routine::word`, CR 601.2c, 608.2b).
 fn is_union(v: &Value) -> bool {
-    (kind(v) == Some("Union") && !super::super::lanes::m1_t4::big_word(v))
+    (kind(v) == Some("Union") && !super::super::total_word::big_word(v))
         || super::super::filter::is_zone_player_union(v)
 }
 

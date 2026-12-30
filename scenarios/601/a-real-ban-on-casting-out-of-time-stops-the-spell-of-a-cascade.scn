@@ -1,0 +1,42 @@
+# An opponent of p1 can cast spells only any time they could cast a sorcery (CR 307.5). The spell with cascade is cast in p2's
+# main phase with an empty stack. While the cascade ability resolves it is still on the stack, so p2 can't cast the card
+# found, an instant (CR 101.2, 601.3), and is not asked: the card goes to the bottom of the library.
+scenario a-real-ban-on-casting-out-of-time-stops-the-spell-of-a-cascade
+cites 601.3 307.5 101.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition oracle multiplayer
+def "Mage of Hours" oracle 2b6cbd55-5adc-4a34-ac45-8531705a7ee1
+def "Swift Elf" oracle 3f0c9466-5ab9-4205-a84f-b4b27b5a678e
+def "Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Mage of Hours" as @g
+card p2 hand "Swift Elf" as @elf
+mana p2 {2}{R}{G}
+card p2 library "Red Ridge" as @land
+card p2 library "Spark" as @found
+card p2 library "Red Ridge" as @rest
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 0
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @elf
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+zone @elf stack
+stack 1
+count p2 exile 0
+library p2 @rest @land @found
+tape-empty

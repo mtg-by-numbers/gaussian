@@ -40,14 +40,15 @@ pub(super) fn mana_value(m: ManaCost) -> u8 {
     m.value()
 }
 
-/// The colours of a face and its multicoloured bit: those the card sets for
+/// The colours of a face, its multicoloured bit and [`gx_prog::cda::COLOURS_BY_ABILITY`]: those the card sets for
 /// itself, else its colour indicator's, else its cost's (CR 604.3, 204.2, 202.2).
 pub(super) fn of_face(c: &gx_ir::card::Card) -> u8 {
     let indicator = c.abilities.iter().find_map(|a| match a {
         Ability::ColourIndicator(b) => Some(*b & 0x1F),
         _ => None,
     });
-    let mut colours = set_by_itself(&c.abilities)
+    let own = set_by_itself(&c.abilities);
+    let mut colours = own
         .or(indicator)
         .unwrap_or_else(|| c.cost.as_ref().map_or(0, cost_colours));
     // Wrong compiles for the rule-wide colour mutants (CR 105.2, 105.2c, 202.2).
@@ -58,6 +59,9 @@ pub(super) fn of_face(c: &gx_ir::card::Card) -> u8 {
     }
     if colours.count_ones() > 1 {
         colours |= 1 << 6;
+    }
+    if own.is_some() {
+        colours |= gx_prog::cda::COLOURS_BY_ABILITY;
     }
     colours
 }
@@ -328,11 +332,13 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::OnlyWhenAttacked
         | Casting::OnlyCombatWindow(_)
         | Casting::OnlyIf(_)
+        | Casting::YardMutate
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider
         | Casting::SneakRider
+        | Casting::FlashUntilCleanup
         | Casting::AltKeyword(_)
         | Casting::Retrace
         | Casting::JumpStart => 0,

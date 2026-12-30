@@ -759,10 +759,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         // CR 732.1: a looking-back row, so the store still holds the old one.
         Some(K::SetFace) if t.on.hears_day_night() => return super::daynight::changed(g, ev),
-        // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
-        // level change is not one.
-        Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
-        Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
+        Some(K::SetFace) if !turned_so(t.on, ev.cause) => return false,
         // CR 708.7, 708.9: a face-down card revealed as it is cast is no permanent turned face up.
         Some(K::TurnFaceUp) if ev.seat() == SEAT_NONE => return false,
         // CR 309.7, 726.1, 701.37a: a completed dungeon and the monarch name the player alone.
@@ -1108,13 +1105,13 @@ fn class_level_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(si) = slot_of(g, e.source) else {
         return false;
     };
-    let (r, (piles, _)) = g.regions_piles();
+    let r = g.regions();
     let Some(slot) = r.slots.get(si) else {
         return false;
     };
     let v = d.view();
     let copies = chars::copies(v.ce_orders);
-    chars::ability_faces(prog, (copies, piles), slot, v.chars, si).any(|(card, face)| {
+    chars::ability_faces(prog, (copies, r.patches), slot, v.chars, si).any(|(card, face)| {
         (0..gx_prog::spell::MAX_TRIGGERS).any(|k| {
             prog.trigger(card, face, k)
                 .is_some_and(|r| r.effect.routine == t.effect.routine)
@@ -1165,11 +1162,22 @@ pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntr
     zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).len() >= 2
 }
 
-/// What the abilities of a permanent are read from: the view, the program and the piles.
+/// Whether a face change with the cause `cause` is one that `on` hears: "mutates" a spell merged with a creature
+/// alone (CR 702.140d), any other a transform or convert, for a flip or a Class level change is not one
+/// (CR 701.27f, 701.28a).
+fn turned_so(on: On, cause: u8) -> bool {
+    match on {
+        On::Mutates => cause == face_change::MERGE,
+        On::ClassLevel => false,
+        _ => cause <= face_change::CONVERT,
+    }
+}
+
+/// What the abilities of a permanent are read from: the view, the program and the patch pool.
 type Read<'a> = (
     &'a gx_view::derive::View<'a>,
     &'a dyn Program,
-    &'a [gx_state::store::d11_copy_faces::Pile],
+    crate::control::cast::convoke::PatchPool<'a>,
 );
 
 /// Fills the keyword families and the abilities of a trigger subject for a filter that tests one
@@ -1183,7 +1191,7 @@ fn fill_subject_family<B: ?Sized>(
     (si, ch): (Option<usize>, &gx_state::store::d06_layers::ChEntry),
 ) {
     let spill = si.map_or(&[][..], |_| view.0.chars_spill);
-    chars::fill_family(c, f, spill, view.1, ch);
+    chars::fill_family(c, f, (spill, &*r.patches), view.1, ch);
     if f.reads_family() && view.1.has_cost_mods() {
         given_convoke((c, f), view, r, si);
     }
@@ -1199,7 +1207,7 @@ fn fill_subject_family<B: ?Sized>(
 /// it (CR 702.51a, 611.3a): the face says nothing of it.
 fn given_convoke<B: ?Sized>(
     (c, f): (&mut pf::Candidate, &pf::Filter),
-    (v, prog, piles): Read<'_>,
+    (v, prog, patches): Read<'_>,
     r: &gx_state::event::emit::Regions<'_, B>,
     si: Option<usize>,
 ) {
@@ -1222,7 +1230,7 @@ fn given_convoke<B: ?Sized>(
     let w = si.and_then(|si| r.facts.get(si)).copied().unwrap_or(0);
     // CR 601.2a: the zone it was cast from + 1.
     let from = (gx_state::facts::get(w, gx_state::facts::ZONE) as u8).checked_sub(1);
-    if crate::control::cast::convoke::has_granted_convoke(r, (v, piles), prog, (o, from)) {
+    if crate::control::cast::convoke::has_granted_convoke(r, (v, patches), prog, (o, from)) {
         c.family |= f.family_byte(u16::from(family::CONVOKE));
     }
 }
@@ -1268,8 +1276,9 @@ fn fill_from_abilities<G: EmitStore + ?Sized>(
     (si, ch, you): (Option<usize>, &gx_state::store::d06_layers::ChEntry, u8),
 ) {
     if f.reads_printed() {
-        let (r, (piles, _)) = g.regions_piles();
-        fill_subject_family(c, f, (v, prog, piles), &r, (si, ch));
+        let r = g.regions();
+        let patches = (&*r.patches, &*r.patches_free);
+        fill_subject_family(c, f, (v, prog, patches), &r, (si, ch));
     }
     if let Some(si) = si.filter(|_| f.reads_combat_defender()) {
         fill_defender(g, (v, prog), (c, f), (si, you));
@@ -1285,9 +1294,9 @@ pub(super) fn fill_defender<G: EmitStore + ?Sized>(
     (c, f): (&mut pf::Candidate, &pf::Filter),
     (si, you): (usize, u8),
 ) {
-    let (r, (piles, _)) = g.regions_piles();
+    let r = g.regions();
     c.defender = crate::control::combat::defender_code(&r, v, si, you, f);
-    crate::control::combat::fill_goaded(c, f, &r, (v, prog, piles), si);
+    crate::control::combat::fill_goaded(c, f, &r, (v, prog, &*r.patches), si);
 }
 
 /// CR 109.2, 603.2: the subject of a "becomes the target" row and of a "counters are put on" row

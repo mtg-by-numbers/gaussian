@@ -91,14 +91,15 @@ impl Exec<'_> {
                         (code, want),
                     )
                 })
-                .map(|(o, face)| (o, face, 0))
+                .map(|(o, face)| (o, face, 0, 0))
         } else {
             self.face_target(g, v, si, code)
         };
         match to {
-            Some((o, face, flags)) => self.stage(
+            Some((o, face, flags, parts)) => self.stage(
                 Event::new(K::SetFace, 0)
                     .with_a(o.to_u32())
+                    .with_b(parts)
                     .with_c(u32::from(face))
                     .with_cause(code)
                     .with_flags(flags),
@@ -164,6 +165,10 @@ impl Exec<'_> {
 #[inline]
 pub(crate) fn copy(prog: &dyn gx_view::derive::Program, v: u32) -> u32 {
     use gx_view::ce::part::{copy_val, layout};
+    // Engine point (CR 707.2, 702.140e): wrong, the copy of a merged permanent is its top card alone.
+    if copy_val::patch(v) != 0 && gx_state::mutant::on("copy-of-a-merged-has-its-top-alone") {
+        return copy_val::pack(copy_val::card(v), copy_val::face(v), 0);
+    }
     if copy_val::face(v) == 1
         && prog.layout(copy_val::card(v)) == layout::FLIP
         // Engine point (CR 707.2): the copy of a flipped permanent is flipped.

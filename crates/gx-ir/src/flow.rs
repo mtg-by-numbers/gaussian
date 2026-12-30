@@ -229,6 +229,9 @@ pub enum Cond {
     /// The action can be done as the condition is tested, whether or not anyone is asked to (CR 118.3, 608.2d):
     /// "if you do" and "if you don't" after an action (CR 118.12).
     Can(Box<crate::effect::Effect>),
+    // SIGN: gx-d99c, appended
+    /// The player could cast a sorcery now: their own main phase and an empty stack (CR 307.1, 307.5).
+    SorceryTime(PlayerRef),
 }
 
 /// Who controls the spell or ability of a [`Cond::Caused`].

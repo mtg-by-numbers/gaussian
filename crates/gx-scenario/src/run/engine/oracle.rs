@@ -677,7 +677,7 @@ fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32
                     out.insert(book.face(card, 2).name, right.to_owned());
                 }
             }
-            Layout::Prototype | Layout::Bestow => {
+            Layout::Prototype | Layout::Bestow | Layout::Mutate => {
                 out.insert(book.face(card, 1).name, l.name.clone());
             }
             lay if lay.names_other_faces() => {

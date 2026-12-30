@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `Window(<name>)` | the part of the turn: a step, a combat phase, a time before or after a point |
 //! | `Not(Window(Combat))` | every time but a combat phase's |
+//! | `Window(Combat)` with one before or after its blockers | that part of any combat phase ([`part`]) |
 //! | `PlayerIsActive(AbilityController)` | your turn |
 //! | `ExistsPlayer { OpponentsOf(AbilityController), PlayerIsActive(Bound(0)) }` | an opponent's turn |
 //! | an `AllOf` of these | both |
@@ -69,6 +70,20 @@ fn period(n: &str) -> Option<Period> {
     })
 }
 
+/// The one part of the turn the windows `names` name together, in the turns `whose` (CR 506.8, 506.8c): "during
+/// combat before blockers are declared" is that part of any combat phase, where "before blockers are declared"
+/// alone is a time before those of the first one.
+fn part(names: &[&str], whose: Turns) -> Option<Period> {
+    // Wrong lowering (scenario mutant, CR 506.8c): in a named player's turn the two are asked apart.
+    let apart = whose != Turns::Any && crate::toggle::on("combat-part-apart-in-a-named-turn");
+    match names {
+        [n] => period(n),
+        ["BeforeBlockersDeclared", "Combat"] if !apart => Some(Period::CombatBeforeBlockers),
+        ["AfterBlockersDeclared", "Combat"] if !apart => Some(Period::CombatAfterBlockers),
+        _ => None,
+    }
+}
+
 /// The one step window `n` names (CR 500.1).
 fn step(n: &str) -> Option<Step> {
     Some(match n {
@@ -112,16 +127,9 @@ pub(super) fn window(c: &Value) -> Option<CombatWindow> {
     Some(match (names.as_slice(), whose) {
         (["Combat"], Turns::Any) => CombatWindow::DuringCombat,
         (["BeforeCombatDamage"], Turns::Any) => CombatWindow::BeforeCombatDamage,
-        (["AfterBlockersDeclared", "Combat"], Turns::Any) => {
-            CombatWindow::DuringCombatAfterBlockers
-        }
-        (["BeforeBlockersDeclared", "Combat"], Turns::Any) => {
-            CombatWindow::DuringCombatBeforeBlockers
-        }
         (["BeforeAttackersDeclared"], Turns::Yours) => CombatWindow::YourTurnBeforeAttackers,
         ([], t) if t != Turns::Any => CombatWindow::During(Period::Turn, t),
-        ([n], t) => CombatWindow::During(period(n)?, t),
-        _ => return None,
+        (_, t) => CombatWindow::During(part(&names, t)?, t),
     })
 }
 
@@ -134,10 +142,7 @@ pub(super) fn cond(c: &Value) -> Option<Cond> {
         return (kind(args(c)) == Some("EventSubject")).then_some(Cond::FirstStepDraw);
     }
     let (names, whose) = read(c)?;
-    let [n] = names.as_slice() else {
-        return None;
-    };
-    Some(match (period(n)?, whose) {
+    Some(match (part(&names, whose)?, whose) {
         (Period::Step(s), Turns::Any) => Cond::DuringStep(s),
         (p, t) => Cond::During(p, t),
     })

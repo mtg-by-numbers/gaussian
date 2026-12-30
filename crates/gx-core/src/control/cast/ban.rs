@@ -135,16 +135,27 @@ pub(super) struct Bans<'p> {
 }
 
 /// The bans that bind `caster` now; `None` for none, with one program read when
-/// no card of the program has one.
+/// no card of the program has one. `begins`: a cast would begin now, so one that asks whether a sorcery
+/// could be cast ([`ban::NOT_SORCERY_TIME`]) is asked; the spell stands on the stack from then on (CR 601.2a, 601.3).
 fn of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     caster: u8,
+    begins: bool,
 ) -> Result<Option<Bans<'p>>, StepError> {
     let prog = cx.env.derive.prog;
     if prog.rare() & gx_prog::rare::CAST_BAN == 0 || turn_bound::unrestricted() {
         return Ok(None);
     }
-    walk(cx, prog, caster)
+    walk(cx, prog, caster, begins)
+}
+
+/// Whether `caster` could cast a sorcery now as far as the time goes (CR 307.5, 307.1).
+fn sorcery_time<G: GameStore>(g: &mut G, caster: u8) -> bool {
+    // Engine points: wrong, that is so always, or in the whole of the player's own turn.
+    crate::control::activate::targets::sorcery_now(g, caster)
+        || gx_state::mutant::on("sorcery-time-ban-unread")
+        || gx_state::mutant::on("sorcery-time-is-the-whole-turn")
+            && crate::control::step::active(g) == caster
 }
 
 /// The cast-from zone code recorded on the live `Cast` frame for `slot`.
@@ -183,12 +194,13 @@ fn push_ban(out: &mut Bans<'_>, need: &mut usize, row: Row) {
 
 /// Calls `each` for every ban on the board that would bind `caster` if its
 /// condition holds: the permanent's slot, its controller, the row, its `n` and whether it asks what
-/// was chosen for the permanent. Whether some ban, binding or not, has a condition.
+/// was chosen for the permanent. `shut`: `caster` could cast no sorcery now. Whether some ban,
+/// binding or not, has a condition.
 fn binding<G: GameStore>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn Program,
-    caster: u8,
+    (caster, shut): (u8, bool),
     mut each: impl FnMut(u16, u8, Row, (u8, bool)),
 ) -> bool {
     let mut conditional = false;
@@ -205,7 +217,11 @@ fn binding<G: GameStore>(
                 if r.what() != kind::CANT_CAST || keeps(r) {
                     continue;
                 }
-                conditional |= ban::is_cond(r.n);
+                let timed = r.n & ban::NOT_SORCERY_TIME != 0;
+                conditional |= timed || ban::is_cond(r.n);
+                if timed && !shut {
+                    continue;
+                }
                 // Wrong on purpose under a mutant: a ban binds every player.
                 if player_rules::bears(g, v, r, (slot, ctl == caster), caster)
                     || gx_state::mutant::on("cast-ban-binds-everyone")
@@ -259,6 +275,67 @@ fn chosen_for<G: GameStore>(g: &mut G, slot: u16) -> Marks {
     crate::chosen::marks_of(&crate::chosen::choices(&r), obj)
 }
 
+/// Calls `each` for every name of each card that is in exile now and that the permanent in `slot` exiled with an
+/// ability linked to its ban (CR 607.2a, 201.2a): both of a split card, none of a card that is face down.
+#[cold]
+fn exiled_names<G: GameStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    slot: u16,
+    mut each: impl FnMut(u16),
+) {
+    let r = g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return;
+    };
+    let source = u32::from(slot) | u32::from(s.incarnation) << 16;
+    let by = gx_view::ce::linked::Asker {
+        source,
+        link: 0,
+        origin: gx_view::ce::linked::origin_now(&crate::chosen::choices(&r), source),
+    };
+    let cells = crate::facts::pair_cells(&r);
+    // Engine point (CR 607.2a): wrong, every card in exile is one the permanent exiled.
+    let every = gx_state::mutant::on("cast-ban-names-all-exile");
+    let others = (r.slots.iter().enumerate())
+        .filter(|(_, s)| every && s.zone == gx_state::zone::exile(r.n))
+        .map(|(si, _)| si);
+    let linked = gx_view::ce::linked::cards(cells, by).map(|c| usize::from(c.slot));
+    for si in linked.chain(others) {
+        let Some(e) = chars::get(v, si) else {
+            continue;
+        };
+        // Engine point (CR 709.4b): wrong, the second name of a split card is not read.
+        let second = match gx_state::mutant::on("cast-ban-reads-one-name") {
+            true => 0,
+            false => (e.name >> 16) as u16,
+        };
+        for name in [e.name as u16, second] {
+            if name != 0 {
+                each(name);
+            }
+        }
+    }
+}
+
+/// Calls `each` for what a ban of the permanent in `slot` reads as chosen: nothing where `n` is `None`, the names of
+/// the cards it exiled where `n` has [`ban::EXILED`], else what was chosen for it (CR 607.2a, 607.2d).
+fn each_choice<G: GameStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    slot: u16,
+    n: Option<u8>,
+    mut each: impl FnMut(Marks),
+) {
+    match n {
+        None => each(Marks::EMPTY),
+        Some(n) if n & ban::EXILED != 0 => exiled_names(g, v, slot, |name| {
+            each(Marks::EMPTY.with(gx_prog::chosen::kind::NAME, name));
+        }),
+        Some(_) => each(chosen_for(g, slot)),
+    }
+}
+
 /// [`of`] for a program with such a card.
 #[cold]
 #[inline(never)]
@@ -266,6 +343,7 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &'p dyn Program,
     caster: u8,
+    begins: bool,
 ) -> Result<Option<Bans<'p>>, StepError> {
     cx.pull(ViewId::Chars)?;
     let v = cx.d.view();
@@ -273,6 +351,7 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !player_rules::ban_now(prog, cx.g, &v) {
         return Ok(None);
     }
+    let whom = (caster, begins && !sorcery_time(cx.g, caster));
     let mut out = Bans {
         prog,
         rows: [Row::NONE; MAX_BANS],
@@ -284,7 +363,7 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     loop {
         let mut cands = [(0, 0, Row::NONE, (0, false)); MAX_BANS];
         let mut met = 0usize;
-        step_read |= binding(cx.g, &v, prog, caster, |slot, ctl, row, (n, choice)| {
+        step_read |= binding(cx.g, &v, prog, whom, |slot, ctl, row, (n, choice)| {
             if !ban::is_cond(n) && !choice {
                 if seen == 0 {
                     push_ban(&mut out, &mut need, row);
@@ -300,10 +379,11 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ban::is_cond(n) && !row_holds(cx.g, &v, prog, (slot, ctl, row, n), caster) {
                 continue;
             }
-            if choice {
-                row.chosen = chosen_for(cx.g, slot);
-            }
-            push_ban(&mut out, &mut need, row);
+            let of = choice.then_some(n);
+            each_choice(cx.g, &v, slot, of, |chosen| {
+                row.chosen = chosen;
+                push_ban(&mut out, &mut need, row);
+            });
         }
         seen += MAX_BANS;
         if met <= seen {
@@ -501,7 +581,7 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if symbols(prog, asked) == 0 {
         return Ok(None);
     }
-    let Some(bans) = of(cx, asked.seat)? else {
+    let Some(bans) = of(cx, asked.seat, false)? else {
         return Ok(None);
     };
     let v = cx.d.view();
@@ -548,7 +628,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     walk: Walk<J, L, G, C>,
 ) {
     // Wrong on purpose under a mutant: the listing does not ask.
-    let Some(bans) = of(cx, seat)
+    let Some(bans) = of(cx, seat, true)
         .ok()
         .flatten()
         .filter(|_| !gx_state::mutant::on("cast-ban-not-listed"))
@@ -607,7 +687,7 @@ fn asked_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         from: r.from,
     };
     let free = r.flags & flag::FREE != 0
-        || r.price == super::price::TWO
+        || matches!(r.price, super::price::TWO | super::price::MIRACLE)
         || matches!(
             r.cast_as,
             origin::FREE_HAND | origin::plot::CAST_AS | origin::exile_permit::HELD_CAST_AS_TWO
@@ -656,7 +736,7 @@ pub(super) fn casting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<bool, StepError> {
     // Wrong on purpose under a mutant: a cast during a resolution is not asked.
     let Some(bans) =
-        of(cx, seat)?.filter(|_| !gx_state::mutant::on("cast-ban-spares-a-resolution"))
+        of(cx, seat, true)?.filter(|_| !gx_state::mutant::on("cast-ban-spares-a-resolution"))
     else {
         return test(cx);
     };
@@ -685,7 +765,7 @@ pub(super) fn could_begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     seat: u8,
     (slot, card): (u16, u16),
 ) -> Result<bool, StepError> {
-    let Some(bans) = of(cx, seat)? else {
+    let Some(bans) = of(cx, seat, true)? else {
         return Ok(true);
     };
     // Wrong on purpose under a mutant: suspending a card does not ask.
@@ -729,7 +809,7 @@ pub(super) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     seat: u8,
     from: u8,
 ) -> Result<bool, StepError> {
-    let Some(bans) = of(cx, seat)? else {
+    let Some(bans) = of(cx, seat, false)? else {
         return Ok(true);
     };
     cx.pull(ViewId::Chars)?;

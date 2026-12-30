@@ -45,7 +45,7 @@ pub(super) const STACK_OBJ: usize = offset_of!(CastFrame, modes);
 
 /// Whether `seat` may act at sorcery speed now (CR 307.5, 602.5d): its
 /// own turn, a main phase and an empty stack.
-pub(super) fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
+pub(in crate::control) fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     let r = g.regions();
     let active = r
         .header

@@ -15,7 +15,7 @@ use gx_prog::player_rule::{attached, kind};
 use gx_state::event::emit::host_seat;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::d11_copy_faces::Pile;
+use gx_state::store::d11_copy_faces::Patch;
 
 const _: () = assert!(ty::PERMANENT & attach::ENCHANT_PLAYER == 0);
 
@@ -123,9 +123,9 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    if host.is_some_and(|h| !kept_off(prog, (f.slots, v, f.piles), (si, h), kind))
+    if host.is_some_and(|h| !kept_off(prog, (f.slots, v, f.patches), (si, h), kind))
         && host_fits_face(
-            (prog, v.chars_spill),
+            (prog, (v.chars_spill, f.patches)),
             &face,
             e,
             &he,
@@ -217,7 +217,7 @@ fn host_marks(f: &Facts<'_>, slot: Option<usize>, p: u8) -> chars::chosen::Marks
 /// by a quality that asks for it (607.2). A non-attachment fits nothing. `on` is the slot of an
 /// attachment that is on that permanent already: a protection may keep it there (702.16n).
 fn host_fits_face(
-    (prog, spill): (&dyn Program, &[u8]),
+    (prog, spill): (&dyn Program, chars::ProtectionsGiven<'_>),
     f: &Face,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
@@ -394,7 +394,7 @@ fn effective_attach(
 /// [`Marks::EMPTY`](chars::chosen::Marks::EMPTY).
 pub fn host_fits(
     prog: &dyn Program,
-    (slots, v, piles): (&[Slot], &View<'_>, &[Pile]),
+    (slots, v, patches): (&[Slot], &View<'_>, &[Patch]),
     (si, h): (usize, usize),
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
@@ -402,8 +402,8 @@ pub fn host_fits(
 ) -> bool {
     let mut face = chars::face_of(prog, e.copy);
     (face.attach, face.enchant) = effective_attach(prog, e, &face);
-    host_fits_face((prog, v.chars_spill), &face, e, he, chosen, None)
-        && !kept_off(prog, (slots, v, piles), (si, h), face.attach)
+    host_fits_face((prog, (v.chars_spill, patches)), &face, e, he, chosen, None)
+        && !kept_off(prog, (slots, v, patches), (si, h), face.attach)
 }
 
 /// Whether a [`kind::CANT_BE_ATTACHED`] rule of the permanent in slot `h`, or of something attached to
@@ -413,7 +413,7 @@ pub fn host_fits(
 #[inline]
 fn kept_off(
     prog: &dyn Program,
-    at: (&[Slot], &View<'_>, &[Pile]),
+    at: (&[Slot], &View<'_>, &[Patch]),
     (si, h): (usize, usize),
     what: u8,
 ) -> bool {
@@ -425,7 +425,7 @@ fn kept_off(
 #[inline(never)]
 fn kept_off_by(
     prog: &dyn Program,
-    (slots, v, piles): (&[Slot], &View<'_>, &[Pile]),
+    (slots, v, patches): (&[Slot], &View<'_>, &[Patch]),
     (si, h): (usize, usize),
     what: u8,
 ) -> bool {
@@ -438,13 +438,15 @@ fn kept_off_by(
     let says = |x: usize, of: u8| {
         slots.get(x).is_some_and(|s| {
             chars::flags_at(v.chars, x) & ch_flag::LOST_ALL == 0
-                && chars::ability_faces(prog, (copies, piles), s, v.chars, x).any(|(card, face)| {
-                    prog.player_rules(card, face).iter().any(|r| {
-                        r.what() == kind::CANT_BE_ATTACHED
-                            && r.n & bit != 0
-                            && r.n & attached::OF_HOST == of
-                    })
-                })
+                && chars::ability_faces(prog, (copies, patches), s, v.chars, x).any(
+                    |(card, face)| {
+                        prog.player_rules(card, face).iter().any(|r| {
+                            r.what() == kind::CANT_BE_ATTACHED
+                                && r.n & bit != 0
+                                && r.n & attached::OF_HOST == of
+                        })
+                    },
+                )
         })
     };
     // Engine point (CR 303.4c, 704.5m, 704.5n): wrong, no permanent keeps an attachment off.

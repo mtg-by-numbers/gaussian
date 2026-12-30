@@ -294,6 +294,11 @@ pub(super) fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let face = super::plain::face_of(cx.g, &*cx.d, prog, slot);
     let own = face.map_or(0, |(card, f)| gx_view::act_sets::own_count(prog, card, f));
     if at > own && (ab.is_linked() || ab.costs.iter().any(loyalty::counted)) {
+        let merged = gx_state::event::emit::patch::any_part(cx.g.regions().patches_free);
+        let place = usize::from(at - own - 1);
+        if merged && grant::component(cx, slot, ab.effect.routine, place) {
+            return Ok(());
+        }
         return Err(grant::untold());
     }
     Ok(())

@@ -168,7 +168,7 @@ fn double_faced_variants_refuse_by_name() {
 // --- Layouts II (LAY-X1): CR 709.5f-i, 711.2, 722.2, 723.3, 702.140.
 
 #[test]
-fn layouts_two_variants_refuse_by_name() {
+fn layouts_two_variants_compile() {
     // CR 709.5h, 709.5i: a Room's own door triggers compile, and so does one
     // that hears another Room become fully unlocked.
     assert_eq!(face(on(TriggerEvent::UnlocksThisDoor)), None);
@@ -179,10 +179,8 @@ fn layouts_two_variants_refuse_by_name() {
         None
     );
     assert_eq!(face(on(TriggerEvent::FullyUnlocks(Filter::Any))), None);
-    assert_eq!(
-        face(on(TriggerEvent::Mutates(Filter::Any))),
-        want("engine:mutates trigger")
-    );
+    // CR 702.140d
+    assert_eq!(face(on(TriggerEvent::Mutates(Filter::Any))), None);
     let band = CounterBand {
         counter: Counter::Level,
         min: 1,
@@ -204,15 +202,13 @@ fn layouts_two_variants_refuse_by_name() {
     assert_eq!(refusal(Effect::Prepare(this())), None);
     assert_eq!(refusal(Effect::Prepare(ObjSet::EventGroup)), None);
     assert_eq!(refusal(Effect::Unprepare(this())), None);
-    assert_eq!(
-        kw(Keyword::Mutate(ManaCost::default())),
-        want("engine:mutate")
-    );
+    // CR 702.140a
+    assert_eq!(kw(Keyword::Mutate(ManaCost::default())), None);
     let n = Effect::GainLife(
         PlayerSet::One(PlayerRef::You),
         Value::Expr(Box::new(Expr::TimesMutated)),
     );
-    assert_eq!(refusal(n), want("engine:times mutated"));
+    assert_eq!(refusal(n), None);
 }
 
 // --- Lowering seam (SEAM-LOW-1): CR 702.84a, 702.33g.

@@ -192,6 +192,10 @@ pub mod rider {
     /// whatever the spell's timing, and the permanent enters tapped and attacking what the
     /// creature returned for it attacked (CR 702.190a-b).
     pub const SNEAK: u8 = 5;
+    /// On the face's [`super::flag::FLASH_FOR`] record, no alternative cost: a spell cast when only that permission let
+    /// it be cast becomes a permanent that its controller sacrifices at the beginning of the next cleanup step (CR
+    /// 601.3, 603.7).
+    pub const OWN_FLASH: u8 = 6;
 }
 
 /// Which alternative cost a spell was cast for: the value of `facts::ALT` (CR 118.9, 601.2b), 0
@@ -404,10 +408,14 @@ impl Casting {
     pub const BEAM_ME_UP: u16 = 1;
     /// The `subtype` of a [`flag::FLASHBACK`] record that is harmonize (CR 702.180a).
     pub const HARMONIZE: u16 = 2;
+    /// The `subtype` of a record with no flag that is miracle a card is given, for [`Self::pips`] (CR 702.94a).
+    pub const MIRACLE: u16 = 3;
     /// The `subtype` of a [`flag::YARD_COST`] record that is mayhem (CR 702.187b).
     pub const MAYHEM: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
     pub const DISTURB: u16 = 2;
+    /// The `subtype` of a [`Self::yard_own`] record that is for the card's mutate cost alone (CR 702.140a).
+    pub const MUTATE: u16 = 1;
 
     /// Which alternative cost ([`alt`]) this record is, 0 for a record of none. An alternative
     /// cost's `beyond` names its keyword; one a rider stands on is named by that
@@ -437,6 +445,13 @@ impl Casting {
     #[inline]
     pub const fn harmonize(&self) -> bool {
         self.flashback() && self.subtype == Self::HARMONIZE
+    }
+
+    /// Whether this is miracle a card is given: no way to cast it from where it is, but the cost its trigger
+    /// offers (CR 702.94a).
+    #[inline]
+    pub const fn miracle(&self) -> bool {
+        self.flags == 0 && self.subtype == Self::MIRACLE
     }
 
     /// Whether this record is a jump-start permission (CR 702.133a).
@@ -488,7 +503,18 @@ impl Casting {
     /// Whether this record is a permission to cast the card from its owner's
     /// graveyard at its own cost (CR 601.3, 113.6).
     pub const fn yard(&self) -> bool {
-        self.yard_own
+        self.yard_own && self.subtype != Self::MUTATE
+    }
+
+    /// Whether this is a permission to cast the card from its owner's graveyard for its mutate cost
+    /// alone (CR 601.3, 702.140a).
+    pub const fn yard_mutate(&self) -> bool {
+        self.yard_own && self.subtype == Self::MUTATE
+    }
+
+    /// Whether this is a way to cast the card from its owner's graveyard, whatever its cost.
+    pub const fn cast_from_yard(&self) -> bool {
+        self.flashback() || self.yard_own || self.retrace() || self.jump_start() || self.legged()
     }
 
     /// Whether this record is a reduction of the spell's own cost.

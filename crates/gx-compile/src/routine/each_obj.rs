@@ -58,9 +58,15 @@ pub(super) fn each_obj_ops(
             return mill_this_way::each_moved_ops(r.k, r.filter_or_any(), !alone, c, t, emit);
         }
     }
-    if let Some([a, b]) = follow::both_cards(s, t)? {
-        // CR 713.8c: one event for both.
-        emit_cards(&[&a, &b], !alone, t, emit);
+    if let Some(cards) = follow::both_cards(s, t)? {
+        // CR 713.8c, 731.3c: one event for all.
+        if !alone {
+            t.lines.push("BATCH_OPEN".into());
+        }
+        follow::each_card(&cards, t, emit);
+        if !alone {
+            t.lines.push("BATCH_CLOSE".into());
+        }
         return Ok(());
     }
     if let Some((one, f)) = tested_one(s, t) {

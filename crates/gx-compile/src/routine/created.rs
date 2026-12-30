@@ -483,6 +483,16 @@ pub(super) fn each_ops(
     emit: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
     ready(t)?;
+    each_in(0, alone, t, emit)
+}
+
+/// [`each_ops`] for the objects of set register `set`.
+pub(super) fn each_in(
+    set: u8,
+    alone: bool,
+    t: &mut Text<'_>,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
     let r = t.reg()?;
     if !alone {
         t.lines.push("BATCH_OPEN".into());
@@ -493,7 +503,7 @@ pub(super) fn each_ops(
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+        *l = format!("FOR_EACH_IN r{r}, s{set}, #{end}");
     }
     if !alone {
         t.lines.push("BATCH_CLOSE".into());

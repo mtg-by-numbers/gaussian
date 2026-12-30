@@ -417,12 +417,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         (regions.slots, regions.counter_spill),
         (si, fx.controller),
     );
-    chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
+    let (fl, spill) = (&spec.filter, cx.d.view().chars_spill);
+    chars::fill_printed(&mut c, fl, prog, slot); // CR 702.29b
     if let Some(e) = &e {
-        chars::fill_family(&mut c, &spec.filter, cx.d.view().chars_spill, prog, e); // CR 702.51a
+        chars::fill_family(&mut c, fl, (spill, &*regions.patches), prog, e); // CR 702.51a
     }
-    crate::trigger::suspend::fill_given(&mut c, &spec.filter, &regions, si);
-    let fl = &spec.filter;
+    crate::trigger::suspend::fill_given(&mut c, fl, &regions, si);
     if fl.reads_defender() {
         let m = gx_state::mutant::on("target-defender-unblocked-only");
         if (m && fl.reads_unblocked()) || (!m && fl.reads_combat_defender()) {
@@ -734,7 +734,8 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if chars::protection(prot) & chars::PROTECTION_CHOSEN != 0 && !back_blind {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
-    let (prog, spill) = (cx.env.derive.prog, cx.d.view().chars_spill);
+    let (prog, view) = (cx.env.derive.prog, cx.d.view());
+    let spill = (view.chars_spill, &*cx.g.regions().patches);
     // CR 702.16k, 113.8: an ability is its controller's too, whoever controls its source.
     Ok(chars::protected_from(prog, spill, prot, &src, obj, &fx)
         || src.controller() != by && chars::protected_from_player(prog, spill, prot, by, &fx))
@@ -779,19 +780,20 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     source: u32,
     colours: u8,
 ) -> Result<bool, StepError> {
-    use gx_view::ce::part::copy_val;
-    let face = copy_val::face(entry.copy);
     let (given, printed) = if entry.granted == 0 {
         ((0, 0), true)
     } else {
         chars::granted_hexproofs(cx.d.view().chars_spill, entry.spill, entry.granted)
     };
-    let (mut hf_colours, mut hf_types) = if printed && face & copy_val::PROFILE == 0 {
-        let prog = cx.env.derive.prog;
-        hexproof_quality_points(prog.hexproof_from(copy_val::card(entry.copy), face))
-    } else {
-        (0, 0)
-    };
+    let (mut hf_colours, mut hf_types) = (0, 0);
+    if printed {
+        // CR 702.140e: of a merged permanent the qualities on every card count.
+        let (prog, r) = (cx.env.derive.prog, cx.g.regions());
+        for (card, face) in chars::value_faces(prog, r.patches, entry.copy) {
+            let (colours, types) = hexproof_quality_points(prog.hexproof_from(card, face));
+            (hf_colours, hf_types) = (hf_colours | colours, hf_types | types);
+        }
+    }
     hf_colours |= given.0;
     hf_types |= given.1;
     let w = colours & 0x1f;

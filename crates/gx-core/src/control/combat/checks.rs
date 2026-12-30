@@ -171,14 +171,15 @@ impl Active {
         {
             let v = cx.d.view();
             let copies = chars::copies(v.ce_orders);
-            let (r, (piles, _)) = cx.g.regions_piles();
+            let r = cx.g.regions();
+            let (patches, patches_free) = (&*r.patches, &*r.patches_free);
             let bf = zone::battlefield(r.n);
             for &si in zone::segment(r.order, r.zones, r.index, bf) {
                 out.push_slot(prog, &v, copies, r.slots, si);
             }
-            if prog.has_mutate() {
+            if gx_state::event::emit::patch::any_part(patches_free) {
                 for &si in zone::segment(r.order, r.zones, r.index, bf) {
-                    for lower in lower_rows(prog, &v, (copies, piles), r.slots, si) {
+                    for lower in lower_rows(prog, &v, (copies, patches), r.slots, si) {
                         out.push_list(lower);
                     }
                 }
@@ -604,13 +605,13 @@ impl Row {
 fn source_rows<'p>(
     prog: &'p dyn Program,
     v: &'p gx_view::derive::View<'_>,
-    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    (copies, patches): (bool, &'p [gx_state::store::d11_copy_faces::Patch]),
     slots: &'p [gx_state::store::d01_store_identity_zones::Slot],
     si: u16,
 ) -> impl Iterator<Item = (Row, &'p [Check])> {
     let own = source_row(prog, v, copies, slots, si);
     own.into_iter()
-        .chain(lower_rows(prog, v, (copies, piles), slots, si))
+        .chain(lower_rows(prog, v, (copies, patches), slots, si))
 }
 
 /// [`source_row`] of each component under the top of a merged permanent (CR 702.140e).
@@ -618,14 +619,14 @@ fn source_rows<'p>(
 fn lower_rows<'p>(
     prog: &'p dyn Program,
     v: &'p gx_view::derive::View<'_>,
-    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    (copies, patches): (bool, &'p [gx_state::store::d11_copy_faces::Patch]),
     slots: &'p [gx_state::store::d01_store_identity_zones::Slot],
     si: u16,
 ) -> impl Iterator<Item = (Row, &'p [Check])> {
     let s = slots.get(usize::from(si));
     s.into_iter()
         .flat_map(move |s| {
-            chars::lower_ability_faces(prog, (copies, piles), s, v.chars, usize::from(si))
+            chars::lower_ability_faces(prog, (copies, patches), s, v.chars, usize::from(si))
         })
         .filter_map(move |at| row_at(prog, v, at, slots, si))
 }

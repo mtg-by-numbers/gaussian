@@ -136,7 +136,7 @@ impl<'a> Asking<'a> {
             grants: 0,
             recs: records(prog, s.card, s.face),
             mode: None,
-            up_to,
+            up_to: upto::mask(cx, (spell.targets, spell.routine), s.controller()),
             skip,
             off: 0,
             known: 0,

@@ -9,6 +9,7 @@
 //! | none, or `Normal` | `Casting::OwnFrom` with no parts | 601.3 |
 //! | `Additional` | `Casting::OwnFrom` of those parts | 118.8 |
 //! | `Alternate`, of the graveyard | `Casting::YardCost` | 118.9 |
+//! | `Using` `Mutate`, of the graveyard | `Casting::YardMutate` | 702.140a |
 //!
 //! A condition, of the scope or of a `Conditional` around the static, is `flow::condition`'s, and
 //! `Casting::If` puts it around the way to cast.
@@ -235,6 +236,9 @@ fn way((from, entry): (Zone, bool), terms: &Value) -> Result<Casting, Refusal> {
     }
     let (added, parts) = match only(cost) {
         _ if normal => return Ok(own()),
+        Some(("Using", k)) if from == Zone::Graveyard && k.str() == Some("Mutate") => {
+            return Ok(Casting::YardMutate);
+        }
         Some(("Additional", c)) => (true, c),
         Some(("Alternate", c)) => (false, c),
         _ => return Err(deny()),

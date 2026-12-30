@@ -95,7 +95,6 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> Result<bool, StepError> {
     use crate::exec::cast_flag;
     use gx_prog::spell::Timing;
-    use gx_state::event::emit::cast_as;
     use gx_state::zone::status;
     use gx_view::ce::part::layout;
 
@@ -105,9 +104,7 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Ok(false);
     }
     if flags & cast_flag::MADNESS != 0 {
-        return Ok(
-            mode == cast_as::NORMAL && super::origin::madness::payable(cx, seat, card.slot, face)?
-        );
+        return super::origin::madness::payable(cx, seat, card.slot, (face, mode));
     }
     let prog = cx.env.derive.prog;
     let Some(slot) = cx.g.regions().slots.get(usize::from(card.slot)).copied() else {
@@ -199,15 +196,19 @@ pub fn begin_resolving_madness<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     mode: u8,
 ) -> Result<(), StepError> {
     use gx_state::event::emit::cast_as;
-    if mode != cast_as::NORMAL
-        || gx_state::store::resolve(cx.g.regions().slots, card).is_none()
+    if gx_state::store::resolve(cx.g.regions().slots, card).is_none()
         || crate::control::priority::split_second(cx)
-        || !super::origin::madness::payable(cx, seat, card.slot, face)?
+        || !super::origin::madness::payable(cx, seat, card.slot, (face, mode))?
     {
         return Ok(());
     }
     let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;
-    r.cast_as = super::origin::MADNESS;
+    // A half or an inset keeps its own mode, and the frame says what it is cast for.
+    if mode == cast_as::NORMAL {
+        r.cast_as = super::origin::MADNESS;
+    } else {
+        r.price |= super::price::MIRACLE;
+    }
     begin::open(cx, r)
 }
 

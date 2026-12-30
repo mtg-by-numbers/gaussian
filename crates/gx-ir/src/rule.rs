@@ -373,6 +373,8 @@ pub enum Happening {
     PhaseIn,
     /// It becomes suspected (CR 701.60a).
     BecomeSuspected,
+    /// It is sacrificed (CR 701.21a).
+    Sacrificed,
 }
 
 /// Deterministic FNV-1a fold of `x`'s derived [`core::hash::Hash`] into `i32`.

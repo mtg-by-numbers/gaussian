@@ -368,6 +368,7 @@ pub(crate) fn row_with_watches(
         | Casting::Escape(_)
         | Casting::YardCost(_)
         | Casting::OwnFrom(..)
+        | Casting::YardMutate
         | Casting::Mayhem(_)
         | Casting::Disturb(_)
         | Casting::DashRider
@@ -375,6 +376,7 @@ pub(crate) fn row_with_watches(
         | Casting::BuybackRider
         | Casting::WarpRider
         | Casting::SneakRider
+        | Casting::FlashUntilCleanup
         | Casting::AltKeyword(_) => return pushed(x, st, rows),
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
@@ -417,6 +419,7 @@ pub(crate) fn row_with_watches(
 /// 702.152a, 702.27a).
 fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     match x {
+        Casting::FlashUntilCleanup => flash_until_cleanup(rows),
         Casting::Convoke => tap_pay(
             rows,
             crate::layout::types::CREATURE,
@@ -446,6 +449,7 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Escape(c) => yard::escape(c, st, rows),
         Casting::YardCost(c) => yard::yard_cost(c, st, rows, 0),
         Casting::Mayhem(c) => yard::yard_cost(c, st, rows, prog::Casting::MAYHEM),
+        Casting::YardMutate => yard::mutate(rows),
         Casting::Disturb(c) => yard::yard_cost(c, st, rows, prog::Casting::DISTURB),
         Casting::AltKeyword(k) => alt_keyword(*k, rows),
         _ => rider(x, rows),
@@ -463,6 +467,17 @@ fn flash_for(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Ref
         pips: pips_of(m)?,
         ..Default::default()
     })
+}
+
+/// The face's own permission to be cast as though it had flash, for no surcharge, with the cleanup step's sacrifice as the
+/// face's one rider (CR 601.3, 702.8a, 603.7).
+fn flash_until_cleanup(rows: &mut Rows) -> Result<(), Refusal> {
+    if rows.rider != 0 || rows.records.len() >= MAX_PER_FACE {
+        return Err("engine:alt rider".into());
+    }
+    rows.records.push(flash_for(&[], rows)?);
+    rows.rider = prog::rider::OWN_FLASH;
+    Ok(())
 }
 
 /// The face's one turn bound, from its caster's `n`-th turn on (CR 601.3,
@@ -827,10 +842,8 @@ pub(crate) const fn combat_window_code(w: gx_ir::casting::CombatWindow) -> u8 {
     use prog::combat_window as C;
     match w {
         W::DuringCombat => C::DURING_COMBAT,
-        W::DuringCombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
         W::YourTurnBeforeAttackers => C::YOUR_TURN_BEFORE_ATTACKERS,
         W::BeforeCombatDamage => C::BEFORE_COMBAT_DAMAGE,
-        W::DuringCombatAfterBlockers => C::DURING_COMBAT_AFTER_BLOCKERS,
         W::During(p, t) => during_code(p, t),
     }
 }
@@ -861,6 +874,8 @@ const fn period_code(p: gx_ir::casting::Period) -> u8 {
         P::BeforeEndStep => C::BEFORE_END_STEP,
         P::Main => C::MAIN,
         P::FirstCombat => C::FIRST_COMBAT,
+        P::CombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
+        P::CombatAfterBlockers => C::DURING_COMBAT_AFTER_BLOCKERS,
     }
 }
 

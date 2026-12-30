@@ -392,7 +392,13 @@ fn scan_move<G: EmitStore + ?Sized>(
 /// onto the battlefield, CR 400.4a). The battlefield's zone id and the grant
 /// gate are each read at most once per call, the gate only under a move onto
 /// the battlefield.
-pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
+///
+/// `batch` holds `events`: its other rows name the exceptions that a token is made with.
+pub(crate) fn any<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (events, batch): (&[Event], &[Event]),
+) -> Scan {
     let mut flags = 0u8;
     let (mut bf, mut grant) = (None, None);
     let mut seen = stamps::Seen::default();
@@ -417,7 +423,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
             // face's own entry (choices, tapped, and counters).
             if granted {
                 flags |= Scan::ENTRIES | Scan::GRANTS;
-            } else if to_bf && own::create_entry(prog, ev).is_some() {
+            } else if to_bf && own::create_entry((prog, g.regions().patches), batch, ev).is_some() {
                 flags |= Scan::ENTRIES;
             }
         } else {

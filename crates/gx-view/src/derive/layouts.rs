@@ -139,6 +139,7 @@ macro_rules! layout {
                     fight: self,
                     patches: &self.patches,
                     piles: &self.piles,
+                    patches_free: &self.patches_free,
                 }
             }
         }

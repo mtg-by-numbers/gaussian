@@ -21,6 +21,7 @@
 //! `Program::entry_grants` reads per slot at worst, the second only for a
 //! token or copy.
 
+use gx_state::event::emit::patch::any_part;
 use gx_state::event::{EmitStore, Regions};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
@@ -38,6 +39,10 @@ pub(super) fn battlefield_grants<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Pr
     // alone (CR 613.2a, 707.2), so while one is in effect any permanent may
     // be a granter: gate every battlefield move in.
     if copy_effects(&r, prog) {
+        return true;
+    }
+    // Nor does a slot name the cards under the top of a merged permanent (CR 702.140e).
+    if any_part(r.patches_free) {
         return true;
     }
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));

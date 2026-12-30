@@ -1,6 +1,7 @@
 //! Zone folds: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`.
 
 use super::*;
+use crate::event::Gone;
 use crate::event::verify::is_damaged;
 use crate::zone::ZoneKind;
 
@@ -13,6 +14,14 @@ fn exiled_to(n: usize, (from, to): (u8, u8), owner: u8) -> u8 {
         zone::graveyard(usize::from(owner))
     } else {
         to
+    }
+}
+
+/// The permanent that the mutating spell `ev` ceases as a part of (CR 702.140f).
+fn joins(ev: &Event, stack: bool) -> Option<ObjRef> {
+    match ev.gone() {
+        Some(Gone::Part(host)) if stack => Some(host),
+        _ => None,
     }
 }
 
@@ -249,7 +258,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(MoveError::BadCause.into());
         }
         let (card, face, owner, patch) = self.create_operands(ev, create)?;
-        let cease = Self::cease_patch(to, cur);
+        let cease = Self::cease_patch::<PILE>(to, cur);
         // The link before the move: the host it leaves goes dirty (attach.rs).
         let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
@@ -276,9 +285,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let combat = (!create).then(|| self.combat_leave_save(si, ev.batch));
         let combat = combat.transpose()?.flatten();
         // CR 903.9a: a commander's pending-return bit follows its move (13).
-        let cmdr = (!create).then(|| self.commander_move_save(si, to, ev.batch));
-        let cmdr = cmdr.transpose()?.flatten();
-        let carried = self.spell_carry_save(ev.a, (from, to), create, ev.batch)?;
+        let cmdr_to = self.commander_zone::<PILE>(pile_ctx.as_ref(), (si, to, ev));
+        let cmdr = self.commander_move_save(si, cmdr_to, ev.batch, create)?;
+        let joined = joins(ev, from == zone::stack(self.n));
+        let carried = self.spell_carry_save(ev, (from, to), joined.is_some())?;
         let played = self.played_seat(ev, si, cause, to);
         if let Some(s) = played {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
@@ -304,7 +314,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.pile_done::<PILE>((si, to), pile, pile_ctx);
         self.enter_under(ev, (si, from, to), cause);
         self.header.damaged = damaged;
-        let (rekeyed, shields) = self.spell_carry_put(carried, ev.a, r);
+        let (rekeyed, shields) = self.spell_carry_put(carried, ev.a, joined.unwrap_or(r));
         self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played
@@ -333,33 +343,34 @@ impl<B: MarkOps> Regions<'_, B> {
         self.patch_move_put(patch, cease);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         let hosts = super::attach::hosts_moved(was, self.slots.get(si).map_or(0, |s| s.attached));
-        let marks = owner_seat != 0;
         let touched = Touched {
             slot: Some(si as u16),
             seats,
             hosts,
             rekeyed,
             shields,
-            marks,
+            marks: owner_seat != 0,
             ..Touched::default()
         };
         Ok((r, touched))
     }
 
-    /// CR 400.7a, 400.7b: journals live effect records and shield rows carried
+    /// CR 400.7a, 400.7b, 702.140f: journals live effect records and shield rows carried
     /// across stack-to-battlefield permanent-spell resolution.
+    /// A spell that `joins` a permanent ([`joins`]) hands them to that one.
     fn spell_carry_save(
         &mut self,
-        old: u32,
-        zones: (u8, u8),
-        create: bool,
-        batch: u16,
+        ev: &Event,
+        (from, to): (u8, u8),
+        joins: bool,
     ) -> Result<(bool, bool), EmitError> {
-        if create || zones.0 != zone::stack(self.n) || zones.1 != zone::battlefield(self.n) {
+        let (old, bf, batch) = (ev.a, zone::battlefield(self.n), ev.batch);
+        let create = ev.cause == Cause::Create as u8;
+        if create || from != zone::stack(self.n) || to != bf && !joins {
             return Ok((false, false));
         }
-        let ce = self.ce_carry_save(old, zones, false, batch)?;
-        let sh = self.shield_carry_save(old, zones, false, batch)?;
+        let ce = self.ce_carry_save(old, (from, bf), false, batch)?;
+        let sh = self.shield_carry_save(old, (from, bf), false, batch)?;
         Ok((ce, sh))
     }
 
@@ -384,9 +395,10 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((card, face, owner, patch))
     }
 
-    /// The patch a token's or copy's `base` holds, dropped when it ceases (CR 111.7).
-    fn cease_patch(to: u8, cur: &Slot) -> u8 {
-        if to == zone::NONE && cur.status & status::CARRIED != 0 {
+    /// The patch a token's or copy's `base` holds, dropped when it ceases (CR 111.7); a merged permanent's
+    /// (`PILE`) as it leaves (CR 731.3).
+    fn cease_patch<const PILE: bool>(to: u8, cur: &Slot) -> u8 {
+        if PILE || to == zone::NONE && cur.status & status::CARRIED != 0 {
             patch::copy_val::patch(cur.base)
         } else {
             0
@@ -716,7 +728,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // original is still on the stack.
         let skip_mark = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0
             || sl.status & status::COPY != 0;
-        let pop_patch = Self::cease_patch(zone::NONE, sl);
+        let pop_patch = Self::cease_patch::<false>(zone::NONE, sl);
         let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;

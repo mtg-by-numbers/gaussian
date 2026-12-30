@@ -152,7 +152,7 @@ fn exile_top_result_tracking_counts_and_sums_exiled_cards() {
         ),
     ])
     .expect("Count(Moved(0)) compiles");
-    let want_count = assemble_text("COUNT_SET r0, s0, #0\nRET").expect("assembles");
+    let want_count = assemble_text("COUNT_SET r0, s0, #1\nRET").expect("assembles");
     assert_eq!(
         format!("{:?}", count_all.ops[2]),
         format!("{:?}", want_count[0])

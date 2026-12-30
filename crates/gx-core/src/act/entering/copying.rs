@@ -24,14 +24,15 @@
 //! Cost: nothing unless the program has an entry that may copy and a move enters with it.
 
 use gx_prog::enter::{Entry, With, flags};
-use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
+use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_from_row, patch_row};
 use gx_state::event::emit::{
-    PATCH_WORDS, RECORD_WORDS, ce_flag, dur, record_from_words, record_to_words,
+    CE_ADD_MADE, PATCH_WORDS, RECORD_WORDS, ce_flag, dur, record_from_words, record_to_words,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
 use gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE;
 use gx_view::ce::part::{copy_val, layer};
@@ -76,14 +77,37 @@ fn answered(ev: &Event) -> bool {
 /// The entry `e` of the card and face a copy value names, as it enters when it enters as that
 /// card: its own entry, with its own "may enter as a copy" kept. That is a different ability from
 /// the one just applied, so it is asked once more with a fresh mark (CR 614.5, 616.2, 707.5, 614.12).
-pub(crate) fn copied_entry(prog: &dyn Program, v: u32) -> Entry {
-    let face = copy_val::face(v);
-    let mut e = own::active_entry(prog, copy_val::card(v), face).unwrap_or(Entry::NONE);
+///
+/// A copy of a merged permanent has what each card of it says ([`own::value_entry`]).
+pub(crate) fn copied_entry((prog, patches): Texts<'_>, v: u32) -> Entry {
+    let mut e = own::value_entry(prog, patches, v).unwrap_or(Entry::NONE);
     if wrong_asks_once() {
         e = e.uncopied();
     }
     e
 }
+
+/// The value `v` on the patches that the store has: a patch that the batch itself makes (`made` finds its row) is none
+/// of them yet, and holds an exception or what it is made on ([`stage_exceptions`], [`keep_patch`]), never a card
+/// under the top. So how the copy enters is read from the first below it that is there (CR 702.140e, 707.2, 614.12).
+pub(crate) fn on_store(v: u32, mut made: impl FnMut(u32) -> Option<Event>) -> u32 {
+    // Engine point (CR 702.140e, wrong): the cards under a patch that the batch makes are not read.
+    if copy_val::patch(v) == 0 || gx_state::mutant::on("entry-reads-no-card-under-a-new-patch") {
+        return v;
+    }
+    let mut id = copy_val::patch(v);
+    // Each patch of a batch is made on one before it, so this ends; the bound is that of the ids.
+    for _ in 0..=u8::MAX {
+        let Some(row) = made(u32::from(id)) else {
+            break;
+        };
+        id = patch_from_row(&row).map_or(0, |p| p.parent);
+    }
+    copy_val::pack(copy_val::card(v), copy_val::face(v), id)
+}
+
+/// What a copied value is read with: the program, and the store's copy exceptions.
+pub(crate) type Texts<'a> = (&'a dyn Program, &'a [Patch]);
 
 /// Wrong engine `entry-copy-asks-once` is on (debug builds only): the copied card's own copy
 /// condition is dropped, so what it copied is never asked again (CR 707.5).
@@ -154,7 +178,7 @@ impl Chain {
     }
 
     /// The entry as it is now, with nothing left to copy: the last copied card's, else `printed`.
-    fn entry(&self, prog: &dyn Program, printed: Entry) -> Entry {
+    fn entry(&self, prog: Texts<'_>, printed: Entry) -> Entry {
         let e = self.last().map_or(printed, |v| copied_entry(prog, v));
         // Engine point (CR 614.1c, wrong): the counters that go with the copy are on what copies nothing.
         if gx_state::mutant::on("entry-copy-counters-without-copy") {
@@ -168,26 +192,26 @@ impl Chain {
 
     /// The entry of the ability that asked for answer `n` (from 1): the printed card's, then that of the card
     /// copied before (CR 614.5).
-    fn asked_by(&self, prog: &dyn Program, printed: &Entry, n: usize) -> Entry {
+    fn asked_by(&self, prog: Texts<'_>, printed: &Entry, n: usize) -> Entry {
         let before = n.checked_sub(2).and_then(|i| self.vals.get(i));
         before.map_or(*printed, |&v| copied_entry(prog, v))
     }
 
     /// What the ability that asked for answer `n` (from 1) adds to the copy: the printed card's for the
     /// first, that of the card copied before for a later one (CR 614.5, 707.9a, 611.2a).
-    fn extras(&self, prog: &dyn Program, printed: &Entry, n: usize) -> (u16, bool) {
+    fn extras(&self, prog: Texts<'_>, printed: &Entry, n: usize) -> (u16, bool) {
         self.asked_by(prog, printed, n).copy_extras()
     }
 
     /// Whether the entry is tapped after its first `n` answers: the ability that asked for each of
     /// them is the printed card's, then that of the card copied before.
-    fn tapped_after(&self, prog: &dyn Program, n: usize) -> bool {
+    fn tapped_after(&self, prog: Texts<'_>, n: usize) -> bool {
         let mut asked = self.vals.iter().take(n.saturating_sub(1));
         n > 0 && (self.tapped || asked.any(|&v| tapped(&copied_entry(prog, v))))
     }
 
     /// Whether copying the value `v` next gives a state the entry was already in.
-    pub(crate) fn had(&self, prog: &dyn Program, v: u32) -> bool {
+    pub(crate) fn had(&self, prog: Texts<'_>, v: u32) -> bool {
         if gx_state::mutant::on("entry-copy-offers-had-states") {
             return false;
         }
@@ -389,16 +413,8 @@ fn stage_exceptions<G: EmitStore + ?Sized>(
     if !patch_body_to_words(&body, words) {
         return Err(ReplError::Staging);
     }
-    let v = copy_val::pack(copy_val::card(v), copy_val::face(v), id);
-    let ce = rows.ev.get_mut(first).ok_or(ReplError::Staging)?;
-    ce.b = v;
-    let (at, batch) = (ce.a as usize, ce.batch);
-    let words = staging
-        .get_mut(at..at + RECORD_WORDS)
-        .ok_or(ReplError::Staging)?;
-    let mut rec = record_from_words(words).ok_or(ReplError::Staging)?;
-    rec.regs = copy_val::to_regs(v);
-    record_to_words(&rec, words);
+    renamed(rows, (first, id), staging)?;
+    let batch = rows.rows().get(first).ok_or(ReplError::Staging)?.batch;
     let ev = Event::new(K::PatchAdd, batch)
         .with_a(used as u32)
         .with_b(patch_row(&body))
@@ -406,6 +422,68 @@ fn stage_exceptions<G: EmitStore + ?Sized>(
     insert(rows, mi, ev)?;
     rows.result |= crate::replace::result::HAS_PATCH;
     Ok(true)
+}
+
+/// Keeps the patch of the value that the object of the move at row `mi` enters with as a copy: a patch of its own over
+/// that one, made in a row before the move, for what was copied may leave in the same batch, ahead of the record
+/// (CR 707.2, 614.12a). A patch the batch makes already holds its own parent. Returns by how many rows the move is
+/// further on.
+#[cold]
+#[inline(never)]
+pub(crate) fn keep_patch<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    mi: usize,
+    staging: &mut [u16],
+) -> Result<usize, ReplError> {
+    let mv = *rows.rows().get(mi).ok_or(ReplError::Staging)?;
+    let Some(at) = record_row(rows.rows(), &mv) else {
+        return Ok(0);
+    };
+    let ce = *rows.rows().get(at).ok_or(ReplError::Staging)?;
+    let parent = copy_val::patch(ce.b);
+    let made = |r: &Event| r.event_kind() == Some(K::PatchAdd) && r.c() == u32::from(parent);
+    if parent == 0 || rows.rows().iter().any(made) {
+        return Ok(0);
+    }
+    // Engine point (CR 707.2, wrong): the copy loses what the patch says as that object leaves.
+    if gx_state::mutant::on("entry-copy-keeps-no-patch") {
+        renamed(rows, (at, 0), staging)?;
+        return Ok(0);
+    }
+    let id = new_patch(g, rows)?;
+    renamed(rows, (at, id), staging)?;
+    let body = PatchBody {
+        parent,
+        template: 0,
+        size: None,
+    };
+    let ev = Event::new(K::PatchAdd, ce.batch)
+        .with_b(patch_row(&body))
+        .with_c(u32::from(id))
+        .with_flags(CE_ADD_MADE);
+    insert(rows, mi, ev)?;
+    rows.result |= crate::replace::result::HAS_PATCH;
+    Ok(1)
+}
+
+/// Makes the record at row `at`, on the row and in its words, name patch `id`.
+fn renamed(
+    rows: &mut Rows<'_>,
+    (at, id): (usize, u8),
+    staging: &mut [u16],
+) -> Result<(), ReplError> {
+    let ce = rows.ev.get_mut(at).ok_or(ReplError::Staging)?;
+    let v = copy_val::pack(copy_val::card(ce.b), copy_val::face(ce.b), id);
+    ce.b = v;
+    let at = ce.a as usize;
+    let words = staging
+        .get_mut(at..at + RECORD_WORDS)
+        .ok_or(ReplError::Staging)?;
+    let mut rec = record_from_words(words).ok_or(ReplError::Staging)?;
+    rec.regs = copy_val::to_regs(v);
+    record_to_words(&rec, words);
+    Ok(())
 }
 
 /// The copiable value `copied` an entering object has, as what it is asked and earns as it enters reads
@@ -478,13 +556,13 @@ pub(crate) fn record_of(r: &Event) -> Option<u32> {
 const WAITS: u8 = 8;
 
 /// The entry of the object move `ev` makes, when it enters as a copy and that entry waits for the order.
-pub(super) fn waiting(prog: &dyn Program, rows: &[Event], ev: &Event) -> Option<Entry> {
+pub(super) fn waiting(prog: Texts<'_>, rows: &[Event], ev: &Event) -> Option<Entry> {
     let r = rows.get(record_row(rows, ev)?)?;
     (r.flags() & WAITS != 0).then(|| copied_entry(prog, r.b).uncopied())
 }
 
 /// The entry of the object move `ev` makes, when it enters as a copy.
-pub(super) fn copied(prog: &dyn Program, rows: &[Event], ev: &Event) -> Option<Entry> {
+pub(super) fn copied(prog: Texts<'_>, rows: &[Event], ev: &Event) -> Option<Entry> {
     // Engine point (CR 707.5, wrong): a copy whose entry had nothing to wait for counts nothing.
     if gx_state::mutant::on("copied-choice-not-counted") {
         return waiting(prog, rows, ev);
@@ -678,6 +756,25 @@ fn after_children(rows: &Rows<'_>, mi: usize, me: u32) -> usize {
     mi + 1 + rest.iter().take_while(child).count()
 }
 
+/// What an object that enters as a copy of the permanent or card in slot `h` copies (CR 707.2, 707.5).
+fn value_of<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    h: usize,
+) -> Result<Option<u32>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    // CR 709.5b: what is copied of a Room is both halves and no door open.
+    let v = chars::get(&d.view(), h).map(|c| crate::exec::faces::door::copy(pcx.prog, c.copy));
+    if v.is_some_and(|v| own::entries_clash(pcx.prog, g.regions().patches, v)) {
+        return Err(ReplError::Staging);
+    }
+    Ok(v)
+}
+
 /// Stages move `mi`'s entry for the answer `value`, `None` when only its controller was asked; returns the payload words in use after it.
 #[inline(never)]
 fn one<G: EmitStore + Source>(
@@ -703,21 +800,18 @@ where
     // The records of the answers before this one, oldest first.
     let mut first = at;
     at += chain.read(me, rows.rows().get(at..).unwrap_or(&[]), staging);
-    let mut e = chain.entry(pcx.prog, printed);
+    let mut e = chain.entry((pcx.prog, g.regions().patches), printed);
     let mut value_copied = None;
     // The counters of the answer before, which this one takes away when it copies something (CR 707.9e).
     let mut with = given_before(rows, at, before)?;
     if let Some(h) = value.and_then(|v| chosen_slot(g, v)) {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        // CR 709.5b: what is copied of a Room is both halves and no door open.
-        value_copied =
-            chars::get(&d.view(), h).map(|c| crate::exec::faces::door::copy(pcx.prog, c.copy));
+        value_copied = value_of(g, d, pcx, h)?;
     }
     if let Some(v) = value_copied {
         if !gx_state::mutant::on("entry-copy-keeps-printed-entry") {
-            e = copied_entry(pcx.prog, v);
+            e = copied_entry((pcx.prog, g.regions().patches), v);
         }
-        let (_, eot) = chain.extras(pcx.prog, &printed, chain.n + 1);
+        let (_, eot) = chain.extras((pcx.prog, g.regions().patches), &printed, chain.n + 1);
         let eot = eot && !gx_state::mutant::on("entry-copy-lasts-for-good");
         let staged = stage_record(g, rows, at, (me, mv.batch, v), (staging, used), eot)?;
         if staged {
@@ -740,7 +834,7 @@ where
         e = e.uncopied();
     }
     let lost = value_copied.is_none() && gx_state::mutant::on("entry-copy-declined-loses-tapped");
-    let tapped = chain.tapped_after(pcx.prog, chain.n) && !lost;
+    let tapped = chain.tapped_after((pcx.prog, g.regions().patches), chain.n) && !lost;
     // Only the last answer is what the object is: the earlier records go.
     while at > first + 1 {
         rows.remove(first);
@@ -751,7 +845,7 @@ where
     }
     // With the controller alone answered, the copy has them already.
     let is_copy = value.is_some() && at > first;
-    let asked = chain.asked_by(pcx.prog, &printed, chain.n);
+    let asked = chain.asked_by((pcx.prog, g.regions().patches), &printed, chain.n);
     if is_copy
         && let Some(template) = exceptions((g, d, pcx), rows, (mi, me), &asked)?
         && stage_exceptions(g, rows, (mi, first), template, (staging, used))?
@@ -923,7 +1017,7 @@ where
     G::Derived: Buffer,
 {
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-    let asked = chain.asked_by(pcx.prog, printed, chain.n);
+    let asked = chain.asked_by((pcx.prog, g.regions().patches), printed, chain.n);
     if value.is_none() || asked.copy_counter(0, 1).is_none() {
         return Ok(acc);
     }
@@ -997,7 +1091,9 @@ fn stage_when<G: EmitStore + ?Sized>(
         at.iter_mut().for_each(|k| **k -= usize::from(i < **k));
     }
     let mi = *at[0];
-    let (template, _) = chain.asked_by(prog, printed, chain.n).copy_extras();
+    let (template, _) = chain
+        .asked_by((prog, g.regions().patches), printed, chain.n)
+        .copy_extras();
     let then = prog.copy_except(template).then;
     let Some(h) = value.and_then(|v| chosen_slot(g, v)).filter(|_| then != 0) else {
         return Ok(());
@@ -1066,7 +1162,7 @@ where
     let from = if both_texts() { 1 } else { chain.n };
     for n in from..=chain.n {
         let (asked, x) = (
-            chain.asked_by(pcx.prog, printed, n),
+            chain.asked_by((pcx.prog, g.regions().patches), printed, n),
             asked_x(g, (si, &mv), n),
         );
         for (id, n, test) in (0..2).filter_map(|k| asked.copy_counter(k, x)) {

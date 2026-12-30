@@ -47,8 +47,8 @@ pub(super) mod willing;
 mod word;
 
 use super::filter::{and, filter, player_ref};
-use super::lanes::m1_t4::raw;
 use super::lanes::m1_thisway::with;
+use super::total_word::raw;
 use super::{Refusal, args, is_false, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;

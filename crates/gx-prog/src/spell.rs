@@ -633,6 +633,8 @@ pub enum On {
     /// A player rolls a die (CR 706.1): its `Chance`, one for each die, with the result as the amount (CR 706.2).
     /// Appended.
     RollsDie,
+    /// A creature mutates (CR 702.140d): a `SetFace` of change `MERGE`, on the permanent. Appended.
+    Mutates,
 }
 
 /// The designations of [`On::Designated`], with the ids of `gx-state` (held equal by `gx-scenario`).
@@ -888,6 +890,12 @@ pub mod priced {
 }
 
 impl Ability<'_> {
+    /// Whether it is a cycling ability (CR 702.29a): bit 7 of [`zone`](Self::zone).
+    #[must_use]
+    pub const fn cycles(&self) -> bool {
+        self.zone & 1 << 7 != 0
+    }
+
     /// The bits of [`priced`]; 0 in a program where nothing changes the cost of an ability.
     #[inline]
     #[must_use]

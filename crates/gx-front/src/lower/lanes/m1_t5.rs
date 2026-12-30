@@ -205,12 +205,12 @@ fn expand_arms(inst: &Value, max: i64, is_divided: &impl Fn(&Value) -> bool) -> 
     if inst.get("kind")?.str()? != "If" || names_target_or_share(inst.get("args")?.get("condition")?) {
         return None;
     }
-    let map = super::m1_t4::Map::first_of(max, 0);
+    let map = crate::lower::total_word::Map::first_of(max, 0);
     let mut out = inst.clone();
-    let args = super::m1_t4::field_mut(&mut out, "args")?;
+    let args = crate::lower::total_word::field_mut(&mut out, "args")?;
     let mut shares = false;
     for key in ["then", "otherwise"] {
-        let steps = super::m1_t4::field_mut(super::m1_t4::field_mut(args, key)?, "instructions")?;
+        let steps = crate::lower::total_word::field_mut(crate::lower::total_word::field_mut(args, key)?, "instructions")?;
         let mut new = Vec::new();
         for x in steps.arr()? {
             if is_divided(x) {
@@ -220,7 +220,7 @@ fn expand_arms(inst: &Value, max: i64, is_divided: &impl Fn(&Value) -> bool) -> 
                 return None;
             } else {
                 let mut x = x.clone();
-                super::m1_t4::rewrite(&mut x, &map);
+                crate::lower::total_word::rewrite(&mut x, &map);
                 new.push(x);
             }
         }
@@ -229,7 +229,7 @@ fn expand_arms(inst: &Value, max: i64, is_divided: &impl Fn(&Value) -> bool) -> 
     // Wrong lowering (CR 608.2c): the amount stays divided where the text says "instead".
     if crate::toggle::on("divided-instead-ignored") {
         let divided = args.get("otherwise")?.clone();
-        *super::m1_t4::field_mut(args, "then")? = divided;
+        *crate::lower::total_word::field_mut(args, "then")? = divided;
     }
     shares.then_some(out)
 }
@@ -296,7 +296,7 @@ fn credit_trailing(since: crate::fields::Mark, orig: &Value, copy: &Value, rest_
     }
 }
 
-/// Credits `Targets(0)` nodes in `v` that `m1_t4::rewrite` replaced with a union (#3536).
+/// Credits `Targets(0)` nodes in `v` that `total_word::rewrite` replaced with a union (#3536).
 fn credit_targets_zero(v: &Value) {
     match v {
         Value::Obj(m) => {
@@ -350,10 +350,10 @@ fn spread(a: &Value, w: &Word) -> Option<(Value, usize)> {
         if !constant || rest.iter().any(has_share) {
             return None;
         }
-        let map = super::m1_t4::Map::first_of(w.max, others.len());
+        let map = crate::lower::total_word::Map::first_of(w.max, others.len());
         for x in rest {
             let mut x = x.clone();
-            super::m1_t4::rewrite(&mut x, &map);
+            crate::lower::total_word::rewrite(&mut x, &map);
             out.push(x);
         }
     }
@@ -418,7 +418,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         let places: Vec<Option<u8>> = (0..b.targets.len())
             .map(|i| ((i > 0 || !w.required) && (i as i64) < w.max).then_some(i as u8))
             .collect();
-        super::m1_t4::mark(&mut b.targets, &places)?;
+        crate::lower::total_word::mark(&mut b.targets, &places)?;
         let (up_to, total) = match &w.dynamic {
             Some(d) => {
                 let n = crate::lower::filter::number(d)?;

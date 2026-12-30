@@ -32,6 +32,8 @@ pub(super) const ANY_TYPE: u16 = 1;
 pub(super) const ANY_COLOUR: u16 = 2;
 /// {2} is paid in its place (CR 701.65a).
 pub(super) const TWO: u16 = 3;
+/// The cost of the miracle its card was given is paid in its place (CR 702.94a, 118.9).
+pub(super) const MIRACLE: u16 = 4;
 
 /// Beside the price: the permanent the spell becomes gains haste until end of turn (CR 611.2c).
 pub(super) const GAINS_HASTE: u16 = 0x100;

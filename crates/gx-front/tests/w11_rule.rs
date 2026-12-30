@@ -102,8 +102,8 @@ fn the_rest_refuses_by_name() {
         "shape:rule attack who"
     );
     assert_eq!(
-        refused(c(r#"{"Prohibit":"Sacrifice"}"#)),
-        "ObjectAction::Sacrifice"
+        refused(c(r#"{"Prohibit":"Transform"}"#)),
+        "ObjectAction::Transform"
     );
     assert_eq!(
         refused(c(r#"{"RequireCombat":{"action":{"Attack":"Any"}}}"#)),
@@ -142,6 +142,7 @@ fn an_event_that_cant_happen_lowers_with_its_kind() {
     assert_eq!(of(r#""TurnFaceUp""#), Happening::TurnFaceUp);
     assert_eq!(of(r#""PhaseIn""#), Happening::PhaseIn);
     assert_eq!(of(r#""BecomeSuspected""#), Happening::BecomeSuspected);
+    assert_eq!(of(r#""Sacrifice""#), Happening::Sacrificed);
     assert_eq!(
         of(r#"{"ReceiveCounters":null}"#),
         Happening::ReceiveCounters(None)

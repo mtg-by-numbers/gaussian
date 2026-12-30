@@ -13,7 +13,8 @@ group! {
     CounterBanAnyKind,
     /// "Can't become untapped" lets it untap (wrong, CR 614.17).
     UntapBanDropped,
-    /// "Can't be turned face up", "can't phase in" and "can't become suspected" let it happen (wrong, CR 614.17).
+    /// "Can't be turned face up", "can't phase in", "can't become suspected" and "can't be sacrificed" let it
+    /// happen (wrong, CR 614.17).
     EventBanDropped,
     /// "Your opponents can't gain life this turn" binds the player who made it (wrong, CR 102.3).
     MadeBanForItsMaker,
@@ -82,12 +83,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::UntapBanDropped, &["614.17"], &[AURA]),
     (
         M::EventBanDropped,
-        &["611.3a", "614.17", "702.26a"],
+        &["611.3a", "614.17", "614.17b", "702.26a"],
         &[
             "a-real-hound-stops-its-opponents-creatures-turning-up-in-its-controllers-turn",
             "a-real-aura-keeps-a-face-down-creature-face-down-until-it-leaves",
             "a-real-aura-keeps-its-creature-from-being-suspected-until-it-leaves",
             "a-real-token-keeps-every-permanent-phased-out-until-it-dies",
+            "a-real-treasure-its-controller-cant-sacrifice-makes-no-mana",
+            "a-real-cost-in-artifacts-takes-no-treasure-its-controller-cant-sacrifice",
+            "a-real-creature-its-only-opponent-owns-stays-home-and-pays-for-nothing",
         ],
     ),
     (

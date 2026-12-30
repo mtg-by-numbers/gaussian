@@ -85,6 +85,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::TributeNotPaid => "TributeNotPaid",
         C::DeclaredAttacker => "DeclaredAttacker",
         C::Prime(_) => "Prime",
+        C::SorceryTime(_) => "SorceryTime",
     };
     Err(format!("engine:intervening if {name}"))
 }

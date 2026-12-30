@@ -5,6 +5,7 @@
 
 use gx_prog::filter::Filter;
 use gx_prog::op::Opcode;
+use gx_prog::player_rule::{PlayerRule, ban, kind};
 use gx_prog::{part, spell};
 
 use super::Row;
@@ -81,7 +82,10 @@ impl Row {
     /// one of its costs exiles cards beside it (CR 607.2q): the engine writes no link for either, and
     /// the filter would find too few.
     pub(super) fn links_what_it_reads(self) -> Result<Self, Refusal> {
-        if !self.any_filter_at_all(|f| f.exiled_with().is_some()) {
+        let ban = |r: &PlayerRule| r.what() == kind::CANT_CAST && r.n & ban::EXILED != 0;
+        if !self.any_filter_at_all(|f| f.exiled_with().is_some())
+            && !self.player_rules.iter().any(ban)
+        {
             return Ok(self);
         }
         let routines = core::iter::once(&self.ops)

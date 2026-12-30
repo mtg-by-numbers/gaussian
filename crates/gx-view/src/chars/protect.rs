@@ -17,16 +17,19 @@ use crate::ce::part::{Face, Program, copy_val};
 use gx_prog::filter::{self, FilterCx};
 use gx_state::store::d06_layers::ChEntry;
 
+/// Where the qualities of an object's protections are, past its entry: the `chars_spill` region, which holds the
+/// granted ones, and the patch pool, by which a merged permanent has those of its lower cards (CR 702.140e).
+pub type Given<'a> = (&'a [u8], &'a [gx_state::store::d11_copy_faces::Patch]);
+
 /// Whether `protected` has protection from the object `source` (its `chars`
 /// entry, or a last-known-information image; `source_obj` is its object
-/// reference; `spill` is the `chars_spill` region, where `protected`'s granted
-/// protection filters are held): from everything (CR 702.16j), from one of its colours, or from
+/// reference; `spill` is where the qualities of `protected` are held): from everything (CR 702.16j), from one of its colours, or from
 /// a quality a printed filter names (CR 702.16a). `cx.controller` is the
 /// protected permanent's controller.
 #[inline]
 pub fn protected_from(
     prog: &dyn Program,
-    spill: &[u8],
+    spill: Given<'_>,
     protected: &ChEntry,
     source: &ChEntry,
     source_obj: u32,
@@ -41,7 +44,7 @@ pub fn protected_from(
 #[cold]
 pub fn protected_from_player(
     prog: &dyn Program,
-    spill: &[u8],
+    spill: Given<'_>,
     protected: &ChEntry,
     by: u8,
     cx: &FilterCx,
@@ -80,7 +83,7 @@ fn theirs(by: u8) -> Option<ChEntry> {
 #[inline]
 pub(crate) fn removes(
     prog: &dyn Program,
-    spill: &[u8],
+    spill: Given<'_>,
     protected: &ChEntry,
     source: (&ChEntry, u32),
     cx: &FilterCx,
@@ -108,7 +111,7 @@ fn stays(kept: Kept, aura: Option<u16>) -> bool {
 #[inline(never)]
 fn filtered(
     prog: &dyn Program,
-    spill: &[u8],
+    spill: Given<'_>,
     protected: &ChEntry,
     (source, source_obj): (&ChEntry, u32),
     cx: &FilterCx,
@@ -118,20 +121,16 @@ fn filtered(
     let test = |f: &filter::Filter| {
         asked(f) && filter::test(f, &candidate(prog, source, source_obj, f, None), cx)
     };
-    let face = copy_val::face(protected.copy);
-    if face & copy_val::PROFILE == 0
-        && prog
-            .protection_filters(copy_val::card(protected.copy), face)
-            .iter()
-            .any(test)
-    {
+    // CR 702.140e: a merged permanent's are those of every card it has.
+    let mut own = super::value_faces(prog, spill.1, protected.copy);
+    if own.any(|(card, face)| prog.protection_filters(card, face).iter().any(test)) {
         return true;
     }
     // CR 702.16a, 613.1f: a quality a layer-6 grant names.
     if gx_state::mutant::on("granted-protection-ignored") {
         return false;
     }
-    if super::granted_protections(spill, protected.spill, protected.granted)
+    if super::granted_protections(spill.0, protected.spill, protected.granted)
         .filter(|&(_, kept)| !stays(kept, aura))
         .filter_map(|(id, _)| prog.granted_protection_filter(id))
         .any(test)
@@ -142,7 +141,7 @@ fn filtered(
     if gx_state::mutant::on("granted-chosen-type-ignored") {
         return false;
     }
-    super::granted_protections_chosen(spill, protected.spill, protected.granted).any(
+    super::granted_protections_chosen(spill.0, protected.spill, protected.granted).any(
         |(id, m, kept)| {
             if stays(kept, aura) {
                 return false;
@@ -167,7 +166,7 @@ fn filtered(
 
 /// Whether `protected` has protection from a quality that compares a mana value, printed or
 /// granted (CR 702.16a): whether a spell may target it can then change with its X (202.3e).
-pub fn protected_by_value(prog: &dyn Program, spill: &[u8], protected: &ChEntry) -> bool {
+pub fn protected_by_value(prog: &dyn Program, spill: Given<'_>, protected: &ChEntry) -> bool {
     if protection(protected) & PROTECTION_FILTERED == 0 {
         return false;
     }
@@ -183,16 +182,12 @@ pub fn protected_by_value(prog: &dyn Program, spill: &[u8], protected: &ChEntry)
             _ => false,
         })
     };
-    let face = copy_val::face(protected.copy);
+    let mut own = super::value_faces(prog, spill.1, protected.copy);
     let (at, n) = (protected.spill, protected.granted);
-    face & copy_val::PROFILE == 0
-        && prog
-            .protection_filters(copy_val::card(protected.copy), face)
-            .iter()
-            .any(value)
-        || super::granted_protections(spill, at, n)
+    own.any(|(card, face)| prog.protection_filters(card, face).iter().any(value))
+        || super::granted_protections(spill.0, at, n)
             .map(|(id, _)| id)
-            .chain(super::granted_protections_chosen(spill, at, n).map(|(id, ..)| id))
+            .chain(super::granted_protections_chosen(spill.0, at, n).map(|(id, ..)| id))
             .filter_map(|id| prog.granted_protection_filter(id))
             .any(value)
 }

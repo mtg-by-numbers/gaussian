@@ -35,6 +35,20 @@ use crate::spell::Spell;
 /// The `DELAY` filter operand of a compiled card's delayed trigger: the
 /// program row's own filter (`gx-view::trig_index::filter::PROGRAM`).
 pub const PROGRAM: u16 = 0x8000;
+/// With [`PROGRAM`]: the trigger ends with the combat phase it is made in (CR 511.3, 603.7b).
+pub const THIS_COMBAT: u16 = 1;
+/// With [`PROGRAM`]: what it follows, the object of a [`NAMED`] key or the seat of a [`PLAYER`] key, is
+/// what the damage of its event is dealt to (CR 120.3, 603.7c).
+pub const DEALT_TO: u16 = 2;
+
+/// Whether the filter operand `f` is a compiled card's ([`PROGRAM`], with either of its two bits).
+pub const fn is_program(f: u16) -> bool {
+    f & !(THIS_COMBAT | DEALT_TO) == PROGRAM
+}
+
+/// The `Delayed.expires` of a record that ends with the combat phase (CR 511.3); any other is the number of
+/// its last turn, or `u16::MAX` for none.
+pub const COMBAT_ENDS: u16 = u16::MAX - 1;
 /// The `REFLEX` routine operand's bit saying the rest is the running
 /// routine's effect part that grants the card's unprinted trigger row, not a
 /// routine id (CR 603.12).
@@ -200,7 +214,7 @@ pub fn reads_source(t: &Spell<'_>) -> bool {
 /// The effect parts of the routine of `ops` whose rows are the delayed triggers it makes ([`PROGRAM`]).
 pub fn made_by(ops: &[Op]) -> impl Iterator<Item = u8> + '_ {
     let part = |op: &Op| match Instr::decode(*op).ok()?.args {
-        [Arg::Imm(part), Arg::Imm(filter), _] if filter == PROGRAM => u8::try_from(part).ok(),
+        [Arg::Imm(part), Arg::Imm(filter), _] if is_program(filter) => u8::try_from(part).ok(),
         _ => None,
     };
     ops.iter()

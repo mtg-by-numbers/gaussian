@@ -222,8 +222,7 @@ fn shares_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         for (i, s) in r.slots.iter().enumerate().take(hi) {
             let down = s.status & status::FACE_DOWN != 0 || s.cast_as == cast_as::FACE_DOWN;
             if s.owner() == seat
-                && s.status & (status::TOKEN | status::COPY) == 0
-                && let Some(k) = commander::index_of(s.cmdr)
+                && let Some(k) = commander::of(s)
                 && let Some(slot) = found.get_mut(k)
             {
                 *slot = Some((i, (!down).then_some((s.card, s.face)), s.zone == bf));

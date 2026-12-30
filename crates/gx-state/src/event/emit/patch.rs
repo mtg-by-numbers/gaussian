@@ -22,6 +22,194 @@ pub const PATCH_SAME_FACES: u16 = 0xFFFE;
 /// Mirrored `gx_prog::copy::SAME_FACES_BACK`.
 pub const PATCH_SAME_FACES_BACK: u16 = 0xFFFD;
 
+/// The template of a patch that says the object has the abilities of one more card too: a card under the top of
+/// the merged permanent that it is, or that it copies (CR 702.140e, 707.2, 731.2a). `power` holds the card,
+/// `toughness` its face ([`part_of`]); it changes no other value.
+pub const PATCH_PART: u16 = 0xFFFC;
+/// `Patch::flags` bit 1: of the exception that `template` names only the abilities count, for it is one of a
+/// copy that lies under the top of a merged permanent (CR 702.140e, 731.2a). `power` holds how many
+/// [`PATCH_PART`]s it is an exception for, those next to it towards the root ([`over`]).
+pub const PATCH_ABILITIES: u8 = 2;
+/// The top bit of the last `patches_free` word, past the pool's rows: some live patch is a [`PATCH_PART`].
+const PARTS_LIVE: u32 = 1 << 31;
+const _: () = assert!(
+    !(crate::store::n2::S / 16).is_multiple_of(64)
+        && !(crate::store::n4::S / 16).is_multiple_of(64)
+        && !(crate::store::n8::S / 16).is_multiple_of(64)
+);
+/// The most patches in the chain of a merged permanent; what has more is refused, never cut short.
+pub const MAX_CHAIN: usize = 16;
+
+/// Whether some object has the abilities of more than one card: a merged permanent or a copy of one. The one
+/// test a game without any pays where what the lower cards have is read apart (CR 702.140e).
+#[inline(always)]
+pub fn any_part(patches_free: &[u32]) -> bool {
+    patches_free.last().is_some_and(|w| w & PARTS_LIVE != 0)
+}
+
+/// The card and face whose abilities patch `p` adds, if it is a [`PATCH_PART`].
+#[inline]
+pub const fn part_of(p: &Patch) -> Option<(u16, u8)> {
+    if p.template == PATCH_PART {
+        Some((p.power as u16, p.toughness as u8))
+    } else {
+        None
+    }
+}
+
+/// The [`PATCH_PART`] of `face` of `card`.
+const fn part(card: u16, face: u8) -> Patch {
+    let (power, toughness, template) = (card as i16, face as i16, PATCH_PART);
+    Patch {
+        power,
+        toughness,
+        template,
+        ..Patch::ZERO
+    }
+}
+
+/// The patches of a chain, from the one its holder names to the root.
+#[derive(Clone)]
+pub struct Chain<'a> {
+    patches: &'a [Patch],
+    at: u8,
+    left: usize,
+}
+
+/// The [`Chain`] of patch `id`; 0 has none.
+#[inline]
+pub fn chain(patches: &[Patch], id: u8) -> Chain<'_> {
+    Chain {
+        patches,
+        at: id,
+        left: patches.len(),
+    }
+}
+
+impl<'a> Iterator for Chain<'a> {
+    type Item = &'a Patch;
+
+    #[inline]
+    fn next(&mut self) -> Option<&'a Patch> {
+        let p = self.patches.get(usize::from(self.at.checked_sub(1)?))?;
+        self.left = self.left.checked_sub(1)?;
+        self.at = p.parent;
+        Some(p)
+    }
+}
+
+/// The exceptions of the copies that the lower card `nth` of the chain of patch `id` is part of, the leaf's first:
+/// a characteristic that one of them sets is not defined by an ability of that card (CR 707.9d, 702.140e).
+pub fn over(patches: &[Patch], id: u8, nth: usize) -> impl Iterator<Item = &Patch> {
+    let mut parts = 0;
+    chain(patches, id)
+        .map_while(move |p| {
+            let at = parts;
+            parts += usize::from(part_of(p).is_some());
+            (parts <= nth).then_some((p, at))
+        })
+        .filter(move |&(p, at)| {
+            let all = p.flags & PATCH_ABILITIES == 0;
+            part_of(p).is_none() && (all || nth - at < usize::from(p.power.unsigned_abs()))
+        })
+        .map(|(p, _)| p)
+}
+
+/// Patches to put on a chain, the one nearest its root first.
+#[derive(Clone, Copy)]
+pub(super) struct Links {
+    of: [Patch; MAX_CHAIN],
+    n: usize,
+}
+
+impl Links {
+    pub(super) const NONE: Self = Self {
+        of: [Patch::ZERO; MAX_CHAIN],
+        n: 0,
+    };
+
+    fn push(&mut self, p: Patch) -> Result<(), EmitError> {
+        *self.of.get_mut(self.n).ok_or(cap(1))? = p;
+        self.n += 1;
+        Ok(())
+    }
+
+    pub(super) fn as_slice(&self) -> &[Patch] {
+        self.of.get(..self.n).unwrap_or(&[])
+    }
+
+    /// What the copiable value `v` gives as a lower card of a merged permanent: its abilities, those of the
+    /// cards under it, and those its exceptions give (CR 702.140e, 707.9a). A face-down one has none
+    /// (CR 708.2a).
+    pub(super) fn under(&mut self, patches: &[Patch], v: u32) -> Result<(), EmitError> {
+        let (card, face) = (v as u16, (v >> 16) as u8);
+        if face & 0x80 != 0 {
+            return Ok(());
+        }
+        self.push(part(card, face))?;
+        let (id, first) = (copy_val::patch(v), self.n);
+        // How many cards lie under `v`'s own, from the patch at hand to the root.
+        let mut below = chain(patches, id).filter(|p| part_of(p).is_some()).count() as i16;
+        for p in chain(patches, id) {
+            // A face mark gives no ability, nor does a size: that one keeps a card from defining it (CR 707.9d).
+            if part_of(p).is_some() {
+                self.push(*p)?;
+                below -= 1;
+            } else if p.flags & PATCH_ABILITIES != 0 {
+                self.push(*p)?;
+            } else if (p.template != 0 || p.flags & PATCH_SIZE != 0)
+                && p.template < PATCH_PART
+                // Engine point (CR 707.9a, 702.140e): wrong, the lower copy has what it copied alone.
+                && !crate::mutant::on("merge-drops-a-copys-exception")
+            {
+                self.push(Patch {
+                    flags: PATCH_ABILITIES | p.flags & PATCH_SIZE,
+                    power: 1 + below,
+                    toughness: 0,
+                    ..*p
+                })?;
+            }
+        }
+        // An exception stays on the leaf's side of the cards it is for.
+        if let Some(l) = self.of.get_mut(first..self.n) {
+            l.reverse();
+        }
+        Ok(())
+    }
+
+    /// The chain of `id` with each lower card that `turned` names showing another face: the patch that stays as it
+    /// is, and what goes on it. Two cards alike are told apart by which was named first.
+    pub(super) fn turned(
+        patches: &[Patch],
+        id: u8,
+        turned: &mut [Option<(u16, u8, u8)>],
+    ) -> Result<(u8, Self), EmitError> {
+        let (mut all, mut last, mut keep) = (Self::NONE, 0, id);
+        for p in chain(patches, id) {
+            let mut p = *p;
+            let is = |t: &&mut Option<(u16, u8, u8)>| t.map(|t| (t.0, t.1)) == part_of(&p);
+            let hit = (part_of(&p).is_some()).then(|| turned.iter_mut().find(is));
+            if let Some((card, _, to)) = hit.flatten().and_then(Option::take) {
+                (last, keep) = (all.n + 1, p.parent);
+                p = Patch {
+                    parent: p.parent,
+                    ..part(card, to)
+                };
+            }
+            all.push(p)?;
+        }
+        // Root first, from the lowest one that changed.
+        all.n = last;
+        if let Some(l) = all.of.get_mut(..last) {
+            l.reverse();
+        }
+        Ok((keep, all))
+    }
+}
+
+/// Rows of the patch pool taken for [`Links`].
+pub(super) struct Taken([u8; MAX_CHAIN]);
+
 /// Whether the leaf-most face mark in `patch`'s chain is [`PATCH_SAME_FACES_BACK`]
 /// (CR 707.8a): a created token copy of a back-face-up double-faced permanent
 /// that is itself a copy enters with `status::TRANSFORMED` set.
@@ -208,12 +396,14 @@ pub(crate) fn lki_patch(chars_copy: &[u8; 56]) -> u8 {
     chars_copy.get(AT).copied().unwrap_or(0)
 }
 
+/// Where a raw 72-byte LKI image names its patch.
+pub(super) const LKI_PATCH_AT: usize =
+    core::mem::offset_of!(Lki, chars_copy) + core::mem::offset_of!(ChEntry, copy) + 3;
+
 /// Patch id named by a raw 72-byte staged LKI image.
 #[inline(always)]
 pub(super) fn lki_img_patch(img: &[u8; Lki::SIZE]) -> u8 {
-    const AT: usize =
-        core::mem::offset_of!(Lki, chars_copy) + core::mem::offset_of!(ChEntry, copy) + 3;
-    img.get(AT).copied().unwrap_or(0)
+    img.get(LKI_PATCH_AT).copied().unwrap_or(0)
 }
 
 /// Patch id named by a `CeRecord` (non-zero only for layer 1a).
@@ -253,6 +443,76 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let w = self.patches_free.get(row / 32).copied().unwrap_or(0);
         self.save::<{ region::POOLS }>(pool::PATCHES_FREE, 4 * (row / 32), &w.to_le_bytes(), ev)
+    }
+
+    /// Journals [`any_part`]'s word.
+    fn save_parts_live(&mut self, ev: u16) -> Result<(), EmitError> {
+        self.save_patch_free(32 * self.patches_free.len().saturating_sub(1), ev)
+    }
+
+    /// Journals `links` on top of patch `parent` in place of the chain `drop` that the same object held. They take
+    /// the last free rows, one each, for the batch may have named the first ones; none free is a counted stall.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn chain_save(
+        &mut self,
+        (parent, drop): (u8, u8),
+        links: &[Patch],
+        (k, ev): (K, u16),
+    ) -> Result<Taken, EmitError> {
+        let mut rows = [0u8; MAX_CHAIN];
+        if links.len() + chain(self.patches, parent).count() > MAX_CHAIN {
+            return Err(cap(1));
+        }
+        let mut free = (0..self.patches.len()).rev();
+        for row in rows.iter_mut().take(links.len()) {
+            let i = free.find(|&i| is_free(self.patches_free, i));
+            *row = (i.and_then(|i| u8::try_from(i + 1).ok())).ok_or(cap(links.len() as u32))?;
+        }
+        for &id in rows.iter().take(links.len()) {
+            let row = usize::from(id - 1);
+            self.save_patch(row, ev)?;
+            self.save_patch_free(row, ev)?;
+        }
+        self.save_parts_live(ev)?;
+        self.patch_hold_save(parent, k, ev)?;
+        self.patch_drop_save(drop, k, ev)?;
+        Ok(Taken(rows))
+    }
+
+    /// The write half of [`Self::chain_save`]; the patch the object holds now.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn chain_put(
+        &mut self,
+        (parent, drop): (u8, u8),
+        links: &[Patch],
+        rows: &Taken,
+    ) -> u8 {
+        let mut top = parent;
+        self.patch_hold_put(top);
+        for (l, &id) in links.iter().zip(&rows.0) {
+            let row = usize::from(id - 1);
+            if let Some(p) = self.patches.get_mut(row) {
+                // The hold on the one below goes over to this patch, whose own holder is the next.
+                (*p, top) = (
+                    Patch {
+                        parent: top,
+                        refs: 1,
+                        ..*l
+                    },
+                    id,
+                );
+            }
+            zone::set_bit(self.patches_free, row, false);
+        }
+        if links.iter().any(|l| part_of(l).is_some())
+            && let Some(w) = self.patches_free.last_mut()
+        {
+            *w |= PARTS_LIVE;
+        }
+        self.patch_drop_put(drop);
+        top
     }
 
     /// `PatchAdd` (ordinal 128, internal; CR 707.9b): allocates patch id `c`
@@ -465,6 +725,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 }
                 if p.refs - d == 1 {
                     self.save_patch_free(row, ev)?;
+                    if part_of(&p).is_some() {
+                        self.save_parts_live(ev)?;
+                    }
                     (cur, steps) = (p.parent, steps + 1);
                 } else {
                     break;
@@ -487,6 +750,9 @@ impl<B: MarkOps> Regions<'_, B> {
             };
             self.save_patch(row, ev)?;
             self.save_patch_free(row, ev)?;
+            if part_of(&p).is_some() {
+                self.save_parts_live(ev)?;
+            }
             cur = p.parent;
         }
         Ok(())
@@ -511,9 +777,15 @@ impl<B: MarkOps> Regions<'_, B> {
             };
             p.refs = p.refs.saturating_sub(1);
             if p.refs == 0 {
-                let parent = p.parent;
+                let (parent, was) = (p.parent, part_of(p).is_some());
                 *p = Patch::ZERO;
                 zone::set_bit(self.patches_free, row, true);
+                if was
+                    && !self.patches.iter().any(|p| part_of(p).is_some())
+                    && let Some(w) = self.patches_free.last_mut()
+                {
+                    *w &= !PARTS_LIVE;
+                }
                 (cur, steps) = (parent, steps + 1);
             } else {
                 break;

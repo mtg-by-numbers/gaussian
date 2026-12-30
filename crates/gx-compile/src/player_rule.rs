@@ -1030,6 +1030,23 @@ fn not_the_first(x: &[gx_ir::filter::Filter]) -> Option<&gx_ir::filter::Filter> 
     matches!(&**first, Filter::NthCast(of, 1) if **of == *kind).then_some(kind)
 }
 
+/// Whether `spells` are those with the name of a card exiled with the permanent (CR 201.2a, 607.2a). Another
+/// set of objects to share a name with refuses.
+fn names_of_exiled(spells: &gx_ir::filter::Filter) -> Result<bool, Refusal> {
+    use gx_ir::filter::{Filter, ObjSet, SetProp, Zone};
+    let Filter::SharesWithSet(SetProp::Name, set) = spells else {
+        return Ok(false);
+    };
+    match &**set {
+        ObjSet::Zone {
+            zone: Zone::Exile,
+            players: None,
+            filter: Filter::ExiledWith { link: 0 },
+        } => Ok(true),
+        _ => Err("engine:cast ban on the names of a set".to_owned()),
+    }
+}
+
 /// Compiles "`who` can't cast `spells`" (CR 101.2, 601.3), optionally gated on
 /// a `Program::repl_cond` condition (`Repl::When`), into `face`.
 pub fn ban(
@@ -1047,12 +1064,32 @@ pub fn ban(
         gx_ir::filter::Filter::AllOf(x) => not_the_first(x).map_or((spells, false), |f| (f, true)),
         _ => (spells, false),
     };
+    // CR 201.2a: "with the same name as the exiled card" is a name the permanent has for itself, as one chosen.
+    let exiled = names_of_exiled(spells)?;
+    let spells = if exiled {
+        &gx_ir::filter::Filter::ChosenName
+    } else {
+        spells
+    };
     let filter = crate::filter::refuse_face_down_spell(crate::filter::compile_with(
         spells,
         Site::SpellCost,
         st,
         crate::filter::fills::CAST_BAN,
     )?)?;
+    let shut = |c: &gx_ir::flow::Cond| {
+        use gx_ir::filter::PlayerRef::EventSubject;
+        use gx_ir::flow::Cond;
+        matches!(c, Cond::Not(x) if **x == Cond::SorceryTime(EventSubject))
+    };
+    if cond.is_some_and(shut) && !later {
+        face.player_rules.push(PlayerRule {
+            kind: kind::CANT_CAST | who_code,
+            n: ban::NOT_SORCERY_TIME,
+            filter,
+        });
+        return Ok(());
+    }
     let cond = match cond {
         // CR 601.2i: the player has cast one this turn, whether or not the permanent was there.
         None if later => {
@@ -1089,7 +1126,7 @@ pub fn ban(
     };
     face.player_rules.push(PlayerRule {
         kind: kind::CANT_CAST | who_code,
-        n,
+        n: n | if exiled { ban::EXILED } else { 0 },
         filter,
     });
     Ok(())

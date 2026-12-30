@@ -232,9 +232,9 @@ pub fn entry_static(
     e: &super::CeEntry,
 ) -> (u16, u8, u8) {
     let nth = usize::from(e.reserve >> COMPONENT_SHIFT);
-    if slot.pile != 0
-        && nth != 0
-        && let Some((card, face)) = crate::chars::lower_faces(prog, f.piles, slot).nth(nth - 1)
+    if nth != 0
+        && let Some((card, face)) =
+            super::statics::component_face(f, prog, (usize::from(e.src as u16), slot), nth)
     {
         return (card, face, (e.reserve >> 8) as u8 & 7);
     }

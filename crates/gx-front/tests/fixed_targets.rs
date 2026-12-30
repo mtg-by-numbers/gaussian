@@ -1,5 +1,5 @@
 //! Fixed multi-target counts (`Exactly(Constant(n))`, `2 <= n <= 4`, CR 115.1,
-//! 115.3, 601.2c, 608.2c): `m1_t4` spreads a plain object target spec into `n`
+//! 115.3, 601.2c, 608.2c): `total_word` spreads a plain object target spec into `n`
 //! required distinct target slots with pairwise `Not(WordPlace(k))` filters (the
 //! word's own exclusions, #6522), rewrites `Targets(s)` into a union, and shifts
 //! later target slots.

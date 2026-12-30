@@ -220,6 +220,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-creature-counters-only-a-spell-named-as-a-card-it-exiled",
             "a-real-enchantment-gains-life-only-for-a-spell-named-as-the-card-it-exiled",
+            "a-real-trigger-on-a-land-with-the-exiled-cards-name-hurts-its-controller",
         ],
     ),
     (
@@ -228,6 +229,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-creature-counters-only-a-spell-named-as-a-card-it-exiled",
             "a-real-enchantment-gains-life-only-for-a-spell-named-as-the-card-it-exiled",
+            "a-real-trigger-on-a-land-with-the-exiled-cards-name-hurts-its-controller",
         ],
     ),
     (

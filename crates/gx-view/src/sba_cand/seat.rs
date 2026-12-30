@@ -258,8 +258,8 @@ pub(super) fn start_engines_bit(
     };
     // CR 702.140e: a merged permanent has it of any component.
     let has = chars::ability_face(prog, copies, s, v.chars, si).is_some_and(gives)
-        || s.pile != 0
-            && chars::lower_ability_faces(prog, (copies, f.piles), s, v.chars, si).any(gives);
+        || f.any_part()
+            && chars::lower_ability_faces(prog, (copies, f.patches), s, v.chars, si).any(gives);
     u32::from(has) << obj::START_ENGINES
 }
 

@@ -331,7 +331,7 @@ fn each_until(
             Some(super::operand::filter_ref_regs_with(c, f, t, None)?)
         }
         Ok(gx_ir::library::ExileStop::ManaValue(_)) => None,
-        Ok(gx_ir::library::ExileStop::Asked) => {
+        Ok(gx_ir::library::ExileStop::FoundMany(..) | gx_ir::library::ExileStop::Asked) => {
             return Err("engine:exile until asked for each player".into());
         }
     };
@@ -920,9 +920,9 @@ pub(crate) fn collect_into(
         return each_moved(k, f, false, c, t, |o| format!("SET_ADD s{reg}, {o}, #0"));
     }
     if let Some(cards) = super::follow::both_cards(s, t)? {
-        for o in cards {
-            t.lines.push(format!("SET_ADD s{reg}, {o}, #0"));
-        }
+        super::follow::each_card(&cards, t, |o, lines| {
+            lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+        });
         return Ok(());
     }
     match s {
@@ -1107,9 +1107,14 @@ pub(super) fn read_before(
     };
     let reg = results::set_at(usize::from(k), true, t)?;
     let lki = |p: u8| lki_code(p, reg);
-    let tests = before_tests(atoms, reg)?;
+    let mut tests = before_tests(atoms, reg)?;
     if tests.is_empty() && counts {
         return Err(results::THIS_WAY.into());
+    }
+    // CR 713.8e, 731.3: a permanent of several cards is one object that moved, read by its first card.
+    if !matches!(fold, Fold::Into(_)) {
+        let kept = matches!(fold, Fold::Of(..)) || tests.iter().any(Result::is_ok);
+        tests.insert(0, Ok((leads_code(kept.then_some(reg)), "#1".into())));
     }
     let acc = t.reg()?;
     let mark = t.next;
@@ -1159,6 +1164,11 @@ pub(super) fn read_before(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     Ok(format!("r{acc}"))
+}
+
+/// The `GET` code of [`prop::LEADS`], for a member of the set register `kept` whose move kept images.
+pub(super) fn leads_code(kept: Option<u8>) -> u16 {
+    kept.map_or(prop::LEADS.into(), |reg| lki_code(prop::LEADS, reg))
 }
 
 /// The `GET` code of image property `p` of a member of set register `reg`.

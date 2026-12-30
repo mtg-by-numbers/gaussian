@@ -369,7 +369,7 @@ fn set_bit(words: &mut [u32], i: usize, on: bool) {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
-    fn save_ce(&mut self, k: usize, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn save_ce(&mut self, k: usize, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
         }

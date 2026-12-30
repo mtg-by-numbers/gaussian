@@ -45,6 +45,9 @@ pub const UNTIL_TURN: u8 = 32;
 /// `Delayed.flags` bit 6: `Delayed.named_lki` is the last-known row of the object the record keeps
 /// (`gx_prog::delayed::KEEP`), not of its source (CR 608.2h).
 pub const KEPT: u8 = 64;
+/// `Delayed.flags`: what the record follows, its object ([`NAMED`]) or the player it keeps, is what the damage
+/// of its event is dealt to (CR 120.3, 603.7c).
+pub const DEALT_TO: u8 = 128;
 /// The engine link id under which a [`HELD`] delayed record stores each owned
 /// object in the links pool (`marks::link::HELD`).
 pub const HELD_ID: u16 = crate::marks::link::HELD;

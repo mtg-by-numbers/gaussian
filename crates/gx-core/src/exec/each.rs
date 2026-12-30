@@ -350,7 +350,13 @@ impl Exec<'_> {
             let st = (&*r.slots, &*r.counter_spill);
             chars::fill_counters(&mut c, f, st.1, st.0.get(si)); // CR 122.1
             chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
-            chars::fill_face(&mut c, f, (v.chars_spill, prog), r.slots.get(si), &e); // CR 702.29b, 702.51a
+            chars::fill_face(
+                &mut c,
+                f,
+                ((v.chars_spill, &*r.patches), prog),
+                r.slots.get(si),
+                &e,
+            ); // CR 702.29b, 702.51a
             crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
@@ -371,7 +377,7 @@ impl Exec<'_> {
         self.fill_departed_attack(g, (&mut c, f), (raw, cx.controller));
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, raw);
-        gx_view::chars::fill_family(&mut c, f, &[], prog, &e); // CR 702.51a: the face it had
+        gx_view::chars::fill_family(&mut c, f, (&[][..], &*g.regions().patches), prog, &e); // CR 702.51a: the face it had
         crate::filter_cx::shared::fill_departed(&mut c, f, g, (&d.view(), prog), (&e, &cx)); // CR 109.3
         pf::test(f, &c, &cx)
     }
@@ -731,6 +737,13 @@ impl Exec<'_> {
         Ok(Some(u32::from(ends)))
     }
 
+    /// How often the permanent in slot `si` has mutated (CR 702.140c).
+    fn mutated<G: EmitStore + Source + ?Sized>(g: &mut G, si: usize) -> u32 {
+        let (r, (piles, _)) = g.regions_piles();
+        let times = gx_state::event::emit::pile::times_mutated;
+        r.slots.get(si).map_or(0, |s| times(piles, s))
+    }
+
     /// `GET` of `DAMAGE` (CR 120.3e): the damage marked on slot `si` now.
     fn marked<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u32> {
         g.regions().slots.get(si).map(|s| u32::from(s.damage))
@@ -773,6 +786,8 @@ impl Exec<'_> {
         Ok(match p {
             // Engine point: a departed object's controller is not read (CR 701.44c).
             prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
+            // CR 608.2h: as often as it had when it left.
+            prop::TIMES_MUTATED => Some(crate::act::lki::kept_mutated(&e)),
             _ => number(&e, p),
         })
     }
@@ -872,6 +887,9 @@ impl Exec<'_> {
         }
         if p == prop::DAMAGE {
             return Ok(Self::marked(g, si));
+        }
+        if p == prop::TIMES_MUTATED {
+            return Ok(Some(Self::mutated(g, si)));
         }
         // CR 613.1b, 611.2a: whether a control effect that can end reaches it.
         if p == prop::CONTROL_ENDS {

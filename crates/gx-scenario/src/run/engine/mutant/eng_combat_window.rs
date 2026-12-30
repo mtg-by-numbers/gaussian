@@ -66,6 +66,17 @@ group! {
     AttackerAlwaysBeingDeclared,
     /// A step added after a phase comes after an older added phase of the same kind (wrong, CR 500.8).
     AddedStepWaitsForOlderPhase,
+    /// "During combat on your turn before blockers" is open in the first combat phase alone (wrong, CR 506.8c).
+    /// Front toggle `combat-part-apart-in-a-named-turn`.
+    NamedTurnFirstCombatOnly,
+}
+
+/// The compile toggle a wrong compile of this group turns on.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::NamedTurnFirstCombatOnly => Some("combat-part-apart-in-a-named-turn"),
+        _ => None,
+    }
 }
 
 /// Engine point names.
@@ -107,6 +118,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario stems each kills.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::NamedTurnFirstCombatOnly,
+        &["506.8c"],
+        &["a-real-instant-of-its-casters-own-combats-works-in-the-second-one-too"],
+    ),
     (M::CastIgnored, &["506.8"], &[
         "before-blockers-declared-closes-even-with-no-blockers",
         "before-combat-damage-closes-after-the-first-combat-phase",
@@ -202,4 +218,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UpkeepWatchCountsNone, "gx-core::act::tally::acts"),
     (M::AttackerAlwaysBeingDeclared, "gx-core::control::combat::declared"),
     (M::AddedStepWaitsForOlderPhase, "gx-core::control::turn"),
+    (M::NamedTurnFirstCombatOnly, "gx-front::lower::period"),
 ];

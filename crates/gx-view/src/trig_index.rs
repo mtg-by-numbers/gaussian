@@ -284,6 +284,9 @@ fn phase_kind(on: On) -> EventKind {
     }
 }
 
+/// The bucket of every face change.
+const SET_FACE: (EventKind, u8) = (EventKind::SetFace, 0);
+
 /// The qualifier of a row on a `Chance` event: a die for `On::RollsDie`, else a coin flip won.
 const fn chance_heard(on: On) -> u8 {
     use crate::repl_index::chance;
@@ -339,7 +342,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Damage => (EventKind::DamageDealt, 0),
             // Engine point (CR 701.27f): wrong, "transforms" hears a tap.
             On::Transforms if mutant::on("transforms-read-as-tapped") => (EventKind::Tap, 0),
-            On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
+            On::Transforms | On::Mutates | On::ClassLevel | On::DayNightChanges => SET_FACE,
             // CR 715.2b: chapter waits for lore counters on its Saga.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
             // CR 122.6: counters of one kind put on an object.
@@ -347,7 +350,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // CR 107.14: the seat counter row (not an object's counter of that id).
             On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
             // Engine point: the bucket also hears a face change.
-            On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => (EventKind::SetFace, 0),
+            On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => SET_FACE,
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
             // CR 702.170a, 702.170d: the row that writes the plot mark.
             On::Plotted => (EventKind::LinkSet, 0),
@@ -692,7 +695,7 @@ fn lists_fast(
         if slot.status & status::FACE_DOWN != 0 {
             return false;
         }
-        if !copies && slot.pile == 0 {
+        if !copies && crate::ce::part::copy_val::patch(slot.base) == 0 {
             if !has_triggers && stub::defs(slot.card).is_empty() {
                 return false;
             }
@@ -705,7 +708,7 @@ fn lists_fast(
             return has_defs_with(prog, has_triggers, (slot.card, face));
         }
         return crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-            && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+            && crate::chars::ability_faces(prog, (copies, facts.patches), slot, chars, si)
                 .any(|f| has_defs_with(prog, has_triggers, f));
     }
     lists_off_bf(
@@ -753,7 +756,7 @@ fn lists_off_bf(
         && ((pool && crate::chars::grants_at(chars, si).1 != 0)
             || (slot.status & status::FACE_DOWN == 0
                 && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-                && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+                && crate::chars::ability_faces(prog, (copies, facts.patches), slot, chars, si)
                     .any(|f| has_defs_with(prog, has_triggers, f))))
 }
 

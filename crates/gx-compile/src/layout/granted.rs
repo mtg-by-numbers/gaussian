@@ -126,6 +126,14 @@ fn grant_yard(
     (row, effects): (AbilityRow, Table),
     list: &mut Vec<Granted>,
 ) -> Result<Vec<Op>, Refusal> {
+    grant_row((row, Vec::new(), effects), list)
+}
+
+/// [`grant_yard`] for a row with its tokens too.
+fn grant_row(
+    (row, tokens, effects): (AbilityRow, Vec<crate::tokens::Face>, Table),
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
     let k = list
         .iter()
         .filter(|g| matches!(g.row, Kind::Activated(_)))
@@ -134,7 +142,7 @@ fn grant_yard(
     list.push(Granted {
         row: Kind::Activated(Box::new(row)),
         effects,
-        tokens: Vec::new(),
+        tokens,
     });
     Ok(vec![Op::GrantActivated(k)])
 }
@@ -297,6 +305,10 @@ fn grant_keyword(
             };
             Some(push_static(row, list).map(|k| vec![Op::GrantStatic(k)]))
         }
+        Ability::Keyword(Keyword::Miracle(m)) => {
+            Some(crate::cycling::madness::given_miracle(m).and_then(|c| grant_way(c, list)))
+        }
+        Ability::Scoped(x) => Some(crate::cycling::given(x, st).and_then(|x| grant_row(x, list))),
         Ability::Casting(c) => way(c).map(|c| grant_way(c?, list)),
         _ => None,
     }

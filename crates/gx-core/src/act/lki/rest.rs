@@ -127,10 +127,10 @@ where
         let (mut stacked, mut pending) = (StackStage::NEW, PendingStage::NEW);
         {
             let v = d.view();
-            let r = g.regions();
+            let (r, (piles, _)) = g.regions_piles();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
             let pending_any = has_pending(r.pending.len(), r.pending_free);
-            let Some(p) = packed(&r, (&v, prog), ev, true) else {
+            let Some(p) = packed(&r, (&v, prog, piles), ev, true) else {
                 continue;
             };
             let at = (ev, &p);

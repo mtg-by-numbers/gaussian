@@ -845,7 +845,8 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
         return Ok("#1".into());
     }
     let d = t.reg()?;
-    t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
+    // CR 713.8e, 731.3: the objects that moved, not the cards.
+    t.lines.push(format!("COUNT_SET r{d}, s{reg}, #1"));
     Ok(format!("r{d}"))
 }
 

@@ -6,6 +6,7 @@ use gx_prog::enter::{Entry, flags};
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
 use gx_view::ce::part::{copy_val, level_src};
@@ -147,6 +148,64 @@ pub(super) fn active_entry(prog: &dyn Program, card: u16, face: u8) -> Option<En
     active.then_some(e)
 }
 
+/// The entry of an object with the copiable value `v`: what its card says, and of a copy of a merged permanent
+/// what every card of it says (CR 614.1c, 702.140e, 707.2, 614.12).
+#[inline]
+pub(crate) fn value_entry(prog: &dyn Program, patches: &[Patch], v: u32) -> Option<Entry> {
+    let top = active_entry(prog, copy_val::card(v), copy_val::face(v));
+    if copy_val::patch(v) == 0 || !prog.has_entries() {
+        return top;
+    }
+    joined(prog, patches, v, top).unwrap_or(top)
+}
+
+/// The entry of the one card of the value `v` that has one, the top's being `top`; `None` when two of them say how it
+/// enters. A merged permanent has at most one card without mutate, and no card with mutate has such a text.
+#[cold]
+#[inline(never)]
+fn joined(
+    prog: &dyn Program,
+    patches: &[Patch],
+    v: u32,
+    top: Option<Entry>,
+) -> Option<Option<Entry>> {
+    // Engine point (CR 702.140e, wrong): only the top card of what is copied says how the copy enters.
+    if gx_state::mutant::on("copy-enters-by-the-top-card") {
+        return Some(top);
+    }
+    let mut all = top;
+    for (card, face) in chars::lower_faces(prog, patches, copy_val::patch(v)) {
+        let Some(e) = active_entry(prog, card, face) else {
+            continue;
+        };
+        // How the effect that made a token put it onto the battlefield is no text of it (CR 707.2).
+        let e = Entry {
+            made_tapped: false,
+            ..e
+        };
+        // CR 702.145b, 723.3a, 707.5: day and night, a prepare spell and an "as a copy" are read of the top alone.
+        if e.bound != 0 || e.prepared || e.copies().is_some() {
+            return None;
+        }
+        if all.is_some() {
+            return None;
+        }
+        all = Some(e);
+    }
+    Some(all.filter(Entry::any))
+}
+
+/// Whether [`value_entry`] can't say how a copy with the value `v` enters, as more than one of its cards says it
+/// (CR 702.140e, 707.2, 614.12): such a copy is a counted stall, never a wrong entry.
+pub(crate) fn entries_clash(prog: &dyn Program, patches: &[Patch], v: u32) -> bool {
+    prog.has_entries()
+        && copy_val::patch(v) != 0
+        && joined(prog, patches, v, {
+            active_entry(prog, copy_val::card(v), copy_val::face(v))
+        })
+        .is_none()
+}
+
 /// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
 /// active at Class level 1 (CR 717.2a).
 #[inline]
@@ -181,9 +240,18 @@ pub(super) fn entry_for(
 /// (CR 707.2, 614.1c, 614.12), if face up and active at Class level 1 (CR 717.2a).
 #[cold]
 #[inline(never)]
-pub(super) fn create_entry(prog: &dyn Program, ev: &Event) -> Option<Entry> {
+pub(crate) fn create_entry(
+    (prog, patches): (&dyn Program, &[Patch]),
+    rows: &[Event],
+    ev: &Event,
+) -> Option<Entry> {
     let (card, face) = (ev.b as u16, (ev.b >> 16) as u8);
-    (prog.has_entries() && face & copy_val::PROFILE == 0).then(|| active_entry(prog, card, face))?
+    if !prog.has_entries() || face & copy_val::PROFILE != 0 {
+        return None;
+    }
+    let made = Exceptions::of(rows, ev);
+    let v = copy_val::pack(card, face, made.id());
+    made.over(patches, |all| value_entry(prog, all, v))
 }
 
 /// The slot and optional own entry of the object `ev` moves onto the
@@ -206,7 +274,9 @@ pub(super) fn entering_move<G: EmitStore + ?Sized>(
         return None;
     }
     if ev.cause == Cause::Create as u8 {
-        let own = has_entries.then(|| create_entry(prog, ev)).flatten();
+        let own = has_entries
+            .then(|| create_entry((prog, r.patches), rows, ev))
+            .flatten();
         if own.is_none() && !has_grants {
             return None;
         }
@@ -574,13 +644,16 @@ pub(super) fn says<G: EmitStore + ?Sized>(
     let (si, e) = entering_move(g, prog, rs, ev, true, false)?;
     let e = e?;
     if asks_first(Some(e), ev) {
-        return Some((si, super::copying::waiting(prog, rs, ev)?));
+        return Some((
+            si,
+            super::copying::waiting((prog, g.regions().patches), rs, ev)?,
+        ));
     }
     Some((si, e))
 }
 
 /// Whether the choices of entry `e`, a token staged at `cursor`, find no room.
-fn no_room(prog: &dyn Program, rows: &Rows<'_>, cursor: usize, e: &Entry) -> bool {
+fn no_room(prog: (&dyn Program, &[Patch]), rows: &Rows<'_>, cursor: usize, e: &Entry) -> bool {
     // The question and a row for each counter it may bring.
     let need = if e.either.kinds[0] != 0 {
         4
@@ -630,7 +703,7 @@ where
         asks = asks.no_counters();
     }
     // A token there is no room to ask has no option either.
-    if create && no_room(pcx.prog, rows, cursor, &e) {
+    if create && no_room((pcx.prog, g.regions().patches), rows, cursor, &e) {
         return Ok(false);
     }
     let asks = asks.unasked(rows.rows(), me);

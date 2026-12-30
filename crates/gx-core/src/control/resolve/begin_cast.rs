@@ -44,9 +44,9 @@ pub(crate) fn options_of(prog: &dyn Program, s: &Slot, n: usize) -> [Option<(u8,
     } else {
         0
     };
-    // CR 118.9a, 702.103a: a cast during a resolution is not offered bestowed
+    // CR 118.9a, 702.103a: a cast during a resolution is not offered bestowed (or 702.140a: mutating)
     // (hold brief RS-702-103-followups).
-    if lay == layout::BESTOW {
+    if layout::own_cost(lay) {
         return [Some((s.face, cast_as::NORMAL)), None, None];
     }
     let at = zone::kind(s.zone, n);

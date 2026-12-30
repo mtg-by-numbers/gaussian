@@ -86,8 +86,12 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// player asked what unspent mana becomes and the answer, a waiting shield may be about what its text names, keep a
 /// last-known row as its source or name the chosen source in the place of its maker, and a last-known row may hold the
 /// stickers of its object; 24: a permanent keeps the choice of an ability that a copy effect gave it, with the number
-/// of that effect).
-pub const HISTORY_REV: u16 = 24;
+/// of that effect; 25: the copiable values of a merged permanent name the cards under its top by patches, so what copies
+/// it has them, a waiting frame keeps the patches of its targets' images, a last-known row says how often its object had
+/// mutated, a waiting miracle and its cast say that the card was given it, a delayed trigger may end with the combat
+/// phase and may follow what damage is dealt to, a spell says that it was cast by its own permission as though it had
+/// flash, and a delayed trigger may sacrifice what that spell became).
+pub const HISTORY_REV: u16 = 25;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

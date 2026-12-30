@@ -4,11 +4,14 @@
 
 use gx_state::event::EmitStore;
 use gx_state::event::emit::face_change;
+use gx_state::event::emit::pile::PILE_MERGE;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d11_copy_faces::{Patch, Pile};
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{Face, copy_val, layout};
 use gx_view::chars;
+use gx_view::derive::Program;
 
 use super::super::{Exec, live};
 use super::SPELL_TYPES;
@@ -46,12 +49,11 @@ fn transform_to(
 ) -> Option<u8> {
     // Engine point (CR 712.12a): wrong, a face-down permanent transforms.
     let ok = (s.status & status::FACE_DOWN == 0 || gx_state::mutant::on("face-down-transforms"))
-        && s.pile == 0
         // CR 707.8a, 712.9: a token made single-faced has no other face.
         && !chars::single_faced_token(patches, s)
         // CR 712.12a, 713.1c: a meld card has no other face to turn to.
         && (same || turns_over(prog.layout(s.card)))
-        && !crate::control::daynight::bound(prog, v, s, si);
+        && !crate::control::daynight::bound(prog, v, &[], (s, si));
     if !ok {
         return None;
     }
@@ -67,6 +69,66 @@ fn transform_to(
             || (code == face_change::CONVERT && gx_state::mutant::on("convert-always-back"))
             || (code == face_change::TRANSFORM && gx_state::mutant::on("transform-one-way")),
     ))
+}
+
+/// The parts of the merged permanent `s` that turn as it transforms, converts or, with `flips`, flips, one bit
+/// a part from the top, and the face it shows after (CR 731.2h, 731.2i); `None` when no part turns: each
+/// double-faced one that lies face up and whose other face can be up (CR 701.27d, 701.27e), or each flip card.
+pub(crate) fn turned_parts(
+    prog: &dyn Program,
+    pile: &Pile,
+    s: &Slot,
+    flips: bool,
+) -> Option<(u8, u32)> {
+    use gx_state::event::emit::pile::{
+        COMP_FACE_DOWN, comp_card, comp_face, comp_flags, pile_comp,
+    };
+    // CR 712.12a: face down, it can't transform.
+    if s.status & status::FACE_DOWN != 0 {
+        return None;
+    }
+    let mut mask = 0u32;
+    for i in 0..usize::from(pile.len) {
+        let c = pile_comp(pile, i);
+        let (card, to) = (comp_card(c), comp_face(c) ^ 1);
+        let l = prog.layout(card);
+        let turns = if flips {
+            l == layout::FLIP && to == 1
+        } else {
+            let row = prog.face(card, to);
+            turns_over(l) && to <= 1 && row != Face::default() && row.types & SPELL_TYPES == 0
+        };
+        mask |= u32::from(turns && comp_flags(c) & COMP_FACE_DOWN == 0) << i;
+    }
+    // CR 707.2: a top card that is a copy of another goes on showing what it copies.
+    let shown = comp_card(pile_comp(pile, 0)) == s.card;
+    (mask != 0).then_some((s.face ^ u8::from(shown && mask & 1 != 0), mask))
+}
+
+/// [`Exec::face_target`] of the merged permanent `s` in slot `si`; a melded one turns nothing (CR 713.1c).
+#[cold]
+#[inline(never)]
+fn merged_target(
+    (prog, v, piles, patches): (&dyn Program, &gx_view::derive::View<'_>, &[Pile], &[Patch]),
+    (si, s): (usize, &Slot),
+    code: u8,
+) -> Option<(ObjRef, u8, u8, u32)> {
+    let pile = piles.get(usize::from(s.pile.checked_sub(1)?))?;
+    let flips = code == face_change::FLIP;
+    let stays = if flips {
+        s.status & status::FLIPPED != 0
+    } else {
+        crate::control::daynight::bound(prog, v, patches, (s, si))
+    };
+    if pile.flags & PILE_MERGE == 0 || stays {
+        return None;
+    }
+    let (face, parts) = turned_parts(prog, pile, s, flips)?;
+    let o = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    Some((o, face, 0, parts))
 }
 
 impl Exec<'_> {
@@ -94,15 +156,15 @@ impl Exec<'_> {
         })
     }
 
-    /// The object, face and `SetFace` flags a face change turns `si` to, or none (11's legality
-    /// table).
+    /// The object, face and `SetFace` flags a face change turns `si` to, with the parts of a merged permanent
+    /// that turn ([`turned_parts`]), or none (11's legality table).
     pub(super) fn face_target<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
         v: &gx_view::derive::View<'_>,
         si: usize,
         code: u8,
-    ) -> Option<(ObjRef, u8, u8)> {
+    ) -> Option<(ObjRef, u8, u8, u32)> {
         let r = g.regions();
         let s = r.slots.get(si)?;
         if s.zone != zone::battlefield(r.n) || noop(code) {
@@ -123,22 +185,24 @@ impl Exec<'_> {
         {
             return None;
         }
-        let r = g.regions();
+        let (r, (piles, _)) = g.regions_piles();
         let s = r.slots.get(si)?;
+        if s.pile != 0 {
+            return merged_target((self.work.derive.prog, v, piles, r.patches), (si, s), code);
+        }
         let same = matches!(code, face_change::TRANSFORM | face_change::CONVERT)
             && chars::same_faces_token(r.patches, s);
         let face = match code {
             face_change::TRANSFORM | face_change::CONVERT => {
                 transform_to(self.work.derive.prog, v, r.patches, (si, s), (code, same))?
             }
-            // CR 710.4: flipping is one way (and a piled permanent cannot flip).
+            // CR 710.4: flipping is one way.
             face_change::FLIP
-                if s.pile == 0
-                    && (s.status & status::FLIPPED == 0
-                        // Engine point (CR 710.4): wrong, a second flip turns it back.
-                        || gx_state::mutant::on("flips-back")) =>
+                if s.status & status::FLIPPED == 0
+                    // Engine point (CR 710.4): wrong, a second flip turns it back.
+                    || gx_state::mutant::on("flips-back") =>
             {
-                return self.flip_target(v, si, s).map(|(o, f)| (o, f, 0));
+                return self.flip_target(v, si, s).map(|(o, f)| (o, f, 0, 0));
             }
             _ => return None,
         };
@@ -168,6 +232,7 @@ impl Exec<'_> {
             },
             face,
             if same { face_change::SAME_FACE_FLAG } else { 0 },
+            0,
         ))
     }
 }

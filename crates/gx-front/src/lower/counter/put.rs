@@ -34,7 +34,7 @@ pub(in crate::lower) fn placed(p: &Value) -> Result<Vec<Effect>, Refusal> {
     // (`xrun::RUN`) has no eight places and is the list's to read.
     let word = match node_kind(on) {
         Some("Objects") if args(on).get(super::super::xrun::RUN).is_none() => {
-            super::super::lanes::m1_t4::set(args(on))
+            super::super::total_word::set(args(on))
         }
         _ => None,
     };

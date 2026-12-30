@@ -162,6 +162,7 @@ impl<G: Layout> Game<G> {
                 | layout::OMEN
                 | layout::ROOM
                 | layout::BESTOW
+                | layout::MUTATE
         );
         let elsewhere = !matches!(self.zone_name(slot.zone), Some(Zone::Hand | Zone::Command));
         if many || elsewhere {

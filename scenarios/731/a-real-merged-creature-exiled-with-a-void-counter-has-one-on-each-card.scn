@@ -1,0 +1,50 @@
+# A merged creature would die as an opponent has f1c2dbe2-fbe0-4058-bdf1-91d1b1832786. Its cards are exiled instead, and the
+# counter that the replacement puts on what goes there is on each of them (CR 731.3d).
+scenario a-real-merged-creature-exiled-with-a-void-counter-has-one-on-each-card
+cites 731.3d 731.3
+source cr-rule 731.3d
+seats 4
+format commander
+tag faces oracle
+def "Void Thief" oracle f1c2dbe2-fbe0-4058-bdf1-91d1b1832786
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Moss Boar" as @b
+card p1 hand "Web Strider" as @a
+card p2 battlefield "Void Thief"
+card p2 hand "Strike Spell" as @s
+mana p2 {B}{B}{B}
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @s target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a exile
+zone @b exile
+now-counter @a void 1
+now-counter @b void 1

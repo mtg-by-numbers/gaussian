@@ -1112,6 +1112,8 @@ pub fn row_with(
     combat: &mut Vec<gx_prog::combat::Check>,
     granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<StaticRow, Refusal> {
+    let counted = crate::combat::at_declaration(s);
+    let s = counted.as_ref().unwrap_or(s);
     let sc = layer_scope(s, st)?;
     let tax_flags = check_flags(
         s,

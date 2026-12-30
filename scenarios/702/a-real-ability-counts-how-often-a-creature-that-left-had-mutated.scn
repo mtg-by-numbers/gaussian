@@ -1,0 +1,61 @@
+# e1efd99f-d918-4cd1-b85f-b90b106c3c88 deals as much damage as the creature has mutated: twice. It is destroyed while the
+# ability waits, and the ability still counts both times (CR 608.2h).
+scenario a-real-ability-counts-how-often-a-creature-that-left-had-mutated
+cites 702.140c 608.2h
+source cr-rule 702.140c
+seats 4
+format commander
+tag faces oracle
+def "Ember Beak" oracle e1efd99f-d918-4cd1-b85f-b90b106c3c88
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Ember Beak" as @a
+card p1 hand "Web Strider" as @c
+card p1 battlefield "Moss Boar" as @b
+card p2 hand "Strike Spell" as @s
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{R}{R}{G}{G}{9}
+mana p2 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 cast @c face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 activate @b target p2
+p1 pass
+p2 cast @s target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

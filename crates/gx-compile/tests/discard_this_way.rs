@@ -63,7 +63,7 @@ fn a_discard_that_a_count_reads_leaves_its_cards_in_a_set() {
     ]);
     assert_ops(
         &b,
-        "ADD r0, ctx.controller, k1\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #0\nDRAW ctx.controller, r0",
+        "ADD r0, ctx.controller, k1\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #1\nDRAW ctx.controller, r0",
     );
 }
 
@@ -105,7 +105,7 @@ fn discarding_the_hand_collects_the_hand() {
     ]);
     assert_ops(
         &b,
-        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #0\nDRAW ctx.controller, r0",
+        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #1\nDRAW ctx.controller, r0",
     );
 }
 
@@ -218,7 +218,7 @@ fn a_random_discard_of_one_card_leaves_it_in_a_set() {
     ]);
     assert_ops(
         &b,
-        "CHOOSE_RANDOM r0, #0, ctx.controller\nSET_OP s0, s0, #0\nSET_ADD s0, r0, #0\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #0\nDRAW ctx.controller, r0",
+        "CHOOSE_RANDOM r0, #0, ctx.controller\nSET_OP s0, s0, #0\nSET_ADD s0, r0, #0\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #1\nDRAW ctx.controller, r0",
     );
 }
 

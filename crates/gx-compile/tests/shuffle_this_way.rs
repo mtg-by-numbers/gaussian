@@ -49,7 +49,7 @@ fn a_hand_shuffled_in_is_counted_by_the_next_draw() {
     ]);
     assert_ops(
         &b,
-        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #0, #0\nSHUFFLE ctx.controller\nCOUNT_SET r0, s0, #0\nDRAW ctx.controller, r0",
+        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #0, #0\nSHUFFLE ctx.controller\nCOUNT_SET r0, s0, #1\nDRAW ctx.controller, r0",
     );
 }
 

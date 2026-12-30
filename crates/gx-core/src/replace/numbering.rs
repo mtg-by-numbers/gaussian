@@ -50,7 +50,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             gx_view::emblem::functions(slot, prog, f.n) && slot.status & hidden == 0 && !lost(si);
         if visible {
             // CR 702.140e: a merged permanent's are every component's, the top's first.
-            let faces = chars::ability_faces(prog, (copies, f.piles), slot, ch.chars, si);
+            let faces = chars::ability_faces(prog, (copies, f.patches), slot, ch.chars, si);
             for ((card, face), nth) in faces.zip(0u8..) {
                 let own = active_defs(prog, slot.ctl_base, (card, face))
                     .iter()
@@ -86,7 +86,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             i += 1;
         }
         // CR 614.10: the steps its abilities have players skip.
-        let skips = skip_step::listed(prog, (copies, f.piles), (slot, ch.chars, si), visible);
+        let skips = skip_step::listed(prog, (copies, f.patches), (slot, ch.chars, si), visible);
         let Some(next) = numbered(&idx, i, (src, 0), skips) else {
             return false;
         };

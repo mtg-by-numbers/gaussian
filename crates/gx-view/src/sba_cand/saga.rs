@@ -8,7 +8,7 @@ use super::{Facts, Program, View, counter, counters_of, obj};
 use crate::chars;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::ChEntry;
-use gx_state::store::d11_copy_faces::Pile;
+use gx_state::store::d11_copy_faces::Patch;
 
 /// The final chapter number (CR 715.2d) of the permanent in slot `si`
 /// (`s`, `e` its slot and `chars` entry): 0 unless it is a Saga that still
@@ -18,7 +18,7 @@ use gx_state::store::d11_copy_faces::Pile;
 #[inline(never)]
 pub fn final_of(
     prog: &dyn Program,
-    (v, piles): (&View<'_>, &[Pile]),
+    (v, patches): (&View<'_>, &[Patch]),
     (s, si): (&Slot, usize),
     e: &ChEntry,
 ) -> u8 {
@@ -26,7 +26,7 @@ pub fn final_of(
     {
         return 0;
     }
-    let faces = chars::ability_faces(prog, (chars::copies(v.ce_orders), piles), s, v.chars, si);
+    let faces = chars::ability_faces(prog, (chars::copies(v.ce_orders), patches), s, v.chars, si);
     let last = |(card, face)| {
         let last = prog.final_chapter(card, face);
         // Engine point (CR 715.2e): the final chapter is the first chapter ability.
@@ -59,7 +59,7 @@ pub(super) fn bit(
     si: usize,
     e: &ChEntry,
 ) -> u32 {
-    let n = u32::from(final_of(prog, (v, f.piles), (s, si), e));
+    let n = u32::from(final_of(prog, (v, f.patches), (s, si), e));
     let lore = counters_of(f, s, counter::LORE);
     // Engine point (CR 715.4): only exactly the final chapter number counts.
     let reached = if gx_state::mutant::on("saga-final-exact-count") {

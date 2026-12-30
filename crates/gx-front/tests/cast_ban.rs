@@ -120,6 +120,23 @@ fn widened_cast_ban_forms_lower() {
         })
     );
 
+    // CR 307.5: "can cast spells only any time they could cast a sorcery".
+    let sorcery = json(
+        r#"{"args":{"affected":{"Players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}},"changes":[{"args":{"SpellTiming":{"spells":{"kind":"Any"},"timing":"SorceryOnly"}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}"#,
+    );
+    assert_eq!(
+        ability::ability(&sorcery).expect("sorcery timing lowers"),
+        Ability::Replacement(Repl::When {
+            cond: Box::new(Cond::Not(Box::new(Cond::SorceryTime(
+                PlayerRef::EventSubject
+            )))),
+            repl: Box::new(Repl::CantCast {
+                who: PlayerSet::Opponents(PlayerRef::You),
+                spells: Filter::Any,
+            }),
+        })
+    );
+
     let own_turn = json(
         r#"{"args":{"affected":{"Players":{"kind":"All"}},"changes":[{"args":{"SpellTiming":{"spells":{"kind":"Any"},"timing":"OwnTurnOnly"}},"kind":"PlayerRule"}],"kind":"Ordinary"},"kind":"Static"}"#,
     );

@@ -945,6 +945,8 @@ pub mod family {
     pub const DISTURB: u16 = 1 << 10;
     /// Hexproof, or hexproof from a quality (CR 702.11d), as the object has them now.
     pub const ANY_HEXPROOF: u16 = 1 << 11;
+    /// Mutate (CR 702.140a): the card may be cast for its mutate cost.
+    pub const MUTATE: u16 = 1 << 12;
     /// With this bit the value is no mask: its low bits are one [`word`].
     pub const WORD: u16 = 1 << 15;
 

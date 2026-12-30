@@ -61,6 +61,7 @@ pub(crate) mod fused;
 pub(in crate::control) mod later;
 mod levels;
 mod linked;
+mod mutate;
 pub(crate) mod splice;
 mod tail;
 use begin_cast::begin_cast;
@@ -92,10 +93,10 @@ pub mod flag {
     /// on the next entry the frame only pops (F8).
     pub const LEAVING: u8 = 4;
     /// A resolving Siege spell is waiting on its controller's protector choice
-    /// (CR 310.9a, 310.12a).
+    /// (CR 310.9a, 310.12a), or a mutating creature spell on where it goes (702.140c).
     pub const CHOOSING_PROTECTOR: u8 = 8;
     /// A resolving Siege spell's protector choice has been answered (`aux` low
-    /// byte holds `seat + 1`).
+    /// byte holds `seat + 1`), or a mutating spell's place (1 on top).
     pub const PROTECTOR_CHOSEN: u8 = 16;
     /// A fused split spell runs its right half (CR 702.102d).
     pub const RIGHT_HALF: u8 = 32;
@@ -821,6 +822,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) {
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ORDERING != 0 {
         copy_order::enumerate(cx, f, kind, sink);
+    } else if mutate::asks(cx, f) {
+        mutate::enumerate(cx, f, kind, sink);
     } else {
         battle::enumerate(cx, f, kind, sink);
     }
@@ -836,6 +839,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ORDERING != 0 {
         copy_order::resume(cx, f, d, action)
+    } else if mutate::asks(cx, f) {
+        mutate::resume(cx, f, action)
     } else {
         battle::resume(cx, f, d, action)
     }

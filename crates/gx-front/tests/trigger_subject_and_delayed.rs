@@ -131,10 +131,11 @@ fn sacrifice_plain_delayed_end_and_self_leaves_query() {
     );
 }
 
-/// A made trigger may follow a target as the source of damage, never as the object that is dealt
-/// it: the engine compares the followed object with the source (CR 603.7c, 510.2).
+/// A made trigger may follow a target as the source of damage, or as the object that is dealt it, and says which
+/// (CR 603.7c, 510.2, 120.3).
 #[test]
-fn a_made_trigger_never_follows_the_damaged_object() {
+fn a_made_trigger_follows_the_source_or_the_damaged_object() {
+    use gx_front::ir::ability::Followed;
     let target = r#"{"kind":"SameObject","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
     let made = |sources: &str, recipients: &str, subject: &str| {
         let ev = format!(
@@ -146,14 +147,19 @@ fn a_made_trigger_never_follows_the_damaged_object() {
         let op = format!(
             r#"{{"kind":"CreateTrigger","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{body}]}},"duration":"EndOfTurn","event":{ev},"intervening_if":null,"once":false}}}}"#
         );
-        lower(&act(&eff(&op))).map(|_| ())
+        match lower(&act(&eff(&op))).unwrap() {
+            Ability::Activated { body, .. } => match &body.effects[..] {
+                [Effect::DelayedTrigger(d)] => d.subject,
+                x => panic!("{x:?}"),
+            },
+            x => panic!("{x:?}"),
+        }
     };
     let any = r#"{"kind":"Any"}"#;
     let (all, hit) = (r#"{"Players":{"kind":"All"}}"#, format!(r#"{{"Objects":{target}}}"#));
-    assert_eq!(made(target, all, "Source"), Ok(()));
+    assert_eq!(made(target, all, "Source"), Some(Followed::Target(0)));
     for subject in ["Source", "Recipient"] {
-        let r = made(any, &hit, subject).expect_err("it follows the damaged object");
-        assert!(r.contains("delayed trigger event target"), "{r}");
+        assert_eq!(made(any, &hit, subject), Some(Followed::Damaged(0)));
     }
 }
 

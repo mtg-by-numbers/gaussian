@@ -115,6 +115,12 @@ macro_rules! items {
             let _ = (card, face);
             false
         }
+        /// Whether face `face` of card `card` has a static ability that gives miracle to other cards (CR
+        /// 702.94a, 113.10): [`has_miracle`](Self::has_miracle) says so too. False by default.
+        fn gives_miracle(&self, card: u16, face: u8) -> bool {
+            let _ = (card, face);
+            false
+        }
         /// Precomputed plain-mana `(word, identity)` for printed ability `i` of
         /// `(card, face)` (`None`: not precomputed; `Some(None)`: not plain;
         /// `Some(Some((u32::MAX, id)))`: plain without a single constant word).

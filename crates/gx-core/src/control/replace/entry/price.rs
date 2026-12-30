@@ -64,9 +64,7 @@ fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     row: usize,
 ) -> Price {
-    super::copy::entering_face(cx, f, row).map_or(Price::NONE, |(card, face)| {
-        cx.env.derive.prog.entry(card, face).price
-    })
+    super::copy::entering_entry(cx, f, row).map_or(Price::NONE, |e| e.price)
 }
 
 /// Poses the pick list of price `p` to `seat`: whether enough can be taken for it.
@@ -125,7 +123,7 @@ fn room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     let read = load(cx, f, &mut rows);
-    let left = picks::most(cx.env.derive.prog, &rows, row);
+    let left = picks::most((cx.env.derive.prog, cx.g.regions().patches), &rows, row);
     cx.env.derive.work.put_repl(rows.into_buf());
     read?;
     Ok(left.min(most.min(usize::from(MAX_PICKS)) as u8))

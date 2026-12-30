@@ -405,6 +405,11 @@ pub trait Program {
     fn has_graveyard_abilities(&self) -> bool {
         false
     }
+    /// Whether some static gives a card in a hand an ability that works there (CR 113.10, 702.29a):
+    /// [`has_hand_abilities`](Self::has_hand_abilities) says so too. False by default.
+    fn gives_hand_abilities(&self) -> bool {
+        false
+    }
     /// Whether some trigger works from its owner's graveyard or from exile (CR 113.6b;
     /// [`trigger_zone`](Self::trigger_zone) 2 and 6). False by default.
     fn has_graveyard_triggers(&self) -> bool {
@@ -836,16 +841,6 @@ pub trait Program {
     /// object of the name has.
     fn numbered_name(&self, number: u32) -> u32 {
         number
-    }
-    /// Whether some card has mutate (CR 702.140a). False by default.
-    fn has_mutate(&self) -> bool {
-        false
-    }
-    /// The mutate target filter of `card` (CR 702.140a: a non-Human
-    /// creature with the same owner); None by default.
-    fn mutate_target(&self, card: u16) -> Option<&gx_prog::filter::Filter> {
-        let _ = card;
-        None
     }
     /// Copy-exception template `id` (11 "Patch"; CR 707.9b).
     /// [`gx_prog::copy::CopyExcept::NONE`] by default.

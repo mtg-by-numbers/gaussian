@@ -36,7 +36,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_t4::raw;
+use crate::lower::total_word::raw;
 use super::entered_ref::moved;
 use super::{Answer, Hooks};
 use crate::json::Value;

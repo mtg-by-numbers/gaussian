@@ -72,6 +72,7 @@ mod staged;
 pub use staged::{STAGED_KINDS, staged_len};
 pub mod sticker;
 mod target_lki;
+pub(super) use target_lki::image_patches;
 mod triggers;
 pub mod unpaid;
 pub use attach::{

@@ -395,10 +395,11 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize, copying: bool) -> boo
     }
     let top = super::statics::face_for(f, prog, (si, slot), copying);
     face_functions(f, prog, (si, slot, here), top)
-        || slot.pile != 0 && lower_functions(f, prog, (si, slot, here), copying)
+        || (copying || super::part::copy_val::patch(slot.base) != 0)
+            && lower_functions(f, prog, (si, slot, here), copying)
 }
 
-/// [`functions`] for the components under the top of a merged permanent (CR 702.140e).
+/// [`functions`] for the components under the top of a merged permanent, or of what copies one (CR 702.140e, 707.2).
 #[cold]
 #[inline(never)]
 fn lower_functions(

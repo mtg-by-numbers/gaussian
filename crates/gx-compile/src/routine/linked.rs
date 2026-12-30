@@ -19,7 +19,7 @@
 
 use std::cell::Cell;
 
-use gx_ir::ability::{Ability, ActCond, TriggerEvent};
+use gx_ir::ability::{Ability, ActCond, Repl};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
@@ -322,12 +322,15 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>, st: &Subtypes) ->
                 c => link_of(c, st),
             });
         }
+        // CR 607.2a, 601.3: and a ban on spells that share a name with them.
+        if let Ability::Replacement(Repl::CantCast { spells, .. }) = a
+            && let Filter::SharesWithSet(_, set) = spells
+        {
+            return picked(set).map(|p| p.0);
+        }
         // CR 607.2a: and a trigger whose event asks about them.
-        if let Ability::Triggered {
-            event: TriggerEvent::Cast { spells, .. },
-            ..
-        } = a
-            && let Some(n) = super::targets::linked_in(spells)
+        if let Ability::Triggered { event, .. } = a
+            && let Some(n) = crate::layout::heard(event, st).and_then(super::targets::linked_in)
         {
             return Some(n);
         }

@@ -1,0 +1,36 @@
+# Oracle id 5e3fd5da-6724-4134-ab15-4616cb659f88 exiles a token, which is gone from exile (CR 111.7): there is no exiled card and every
+# spell can be cast, one with the token's name too, and so with the name of a card something else exiled.
+scenario a-real-ban-on-the-exiled-cards-name-finds-none-when-a-token-was-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag static oracle cast prohibition token exile
+def "Stand-in Ritual" oracle 5e3fd5da-6724-4134-ab15-4616cb659f88
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Stand-in Ritual" as @r
+card p1 hand "Stand-in Bear" as @b
+card p1 hand "Stand-in Giant" as @g
+card p2 battlefield "Stand-in Bear" token as @x
+card p2 exile "Stand-in Giant" as @y
+mana p1 {4}{W}{W}{1}{G}{3}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p1 choose target @x
+p1 pass
+p2 pass
+
+[expect]
+count p2 battlefield 0
+offered cast @b
+offered cast @g

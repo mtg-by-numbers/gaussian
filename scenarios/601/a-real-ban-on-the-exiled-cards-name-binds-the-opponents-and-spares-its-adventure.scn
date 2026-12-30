@@ -1,0 +1,80 @@
+# Oracle id 5a2d0df9-950e-4c3d-8a08-275f179e33c7 exiles a creature of p2. No opponent of its controller can cast a spell with
+# the name the card has in exile (CR 201.2a, 607.2a); its Adventure has another name. p1 still can. Once the
+# enchantment is destroyed the ban is gone.
+scenario a-real-ban-on-the-exiled-cards-name-binds-the-opponents-and-spares-its-adventure
+cites 601.3 607.2a
+source cr-rule 601.3
+seats 4
+format commander
+tag static oracle multiplayer cast prohibition exile
+def "Stand-in Binding" oracle 5a2d0df9-950e-4c3d-8a08-275f179e33c7
+def "Stand-in Thief" oracle c7b044c3-3cfa-407e-bf20-2875e8e04b7b
+def "Stand-in Banish" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+
+[setup]
+card p1 hand "Stand-in Binding" as @b
+card p1 hand "Stand-in Thief" as @mine
+card p1 battlefield "Stand-in Bear" as @t
+card p2 battlefield "Stand-in Thief" as @out
+card p2 hand "Stand-in Thief" as @same
+card p2 hand "Stand-in Banish" as @k
+card p3 hand "Stand-in Thief" as @too
+mana p1 {3}{W}{1}{U}{U}
+mana p2 {1}{U}{U}{1}{W}
+mana p3 {1}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+
+[expect]
+offered cast @same
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @out
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @out exile
+offered cast @mine
+
+[actions]
+p1 pass
+
+[expect]
+not-offered cast @same
+offered cast @same face 1 cast-as 3
+
+[actions]
+p2 cast @k target @b
+p2 pass
+
+[expect]
+not-offered cast @too
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b graveyard
+zone @out battlefield
+
+[actions]
+p1 pass
+
+[expect]
+offered cast @same

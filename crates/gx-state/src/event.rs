@@ -457,8 +457,8 @@ impl Purpose {
 pub enum Gone {
     /// Nothing more.
     Plain,
-    /// The melded permanent its card becomes part of (CR 701.42): an object just made, so its incarnation
-    /// is not 0.
+    /// The melded or merged permanent its card becomes part of (CR 701.42, 731.2): an object that entered,
+    /// so its incarnation is not 0.
     Part(crate::store::ObjRef),
     /// It lay face down and is revealed: its card number (CR 708.9, 702.143f).
     Revealed(u16),

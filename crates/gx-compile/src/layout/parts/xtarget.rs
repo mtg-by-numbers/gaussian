@@ -2,7 +2,7 @@
 //! a spell's targets and an activated ability's with an `{X}` in its cost,
 //! where castability and the announcement offer only an X that leaves each
 //! such target a candidate (`gx-core::control::cast::candidates::feasible::x`).
-//! A triggered ability's target, a modal spell's and an ability whose X is not
+//! A triggered ability's target, a modal ability's and an ability whose X is not
 //! announced refuse `engine:filter number`.
 
 use gx_ir::effect::Target as IrTarget;
@@ -138,9 +138,9 @@ pub(in crate::layout) fn trigger_targets(
     Ok((out, extra))
 }
 
-/// A modal spell's targets are judged mode by mode, which does not mask X
-/// (CR 700.2a): none may read it.
-pub(in crate::layout) fn modal_check(modes: u8, ts: &[spell::Target]) -> Result<(), Refusal> {
+/// A modal ability's targets are judged mode by mode, which does not mask X (CR 700.2a): none may
+/// read it. A modal spell's are judged with its X (`gx-core::control::cast::modes::at_x`).
+fn modal_check(modes: u8, ts: &[spell::Target]) -> Result<(), Refusal> {
     if modes > 0 && reads(ts) {
         return Err(NUMBER.into());
     }

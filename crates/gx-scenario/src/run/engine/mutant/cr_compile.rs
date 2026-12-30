@@ -331,6 +331,7 @@ impl super::Mutation {
     /// [`Self::later_toggle`], split for its length: new mutants go here.
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
+            Self::EngMutate(m) => super::eng_mutate::toggle(m),
             Self::EngCaused(m) => super::eng_caused::toggle(m),
             Self::EngEarlierTurns(m) => super::eng_earlier_turns::toggle(m),
             Self::AttackedPlayers(m) => super::attacked_players::toggle(m),
@@ -377,6 +378,7 @@ impl super::Mutation {
         match self {
             Self::ActsHeard(m) => super::acts_heard::toggle(m),
             Self::PlaysHeard(m) => super::plays_heard::toggle(m),
+            Self::EngCombatWindow(m) => super::eng_combat_window::toggle(m),
             Self::CausedRules(m) => super::caused_rules::toggle(m),
             Self::ManaXColour(m) => super::mana_x_colour::toggle(m),
             Self::ManaAmong(m) => super::mana_among::toggle(m),
@@ -384,6 +386,7 @@ impl super::Mutation {
             Self::SmallLimits(m) => super::small_limits::toggle(m),
             Self::CameInstead(m) => super::came_instead::toggle(m),
             Self::LibraryEnds(m) => super::library_ends::toggle(m),
+            Self::OwnFlash(m) => super::own_flash::toggle(m),
             _ => None,
         }
     }

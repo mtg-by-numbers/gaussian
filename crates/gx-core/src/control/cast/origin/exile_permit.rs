@@ -54,7 +54,7 @@ pub const HELD_CAST_AS_TWO: u8 = 26;
 fn priced<G: GameStore>(g: &mut G, (slot, mode): (u16, u8)) -> u16 {
     if matches!(
         mode,
-        cast_as::HALF | cast_as::INSET | cast_as::PROTOTYPE | super::AFTERMATH
+        cast_as::HALF | cast_as::INSET | cast_as::PROTOTYPE | cast_as::FUSED | super::AFTERMATH
     ) {
         price::of(g, slot)
     } else {
@@ -418,10 +418,23 @@ pub(in crate::control::cast) fn paid_two<G: GameStore>(g: &mut G, slot: u16) -> 
     for_two(g, slot) && !gx_state::mutant::on("held-cast-for-two-announces-x")
 }
 
-/// Whether the spell in `slot` was cast for {2} instead of its mana cost.
+/// Whether the spell in `slot` was cast for {2} instead of its mana cost, or as a half or an inset for the
+/// miracle its card was given ([`instead`]).
 pub(in crate::control::cast) fn for_two<G: GameStore>(g: &mut G, slot: u16) -> bool {
     let mode = g.regions().slots.get(usize::from(slot)).map(|s| s.cast_as);
-    mode.is_some_and(|m| m == HELD_CAST_AS_TWO || priced(g, (slot, m)) == price::TWO)
+    mode.is_some_and(|m| {
+        m == HELD_CAST_AS_TWO || matches!(priced(g, (slot, m)), price::TWO | price::MIRACLE)
+    })
+}
+
+/// What the spell in `slot`, one of [`for_two`], pays in place of its mana cost `cost` (CR 118.9).
+pub(super) fn instead<G: GameStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    cost: Pips,
+) -> Pips {
+    super::madness::given(g, prog, slot, cost).unwrap_or_else(|| pay_two(cost))
 }
 
 /// A held cast with mana of any type (face nibble [`HELD_FACE`] under the

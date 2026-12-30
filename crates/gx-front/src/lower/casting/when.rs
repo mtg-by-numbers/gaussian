@@ -166,6 +166,28 @@ pub(in crate::lower) fn flash_while(a: &Value) -> Option<Result<Vec<Ability>, Re
     }))
 }
 
+/// The one rider a flash permission may have (CR 603.7): a delayed trigger at the beginning of the next cleanup step, whoever's
+/// turn it is, that has the controller of the permanent the spell became sacrifice it.
+const CLEANUP_SACRIFICE: &[u8] = br#"{"args":{"instructions":[{"args":{"operation":{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"choose":null,"objects":{"args":{"args":{"by":null,"what":"SpellBecame"},"kind":"Earlier"},"kind":"One"},"players":{"args":{"args":{"args":{"by":null,"what":"SpellBecame"},"kind":"Earlier"},"kind":"ControllerOf"},"kind":"One"}},"kind":"Sacrifice"},"result":4294967295},"kind":"Effect"}]},"event":{"Turn":{"players":{"kind":"All"},"point":"CleanupStepBegins"}},"expires":null,"intervening_if":null,"start":"Immediately"},"kind":"CreateDelayedTrigger"},"result":4294967294},"kind":"Effect"}]},"kind":"Program"}"#;
+
+/// `FlashWithRider`: a card's own permission to be cast with flash, and what follows a cast that only it allowed
+/// (CR 601.3, 702.8a). Any rider but [`CLEANUP_SACRIFICE`] refuses.
+pub(super) fn flash_until_cleanup(rider: &Value) -> Result<Casting, Refusal> {
+    let known = crate::json::parse(CLEANUP_SACRIFICE).is_ok_and(|k| k == *rider);
+    if !known {
+        return Err(shape("flash rider"));
+    }
+    crate::fields::consume(
+        rider,
+        "CR 603.7: compared whole with the one rider there is",
+    );
+    // Wrong compile (CR 601.3): nothing is sacrificed.
+    Ok(match crate::toggle::on("flash-until-cleanup-is-flash") {
+        true => Casting::FlashFor(Vec::new()),
+        false => Casting::FlashUntilCleanup,
+    })
+}
+
 /// Whether `rule` is a flash permission with no added cost (CR 601.3d), which means something
 /// only under the condition around it.
 fn free_flash(rule: &Value) -> bool {

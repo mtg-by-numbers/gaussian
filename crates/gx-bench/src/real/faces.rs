@@ -44,7 +44,10 @@ fn extra_faces(l: &Lowered) -> usize {
     if has_extra_faces(l) {
         l.faces.len() + usize::from(l.layout == Layout::Room)
     } else {
-        usize::from(matches!(l.layout, Layout::Prototype | Layout::Bestow))
+        usize::from(matches!(
+            l.layout,
+            Layout::Prototype | Layout::Bestow | Layout::Mutate
+        ))
     }
 }
 
@@ -78,6 +81,10 @@ pub fn compile(cards: &[&Lowered], rows: &mut [Row], st: &Subtypes) -> Result<Ve
             }
             if l.layout == Layout::Bestow {
                 let face = gx_compile::bestow::face(row, st)?.ok_or("engine:bestow face")?;
+                backs.push(face);
+            }
+            if l.layout == Layout::Mutate {
+                let face = gx_compile::bestow::mutating(row, st)?.ok_or("engine:mutate face")?;
                 backs.push(face);
             }
             continue;
@@ -206,7 +213,13 @@ pub(super) fn name_ids(
                 // Wrong (scenario mutant, CR 201.2a): the face has a name of its own.
                 _ if toggle::on("other-face-has-own-name") => own,
                 (None, Some(name)) => name.into(),
-                _ if matches!(l.layout, Layout::Prototype | Layout::Bestow) => of((i, l)),
+                _ if matches!(
+                    l.layout,
+                    Layout::Prototype | Layout::Bestow | Layout::Mutate
+                ) =>
+                {
+                    of((i, l))
+                }
                 (None, None) => own,
             });
         }

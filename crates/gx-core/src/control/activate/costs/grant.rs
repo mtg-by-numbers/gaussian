@@ -64,11 +64,11 @@ const LISTED: usize = 16;
 type Given = (u16, u32, u32, usize, u32);
 
 /// The abilities that `wanted` picks among those that effects gave the permanent in `slot`, in the walk's
-/// order, and how many; `None` when the walk failed or there are more than [`LISTED`] of them. A mana
+/// order, and how many; `component`: among those of its lower components instead (CR 702.140e). `None` when the walk failed or there are more than [`LISTED`] of them. A mana
 /// ability has no key, so it takes no place in the list; it is counted in the place of the others.
 fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
+    (slot, component): (u16, bool),
     wanted: impl Fn(&Given) -> bool,
 ) -> Option<([Given; LISTED], usize)> {
     let prog = cx.env.derive.prog;
@@ -100,7 +100,7 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     let one = (r, s.ts, s.src, all - 1, s.of);
                     // CR 702.140e, 731.2c: a merged permanent's own ability is counted by its routine,
                     // so one used before the merge stays used.
-                    if ab.mana || s.own {
+                    if ab.mana || s.own != component {
                         return;
                     }
                     others += 1;
@@ -172,14 +172,28 @@ fn find<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let face = plain::face_of(cx.g, &*cx.d, prog, slot);
     let own = face.map_or(0, |(card, f)| act_sets::own_count(prog, card, f));
     let j = usize::from(i.checked_sub(own)?);
-    let (one, 1) = given(cx, slot, |g| (g.0, g.3) == (routine, j))? else {
+    let (one, 1) = given(cx, (slot, false), |g| (g.0, g.3) == (routine, j))? else {
         return None;
     };
     let ts = one.first()?.1;
-    let (list, n) = given(cx, slot, |g| g.1 == ts)?;
+    let (list, n) = given(cx, (slot, false), |g| g.1 == ts)?;
     (list.iter().take(n))
         .position(|g| g.3 == j)
         .map(|k| (list, k))
+}
+
+/// Whether the ability at place `at` of the merged permanent in `slot`, whose routine is `routine`, is one
+/// of a component under its top: the permanent's own, as a printed one is (CR 702.140e).
+#[cold]
+#[inline(never)]
+pub(super) fn component<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    routine: u16,
+    at: usize,
+) -> bool {
+    cx.pull(ViewId::Chars).is_ok()
+        && given(cx, (slot, true), |g| (g.0, g.3) == (routine, at)).is_some_and(|(_, n)| n == 1)
 }
 
 /// The card that the ability at place `at` of the permanent in `slot` is of, as
@@ -244,7 +258,7 @@ fn by_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (routine, key): (u16, u16),
 ) -> Result<Given, StepError> {
     let near = |g: &Given| (g.1 ^ u32::from(key)) & 0x1FFF == 0;
-    let found = given(cx, src.slot, near).and_then(|(list, n)| {
+    let found = given(cx, (src.slot, false), near).and_then(|(list, n)| {
         let of = |j: &usize| list.get(*j).is_some_and(|g| g.0 == routine) && mark(&list, *j) == key;
         let mut all = (0..n).filter(of);
         let j = all.next().filter(|_| key != 0 && all.next().is_none())?;

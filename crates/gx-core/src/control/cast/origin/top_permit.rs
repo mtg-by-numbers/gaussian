@@ -102,6 +102,8 @@ struct Src {
     face: u8,
     idx: u8,
     card: u16,
+    /// The count the rule's filter compares with ([`counted`]), as the walk comes to it.
+    number: i16,
 }
 
 impl Src {
@@ -112,6 +114,7 @@ impl Src {
         face: 0,
         idx: 0,
         card: 0,
+        number: 0,
     };
 
     /// The rule this permission grants, read from the program that listed
@@ -187,6 +190,7 @@ fn make_src(slot: u16, inc: u16, at: (u16, u8), i: usize, r: &PlayerRule) -> Opt
         face: at.1,
         idx: u8::try_from(i).ok()?,
         card: at.0,
+        number: 0,
     })
 }
 
@@ -246,7 +250,7 @@ fn each_walk<G: EmitStore + Source + ?Sized, B>(
         .slots
         .get(usize::from(src.obj.slot))
         .map_or(0, |x| x.incarnation);
-    if look::holds(prog, g, v, seat, &src)
+    if asked(prog, g, v, seat, &mut src)
         && let ControlFlow::Break(b) = f(g, &src)
     {
         return ControlFlow::Break(b);
@@ -283,8 +287,8 @@ fn each_walk_rest<G: EmitStore + Source + ?Sized, B>(
                 .get(usize::from(s.obj.slot))
                 .map_or(0, |x| x.incarnation);
         }
-        for s in page.iter().take(n) {
-            if look::holds(prog, g, v, seat, s)
+        for s in page.iter_mut().take(n) {
+            if asked(prog, g, v, seat, s)
                 && let ControlFlow::Break(b) = f(g, s)
             {
                 return ControlFlow::Break(b);
@@ -295,6 +299,53 @@ fn each_walk_rest<G: EmitStore + Source + ?Sized, B>(
         }
         from += n;
     }
+}
+
+/// Whether the permission `src` holds for `seat` ([`look::holds`]); the count its filter compares with
+/// is read here, where the derived characteristics are at hand.
+#[inline]
+fn asked<G: EmitStore + Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    src: &mut Src,
+) -> bool {
+    if src.rule(prog).filter.needs & gx_prog::filter::needs::OPERANDS != 0 {
+        src.number = counted(prog, g, v, seat, src);
+    }
+    look::holds(prog, g, v, seat, src)
+}
+
+/// The number of objects the filter of `src`'s rule compares with ("mana value less than or equal to the
+/// number of creatures you control"), counted now for `seat` (CR 601.3, 107.1a); 0 for a filter with none.
+#[cold]
+#[inline(never)]
+fn counted<G: EmitStore + Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    src: &Src,
+) -> i16 {
+    use gx_prog::filter::operand::kind::COUNT;
+    let f = &src.rule(prog).filter;
+    let mut ops = f.ops.iter().take(usize::from(f.ops_n));
+    let Some(o) = ops.find(|o| o.kind == COUNT) else {
+        return 0;
+    };
+    // Engine point (CR 601.3): wrong, the count is taken for 0.
+    if gx_state::mutant::on("permit-count-reads-zero") {
+        return 0;
+    }
+    let fx = gx_prog::filter::FilterCx {
+        controller: seat,
+        source: src.obj.to_u32(),
+        ..gx_prog::filter::FilterCx::EMPTY
+    };
+    let who = crate::filter_cx::read::whose(g.regions().slots, &fx);
+    let n = chars::count::count(prog, &g.facts(), v, o.arg, o.ext, who);
+    n.clamp(0, i32::from(i16::MAX)) as i16
 }
 
 /// Calls `f` with each active play permission of `seat` admitted by `want`, reading from
@@ -342,8 +393,8 @@ fn each_listed<
                 .slots
                 .get(usize::from(s.slot))
                 .map_or(0, |x| x.incarnation);
-        if let Some(src) = make_src(s.slot, inc, (s.card, s.face), i, r)
-            && look::holds(prog, cx.g, &v, seat, &src)
+        if let Some(mut src) = make_src(s.slot, inc, (s.card, s.face), i, r)
+            && asked(prog, cx.g, &v, seat, &mut src)
             && let ControlFlow::Break(b) = f(cx.g, &src)
         {
             return ControlFlow::Break(b);
@@ -488,6 +539,13 @@ fn passes_as<G: EmitStore + ?Sized>(
     }
     if rule.filter.needs & gx_prog::filter::needs::OPERANDS != 0 {
         crate::filter_cx::read::fill_counters(g, &rule.filter, &mut fx, src.obj);
+        let counts = |o: &gx_prog::filter::Operand| o.kind == gx_prog::filter::operand::kind::COUNT;
+        // The compiler lets one count into a permission's filter (`gx-compile` `m1p_permit`).
+        match rule.filter.ops.iter().position(counts) {
+            Some(0) => fx.x = src.number,
+            Some(_) => fx.x1 = src.number,
+            None => {}
+        }
     }
     gx_prog::filter::test(&rule.filter, &cand, &fx)
 }

@@ -144,7 +144,7 @@ fn others(test: &Value) -> Option<(Value, i32)> {
 
 /// The members of the `AllOf` that filters the `Zone` set `set`.
 fn body_filter(set: &mut Value) -> Option<&mut Value> {
-    use super::m1_t4::field_mut;
+    use crate::lower::total_word::field_mut;
     field_mut(field_mut(field_mut(set, "args")?, "filter")?, "args")
 }
 

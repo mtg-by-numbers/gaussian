@@ -21,7 +21,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
-use gx_state::store::d11_copy_faces::Pile;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{GrantedStatic, layer};
 use gx_view::chars::{self, ch_flag};
@@ -404,8 +404,8 @@ fn walk_of<G: EmitStore + ?Sized>(
             });
         }
     }
-    if prog.has_mutate() {
-        walk_merged((prog, r.piles, v), r.slots, field, (seat, wide), each);
+    if gx_state::event::emit::patch::any_part(r.patches_free) {
+        walk_merged((prog, r.patches, v), r.slots, field, (seat, wide), each);
     }
 }
 
@@ -444,7 +444,7 @@ fn walk_effects<G: EmitStore + ?Sized>(
 #[cold]
 #[inline(never)]
 fn walk_merged(
-    (prog, piles, v): (&dyn Program, &[Pile], &View<'_>),
+    (prog, patches, v): (&dyn Program, &[Patch], &View<'_>),
     slots: &[Slot],
     field: &[u16],
     (seat, wide): (u8, bool),
@@ -454,11 +454,11 @@ fn walk_merged(
     for &si in field {
         let idx = usize::from(si);
         let own = chars::controller_at(v, idx) == Some(seat);
-        let on = |s: &&Slot| s.pile != 0 && s.status & status::PHASED_OUT == 0;
+        let on = |s: &&Slot| s.status & status::PHASED_OUT == 0;
         let Some(s) = slots.get(idx).filter(on).filter(|_| own || wide) else {
             continue;
         };
-        for (at, list) in lower_lists(prog, (copies, piles), s, v, idx) {
+        for (at, list) in lower_lists(prog, (copies, patches), s, v, idx) {
             let found = Found {
                 slot: si,
                 own,
@@ -490,11 +490,7 @@ fn own_list<'p>(
 
 /// Whether the object `s` in slot `idx` has not lost its abilities (CR 613.1f).
 #[inline(always)]
-fn keeps_rules(
-    s: &gx_state::store::d01_store_identity_zones::Slot,
-    v: &View<'_>,
-    idx: usize,
-) -> bool {
+fn keeps_rules(s: &Slot, v: &View<'_>, idx: usize) -> bool {
     (chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL == 0
         || gx_state::mutant::on("player-rule-ignores-layer-six"))
         && !(gx_state::event::emit::class_level(s.ctl_base) > 1
@@ -505,13 +501,13 @@ fn keeps_rules(
 #[cold]
 fn lower_lists<'p>(
     prog: &'p dyn Program,
-    (copies, piles): (bool, &'p [Pile]),
-    s: &gx_state::store::d01_store_identity_zones::Slot,
+    (copies, patches): (bool, &'p [Patch]),
+    s: &Slot,
     v: &View<'_>,
     idx: usize,
 ) -> impl Iterator<Item = ((u16, u8), &'p [PlayerRule])> + use<'p> {
     let (level, keeps) = (s.ctl_base, keeps_rules(s, v, idx));
-    chars::lower_ability_faces(prog, (copies, piles), s, v.chars, idx)
+    chars::lower_ability_faces(prog, (copies, patches), s, v.chars, idx)
         .filter(move |_| keeps)
         .map(move |at| {
             let list = chars::rules_active(prog, level, at, prog.player_rules(at.0, at.1));

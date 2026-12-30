@@ -1,8 +1,9 @@
 //! `gx-front::lower::modeword`: the words of one mode of a modal spell, spread as
-//! an ability's are by the "up to" lane (`lanes::m1_t4`; CR 700.2c, 601.2c, 107.3a).
+//! an ability's are by the "up to" lane (`total_word`; CR 700.2c, 601.2c, 107.3a).
 
-use super::lanes::m1_t4::{
-    Allow, MAX_TARGETS, Var, field_mut, fixed_places, rewrite, spread_specs, var_of,
+use super::total_word::{
+    Allow, MAX_TARGETS, Var, field_mut, fixed_places, per_player as required, rewrite,
+    spread_specs, var_of,
 };
 use crate::json::Value;
 use gx_ir::effect::{TargetCount, TargetTotal, TotalCap, TotalProp};
@@ -70,6 +71,10 @@ pub fn spread_mode(
     totals: bool,
 ) -> Option<ModeSpread> {
     let specs = ann.get("targets")?.arr()?;
+    // Which places of a mode have a player in the game is not asked as the mode is chosen (CR 700.2a).
+    if specs.iter().any(|t| required(t).is_some_and(|p| p.1)) {
+        return None;
+    }
     let allow = Allow {
         per_player,
         fixed: true,

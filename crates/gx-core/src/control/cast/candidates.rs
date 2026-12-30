@@ -514,7 +514,7 @@ fn feasible_loop<
         };
         // CR 601.2c, 115.6: an "up to" target may be left unchosen.
         if !found
-            && (!upto::optional(cx.env.derive.prog.up_to_targets(spell.routine), i)
+            && (!upto::optional(upto::mask(cx, (spell.targets, spell.routine), seat), i)
                 || gx_state::mutant::on("zero-targets-not-allowed"))
         {
             return Ok(!K && targets_promised(cx, spell, slot, seat, skip)?);
@@ -653,7 +653,9 @@ fn branch_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 107.3b, 118.9: at any other alternative cost X is 0, so no higher X finds a target.
     if mode == 1 && spell.x != 0 && feasible::x::moves(cx, spell, slot)? {
-        return targets_skip(cx, spell, slot, seat, skip);
+        return Ok(targets_skip(cx, spell, slot, seat, skip)?
+            && (!feasible::x::of_modes(spell)
+                || feasible::x::completable(cx, spell, (slot, seat, 0), (true, true))?));
     }
     feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)
 }

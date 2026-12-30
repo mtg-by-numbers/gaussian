@@ -49,11 +49,11 @@ fn collect_defs(
     n: &mut usize,
 ) -> bool {
     if visible(prog, facts, ch, si, slot) {
-        let mut ok = placed_defs(prog, (copies, facts.piles), slot, ch, si)
+        let mut ok = placed_defs(prog, (copies, facts.patches), slot, ch, si)
             .filter(|(_, def)| everywhere::on_battlefield(def))
             .all(|def| push_want(want, n, def, src));
         if ok && skip_step::enabled(prog) {
-            ok = skip_step::piled_defs(prog, (copies, facts.piles), slot, ch, si)
+            ok = skip_step::piled_defs(prog, (copies, facts.patches), slot, ch, si)
                 .all(|def| push_want(want, n, (0, &def), src));
         }
         ok
@@ -67,7 +67,7 @@ fn collect_defs(
             && skip_step::outlives_source()
             && slot.zone != gx_state::zone::NONE
         {
-            ok = skip_step::piled_defs(prog, (copies, facts.piles), slot, ch, si)
+            ok = skip_step::piled_defs(prog, (copies, facts.patches), slot, ch, si)
                 .all(|def| push_want(want, n, (0, &def), src));
         }
         ok

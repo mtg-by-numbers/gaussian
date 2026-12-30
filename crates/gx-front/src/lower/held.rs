@@ -63,6 +63,9 @@
 //!
 //! `9ffb5615` exiles X cards of the graveyard. The largest X offered counts a card that the mana of the same cost
 //! needs too (CR 107.3a). Off until the search for the mana is asked.
+//!
+//! `52b88034` destroys a target of each opponent. A published note of 2014 passes over an opponent with nothing
+//! legal; another card's, of 2018, removes such an ability (CR 603.3d). Off until the rules say which.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -119,6 +122,9 @@ const TEXT_IN_TEXT: &str = "engine:a text of a source that left inside another o
 /// The refusal of a card whose X counts a card that its mana needs.
 const X_NEEDS_MANA: &str = "engine:an X of cards counts one that the mana needs (CR 107.3a)";
 
+/// The refusal of a card whose published note passes over a player with nothing legal to target.
+const PASSED_OVER: &str = "rules:a target for each opponent where one has none (CR 601.2c, 603.3d)";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -150,6 +156,7 @@ const HELD: &[(&str, &str)] = &[
     ("c3ef4311-c7f1-45ae-8bd5-9c05bdf2ae88", TEXT_IN_TEXT),
     ("fe4a9464-1581-40a3-a50f-fc4df8f91444", TEXT_IN_TEXT),
     ("9ffb5615-124e-4848-9e0d-120851bd50e5", X_NEEDS_MANA),
+    ("52b88034-bf0f-4d29-b776-40ce421f1107", PASSED_OVER),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

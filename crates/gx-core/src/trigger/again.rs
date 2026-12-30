@@ -104,7 +104,8 @@ fn face_at<G: EmitStore + ?Sized>(
     si: usize,
     nth: usize,
 ) -> Option<(u16, u8, (u8, u32))> {
-    let (r, (piles, _)) = g.regions_piles();
+    let r = g.regions();
+    let patches = &*r.patches;
     let slot = r.slots.get(si)?;
     let ch = chars::get(v, si)?;
     if slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0
@@ -113,7 +114,7 @@ fn face_at<G: EmitStore + ?Sized>(
         return None;
     }
     let copies = chars::copies(v.ce_orders);
-    let (card, face) = chars::ability_faces(prog, (copies, piles), slot, v.chars, si).nth(nth)?;
+    let (card, face) = chars::ability_faces(prog, (copies, patches), slot, v.chars, si).nth(nth)?;
     let obj = gx_state::store::ObjRef {
         slot: si as u16,
         incarnation: slot.incarnation,

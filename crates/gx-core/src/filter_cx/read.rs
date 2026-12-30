@@ -122,7 +122,7 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whom a count is for: the scan's controller, its source and the object the
 /// source is attached to, as slots.
-pub(super) fn whose(
+pub(crate) fn whose(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     fx: &FilterCx,
 ) -> Whose {

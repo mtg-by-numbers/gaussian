@@ -668,7 +668,7 @@ pub(super) fn expire_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     n: usize,
 ) -> Result<usize, StepError> {
-    end_delayed(cx, n, None)
+    end_delayed(cx, n, When::Cleanup)
 }
 
 /// Stages from row `n` a `DelayedEnd` for every delayed record that lasts
@@ -682,7 +682,53 @@ pub(super) fn expire_until_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if gx_state::mutant::on("delayed-until-turn-lasts") {
         return Ok(n);
     }
-    end_delayed(cx, n, Some(seat))
+    end_delayed(cx, n, When::TurnBegins(seat))
+}
+
+/// Stages from row `n` a `DelayedEnd` for every delayed record made for "this combat", which ends now
+/// (CR 511.3, 603.7b); returns the new row count.
+pub(super) fn expire_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+) -> Result<usize, StepError> {
+    let r = cx.g.regions();
+    if super::step::none_used(r.delayed_free, r.delayed.len()) {
+        return Ok(n);
+    }
+    end_delayed(cx, n, When::CombatEnds)
+}
+
+/// When [`end_delayed`] runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum When {
+    /// A turn is cleaned up (CR 514.2).
+    Cleanup,
+    /// The turn of this seat begins (CR 611.2a).
+    TurnBegins(u8),
+    /// A combat phase ends (CR 511.3).
+    CombatEnds,
+}
+
+/// Whether record `d` ends `at` a point of turn `turn`.
+fn ends_at(
+    prog: &dyn gx_view::derive::Program,
+    d: &gx_state::store::d08_triggers::Delayed,
+    at: When,
+    turn: u32,
+) -> bool {
+    let before = |t: u32| d.expires != u16::MAX && u32::from(d.expires) < t;
+    // Engine point (CR 511.3, 603.7b): wrong, one for this combat lasts into another.
+    let combat = d.expires == gx_prog::delayed::COMBAT_ENDS
+        && !gx_state::mutant::on("delayed-this-combat-lasts");
+    match at {
+        // CR 725.1d: one of a combat phase that is over in any way never lasts past the turn.
+        When::Cleanup => combat || before(turn + 1) && !hears_the_ends(prog, d),
+        // The last turn is over as the next one begins, and is not yet at its own clean-up step.
+        When::TurnBegins(seat) => {
+            before(turn) || d.flags & crate::trigger::link::UNTIL_TURN != 0 && d.controller == seat
+        }
+        When::CombatEnds => combat,
+    }
 }
 
 /// Whether delayed record `row` can't trigger any more. One that triggers only while it holds something
@@ -723,13 +769,11 @@ fn hears_the_ends(
             .is_some_and(|t| t.on == gx_prog::spell::On::ControlChange)
 }
 
-/// The one scan: `None` ends the records whose `expires` turn has come, `Some(seat)`
-/// those of `seat` that last until its next turn, and those that waited for the ends of the last one
-/// ([`hears_the_ends`]).
+/// The one scan: it ends the records that end `at` that point ([`ends_at`]), and at a cleanup the [`spent`] ones.
 fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mut n: usize,
-    turn_start: Option<u8>,
+    at: When,
 ) -> Result<usize, StepError> {
     let words = cx.g.regions().delayed_free.len();
     let prog = cx.env.derive.prog;
@@ -742,19 +786,12 @@ fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         while used != 0 {
             let row = 32 * w + used.trailing_zeros() as usize;
             used &= used - 1;
-            let spent = turn_start.is_none() && spent(cx, row);
+            let spent = at == When::Cleanup && spent(cx, row);
             let (ends, held) = cx.g.regions().delayed.get(row).map_or((false, false), |d| {
-                // The last turn is over as the next one begins, and is not yet at its own clean-up step.
-                let before = |t: u32| d.expires != u16::MAX && u32::from(d.expires) < t;
-                let ends = match turn_start {
-                    None => before(turn + 1) && !hears_the_ends(prog, d),
-                    Some(seat) => {
-                        before(turn)
-                            || d.flags & crate::trigger::link::UNTIL_TURN != 0
-                                && d.controller == seat
-                    }
-                };
-                (ends, d.flags & crate::trigger::link::HELD != 0)
+                (
+                    ends_at(prog, d, at, turn),
+                    d.flags & crate::trigger::link::HELD != 0,
+                )
             });
             if ends || spent {
                 super::step::stage(cx, n, Event::new(K::DelayedEnd, 0).with_c(row as u32))?;

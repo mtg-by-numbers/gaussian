@@ -562,6 +562,7 @@ impl Program for OracleBook {
         fn hand_abilities(&self, card: u16, face: u8) -> u8;
         fn printed_abilities(&self, card: u16, face: u8) -> u8;
         fn has_graveyard_abilities(&self) -> bool;
+        fn gives_hand_abilities(&self) -> bool;
         fn has_graveyard_triggers(&self) -> bool;
         fn has_command_triggers(&self) -> bool;
         fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8;
@@ -595,6 +596,7 @@ impl Program for OracleBook {
         fn has_activated_trigger(&self) -> bool;
         fn has_miracle(&self) -> bool;
         fn miracle(&self, card: u16, face: u8) -> bool;
+        fn gives_miracle(&self, card: u16, face: u8) -> bool;
         fn has_rebound(&self) -> bool;
         fn rebound(&self, card: u16, face: u8) -> bool;
         fn reads_cast_from(&self, card: u16, face: u8) -> bool;
@@ -689,8 +691,6 @@ impl Program for OracleBook {
         fn ability_band(&self, routine: u16) -> u32;
         fn has_prepare(&self) -> bool;
         fn enters_prepared(&self, card: u16, face: u8) -> bool;
-        fn has_mutate(&self) -> bool;
-        fn mutate_target(&self, card: u16) -> Option<&Filter>;
         fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept;
         fn has_copy_abilities(&self) -> bool;
     }

@@ -21,7 +21,10 @@ pub mod face_change {
     /// from `c` (`meld_card | meld_face << 16`), with a new timestamp (613.7g).
     pub const MELD: u8 = 3;
     /// Merge (CR 731.2, 702.140b): `b` is the joining component (`pack_comp`),
-    /// `c` bit 0 puts it over the permanent (`MERGE_OVER`), clear under it.
+    /// `c` is `merge_operand`: bit 0 puts it over the permanent (`MERGE_OVER`), clear under it; bit 1 has the
+    /// copy effects on it that go on merge too (`MERGE_COPIES`); bits 8 to 15 the
+    /// patch of the joining spell; bits 16 to 31 the `ce` row, plus one, of the copy effect whose values the
+    /// permanent shows, 0 for none.
     pub const MERGE: u8 = 4;
     /// Unlock a door of a Room permanent (CR 709.5c, 709.5f): `c` is the door,
     /// `0` the left half and `1` the right. Writes its designation and shows

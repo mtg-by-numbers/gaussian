@@ -229,6 +229,10 @@ pub(super) fn count_on_player<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 #[cold]
 #[inline(never)]
 pub(super) fn declared_alone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    // Engine point (CR 506.5): wrong, one of several attackers attacks alone.
+    if gx_state::mutant::on("attacks-alone-unread") {
+        return true;
+    }
     let mut seen = 0;
     for i in 0..n_rows(g) {
         let Some(c) = row(g, i) else { continue };

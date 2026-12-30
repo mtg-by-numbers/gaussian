@@ -85,7 +85,7 @@ mod sacrifice;
 mod source_cost;
 mod stages;
 mod tap_cost;
-mod targets;
+pub(in crate::control) mod targets;
 pub(crate) mod unit_pick;
 mod walk;
 mod xcost;

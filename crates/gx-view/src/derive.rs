@@ -293,9 +293,18 @@ pub struct Facts<'a> {
     pub patches: &'a [Patch],
     /// The pile pool: melded and merged permanents (11, CR 713, 731).
     pub piles: &'a [gx_state::store::d11_copy_faces::Pile],
+    /// The patch pool free mask (set = free), and whether some patch adds a card's abilities
+    /// ([`Facts::any_part`]).
+    pub patches_free: &'a [u32],
 }
 
 impl Facts<'_> {
+    /// Whether some object has the abilities of more than one card (CR 702.140e, 707.2).
+    #[inline(always)]
+    pub fn any_part(&self) -> bool {
+        gx_state::event::emit::patch::any_part(self.patches_free)
+    }
+
     /// The slot an ObjRef names, if it still resolves (CR 400.7).
     pub fn resolve(&self, r: u32) -> Option<usize> {
         gx_state::store::resolve(self.slots, ObjRef::from_u32(r)).map(usize::from)
@@ -476,10 +485,8 @@ mod layouts;
 pub mod links_seen;
 mod quiet;
 pub use dynamic::{DYN, fresh_by_mask, fresh_or_answered};
-pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
-pub(crate) use quiet::{
-    any_dirty, any_dirty_mask, any_owed, has, members, owed_within, put, seen_sum,
-};
+pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN, has};
+pub(crate) use quiet::{any_dirty, any_dirty_mask, any_owed, members, owed_within, put, seen_sum};
 
 // ---------------------------------------------------------------- stamps
 

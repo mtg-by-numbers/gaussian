@@ -5,7 +5,7 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::status;
-use gx_view::chars::{self, ch_flag, kw, landwalk_variant as lv};
+use gx_view::chars::{self, kw, landwalk_variant as lv};
 use gx_view::derive::Buffer;
 use gx_view::sba_cand::{supertypes, ty};
 
@@ -46,20 +46,14 @@ fn attacker_walks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> u16 {
     let prog = cx.env.derive.prog;
     let si = usize::from(a.obj.slot);
-    let (r, (piles, _)) = cx.g.regions_piles();
+    let r = cx.g.regions();
     let v = cx.d.view();
-    let (Some(s), Some(e)) = (r.slots.get(si), chars::get(&v, si)) else {
+    let Some(e) = chars::get(&v, si) else {
         return 0;
     };
     let mut walks = 0;
-    chars::landwalks_now(prog, v.chars_spill, &e, |b| walks |= byte_to_mask(b));
-    // CR 702.140e: a merged permanent has the landwalks of every component.
-    if s.pile != 0 && e.flags & ch_flag::LOST_ALL == 0 {
-        let at = (chars::copies(v.ce_orders), &*piles);
-        for (card, face) in chars::lower_ability_faces(prog, at, s, v.chars, si) {
-            walks |= byte_to_mask(prog.face(card, face).landwalk);
-        }
-    }
+    let texts = (v.chars_spill, &*r.patches);
+    chars::landwalks_now(prog, texts, &e, |b| walks |= byte_to_mask(b));
     walks
 }
 

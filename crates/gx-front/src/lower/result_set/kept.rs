@@ -54,8 +54,7 @@ pub(in crate::lower) fn run(
     let mut list = ins[at..].to_vec();
     let mut changed = false;
     for (r, op) in found {
-        let countered = one_target(op, 0).filter(|_| kind(op) == Some("Counter"));
-        if let Some(target) = countered {
+        if let Some(target) = countered(op, &list[1..], r) {
             for x in &mut list[1..] {
                 if let Some(new) = map(x, &|n| of_source(n, r, &target)) {
                     crate::fields::read(x);
@@ -91,6 +90,16 @@ pub(in crate::lower) fn run(
     })
 }
 
+/// The one target of the counter `op` of result `r`. Where the instructions `rest` name "that permanent", the
+/// source of the one ability it countered, a target word has one place.
+fn countered(op: &Value, rest: &[Value], r: i64) -> Option<Value> {
+    if kind(op) != Some("Counter") {
+        return None;
+    }
+    let one = |n: &Value| (kind(n) == Some("SourceOf") && was(args(n), r)).then(|| n.clone());
+    one_target(op, usize::from(rest.iter().any(|x| map(x, &one).is_some())))
+}
+
 /// The copy of `n`, a read of the source of the one ability `target` that the counter of result `r`
 /// countered, that names the target (CR 113.7a): the source itself, or "an ability of such an
 /// object was countered", which asks both whether it was countered and what its source is.
@@ -109,6 +118,10 @@ fn of_source(n: &Value, r: i64, target: &Value) -> Option<Value> {
     }
     at_least_one(a.get("test")?).ok()?;
     let count = with(left, "args", all.clone());
+    // Wrong lowering (scenario mutant): the source may be of any kind.
+    if crate::toggle::on("countered-source-of-any-kind") {
+        return Some(with(n, "args", with(a, "left", count)));
+    }
     let object = [
         ("object".into(), of(target.clone())),
         ("filter".into(), args(f).clone()),

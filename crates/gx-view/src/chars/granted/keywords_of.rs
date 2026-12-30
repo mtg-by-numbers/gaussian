@@ -16,10 +16,10 @@
 use super::super::{
     ID, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT, PROTECTION_CHOSEN, PROTECTION_FILTERED, Walk,
     ability_face, ch_flag, copies, field, get, has, keywords, kw, printed_face, protection, sig,
-    sig_of,
+    sig_of, value_faces,
 };
 use crate::ce::linked;
-use crate::ce::part::{Op, Part, Program, copy_val};
+use crate::ce::part::{Op, Part, Program};
 use crate::derive::{self, DeriveError, View};
 use crate::sba_cand::counters_of;
 use gx_prog::keyword_set::{
@@ -27,6 +27,7 @@ use gx_prog::keyword_set::{
 };
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
 
 /// The creature bit of a signature's card types.
@@ -101,11 +102,11 @@ impl Found {
     pub fn object(
         &mut self,
         prog: &dyn Program,
-        (v, slots, n): (&View<'_>, &[Slot], usize),
+        (v, slots, patches, n): (&View<'_>, &[Slot], &[Patch], usize),
         si: usize,
     ) -> Result<(), DeriveError> {
         let Some(s) = slots.get(si).filter(|s| s.zone != zone::battlefield(n)) else {
-            return self.permanent(prog, (v, slots), si);
+            return self.permanent(prog, (v, slots, patches), si);
         };
         // Engine point (CR 113.10): wrong, a card that is no permanent has no keyword.
         let none = gx_state::mutant::on("keywords-of-permanents-alone")
@@ -122,7 +123,7 @@ impl Found {
     fn permanent(
         &mut self,
         prog: &dyn Program,
-        (v, slots): (&View<'_>, &[Slot]),
+        (v, slots, patches): (&View<'_>, &[Slot], &[Patch]),
         si: usize,
     ) -> Result<(), DeriveError> {
         let (Some(x), Some(slot)) = (get(v, si), slots.get(si)) else {
@@ -137,22 +138,20 @@ impl Found {
         self.plain |= now & !QUALITIES;
         let (spill, at, n) = (v.chars_spill, x.spill, x.granted);
         if now & kw::LANDWALK != 0 {
-            let own = ability_face(prog, copies(v.ce_orders), slot, v.chars, si);
-            if x.flags & ch_flag::LOST_ALL == 0
-                && let Some((card, face)) = own
-            {
-                self.walk(prog.face(card, face).landwalk);
+            if x.flags & ch_flag::LOST_ALL == 0 {
+                for (card, face) in value_faces(prog, patches, x.copy) {
+                    self.walk(prog.face(card, face).landwalk);
+                }
             }
             for byte in super::landwalks(spill, at, n) {
                 self.walk(byte);
             }
         }
-        let face = copy_val::face(x.copy);
-        let own = (face & copy_val::PROFILE == 0).then(|| (copy_val::card(x.copy), face));
         if now & kw::HEXPROOF_FROM != 0 {
             let (given, printed) = super::hexproofs(spill, at, n);
             self.hexproof(given);
-            if let Some((card, face)) = own.filter(|_| printed) {
+            let own = value_faces(prog, patches, x.copy).filter(|_| printed);
+            for (card, face) in own {
                 self.hexproof(prog.hexproof_from(card, face));
             }
         }
@@ -167,7 +166,8 @@ impl Found {
             for (id, _) in super::protections(spill, at, n) {
                 self.filter(id);
             }
-            for q in own.map_or(&[][..], |(card, face)| prog.protection_filters(card, face)) {
+            let own = value_faces(prog, patches, x.copy);
+            for q in own.flat_map(|(card, face)| prog.protection_filters(card, face)) {
                 if q.reads_chosen() {
                     return Err(STALL);
                 }

@@ -20,7 +20,7 @@
 //! public (12 "Redact").
 //!
 //! [`sees`] and [`hidden`] are the per-slot query a session calls;
-//! [`redact_slot`], [`redact_links`], [`redact_left`] and [`redact_frames`] are the store-side
+//! [`redact_slot`], [`redact_links`], [`redact_left`], [`redact_piles`] and [`redact_frames`] are the store-side
 //! half of 12's agreement check, whose blob-side half is `gx-blob::redact`. Both read only `KNOWN` and `ZONE`
 //! and write nothing in the store. Cost: one byte test per slot asked; no
 //! game state, no derived buffer, nothing per event: a game with no
@@ -30,6 +30,7 @@
 //! is computed on demand, not kept per transition.
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
+use gx_state::event::emit::pile::{COMP_FACE_DOWN, comp_flags, cover_comp, pile_comp};
 use gx_state::event::emit::{
     CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE, RESOLVE_KIND,
     SECRET_LINK, TURN_KIND, choose_pick, frame, secret, set_tail,
@@ -40,6 +41,7 @@ use gx_state::store::d04_control_stack::{
 };
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d11_copy_faces::Pile;
 use gx_state::zone::{self, ZoneKind, status};
 
 mod hidden;
@@ -195,6 +197,27 @@ pub fn redact_links(
         }
     }
     k
+}
+
+/// Takes out which card each part of a merged permanent is that lies face down (CR 708.5, 731.2e): the top one for
+/// a seat that may not look at the permanent, one under it for all but the permanent's controller. In a copy the
+/// caller owns.
+pub fn redact_piles(piles: &mut [Pile], slots: &[Slot], seat: u8, n: usize) {
+    for p in piles.iter_mut().filter(|p| p.len != 0) {
+        let Some(s) = slots.get(usize::from(p.obj as u16)) else {
+            continue;
+        };
+        for i in 0..usize::from(p.len) {
+            let blind = if i == 0 {
+                hidden(s, seat, n)
+            } else {
+                s.controller() != seat
+            };
+            if blind && comp_flags(pile_comp(p, i)) & COMP_FACE_DOWN != 0 {
+                cover_comp(p, i);
+            }
+        }
+    }
 }
 
 /// Clears the creature of every left row of the combat table (a row of no combatant, CR 508.5)

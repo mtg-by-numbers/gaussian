@@ -121,7 +121,7 @@ fn lower(
             Ability::Spell(text?),
         ]);
     }
-    let max = super::lanes::m1_t4::MAX_TARGETS;
+    let max = super::total_word::MAX_TARGETS;
     let if_paid = |room, at| {
         let (v, other) = (field(x, "paid"), field(x, "unpaid"));
         let _payments = super::pay::number::enter_paid(other, v);
@@ -250,9 +250,9 @@ fn branch(
         }
         let since = crate::fields::mark();
         let mut ts = announcement(Some(&ms.ann))?;
-        super::lanes::m1_t4::mark(&mut ts, &ms.places)?;
-        super::lanes::m1_t4::apply_opps(&mut ts, &ms.opps);
-        super::lanes::m1_t4::apply_distinct(&mut ts, &ms.distinct, shift as u8);
+        super::total_word::mark(&mut ts, &ms.places)?;
+        super::total_word::apply_opps(&mut ts, &ms.opps);
+        super::total_word::apply_distinct(&mut ts, &ms.distinct, shift as u8);
         let effects = program(&ms.body)?;
         // #3536: the copy with the word's targets spread and shifted lowered in the
         // branch's place (CR 601.2c, 702.33d): what it read is the branch's, read.
@@ -488,7 +488,7 @@ pub(super) fn targets(
     only: fn(TargetBase) -> TargetKind,
 ) -> Result<Vec<Target>, Refusal> {
     let total = unpaid.len() + paid.len().saturating_sub(prefix);
-    if prefix < unpaid.len() && total > super::lanes::m1_t4::MAX_TARGETS {
+    if prefix < unpaid.len() && total > super::total_word::MAX_TARGETS {
         return Err(shape("kicker branch targets"));
     }
     let mut out = Vec::with_capacity(total);

@@ -209,7 +209,8 @@ fn self_read(f: &IrFilter) -> bool {
         IrFilter::AllOf(v) | IrFilter::AnyOf(v) => v.iter().all(self_read),
         IrFilter::Not(x) => self_read(x),
         IrFilter::Zone(z) => *z == Zone::Battlefield,
-        IrFilter::Compare(_, _, Value::Fixed(_))
+        // CR 107.1a: a number of objects is counted as the creatures are declared.
+        IrFilter::Compare(_, _, Value::Fixed(_) | Value::Count(_))
         | IrFilter::Counters {
             value: Value::Fixed(_),
             ..
@@ -859,6 +860,32 @@ pub fn attack_where_live(x: &Rule, on: &ObjSet, st: &Subtypes) -> Result<Check, 
         return Err("engine:attack where effect set".to_owned());
     }
     Ok(c)
+}
+
+/// The static `s` when it says that the creatures of a set that compares with a number of objects can't
+/// attack ("creatures with power greater than the number of cards in your hand", CR 508.1c): no layer counts
+/// objects for a scope, so the rule is a check, asked as attackers are declared. It bars every defender:
+/// each lacks a permanent that is in a library.
+pub(crate) fn at_declaration(
+    s: &gx_ir::statics::StaticAbility,
+) -> Option<gx_ir::statics::StaticAbility> {
+    use gx_ir::change::Change;
+    use gx_ir::value::Value;
+    fn counts(f: &IrFilter) -> bool {
+        match f {
+            IrFilter::AllOf(v) => v.iter().any(counts),
+            f => matches!(f, IrFilter::Compare(_, _, Value::Count(_))),
+        }
+    }
+    let IrScope::Objects(ObjSet::Zone { filter, .. }) = &s.scope else {
+        return None;
+    };
+    let alone = matches!(s.changes.as_slice(), [Change::Rule(r)] if **r == Rule::CantAttack);
+    let bar = Rule::CantAttackUnless(IrFilter::Zone(Zone::Library));
+    (alone && counts(filter)).then(|| gx_ir::statics::StaticAbility {
+        changes: vec![Change::Rule(Box::new(bar))],
+        ..s.clone()
+    })
 }
 
 /// The check a [`Rule::CantAttackYou`], [`Rule::AttackNearest`], [`Rule::CantBlockUnless`] or [`Rule::CantAttackUnless`]

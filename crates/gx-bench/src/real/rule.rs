@@ -114,6 +114,15 @@ impl Combat {
     }
 }
 
+/// Whether the static `s` gives cards flash off the battlefield, where they are cast from (CR 611.3a, 702.8a).
+fn gives_flash(s: &gx_compile::statics::StaticRow) -> bool {
+    let flash = gx_view::chars::kw::FLASH;
+    s.parts.iter().any(|p| {
+        matches!(p.op, gx_compile::statics::Op::AddKeywords(k) if k & flash != 0)
+            && p.scope.prog.as_ref().is_some_and(|f| f.reads_zone())
+    })
+}
+
 /// Whether the program has any player rule (CR 402.2, 305.2, 601.3e, 702.11c).
 pub struct Players {
     any: bool,
@@ -134,7 +143,8 @@ impl Players {
         }
         let flash = gx_prog::player_rule::kind::FLASH_FOR;
         Self {
-            flash: rows.iter().flat_map(all).any(|p| p.what() == flash),
+            flash: rows.iter().flat_map(all).any(|p| p.what() == flash)
+                || rows.iter().flat_map(|r| &r.statics).any(gives_flash),
             first_draw: rows
                 .iter()
                 .flat_map(all)
@@ -178,7 +188,7 @@ impl Players {
         self.retains
     }
 
-    /// Whether some card lets spells be cast as though they had flash
+    /// Whether some card lets spells be cast as though they had flash, or gives them flash
     /// (`Program::has_flash_for`, CR 601.3e).
     pub fn flash(&self) -> bool {
         self.flash

@@ -30,6 +30,10 @@
 //! so it is an entry of the replacement index (`gx_view::repl_index::rebound`), which its
 //! controller orders with every other replacement of that move (CR 616.1).
 //!
+//! A card's own permission to be cast as though it had flash may have a rider too ([`rider::OWN_FLASH`]): the spell's facts
+//! word says that nothing else allowed the cast (`cast::flash_for::note`), and the record waits for the next cleanup step (CR
+//! 514.3a) and has whoever controls the permanent then sacrifice it.
+//!
 //! Sneak (CR 702.190b) enters tapped and attacking: [`returned`] keeps what the returned
 //! creature attacks in the spell's choice word (a permanent spell has no modes), [`sneaks`]
 //! reads it as the spell resolves, and [`attacks`] puts the permanent into the attack.
@@ -49,7 +53,7 @@ use gx_view::derive::Program;
 
 use crate::control::cast::mode_of;
 use crate::control::{Ctx, GameStore, StepError};
-use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, WARP_EXILE};
+use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, OWN_FLASH_SAC, WARP_EXILE};
 
 /// The row staged with the entering move of the permanent spell in slot
 /// `si`, object `o`, moving to `dest`: the dash or blitz mark (with its delayed
@@ -88,13 +92,14 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         routine: match kind {
             rider::DASH => DASH_RETURN,
             rider::BLITZ => BLITZ_SAC,
+            rider::OWN_FLASH => OWN_FLASH_SAC,
             _ => WARP_EXILE,
         },
         subject_filter: 0,
         named_lki: NO_LKI,
         expires: u16::MAX,
         kind: K::StepBegin as u8,
-        qualifier: crate::control::step::id::END + 1,
+        qualifier: step_of(kind) + 1,
         // CR 603.7g: the delayed trigger is controlled by the controller of
         // the object with the static ability when the action was taken.
         // Engine point: gives it to the active player instead.
@@ -111,14 +116,25 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let batch = cx.batch()?;
     crate::trigger::delay::<J, L, G>(cx.g, cx.d, cx.log, &rec, batch)
         .map_err(crate::trigger::step_error)?;
-    // CR 702.185a: warp grants no haste (unlike dash and blitz).
-    if kind == rider::WARP {
+    // CR 702.185a: warp grants no haste (unlike dash and blitz), nor does a card's own flash.
+    if matches!(kind, rider::WARP | rider::OWN_FLASH) {
         return Ok(None);
     }
     let link = u32::from(crate::marks::link::ALT_HASTE);
     Ok(Some(
         Event::new(K::LinkSet, 0).with_a(me).with_b(link | 1 << 16),
     ))
+}
+
+/// The step at whose beginning the rider `kind` acts.
+fn step_of(kind: u8) -> u8 {
+    use crate::control::step::id::{CLEANUP, END};
+    // Engine point (CR 514.3a): wrong, at the next end step.
+    if kind == rider::OWN_FLASH && !gx_state::mutant::on("own-flash-sac-at-the-end-step") {
+        CLEANUP
+    } else {
+        END
+    }
 }
 
 /// What the permanent the spell `o` becomes enters attacking (CR 702.190b), when its sneak cost
@@ -196,7 +212,7 @@ pub(in crate::control::cast) fn returned<
     Ok(())
 }
 
-/// The dash, blitz or warp rider of the alternative cost that spell `o`, in slot `s`, was cast for
+/// The dash, blitz or warp rider of the alternative cost that spell `o`, in slot `s`, was cast for, or that of its own flash
 /// (CR 702.109a, 702.152a, 702.185a), 0 for none: a madness cost is another one.
 pub(crate) fn paid<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -208,6 +224,11 @@ pub(crate) fn paid<G: EmitStore + ?Sized>(
         return 0;
     }
     let kind = prog.alt_rider(s.card, s.face);
+    // CR 601.3, 603.7: a spell cast when only its own permission to be cast as though it had flash allowed it.
+    if kind == rider::OWN_FLASH {
+        let own = gx_state::facts::get(crate::facts::of(g, None, o), gx_state::facts::OWN_FLASH);
+        return if own != 0 { kind } else { 0 };
+    }
     if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP) {
         return 0;
     }

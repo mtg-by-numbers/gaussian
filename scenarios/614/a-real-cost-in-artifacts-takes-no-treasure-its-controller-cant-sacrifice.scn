@@ -1,0 +1,79 @@
+# Oracle id 61703e94-cb57-44d8-b37b-7b14b3cfd86d and a creature that gives up another artifact for a card: the Treasure can't be
+# given (CR 614.17b), an artifact that is no Treasure can. The Treasures an opponent gets are free: the ban is on its controller.
+scenario a-real-cost-in-artifacts-takes-no-treasure-its-controller-cant-sacrifice
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag static oracle token cost
+def "Stand-in Quark" oracle 61703e94-cb57-44d8-b37b-7b14b3cfd86d
+def "Stand-in Construct" oracle 51c0b46c-c379-420a-a4a4-d18724c759aa
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Offer" oracle 234a734b-ba28-4f1b-9d01-3c3e7d516590
+def "Stand-in Smelt" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Quark" as @q
+card p1 battlefield "Stand-in Construct" as @c
+card p1 battlefield "Stand-in Ring" as @r
+card p1 hand "Stand-in Offer" as @n
+card p2 hand "Stand-in Smelt" as @k
+card p1 battlefield "Stand-in Island" as @i
+card p2 battlefield "Stand-in Mountain" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @l ability 0
+p2 cast @k target @r
+p2 pass
+p1 activate @i ability 0
+p1 cast @n target @k
+p1 pass
+p2 pass
+
+[expect]
+zone @k graveyard
+tokens p2 2
+token @o "Treasure"
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @o 0
+
+[actions]
+p2 pass
+
+[expect]
+tokens p1 1
+token @t "Treasure"
+not-offered activate @t 0
+
+[actions]
+p1 activate @c ability 0
+
+[expect]
+offered choose @r
+not-offered choose @t
+
+[actions]
+p1 choose @r
+p1 pass
+p2 pass
+
+[expect]
+zone @r graveyard
+not-offered activate @c 0

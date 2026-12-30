@@ -11,17 +11,25 @@ pub const PILE_MELD: u8 = 1;
 pub const PILE_MERGE: u8 = 2;
 pub const MAX_COMPONENTS: usize = 10;
 pub const MAX_EXTRA: usize = MAX_COMPONENTS - 1;
-pub const REVERSE_ORDER: u32 = 1;
 /// `SetFace{MERGE}.c` bit: the new component goes over the permanent (it
 /// becomes the top, CR 731.2a); clear, it goes under (the bottom).
 pub const MERGE_OVER: u32 = 1;
+/// `SetFace{MERGE}.c` bit: what a copy effect on the permanent alone makes it merges too, for the effect goes on
+/// and ends later (CR 613.2a, 731.2a).
+pub const MERGE_COPIES: u32 = 2;
+/// `SetFace{MERGE}.c`: `over`, the patch of the spell that merges, a copy with exceptions (CR 707.10), and the
+/// copy effect whose values the permanent has, its `ce` row plus one (CR 613.2a), 0 for none.
+pub const fn merge_operand(over: bool, patch: u8, copy: u16) -> u32 {
+    (over as u32 * MERGE_OVER) | ((patch as u32) << 8) | ((copy as u32) << 16)
+}
 /// Component flag bits (the `fl` nibble, low two): the component is a token,
 /// is face down. Bits 2 and 3 hold the commander marker.
 pub const COMP_TOKEN: u8 = 0b0001;
 pub const COMP_FACE_DOWN: u8 = 0b0010;
-/// `ZoneMove.b` bit: bits 8..32 hold the destination the move had before a
-/// replacement sent it to the command zone (`pack_dest`, 24 bits). A pile
-/// component that is not a commander goes there (CR 903.9c).
+/// `ZoneMove.b` bit: bits 8..32 hold a second destination (`pack_dest`, 24 bits). In a move to the command zone
+/// it is the one the move had before, where a component that is not a commander goes (CR 903.9c); in any other
+/// move it is where a replacement sends the cards of a merged token, its tokens going where the move does
+/// (CR 731.3e).
 pub const ORIG_DEST: u32 = 2;
 /// `b` of a move redirected to the command zone, remembering `c`, the packed
 /// destination it had (CR 903.9b, 903.9c); `b` itself when one is already kept.
@@ -32,12 +40,176 @@ pub const fn with_orig_dest(b: u32, c: u32) -> u32 {
         (b & 0xFF) | ORIG_DEST | (c & 0xFF_FFFF) << 8
     }
 }
+/// `ZoneMove.b` bit: the cards of the permanent go into its owner's library and that player has yet to say
+/// in what order (CR 731.3a, 713.8a; [`Tucked`]).
+pub const ORDER_WAITS: u32 = 4;
+
+/// What a player said so far of the order in which the cards of their permanent go into their library
+/// (CR 731.3a), as the move's `b` holds it: `step` cards named, each by its place among those left, the
+/// uppermost first, all in one number (`rank`). Past [`ORDER_WAITS`] the step stands in 5 bits and the
+/// rank in bits 8 to 31, or, where [`ORIG_DEST`] takes those, in 2 and 3 bits: 3 cards at most.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Tucked {
+    /// How many cards were named.
+    pub step: u32,
+    rank: u32,
+}
+
+impl Tucked {
+    /// What `b` holds.
+    pub const fn of(b: u32) -> Self {
+        let (step, rank) = if b & ORIG_DEST == 0 {
+            (b >> 3 & 31, b >> 8)
+        } else {
+            (b >> 3 & 3, b >> 5 & 7)
+        };
+        Self { step, rank }
+    }
+
+    /// `b` with this in it.
+    pub const fn put(self, b: u32) -> u32 {
+        if b & ORIG_DEST == 0 {
+            b & 7 | self.step << 3 | self.rank << 8
+        } else {
+            b & !0xF8 | self.step << 3 | self.rank << 5
+        }
+    }
+
+    /// One more card named, the `pick`th of the `left` that are left.
+    #[must_use]
+    pub const fn named(self, pick: u32, left: u32) -> Self {
+        Self {
+            step: self.step + 1,
+            rank: self.rank * left + pick,
+        }
+    }
+
+    /// Puts the cards `list` in the order named: nothing to do when none was.
+    fn sort(self, list: &mut [usize]) {
+        let (mut rank, k) = (self.rank, list.len());
+        let mut picks = [0usize; MAX_COMPONENTS];
+        for i in (0..(self.step as usize).min(k)).rev() {
+            let left = (k - i) as u32;
+            if let Some(p) = picks.get_mut(i) {
+                *p = (rank % left) as usize;
+            }
+            rank /= left;
+        }
+        for (i, &p) in picks.iter().take(k).enumerate() {
+            // The card named goes before those left, which keep their order.
+            if let Some(rest) = list.get_mut(i..=i + p) {
+                rest.rotate_right(1);
+            }
+        }
+    }
+}
+
+/// How many cards of the permanent with the pile `p`, moved as `ev`, go into its owner's library: all but its
+/// tokens, and but a commander that its owner has go to the command zone (CR 903.9c).
+pub fn cards_tucked(p: &Pile, ev: &Event, n: usize) -> u32 {
+    if ev.gone().is_some() {
+        return 0;
+    }
+    (0..usize::from(p.len))
+        .filter(|&i| tucks(pile_comp(p, i), ev, n))
+        .count() as u32
+}
+
+/// Whether of the permanent moved as `ev` only a commander among its parts goes into the command zone, and the
+/// others where the move was going (CR 903.9c).
+fn commander_apart(ev: &Event, n: usize) -> bool {
+    zone::kind(zone::unpack_dest(ev.c()).0, n) == ZoneKind::Command
+        && ev.b & ORIG_DEST != 0
+        && !crate::mutant::on("meld-all-components-to-command")
+}
+
+/// The destination of the part `c` of a permanent moved as `ev` ([`ORIG_DEST`]).
+fn dest_of(c: u32, ev: &Event, n: usize) -> u32 {
+    let second = if zone::kind(zone::unpack_dest(ev.c()).0, n) == ZoneKind::Command {
+        (c >> 30) & 3 == 0 && commander_apart(ev, n)
+    } else {
+        ev.b & ORIG_DEST != 0 && comp_flags(c) & COMP_TOKEN == 0
+    };
+    if second { ev.b >> 8 } else { ev.c() }
+}
+
+/// The zone that the commander among the parts of the permanent with the pile `p` goes to as `ev` moves it to `to`:
+/// another one where a replacement sends the cards of a merged token (CR 731.3e, 903.9a).
+fn commander_to(p: &Pile, ev: &Event, to: u8, n: usize) -> u8 {
+    (0..usize::from(p.len))
+        .map(|i| pile_comp(p, i))
+        .find(|c| (c >> 30) & 3 != 0)
+        .map(|c| dest_of(c, ev, n))
+        .filter(|&d| d != ev.c())
+        .map_or(to, |d| zone::unpack_dest(d).0)
+}
+
+/// Whether the part `c` is a card that goes into the library.
+fn tucks(c: u32, ev: &Event, n: usize) -> bool {
+    comp_flags(c) & COMP_TOKEN == 0
+        && zone::kind(zone::unpack_dest(dest_of(c, ev, n)).0, n) == ZoneKind::Library
+}
+
+/// The order in which the parts of the permanent with the pile `p`, moved as `ev`, leave: as they lie, those that
+/// go into the library as their owner said (CR 731.3a), a commander before all of them if `cmd`.
+fn leave_order(p: &Pile, ev: &Event, (n, cmd): (usize, bool)) -> [usize; MAX_COMPONENTS] {
+    let len = usize::from(p.len);
+    let mut order: [usize; MAX_COMPONENTS] = core::array::from_fn(|i| i);
+    if cards_tucked(p, ev, n) > 1 {
+        let goes = |i: &usize| tucks(pile_comp(p, *i), ev, n);
+        let (mut tucked, mut k) = ([0usize; MAX_COMPONENTS], 0);
+        for (t, i) in tucked.iter_mut().zip((0..len).filter(goes)) {
+            (*t, k) = (i, k + 1);
+        }
+        Tucked::of(ev.b).sort(tucked.get_mut(..k).unwrap_or(&mut []));
+        for (o, &i) in (order.iter_mut().take(len).filter(|i| goes(i))).zip(&tucked) {
+            *o = i;
+        }
+    }
+    let is_cmdr = |&i: &usize| (pile_comp(p, i) >> 30) & 3 != 0;
+    if cmd && let Some(at) = order.iter().take(len).position(is_cmdr) {
+        order.get_mut(..=at).unwrap_or(&mut []).rotate_right(1);
+    }
+    order
+}
+
+/// Whether the owner of the permanent that `ev` moves has yet to say in what order its cards go into their
+/// library.
+pub fn order_waits(ev: &Event, n: usize) -> bool {
+    ev.kind == K::ZoneMove as u8
+        && ev.b & ORDER_WAITS != 0
+        && ev.gone().is_none()
+        && matches!(
+            zone::kind(zone::unpack_dest(ev.c()).0, n),
+            ZoneKind::Library | ZoneKind::Command
+        )
+}
 const COMP_BAD_MELD: u8 = 0b0011;
 const _: () = assert!(Pile::SIZE == 48);
 
-/// Whether `ev` asks for the two cards of a permanent in the other order, in a zone `to` that is not `bf`.
-fn reversed(ev: &Event, to: u8, bf: u8) -> bool {
-    ev.gone().is_none() && to != bf && ev.b & REVERSE_ORDER != 0
+/// Whether some permanent is melded or merged, or a pile of one that left is still held: `free` has a
+/// cleared bit. The one test a game without such a permanent pays where what the lower components have
+/// is read apart (CR 702.140e).
+#[inline(always)]
+pub fn any(piles: &[Pile], free: &[u32]) -> bool {
+    let (full, rem) = (piles.len() / 32, piles.len() % 32);
+    free.get(..full)
+        .is_some_and(|ws| ws.iter().any(|&w| w != u32::MAX))
+        || (rem != 0 && free.get(full).is_some_and(|&w| w != (1u32 << rem) - 1))
+}
+
+/// How often the permanent `s` has mutated (CR 702.140c): the parts of its pile but the one it entered
+/// as; 0 for one that is not merged.
+#[inline(always)]
+pub fn times_mutated(piles: &[Pile], s: &Slot) -> u32 {
+    if s.pile == 0 {
+        return 0;
+    }
+    // Engine point (CR 702.140c): wrong, the first card counts too.
+    let first = u8::from(!crate::mutant::on("times-mutated-counts-the-first-card"));
+    (piles.get(usize::from(s.pile) - 1))
+        .filter(|p| p.flags & PILE_MERGE != 0)
+        .map_or(0, |p| u32::from(p.len.saturating_sub(first)))
 }
 
 /// Packs a pile component (`card 16 | face 8 | own 4 | fl 4`).
@@ -76,9 +248,17 @@ fn set_comp(sl: &mut Slot, c: u32) {
     // A component that was a token leaves as one (CR 731.3, 111.7).
     if (c >> 28) as u8 & COMP_TOKEN != 0 {
         sl.status |= status::TOKEN;
+        sl.base = patch::copy_val::pack(sl.card, 0, 0);
     } else {
         sl.status &= !status::TOKEN;
+        sl.base = 0;
     }
+}
+/// Takes out which card component `idx` of `p` is, for a seat that may not look at it (CR 708.5): the card, its
+/// face and its commander marker. Whose it is, and that it lies there face down, stay.
+pub fn cover_comp(p: &mut Pile, idx: usize) {
+    let c = pile_comp(p, idx);
+    set_comp_at(p, idx, c & 0x3F00_0000);
 }
 fn set_comp_at(p: &mut Pile, idx: usize, c: u32) {
     match idx {
@@ -130,10 +310,28 @@ pub(super) struct PileLeave(usize, u32, u8, [Extra; MAX_EXTRA]);
 /// The permanent `s` is face up if the component `top` on it is (CR 731.2e); that it comes to be so
 /// is no turning face up. `all` is the seats that know its card.
 fn face_up_under(s: &mut Slot, top: u32, all: u8) {
-    if comp_flags(top) & COMP_FACE_DOWN == 0 && s.status & status::FACE_DOWN != 0 {
+    // Engine point: wrong, it stays face down under a face-up card.
+    if (comp_flags(top) & COMP_FACE_DOWN == 0 && s.status & status::FACE_DOWN != 0)
+        && !crate::mutant::on("merged-over-stays-face-down")
+    {
         s.status &= !status::FACE_DOWN;
         (s.down, s.known) = (0, all);
     }
+}
+
+/// The pile of the permanent `s`, the object `obj`, as the first card merges with it: its own card alone.
+fn pile_of_one(s: &Slot, obj: u32) -> Pile {
+    let mut p = Pile::ZERO;
+    let mut fl = (s.cmdr & 3) << 2;
+    if s.status & status::TOKEN != 0 {
+        fl |= COMP_TOKEN;
+    }
+    if s.status & status::FACE_DOWN != 0 {
+        fl |= COMP_FACE_DOWN;
+    }
+    (p.obj, p.len, p.flags, p.refs) = (obj, 1, PILE_MERGE, 1);
+    p.comp_0_top = pack_comp(s.card, s.face, s.owner(), fl);
+    p
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -224,9 +422,8 @@ impl<B: MarkOps> Regions<'_, B> {
         let (new, b) = (ev.b, ev.batch);
         let over = ev.c() & MERGE_OVER != 0;
         let bad = sl.zone != zone::battlefield(self.n)
-            || sl.status & status::COPY != 0
             || usize::from(comp_owner(new)) >= self.n
-            || ev.c() & !MERGE_OVER != 0;
+            || ev.c() & 0xFC != 0;
         let cp = || cap(Capacity::Pile, 1, 0);
         let live = self.live_pile(pool, si);
         if bad || (sl.pile != 0 && live.is_none_or(|(_, p)| p.flags != PILE_MERGE)) {
@@ -236,18 +433,7 @@ impl<B: MarkOps> Regions<'_, B> {
             Some((r, p)) => (r, p, false),
             None => {
                 let r = first_set_from(pool.1, 0, pool.0.len()).ok_or_else(cp)?;
-                let mut p = Pile::ZERO;
-                let own = sl.owner();
-                let mut fl = (sl.cmdr & 3) << 2;
-                if sl.status & status::TOKEN != 0 {
-                    fl |= COMP_TOKEN;
-                }
-                if sl.status & status::FACE_DOWN != 0 {
-                    fl |= COMP_FACE_DOWN;
-                }
-                (p.obj, p.len, p.flags, p.refs) = (ev.a, 1, PILE_MERGE, 1);
-                p.comp_0_top = pack_comp(sl.card, sl.face, own, fl);
-                (r, p, true)
+                (r, pile_of_one(&sl, ev.a), true)
             }
         };
         let len = usize::from(p.len);
@@ -255,7 +441,12 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(cap(Capacity::Pile, 1, 0));
         }
         let pid = u16::try_from(row + 1).map_err(|_| cp())?;
+        let (top, parent, links) = self.merged_values(&sl, ev)?;
+        let held = (parent, patch::copy_val::patch(sl.base));
+        let copies = self.copies_fit(&sl, ev, links.as_slice().len())?;
+        let rows = self.chain_save(held, links.as_slice(), (K::SetFace, b))?;
         self.save_pile(pool, (row, fresh, b))?;
+        self.save_slot(si, slot_at::BASE, 4, b)?;
         self.save_slot(si, slot_at::CARD, 3, b)?;
         self.save_slot(si, slot_at::OWNER, 1, b)?;
         self.save_slot(si, slot_at::STATUS, 2, b)?;
@@ -278,12 +469,14 @@ impl<B: MarkOps> Regions<'_, B> {
             *w = p;
         }
         zone::set_bit(pool.1, row, false);
-        let top = pile_comp(&p, 0);
+        let patch = self.chain_put(held, links.as_slice(), &rows);
+        let (shown, top) = (top, pile_comp(&p, 0));
         let all = ((1u32 << self.n) - 1) as u8;
         let cmdr_any =
             (0..usize::from(p.len)).fold(0u8, |m, i| m | ((pile_comp(&p, i) >> 30) & 3) as u8);
         if let Some(s) = self.slots.get_mut(si) {
-            (s.card, s.face, s.pile, s.timestamp) = (comp_card(top), comp_face(top), pid, ts);
+            (s.card, s.face, s.pile, s.timestamp) = (shown.0, shown.1, pid, ts);
+            s.base = patch::copy_val::pack(shown.0, shown.1, patch);
             s.set_owner(comp_owner(top));
             s.cmdr = (s.cmdr & !3) | cmdr_any;
             if comp_flags(top) & COMP_TOKEN != 0 {
@@ -293,11 +486,130 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             face_up_under(s, top, all);
         }
+        if copies {
+            self.merge_copies(&sl, ev)?;
+        }
         let t = Touched {
             slot: Some(si as u16),
+            rekeyed: copies,
             ..Default::default()
         };
         Ok((ObjRef::NONE, t))
+    }
+    /// The card and face on top of the permanent `sl` once `ev` merged a spell with it, and the exceptions it has:
+    /// the patch that says what the top one's are, and on it the abilities of every card below (CR 731.2a,
+    /// 702.140e). What the permanent was is its values then, a copy effect's too (CR 613.2a).
+    fn merged_values(
+        &self,
+        sl: &Slot,
+        ev: &Event,
+    ) -> Result<((u16, u8), u8, patch::Links), EmitError> {
+        use patch::copy_val;
+        let was = match (ev.c() >> 16).checked_sub(1) {
+            None => copy_val::pack(sl.card, sl.face, copy_val::patch(sl.base)),
+            Some(row) => (self.ce.get(row as usize))
+                .map(|r| copy_val::from_regs(r.regs))
+                .ok_or(EmitError::BadOperand(K::SetFace))?,
+        };
+        self.merged_from(was, sl, ev)
+    }
+    /// [`Self::merged_values`] of a permanent `sl` whose values were `was`.
+    fn merged_from(
+        &self,
+        was: u32,
+        sl: &Slot,
+        ev: &Event,
+    ) -> Result<((u16, u8), u8, patch::Links), EmitError> {
+        use patch::copy_val;
+        let new = copy_val::pack(comp_card(ev.b), comp_face(ev.b), (ev.c() >> 8) as u8);
+        let over = ev.c() & MERGE_OVER != 0;
+        let (top, under) = if over { (new, was) } else { (was, new) };
+        let mut links = patch::Links::NONE;
+        // CR 708.2a: a face-down card has no abilities, under a face-up one either.
+        if !over || sl.status & status::FACE_DOWN == 0 {
+            links.under(self.patches, under)?;
+        }
+        Ok(((top as u16, (top >> 16) as u8), copy_val::patch(top), links))
+    }
+    /// The next record from row `from` of a copy effect on the permanent of `ev` alone, other than the one that
+    /// `ev` says ends.
+    fn copy_on(&self, ev: &Event, from: usize) -> Option<(usize, u32)> {
+        let named = (ev.c() >> 16) as usize;
+        let mut rows = self.ce.iter().enumerate().skip(from);
+        rows.find(|(k, r)| {
+            !zone::bit(self.ce_free, *k)
+                && ce::record_layer(r) == LAYER_L1A
+                && r.scope == ev.a
+                && k + 1 != named
+        })
+        .map(|(k, r)| (k, patch::copy_val::from_regs(r.regs)))
+    }
+    /// Whether `ev` has the copy effects on the permanent merge too ([`Self::merge_copies`]); a stall when the patch
+    /// pool has no room for that beside `used` more patches.
+    fn copies_fit(&self, sl: &Slot, ev: &Event, used: usize) -> Result<bool, EmitError> {
+        // Engine point (CR 613.2a): wrong, the copy effect hides the merge until it ends.
+        if ev.c() & MERGE_COPIES == 0 || crate::mutant::on("merge-under-a-copy-that-ends") {
+            return Ok(false);
+        }
+        let (mut need, mut from) = (used, 0);
+        while let Some((k, was)) = self.copy_on(ev, from) {
+            let (_, parent, links) = self.merged_from(was, sl, ev)?;
+            let n = links.as_slice().len();
+            if n + patch::chain(self.patches, parent).count() > patch::MAX_CHAIN {
+                return Err(cap(Capacity::Patch, 1, 0));
+            }
+            (need, from) = (need + n, k + 1);
+        }
+        let free = (0..self.patches.len())
+            .filter(|&i| zone::bit(self.patches_free, i))
+            .count();
+        if need > free {
+            return Err(cap(Capacity::Patch, need as u32, free as u32));
+        }
+        Ok(true)
+    }
+    /// The card that `ev` merges with the permanent `sl` is over or under what each copy effect on it alone makes
+    /// it, too: as the effect ends the permanent is what its own cards make it (CR 613.2a, 731.2a).
+    #[cold]
+    fn merge_copies(&mut self, sl: &Slot, ev: &Event) -> Result<(), EmitError> {
+        use patch::copy_val;
+        let (at, mut from) = ((K::SetFace, ev.batch), 0);
+        while let Some((k, was)) = self.copy_on(ev, from) {
+            let (top, parent, links) = self.merged_from(was, sl, ev)?;
+            let held = (parent, copy_val::patch(was));
+            let rows = self.chain_save(held, links.as_slice(), at)?;
+            self.save_ce(k, ev.batch)?;
+            let id = self.chain_put(held, links.as_slice(), &rows);
+            if let Some(r) = self.ce.get_mut(k) {
+                let [card, face, _] = copy_val::to_regs(copy_val::pack(top.0, top.1, id));
+                (r.regs[0], r.regs[1]) = (card, face);
+            }
+            from = k + 1;
+        }
+        Ok(())
+    }
+    /// The merged permanent in slot `si` has the abilities of the faces that its lower cards `turned` show now
+    /// (`(card, was, is)`; CR 702.140e, 731.2i). One that is a copy of another card is not found, and shows what
+    /// it copies as before.
+    fn turn_lower(
+        &mut self,
+        si: usize,
+        turned: &mut [Option<(u16, u8, u8)>],
+        at: (K, u16),
+    ) -> Result<(), EmitError> {
+        let base = self.slots.get(si).map_or(0, |s| s.base);
+        let old = patch::copy_val::patch(base);
+        self.save_slot(si, slot_at::BASE, 4, at.1)?;
+        let (keep, links) = patch::Links::turned(self.patches, old, turned)?;
+        if links.as_slice().is_empty() {
+            return Ok(());
+        }
+        let rows = self.chain_save((keep, old), links.as_slice(), at)?;
+        let id = self.chain_put((keep, old), links.as_slice(), &rows);
+        if let Some(s) = self.slots.get_mut(si) {
+            s.base = base & 0x00FF_FFFF | u32::from(id) << 24;
+        }
+        Ok(())
     }
     fn pile_swept(&self, pool: &PilePool<'_>, ev: &Event) -> (sets::Swept, SweptBuf) {
         let mut w = [0u16; MAX_COMPONENTS + 1];
@@ -325,6 +637,16 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         (sets::Swept::Words { at: 0, count: len }, w)
     }
+    /// The zone whose pending-return bit the move `ev` of slot `si` to `to` leaves ([`commander_to`]).
+    #[inline(always)]
+    pub(super) fn commander_zone<const PILE: bool>(
+        &self,
+        ctx: Option<&PileCtx<'_, '_>>,
+        (si, to, ev): (usize, u8, &Event),
+    ) -> u8 {
+        let live = ctx.filter(|_| PILE).and_then(|c| self.live_pile(&c.0, si));
+        live.map_or(to, |(_, p)| commander_to(&p, ev, to, self.n))
+    }
     #[inline(always)]
     pub(super) fn pile_opt<const PILE: bool>(
         &mut self,
@@ -343,37 +665,18 @@ impl<B: MarkOps> Regions<'_, B> {
         at: (usize, &MovePlan, &Event),
     ) -> Result<PileLeave, EmitError> {
         let (si, plan, ev) = at;
-        let (to, pos) = zone::unpack_dest(ev.c());
+        let to = zone::unpack_dest(ev.c()).0;
         let (bad, b) = (EmitError::BadOperand(K::ZoneMove), ev.batch);
-        let cur = *self.slots.get(si).ok_or(MoveError::BadSlot)?;
         let (row, pile) = self.live_pile(pool, si).ok_or(bad)?;
         self.save_pile(pool, (row, pile.refs <= 1, b))?;
-        let rev = pile.len == 2
-            && reversed(ev, to, zone::battlefield(self.n))
-            && comp_owner(pile.comp_1) == cur.owner();
-        // CR 903.9c: into the command zone by 903.9b, only a component that
-        // is a commander goes there; the others go where the move was going.
-        let cmd = zone::kind(to, self.n) == ZoneKind::Command
-            && ev.b & ORIG_DEST != 0
-            && !crate::mutant::on("meld-all-components-to-command");
-        let is_cmdr = |i: usize| (pile_comp(&pile, i) >> 30) & 3 != 0;
+        let cmd = commander_apart(ev, self.n);
         let len = usize::from(pile.len);
-        let mut order = [0usize; MAX_COMPONENTS];
-        for (i, o) in order.iter_mut().enumerate() {
-            *o = i;
-        }
-        if rev {
-            order.swap(0, 1);
-        }
-        if cmd && let Some(p) = (0..len).find(|&k| order.get(k).is_some_and(|&i| is_cmdr(i))) {
-            order.swap(0, p);
-        }
+        let order = leave_order(&pile, ev, (self.n, cmd));
         let at_ord = |k: usize| pile_comp(&pile, order.get(k).copied().unwrap_or(0));
         let mut l = PileLeave(row, at_ord(0), 0, [Default::default(); MAX_EXTRA]);
         if to == zone::NONE {
             return Ok(l);
         }
-        let (orig, opos) = zone::unpack_dest(ev.b >> 8);
         let extra = leaving_extra(len);
         let (mut start, mut high) = (0usize, false);
         for j in 0..extra {
@@ -387,11 +690,7 @@ impl<B: MarkOps> Regions<'_, B> {
             if self.slots.get(s).is_none_or(|x| x.incarnation == u16::MAX) {
                 return Err(incarnation_wrap());
             }
-            let (dest, pos) = if cmd && (comp >> 30) & 3 == 0 {
-                (orig, opos)
-            } else {
-                (to, pos)
-            };
+            let (dest, pos) = zone::unpack_dest(dest_of(comp, ev, self.n));
             let to_j = match zone::kind(dest, self.n) {
                 ZoneKind::Library => zone::library(own),
                 ZoneKind::Hand => zone::hand(own),
@@ -507,6 +806,67 @@ pub(super) fn is_pile_leave(slots: &[Slot], ev: &Event) -> bool {
     let si = ObjRef::from_u32(ev.a).slot as usize;
     ev.cause != Cause::Create as u8 && slots.get(si).is_some_and(|s| s.pile != 0)
 }
+/// Whether `ev` turns a merged permanent over, face up or face down, so that its parts turn too
+/// ([`fold_turn_parts`]).
+pub(super) fn turns_parts<G: EmitStore + ?Sized>(g: &mut G, kind: K, ev: &Event) -> bool {
+    use faces::face_change::{CONVERT, FLIP, TRANSFORM};
+    (matches!(kind, K::TurnFaceUp | K::TurnFaceDown)
+        || kind == K::SetFace && matches!(ev.cause, TRANSFORM | CONVERT | FLIP))
+        && (g.regions().slots)
+            .get(usize::from(ObjRef::from_u32(ev.a).slot))
+            .is_some_and(|s| s.pile != 0)
+}
+
+/// Turns a merged permanent and its parts: a transform, convert or flip each part `ev.b` names, one bit a
+/// part from the top (CR 731.2h, 731.2i; `c` stays the face the top shows after); turning it face down
+/// or face up all of them (CR 731.2f), a double-faced part with its front face up (CR 712.12a).
+#[cold]
+#[inline(never)]
+pub(super) fn fold_turn_parts<G: EmitStore + ?Sized>(
+    g: &mut G,
+    kind: K,
+    ev: &Event,
+    p: &[u16],
+) -> FoldRes {
+    let (mut r, pool) = g.regions_piles();
+    let si = r.live(ev.a)?;
+    if let Some((row, mut pile)) =
+        (r.live_pile(&pool, si)).filter(|(_, p)| p.flags & PILE_MERGE != 0)
+        // Engine point (CR 731.2f, 731.2i): wrong, only the top part turns.
+        && !crate::mutant::on("only-the-top-part-turns")
+    {
+        r.save_pile(&pool, (row, false, ev.batch))?;
+        let mut turned = [None; MAX_COMPONENTS];
+        let flipped = (r.slots.get(si)).is_some_and(|s| s.status & status::FLIPPED != 0);
+        for i in 0..usize::from(pile.len).min(MAX_COMPONENTS) {
+            let c = pile_comp(&pile, i);
+            let (card, own, fl) = (comp_card(c), comp_owner(c), comp_flags(c));
+            let (face, fl) = match kind {
+                K::TurnFaceDown => (comp_face(c), fl | COMP_FACE_DOWN),
+                K::TurnFaceUp if fl & COMP_TOKEN != 0 || flipped => {
+                    (comp_face(c), fl & !COMP_FACE_DOWN)
+                }
+                K::TurnFaceUp => (0, fl & !COMP_FACE_DOWN),
+                _ => (comp_face(c) ^ (ev.b >> i & 1) as u8, fl),
+            };
+            set_comp_at(&mut pile, i, pack_comp(card, face, own, fl));
+            if let Some(t) = turned.get_mut(i).filter(|_| i > 0 && face != comp_face(c)) {
+                *t = Some((card, comp_face(c), face));
+            }
+        }
+        r.turn_lower(si, &mut turned, (kind, ev.batch))?;
+        if let Some(w) = pool.0.get_mut(row) {
+            *w = pile;
+        }
+    }
+    let t = g.regions().fold(kind, ev, p)?;
+    // What the permanent shows is among its values.
+    if let Some(s) = g.regions().slots.get_mut(si) {
+        s.base = patch::copy_val::pack(s.card, s.face, patch::copy_val::patch(s.base));
+    }
+    Ok(t)
+}
+
 #[cold]
 #[inline(never)]
 pub(super) fn fold_set_face_cold<G: EmitStore + ?Sized>(

@@ -48,7 +48,7 @@ fn own(e: &mut Effect) -> Option<&mut ObjSet> {
         _ => None,
     }
     .filter(|s| match s {
-        ObjSet::Zone { .. } | ObjSet::RunWord => true,
+        ObjSet::Zone { .. } | ObjSet::RunWord | ObjSet::EventGroup => true,
         // The targets of one word: those still legal as it resolves (CR 608.2b).
         ObjSet::Union(v) => (v.iter()).all(|s| matches!(s, ObjSet::One(ObjRef::Target(_)))),
         _ => false,

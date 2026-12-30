@@ -57,7 +57,7 @@ impl Exec<'_> {
         for si in 0..r.slots.len() {
             let there = r.frames.get(reg + si / 8).filter(|_| si / 8 < t.len);
             if there.is_some_and(|b| b >> (si % 8) & 1 != 0) {
-                let of = found.object(prog, (&d.view(), r.slots, r.n), si);
+                let of = found.object(prog, (&d.view(), r.slots, r.patches, r.n), si);
                 of.map_err(derive_err(pc))?;
                 // Engine point (CR 113.10): wrong, the first one that has any is enough.
                 let one = gx_state::mutant::on("keywords-of-one-permanent");

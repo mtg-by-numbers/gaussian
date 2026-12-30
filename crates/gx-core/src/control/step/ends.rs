@@ -466,6 +466,7 @@ pub(super) fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: u16,
 ) -> Result<bool, StepError> {
     let n = combat::end_rows(cx, 0)?;
+    let n = super::super::trigger::expire_combat(cx, n)?;
     let n = stage_shield_ends(cx, n, Ends::EndOfCombat)?;
     let at = super::combat_ends(cx.g);
     end_after(cx, f, n, at)

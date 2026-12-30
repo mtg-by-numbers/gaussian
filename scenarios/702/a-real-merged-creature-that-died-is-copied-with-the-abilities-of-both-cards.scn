@@ -1,0 +1,54 @@
+# A card is merged over 9f004382-c57b-4fde-af97-0c85516c3cf4, and the merged creature dies. The ability of the lower card creates a copy of
+# the creature as it last was (CR 608.2h): the token is the top card with the abilities of both (707.2, 702.140e), so as it attacks its
+# player draws a card.
+scenario a-real-merged-creature-that-died-is-copied-with-the-abilities-of-both-cards
+cites 702.140e 608.2h
+source cr-rule 702.140e
+seats 4
+format commander
+tag faces oracle
+def "Twice Dreamt" oracle 9f004382-c57b-4fde-af97-0c85516c3cf4
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Twice Dreamt" as @b
+card p1 hand "Web Strider" as @a
+card p2 hand "Strike Spell" as @s
+mana p2 {1}{B}{B}
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @s target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 2
+tokens p1 1 creature
+token @t "2/3"
+has-keyword @t reach
+has-keyword @t flying

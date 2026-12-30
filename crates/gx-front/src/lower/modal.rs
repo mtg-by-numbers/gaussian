@@ -26,12 +26,12 @@
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
 //! (`engine:modes`) and more than [`MAX_TARGETS`] targets in all
 //! (`engine:mode targets`). A mode's "up to N target" (`1 <= N <= 8`) and fixed
-//! multi-target (`2 <= N <= 8`) words spread as in [`lanes::m1_t4`] (CR 601.2c); so does
+//! multi-target (`2 <= N <= 8`) words spread as in [`total_word`] (CR 601.2c); so does
 //! a modal spell's "X target" or "up to X target" word, which takes the places the
 //! other modes' targets leave of five and keeps its count entry in the body (CR 107.3a),
 //! unless it is the spell's one such word and its mode reads it as a run word: then it is
 //! one place whose picks follow the body's places (#6639; `modeword::run_mode`). A word of objects that
-//! spreads with no total over its picks would be cut short there and is refused (`lanes::m1_t4::CUT`, #4344).
+//! spreads with no total over its picks would be cut short there and is refused (`total_word::CUT`, #4344).
 //! A pick with a budget (CR 107.18, 700.2i; `min` may be 0) or with repetition
 //! `MayRepeat` (CR 700.2d; `max > 1`) lowers to one [`Effect::ModalWeighted`]: each
 //! mode is written as copies next to each other (as many as its weight fits in the
@@ -822,13 +822,13 @@ fn one_mode_in(
         crate::fields::read_rewritten(since, o, c);
     }
     if let Some(p) = places {
-        lanes::m1_t4::mark(&mut own, p)?;
+        super::total_word::mark(&mut own, p)?;
     }
     if targets.len() + own.len() > MAX_TARGETS {
         return Err("engine:mode targets".into());
     }
     if let Some(d) = distinct {
-        lanes::m1_t4::apply_distinct(&mut own, d, first);
+        super::total_word::apply_distinct(&mut own, d, first);
     }
     let shifted = mode_body.map(|b| shift(b, i64::from(first)));
     let since = crate::fields::mark();
@@ -856,7 +856,7 @@ fn one_mode_in(
         }
     }
     if spread.as_ref().is_some_and(|s| s.cut) && !crate::toggle::on("modal-x-word-keeps-places") {
-        return Err(shape(lanes::m1_t4::CUT));
+        return Err(shape(super::total_word::CUT));
     }
     if let (Some(s), Some(w)) = (&spread, word) {
         record_word(w, s, first);

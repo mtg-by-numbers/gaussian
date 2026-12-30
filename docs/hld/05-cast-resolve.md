@@ -239,6 +239,12 @@ face). The discard that pays a cycling cost is marked with the cycled flag
 (`emit::CYCLED`, `ZoneMove` flags bit 2 under cause `Discard`, CR 702.29c), and
 the hand's codes merge into the battlefield's by slot (`legal::Held`).
 
+A permanent may give cards in a hand cycling or typecycling with a cost (CR 113.10, 702.29a). The row is the giving
+card's, marked `GRANTED` in its zone word, so the giver's own mask leaves it out. The card has it as any granted
+ability, at the index past its printed ones; a program with such a giver (`Program::gives_hand_abilities`) also walks the
+granted abilities of the hand's cards. The atom for "has cycling" reads them too. What is on the stack no longer
+asks for the giver (CR 113.7a).
+
 **Abilities that work from a graveyard** (CR 113.6b; unearth, 702.84a) ride the
 same mask: their row's `zone` is 2 (`gx_compile::cycling::GRAVEYARD`) where a
 hand ability's is 1. When `Program::has_graveyard_abilities` is true the walk
@@ -938,7 +944,9 @@ that reads it, a word of X targets, a cost leg, and the spell's own mana value (
 against protection from a mana value (702.16a). In the last case the legal X need not
 begin at 0 nor lie together, so each is judged by itself, with the mana value it gives.
 This runs only while such a permanent is on the battlefield; without one, a spell with
-`{X}` and a target pays one walk over the battlefield. No other static form reads a
+`{X}` and a target pays one walk over the battlefield. A spell with a mode whose target filter reads X is judged the same
+way always (`feasible::x::of_modes`; 700.2a): an X is possible when as many modes as the spell needs have their
+targets at it. No other static form reads a
 source's mana value: "hexproof from" holds colours and card types, and a player has no
 protection from a quality.
 
@@ -2976,10 +2984,26 @@ permission: over the finished priority listing, in the test of a cast during a
 resolution (608.2g), when a card is suspended (702.62a), and at 601.2e over the
 finished spell. A program without such a card reads one bit of `Program::rare`.
 
+"Only any time they could cast a sorcery" (CR 307.5) is such a rule under the bit `NOT_SORCERY_TIME`: it binds while its
+player has no main phase of their own with an empty stack. It is asked as a cast begins, never over the finished
+spell, which is itself on the stack by then; in a resolution the resolving object is on the stack, so nothing is cast.
+
+A card's own permission is asked last, and only of a cast by priority: a cast during a resolution has no test of its
+time (CR 608.2g). One without a surcharge may cost the permanent instead (`rider::OWN_FLASH`, CR 307.5a): a spell that
+nothing else let be cast keeps that in its facts word as the cast commits. No copy has it (CR 707.10). The permanent it
+becomes gets a delayed trigger, and at the next cleanup step whoever controls that permanent sacrifices it.
+
+A card that an effect gives flash off the battlefield (CR 702.8a) has it as the spell it would be, so
+`cast::flash` reads that beside the permissions of the player.
+
 A ban that an effect gives a player may ask about what the effect found as it was made (CR 608.2h, 611.2d): the
 name chosen, a name of an object, or a spell's mana value. The rule has the bit `KEPT` and the effect's record keeps the
 value in `regs[0]`; a rule whose filter reads the chosen name keeps a name id, any other a mana value, for which 0
 is a value like the rest. An object without a name makes no record, one with two names (CR 709.5) makes two.
+
+A ban on spells "with the same name as the exiled card" (CR 201.2a, 607.2a) has the bit `EXILED`. Its filter reads a
+name as one on a chosen name does, and `ban::exiled_names` gives it each name of each card linked to the permanent, both
+of a split card (CR 709.4a), so the ban ends when the card leaves exile or the permanent leaves the battlefield.
 
 A spell with `{X}` can escape such a rule by its X (601.3a, 202.3e). The rule is one
 more bound on X in `candidates::feasible::x`, beside the targets and the cost legs, so
@@ -3446,7 +3470,7 @@ lies and goes on to the picks after the last place of the chosen modes (`cast::m
 Two such words in one spell, a spell whose modes repeat or have a budget, and a modal ability's
 "any number" word keep the spread. A spread that holds an object word below the picks its text allows
 is refused by name, in a mode as in an ability (`shape:word of any number past eight places`,
-`lanes::m1_t4::CUT`, #4344); two are left: a word of damage prevented to its objects and by them
+`total_word::CUT`, #4344); two are left: a word of damage prevented to its objects and by them
 (two rows of the shield table each), and a word of a kicked branch. So "any number of target" objects in
 a mode, whose place the engine looks for before the picks (`cast::run::place_of`), and two such words in
 one ability are off until they have runs. An open run's pick with no candidate left is not asked, as an

@@ -191,6 +191,8 @@ pub(super) fn cant_happen(a: &Value, player: bool) -> Option<Result<Rule, Refusa
         "TurnFaceUp" => Happening::TurnFaceUp,
         "PhaseIn" => Happening::PhaseIn,
         "BecomeSuspected" => Happening::BecomeSuspected,
+        // CR 701.21a, 614.17b: for a cost and by an effect alike.
+        "Sacrifice" => Happening::Sacrificed,
         _ => return None,
     };
     Some(Ok(Rule::CantHappen(on)))

@@ -33,6 +33,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Discard
         | On::Mills
         | On::Transforms
+        | On::Mutates
         | On::TurnedFaceUp
         | On::Plotted
         | On::Countered

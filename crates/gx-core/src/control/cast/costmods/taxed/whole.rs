@@ -312,7 +312,7 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         grants,
         recs: records(prog, card, face),
         mode: way.mode,
-        up_to: prog.up_to_targets(spell.routine),
+        up_to: upto::mask(cx, (spell.targets, spell.routine), seat),
         skip,
         off: 0,
         known: 0,

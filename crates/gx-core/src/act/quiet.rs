@@ -1,6 +1,6 @@
 //! Empty-batch and quiet-batch commit paths of `gx-core::act` (D4).
 
-use gx_state::event::emit::{kind_of, seen};
+use gx_state::event::emit::{kind_of, pile, seen};
 use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
 use gx_state::free_scan::first_set_from;
 use gx_state::journal::{FullLog, Journal, MarkOps};
@@ -111,7 +111,13 @@ fn into_library<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, row:
     let joins = |r: &Event| r.kind == K::ZoneMove as u8 && r.cause != Cause::Create as u8;
     let to = zone::unpack_dest(row.c()).0;
     let r = g.regions();
-    if !joins(row) || zone::kind(to, r.n) != ZoneKind::Library {
+    // CR 731.3a: the move of a permanent of several cards holds the order its owner said instead, and the fold
+    // says who knows them (`pile::Tucked`).
+    let several = |ev: &Event| {
+        let sl = r.slots.get(usize::from(ObjRef::from_u32(ev.a).slot));
+        sl.is_some_and(|s| s.pile != 0)
+    };
+    if !joins(row) || zone::kind(to, r.n) != ZoneKind::Library || several(row) {
         return row.b;
     }
     // Engine point `token-hides-the-card-beside-it` (CR 401.4, 111.7): wrong, a token takes a place too.
@@ -192,7 +198,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let exile = zone::exile(g.regions().n);
     let mut has_piles = {
         let (_, (piles, piles_free)) = g.regions_piles();
-        has_live_pile(piles.len(), piles_free)
+        gx_state::event::emit::pile::any(piles, piles_free)
     };
     for (i, ev) in rows.iter().enumerate() {
         if let Some(m) = shuffle::read(ev) {
@@ -328,7 +334,7 @@ where
     .map_err(ActError::Trigger)
 }
 
-/// Emits one batch row, routing a melded permanent's leave through [`emit_pile_leave`] only when
+/// Emits one batch row, routing the leave of a melded or merged permanent through [`emit_pile_leave`] only when
 /// at least one pile is live in the store (`has_piles`).
 #[inline(always)]
 fn emit_one<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -337,7 +343,7 @@ fn emit_one<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (rows, words): (&[Event], &[u16]),
     has_piles: &mut bool,
 ) -> Result<(), ActError> {
-    if *has_piles && is_meld_leave(g, row) {
+    if *has_piles && is_pile_leave(g, row) {
         emit_pile_leave::<J, L, G>((g, d, log), (row, i, batch), (rows, words))?;
     } else {
         emit::<J, L, G>(g, d, log, row, words)
@@ -349,21 +355,10 @@ fn emit_one<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(())
 }
 
-/// Whether at least one row in the pile pool is currently live (`piles_free` has a cleared bit).
-/// Checked once per batch so games with no melded permanent never read slots in `emit_rows`.
-#[inline(always)]
-fn has_live_pile(len: usize, free: &[u32]) -> bool {
-    let full = len / 32;
-    let rem = len % 32;
-    free.get(..full)
-        .is_some_and(|ws| ws.iter().any(|&w| w != u32::MAX))
-        || (rem != 0 && free.get(full).is_some_and(|&w| w != (1u32 << rem) - 1))
-}
-
-/// Whether `ev` moves a melded permanent off the battlefield (`Slot::pile != 0` with `PILE_MELD`).
+/// Whether `ev` moves a permanent of several cards off the battlefield (`Slot::pile != 0`).
 #[cold]
 #[inline(never)]
-fn is_meld_leave<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+fn is_pile_leave<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Create as u8 {
         return false;
     }
@@ -373,17 +368,15 @@ fn is_meld_leave<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
         return false;
     };
     let idx = usize::from(pid);
-    !zone::bit(piles_free, idx)
-        && piles
-            .get(idx)
-            .is_some_and(|p| p.flags == gx_state::event::emit::pile::PILE_MELD)
+    !zone::bit(piles_free, idx) && piles.get(idx).is_some_and(|p| p.len > 1)
 }
 
-/// Emits a `ZoneMove` of a melded permanent, then records a `marks::link::PILE_FIRST`
-/// link row on its second card if it reached a public zone so `FOLLOW` can find both cards
-/// (CR 713.8c) with zero cost on non-melded permanents. The counters that the batch's later rows put on the
-/// first card, where the move puts it, are put on the second too: what is done to the object that a melded
-/// permanent becomes is done to both.
+/// Emits a `ZoneMove` of a melded or merged permanent, then records a `marks::link::PILE_FIRST`
+/// link row on each of its cards but the first that reached a public zone, so `FOLLOW` can find them all
+/// (CR 713.8c, 731.3c) with zero cost on every other permanent. The fold gives those cards the lowest
+/// free slots in order (`gx_state::event::emit::pile`). The counters that the batch's later rows put on the
+/// first card, where the move puts it, are put on the others too: what is done to the object that such a
+/// permanent becomes is done to all.
 #[cold]
 #[inline(never)]
 fn emit_pile_leave<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -391,54 +384,50 @@ fn emit_pile_leave<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (row, i, batch): (&Event, usize, u16),
     (rows, words): (&[Event], &[u16]),
 ) -> Result<(), ActError> {
-    let extra = {
-        let r = g.regions();
-        first_set_from(r.free, 0, r.slots.len()).map(|s| s as u16)
-    };
-    let first = emit::<J, L, G>(g, d, log, row, words)
-        .map_err(|err| ActError::Emit { row: i as u16, err })?;
-    // Engine point (CR 713.8c): wrong, the second card of a melded permanent loses track of
-    // the first card when they reach a public zone.
+    let refused = |err| ActError::Emit { row: i as u16, err };
+    let mut others = [None; pile::MAX_EXTRA];
+    let (r, (piles, _)) = g.regions_piles();
+    let more = (r.slots.get(usize::from(ObjRef::from_u32(row.a).slot)))
+        .and_then(|s| piles.get(usize::from(s.pile.checked_sub(1)?)))
+        .map_or(0, |p| usize::from(p.len.saturating_sub(1)));
+    let mut from = 0;
+    for o in others.iter_mut().take(more) {
+        *o = first_set_from(r.free, from, r.slots.len());
+        from = o.map_or(r.slots.len(), |s| s + 1);
+    }
+    let first = emit::<J, L, G>(g, d, log, row, words).map_err(refused)?;
+    // Engine point (CR 713.8c, 731.3c): wrong, the other cards of the permanent lose track of
+    // the first when they reach a public zone.
     if first == ObjRef::NONE || gx_state::mutant::on("pile-cards-lose-each-other") {
         return Ok(());
     }
-    let Some(s) = extra else {
-        return Ok(());
-    };
-    let other = {
-        let r = g.regions();
-        let idx = usize::from(s);
-        let sl = (!zone::bit(r.free, idx))
-            .then(|| r.slots.get(idx))
-            .flatten();
-        sl.filter(|sl| zone::kind(sl.zone, r.n).is_public())
-            .map(|sl| {
-                ObjRef {
-                    slot: s,
-                    incarnation: sl.incarnation,
-                }
-                .to_u32()
-            })
-    };
-    let Some(other) = other else {
-        return Ok(());
-    };
     let first_tag = crate::marks::link::tag(first.to_u32());
     let link_word = u32::from(crate::marks::link::PILE_FIRST) | (u32::from(first_tag) << 16);
-    let link_ev = Event::new(K::LinkSet, batch)
-        .with_a(other)
-        .with_b(link_word);
-    emit::<J, L, G>(g, d, log, &link_ev, &[])
-        .map_err(|err| ActError::Emit { row: i as u16, err })?;
-    // Engine point (CR 713.8c): wrong, the counters are the first card's alone.
-    if gx_state::mutant::on("pile-counters-on-one-card") {
-        return Ok(());
-    }
     let there = |r: &&Event| r.event_kind() == Some(K::AddCounters) && r.a == first.to_u32();
-    for r in rows.iter().skip(i + 1).filter(there) {
-        let both = Event { batch, ..*r }.with_a(other);
-        emit::<J, L, G>(g, d, log, &both, &[])
-            .map_err(|err| ActError::Emit { row: i as u16, err })?;
+    for idx in others.into_iter().flatten() {
+        let r = g.regions();
+        let public = (r.slots.get(idx))
+            .filter(|sl| !zone::bit(r.free, idx) && zone::kind(sl.zone, r.n).is_public());
+        let Some(sl) = public else {
+            continue;
+        };
+        let other = ObjRef {
+            slot: idx as u16,
+            incarnation: sl.incarnation,
+        }
+        .to_u32();
+        let link = Event::new(K::LinkSet, batch)
+            .with_a(other)
+            .with_b(link_word);
+        emit::<J, L, G>(g, d, log, &link, &[]).map_err(refused)?;
+        // Engine point (CR 713.8c): wrong, the counters are the first card's alone.
+        if gx_state::mutant::on("pile-counters-on-one-card") {
+            continue;
+        }
+        for r in rows.iter().skip(i + 1).filter(there) {
+            let both = Event { batch, ..*r }.with_a(other);
+            emit::<J, L, G>(g, d, log, &both, &[]).map_err(refused)?;
+        }
     }
     Ok(())
 }

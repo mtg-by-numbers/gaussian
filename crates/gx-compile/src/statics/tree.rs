@@ -209,6 +209,7 @@ fn printed(f: &Filter) -> bool {
                 | Filter::Type(_)
                 | Filter::Subtype(_)
                 | Filter::Colour(_)
+                | Filter::Named(_)
         ),
     }
 }

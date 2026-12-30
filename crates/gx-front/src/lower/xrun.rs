@@ -40,8 +40,8 @@
 
 use crate::json::Value;
 use crate::lower::lanes::Answer;
-use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
 use crate::lower::lanes::m1_t4_read::{self, in_event, names};
+use crate::lower::total_word::{self, MARK, body_mut, field_mut, inner, mark, node};
 use crate::lower::total_word::{Shared, Var, total_of, variable, variable_with};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{
@@ -570,7 +570,7 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     let places = before(&mut others)?;
     let (mut spec, (min_x, max_x), total) = own_place(t, p, read.is_some(), k == "Triggered")?;
     // CR 603.3d, 107.3: a triggered ability announces no X, so its "X target" and "up to
-    // X target" words keep their refusal (`m1_t4`).
+    // X target" words keep their refusal (`total_word`).
     if k == "Triggered" && max_x {
         return None;
     }
@@ -661,18 +661,18 @@ pub(in crate::lower) fn row(body: &mut Body, total: Option<Total>, place: u8) {
     }));
 }
 
-/// The lane's `ability` hook: the run word's shape, else the spread of `m1_t4`.
+/// An ability with such words: the run word's shape, else the spread of `total_word`.
 pub(in crate::lower) fn hook(a: &Value) -> Answer<Ability> {
     let run = ability(a).or_else(|| m1_t4_read::totaled(a));
-    run.map(Ok).or_else(|| m1_t4::ability(a))
+    run.map(Ok).or_else(|| total_word::ability(a))
 }
 
-/// The lane's `set` hook: the run word's mark, else the union of `m1_t4`.
+/// The set such a word is: the run word's mark, else the union of `total_word`.
 pub(in crate::lower) fn set(v: &Value) -> Answer<ObjSet> {
     if v.get(MARK).is_some() && v.get(RUN).is_some() {
         return Some(Ok(ObjSet::RunWord));
     }
-    m1_t4::set(v)
+    total_word::set(v)
 }
 
 /// Whether the fields `k` of spec `t` are all empty: no chooser, constraint or division.

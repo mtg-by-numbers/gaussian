@@ -200,7 +200,7 @@ where
     let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
     let said = own::entering_move(g, pcx.prog, rows.rows(), &ev, true, false);
     // CR 616.1c, 707.5: what enters as a copy counts as the copied card says, whether that waited or not.
-    let copied = super::copying::copied(pcx.prog, rows.rows(), &ev);
+    let copied = super::copying::copied((pcx.prog, g.regions().patches), rows.rows(), &ev);
     let said = said.and_then(|(si, e)| Some((si, copied.or(e)?)));
     let Some((si, e)) = said.filter(|(_, e)| counts_chosen(e).is_some()) else {
         return Ok(false);

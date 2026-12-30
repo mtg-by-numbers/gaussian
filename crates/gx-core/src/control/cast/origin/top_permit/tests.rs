@@ -53,6 +53,7 @@ fn a_permit_reads_its_rule_from_the_program() {
         face: 1,
         idx: 1,
         card: 3,
+        number: 0,
     };
     let free = Src {
         obj,
@@ -61,6 +62,7 @@ fn a_permit_reads_its_rule_from_the_program() {
         face: 1,
         idx: 2,
         card: 3,
+        number: 0,
     };
     assert!(core::ptr::eq(top.rule(&Stub), &list[1]));
     assert!(core::ptr::eq(free.rule(&Stub), &list[2]));
@@ -328,6 +330,7 @@ fn passes_checks_printed_subtypes_changeling_and_chosen_type() {
         face: 0,
         idx,
         card: 9,
+        number: 0,
     };
     let dragon_rule = mk(0);
     let aura_rule = mk(1);

@@ -173,9 +173,7 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     paid: bool,
 ) -> Result<(), StepError> {
-    let n = super::copy::entering_face(cx, f, row).map_or(0, |(card, face)| {
-        cx.env.derive.prog.entry(card, face).tribute
-    });
+    let n = super::copy::entering_entry(cx, f, row).map_or(0, |e| e.tribute);
     // Engine point (CR 702.104a): the counters come whether or not it was paid.
     let counters = paid || gx_state::mutant::on("tribute-counters-always");
     set_value(cx, f, row, if paid { TRIBUTE_PAID } else { TRIBUTE_UNPAID })?;

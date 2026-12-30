@@ -9,7 +9,7 @@
 //! | a spell's additional cost, `Casting { ability: 0 }` | 0 | `Before` |
 //! | `Activation` | the cost part | `Before`; `After` for a discarded card, whose characteristics the discard leaves as they were (CR 701.9) |
 
-use super::m1_t4::raw;
+use crate::lower::total_word::raw;
 use super::Hooks;
 use crate::json::Value;
 use crate::lower::filter::cost_objects;

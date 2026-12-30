@@ -1,0 +1,51 @@
+# e9137b54-3464-4f57-95e3-f94bf2ac854e lies in its owner's graveyard, and its own ability lets that player cast it from there for its
+# mutate cost {2}{U/B}{G}{G} alone (CR 601.3, 702.140a; ruling of 2020-04-17): the cast for its mana cost is not offered. It merges with
+# the creature it targets.
+scenario a-real-card-cast-from-the-graveyard-for-its-mutate-cost-merges
+cites 702.140a
+source cr-rule 702.140a
+seats 4
+format commander
+tag faces oracle
+def "Yard Horror" oracle e9137b54-3464-4f57-95e3-f94bf2ac854e
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+
+[setup]
+card p1 graveyard "Yard Horror" as @u
+card p1 battlefield "Moss Boar" as @b
+card p2 battlefield "Moss Boar" as @c
+mana p1 {2}{U}{G}{G}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @u yard
+offered cast @u face 1 cast-as 0
+
+[actions]
+p1 cast @u face 1
+p1 choose 0
+
+[expect]
+offered target @b
+not-offered target @c
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+stats @b 6 6
+has-keyword @b trample
+count p1 graveyard 0
+count p1 battlefield 1
+pool p1 1
+stack 0

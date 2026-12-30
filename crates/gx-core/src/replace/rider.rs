@@ -199,7 +199,7 @@ pub(super) fn token_of<G: Source + ?Sized>(
         id == e.routine
             || routine::each_faces(id).is_some_and(|(at, more)| (at..=at + more).contains(&rider))
     };
-    let copies = (chars::copies(ch.ce_orders), f.piles);
+    let copies = (chars::copies(ch.ce_orders), f.patches);
     let mut faces = chars::ability_faces(prog, copies, slot, ch.chars, si);
     let of = faces.find(|&(card, face)| {
         let mut defs = prog.repl_defs(card, face).iter();

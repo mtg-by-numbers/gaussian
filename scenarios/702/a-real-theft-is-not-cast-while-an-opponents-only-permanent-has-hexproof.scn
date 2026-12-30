@@ -1,0 +1,48 @@
+# The only permanent of p3 is a creature with hexproof, which p1 can't target (CR 702.11b). The Theft (8bb51dd2) needs a target of each
+# opponent, so it can't be cast (CR 601.2c). It can be once p3 has another permanent as well.
+scenario a-real-theft-is-not-cast-while-an-opponents-only-permanent-has-hexproof
+cites 702.11b
+source cr-rule 702.11b
+seats 4
+format commander
+tag target hexproof control sorcery oracle multiplayer
+def "Burst Imp" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Dart Box" oracle c29a04ab-4e14-45d8-a993-3fffd0e2f6eb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Wide Theft" oracle 8bb51dd2-cc62-48ea-ae8e-52351073a8c9
+def "Deep Giant" oracle 43c449d1-51a9-45e0-8102-823a6811ff54
+
+[setup]
+autopay
+card p1 hand "Wide Theft" as @t
+card p1 battlefield "Blue Land" x 7
+
+card p2 battlefield "Moss Bear" as @a
+card p3 battlefield "Deep Giant" as @giant
+card p3 hand "Burst Imp" as @imp
+card p4 battlefield "Dart Box" as @box
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+[expect]
+not-castable @t
+
+[actions]
+p3 op PUT_ONTO_BATTLEFIELD @imp p3 0
+[expect]
+castable @t
+
+[actions]
+p1 cast @t
+p1 choose @a
+[expect]
+decision p1 choose
+offered choose @imp
+not-offered choose @giant
+not-offered choose done

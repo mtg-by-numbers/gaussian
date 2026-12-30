@@ -1,0 +1,63 @@
+# 142b2f24-49f6-4ef8-9731-9ae2e513f796 makes a token that is a copy of 063960e0-3f9c-4697-ba5e-81c56ac1b5d2, whose text sets its size, but 1/1. A copy whose
+# exception says its size does not have the ability that defines it (CR 707.9d), so the cards merged over that token show the size of the top one.
+scenario a-real-small-copy-of-a-card-that-sets-its-size-under-two-merged-cards-does-not-set-it
+cites 707.9d
+source cr-rule 707.9d
+seats 4
+format commander
+tag faces oracle
+def "Frog Echo" oracle 142b2f24-49f6-4ef8-9731-9ae2e513f796
+def "Land Hulk" oracle 063960e0-3f9c-4697-ba5e-81c56ac1b5d2
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Land" x 3
+card p1 hand "Tide Lurker" as @w
+mana p1 {1}{U}
+card p1 battlefield "Land Hulk" as @b
+card p1 hand "Frog Echo" as @c
+card p1 hand "Tide Lurker" as @u
+mana p1 {G}{G}{U}{U}{U}{9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t "1/1"
+stats @t 1 1
+colour @t G
+
+[actions]
+p1 cast @u face 1 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+stats @t 2 2
+colour @t U
+
+[actions]
+p1 cast @w face 1 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+stats @t 2 2
+colour @t U

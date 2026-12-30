@@ -10,7 +10,8 @@
 //!
 //! A permanent whose rule lets the player reveal that card (CR 121.2, 701.20a) asks in the same frame, which
 //! names it behind the card. The answer to one question makes the frame the next one's
-//! (`trigger::miracle::next`), so that however many permanents ask, there is one frame.
+//! (`trigger::miracle::asks`), so that however many permanents ask, there is one frame. So do the miracles that
+//! a card was given (CR 113.10): the frame names each by its static ability.
 
 use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -33,23 +34,27 @@ const CARD: usize = SET + 4;
 /// reads the pick set's bytes by this place.
 const BY: usize = CARD + 4;
 
-/// The pick set has room for them at every slot count.
-const _: () = assert!(BY + 4 <= size(gx_state::store::n2::S));
+/// Where it keeps which miracle of the card asks: the static ability that gave it by its routine, 0 for the
+/// card's own (CR 702.94a, 113.10).
+const VIA: usize = BY + 4;
 
-/// Asks `seat` whether to reveal `card`, which it just drew, for the permanent `by` or, for 0, its miracle.
-/// Returns the frame.
+/// The pick set has room for them at every slot count.
+const _: () = assert!(VIA + 2 <= size(gx_state::store::n2::S));
+
+/// Asks `seat` whether to reveal `card`, which it just drew, for the permanent `by` or, for 0, its miracle
+/// `via` (`trigger::miracle::asks`). Returns the frame.
 pub(crate) fn pose<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     seat: u8,
-    (card, by): (u32, u32),
+    (card, (by, via)): (u32, (u32, u16)),
 ) -> Result<u16, StepError> {
     let (dest, slots) = {
         let r = g.regions();
         (r.control.top, r.slots.len())
     };
-    let mut body = [0u8; BY + 4 - H];
+    let mut body = [0u8; VIA + 2 - H];
     let mut put = |at: usize, v: &[u8]| {
         if let Some(b) = body.get_mut(at - H..at - H + v.len()) {
             b.copy_from_slice(v);
@@ -69,6 +74,7 @@ pub(crate) fn pose<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     put(DEST, &dest.to_le_bytes());
     put(CARD, &card.to_le_bytes());
     put(BY, &by.to_le_bytes());
+    put(VIA, &via.to_le_bytes());
     let p = Push {
         kind: FrameKind::Choose,
         size: size(slots),
@@ -96,11 +102,11 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(());
     }
     let card = cx.read(at + CARD, 4) as u32;
-    let by = cx.read(at + BY, 4) as u32;
+    let by = (cx.read(at + BY, 4) as u32, cx.read(at + VIA, 2) as u16);
     reveal(cx, f.at, seat, (card, by))
 }
 
-/// Makes the answered frame the question of the next permanent that lets the player reveal the card; false
+/// Makes the answered frame the next question about the card (`trigger::miracle::asks`); false
 /// when none is left, or the player is not in the game any more (CR 800.4a).
 #[cold]
 pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -112,26 +118,28 @@ pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !has(round::round_mask(cx, at), seat) {
         return Ok(false);
     }
-    let by = cx.read(at + BY, 4) as u32;
+    let card = cx.read(at + CARD, 4) as u32;
+    let last = (cx.read(at + BY, 4) as u32, cx.read(at + VIA, 2) as u16);
     pull_chars(cx)?;
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
-    let after = Some(by).filter(|&o| o != 0);
-    let Some(next) = crate::trigger::miracle::next(cx.g, &v, prog, (seat, true), after) else {
+    let next = crate::trigger::miracle::asks(cx.g, &v, prog, (seat, card), Some(last));
+    let Some((by, via)) = next else {
         return Ok(false);
     };
-    cx.set(at + BY, 4, next.into())?;
+    cx.set(at + BY, 4, by.into())?;
+    cx.set(at + VIA, 2, via.into())?;
     // The asked and the yes masks, as a new question has them.
     cx.set(at + SET, 4, 0)?;
     cx.set(at + PICKED, 1, 0)?;
     Ok(true)
 }
 
-/// `seat` reveals `card`, for its miracle or for the permanent `by`, whose act on it that is (CR 701.20a).
+/// `seat` reveals `card`, for its miracle `via` or for the permanent `by`, whose act on it that is (CR 701.20a).
 fn reveal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
     seat: u8,
-    (card, by): (u32, u32),
+    (card, (by, via)): (u32, (u32, u16)),
 ) -> Result<(), StepError> {
     let all = (1u32 << cx.seats()) - 1;
     step::propose_one(cx, at, Event::new(K::Reveal, 0).with_a(card).with_b(all))?;
@@ -145,6 +153,6 @@ fn reveal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("miracle-reveal-without-trigger") {
         return Ok(());
     }
-    crate::trigger::miracle::pend::<J, L, G>(cx.g, cx.d, cx.log, seat, card)
+    crate::trigger::miracle::pend::<J, L, G>(cx.g, cx.d, cx.log, seat, (card, via))
         .map_err(crate::trigger::step_error)
 }

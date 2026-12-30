@@ -4,7 +4,7 @@
 //!
 //! | Instruction | Lowers to |
 //! |---|---|
-//! | `CreateTrigger { duration: EndOfTurn, event, body, once, .. }` | [`Effect::DelayedTrigger`] of the event and body a printed triggered ability of the same shape lowers to |
+//! | `CreateTrigger { duration: EndOfTurn or EndOfCombat, event, body, once, .. }` | [`Effect::DelayedTrigger`] of the event and body a printed triggered ability of the same shape lowers to |
 //!
 //! A token made when that creature dies this turn, a draw whenever a creature of
 //! yours dies until end of turn, a draw whenever you cast a creature spell
@@ -23,14 +23,14 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::m1p_delayed::{FOLLOWED, credited};
+use super::m1p_delayed::{FOLLOWED, HELD_PLAYER, credited};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::modal::shift;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::{Ability, DelayedTrigger, Followed};
 use gx_ir::effect::Effect;
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjSet, PlayerRef};
 
 /// This lane's hooks: the instruction.
 pub const HOOKS: Hooks = Hooks {
@@ -53,7 +53,7 @@ fn named_in(v: &Value) -> usize {
     match v {
         Value::Arr(xs) => xs.iter().map(named_in).sum(),
         Value::Obj(kv) => {
-            usize::from(matches!(kind(v), Some("Target" | FOLLOWED)))
+            usize::from(matches!(kind(v), Some("Target" | "Affected" | FOLLOWED)))
                 + kv.iter().map(|(_, x)| named_in(x)).sum::<usize>()
         }
         _ => 0,
@@ -104,11 +104,15 @@ fn with(v: &Value, k: &str, x: Value) -> Value {
     }
 }
 
-/// The effect index of the creation whose token the filter `objects` names (`m1p_delayed::FOLLOWED`).
-fn made_token(objects: &Value) -> Option<u8> {
+/// What the filter `objects` names by the effect that made it (`m1p_delayed::FOLLOWED`) or acted on it.
+fn of_effect(objects: &Value) -> Option<Followed> {
     let it = args(objects);
-    let made = kind(objects) == Some("InSet") && kind(it) == Some(FOLLOWED);
-    made.then(|| u8::try_from(args(it).int()?).ok())?
+    let k = u8::try_from(args(it).int()?).ok()?;
+    match kind(it).filter(|_| kind(objects) == Some("InSet"))? {
+        FOLLOWED => Some(Followed::Created(k)),
+        "Affected" => Some(Followed::Affected(k)),
+        _ => None,
+    }
 }
 
 /// The object filter `objects` without its one `SameObject(Target)`, and
@@ -116,8 +120,8 @@ fn made_token(objects: &Value) -> Option<u8> {
 /// top-level `AllOf` is dropped. `None` for any other place.
 fn split_objects(objects: &Value) -> Option<Result<(Value, Followed), Refusal>> {
     let any = || Value::Obj(vec![("kind".to_owned(), Value::Str("Any".to_owned()))]);
-    if let Some(k) = made_token(objects) {
-        return Some(Ok((any(), Followed::Created(k))));
+    if let Some(f) = of_effect(objects) {
+        return Some(Ok((any(), f)));
     }
     if same_target(objects) {
         return Some(crate::lower::filter::target_index(args(args(objects))).map(|i| (any(), Followed::Target(i))));
@@ -178,6 +182,11 @@ pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<Followed>), Refus
         }
         return Ok((Value::Obj(vec![(name.to_owned(), Value::Arr(out))]), index));
     }
+    if name == "Damage" && n == 1 && named_in(at(inner, "recipients")) == 1 {
+        let (recipients, i) = split_recipients(at(inner, "recipients")).ok_or_else(refused)??;
+        let inner = with(inner, "recipients", recipients);
+        return Ok((Value::Obj(vec![(name.to_owned(), inner)]), Some(i)));
+    }
     // CR 510.2, 120.3: the damage's source is the event's object.
     let place = match name {
         "ZoneChange" | "Object" | "Player" => "objects",
@@ -191,6 +200,35 @@ pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<Followed>), Refus
     let (objects, i) = split_objects(at(inner, place)).ok_or_else(refused)??;
     let inner = with(inner, place, objects);
     Ok((Value::Obj(vec![(name.to_owned(), inner)]), Some(i)))
+}
+
+/// The recipients `v` of a damage event without the target that is dealt the damage (CR 120.3).
+fn split_recipients(v: &Value) -> Option<Result<(Value, Followed), Refusal>> {
+    let [(name, objects)] = v.obj()? else {
+        return None;
+    };
+    let split = split_objects(objects).filter(|_| name == "Objects")?;
+    Some(split.and_then(|(rest, f)| match f {
+        Followed::Target(i) => {
+            Ok((Value::Obj(vec![(name.clone(), rest)]), Followed::Damaged(i)))
+        }
+        _ => Err(shape("delayed trigger event target")),
+    }))
+}
+
+/// The event `ev` of damage dealt to a target player, with the player its record keeps in that place, and
+/// that player (CR 603.7c).
+fn to_player(ev: &Value) -> Option<Result<(Value, PlayerRef), Refusal>> {
+    let inner = ev.get("Damage")?;
+    let players = at(at(inner, "recipients"), "Players");
+    let who = args(players);
+    if kind(players) != Some("One") || kind(who) != Some("Target") || named_in(ev) != 1 {
+        return None;
+    }
+    let held = Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_PLAYER.to_owned()))]);
+    let to = Value::Obj(vec![("Players".to_owned(), node("One", held))]);
+    let ev = Value::Obj(vec![("Damage".to_owned(), with(inner, "recipients", to))]);
+    Some(crate::lower::filter::player_ref(who).map(|p| (ev, p)))
 }
 
 /// `CreateTrigger` lasting until end of turn.
@@ -218,7 +256,7 @@ fn split_any_of(a: &Value, ev: &Value) -> Result<Vec<Effect>, Refusal> {
     let effects = alts
         .unwrap_or(&[])
         .iter()
-        .map(|m| lower_event(a, m, subject))
+        .map(|m| lower_event(a, m, subject, None))
         .collect::<Result<Vec<_>, _>>()?;
     let events: Vec<_> = effects
         .iter()
@@ -236,13 +274,24 @@ fn split_any_of(a: &Value, ev: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 fn lower(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(to) = to_player(at(a, "event")) {
+        let (event, player) = to?;
+        return lower_event(a, &event, None, Some(player));
+    }
     let (event, subject) = split_event(at(a, "event"))?;
-    lower_event(a, &event, subject)
+    lower_event(a, &event, subject, None)
 }
 
-/// The delayed trigger of `a` for the one `event`, which follows `subject`.
-fn lower_event(a: &Value, event: &Value, subject: Option<Followed>) -> Result<Effect, Refusal> {
+/// The delayed trigger of `a` for the one `event`, which follows `subject` or damage to `player`.
+fn lower_event(
+    a: &Value,
+    event: &Value,
+    subject: Option<Followed>,
+    player: Option<PlayerRef>,
+) -> Result<Effect, Refusal> {
     let dur = at(a, "duration").str();
+    // CR 511.3, 603.7b: "this combat".
+    let combat = dur == Some("EndOfCombat");
     let until_turn = crate::lower::effects::your_next_turn(at(a, "duration"));
     let once = match at(a, "once") {
         Value::Bool(b) => *b,
@@ -250,6 +299,7 @@ fn lower_event(a: &Value, event: &Value, subject: Option<Followed>) -> Result<Ef
     };
     let next = match (dur, once) {
         (Some("EndOfTurn"), _) => false,
+        _ if combat => false,
         // CR 603.10d, 603.7b: an indefinite one-shot trigger ("when you lose
         // control of it") waits without an end-of-turn expiry (`next: true`);
         // checked below to be a control-change event.
@@ -268,6 +318,14 @@ fn lower_event(a: &Value, event: &Value, subject: Option<Followed>) -> Result<Ef
             x = with(&x, k, followed(at(a, k), i));
         }
     }
+    // What is dealt the damage is the event's object where the ability is about it (CR 120.3).
+    if let Some(Followed::Damaged(i)) = subject
+        && event.get("Damage").and_then(|d| at(d, "subject").str()) == Some("Recipient")
+    {
+        for k in ["body", "intervening_if"] {
+            x = with(&x, k, followed(at(a, k), i));
+        }
+    }
     let hold = kept(&mut x, subject)?;
     own_from_zero(&mut x);
     match credited(a, x, |x| crate::lower::ability::triggered(x, event))? {
@@ -282,10 +340,11 @@ fn lower_event(a: &Value, event: &Value, subject: Option<Followed>) -> Result<Ef
                 once,
                 next,
                 hold,
-                player: None,
+                player,
                 number: None,
                 first: false,
                 waits: None,
+                combat,
             })))
         }
         _ => Err(shape("delayed trigger ability")),

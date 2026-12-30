@@ -283,13 +283,16 @@ fn named(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
 /// and per `REFLEX` (a reflexive trigger's row, `routine::reflexive`) emitted
 /// so far, and one per copy whose exception gives it abilities, in [`crate::walk::all`] order.
 pub(crate) fn next_part(t: &Text<'_>) -> Result<usize, Refusal> {
-    let program = format!(", #{}, ", gx_prog::delayed::PROGRAM);
     let k = t
         .lines
         .iter()
         .filter(|l| match l.split_once(' ') {
             // One over an engine routine ("return it at the next end step") names no part.
-            Some(("DELAY", over)) => over.contains(&program),
+            Some(("DELAY", over)) => over
+                .split(", #")
+                .nth(1)
+                .and_then(|f| f.parse().ok())
+                .is_some_and(gx_prog::delayed::is_program),
             Some((op, _)) => op == "ADD_EFFECT" || op == "REFLEX",
             None => false,
         })
