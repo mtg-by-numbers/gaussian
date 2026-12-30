@@ -185,6 +185,14 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
 fn two_numbers(a: &Expr, op: Cmp, b: &Expr, k: &C) -> Result<Fold, Refusal> {
     match over_start(b) {
         Some(n) if *a == Expr::Life(PlayerRef::You) => Ok(Fold::Life(cond::LIFE_OVER_START, op, n)),
+        None if (a, b)
+            == (
+                &Expr::EventAmount,
+                &Expr::Sum(Prop::Toughness, ObjSet::EventGroup),
+            ) =>
+        {
+            Ok(Fold::Life(cond::DAMAGE_VS_TOUGHNESS, op, 0))
+        }
         _ => mana_vs(a, op, b, k),
     }
 }
@@ -671,7 +679,9 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Kicked(mask) => kicked_row(mask, false, on)?,
         Fold::NotKicked(mask) => kicked_row(mask, true, on)?,
-        Fold::Life(cond::EVENT_DAMAGE, ..) if !on.is_some_and(tells) => {
+        Fold::Life(cond::EVENT_DAMAGE | cond::DAMAGE_VS_TOUGHNESS, ..)
+            if !on.is_some_and(tells) =>
+        {
             return Err("engine:intervening if Compare".into());
         }
         Fold::Life(kind, op, n) => Cond {

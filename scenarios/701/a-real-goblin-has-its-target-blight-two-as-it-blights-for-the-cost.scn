@@ -1,0 +1,113 @@
+# Four seats. A real Goblin (Oracle id 1726f9cd-6f18-4509-b95b-bca82ba795a4) is cast for a Goblin card that is
+# beheld and exiled. Its ability costs 1 life and two -1/-1 counters on a creature p1 controls; then the opponent
+# it targets, and nobody else, puts two such counters on one creature of their own, which they pick themselves (CR
+# 701.68a). It is not offered in another player's turn, and as the Goblin leaves, the exiled card is back in the
+# hand.
+scenario a-real-goblin-has-its-target-blight-two-as-it-blights-for-the-cost
+cites 701.68a
+source cr-rule 701.68a
+seats 4
+format commander
+tag keyword activate cost counters exile oracle multiplayer
+def "Weird Champion" oracle 1726f9cd-6f18-4509-b95b-bca82ba795a4
+def "Small Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Plain Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Quick End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Weird Champion" as @c
+card p1 hand "Small Goblin" as @g
+card p1 battlefield "Plain Centaur" as @m
+card p2 battlefield "Tall Beast" as @a
+card p2 battlefield "Plain Centaur" as @b
+card p3 battlefield "Tall Beast" as @z
+card p2 hand "Quick End" as @k
+mana p1 {3}{B}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 choose @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+zone @g exile
+stats @c 5 5
+offered activate @c 0
+
+[actions]
+p1 activate @c ability 0 target p2
+
+[expect]
+decision p1 choose
+offered choose @c
+offered choose @m
+not-offered choose @a
+
+[actions]
+p1 choose @c
+
+[expect]
+life p1 39
+counter @c -1/-1 2
+counter @a -1/-1 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+not-offered choose done
+not-offered choose @m
+not-offered choose @z
+
+[actions]
+p2 choose @a
+
+[expect]
+counter @a -1/-1 2
+counter @b -1/-1 0
+counter @m -1/-1 0
+counter @c -1/-1 2
+counter @z -1/-1 0
+life p1 39
+life p2 40
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 cast @k target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g hand
+count p1 hand 1

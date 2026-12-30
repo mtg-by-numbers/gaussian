@@ -1,0 +1,55 @@
+# The artifact phases out in response to its ability. It has not left the battlefield (CR 702.26d), so the creature phases out too; the artifact is back in
+# its controller's next untap step and the creature is not, for it waits for the artifact to leave (CR 610.4a).
+scenario a-real-artifact-that-is-phased-out-itself-has-not-left
+cites 610.4a 702.26d
+source cr-rule 610.4a
+seats 4
+format commander
+tag faces oracle
+def "Stopped Clock" oracle 8a5259cc-224d-4748-b764-63ad0e4e02f1
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Flicker Out" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+card p1 battlefield "Stopped Clock" as @m
+card p1 battlefield "Moss Bear" as @b
+card p2 hand "Flicker Out" as @d
+mana p1 {2}
+mana p2 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0 target @b
+p1 pass
+p2 cast @d target @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+phased-out @m
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @b
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+phased-in @m
+phased-out @b

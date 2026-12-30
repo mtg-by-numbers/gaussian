@@ -45,6 +45,10 @@ group! {
     AnotherIsNoSacrifice,
     /// The source of a countered ability loses its abilities whatever kind of object it is (wrong, CR 608.2c).
     CounteredSourceAnyKind,
+    /// "If they do" holds of a permanent its owner did not put on top of their library (wrong, CR 608.2c).
+    PutOnTopAssumed,
+    /// A permanent that went to another zone instead is not found there by the next sentence (wrong, CR 400.7j).
+    ReplacedMoveLost,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -67,6 +71,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::KindredIsAPermanentType => "kindred-is-a-permanent-type",
         M::AnotherIsNoSacrifice => "another-is-no-sacrifice",
         M::CounteredSourceAnyKind => "countered-source-of-any-kind",
+        M::PutOnTopAssumed => "earlier-put-on-top-assumed",
+        M::ReplacedMoveLost => "earlier-replaced-move-lost",
     }
 }
 
@@ -75,6 +81,21 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PutOnTopAssumed,
+        &["608.2d"],
+        &["a-real-permanent-its-owner-keeps-off-the-top-goes-to-the-bottom"],
+    ),
+    (
+        M::PutOnTopAssumed,
+        &["903.9b"],
+        &["a-real-commander-that-goes-to-the-command-zone-was-not-put-on-top"],
+    ),
+    (
+        M::ReplacedMoveLost,
+        &["400.7j"],
+        &["a-real-permanent-exiled-in-place-of-the-top-of-a-library-goes-to-the-bottom"],
+    ),
     (
         M::BesideIgnored,
         &["608.2h"],
@@ -226,4 +247,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KindredIsAPermanentType, "gx-front::lower::shares"),
     (M::AnotherIsNoSacrifice, "gx-front::lower::results"),
     (M::CounteredSourceAnyKind, "gx-front::lower::result_set::kept"),
+    (M::PutOnTopAssumed, "gx-front::lower::lanes::m1_thisway"),
+    (M::ReplacedMoveLost, "gx-front::lower::lanes::m1_thisway"),
 ];

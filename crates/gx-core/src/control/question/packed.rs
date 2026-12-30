@@ -19,7 +19,7 @@ use super::*;
 use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
-use crate::payment::table::{Goes, Own, Power, Row, Seat, Set, Yield as Adds, Zone, flag, how};
+use crate::payment::table::{Goes, Own, Row, Seat, Set, Sum, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, Rest, told};
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Instr, Opcode};
@@ -92,10 +92,11 @@ pub struct Price {
     pub life: u16,
 }
 
-/// The `nth` way to pay the mana symbols of `code`, its cost paid the `way`-th way, that leave a choice (CR
+/// The `nth` way of `seat` to pay the mana symbols of `code`, its cost paid the `way`-th way, that leave a choice (CR
 /// 107.4e, 107.4f, 601.2b); `None` past the last. A play without such symbols has one way, `Some(None)`.
 pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     (code, way): (u32, u8),
     nth: usize,
 ) -> Option<Option<u16>> {
@@ -103,8 +104,7 @@ pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut own = [FlexPip::hybrid(0, 0); 8];
     let n = match decode(code) {
         Action::Cast { slot, face, mode } => {
-            let card = cx.g.regions().slots.get(usize::from(slot))?.card;
-            let all = cast::question::symbols(prog, card, (face, mode), way);
+            let all = cast::question::symbols(cx, seat, (slot, face, mode), way)?;
             own.iter_mut().zip(all).for_each(|(to, p)| *to = *p);
             all.len()
         }
@@ -121,19 +121,35 @@ pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (nth < twice::ways(own)).then(|| (n != 0).then(|| twice::choices(own, nth)))
 }
 
-/// The [`Of::Play::way`] of an alternative cost (CR 118.9): past every way of a cost choice.
+/// The [`Of::Play::way`] of an alternative cost (CR 118.9): past every way of a cost choice. After it come the costs
+/// that a rule gives.
 pub const OTHER: u8 = gx_prog::casting::MAX_PER_FACE as u8;
+
+/// The last number of such a cost that a way has room for ([`other`]).
+pub const MOST: u8 = 15 - OTHER;
+
+/// The [`Of::Play::way`] of such a cost, the `nth` of them, with a cost choice of the card paid its `choice`-th way
+/// beside it (CR 118.9d): the choice is above four bits.
+pub const fn other(nth: u8, choice: u8) -> u8 {
+    choice << 4 | (OTHER + nth)
+}
+
+/// What [`other`] put in `way`; `None` for a way of the card's own cost.
+pub const fn of_other(way: u8) -> Option<(u8, u8)> {
+    match (way & 15).checked_sub(OTHER) {
+        Some(nth) => Some((nth, way >> 4)),
+        None => None,
+    }
+}
 
 /// Why a payment is not asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Left {
     /// The readers do not hold the play.
     Skip(Skip),
-    /// Its own cost removes counters that a mana ability uses too.
+    /// Its own cost removes counters of its source, and what the mana leaves of them is not told
+    /// ([`own_counters`]).
     Counters,
-    /// Its own cost puts a card into the graveyard, which delve can exile after that (CR 601.2h, 702.66a):
-    /// the search pays both at once.
-    Delved,
     /// A helper that pays no generic pip.
     Helper,
     /// Mana abilities of one mana cost admit different mana for it, more kinds than a [`Board`] has fees.
@@ -236,8 +252,8 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     a.symbols = symbols;
     let card = match decode(code) {
-        Action::Cast { slot, face, mode } if way == OTHER => {
-            cast::question::alternative(cx, seat, (slot, face, mode), &mut a)?;
+        Action::Cast { slot, face, mode } if let Some(way) = of_other(way) => {
+            cast::question::alternative(cx, seat, (slot, face, mode), way, &mut a)?;
             Some((slot, cast::question::named(face, mode).0))
         }
         Action::Cast {
@@ -249,8 +265,8 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cast::question::listed(cx, seat, id, None, &mut a)?;
             Some((slot, face))
         }
-        Action::Cast { slot, face, mode } if way == 0 => {
-            cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
+        Action::Cast { slot, face, mode } => {
+            cast::question::other(cx, seat, ((slot, face, mode), way), &mut a)?;
             Some((slot, cast::question::named(face, mode).0))
         }
         Action::Activate { slot, ability } | Action::Mana { slot, ability } if way == 0 => {
@@ -327,9 +343,10 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         plains: rows.plains,
         rest: rows.rest,
         life: u16::try_from(a.owed).unwrap_or(u16::MAX),
+        energy: a.energy,
         ..Board::NONE
     };
-    objects(cx, seat, a, b)?;
+    objects(cx, seat, a, (&rows, b))?;
     let of = read(cx, &b.seat)?;
     let all = ((1u64 << b.seat.objs) - 1) as Set;
     if of.but(PAYS.facets).meets(ANYTHING) {
@@ -399,7 +416,7 @@ fn wants_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut wants = a.q.delve | a.stays | a.unmarked.0;
     wants |= a.uses.iter().take(a.n).fold(0, |m, u| m | bit(u.obj));
     wants |= a.own.iter().take(a.m).fold(0, |m, t| m | t.from);
-    wants |= a.power.map_or(0, |p| p.0) | a.near.map_or(0, |n| n.0);
+    wants |= a.sum.map_or(0, |p| p.from) | a.near.map_or(0, |n| n.0);
     for (i, &slot) in a.slots().iter().enumerate() {
         if wants >> i & 1 != 0 && place(t, slot).is_none() && activate::mana_mask(cx, slot)? != 0 {
             return Ok(true);
@@ -469,32 +486,43 @@ fn told_by_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Some(fits)
 }
 
-/// Puts the part that is shown (CR 701.4a, 701.68a) and the one that asks for power (CR 702.194a) into `b`: what
-/// pays them stays, and the mana has to leave enough. `set` gives the question's objects as the table's.
+/// Puts the part that is shown (CR 701.4a, 701.68a) and the one that asks for a total (CR 701.59a, 702.194a) into
+/// `b`: the mana has to leave enough for them. `set` gives the question's objects as the table's.
 fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Asked,
     b: &mut Board,
     set: &impl Fn(u32) -> Set,
 ) {
     // Engine points (CR 118.3): wrong, the search does not hold the part.
     let shown = !gx_state::mutant::on("search-forgets-what-a-part-shows");
-    let tapped = !gx_state::mutant::on("search-forgets-a-part-by-power");
+    let summed = !gx_state::mutant::on("search-forgets-a-part-by-total");
     b.near = a.near.filter(|_| shown).map(|(of, n)| (set(of), n));
-    b.power = a.power.filter(|_| tapped).map(|(of, need)| {
-        let (set, mut each) = (set(of), [0; OBJS]);
-        for ((x, n), &slot) in each.iter_mut().enumerate().zip(&b.seat.slots) {
-            if set >> x & 1 != 0 {
-                let p = gx_view::chars::power(&cx.d.view(), slot.into()).unwrap_or(0);
-                *n = p.clamp(0, u8::MAX.into()) as u8;
-            }
+    let Some(t) = a.sum.filter(|_| summed) else {
+        return;
+    };
+    let gives = gx_prog::part::of(t.kind).gives();
+    // A card of the hand has the mana value there that it has in the graveyard (CR 202.3, 202.3d). What another
+    // object that comes there adds is for the rules code to say: it may be a copy, or have another face up.
+    let mut come = 0;
+    if gives {
+        come = b.seat.card & b.seat.hand;
+        b.seat.go_open |= b.seat.card & !b.seat.yard & !b.seat.hand;
+    }
+    let mut sum = Sum {
+        set: set(t.from) | come,
+        from: if gives { Zone::Yard } else { Zone::Field },
+        goes: if gives { Goes::Away } else { Goes::Stays },
+        need: t.need,
+        of: [0; OBJS],
+    };
+    for ((x, n), &slot) in sum.of.iter_mut().enumerate().zip(&b.seat.slots) {
+        if sum.set >> x & 1 != 0 {
+            let adds = activate::costs::adds(cx, (slot.into(), t.host), t.kind);
+            *n = adds.clamp(0, u8::MAX.into()) as u8;
         }
-        Power {
-            set,
-            need,
-            of: each,
-        }
-    });
+    }
+    b.sum = Some(sum);
 }
 
 /// Puts what the play takes, keeps and is helped by into `b`.
@@ -502,7 +530,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     a: &Asked,
-    b: &mut Board,
+    (rows, b): (&Built, &mut Board),
 ) -> Result<(), Left> {
     // The bits of the question as bits of the table.
     let mut to = [0u8; OBJS];
@@ -537,16 +565,12 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     b.split = a.mixed.map(mixed::Mixed::split);
     if a.q.delves {
         b.delve = set(a.q.delve) | come;
-        let mut own = b.own.iter().take(b.owns.into());
-        if own.any(|p| matches!(p.goes, Goes::Yard) && p.set & come != 0) {
-            return Err(Left::Delved);
-        }
     }
     b.most = a.capped.1;
     b.keep = set(a.stays | a.unmarked.0);
-    let counts = |r: &Row| r.cell != 0 && set(a.unmarked.0) & bit(r.obj) != 0;
-    if b.seat.rows().iter().any(counts) {
-        return Err(Left::Counters);
+    let own = to.iter().zip(a.slots()).enumerate();
+    if let Some((_, (&obj, &slot))) = own.take(a.k).find(|(i, _)| a.unmarked.0 >> i & 1 != 0) {
+        own_counters(cx, (obj, slot), a.unmarked, (rows, b))?;
     }
     if a.spent != 0 {
         let r = cx.g.regions();
@@ -570,6 +594,52 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let rows = b.seat.rows().iter().enumerate().filter(|r| helps(r.1));
     b.help = rows.fold(0, |m, (i, _)| m | 1 << i);
     debug_assert_eq!(seat, b.seat.seat);
+    Ok(())
+}
+
+/// Holds back from the mana what the play's own cost removes from its source, `obj` in `slot`: `n` counters of
+/// `kind` (CR 118.3, 122.1, 601.2h). They come off the limit that mana abilities spend from ([`Row::cell`]); with too
+/// few of them there the play is not paid for, whatever mana is.
+fn own_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (obj, slot): (u8, u16),
+    (_, n, kind): (u32, u16, u8),
+    (rows, b): (&Built, &mut Board),
+) -> Result<(), Left> {
+    // Engine point (wrong): the search does not hold them.
+    if n == 0 || gx_state::mutant::on("search-forgets-its-own-counters") {
+        return Ok(());
+    }
+    let mine = b.seat.rows().iter().any(|r| r.obj == obj);
+    let Some(cell) = rows.counters(obj, kind).filter(|_| kind != 0) else {
+        // Counters of more than one kind, which the mana takes some of.
+        return if mine { Err(Left::Counters) } else { Ok(()) };
+    };
+    let Some(left) = activate::costs::have(cx, slot, kind).checked_sub(n.into()) else {
+        let prog = cx.env.derive.prog;
+        for r in b.seat.rows() {
+            let at = b.seat.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+            let ab = activate::ability_of(cx.g, &*cx.d, prog, at, r.ability);
+            if ab.is_some_and(|ab| activate::question::puts_any(&ab)) {
+                return Err(Left::Counters);
+            }
+        }
+        let own = b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)?;
+        *own = part(
+            &b.seat,
+            0,
+            &Take {
+                from: 0,
+                n: 1,
+                how: How::Tap,
+            },
+        );
+        b.owns += 1;
+        return Ok(());
+    };
+    if let Some(c) = cell.and_then(|c| b.state.left.get_mut(c)) {
+        *c = u8::try_from(left).unwrap_or(u8::MAX);
+    }
     Ok(())
 }
 

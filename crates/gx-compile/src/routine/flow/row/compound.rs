@@ -48,6 +48,15 @@ pub(super) fn pair(
     st: &Subtypes,
     why: Refusal,
 ) -> Result<(Cond, [Cond; 2]), Refusal> {
+    // CR 603.2: asked as the event occurs alone, so is each of its members.
+    if let C::OnEvent(x) = k {
+        let each = |v: &[C]| v.iter().map(|m| C::OnEvent(Box::new(m.clone()))).collect();
+        return match &**x {
+            C::All(v) => pair(&C::All(each(v)), on, st, why),
+            C::Any(v) => pair(&C::Any(each(v)), on, st, why),
+            _ => Err(why),
+        };
+    }
     let (kind, v) = match k {
         C::All(v) => (cond::ALL_OF, v),
         C::Any(v) => (cond::ANY_OF, v),

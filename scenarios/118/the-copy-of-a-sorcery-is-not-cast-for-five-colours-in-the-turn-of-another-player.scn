@@ -1,0 +1,49 @@
+# One mana of each colour may be paid rather than the mana cost of any spell (CR 118.9), which changes nothing about
+# when the spell can be cast (CR 601.3, 307.1): in the main phase of another player the copy of a sorcery with
+# prepare is not offered with those five mana there, and the copy of an instant is.
+scenario the-copy-of-a-sorcery-is-not-cast-for-five-colours-in-the-turn-of-another-player
+cites 118.9 723.1 307.1
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle designation
+def "Dusk Lanternkeep" oracle 44443716-8356-40cd-a879-35264b29108c
+def "Dawn Wardkeep" oracle 27c366cf-00d7-47d4-9577-736bfc4a3b81
+def "Test Prism" oracle 6fd5e591-fae8-4128-a4d3-a848c8a8ffda
+
+[setup]
+card p1 battlefield "Dusk Lanternkeep" as @sorc
+card p1 battlefield "Dawn Wardkeep" as @inst
+card p1 battlefield "Test Prism" as @prism
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}{U}{B}{R}{G}
+turn p2 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @sorc prepared 0
+p1 op DESIGNATE @inst prepared 0
+
+[expect]
+prepared @sorc
+prepared @inst
+not-castable-as @sorc prepared
+castable-as @inst prepared
+
+[actions]
+p1 cast @inst as prepared
+
+[expect]
+not-prepared @inst
+decision p1 choose
+offered choose 0
+offered choose 2
+
+[actions]
+p1 choose 2
+
+[expect]
+pool p1 0

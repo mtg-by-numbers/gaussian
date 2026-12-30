@@ -171,25 +171,58 @@ fn another<G: Layout>(g: &mut Game<G>, seat: u8, of: Of, q: &mut Question) {
     }
 }
 
-/// Asks about the play `code`, each way its cost can be paid.
-fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> Question {
+/// Asks about the play `code` in each way its cost can be paid, and keeps the way that says most: each way of a cost
+/// choice for its own cost, and again for its alternative cost and those that a rule gives, as many as there are.
+fn each_way<G: Layout>(g: &mut Game<G>, seat: u8, code: u32) -> Option<Question> {
     let mut best: Option<Question> = None;
-    for way in 0..=packed::OTHER {
-        for nth in 0.. {
-            let symbols = on_copy(g, |cx| packed::symbols(cx, (code, way), nth));
-            let Some(symbols) = symbols else { break };
-            let of = Of::Play { code, way, symbols };
-            // A no of one way is no matter while another may be a yes.
-            let q = about(g, dec.seat, of, &mut RUNS.clone());
-            if way != 0 && q.why == "not asked: Skip(NoPlay)" {
-                break;
-            }
-            if best.as_ref().is_none_or(|b| tells_more(&q, b)) {
-                best = Some(q);
+    for way in 0..packed::OTHER {
+        if one_way(g, seat, (code, way), &mut best) == Some(false) {
+            break;
+        }
+    }
+    for nth in 0..=packed::MOST {
+        for choice in 0..packed::OTHER {
+            let said = one_way(g, seat, (code, packed::other(nth, choice)), &mut best);
+            match (said, choice) {
+                (Some(true), _) => {}
+                // Past the last of them.
+                (None, 0) if nth > 0 => return best,
+                _ => break,
             }
         }
     }
-    let mut q = best.unwrap_or_else(|| Question {
+    best
+}
+
+/// Asks about the play `code` paid the way `way`, with each choice of its symbols. Whether there is such a way;
+/// `None` where it has no cost to read.
+fn one_way<G: Layout>(
+    g: &mut Game<G>,
+    seat: u8,
+    (code, way): (u32, u8),
+    best: &mut Option<Question>,
+) -> Option<bool> {
+    let mut any = None;
+    for nth in 0.. {
+        let symbols = on_copy(g, |cx| packed::symbols(cx, seat, (code, way), nth));
+        let Some(symbols) = symbols else { break };
+        let of = Of::Play { code, way, symbols };
+        // A no of one way is no matter while another may be a yes.
+        let q = about(g, seat, of, &mut RUNS.clone());
+        if way != 0 && q.why == "not asked: Skip(NoPlay)" {
+            return Some(false);
+        }
+        any = Some(true);
+        if best.as_ref().is_none_or(|b| tells_more(&q, b)) {
+            *best = Some(q);
+        }
+    }
+    any
+}
+
+/// Asks about the play `code`, in its window too where the printed price does not say it all.
+fn play<G: Layout>(g: &mut Game<G>, dec: &Decision, code: u32, listed: bool) -> Question {
+    let mut q = each_way(g, dec.seat, code).unwrap_or_else(|| Question {
         code: None,
         name: String::new(),
         listed,

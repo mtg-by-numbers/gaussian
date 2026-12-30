@@ -141,8 +141,10 @@ fn state_cond(c: &FlowCond) -> bool {
         FlowCond::Compare(Num::Expr(e), _, Num::Fixed(_))
         | FlowCond::Compare(Num::Fixed(_), _, Num::Expr(e)) => matches!(
             &**e,
-            Expr::Distinct(ObjSet::Zone { .. }, DistinctProp::Colours)
-                | Expr::PartySize(PlayerRef::You)
+            Expr::Distinct(
+                ObjSet::Zone { .. },
+                DistinctProp::Colours | DistinctProp::CardTypes
+            ) | Expr::PartySize(PlayerRef::You)
                 | Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
                 | Expr::Life(PlayerRef::You)
                 | Expr::LowestLife

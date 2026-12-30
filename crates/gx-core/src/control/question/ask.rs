@@ -409,7 +409,10 @@ pub(in crate::control) fn yard_lost<
     id: (u16, u8, u8),
 ) -> bool {
     // Engine point (wrong): a source counts as a card to come though another cost taps it.
-    if unasked() || gx_state::mutant::on("escape-counts-a-tapped-source") {
+    if unasked()
+        || super::twice::count_alone()
+        || gx_state::mutant::on("escape-counts-a-tapped-source")
+    {
         return false;
     }
     let Ok(mut purse) = Purse::new(cx, seat) else {

@@ -476,7 +476,7 @@ fn supported_alt_part(part: &CostPart) -> bool {
             ..
         } => *count > 0,
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => u16::try_from(*n).is_ok(),
-        CostPart::RevealHand => true,
+        CostPart::RevealHand | CostPart::CollectEvidence(_) | CostPart::PayEnergy(_) => true,
         _ => false,
     }
 }
@@ -484,14 +484,16 @@ fn supported_alt_part(part: &CostPart) -> bool {
 /// Whether `(k, a)` is a non-tap, non-mana alternative-cost part handled by
 /// `ability::cost_part` and [`supported_alt_part`].
 fn alt_part_kind(k: &str, a: &Value) -> bool {
-    matches!(k, "Sacrifice" | "Discard" | "Life" | "Move")
-        || (k == "PlayerAction" && super::ability::is_reveal_hand_action(a))
+    matches!(
+        k,
+        "Sacrifice" | "Discard" | "Life" | "Move" | "Energy" | "Keyword"
+    ) || (k == "PlayerAction" && super::ability::is_reveal_hand_action(a))
 }
 
 /// An alternative cost (CR 118.3, 118.9, 601.2b, 601.2h): empty (`{0}`),
 /// mana, or mana with at most one non-mana leg (tap of untapped permanents,
-/// zone sacrifice, non-random discard, fixed life payment, zone move, or
-/// revealing your hand).
+/// zone sacrifice, non-random discard, fixed life payment, zone move,
+/// revealing your hand, energy or evidence).
 pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
     let parts = cost
         .get("parts")

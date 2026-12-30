@@ -1,0 +1,62 @@
+# The second ability of Card A (Oracle id 17327d50) with X 2: noncombat damage of the sources of p1 is that much plus 2 for the rest of the turn,
+# each time (CR 614.1a), to a player and to a permanent; the damage of p2, and that of the next turn, is as it was. The first
+# ability reads the damage as it is dealt: 1 plus 2 to a 3/3 draws a card.
+scenario a-creature-adds-x-to-the-damage-of-its-controllers-sources
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag damage replacement x oracle
+def "Card A" oracle 17327d50-be12-423d-9d37-d6bae519f50c
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Bear" as @one
+card p2 battlefield "Bear" as @theirs
+card p2 battlefield "Elephant" as @m
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0 x 2
+p1 pass
+p2 pass
+p1 op DEAL_DAMAGE @one p2 1
+
+[expect]
+life p2 17
+
+[actions]
+p1 op DEAL_DAMAGE @one p2 1
+p1 op DEAL_DAMAGE @theirs p1 1
+p1 op DEAL_DAMAGE @one @m 1
+p1 pass
+
+[expect]
+life p2 14
+life p1 19
+stack 1
+zone @m graveyard
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 op DEAL_DAMAGE @one p2 1
+
+[expect]
+life p2 13

@@ -72,7 +72,7 @@ impl Exec<'_> {
     /// controller which one ([`ExecError::Choose`] of kind `SET`), whose
     /// pick replaces the register so this op's re-run casts exactly it.
     ///
-    /// With [`cast_flag::BY`] the seat `c` casts and is asked ([`Exec::caster`], which the frame
+    /// With [`cast_flag::BY`] the seat in `c` casts and is asked ([`Exec::caster`], which the frame
     /// reads when the op stops); without it, and once the op is done, the controller does.
     pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -513,12 +513,14 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.need_flush(pc)?;
-        let by = flags & cast_flag::BY != 0;
-        if by {
+        let mut named = None;
+        if flags & cast_flag::BY != 0 {
             let Some(who) = self.val(routine, c, pc, op)? else {
                 self.aux = 0;
                 return Ok(None);
             };
+            let (who, cap) = cast_flag::by(who);
+            named = Some(cap);
             // Engine point (CR 608.2g): wrong, the controller of the text casts it.
             if !gx_state::mutant::on("cast-by-the-texts-controller") {
                 self.caster = Some(Self::seat(g, who, pc, op)?);
@@ -530,8 +532,8 @@ impl Exec<'_> {
             return Ok(None);
         }
         self.aux &= !cast_flag::EXILES;
-        if by {
-            return Ok(Some((0xFFFF, None)));
+        if let Some(cap) = named {
+            return Ok(Some((cap, None)));
         }
         if flags & cast_flag::FACE_FILTER != 0 {
             let f = self.face_filter(g, d, routine, c, pc, op)?;

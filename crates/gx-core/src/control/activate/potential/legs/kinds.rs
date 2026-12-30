@@ -5,9 +5,11 @@
 
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
-use gx_view::derive::{Buffer, Program};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 
 use crate::control::activate::plain;
+use crate::control::{Ctx, GameStore};
 
 /// Whether leg kind `k` is a pool-budgeted object-consuming leg.
 #[inline]
@@ -169,9 +171,8 @@ pub(super) fn clear_bit(set: &mut [u32; super::SLOT_WORDS], slot: u16) {
 
 /// Takes out of `mask` the abilities of `slot` whose costs are `want`, and
 /// returns them.
-pub(super) fn take_same<D: Buffer + ?Sized>(
-    d: &D,
-    prog: &dyn Program,
+pub(super) fn take_same<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, at): (u16, Option<(u16, u8)>),
     want: &[Leg],
     mask: &mut u64,
@@ -180,7 +181,7 @@ pub(super) fn take_same<D: Buffer + ?Sized>(
     while scan != 0 {
         let j = scan.trailing_zeros() as u8;
         scan &= scan - 1;
-        if plain::ability_in(d, prog, at, slot, j).is_some_and(|(ab, _)| ab.costs == want) {
+        if plain::ability_in(cx, at, slot, j).is_some_and(|(ab, _)| ab.costs == want) {
             *mask &= !(1u64 << j);
             same |= 1u64 << j;
         }

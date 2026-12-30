@@ -1,0 +1,60 @@
+# Four seats. In response to the trigger of a real creature (Oracle id 8cbe71d3-b77b-49a7-9c51-ed308011b8b0) p2
+# exiles the whole graveyard, with the card that the manifested dread (CR 701.62b) put there, with a real artifact
+# (Oracle id 1573f7f9-672c-421a-b1ac-3d0d8aea59ca). Nothing is put into the hand.
+scenario a-real-card-put-away-by-a-manifested-dread-that-left-is-not-given-back
+cites 701.62b
+source cr-rule 701.62b
+seats 4
+format commander
+tag keyword trigger zones oracle multiplayer
+def "Dread Watcher" oracle 8cbe71d3-b77b-49a7-9c51-ed308011b8b0
+def "Dread Rite" oracle df5a66d1-61f6-44d9-b464-3ee739e78dce
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grave Grab" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+
+[setup]
+card p1 battlefield "Dread Watcher" as @a
+card p2 battlefield "Dread Watcher" as @o
+card p1 hand "Dread Rite" as @s
+mana p1 {1}{G}
+card p1 graveyard "Ash Bear" as @old
+card p1 library "Ash Bear" as @l1
+card p1 library "Ash Bear" as @l2
+card p1 library "Ash Bear" as @l3
+card p2 battlefield "Grave Grab" as @v
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l2
+p1 pass
+p2 activate @v target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @l1 exile
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 exile
+zone @old exile
+count p1 hand 0
+count p1 stack 0

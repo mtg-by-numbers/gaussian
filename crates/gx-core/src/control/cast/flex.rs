@@ -68,6 +68,9 @@ pub(super) fn slice<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some(id) = s.map(|s| (s.card, s.face, s.cast_as)) else {
         return &[];
     };
+    if let Some(at) = super::origin::ruled::of_frame(cx, f) {
+        return super::origin::ruled::symbols(prog, at);
+    }
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     if id.2 == cast_as::NORMAL && !alt {
         return prog.flex_pips(id.0, id.1);

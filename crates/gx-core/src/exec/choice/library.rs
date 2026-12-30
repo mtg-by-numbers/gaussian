@@ -521,10 +521,12 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             Arg::Reg(r) => regs.r.get(usize::from(r)).copied().unwrap_or(0xFFFF),
             _ => 0xFFFF,
         };
-        // The op pruned the set by its filter already (CR 601.3e), or `c` is who casts (CR 608.2g): no cap.
-        use crate::exec::cast_flag::{BY, FACE_FILTER};
-        let cap = if flags & (FACE_FILTER | BY) != 0 {
+        // The op pruned the set by its filter already (CR 601.3e): no cap. `c` may be who casts too (CR 608.2g).
+        use crate::exec::cast_flag::{self, BY, FACE_FILTER};
+        let cap = if flags & FACE_FILTER != 0 {
             0xFFFF
+        } else if flags & BY != 0 {
+            cast_flag::by(cap).1
         } else {
             cap
         };

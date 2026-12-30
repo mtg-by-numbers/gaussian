@@ -37,6 +37,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::{Ctx, GameStore, Mech, act_, mech_with};
+use crate::control::activate::plain;
 use crate::mana::{self, Supply};
 
 mod search;
@@ -398,13 +399,13 @@ pub(super) fn ability_at<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         && let Some((c, f)) = at
         && let Some(ab) = prog.ability(c, f, i)
     {
-        return Some((ab, true));
+        return Some(plain::counted(cx, slot, (ab, true)));
     }
-    if crate::control::activate::plain::mana_grants_ignored() {
+    if plain::mana_grants_ignored() {
         return None;
     }
-    gx_view::act_sets::ability_at(prog, &cx.d.view(), at, usize::from(slot), i)
-        .map(|ab| (ab, false))
+    let ab = gx_view::act_sets::ability_at(prog, &cx.d.view(), at, usize::from(slot), i)?;
+    Some(plain::counted(cx, slot, (ab, false)))
 }
 
 /// Verified pure-ops 1-unit plain `{T}` mana word (matches `plain::is_plain`
@@ -450,37 +451,6 @@ pub(super) fn plain_pure_one_unit(
     .then_some(w)
 }
 
-/// `{T}` readiness for a live battlefield slot (exact twin of `activate::pay::can_tap`).
-#[inline]
-pub(super) fn slot_can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> bool {
-    use gx_state::zone::status;
-    let Some(st) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .map(|s| s.status)
-    else {
-        return false;
-    };
-    let v = cx.d.view();
-    if st & status::TAPPED != 0
-        && !crate::control::activate::pay::tapped_haste_point(&v, usize::from(slot))
-    {
-        return false;
-    }
-    if st & status::SICK == 0 {
-        return true;
-    }
-    gx_view::chars::sig_at(&v, usize::from(slot)).is_none_or(|sig| {
-        let types = ((sig >> gx_view::chars::sig::TYPES) & 0xffff) as u16;
-        types & crate::control::combat::ty::CREATURE == 0
-            || ((sig >> gx_view::chars::sig::KEYWORDS) as u64) & gx_view::chars::kw::HASTE != 0
-    })
-}
-
 #[inline(always)]
 pub(super) fn apply_plain_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -488,7 +458,7 @@ pub(super) fn apply_plain_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     (slot, i, w, snow, admit): (u16, u8, u32, bool, u128),
 ) {
     let k = unit::key_of(mana::with_snow(w, snow));
-    if mana::admits(admit, k) && slot_can_tap(cx, slot) {
+    if mana::admits(admit, k) && crate::control::activate::pay::can_tap(cx, slot) {
         record_ability(m, i, Some(k));
     }
 }

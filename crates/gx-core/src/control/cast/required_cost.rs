@@ -31,7 +31,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::casting::{Casting, MAX_PER_FACE, flag};
-use gx_prog::part::Does;
+use gx_prog::part::{Does, Takes};
 use gx_prog::spell::{FlexPip, Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EmitStore, mana::CELLS};
@@ -43,7 +43,7 @@ use gx_view::derive::Program;
 use super::super::question::offered;
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, Listing, abandon, ask, blight_leg, costs, kick};
-use crate::control::activate::costs::power;
+use crate::control::activate::costs::{evidence, power};
 use crate::control::activate::{
     HandFor, Met, SLOT_WORDS, buries, digs, pays_for_taps, try_potential_into_without_life,
 };
@@ -233,10 +233,21 @@ pub(super) fn together<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     (l, answer): (&Leg, u16),
     (p, more): (&kick::Pay, &Pips),
 ) -> Result<bool, StepError> {
-    let there = leg_payable(cx, o, seat, l)?;
+    let mut there = leg_payable(cx, o, seat, l)?;
+    // CR 701.59b: nobody chooses to collect evidence that the graveyard does not hold as it is, beside the
+    // evidence that this cast is paid with already.
+    let as_it_is = l.part().takes == Takes::Sum;
+    if as_it_is && there {
+        let own = costs::own_legs(cx, f, o).into_iter().flatten();
+        let mut own = own.filter(|l| l.part().takes == Takes::Sum);
+        if let Some(own) = own.next() {
+            let fits = costs::fitting(cx, (o, seat), l)?;
+            there = evidence::both(cx, &fits, (own.n.into(), l.n.into()));
+        }
+    }
     // Engine point (CR 118.3): wrong, the part and the mana are asked about apart.
     let apart = there && gx_state::mutant::on("chosen-part-asked-apart");
-    if apart || !there && !refilled(cx, seat, l)? {
+    if apart || !there && (as_it_is || !refilled(cx, seat, l)?) {
         return Ok(there);
     }
     let at = f.at as usize + ADDL_AT;
@@ -445,7 +456,7 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// `spell` with the mana of the way `c` to pay its cost choice in its total (CR 601.2f, 118.8).
-fn with_mana<'p>(spell: &Spell<'p>, c: &Casting) -> Spell<'p> {
+pub(super) fn with_mana<'p>(spell: &Spell<'p>, c: &Casting) -> Spell<'p> {
     let mut s = *spell;
     for (a, p) in s.additional.iter_mut().zip(c.pips) {
         *a = a.saturating_add(p);
@@ -484,6 +495,13 @@ pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // CR 701.67a: nor is anything paid for what only helps to pay the mana.
     if l.kind == spell_legs::REVEAL_HAND || l.part().does == Does::Nothing {
         return Ok(true);
+    }
+    if l.part().does == Does::Energy {
+        return Ok(super::super::activate::costs::energy::payable(
+            cx,
+            seat,
+            core::slice::from_ref(l),
+        ));
     }
     if spell_legs::taps_power(l.kind) {
         let fits = costs::fitting(cx, (o, seat), l)?;

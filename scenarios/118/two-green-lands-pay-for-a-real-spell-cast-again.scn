@@ -1,0 +1,62 @@
+# A real instant (Oracle id 5f627e45-deee-4a4f-8128-57b0d8ebc553) is cast from the graveyard on another player's
+# turn for a green card exiled from the hand and a land card discarded. Its caster holds two land cards that are
+# green: each is offered for the first, and the other pays the second (CR 118.3, 601.2h).
+scenario two-green-lands-pay-for-a-real-spell-cast-again
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Dryad of Two Roads" oracle 108ae90a-50fa-4cfd-b751-d630e41425fe
+def "Test Verdict" oracle 5f627e45-deee-4a4f-8128-57b0d8ebc553
+def "Test Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Test Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Dryad of Two Roads" as @w counter loyalty 7
+card p1 graveyard "Test Verdict" as @s
+card p1 hand "Test Grove" as @both
+card p1 hand "Test Grove" as @both2
+card p2 battlefield "Test Altar" as @foe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @s retrace
+
+[actions]
+p1 cast @s as retrace
+p1 choose target @foe
+
+[expect]
+offered choose @both
+offered choose @both2
+
+[actions]
+p1 choose @both2
+
+[expect]
+offered choose @both
+
+[actions]
+p1 choose @both
+
+[expect]
+zone @s stack
+zone @both2 exile
+zone @both graveyard

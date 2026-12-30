@@ -315,6 +315,8 @@ static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::
 enum Way {
     /// The face's alternative cost.
     Alternative,
+    /// The cost at that place, which a rule gives (CR 118.9): the `.1`-th of them, counted from 1.
+    Given(origin::ruled::RecAt, u8),
     /// A permission of a graveyard card: the face and the mode of its cast code (CR 702.34a, 702.127a).
     Yard(u8, u8),
 }
@@ -328,6 +330,7 @@ impl Way {
         (card, face): (u16, u8),
     ) -> &[gx_prog::spell::FlexPip] {
         let ((face, mode), alt) = match self {
+            Self::Given(at, _) => return origin::ruled::symbols(prog, at),
             Self::Alternative => ((face, 0), true),
             Self::Yard(face, mode) => (question::named(face, mode), false),
         };

@@ -51,7 +51,6 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d08_triggers::Delayed;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
@@ -61,7 +60,7 @@ use crate::trigger::{self, TrigError, link};
 
 /// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD` (from the
 /// engine mark registry).
-use crate::marks::routine::{ROUTINE, UNTIL_RETURN, UNTIL_RETURN_HAND};
+use crate::marks::routine::{ROUTINE, UNTIL_PHASE_IN_TAPPED, UNTIL_RETURN, UNTIL_RETURN_HAND};
 
 /// A non-program `DELAY` key bit: the record holds the live objects of the set
 /// register in bits 12 to 14 (CR 603.7c), as [`delayed::HELD`] does for a card;
@@ -372,13 +371,15 @@ impl Exec<'_> {
             )
         };
         let named = found.map_or(0, |(_, owner)| owner);
-        let phased = named != 0
-            && store::resolve(r.slots, ObjRef::from_u32(named))
-                .and_then(|si| r.slots.get(usize::from(si)))
-                .is_some_and(|s| {
-                    s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT != 0
-                });
+        let phased = crate::control::phasing::is_out(g, named);
         (found.map(|(row, _)| row), named, phased)
+    }
+
+    /// Whether what a return holds, a set or the object `one`, is phased out: the record keeps it out
+    /// until its event (CR 610.4a).
+    fn holds_out<G: EmitStore + ?Sized>(g: &mut G, held: Option<&HeldSet>, one: u32) -> bool {
+        let first = held.and_then(|(m, n)| m.get(..*n)?.first().copied());
+        crate::control::phasing::is_out(g, first.unwrap_or(one))
     }
 
     /// [`Exec::held_of_key`], or the one object an engine return holds: the record names it, so it
@@ -399,7 +400,7 @@ impl Exec<'_> {
             *n = 1;
         }
         match held {
-            Some((m, 1)) if !key.0 && matches!(routine, UNTIL_RETURN | UNTIL_RETURN_HAND) => {
+            Some((m, 1)) if !key.0 && until_return(routine) => {
                 Ok((None, m.first().copied().unwrap_or(0)))
             }
             held => Ok((held, 0)),
@@ -411,7 +412,7 @@ impl Exec<'_> {
     /// ability, which ends with its controller (CR 603.7, 800.4d).
     const fn held_flags((program, routine): (bool, u16), kind: u8) -> u8 {
         let step = kind == EventKind::StepBegin as u8;
-        if !program && !step && matches!(routine, UNTIL_RETURN | UNTIL_RETURN_HAND) {
+        if !program && !step && until_return(routine) {
             link::HELD | link::UNTIL
         } else {
             link::HELD
@@ -676,6 +677,8 @@ impl Exec<'_> {
         if held_set.is_some() {
             flags |= Self::held_flags((program, routine), kind);
         }
+        let phase_until =
+            phase_until || flags & link::UNTIL != 0 && Self::holds_out(g, held_set.as_ref(), one);
         flags |= u8::from(phase_until) * link::PHASE_UNTIL;
         let expires = Self::expiry(g, (program, filter), key);
         let rec = Delayed {
@@ -706,6 +709,14 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether `routine` is an engine return that a record runs as its source leaves (CR 610.3, 610.4).
+const fn until_return(routine: u16) -> bool {
+    matches!(
+        routine,
+        UNTIL_RETURN | UNTIL_RETURN_HAND | UNTIL_PHASE_IN_TAPPED
+    )
 }
 
 /// Whether a reflexive trigger of `source` already waits in the pending area.

@@ -251,8 +251,8 @@ fn hand_only(own: u8) -> bool {
     own == cast_as::FUSED && !gx_state::mutant::on("top-permit-offers-fused")
 }
 
-/// The spell of the face `face` of `card` cast in the mode `own`, `free` from the hand or for its mana cost from the
-/// library's top; `None` where it cannot be cast so.
+/// The spell of the face `face` of `card` cast in the mode `own`, `free` from the hand or for a cost of its own from
+/// the library's top; `None` where it cannot be cast so.
 fn priced(
     prog: &dyn Program,
     (card, face, own): (u16, u8, u8),

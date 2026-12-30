@@ -85,14 +85,16 @@ fn a_host_history_test_compiles_with_its_filter() {
     assert!(r.cond_filter.expect("the filter rides on the row").reads_turn_history());
 }
 
-/// CR 105.2, 611.3a: the walk does not count the colours of all permanents, so a test against the
-/// most common one refuses, negated or inside a list too, instead of never holding.
+/// CR 105.2, 611.3a: a filter does not count the colours of permanents, so a test against the most common one
+/// inside a list, or against those of your creatures, refuses instead of never holding. Alone, the most
+/// common one is a row of its own (`static_not`).
 #[test]
-fn a_host_test_against_the_most_common_colour_refuses() {
+fn a_host_test_against_counted_colours_in_a_filter_refuses() {
     let shared = || Filter::SharesColourAmong(ColourAmong::MostCommonPermanents);
+    let yours = || Filter::SharesColourAmong(ColourAmong::YourCreatures);
     for f in [
-        shared(),
-        Filter::Not(Box::new(shared())),
+        yours(),
+        Filter::Not(Box::new(yours())),
         Filter::AllOf(vec![Filter::Type(CardType::Creature), shared()]),
     ] {
         assert_eq!(

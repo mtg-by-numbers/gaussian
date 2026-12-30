@@ -505,7 +505,8 @@ pub mod program {
     pub const PLAYER_YOU_ACTIVE: u16 = 0xC003;
     /// The source object itself, while it is its controller's turn (CR 102.1, 500.1).
     pub const SELF_ACTIVE: u16 = 0xC004;
-    /// The player the source chose as it entered (CR 607.2d), as a player only.
+    /// The player the source chose as it entered (CR 607.2d), as a player only; in a row that an effect made, the
+    /// player that row keeps (CR 611.2c).
     pub const PLAYER_CHOSEN: u16 = 0xC005;
     /// The player the source is attached to now (CR 303.4b), as a player only.
     pub const PLAYER_ENCHANTED: u16 = 0xC006;

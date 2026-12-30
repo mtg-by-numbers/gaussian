@@ -1,0 +1,71 @@
+# Four seats. As a real creature (Oracle id 16a5ed42-ee86-4dcb-b8ea-239ac2b13d67) enters, p1 names a card that is
+# no land. p2 casts a card of that name and loses 3 life as the ability resolves, before the spell does. A card of
+# another name of p2 costs nothing, and neither does one of the name that p1 casts.
+scenario a-real-creature-costs-an-opponent-life-for-each-spell-of-the-chosen-name
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag trigger cast choice oracle multiplayer
+def "Name Seer" oracle 16a5ed42-ee86-4dcb-b8ea-239ac2b13d67
+def "Mana Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Free Stone" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+card p1 hand "Name Seer" as @n
+mana p1 {1}{B}
+card p2 hand "Free Stone" as @x
+card p2 hand "Mana Elf" as @y
+card p1 hand "Free Stone" as @w
+mana p2 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Free Stone"
+p1 cast @w
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 cast @x
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 37
+zone @x stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x battlefield
+life p1 40
+life p3 40
+life p2 37

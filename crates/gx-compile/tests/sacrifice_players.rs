@@ -184,6 +184,8 @@ fn dynamic_sac(by: PlayerRef) -> Effect {
                 n: Some(Value::X),
                 up_to: false,
                 also: Vec::new(),
+                share: gx_ir::effect::Share::Apart,
+                whole: None,
 at_random: false,
                 rule: None,
                 keep: KEPT + 63,

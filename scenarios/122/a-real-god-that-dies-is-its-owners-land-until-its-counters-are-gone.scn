@@ -1,0 +1,130 @@
+# Card A (Oracle id 34ef174e), owned by p2, dies under p1's control: p2 gets it back tapped, with its land face up and three time counters (CR 712.11a,
+# 122.6). Each mana it makes takes one off, and none is needed for the mana. Only with none on it, and only as a sorcery, may it
+# turn back (CR 307.5, 602.5).
+scenario a-real-god-that-dies-is-its-owners-land-until-its-counters-are-gone
+cites 122.6 307.5 602.5
+source cr-rule 122.6
+seats 2
+format duel
+tag transform counter zone oracle
+def "Card A" oracle 34ef174e-1b3d-43d5-9f72-3d35befbdd7f
+def "Small Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Card A" as @g controller p1
+card p2 hand "Small Spark" as @a
+card p2 hand "Small Spark" as @b
+card p2 battlefield "Blue Isle" as @i0
+card p2 battlefield "Blue Isle" as @i1
+card p2 battlefield "Blue Isle" as @i2
+mana p2 {R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+stats @g 4 3
+has-keyword @g flying
+
+[actions]
+p1 pass
+p2 cast @a target @g
+p2 cast @b target @g
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @g graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @g battlefield
+tapped @g
+controller @g p2
+counter @g time 3
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @i0
+p2 activate @i1
+p2 activate @i2
+
+[expect]
+not-offered activate @g 1
+
+[actions]
+p2 activate @g ability 0
+
+[expect]
+counter @g time 2
+pool p2 4
+stack 0
+
+[actions]
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+p2 activate @g ability 0
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+p2 activate @i0
+p2 activate @i1
+p2 activate @i2
+
+[expect]
+counter @g time 1
+not-offered activate @g 1
+
+[actions]
+p2 activate @g ability 0
+
+[expect]
+counter @g time 0
+pool p2 4
+
+[actions]
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+p2 activate @g ability 0
+
+[expect]
+counter @g time 0
+pool p2 1
+
+[actions]
+p2 pass-to p1 main1
+p1 pass-to p2 upkeep
+p2 activate @i0
+p2 activate @i1
+p2 activate @i2
+
+[expect]
+not-offered activate @g 1
+
+[actions]
+p2 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+p2 activate @i0
+p2 activate @i1
+p2 activate @i2
+
+[expect]
+offered activate @g 1
+
+[actions]
+p2 activate @g ability 1
+p2 pass
+p1 pass
+
+[expect]
+stats @g 4 3
+tapped @g
+controller @g p2

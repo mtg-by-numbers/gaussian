@@ -116,7 +116,7 @@ fn own_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, c, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, c, i) else {
             return Ok(None);
         };
         if !costs::removes_self(&ab) || !free(&ab) {
@@ -401,12 +401,12 @@ fn outlet_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, t, i)
+        if let Some((ab, _)) = plain::ability_in(cx, at, t, i)
             && let Some(&leg) = ab.costs.first().filter(|l| outlet(&ab, l))
         {
             // Its peers of the same costs (one per colour of "any colour") are
             // one choice, as the walk counts them (`legs::emit_pools`).
-            let mask = (1u64 << i) | take_same(&*cx.d, prog, (t, at), ab.costs, &mut want);
+            let mask = (1u64 << i) | take_same(cx, (t, at), ab.costs, &mut want);
             let mut made = Supply::of([0; unit::CELLS]);
             budget.converting = true;
             let r = slot::source_with_want(cx, seat, t, mask, lost, budget, &mut made);

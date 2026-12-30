@@ -124,7 +124,7 @@ fn hurts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("paid-mana-ability-source-life-unread") {
         return Some(0);
     }
-    let (ab, _) = plain::ability_in(&*cx.d, cx.env.derive.prog, at, s, i)?;
+    let (ab, _) = plain::ability_in(cx, at, s, i)?;
     let (_, n) = amount(cx, s, &ab).ok()??;
     Some(n.into())
 }
@@ -185,7 +185,7 @@ fn idle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if !plain::ability_in(&*cx.d, prog, at, s, i).is_some_and(|(o, _)| waits(&o)) {
+        if !plain::ability_in(cx, at, s, i).is_some_and(|(o, _)| waits(&o)) {
             return false;
         }
     }
@@ -354,7 +354,7 @@ fn word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         PlainLookup::Fallback if left.open => return Some(None),
         PlainLookup::Fallback | PlainLookup::Miss => {}
     }
-    let (other, own) = plain::ability_in(&*cx.d, prog, at, s, i)?;
+    let (other, own) = plain::ability_in(cx, at, s, i)?;
     let w = (own && matches!(look, PlainLookup::Miss))
         .then(|| plain_word(prog, &other))
         .flatten();

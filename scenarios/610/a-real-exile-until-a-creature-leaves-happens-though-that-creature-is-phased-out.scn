@@ -1,0 +1,67 @@
+# A creature exiles another until it leaves the battlefield, and phases out with that ability on the stack. It has not left (CR 702.26d), so the other is
+# exiled (CR 610.3b), and is still in exile after the untap step of its player. It is back as that player leaves the game.
+scenario a-real-exile-until-a-creature-leaves-happens-though-that-creature-is-phased-out
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag faces oracle
+def "Jail Priest" oracle 9f560b83-32d4-4bb4-a956-8f5db18599db
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Flicker Out" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+card p1 hand "Jail Priest" as @m
+card p2 battlefield "Moss Bear" as @b
+card p2 hand "Flicker Out" as @d
+mana p1 {1}{W}{W}
+mana p2 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 pass
+p2 cast @d target @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @d graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+zone @b exile
+
+[actions]
+p1 concede
+p2 pass
+
+[expect]
+zone @b battlefield

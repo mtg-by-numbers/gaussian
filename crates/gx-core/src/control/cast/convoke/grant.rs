@@ -143,7 +143,7 @@ pub(in crate::control) fn helped(l: &Leg) -> u8 {
     }
 }
 
-/// [`helped`] of the part that the spell `o`, cast in frame `f`, pays (CR 601.2b: an additional cost the
+/// [`helped`] of the parts that the spell `o`, cast in frame `f`, pays (CR 601.2b: an additional cost the
 /// player chose to pay counts too).
 pub(in crate::control::cast) fn due<
     J: Journal,
@@ -161,7 +161,8 @@ pub(in crate::control::cast) fn due<
     if own.iter().all(|r| r.alt.kind != HELPED) {
         return 0;
     }
-    costs::cost_leg(cx, f, o).map_or(0, |l| helped(&l))
+    let legs = costs::own_legs(cx, f, o);
+    legs.iter().flatten().map(helped).max().unwrap_or(0)
 }
 
 /// Whom a [`HELPED`] part lets help, each for a generic mana: an artifact or creature (CR 701.67a). No other

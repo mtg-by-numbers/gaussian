@@ -1,0 +1,69 @@
+# All creatures are phased out until an enchantment leaves the battlefield. Another effect phases two of them in. One of those phases out again, and as the
+# enchantment leaves it stays out: it was phased in by another effect, so the second effect does not happen for it (CR 610.4a).
+scenario a-real-creature-phased-in-early-waits-for-the-enchantment-no-more
+cites 610.4a
+source cr-rule 610.4a
+seats 4
+format commander
+tag faces oracle
+def "Lost Hour" oracle 8491de1e-dc37-4a89-b4f7-56a2c668f0fc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bone Axe" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Break It" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Flicker Out" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+card p1 hand "Lost Hour" as @o
+card p1 battlefield "Moss Bear" tapped as @a
+card p2 battlefield "Moss Bear" as @b
+card p2 battlefield "Bone Axe" attached @b as @x
+card p3 battlefield "Moss Bear" tapped as @c
+card p1 hand "Flicker Out" as @f
+card p1 hand "Break It" as @d
+mana p1 {1}{W}{W}{1}{U}{1}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @c
+
+[actions]
+p1 op PHASE_IN @a
+p1 op PHASE_IN @c
+
+[expect]
+phased-in @a
+phased-out @b
+phased-in @c
+
+[actions]
+p1 cast @f target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @d target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o graveyard
+phased-out @c
+phased-in @b

@@ -35,6 +35,15 @@ pub enum KeywordAct {
     /// attached to them (CR 702.26g). A set that names none does nothing, and
     /// a member that is gone is skipped.
     PhaseOut(ObjSet),
+    /// The objects of the set phase out until the source leaves the battlefield (CR 610.4): their
+    /// untap step does not phase them in (CR 610.4a), and nothing happens when the source has left
+    /// already (CR 610.4b, 610.4c).
+    PhaseOutUntilLeaves {
+        /// What phases out.
+        objects: ObjSet,
+        /// They are tapped as they phase in this way.
+        tapped: bool,
+    },
     /// The player manifests, cloaks or manifests dread (`kind`) the top of
     /// their own library or of `library`'s, `count` times, one card at a time (CR 701.40a,
     /// 701.40e, 701.58a, 701.58e, 701.62a). The player is also the controller

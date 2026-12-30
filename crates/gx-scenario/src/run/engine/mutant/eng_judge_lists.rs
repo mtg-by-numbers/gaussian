@@ -153,7 +153,7 @@ pub const POINTS: &[(M, &str)] = &[
         "listing-unready-source-is-never-ready",
     ),
     (M::AnnouncedJudgeUnasked, "announced-judge-unasked"),
-    (M::AnnouncedXOfOwnCostUnread, "announced-judge-x-of-its-own-cost-unread"),
+    (M::AnnouncedXOfOwnCostUnread, "supposed-x-of-its-own-cost-unread"),
     (M::AnnouncedTaxedTargetsUnread, "announced-judge-taxed-targets-unread"),
     (M::AnnouncedXOfTargetsTold, "announced-judge-x-of-targets-taken-as-told"),
     (M::ShortCountUnsaid, "tap-then-sac-short-count-unsaid"),
@@ -324,7 +324,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnnouncedXOfOwnCostUnread,
         &["118.3"],
-        &["an-x-that-its-own-life-cost-leaves-no-mana-for-is-not-offered"],
+        &["an-x-is-not-offered-where-its-life-is-what-the-mana-costs"],
     ),
     (
         M::AnnouncedTaxedTargetsUnread,
@@ -476,7 +476,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ListingJudgeReadsInHand, "gx-core::control::question::listed"),
     (M::ListingJudgeOwnCostInHand, "gx-core::control::cast::question::listed"),
     (M::AnnouncedJudgeUnasked, "gx-core::control::question::ask"),
-    (M::AnnouncedXOfOwnCostUnread, "gx-core::control::cast::announce"),
+    (M::AnnouncedXOfOwnCostUnread, "gx-core::control"),
     (M::AnnouncedTaxedTargetsUnread, "gx-core::control::cast::costmods"),
     (M::AnnouncedXOfTargetsTold, "gx-core::control::cast::costmods"),
     (

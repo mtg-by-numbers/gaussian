@@ -156,15 +156,26 @@ fn token_lowering_normalizes_subtypes_and_amass() {
     ));
 }
 
-/// CR 701.47a: the player who is told to amass does it. Only the ability's controller can so far;
-/// another player refuses by name.
+/// CR 701.47a: the player who is told to amass does it: the controller of a target makes the token and
+/// puts the counters on an Army of theirs. A player whose Armies no filter names refuses by name.
 #[test]
-fn an_amass_of_another_player_is_refused() {
-    let r = effects_of(&json(
-        r#"{"kind":"Keyword","args":{"actor":{"kind":"One","args":{"kind":"ControllerOf",
-                "args":{"kind":"Target","args":{"index":0,"slot":0}}}},
-            "action":{"Amass":{"amount":{"kind":"Constant","args":2},"creature_type":"Zombie"}}}}"#,
-    ));
+fn an_amass_of_another_player_is_theirs() {
+    use gx_ir::filter::{ObjRef, PlayerRef};
+    let by = |actor: &str| {
+        effects_of(&json(&format!(
+            r#"{{"kind":"Keyword","args":{{"actor":{{"kind":"One","args":{actor}}},
+            "action":{{"Amass":{{"amount":{{"kind":"Constant","args":2}},"creature_type":"Zombie"}}}}}}}}"#
+        )))
+    };
+    let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
+    let effs = by(&format!(r#"{{"kind":"ControllerOf","args":{target}}}"#)).expect("lowers");
+    let theirs = PlayerRef::ControllerOf(ObjRef::Target(0));
+    let Effect::If { then, .. } = &effs[0] else {
+        panic!("expected If");
+    };
+    assert!(matches!(&then[..], [Effect::CreateTokens(k)] if k.who == theirs));
+    assert!(matches!(&effs[1], Effect::Amass { who, .. } if *who == theirs));
+    let r = by(target);
     assert!(format!("{r:?}").contains("amass actor"), "{r:?}");
 }
 

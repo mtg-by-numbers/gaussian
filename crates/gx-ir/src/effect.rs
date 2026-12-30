@@ -11,6 +11,8 @@ pub enum ExiledGain {
     Suspend,
     /// "It becomes plotted" (CR 702.170d): its owner may cast it on a later turn.
     Plotted,
+    /// "It becomes foretold" (CR 702.143d): its owner may cast it on a later turn for a foretell cost it has.
+    Foretold,
     /// The controller may look at it, however long the effect that says so lasts (CR 406.3).
     Look,
     /// It is exiled with the source, for the abilities of the source that say so (CR 607.2a).
@@ -65,6 +67,22 @@ pub enum OwnNumber {
     Prop(crate::filter::Prop),
     /// How far its power is above its base power (CR 208.4b).
     PowerOverBase,
+}
+
+/// An Army creature that the player `who` controls (CR 701.47a): the ability's controller, or the controller of
+/// a target, now or as it last existed (CR 608.2h). `None` for a player no filter names.
+pub fn army_of(who: crate::filter::PlayerRef) -> Option<crate::filter::Filter> {
+    use crate::filter::{CardType, Filter, ObjRef, PlayerRef, Relation};
+    let whose = match who {
+        PlayerRef::You => Relation::You,
+        PlayerRef::ControllerOf(o @ ObjRef::Target(_)) => Relation::ControllerOf(o),
+        _ => return None,
+    };
+    Some(Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Subtype("Army".to_owned()),
+        Filter::Controller(whose),
+    ]))
 }
 
 /// One effect instruction (CR 608.2c).
@@ -458,12 +476,14 @@ pub enum Effect {
     /// known information (CR 701.44c).
     Explore(ObjRef),
     // RS-701-47 (rules sub-orch run 37, IR 219)
-    /// The second half of amass (CR 701.47a): its controller chooses an Army
-    /// creature they control, puts `n` +1/+1 counters on it, and it becomes
+    /// The second half of amass (CR 701.47a): the player `who` chooses an Army
+    /// creature they control ([`army_of`]), puts `n` +1/+1 counters on it, and it becomes
     /// a `subtype` in addition to its other types (indefinitely). The first
     /// half, "if you don't control an Army creature, create a 0/0 black
     /// [subtype] Army creature token", is an [`Effect::If`] before it.
     Amass {
+        /// The player who amasses.
+        who: crate::filter::PlayerRef,
         /// The creature type the Army becomes ("amass Orcs": `Orc`).
         subtype: String,
         /// How many +1/+1 counters.

@@ -13,7 +13,9 @@
 //! | `EffectOn { subject: NextSpell(your next of a filter), effects: [SpellEffect / DecreaseManaCostX] }` | `Effect::SeatAbility` of a `CostMod`, `next_spell` | 601.2f, 611.2a |
 //! | `EffectOn { subject: Objects, effects: [SpellOrPermanentEffect / SetColor], until }` | the continuous effect that sets the colours | 105.3, 611.2c |
 //! | `EffectOn { subject: Objects, effects: [PermanentRule / AttacksEachCombatIfAble], until }` | the continuous effect of `Rule::MustAttack`; until the end of its controller's next combat phase: `Rule::MustAttackThatCombat` | 508.1d, 611.2a |
+//! | `EffectOn { subject: Objects, effects: [PhasedOutEffect / TapAsPhasesIn], until: WhileOnBattlefield(Source) }` | `KeywordAct::PhaseOutUntilLeaves`, tapped as they phase in | 610.4 |
 //! | `EffectOn { subject, effects: [ExiledCardEffect / IsPlotted] }` | `Effect::ExiledGains(cards, Plotted)` | 702.170d |
+//! | the same with `IsForetold` | `Effect::ExiledGains(cards, Foretold)` | 702.143d |
 //! | what a spell does as it resolves: goes to exile instead | `Effect::MakePrinted` of `Repl::AsResolves` ([`resolves`]) | 608.2n, 614.1a |
 //! | a look of the controller at the cards alone, in that form (`player_rule::looked::alone`) | `Effect::ExiledGains(cards, Look)` | 406.3 |
 //!
@@ -61,6 +63,7 @@ fn gain(a: &Value) -> Option<ExiledGain> {
     }
     match (field(t, "form").str()?, field(t, "operands").arr()?) {
         ("IsPlotted", []) => Some(ExiledGain::Plotted),
+        ("IsForetold", []) => Some(ExiledGain::Foretold),
         // CR 406.3: the form of a look alone (`player_rule::looked::alone`).
         ("IsLookedAt", []) => Some(ExiledGain::Look),
         ("AddAbility" | "AddAbilityIfItDoesntHaveIt", [x]) => {
@@ -79,7 +82,9 @@ fn gain(a: &Value) -> Option<ExiledGain> {
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let one = shield(a).or_else(|| cascades(a)).or_else(|| next_flash(a));
     let one = one.or_else(|| resolves::effect(a));
-    let one = one.or_else(|| super::costred::next_spell_x(a));
+    let one = one
+        .or_else(|| super::costred::next_spell_x(a))
+        .or_else(|| phased_tapped(a));
     if let Some(e) = one.or_else(|| lasting(a)) {
         return e;
     }
@@ -98,6 +103,27 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         }
         _ => Err(shape("effect on an object subject")),
     }
+}
+
+/// "[Objects] phase out until this leaves the battlefield. Tap them as they phase in this way" (CR 610.4),
+/// or `None`.
+fn phased_tapped(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [term] = field(a, "effects").arr()? else {
+        return None;
+    };
+    let t = args(term);
+    if kind(term) != Some("Vocabulary")
+        || field(t, "family").str() != Some("PhasedOutEffect")
+        || field(t, "form").str() != Some("TapAsPhasesIn")
+    {
+        return None;
+    }
+    let objects = field(a, "subject").get("Objects")?;
+    if !super::effects::while_source(field(a, "until")) {
+        return Some(Err(shape("effect on an object duration")));
+    }
+    let tap = !crate::toggle::on("phased-in-this-way-untapped");
+    Some(super::filter::set(objects).map(|s| super::keyword_act::phase_out_until(s, tap)))
 }
 
 /// "Spells you cast this turn have cascade" (CR 611.2c, 702.85a), or `None`: the keyword triggers as each

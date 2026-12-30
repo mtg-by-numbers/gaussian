@@ -1,0 +1,42 @@
+# The creature lets its controller pay {X} for a Samurai spell, where X is its mana value. The spell costs
+# {3}{B}. Four colorless mana pay for it. The {2}{B} creature, which is no Samurai, can not be cast with them.
+scenario a-real-creature-lets-samurai-spells-be-cast-for-generic-mana
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Swordmaster" oracle bfaf20a7-a11c-4f57-8eb6-b03b5223704d
+def "Test Ronin" oracle 0319a50f-cbcd-45ab-9630-9e9f1498d23d
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+mana p1 {C}{C}{C}{C}
+card p1 battlefield "Test Swordmaster" as @source
+card p1 hand "Test Ronin" as @spell
+card p1 hand "Test Shambler" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+not-castable @other
+
+[actions]
+p1 cast @spell
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield

@@ -491,7 +491,9 @@ mod table_tests {
                 true,
                 true,
             ),
-            sc::HOST_MATCHES => (0, d::HOST_CHARS, true, false, 2, false, true, true, true),
+            sc::HOST_MATCHES | sc::COLOURS_AMONG => {
+                (0, d::HOST_CHARS, true, false, 2, false, true, true, true)
+            }
             sc::HAS_DESIGNATION | sc::DUNGEONS_DONE => {
                 (0, d::SEAT_LIFE, true, false, 2, false, true, true, true)
             }

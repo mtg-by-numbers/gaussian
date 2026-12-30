@@ -144,6 +144,7 @@ pub(super) mod prepared;
 pub(in crate::control) mod rebound;
 pub(in crate::control::cast) mod retrace;
 pub(crate) mod rider;
+pub(in crate::control::cast) mod ruled;
 pub(crate) mod spend;
 pub(in crate::control::cast) mod target_match;
 pub(crate) mod top_permit;
@@ -605,7 +606,8 @@ fn flashback_castable<
         return Ok(false);
     }
     spell = record.price(spell);
-    memo.way = (!printed_cost).then_some(super::Way::Yard(0, FLASHBACK));
+    let way = (!printed_cost).then_some(super::Way::Yard(0, FLASHBACK));
+    memo.way = way;
     let paid = memo.with_leg(cx, (seat, slot, 0), &record.alt, |cx, memo| {
         printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
     });
@@ -623,7 +625,13 @@ fn flashback_castable<
     if record.alt.kind == 0 {
         return Ok(true);
     }
-    alt_cast::flashback_leg::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card), &spell, &record.alt)
+    let (id, l) = ((slot, card), &record.alt);
+    let beside = alt_cast::flashback_leg::<_, _, _, _, MODS, FLEX>(cx, seat, id, &spell, l)?;
+    // CR 118.3, 601.2h: that part and the mana can want the same life or object.
+    memo.way = way;
+    let ok = beside && !memo.denied(cx, (seat, slot, 0));
+    memo.way = None;
+    Ok(ok)
 }
 
 /// [`printed_testable`] over a fresh [`Listing`] dispatched by the program's
@@ -708,7 +716,8 @@ fn own_ways<
     own_ways_of(cx, seat, (slot, card, face), spell, memo, (true, true))
 }
 
-/// [`own_ways`] of those the caller leaves: the mana cost, and an alternative cost of the card's own.
+/// [`own_ways`] of those the caller leaves: the mana cost or one that a rule gives, and an alternative cost of the
+/// card's own. A card without a mana cost is cast for one of the others alone (CR 118.6a).
 fn own_ways_of<
     J: Journal,
     L: FullLog + ?Sized,
@@ -725,23 +734,36 @@ fn own_ways_of<
     (printed, alt): (bool, bool),
 ) -> bool {
     // CR 118.6, 118.6a: a face with no mana cost has none to pay, but it may be cast for another cost it has.
-    let none = cx.env.derive.prog.face(card, face).no_cost;
+    let prog = cx.env.derive.prog;
+    let none = prog.face(card, face).no_cost;
     // Engine point (CR 118.6a, wrong): from anywhere but a hand such a card is not castable at all.
     if none && gx_state::mutant::on("no-mana-cost-no-way-from-another-zone") {
         return false;
     }
+    // CR 118.3, 601.2h: with retrace or jump-start the card's own cost can want the same card of the hand.
     if printed
         && !none
         && printed_testable(cx, seat, (slot, card), spell, memo, true, face).unwrap_or(false)
+        && !(given::discards_too(memo.way) && memo.denied(cx, (seat, slot, face)))
     {
         return true;
     }
     let instant = spell.timing == Timing::Instant;
     // Engine point (CR 118.9, wrong): a permission lets the card be cast for its mana cost alone.
-    alt && cx.env.derive.prog.has_casting()
+    let given = printed && ruled::any(prog);
+    (alt || given)
+        && prog.has_casting()
         && !gx_state::mutant::on("permit-leaves-the-mana-cost-alone")
-        && alt_cast::alt_castable(cx, seat, slot, (card, true), face, memo, instant)
-            .unwrap_or(false)
+        && alt_cast::alt_castable(
+            cx,
+            seat,
+            slot,
+            (card, true),
+            face,
+            memo,
+            (instant, alt, given),
+        )
+        .unwrap_or(false)
 }
 
 /// `printed_testable` for branch `mode`: `0` printed, `1` alt, `2` kicked (CR 118.9, 702.33d).
@@ -1105,19 +1127,20 @@ pub(super) fn x_unpaid(prog: &dyn gx_view::derive::Program, id: (u16, u8, u8)) -
     unread || id.2 == foretell::CAST_AS || instead(prog, id, false).is_some_and(|c| c.x == 0)
 }
 
-/// Whether the cast of the spell in `slot`, its frame's flags `fl`, pays for no `{X}` of the mana cost, whatever
-/// X is: it is free, or its alternative cost has none (CR 107.3b, 118.9).
+/// Whether the cast of the spell in `slot` in frame `f`, whose flags are `fl`, pays for no `{X}` of the mana cost,
+/// whatever X is: it is free, or the cost paid in its place has none (CR 107.3b, 118.9).
 #[inline]
-pub(super) fn pays_no_x<G: gx_state::event::EmitStore>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
+pub(super) fn pays_no_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     slot: u16,
     fl: u8,
 ) -> bool {
     if fl & flag::ALT == 0 {
-        return fl & flag::FREE != 0;
+        return fl & flag::FREE != 0 || ruled::of_frame(cx, f).is_some();
     }
-    let s = g.regions().slots.get(usize::from(slot));
+    let s = cx.g.regions().slots.get(usize::from(slot));
+    let prog = cx.env.derive.prog;
     let c = s.and_then(|s| instead(prog, (s.card, s.face, s.cast_as), true));
     c.is_none_or(|c| c.x == 0)
 }
@@ -1187,16 +1210,34 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if exile_permit::for_two(cx.g, o.slot) {
         return Some(exile_permit::instead(cx.g, prog, o.slot, spell.cost));
     }
-    // CR 601.2b, 118.9: another cost replaces the mana cost.
+    // CR 601.2b, 118.9: another cost replaces the mana cost, one that a rule gives too.
+    if let Some(c) = ruled::paid(cx, f, o) {
+        return Some(in_place(c.pips, spell.cost));
+    }
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     if let Some(c) = instead(prog, (card, face, as_), alt) {
         // The wrong engine (point `escape-printed-cost`) pays the printed cost.
         let wrong = as_ == escape::CAST_AS && gx_state::mutant::on("escape-printed-cost");
-        return Some(if wrong { spell.cost } else { c.pips });
+        return Some(if wrong {
+            spell.cost
+        } else {
+            in_place(c.pips, spell.cost)
+        });
     }
     // CR 601.3, 118.6, 702.34a, 702.81a: any other way costs the card's own mana cost, so a face with
     // none is unpayable.
     (!prog.face(card, face).no_cost).then(|| super::fused_cost::paid(prog, card, as_, spell.cost))
+}
+
+/// The mana of the cost `other` that is paid rather than the mana cost `own` (CR 118.9).
+fn in_place(mut other: Pips, own: Pips) -> Pips {
+    // Engine point (CR 118.9): wrong, it is paid on top of the mana cost.
+    if gx_state::mutant::on("alternative-cost-added") {
+        for (n, m) in other.iter_mut().zip(own) {
+            *n = n.saturating_add(m);
+        }
+    }
+    other
 }
 
 /// The zone a spell in slot `s` leaves the stack for instead of its owner's

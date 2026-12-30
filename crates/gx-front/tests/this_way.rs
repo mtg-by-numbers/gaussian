@@ -487,3 +487,28 @@ fn a_loop_over_the_controllers_of_what_a_move_moved_lowers() {
     assert!(s.contains("ForEachPlayer"), "{s}");
     assert!(s.contains("MovedBefore(0, Controller(Bound(0)))"), "{s}");
 }
+
+/// Its owner may put a target on top of their library; "if they do" one thing, "if they don't" the bottom.
+const ON_TOP_OR_NOT: &str = r#"{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":{"args":"Land","kind":"CardType"},"kind":"Not"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"action":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Top"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"players":{"args":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"},"kind":"One"}},"kind":"EachPlayer"},"result":0},"kind":"Effect"}]},"decider":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"}},"kind":"Optional"},{"args":{"condition":{"args":{"end":"Top","result":0},"kind":"MovedToOwnersLibrary"},"otherwise":{"instructions":[{"args":{"operation":{"args":{"action":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Bottom"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"players":{"args":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"},"kind":"One"}},"kind":"EachPlayer"},"result":4294967294},"kind":"Effect"}]},"then":{"instructions":[{"args":{"operation":{"args":{"additional":[],"amount":{"args":2,"kind":"Constant"},"preventable":true,"recipients":{"args":{"args":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"},"kind":"One"},"kind":"Players"},"rider":null,"source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"}]}},"kind":"Spell"}"#;
+
+/// CR 608.2c, 400.7j: "if they do" counts what the move put into a library, and "if they don't" also moves on
+/// what went to another zone instead.
+#[test]
+fn if_they_put_it_on_top_counts_what_got_there() {
+    use gx_ir::effect::{Destination, Effect};
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+    let v = json::parse(ON_TOP_OR_NOT.as_bytes()).expect("sample JSON parses");
+    let gx_ir::ability::Ability::Spell(x) = lower::ability::ability(&v).expect("lowers") else {
+        panic!("a spell");
+    };
+    let e = x.effects;
+    let it = || ObjSet::One(ObjRef::Target(0));
+    let [Effect::MayBy(_, may), Effect::If { cond, otherwise, .. }] = &e[..] else {
+        panic!("{e:?}");
+    };
+    assert_eq!(may[..], [Effect::Move(it(), Destination::LibraryTop)]);
+    let there = ObjSet::MovedWhere(0, Box::new(Filter::Zone(Zone::Library)));
+    assert!(format!("{cond:?}").contains(&format!("Count({there:?}), Gt, Fixed(0)")), "{cond:?}");
+    let bottom = |s| Effect::Move(s, Destination::LibraryBottom);
+    assert_eq!(otherwise[..], [bottom(it()), bottom(ObjSet::Moved(0))]);
+}

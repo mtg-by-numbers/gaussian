@@ -95,19 +95,20 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// The rank of the creature type the permanent in `slot` chose as it
-    /// entered (`Program::creature_rank`), 0 when none or when no mana of the
-    /// program is limited to a chosen type (CR 106.6, 607.2d).
+    /// entered (`Program::creature_rank`), that of mana which pays for nothing when it
+    /// chose none, and 0 when no mana of the program is limited to a chosen type (CR 106.6, 607.2d).
     pub(super) fn chosen_rank(&mut self, slot: u16) -> u8 {
         if !self.book.has_restricted_mana() || !self.book.chosen_type_mana() {
             return 0;
         }
-        let ty = chosen_type(self.g, usize::from(slot)).unwrap_or(0);
-        self.book.creature_rank(ty)
+        match chosen_type(self.g, usize::from(slot)).unwrap_or(0) {
+            0 => mana::typed::no_type(self.book.typed_mana_asks()),
+            ty => self.book.creature_rank(ty),
+        }
     }
 
     /// Replaces the placeholder class of an `OF_TYPE` key with the rank of
-    /// `slot`'s chosen creature type (CR 106.5, 106.6, 607.2d); `None` when it
-    /// chose none (adds nothing), or `Some(key)` for any other key.
+    /// `slot`'s chosen creature type (CR 106.6, 607.2d); `Some(key)` for any other key.
     pub(super) fn resolve_type_key(&mut self, slot: u16, key: u16) -> Option<u16> {
         if !unit::of_type(unit::attr(key)) {
             return Some(key);

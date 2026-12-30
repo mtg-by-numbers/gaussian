@@ -216,7 +216,7 @@ pub(super) fn trigger_row_with(
     let count = ((nth, once, counters, own_attack(ev)), (which, batch));
     let row = nth::cond((on, ev), count, body, (st, &mut c))?;
     let ((got, members), marks) = atkwith::cond(ev, row, this, st)?;
-    let got = blocked::pair_cond(ev, pair_other, blocked::cond(ev, (got, marks))?, st)?;
+    let (got, members) = blocked::pair_row(ev, pair_other, (members, (got, marks)), st)?;
     let (cond, once) = targeting::cond((ev, body), got, st)?;
     let (cond, members) = once_cond((library::entered((ev, this), cond)?, members), once_ix)?;
     let mut this = manatrig::finish(this | once | gives_cascade(ev, body), cond, (for_mana, ev))?;
@@ -624,7 +624,7 @@ pub(super) fn event_parts<'a>(
         T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
         T::BecomesAttached { .. } | T::BecomesUnattached(_) | T::ActsOn { .. } => pair_parts(ev)?,
         T::BecomesRenowned(_) | T::Evolves(_) | T::BecomesMonstrous(_) => became(ev)?,
-        T::Visited(_) | T::Stickered { .. } | T::Mutates(_) => became(ev)?,
+        T::Visited(_) | T::Stickered { .. } | T::Mutates(_) | T::BecomesSaddled(_) => became(ev)?,
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
         T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
             keyword_parts(ev)?
@@ -718,6 +718,7 @@ fn became(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
     use gx_prog::spell::{acts_on, designated};
     let (on, f) = match ev {
         TriggerEvent::BecomesRenowned(f) => (On::Designated(designated::RENOWNED), f),
+        TriggerEvent::BecomesSaddled(f) => (On::Designated(designated::SADDLED), f),
         TriggerEvent::Evolves(f) => (On::ObjectActs(acts_on::EVOLVED), f),
         // CR 702.159a: its visit ability, or one that hears a visit.
         TriggerEvent::Visited(f) => (On::ObjectActs(acts_on::VISITED), f),
@@ -783,6 +784,7 @@ fn deed_on(deed: PlayerDeed) -> On {
     match deed {
         PlayerDeed::RingTempts => On::RingTempts,
         PlayerDeed::Proliferates => On::Proliferates,
+        PlayerDeed::ManifestsDread => On::ManifestDread,
         PlayerDeed::CompletesDungeon => On::CompletesDungeon,
         PlayerDeed::Shuffles => On::Shuffles,
         PlayerDeed::WinsFlip => On::WinsFlip,

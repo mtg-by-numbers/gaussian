@@ -511,19 +511,8 @@ impl super::Mutation {
             // "return it at the beginning of the next end step" the same way
             // (`gx-compile::routine::m1p_delayed`): no record, or the return
             // at once.
-            Self::Cr2Delayed(super::cr2_delayed::M::DelayedNeverMade) => {
-                Some("next-end-return-dropped")
-            }
-            Self::Cr2Delayed(super::cr2_delayed::M::DelayedRunsAtOnce) => {
-                Some("next-end-returns-at-once")
-            }
-            Self::Cr2Delayed(super::cr2_delayed::M::DelayedFiresEveryTime) => {
-                Some("delayed-fires-every-time")
-            }
+            Self::Cr2Delayed(m) if delayed_toggle(m).is_some() => delayed_toggle(m),
             Self::Cr2Queries(super::cr2_queries::M::LookAtFirstSeat) => Some("look-at-first-seat"),
-            Self::Cr2Delayed(super::cr2_delayed::M::UntilNamedMissing) => {
-                Some("until-return-dropped")
-            }
             Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
                 Some("until-exile-unguarded")
             }
@@ -553,6 +542,22 @@ const fn combat_toggle(m: super::cr2_combat::M) -> Option<&'static str> {
     match m {
         super::cr2_combat::M::BlocksReadAsAttacks => Some("blocks-read-as-attacks"),
         super::cr2_combat::M::MustAttackAsCant => Some("must-attack-as-cant"),
+        _ => None,
+    }
+}
+
+/// The compile toggle of a delayed-trigger mutant that real cards obey too (CR 603.7, 610.3, 610.4).
+const fn delayed_toggle(m: super::cr2_delayed::M) -> Option<&'static str> {
+    use super::cr2_delayed::M;
+    match m {
+        M::DelayedNeverMade => Some("next-end-return-dropped"),
+        M::DelayedRunsAtOnce => Some("next-end-returns-at-once"),
+        M::DelayedFiresEveryTime => Some("delayed-fires-every-time"),
+        // A real card's permanents that phased out phase in at the untap step (CR 610.4a).
+        M::UntilNamedMissing | M::UntilPhaseNeverReturns | M::UntilPhaseInAtUntap => {
+            Some("until-return-dropped")
+        }
+        M::UntilPhaseWhenAlreadyLeft => Some("until-exile-unguarded"),
         _ => None,
     }
 }

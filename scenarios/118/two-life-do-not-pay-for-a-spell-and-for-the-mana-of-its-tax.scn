@@ -1,0 +1,30 @@
+# A spell may be cast for 2 life rather than its mana cost, and costs {1} more. The only land that is untapped
+# asks for 1 life for its mana. The player has 2: with the mana made there are 1 left.
+scenario two-life-do-not-pay-for-a-spell-and-for-the-mana-of-its-tax
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Reverence" oracle 475099d9-4743-420a-ada8-3932f5ef9e82
+def "Test Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Test City" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Test Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 2
+card p2 battlefield "Test Sphere" as @sphere
+card p1 battlefield "Test City" as @land
+card p1 battlefield "Test Swamp" as @swamp tapped
+card p2 battlefield "Ash Bear" as @bear
+card p1 hand "Test Reverence" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell

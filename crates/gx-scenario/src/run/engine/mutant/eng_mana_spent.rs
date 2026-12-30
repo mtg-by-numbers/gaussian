@@ -28,6 +28,8 @@ group! {
     WornManaOfNoSource,
     /// Mana of the creature type its source chose says nothing of its source (CR 106.3, 106.6).
     TypedManaOfNoSource,
+    /// A source that chose no creature type adds no mana (wrong, ruling of 2022-02-18).
+    ManaOfNoTypeNotAdded,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +43,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaSourceMarksShared, "mana-source-marks-shared"),
     (M::WornManaOfNoSource, "worn-mana-of-no-source"),
     (M::TypedManaOfNoSource, "typed-mana-of-no-source"),
+    (M::ManaOfNoTypeNotAdded, "mana-of-no-type-not-added"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -57,6 +60,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "mana-of-a-chosen-type-from-an-artifact-gives-counters",
             "mana-of-a-chosen-type-answers-two-real-cards",
         ],
+    ),
+    (
+        M::ManaOfNoTypeNotAdded,
+        &["106.6"],
+        &["mana-of-a-real-land-with-no-chosen-type-pays-for-nothing"],
     ),
     (
         M::ManaSpentReadsZero,
@@ -149,4 +157,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ManaSourceMarksShared, "gx-core::mana::spent"),
     (M::WornManaOfNoSource, "gx-core::control::step::pool"),
     (M::TypedManaOfNoSource, "gx-core::mana::spent"),
+    (M::ManaOfNoTypeNotAdded, "gx-core::exec::seat_ops"),
 ];

@@ -14,6 +14,7 @@ use gx_prog::spell_legs;
 use gx_state::event::{Event, EventKind, counter};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{OBJ, PART, Paid, emit};
@@ -65,7 +66,12 @@ fn cant<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether `seat` can pay every energy leg of `costs` together, their
 /// amounts summed (CR 107.14, 118.3).
-pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn payable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     costs: &[Leg],
@@ -131,19 +137,47 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     nx: u8,
 ) -> Result<Paid, StepError> {
     let n = u32::from(n).saturating_mul(times(cx, f));
+    let src = cx.read(f.at as usize + OBJ, 4) as u32;
     if !enough(cx, seat, n) {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;
+    Ok(if remove(cx, f, (seat, n), src)? {
+        Paid::On(Flow::Continue)
+    } else {
+        Paid::Fail
+    })
+}
+
+/// Pays `n` energy of `seat` for the spell `o` that frame `f` casts (CR 107.14, 601.2h), which has moved on already;
+/// false where that cannot be done.
+pub(in crate::control) fn for_spell<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (seat, n): (u8, u16),
+    o: ObjRef,
+) -> Result<bool, StepError> {
+    let n = u32::from(n);
+    Ok(enough(cx, seat, n) && remove(cx, f, (seat, n), o.to_u32())?)
+}
+
+/// Removes `n` energy counters from `seat` for `src`; false where they stay.
+fn remove<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (seat, n): (u8, u32),
+    src: u32,
+) -> Result<bool, StepError> {
     // Engine point (CR 107.14): wrong, one counter leaves whatever the cost.
     let take = if gx_state::mutant::on("energy-cost-takes-one") {
         n.min(1)
     } else {
         n
     };
-    let ev = event(seat, cx.read(f.at as usize + OBJ, 4) as u32, take);
-    if !emit(cx, f, &ev)? {
-        return Ok(Paid::Fail);
-    }
-    Ok(Paid::On(Flow::Continue))
+    emit(cx, f, &event(seat, src, take))
 }

@@ -1,0 +1,59 @@
+# CR 101.4, 608.2d. A sorcery (a7be1624) has each player choose a land of theirs of each basic land type; all of those go
+# back to their owners' hands at once. p1 chooses two lands for the two types that one of them has.
+scenario a-real-land-of-each-basic-land-type-goes-back-to-its-owners-hand
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag choice return land oracle multiplayer
+def "Stand-in Main" oracle a7be1624-04cc-4ed5-8b05-63b633893dee
+def "Two Shores" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Bare Tower" oracle c23e5b80-08d2-4e24-9908-fe2aa4f30f6f
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Main" as @s
+card p1 battlefield "Two Shores" as @d
+card p1 battlefield "Shore" as @i
+card p1 battlefield "Bare Tower" as @t
+card p2 battlefield "Wood" as @f
+card p2 battlefield "Wood" as @g
+mana p1 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d
+
+[expect]
+decision p1 choose
+offered choose @d
+offered choose @i
+
+[actions]
+p1 choose @i
+
+[expect]
+decision p2 choose
+zone @d battlefield
+
+[actions]
+p2 choose @f
+
+[expect]
+zone @d hand
+zone @i hand
+zone @f hand
+zone @t battlefield
+zone @g battlefield
+stack 0

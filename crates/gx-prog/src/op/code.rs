@@ -603,7 +603,7 @@ ops! {
     Airbend = 0xB4 "AIRBEND" Overflow [Obj Index None] reads [ZONE] chars [] emits [ZoneMove LinkSet];
     // CR 707.10d: `n` copies on top of the stack, ordered by their controller.
     OrderCopies = 0xB5 "ORDER_COPIES" Overflow [Val None None] reads [STACK] chars [] emits [StackWord];
-    // CR 702.62a, 702.170d: the card in exile gains suspend or becomes plotted (`casting::exiled_gains`).
+    // CR 702.62a, 702.170d: the card in exile gains suspend, or becomes plotted or foretold (`casting::exiled_gains`).
     MayPlay = 0xB6 "MAY_PLAY" Overflow [Obj Index None] reads [LINK ZONE TURN] chars [] emits [LinkSet];
     // CR 115.1, 707.10d: the only target of a stack object, when it is one object.
     SoleTarget = 0xB7 "SOLE_TARGET" Overflow [Dst Obj None] reads [STACK] chars [] emits [];

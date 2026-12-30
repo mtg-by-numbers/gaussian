@@ -1,0 +1,62 @@
+# The caster of a real spell (Oracle id 85ac3efc-5e19-4661-b52f-116f57e39581) is one mana short. A creature
+# makes it for a card exiled from the graveyard, which has mana value 6 together, just the evidence. A card
+# exiled for the mana isn't exiled for the evidence too: the caster isn't asked, and casts it without (CR
+# 701.59b, 118.3).
+scenario a-real-spell-asks-for-no-evidence-that-its-own-mana-takes-85ac3efc
+cites 701.59b
+source cr-rule 701.59b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Evidence Stand-in" oracle 85ac3efc-5e19-4661-b52f-116f57e39581
+def "Test Tender" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Evidence Stand-in" as @s
+card p1 battlefield "Test Tender" as @tender
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Small Elf" as @one
+card p2 battlefield "Ash Bear" as @foe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+[expect]
+offered choose @foe
+
+[actions]
+p1 choose target @foe
+
+[expect]
+not-offered choose yes
+offered activate @tender 2
+
+[actions]
+p1 activate @tender ability 2
+p1 choose @one
+
+[expect]
+count p1 stack 1
+zone @one exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @foe 4
+toughness @foe 3

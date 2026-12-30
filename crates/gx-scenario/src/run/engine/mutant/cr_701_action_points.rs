@@ -149,6 +149,12 @@ group! {
     /// Manifest dread with an empty library is no manifest dread: nothing
     /// that listens for one triggers (CR 701.62b).
     DreadEmptySilent,
+    /// No trigger hears that a player manifested dread (CR 701.62b).
+    DreadTriggerSilent,
+    /// The event of a manifested dread does not say which card it put into the graveyard (CR 701.62a, 603.2).
+    DreadNamesNoCard,
+    /// A saddled permanent that is saddled again becomes saddled anew (CR 702.171b).
+    SaddledAgainIsHeard,
     /// A face-down instant or sorcery card turns face up instead of being
     /// revealed and left face down (CR 701.40g, 701.58g).
     SpellTurnsFaceUp,
@@ -221,6 +227,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DreadNoGraveyard, "dread-no-graveyard"),
     (M::DreadRefusedCardStays, "dread-refused-card-stays"),
     (M::DreadEmptySilent, "dread-empty-silent"),
+    (M::DreadTriggerSilent, "dread-unheard"),
+    (M::DreadNamesNoCard, "dread-names-no-card"),
+    (M::SaddledAgainIsHeard, "saddled-again-is-heard"),
     (M::SpellTurnsFaceUp, "spell-turns-face-up"),
     (M::AttachReverted, "attach-does-nothing"),
     (M::EquipReattaches, "reattach-to-same-host"),
@@ -238,6 +247,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MillShortDoesNothing, &["701.17b"]),
     (M::MillShortStops, &["701.17d"]),
     (M::ScryZeroLooks, &["701.22b"]),
+    (M::DreadTriggerSilent, &["701.62b"]),
     (M::SurveilZeroLooks, &["701.25c"]),
     (M::RevealMovesCard, &["701.20b"]),
     (M::RevealTwiceHides, &["701.20c"]),
@@ -443,6 +453,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["manifest-dread-triggers-even-on-an-empty-library"],
     ),
     (
+        M::DreadNamesNoCard,
+        &["701.62a"],
+        &[
+            "a-real-creature-gives-back-the-card-that-a-manifested-dread-put-away",
+            "a-real-manifested-dread-that-could-manifest-neither-card-gives-back-one-of-two",
+        ],
+    ),
+    (
+        M::SaddledAgainIsHeard,
+        &["702.171b"],
+        &[
+            "a-real-mount-mills-the-first-time-it-becomes-saddled-in-a-turn",
+            "a-real-mount-that-another-card-saddles-again-does-not-mill-again",
+        ],
+    ),
+    (
         M::FaceDownPutIsPlain,
         &["708.3"],
         &[
@@ -514,6 +540,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DreadNoGraveyard, "gx-core::exec"),
     (M::DreadRefusedCardStays, "gx-core::exec"),
     (M::DreadEmptySilent, "gx-core::exec"),
+    (M::DreadTriggerSilent, "gx-core::trigger::program"),
+    (M::DreadNamesNoCard, "gx-core::exec"),
+    (M::SaddledAgainIsHeard, "gx-core::exec::status"),
     (M::SpellTurnsFaceUp, "gx-core::exec::faces"),
     (M::AttachReverted, "gx-core::exec::attach"),
     (M::EquipReattaches, "gx-core::exec::attach"),

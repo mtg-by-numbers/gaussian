@@ -306,7 +306,11 @@ pub fn source(ev: &Event) -> Option<u32> {
 #[cold]
 #[inline(never)]
 fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
-    let you = you_of(g, ch, e);
+    let you = doer_of(g, ch, e);
+    // Engine point (CR 109.5, 122.6; wrong): the row of an effect hears every player.
+    if e.shield != NIL && gx_state::mutant::on("made-row-hears-every-putter") {
+        return true;
+    }
     // Engine point (CR 122.6a; wrong): the player is the permanent's controller.
     let putter = if gx_state::mutant::on("counter-putter-is-recipient-controller") {
         controller_of(g, ch, ev.a)

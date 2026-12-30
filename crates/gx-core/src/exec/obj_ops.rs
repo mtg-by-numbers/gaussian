@@ -24,6 +24,20 @@ pub(super) fn live_existing<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<
     (!(s.zone == bf && s.status & status::PHASED_OUT != 0 || ceased(&r, s))).then_some(si)
 }
 
+/// Whether the object `v` is the one it was: a permanent that is phased out has not left the battlefield
+/// (CR 610.3a, 702.26d; [`ceased`]).
+pub(super) fn has_not_left<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> bool {
+    // Engine point (CR 702.26d): wrong, one that is phased out has left.
+    if gx_state::mutant::on("phased-out-source-has-left") {
+        return live_existing(g, v).is_some();
+    }
+    let there = live(g, v);
+    let r = g.regions();
+    there
+        .and_then(|si| r.slots.get(si))
+        .is_some_and(|s| !ceased(&r, s))
+}
+
 /// Whether `s` is the resolving object itself, of a player who has left: its text goes on, but there is no
 /// such object to find or act on any more (CR 608.2m, 800.4a).
 pub(super) fn ceased<B: ?Sized>(r: &Regions<'_, B>, s: &Slot) -> bool {

@@ -141,6 +141,14 @@ pub(super) fn retraced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.read(at + AT, 2) as u16 & RETRACED != 0
 }
 
+/// Whether the way that the spell of the frame at `at` is cast asks for something ([`retraced`], [`how`]).
+pub(super) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> bool {
+    cx.read(at + AT, 2) as u16 & (RETRACED | HOWS << HOW) != 0
+}
+
 /// What the spell of the frame at `at` is cast for by an escape, harmonize or mayhem its card was given.
 pub(super) fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

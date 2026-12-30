@@ -1,0 +1,29 @@
+# A real creature (Oracle id 0953772c-9374-4616-9c04-5838aaf626c9) has an ability for two mana and evidence 2.
+# Its player has one mana, a creature that makes one for a card exiled from the graveyard, and a graveyard of
+# mana value 2: that card is the mana or the evidence, not both (CR 118.3, 602.2b).
+scenario a-real-ability-is-not-offered-where-its-own-mana-takes-the-evidence
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Evidence Stand-in" oracle 0953772c-9374-4616-9c04-5838aaf626c9
+def "Test Tender" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @hero
+card p1 battlefield "Test Tender" as @tender
+card p1 graveyard "Ash Bear" as @two
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @tender 1
+not-offered activate @hero 0

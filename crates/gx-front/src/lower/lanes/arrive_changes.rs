@@ -261,13 +261,18 @@ struct Arrives<'a> {
     /// The lasting change, with `null` for none, and how long it lasts, with `None` for no end.
     changes: &'a Value,
     until: Option<&'a Value>,
-    /// The state beside the change: that it attacks.
+    /// The state beside the change: that it attacks, or that it is transformed.
     beside: Option<&'a Value>,
 }
 
+/// Whether the state `s` of an arrival is that the permanent enters transformed (CR 712.11a).
+fn transformed(s: &Value) -> bool {
+    s.str() == Some("Transformed")
+}
+
 /// Whether `v` is a `Move` onto the battlefield with a state `Changes(..)` or `ChangesUntil {..}`, alone or
-/// beside `Attacking`, or with no state and more than one kind of counter, and no qualifiers or
-/// arrival-controller override.
+/// beside `Attacking`, or with no state and more than one kind of counter, or transformed with counters, and no
+/// qualifiers or arrival-controller override.
 fn moved_parts(inst: &Value) -> Option<Arrives<'_>> {
     let (_, "Move", ma) = effect_op(inst)? else {
         return None;
@@ -275,6 +280,9 @@ fn moved_parts(inst: &Value) -> Option<Arrives<'_>> {
     let b = at(at(ma, "destination"), "Battlefield");
     let arrival = at(b, "arrival");
     let (beside, state) = match at(arrival, "states").arr()? {
+        [a] if transformed(a) && !at(arrival, "counters").arr()?.is_empty() => {
+            (Some(a), &Value::Null)
+        }
         [state] => (None, state),
         [a, state] if a.get("Attacking").is_some() => (Some(a), state),
         [] if at(arrival, "counters").arr()?.len() > 1 => (None, &Value::Null),
@@ -316,9 +324,11 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
     let Arrives { ma, b, arrival, changes, until, beside } = moved_parts(inst)?;
     Some((|| {
         let mut plain = with(arrival, "states", Value::Arr(beside.into_iter().cloned().collect()));
-        // CR 122.6: the put has room for one kind of counter, the others are beside it.
+        // CR 122.6: the put has room for one kind of counter, the others are beside it; one that turns the
+        // permanent over (CR 712.11a) has room for none.
         let kinds = at(arrival, "counters").arr().unwrap_or_default();
-        let (first, others) = kinds.split_at(kinds.len().min(1));
+        let room = usize::from(!beside.is_some_and(transformed));
+        let (first, others) = kinds.split_at(kinds.len().min(room));
         if !others.is_empty() {
             plain = with(&plain, "counters", Value::Arr(first.to_vec()));
         }
@@ -333,7 +343,10 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
         if !is_put {
             return Err(shape("arrival"));
         }
-        out.extend(counters_on(arrival, others, idx)?);
+        // Wrong lowering (scenario mutant, CR 122.6): what turns over gets no counters.
+        if room > 0 || !crate::toggle::on("turned-arrival-loses-its-counters") {
+            out.extend(counters_on(arrival, others, idx)?);
+        }
         match until {
             _ if null(Some(changes)) => {}
             None => out.extend(changes_on(changes, idx)?),

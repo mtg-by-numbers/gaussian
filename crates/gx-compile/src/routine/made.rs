@@ -16,7 +16,7 @@ use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
 use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Recipient, SeatAbility};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{
     BodyAct, BodyOn, BodyStep, DamageHow, MadeChange, MadeEvent, MadePrinted, MadeReplacement,
     MadeTo, RedirectTo, RiderThen, ShieldTextOf,
@@ -54,7 +54,12 @@ fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     // The one the row keeps: where the damage goes, whom it was for, else what deals it. The
     // maker is a filter row and needs no place: the shield row keeps it as its source.
     let dest = destination(x);
-    let kept = dest.as_ref().or(to_one).or(from.as_ref());
+    let player = event_player(to, dest.is_none() && from.is_none())?;
+    let kept = dest
+        .as_ref()
+        .or(to_one)
+        .or(from.as_ref())
+        .or(player.as_ref());
     let is_kept = |r: &Recipient| kept.is_some_and(|k| same(k, r));
     let two = || Refusal::from("engine:replacement names two objects");
     // The chosen source has the place of the maker where the row keeps another object already.
@@ -90,7 +95,7 @@ fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         (None, MadeTo::Named(to)) => Some(to.clone()),
         (None, MadeTo::Described { .. }) => None,
     };
-    let mut def = rewrite(x, *kind)?;
+    let mut def = rewrite(x, *kind, &mut pf)?;
     if let Some(then) = &x.then {
         let dealt = !matches!(x.change, MadeChange::Prevent(_));
         def.routine = crate::replace::body::beside_damage(then, dealt, &mut pf)?;
@@ -113,6 +118,24 @@ fn row(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     }
     t.next = next;
     Ok(())
+}
+
+/// The player the event names where the damage is described as dealt to them or to what they control: the row
+/// keeps them, and "that player" in its filter is they (CR 608.2c, 611.2c). Refused unless the row is `free` to.
+fn event_player(to: &MadeTo, free: bool) -> Result<Option<Recipient>, Refusal> {
+    let that = PlayerSet::One(PlayerRef::EventSubject);
+    let MadeTo::Described {
+        objects: Some(theirs),
+        players,
+    } = to
+    else {
+        return Ok(None);
+    };
+    let both = *players == Some(that) && *theirs == Filter::Controller(Relation::EventSubject);
+    if both && !free {
+        return Err("engine:replacement names two objects".into());
+    }
+    Ok(both.then_some(Recipient::Players(that)))
 }
 
 /// Whether the row of `x` reads the object that makes it: as what deals the damage of its text, as where the
@@ -259,9 +282,7 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
             (code, None) if code >= filter::PROGRAM => false,
             _ => return Err("engine:made replacement recipients".into()),
         };
-        if def.source != filter::ANY {
-            return Err("engine:made replacement source".into());
-        }
+        source_read(&def, seat)?;
         let form = form | u16::from(c.push_shield(def)?);
         let op = |o: &str| format!("SHIELD {o}, #{SHIELD_ALL}, #{form}");
         if seat {
@@ -272,6 +293,18 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
         } else {
             t.lines.push(op(&format!("#{SHIELD_NO_RECIPIENT}")));
         }
+    }
+    Ok(())
+}
+
+/// Refuses a row `def` that asks for a source, but for who puts counters on something: that is asked of the
+/// player the row is of (CR 109.5, 122.6), unless it is `seat`'s own.
+fn source_read(def: &ReplDef, seat: bool) -> Result<(), Refusal> {
+    let putter = def.kind == crate::replace::kind::ADD_COUNTERS
+        && matches!(def.source, filter::YOU | filter::OPPONENT)
+        && !seat;
+    if def.source != filter::ANY && !putter {
+        return Err("engine:made replacement source".into());
     }
     Ok(())
 }
@@ -300,7 +333,17 @@ fn described(
     if players == Some(&PlayerSet::One(PlayerRef::Chosen)) {
         return Err(crate::filter::CHOSEN_SITE.into());
     }
-    let codes = dmgrepl_any::recipients(objects, players, |f| pf.made_affected(f))?;
+    // "That player or a permanent that player controls": the player the row keeps.
+    let that = players == Some(&PlayerSet::One(PlayerRef::EventSubject));
+    if that && objects.is_some_and(|f| *f != Filter::Controller(Relation::EventSubject)) {
+        return Err("engine:replacement recipients".into());
+    }
+    let kept = PlayerSet::One(PlayerRef::Chosen);
+    let players = if that { Some(&kept) } else { players };
+    let codes = dmgrepl_any::recipients(objects, players, |f| match that {
+        true => pf.made_of_player(f),
+        false => pf.made_affected(f),
+    })?;
     match codes[..] {
         [one] => Ok(one),
         _ => Err("engine:replacement recipients".into()),
@@ -350,7 +393,11 @@ fn same(a: &Recipient, b: &Recipient) -> bool {
 }
 
 /// The definition for the change `x` makes to damage of class `dk`, its codes still 0.
-fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
+fn rewrite(
+    x: &MadeReplacement,
+    dk: DamageClass,
+    pf: &mut crate::replace::ProgFilters<'_>,
+) -> Result<ReplDef, Refusal> {
     of_one_time(x.once && x.whole)?;
     // A text beside damage that is dealt is about one source, whose damage is then one event (CR 615.8).
     let of_one = x.chosen.is_some() && x.amount.is_none();
@@ -371,6 +418,11 @@ fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
                 return Err("engine:replacement rewrite of some of the damage".into());
             }
             return Ok(def);
+        }
+        // CR 107.3a, 614.1a: that much plus what the row keeps, each time.
+        MadeChange::More => {
+            let routine = crate::replace::body::plus_kept(pf)?;
+            return Ok(dmgrepl_any::template(dk, 0, routine));
         }
         MadeChange::Redirect(to) => {
             let sub = match to {

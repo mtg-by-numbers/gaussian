@@ -1,0 +1,69 @@
+# A sorcery is cast with retrace for {1}{B} and {1} more: a land card is discarded, and evidence 6 is collected. The
+# graveyard holds a card of five mana, one of two and a land; the discarded land adds nothing to the evidence. So the
+# creature that exiles a card of the graveyard for mana can take the land there, and neither of the two others.
+scenario a-real-card-that-the-evidence-needs-is-no-choice-for-mana-though-a-discard-adds-one
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag costs casting mana oracle multiplayer
+def "Emblem Maker" oracle 108ae90a-50fa-4cfd-b751-d630e41425fe
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Big Wolf" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Black Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Proof Spell" oracle 96480e86-70a8-401d-abf8-a7d509311b73
+def "Grave Druid" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Tax Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 battlefield "Emblem Maker" as @w counter loyalty 9
+card p2 battlefield "Tax Orb" as @orb
+card p1 graveyard "Proof Spell" as @a
+card p1 battlefield "Black Marsh" as @m
+card p1 battlefield "Black Marsh" as @n
+card p1 battlefield "Grave Druid" as @g
+card p1 hand "Black Marsh" as @d
+card p1 graveyard "Black Marsh" as @x
+card p1 graveyard "Big Wolf" as @y
+card p1 graveyard "Small Bear" as @z
+card p2 battlefield "Small Bear" as @foe
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a as retrace
+p1 choose yes
+p1 activate @m
+p1 activate @n
+p1 activate @g ability 3
+
+[expect]
+decision p1 choose
+offered choose @x
+not-offered choose @y
+not-offered choose @z
+
+[actions]
+p1 choose @x
+p1 choose @d
+p1 choose @y
+p1 choose @z
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @a stack
+zone @x exile
+zone @y exile
+zone @z exile
+zone @d graveyard
+pool p1 0

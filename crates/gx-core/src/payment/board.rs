@@ -9,8 +9,8 @@ use gx_state::event::mana;
 use super::search::{Ask, Move};
 use super::step::bit;
 use super::table::{
-    CELLS, FEES, Fee, Goes, OBJS, OWN, Own, PLAIN, Plain, Play, Power, ROWS, Row, Seat, Set, Split,
-    State, Zone, flag,
+    CELLS, FEES, Fee, Goes, OBJS, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State,
+    Sum, Zone, flag,
 };
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
@@ -38,8 +38,8 @@ pub struct Board {
     pub own: [Own; OWN],
     /// How many parts of its own cost.
     pub owns: u8,
-    /// [`Play::power`].
-    pub power: Option<Power>,
+    /// [`Play::sum`].
+    pub sum: Option<Sum>,
     /// [`Play::near`].
     pub near: Option<(Set, u8)>,
     /// [`Play::split`].
@@ -98,7 +98,7 @@ impl Board {
             goes: Goes::Stays,
         }; OWN],
         owns: 0,
-        power: None,
+        sum: None,
         near: None,
         split: None,
         delve: 0,
@@ -227,7 +227,7 @@ impl Board {
             life: self.life,
             energy: self.energy,
             own: self.own.get(..self.owns.into()).unwrap_or(&[]),
-            power: self.power.as_ref(),
+            sum: self.sum.as_ref(),
             near: self.near,
             split: self.split,
             delve: self.delve,

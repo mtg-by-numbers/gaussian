@@ -1,0 +1,54 @@
+# Four seats. A real instant (Oracle id c338eedb-9b70-4b77-b5d6-8ea74b7bea3e) has "forage or pay {B}" as an
+# additional cost. Paid with three cards it is a forage (CR 701.61a), which a real creature (Oracle id
+# 5ded56df-c7d5-4043-85df-410f47219faa) of p1 hears and the one of p2 does not.
+scenario a-real-creature-grows-as-its-controller-forages-for-a-spell
+cites 701.61a
+source cr-rule 701.61a
+seats 4
+format commander
+tag keyword trigger cost cast oracle multiplayer
+def "Forage Friend" oracle 5ded56df-c7d5-4043-85df-410f47219faa
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Forage Removal" oracle c338eedb-9b70-4b77-b5d6-8ea74b7bea3e
+
+[setup]
+card p1 battlefield "Forage Friend" as @c
+card p2 battlefield "Forage Friend" as @o
+card p1 hand "Forage Removal" as @k
+card p2 battlefield "Ash Bear" as @v
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+card p1 graveyard "Ash Bear" as @g3
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @v mode 0
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+
+[expect]
+counter @c +1/+1 1
+counter @o +1/+1 0
+zone @v graveyard

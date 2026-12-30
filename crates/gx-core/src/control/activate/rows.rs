@@ -8,6 +8,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+use gx_prog::filter::atom::ANY_COUNTER;
 use gx_prog::spell::{Ability, Timing};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -554,6 +555,21 @@ impl Built {
                 None => self.t.full = 1,
             }
         }
+    }
+
+    /// The cell that counts the counters of `kind` on object `obj`, if the rows spend some; `None` where the
+    /// rows spend them as another kind ([`ANY_COUNTER`]).
+    pub fn counters(&self, obj: u8, kind: u8) -> Option<Option<usize>> {
+        let mut at = None;
+        let limits = self.limits.iter().take(self.t.cells.into()).enumerate();
+        for (i, k) in limits.filter_map(|(i, l)| Some((i, parts::kind_of(l, obj)?))) {
+            if k == kind {
+                at = Some(i);
+            } else if [k, kind].contains(&ANY_COUNTER) {
+                return None;
+            }
+        }
+        Some(at)
     }
 
     /// The cell of the limit `name` on object `obj`, which has `left` now, counted from 1; 0 when

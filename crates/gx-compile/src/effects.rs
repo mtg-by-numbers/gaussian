@@ -131,7 +131,7 @@ pub const CAST_FREE: u16 = 1;
 /// 608.2g): `begin_cast::check_may` poses `YES`/`NO` only when at least one
 /// face is legally and affordably castable.
 pub const CAST_MAY: u16 = 2;
-/// `CAST`'s `b` bit: `c` is the seat that casts and is asked, and there is no cap
+/// `CAST`'s `b` bit: `c` is the seat that casts and is asked, with a cap or none above its low byte
 /// (`gx_core::exec::cast_flag::BY`, CR 608.2d, 608.2g).
 pub const CAST_BY: u16 = 4;
 /// `CAST`'s `b` bit: "you may play", so a land counts (`gx_core::exec::cast_flag::PLAY`; CR 305.2, 305.3).
@@ -388,7 +388,8 @@ fn parts(
                 | Change::PlayLandsFromGraveyard(_)
                 | Change::PlayLimited { .. }
                 | Change::PlayFromExile { .. }
-                | Change::PlayFromYards { .. } => return m1p::permit::not_built(),
+                | Change::PlayFromYards { .. }
+                | Change::CostInstead { .. } => return m1p::permit::not_built(),
                 Change::RetainMana(_) => return m1p::mana::not_built(),
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
@@ -397,9 +398,7 @@ fn parts(
                 | Change::NoLifeLoss
                 | Change::LookFaceDown
                 | Change::LookExiled(_)
-                | Change::CastEnters { .. } => {
-                    return m1p::small::not_built();
-                }
+                | Change::CastEnters { .. } => return m1p::small::not_built(),
                 Change::CantHaveKeyword(_) => return Err("engine:can't have for a duration".into()),
                 Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })

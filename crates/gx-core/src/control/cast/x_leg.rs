@@ -23,7 +23,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
-use super::{FrameRef, X_AT};
+use super::FrameRef;
 use crate::control::{Ctx, GameStore};
 
 /// Whether the spell in `slot` pays an X in its additional cost.
@@ -62,6 +62,11 @@ pub(super) fn announces_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 ) -> bool {
     let alt = cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::ALT != 0;
     announces_for(cx.g, cx.env.derive.prog, slot, alt)
+}
+
+/// Whether the additional cost of the spell in `slot` takes X life or X objects (CR 107.3a).
+pub(super) fn takes<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) -> bool {
+    leg_of(g, prog, slot).is_some()
 }
 
 /// The X leg of the spell in `slot`.
@@ -178,7 +183,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         spell_legs::EXILE_GY_X => spell_legs::EXILE_FROM_GRAVEYARD,
         _ => return l,
     };
-    let x = cx.read(f.at as usize + X_AT, 2) as u16;
+    let x = cx.x_of(f);
     // The wrong engine (scoped point `XLifePaysNothing`) pays no life.
     let n = if l.kind == spell_legs::LIFE_X && gx_state::mutant::on("x-life-pays-nothing") {
         0

@@ -328,7 +328,7 @@ impl Ahead {
     pub fn hope(&self, end: &End, s: &State, mut there: There, mut units: u32) -> bool {
         // Energy, the battlefield and what is untapped only grow less.
         let zones = self.zones(s);
-        if !end.owed(&zones, self.life(end, s)) || !end.leave(&zones).met() {
+        if !end.owed(&zones, self.life(end, s)) || !end.leave(&zones, 0).met() {
             return false;
         }
         let cards = (end.play.delve & zones.yard).count_ones();

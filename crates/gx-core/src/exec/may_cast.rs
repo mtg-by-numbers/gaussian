@@ -217,7 +217,8 @@ impl Exec<'_> {
     }
 
     /// `MAY_PLAY obj, #flags`: the card in exile that `obj` names has something it keeps while it is
-    /// there: suspend (CR 702.62a), or that its owner plotted it this turn (CR 702.170d).
+    /// there: suspend (CR 702.62a), that its owner plotted it this turn (CR 702.170d) or that it
+    /// became foretold this turn (CR 702.143d).
     pub(super) fn may_play_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -229,9 +230,12 @@ impl Exec<'_> {
             return Ok(());
         };
         let flags = Self::imm(b);
-        if flags & (exiled_gains::SUSPEND | exiled_gains::PLOTTED) == 0 {
-            return Err(ExecError::Operand { pc, op });
-        }
+        let link = match flags {
+            exiled_gains::SUSPEND => GIVEN_SUSPEND,
+            exiled_gains::PLOTTED => PLOTTED,
+            exiled_gains::FORETOLD => crate::marks::link::FORETOLD,
+            _ => return Err(ExecError::Operand { pc, op }),
+        };
         let ctl = (self.ctx.slots.get(Ctx::Controller as usize)).map_or(0, |&c| c as u8);
         let slot = live(g, obj);
         let r = g.regions();
@@ -247,10 +251,10 @@ impl Exec<'_> {
             true => ctl,
             false => owner,
         };
-        let (link, value) = if flags & exiled_gains::SUSPEND != 0 {
-            (GIVEN_SUSPEND, 1)
+        let value = if link == GIVEN_SUSPEND {
+            1
         } else {
-            (PLOTTED, foretell::value(owner, r.turn_plan.turn_no))
+            foretell::value(owner, r.turn_plan.turn_no)
         };
         let ev = Event::new(K::LinkSet, 0)
             .with_a(obj)

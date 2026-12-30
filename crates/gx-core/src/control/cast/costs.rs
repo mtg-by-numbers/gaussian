@@ -20,7 +20,7 @@
 use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::part::{Does, Part, Takes, from};
+use gx_prog::part::{Does, Part, Takes, To, from};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
@@ -33,7 +33,8 @@ use gx_view::derive::{Buffer, ViewId};
 
 use super::super::activate::SLOT_WORDS;
 use super::super::activate::costs::{self, event, power};
-use super::super::combat::SlotSet;
+use super::super::combat::{SlotSet, members};
+use super::super::question::hand;
 use super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
@@ -48,24 +49,6 @@ const PENDING: usize = offset_of!(CastFrame, reserve);
 /// A candidate's code operand: slot `i` is `i + 16`, as targets are.
 const SLOT_BASE: u32 = crate::legal::operand::OBJECT_BASE;
 
-/// Whether `kind` is a non-mana leg an alternative cost pays at stage `COSTS`
-/// (CR 118.3, 118.9, 601.2b, 601.2h).
-const fn alt_leg_kind(kind: u8) -> bool {
-    matches!(
-        kind,
-        leg::TAP_UNTAPPED
-            | leg::SACRIFICE
-            | leg::DISCARD
-            | leg::LIFE
-            | leg::MOVE
-            | leg::MOVE_EXILE
-            | spell_legs::EXILE_FROM_HAND
-            | spell_legs::EXILE_FROM_GRAVEYARD
-            | spell_legs::RETURN_FROM_GRAVEYARD
-            | spell_legs::REVEAL_HAND
-    )
-}
-
 /// The alternative cost's non-mana leg of the spell in `slot`, if any.
 fn alt_leg<G: gx_state::event::EmitStore>(
     g: &mut G,
@@ -78,7 +61,7 @@ fn alt_leg<G: gx_state::event::EmitStore>(
         .get(usize::from(slot))
         .map(|s| (s.card, s.face))?;
     let rec = prog.casting(card, face).iter().find(|c| c.alternative())?;
-    alt_leg_kind(rec.alt.kind).then_some(rec.alt)
+    (rec.alt.kind != 0).then_some(rec.alt)
 }
 
 /// The non-mana leg of the flashback permission the spell in `slot` was cast
@@ -98,13 +81,10 @@ fn flashback_leg<G: gx_state::event::EmitStore>(
         return None;
     }
     let rec = prog.casting(card, face).iter().find(|c| c.flashback())?;
-    alt_leg_kind(rec.alt.kind).then_some(rec.alt)
+    (rec.alt.kind != 0).then_some(rec.alt)
 }
 
-/// The leg this cast pays at stage `COSTS`: the alternative cost's non-mana
-/// part when the frame took the alternative (CR 601.2b, 118.9), else the
-/// sacrifice of a kicker the caster paid (CR 702.33a, 118.3) or a required
-/// additional cost / retrace discard leg.
+/// The part of its cost that this cast pays now, at stage `COSTS` (CR 601.2h).
 pub(in crate::control) fn cost_leg<
     J: Journal,
     L: FullLog + ?Sized,
@@ -116,12 +96,20 @@ pub(in crate::control) fn cost_leg<
     o: ObjRef,
 ) -> Option<Leg> {
     let legs = own_legs(cx, f, o);
-    super::splice_legs::current(cx, f, o, legs)
+    super::splice_legs::current(cx, f, o, &legs)
 }
 
+/// The most parts of a cast's own cost that are no mana.
+pub(super) const OWN: usize = 4;
+
+/// The parts of a cast's own cost that are no mana, in the order they are paid.
+pub(in crate::control) type Legs = [Option<Leg>; OWN];
+
 /// The parts of the cost of the cast in frame `f` that are no mana, without those of cards spliced onto it:
-/// the one its face, its kicker or its alternative cost asks for, and beside it the card discarded for
-/// retrace or jump-start (CR 118.8, 702.81a, 702.133a). One part is the first of the two.
+/// the cost paid in place of its mana cost, what the way it is cast asks for, a required cost and a kicker
+/// (CR 118.8, 118.9d, 601.2b, 601.2f, 702.33a). One that leaves its objects where they are comes first, as
+/// another can take them after it, one that takes any object after one that does not, and one that takes cards of the
+/// graveyard last, as another can put them there (CR 601.2h).
 pub(in crate::control) fn own_legs<
     J: Journal,
     L: FullLog + ?Sized,
@@ -131,30 +119,82 @@ pub(in crate::control) fn own_legs<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
-) -> (Option<Leg>, Option<Leg>) {
+) -> Legs {
+    // Every part is one of a casting record.
+    if !cx.env.has_casting || no_record(cx, f, o) {
+        return [None; OWN];
+    }
     let prog = cx.env.derive.prog;
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    // CR 601.2b, 601.2h, 118.8: else a required cost.
-    let main = if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
-        super::kick::leg(cx.g, prog, o.slot, addl)
-            .or_else(|| flashback_leg(cx.g, prog, o.slot))
-            .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
-            .map(|l| super::x_leg::resolve(cx, f, l))
-            .or_else(|| super::origin::escape::leg(cx.g, prog, o.slot))
+    let price = if let Some(c) = super::origin::ruled::paid(cx, f, o) {
+        (c.alt.kind != 0).then_some(c.alt)
+    } else if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
+        flashback_leg(cx.g, prog, o.slot)
     } else {
         alt_leg(cx.g, prog, o.slot)
     };
-    let way = way_leg(cx, f, o);
-    match main {
-        // Engine point (CR 118.8, 601.2h): wrong, the cast pays one part that is no mana.
-        Some(_) if gx_state::mutant::on("way-to-cast-asks-for-one-part") => (main, None),
-        Some(_) => (main, way),
-        None => (way, None),
+    let mut parts = [
+        price,
+        way_leg(cx, f, o),
+        super::required_cost::of_slot(cx.g, prog, o.slot, addl),
+        super::kick::leg(cx.g, prog, o.slot, addl),
+    ];
+    // Most casts have none, and few more than one: only those are put in order.
+    if parts.iter().flatten().nth(1).is_some() {
+        parts = in_turn(&parts);
+    } else if let Some(i) = parts.iter().position(Option::is_some) {
+        parts.swap(0, i);
+    } else {
+        return parts;
     }
+    for l in parts.iter_mut().flatten() {
+        *l = super::x_leg::resolve(cx, f, *l);
+    }
+    // Engine point (CR 118.8, 601.2h): wrong, the cast pays one part that is no mana.
+    if gx_state::mutant::on("way-to-cast-asks-for-one-part") {
+        parts = [parts.into_iter().flatten().last(), None, None, None];
+    }
+    parts
 }
 
-/// What retrace, jump-start or an escape its card was given asks for beside the cost of the cast in frame `f` (CR
-/// 702.81a, 702.133a, 702.138a).
+/// Whether the spell in frame `f` has no casting record of its own, none that a rule gives, and no way it is cast
+/// that asks for something ([`way_leg`]): most spells.
+fn no_record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> bool {
+    let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)) else {
+        return true;
+    };
+    let (card, face, as_) = (s.card, s.face, s.cast_as);
+    as_ != super::origin::JUMP_START
+        && cx.env.derive.prog.casting(card, face).is_empty()
+        && !super::price::asks(cx, f.at.into())
+        && super::origin::ruled::of_frame(cx, f).is_none()
+}
+
+/// `parts` in the order they are paid ([`own_legs`]).
+#[cold]
+#[inline(never)]
+fn in_turn(parts: &Legs) -> Legs {
+    let mut out = [None; OWN];
+    // Engine point (CR 601.2h): wrong, the cards for escape are exiled before the others get there.
+    let later = !gx_state::mutant::on("given-escape-exiles-first");
+    let turn = |l: &Leg| match l.part().does {
+        _ if !later && l.part().draws(from::YARD) => 0u8,
+        Does::Tap | Does::Show | Does::Put => 0,
+        _ => 1 + u8::from(l.filter == pf::Filter::ANY) + 2 * u8::from(l.part().draws(from::YARD)),
+    };
+    let sorted = (0..5u8).flat_map(|t| parts.iter().flatten().filter(move |l| turn(l) == t));
+    for (to, l) in out.iter_mut().zip(sorted) {
+        *to = Some(*l);
+    }
+    out
+}
+
+/// What the way that the spell in frame `f` is cast asks for beside its cost: the card discarded for retrace or
+/// jump-start, those exiled for escape (CR 702.81a, 702.133a, 702.138a).
 pub(super) fn way_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -163,29 +203,13 @@ pub(super) fn way_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     super::origin::retrace::leg(cx, f.at as usize)
         .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
         .or_else(|| super::price::how(cx, f.at.into())?.leg())
+        .or_else(|| super::origin::escape::leg(cx.g, cx.env.derive.prog, o.slot))
 }
 
 /// Whether what the part `l` takes leaves the payer's hand.
 pub(super) fn from_hand(l: &Leg) -> bool {
     let p = l.part();
     p.does == Does::Give && p.draws(gx_prog::part::from::HAND)
-}
-
-/// Whether [`own_legs`] pays its first part before the other: a part of the hand that fewer cards can
-/// pay goes first, so the wider one does not take the card it needs (CR 601.2h).
-pub(super) fn own_first(main: Option<&Leg>, beside: &Leg) -> bool {
-    // What the other part puts into the graveyard can be exiled for escape (CR 601.2h).
-    if beside.part().draws(gx_prog::part::from::YARD) {
-        return !gx_state::mutant::on("given-escape-exiles-first");
-    }
-    // Engine point (CR 601.2h): wrong, a card is discarded before the one that is exiled for its colour.
-    let kept =
-        |l: &Leg| l.kind == leg::DISCARD || !gx_state::mutant::on("wide-discard-before-exile");
-    main.is_some_and(|l| {
-        from_hand(l) && l.part().picked() && l.filter != pf::Filter::ANY && kept(l)
-    })
-        // Engine point (CR 601.2h): wrong, the wide part takes the land the other one asks for.
-        || gx_state::mutant::on("wide-discard-paid-first")
 }
 
 /// Whether `is` holds of every part of the cost of the cast in frame `f` that is paid after its mana: its
@@ -203,8 +227,7 @@ pub(in crate::control) fn each_leg<
     mut is: impl FnMut(&mut Ctx<'a, 'e, J, L, G, C>, &Leg) -> Result<bool, StepError>,
 ) -> Result<bool, StepError> {
     let (o, prog) = (obj(cx, f), cx.env.derive.prog);
-    let legs = own_legs(cx, f, o);
-    for l in [legs.0, legs.1].into_iter().flatten() {
+    for l in own_legs(cx, f, o).into_iter().flatten() {
         if !is(cx, &l)? {
             return Ok(false);
         }
@@ -283,8 +306,12 @@ fn leg_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let life = |l: Option<Leg>| l.map_or(0, |l| u32::from(l.kind == leg::LIFE) * u32::from(l.n));
     let own = (prog.casting(card, face).iter())
-        .any(|c| matches!(c.alt.kind, leg::LIFE | spell_legs::LIFE_X));
-    let mut n = if own { life(cost_leg(cx, f, o)) } else { 0 };
+        .any(|c| matches!(c.alt.kind, leg::LIFE | spell_legs::LIFE_X))
+        || super::origin::ruled::of_frame(cx, f).is_some();
+    let mut n = 0u32;
+    if own {
+        n = own_legs(cx, f, o).into_iter().map(life).sum();
+    }
     for i in 0..super::super::resolve::splice::count(cx.g, o) {
         n = n.saturating_add(life(super::splice_legs::leg_of(cx.g, prog, o, i)));
     }
@@ -337,15 +364,29 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         slot: si as u16,
         incarnation: inc,
     };
+    passes(cx, (o, seat), l, (obj, non_bf)).then_some(obj)
+}
+
+/// Whether `obj`, which `off` says is a card in a hand or graveyard, passes the filter of leg `l` of the spell `o`
+/// that `seat` casts. Expects `Chars` pulled.
+fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, seat): (ObjRef, u8),
+    l: &Leg,
+    (obj, non_bf): (ObjRef, bool),
+) -> bool {
+    let si = usize::from(obj.slot);
     let v = cx.d.view();
-    let e = chars::get(&v, si)?;
+    let Some(e) = chars::get(&v, si) else {
+        return false;
+    };
     // A card in a hand or graveyard has its owner's seat, not a controller.
     if !non_bf && e.controller() != seat {
-        return None;
+        return false;
     }
     // CR 701.61a: a graveyard card of a forage is any card; the filter is the Food's.
     if non_bf && l.kind == spell_legs::FORAGE {
-        return Some(obj);
+        return true;
     }
     let prog = cx.env.derive.prog;
     let r = cx.g.regions();
@@ -369,7 +410,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     cand.defender = crate::control::combat::defender_code(&r, &v, si, seat, &l.filter);
     cand.blocked_by = crate::control::combat::blocked_by_bits(&r, &l.filter, obj.to_u32(), &fx, 0);
-    pf::test(&l.filter, &cand, &fx).then_some(obj)
+    pf::test(&l.filter, &cand, &fx)
 }
 
 /// Whether part `p` shows a card of the hand or beholds, to stay or to be exiled: what the wrong engines of
@@ -479,6 +520,13 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         part_paid(cx, f, o, next)?;
         return pay_life(cx, f, o, (seat, l.n));
     }
+    if l.part().does == Does::Energy {
+        part_paid(cx, f, o, next)?;
+        return match costs::energy::for_spell(cx, f, (seat, l.n), o)? {
+            true => Ok(Flow::Continue),
+            false => abandon(cx, f),
+        };
+    }
     if l.kind == spell_legs::REVEAL_HAND {
         return super::behold_leg::reveal_hand(cx, f, seat, next);
     }
@@ -552,11 +600,11 @@ fn part_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     o: ObjRef,
     next: u16,
 ) -> Result<Flow, StepError> {
-    if super::splice_legs::is_part(cx, f) {
-        let beside = own_legs(cx, f, o).1.is_some();
-        return super::splice_legs::advance(cx, f, o, beside);
+    let legs = own_legs(cx, f, o);
+    if !super::splice_legs::advance(cx, f, o, &legs)? {
+        cx.set_pc(f.at, next)?;
     }
-    cx.set_pc(f.at, next).map(|()| Flow::Continue)
+    Ok(Flow::Continue)
 }
 
 /// Candidates of a tap leg past which no set of them is searched.
@@ -638,12 +686,15 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
-    if picked >= super::blight_leg::owed(&l) {
+    let owes = super::blight_leg::owed(&l).saturating_sub(picked);
+    if owes == 0 {
         return Ok(());
     }
     let l = super::forage_leg::offer(cx, (o, seat), l, picked)?;
+    let left = needed_after(cx, f, (o, seat), (&l, owes), &[0; SLOT_WORDS])?;
     each(cx, o, seat, &l, |obj| {
-        sink.push(code(class::CHOOSE, u32::from(obj.slot) + SLOT_BASE))
+        hand::has(&left, obj.slot)
+            || sink.push(code(class::CHOOSE, u32::from(obj.slot) + SLOT_BASE))
     })
 }
 
@@ -668,7 +719,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
-    if picked >= super::blight_leg::owed(&l) {
+    let owes = super::blight_leg::owed(&l).saturating_sub(picked);
+    if owes == 0 {
         return Err(StepError::OutOfRange);
     }
     let full = l;
@@ -680,6 +732,12 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.pull(ViewId::Chars)?;
     let check = watched(cx, &l)?;
     let obj = fits(cx, o, seat, &l, usize::from(si), check).ok_or(StepError::OutOfRange)?;
+    if hand::has(
+        &needed_after(cx, f, (o, seat), (&l, owes), &[0; SLOT_WORDS])?,
+        si,
+    ) {
+        return Err(StepError::OutOfRange);
+    }
     let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
     let ev = match event::paying(cx, (l.kind, l.n), obj, super::several::by(o, seat)) {
         Some(ev) if l.part().does != Does::Show => ev,
@@ -696,7 +754,12 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let food = super::forage_leg::is_food(cx, &full, obj);
     super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
     super::origin::rider::returned(cx, o, usize::from(si))?;
-    let acted = super::super::step::act_cost(cx, ev)
+    // CR 701.61a: the Food alone is the whole forage.
+    let did = match food {
+        true => costs::evidence::deed(cx, (full.kind, seat)),
+        false => None,
+    };
+    let acted = super::super::step::act_cost(cx, ev, did)
         .map_err(|e| super::super::replace::step_error(e, f))?;
     match acted {
         Acted::Done { .. } => {
@@ -745,6 +808,105 @@ fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return cx.set(f.at as usize + CURSOR, 1, picked.saturating_add(1));
     }
     Ok(())
+}
+
+/// What fits the part `l` that is being paid of the cast in frame `f` and has to be left, since the parts after it
+/// would not find their objects without it (CR 118.3, 601.2h). `l` takes `owes` more; `picked` are its own already.
+/// None where nothing would be left to pick.
+pub(super) fn needed_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+    (l, owes): (&Leg, u16),
+    picked: &SlotSet,
+) -> Result<SlotSet, StepError> {
+    let none = [0; SLOT_WORDS];
+    let takes = |l: &Leg| l.part().chosen() && l.part().gives();
+    let whole = |l: &Leg| l.part().to != To::Forage;
+    let legs = own_legs(cx, f, o);
+    let mut later = super::splice_legs::later(cx, f, o, &legs)
+        .filter(takes)
+        .peekable();
+    // Engine point (CR 601.2h): wrong, a pick may take what the next part needs.
+    if later.peek().is_none()
+        || !(takes(l) && whole(l))
+        || gx_state::mutant::on("pick-takes-what-the-next-part-needs")
+    {
+        return Ok(none);
+    }
+    let left = |cx: &mut Ctx<'_, '_, J, L, G, C>, l: &Leg| {
+        let mut fits = fitting(cx, (o, seat), l)?;
+        fits.iter_mut().zip(picked).for_each(|(w, p)| *w &= !p);
+        Ok::<_, StepError>(fits)
+    };
+    let (mut all, cands) = (costs::Apart::NONE, left(cx, l)?);
+    let mut known = all.add(cands, owes);
+    // CR 601.2h: a card that is discarded is there for the next part that takes from the graveyard.
+    let (mut fed, mut gives) = ((0, none), none);
+    if l.part().to == To::Discarded {
+        gives = cands;
+        gives.iter_mut().zip(picked).for_each(|(w, p)| *w |= p);
+    }
+    for (i, l) in later.enumerate() {
+        known &= whole(&l) && all.add(left(cx, &l)?, l.picks());
+        let set = if l.part().draws(from::YARD) {
+            passing(cx, (o, seat), &l, &gives)
+        } else {
+            none
+        };
+        if set != none {
+            known &= fed.0 == 0;
+            fed = (i + 1, set);
+        }
+    }
+    if fed.0 != 0 {
+        known &= all.room();
+        all.has(fed.0, common(&fed.1, picked));
+        fed.1.iter_mut().zip(picked).for_each(|(w, p)| *w &= !p);
+    }
+    let short = |x: usize| {
+        let (mut all, mut set) = (all.taken(x), fed.1);
+        if fed.0 == 0 {
+            return !all.met();
+        }
+        let mut one = none;
+        hand::mark(&mut one, x as u16);
+        all.has(fed.0, common(&set, &one));
+        set.iter_mut().zip(one).for_each(|(w, x)| *w &= !x);
+        !all.met_by((fed.0, set))
+    };
+    let mut out = none;
+    for x in members(&cands, 0).filter(|&x| known && short(x)) {
+        hand::mark(&mut out, x as u16);
+    }
+    Ok(if out == cands { none } else { out })
+}
+
+/// How many objects are in both sets.
+fn common(a: &SlotSet, b: &SlotSet) -> u32 {
+    a.iter().zip(b).map(|(a, b)| (a & b).count_ones()).sum()
+}
+
+/// Those cards of `set`, which are in a hand, that pass the filter of part `l` of the cost of `o`.
+fn passing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, seat): (ObjRef, u8),
+    l: &Leg,
+    set: &SlotSet,
+) -> SlotSet {
+    let mut out = [0; SLOT_WORDS];
+    for x in members(set, 0) {
+        let slot = x as u16;
+        let inc = cx.g.regions().slots.get(x).map_or(0, |s| s.incarnation);
+        let obj = ObjRef {
+            slot,
+            incarnation: inc,
+        };
+        if passes(cx, (o, seat), l, (obj, true)) {
+            hand::mark(&mut out, slot);
+        }
+    }
+    out
 }
 
 /// Every object that fits part `l` of the cost of `o`, as a set ([`each`]).
@@ -817,7 +979,7 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     f: FrameRef,
     o: ObjRef,
 ) -> Result<bool, StepError> {
-    if !cost_leg(cx, f, o).is_some_and(|l| taps_first(&l)) {
+    if !own_legs(cx, f, o).iter().flatten().any(taps_first) {
         return Ok(false);
     }
     cx.set(f.at as usize + CURSOR, 1, 0)?;
@@ -836,31 +998,16 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     f: FrameRef,
     o: ObjRef,
 ) -> Result<Flow, StepError> {
-    let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
-    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let prog = cx.env.derive.prog;
-    let (own, beside) = own_legs(cx, f, o);
-    let beside = beside.is_some();
-    let owed =
-        if beside || super::flex::owed_life(cx, f) != 0 || super::splice_legs::any(cx.g, prog, o) {
-            true
-        } else if alt {
-            cx.env.has_casting && own.is_some_and(|l| !taps_first(&l))
-        } else {
-            (addl != 0
-                && super::kick::leg(cx.g, prog, o.slot, addl).is_some_and(|l| !taps_first(&l)))
-                || (cx.env.has_casting
-                    && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
-                        .is_some_and(|l| !taps_first(&l))
-                        || way_leg(cx, f, o).is_some()
-                        || super::origin::escape::leg(cx.g, prog, o.slot).is_some()
-                        || flashback_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))))
-        };
+    let legs = own_legs(cx, f, o);
+    let owed = legs.iter().flatten().any(|l| !taps_first(l))
+        || super::flex::owed_life(cx, f) != 0
+        || super::splice_legs::any(cx.g, prog, o);
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
     // without paying the leg.
     if owed && !gx_state::mutant::on("cost-leg-skipped-after-mana") {
         cx.set(f.at as usize + CURSOR, 1, 0)?;
-        super::splice_legs::enter(cx, f, o, beside)?;
+        super::splice_legs::enter(cx, f, o, &legs)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)

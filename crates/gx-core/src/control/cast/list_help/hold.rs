@@ -718,7 +718,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             _ if at.is_some() => None,
             None => offered::cast(cx, seat, (slot, face, 0)),
             Some(Way::Yard(f, mode)) => offered::cast(cx, seat, (slot, f, mode)),
-            Some(Way::Alternative) => offered::alternative(cx, seat, (slot, face)),
+            Some(Way::Alternative) => offered::alternative(cx, seat, (slot, face), 0),
+            Some(Way::Given(_, n)) => offered::alternative(cx, seat, (slot, face), n),
         };
         if let Some(said) = said {
             return said;
@@ -730,11 +731,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             Some(Way::Alternative) => {
                 !board.moved() && ask::alternative(cx, seat, (slot, face), at)
             }
+            // The walk's own answer stands.
+            Some(Way::Given(..)) => false,
         }
     }
 
-    /// Whether the judge surely says that the graveyard card in `slot` cannot be cast the way
-    /// [`Self::way`] names (`question::ask::yard_lost`).
+    /// Whether the judge surely says that the card in `slot` cannot be cast the way [`Self::way`] names, from the
+    /// graveyard (`question::ask::yard_lost`) or, as `face`, for its alternative cost or one that a rule gives.
     #[cold]
     #[inline(never)]
     pub(in crate::control::cast) fn denied<
@@ -745,13 +748,19 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     >(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        (seat, slot): (u8, u16),
+        (seat, slot, face): (u8, u16, u8),
     ) -> bool {
-        let Some(Way::Yard(face, mode)) = self.way else {
-            return false;
-        };
-        let said = offered::cast(cx, seat, (slot, face, mode));
-        said.map_or_else(|| ask::yard_lost(cx, seat, (slot, face, mode)), |ok| !ok)
+        match self.way {
+            Some(Way::Yard(f, mode)) => {
+                let said = offered::cast(cx, seat, (slot, f, mode));
+                said.map_or_else(|| ask::yard_lost(cx, seat, (slot, f, mode)), |ok| !ok)
+            }
+            Some(way @ (Way::Alternative | Way::Given(..))) => {
+                let nth = if let Way::Given(_, n) = way { n } else { 0 };
+                offered::alternative(cx, seat, (slot, face), nth) == Some(false)
+            }
+            _ => false,
+        }
     }
 
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,
@@ -910,7 +919,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             },
         };
         if let Some((h, _)) = mark {
-            crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+            crate::control::real::taken_back(cx, h)?;
         }
         walked
     }

@@ -1,5 +1,5 @@
 //! `gx-compile::routine::repeat`: `Effect::Repeat`, the same instruction done a number of times,
-//! one after the other: "investigate that many times", "time travel three times" (CR 608.2c).
+//! one after the other: "investigate that many times", "it explores X times" (CR 608.2c).
 //!
 //! | IR | Ops |
 //! |---|---|
@@ -36,7 +36,10 @@ pub(super) fn line(
         return Err("engine:repeat in a batch".into());
     }
     let alone = |e: &Effect| match e {
-        Effect::CreateTokens(_) | Effect::Proliferate(_) | Effect::AddPart { .. } => true,
+        Effect::CreateTokens(_)
+        | Effect::Proliferate(_)
+        | Effect::Explore(_)
+        | Effect::AddPart { .. } => true,
         Effect::KeywordAct(k) => matches!(
             **k,
             KeywordAct::TimeTravel

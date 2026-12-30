@@ -357,8 +357,8 @@ snow pip accepts any unit with `snow`.
   rest its type's rank (`mana::typed`, `Program::typed_mana_asks`); a reader of classes asks `typed::kind`. With more
   than five questions, or more named types than the rest can number (125 beside one question, 61 beside two), the
   byte has no answers: then a card that makes such mana and passes a question as printed refuses
-  `compile:mana sources`, and one that comes to pass it in the game is a capacity stall. A source that
-  chose no type adds none. Only the mana of a cast is kept: an ability that asks what activated it refuses.
+  `compile:mana sources`, and one that comes to pass it in the game is a capacity stall. The mana of a source that
+  chose no type is in the pool and pays for nothing (ruling of 2022-02-18). Only the mana of a cast is kept: an ability that asks what activated it refuses.
   "Using mana produced by this" asks of one permanent, so its question is of the name of that face
   (`mana_rider::of_itself`), no other may ask of a name, and the permanent whose mana a player has holds
   `link::PRODUCED` for it until another of the name takes it over: the ability hears a spell when its own source
@@ -1014,9 +1014,13 @@ then count the changes in the ability's cost (`activate::costs::reduce::price`),
 reads the changed cost: an ability that cost none has one now, one reduced to nothing still pays `{0}` (118.5). What
 asks about the target is added where a target's own reduction is (`reduce::locked`): the least of the targets
 for the listing, the chosen one for the total. Only generic mana is changed, first more and then less
-(118.7a); what the printed cost has too little of comes off the mana that X adds (`Ability::cut_left`, 107.3a).
-A mana ability meets none: the compiler refuses a rule that would (`engine:cost of a mana ability`), because
-the payment's search reads the printed one. In a program without a row the cost is one byte test for an ability.
+(118.7a); what the printed cost has too little of comes off the mana that X adds (`Ability::cut_left`, 107.3a),
+and the mana that the ability's own text adds. A reduction that can't take the last mana doesn't compile: it counts
+after the symbols are announced (601.2b, 601.2f), and `price` runs before. A mana ability has these changes too, if a
+row says so (`ability_sort::MANA`), and the payment's search and the count of the mana read the changed cost
+(`question::steady` says when it can change as the seat pays; 605.3b). A rule that makes them cheaper may bring
+one to nothing, so a program with such a row has `Features::flex_mana`. In a program without a row for its sort the
+cost is one byte test for an ability.
 
 #### Coupled sources (no exact layer)
 
@@ -1834,6 +1838,10 @@ records are compared with.
   trial is fresh after it, and none made before it is wrongly fresh. The one it puts back is that of
   `CONTROL`, the tag of the pending decision, which no view is keyed by. What a listing keeps in
   `derived` and in the working memory is set aside before and pulled again after (`real::Aside`).
+- A question that puts one card on the stack or gives one permanent up under an undo mark
+  (`cast::on_stack::with`, `activate::question::fall`) ends the same way (`real::taken_back`): the list
+  goes on over the views, so they are those of the board as it is again. Debug builds ask it before
+  every entry of the walk (`real::stands`).
 - An ability with a random or hidden result (chance, a shuffle, a draw, a look, a reveal) is not
   begun: nobody may look at such a result and take it back (CR 734.1).
 - A trial opens no payment window: mana that a step costs has to be in the pool.
@@ -1974,10 +1982,17 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   what the way takes makes no mana for it (`cast::twice`). The announcement offers the ways the search says yes to, in printed order, before targets
   and X; where there is only one it asks nothing. The frame holds the number of the way
   (`required_cost::way_of`), and all that is paid later reads that record.
-- **A part by power, and one that takes nothing away.** Teamwork taps creatures of a total power
-  (`Play::power`; CR 702.194a). At the end of a way to pay, the search tries the strongest creature for it
-  first, and leaves one to help with the mana only with all that help alike. A part that shows a card or puts
-  counters on a creature asks only that so many are still there (`Play::near`; CR 701.4a, 701.68a).
+- **A part by total, and one that takes nothing away.** Teamwork taps creatures of a total power, evidence
+  exiles cards of a total mana value (`Play::sum`; CR 702.194a, 701.59a). At the end of a way to pay, the search
+  tries the object that adds the most for it first, and leaves one for the mana or for another part only with all
+  that could do the same there. A part that shows a card or puts counters on a creature asks only that so many are
+  still there (`Play::near`; CR 701.4a, 701.68a). A question has room for one part of each of the two kinds.
+- **Several parts at once.** A cast can ask for more than one part that is no mana: the cost paid in place of
+  its mana cost, what retrace, jump-start or escape asks for, a required cost, a kicker (CR 118.8, 118.9d).
+  `costs::own_legs` lists them, and the question holds them all, so no object pays for two (CR 118.3). They are
+  paid one after the other (`splice_legs`): first one that leaves its objects where they are, last one that
+  any object pays (CR 601.2h). What a pick would take from a later part, so that this one lacks objects, isn't offered
+  (`costs::needed_after`): the count is exact (`activate::costs::Apart`).
 - **What comes to the graveyard for the play's own cost.** A card that a mana ability puts there can pay
   such a part (CR 601.2g, 601.2h), but never one that takes the source of the ability itself. Where the
   part asks for card types alone, the front face says whether a card will do (CR 712.8a). Where it asks for
@@ -2022,9 +2037,12 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   (CR 601.2a, 601.2g). The real steps of a question begin with it put there (`on_stack::stay`), and the play
   is read from the zone it came from (`Asked::from`). The rows are read with the card there too where its
   way to the stack could change what the seat has: a count of the hand or of a graveyard, or what reads one.
-- **Delve and a cost that fills the graveyard.** The costs are paid in any order (CR 601.2h), so a card
-  that the play's own cost puts into the graveyard can be exiled for delve after it. The search pays both
-  at once and is not asked (`Left::Delved`).
+- **A cost that fills the graveyard.** The costs are paid in any order (CR 601.2h), so a card that one
+  part of the play's own cost puts into the graveyard, as the land discarded for retrace, can be taken from
+  there by another. The end of the search looks for that where the parts are not paid without it
+  (`End::leave`): so many of the two are then one part, which takes a card for both. Where such a card could
+  pay for delve or for a part that asks for a total too, or for more than one part, a way without it is a
+  way, and none is not known (`Feeds::More`). A cast pays the parts that take from the graveyard last.
 - **A full pool.** The pool holds 12 kinds of mana. Where a way does not fit, the answer is
   `Limit(Pool)` unless another way does.
 
@@ -2439,9 +2457,9 @@ Retrace, jump-start and a permission at the card's own cost can be given too (CR
 They leave the cost to the card, so each face the card is cast as from a hand is offered, at any cost of that
 face (`given::ways`, face nibbles 7 to 10 under `YARD` for the faces 1 and 2; nibble 14 under `FACE_DOWN` is a face-down cast with retrace, CR 702.37c). A retrace cast is marked in the
 frame's `ability` word (`price::RETRACED`) and not by the cast-as mode, which stays the half's, inset's or
-prototype's. The card discarded is a second part of the cost beside the face's own (`costs::own_legs`): of the
-two, a part of the hand that fewer cards can pay comes first (`costs::own_first`), and one card pays for one part
-(`given::both_paid`): a cost of the card's own, a buyback for example, is offered only if a card is left (CR 118.3).
+prototype's. The card discarded is a part of the cost beside the face's own (`costs::own_legs`), and one card pays
+for one part (`given::both_paid`): a cost of the card's own, a buyback for example, is offered only if a card is
+left (CR 118.3).
 
 Escape, harmonize and mayhem that a card was given cost its own mana cost, so each face has them at that face's
 (`given::costed`, CR 702.138a, 702.180a, 702.187b): face nibbles 1 to 12 under `FLASHBACK`, three faces for escape

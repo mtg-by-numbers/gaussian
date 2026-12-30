@@ -1,0 +1,47 @@
+# Abilities of creature cards in its player's graveyard cost {1} less: scavenge {4}{G}{G} is paid with five mana. That of a
+# card in another player's graveyard still costs six.
+scenario a-real-box-takes-one-off-the-abilities-of-creature-cards-in-its-graveyard
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate oracle multiplayer
+def "Grave Box" oracle 5bb4ee32-11c6-4ed4-a071-c3cf48070fff
+def "Old Insect" oracle 1498f5a1-6df7-4f80-9470-c93528b64a9c
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave Box" as @b
+card p1 graveyard "Old Insect" as @s
+card p2 graveyard "Old Insect" as @p
+card p1 battlefield "Small Bear" as @c
+mana p1 {G}{G}{C}{C}{C}
+mana p2 {G}{G}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @c
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+power @c 7
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @p

@@ -293,6 +293,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-punishes-an-opponent-for-an-ability-of-a-creature-that-was-sacrificed"],
     ),
     (
+        M::ActivatedForgetsItsSource,
+        &["201.2a"],
+        &[
+            "a-real-creature-costs-an-opponent-life-for-an-ability-of-the-chosen-name-from-the-graveyard",
+            "a-real-creature-costs-an-opponent-life-for-an-ability-of-the-chosen-name-from-the-hand",
+        ],
+    ),
+    (
         M::ActivatedAimsAtObjectsAlone,
         &["603.2"],
         &["a-real-creature-copies-an-ability-that-targets-a-creature-or-a-player"],

@@ -57,8 +57,8 @@ pub const fn max_rank(asks: u8) -> u8 {
     }
 }
 
-/// The rank, beside `asks` answer bits, that no type has: it is kept for the mana of a source that chose none, which
-/// pays for nothing (ruling of 2022-02-18). Such a source adds no mana yet.
+/// The rank, beside `asks` answer bits, of the mana of a source that chose no type: it is there, and pays for
+/// nothing (ruling of 2022-02-18).
 #[must_use]
 pub const fn no_type(asks: u8) -> u8 {
     max_rank(asks)

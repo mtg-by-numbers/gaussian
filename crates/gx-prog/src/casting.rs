@@ -19,6 +19,8 @@ pub mod exiled_gains {
     pub const SUSPEND: u16 = 8;
     /// Its owner plotted it this turn (CR 702.170d).
     pub const PLOTTED: u16 = 16;
+    /// It became foretold this turn (CR 702.143d).
+    pub const FORETOLD: u16 = 32;
 }
 
 /// Bits of [`Casting::flags`].
@@ -110,6 +112,12 @@ pub mod flag {
     /// leg (`alt`), like escape's but without the escaped mark (CR 601.3,
     /// 118.9): the spell stays on the normal path off the stack.
     pub const YARD_COST: u32 = 16777216;
+    /// The cost in [`super::Casting::pips`] and [`super::Casting::alt`] is one this face gives to other spells
+    /// (CR 118.9, `player_rule::kind::COST_INSTEAD`), never a way to cast the card itself.
+    pub const GIVEN: u32 = 4096;
+    /// With [`GIVEN`]: the life of [`super::Casting::alt`], or with no such leg the generic mana, is the mana value
+    /// of the spell cast (CR 119.4, 202.3).
+    pub const MANA_VALUE: u32 = 524_288;
     /// Cast only during [`super::Casting::window`]'s combat window (CR 506.8).
     pub const COMBAT_WINDOW: u32 = 33_554_432;
     /// With [`REDUCE`] (CR 601.2f, 118.7a): the reduction counts a value of
@@ -633,6 +641,17 @@ impl Casting {
     /// and [`Self::alt`] its remaining parts.
     pub const fn alternative(&self) -> bool {
         self.flags & flag::ALTERNATIVE != 0
+    }
+
+    /// Whether this record is a cost the face gives to other spells ([`flag::GIVEN`], CR 118.9).
+    pub const fn given(&self) -> bool {
+        self.flags & flag::GIVEN != 0
+    }
+
+    /// Whether the life of this record's leg, or with no leg its generic mana, is the mana value of the spell cast,
+    /// and the record holds 0 for it ([`flag::MANA_VALUE`], CR 119.4, 202.3).
+    pub const fn of_mana_value(&self) -> bool {
+        self.flags & flag::MANA_VALUE != 0
     }
 
     /// Whether this record is one way of a required additional cost that is

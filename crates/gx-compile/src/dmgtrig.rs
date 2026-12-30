@@ -26,7 +26,7 @@
 
 use crate::filter::Refusal;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients};
+use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients, Subject};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, On, cond, seat, this};
@@ -134,6 +134,9 @@ pub fn this_bits(x: &DamageEvent) -> u8 {
 /// made one of all the damage its group is (CR 510.2, 603.2c). A group's test holds for its
 /// first row alone when it is "at least"; any other one is refused.
 pub(crate) fn amount_row(ev: &TriggerEvent, c: Cond) -> Result<Cond, Refusal> {
+    if c.kind == cond::DAMAGE_VS_TOUGHNESS {
+        return toughness_row(ev, c);
+    }
     if c.kind != cond::EVENT_DAMAGE
         || matches!(ev, TriggerEvent::Explores(_) | TriggerEvent::Does(..))
     {
@@ -151,6 +154,19 @@ pub(crate) fn amount_row(ev: &TriggerEvent, c: Cond) -> Result<Cond, Refusal> {
         return Err("engine:damage amount of a batch".into());
     }
     Ok(Cond { kind, ..c })
+}
+
+/// The row `c` that compares the damage of `ev` with a toughness: that of the object the event is about, which has to
+/// be the one it was dealt to, by one source at a time (CR 120.3, 603.2).
+fn toughness_row(ev: &TriggerEvent, c: Cond) -> Result<Cond, Refusal> {
+    match ev {
+        TriggerEvent::Damage(x)
+            if x.per == Per::SourceRecipient && x.subject == Subject::Recipient =>
+        {
+            Ok(c)
+        }
+        _ => Err("engine:damage against a toughness".into()),
+    }
 }
 
 /// Whether a damage row can read its event group, "that creature" (CR 603.2, 120.3):

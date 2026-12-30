@@ -59,6 +59,7 @@ pub(super) fn offer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let fl = cx.read(at + FLAGS, 1) as u8;
     let plain = fl & (flag::ALT | flag::FREE) == 0
         && s.cast_as == 0
+        && super::origin::ruled::of_frame(cx, f).is_none()
         && cx.read(at + X_AT, 2) == 0
         && cx.read(at + ADDL_AT, 2) == 0
         && spell.x == 0

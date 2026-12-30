@@ -203,32 +203,36 @@ pub(crate) fn ability_of<'p, G: GameStore, D: Buffer + ?Sized>(
 ) -> Option<Ability<'p>> {
     let face = plain::face_of(g, d, prog, slot);
     let ab = act_sets::ability_at(prog, &d.view(), face, slot.into(), i)?;
-    if ab.priced() == 0 || ab.any_player {
+    if ab.priced() == 0 {
         return Some(ab);
     }
-    of_controller(g, d, prog, slot, ab)
+    Some(for_controller(g, d, prog, slot, ab))
 }
 
-/// [`ability_of`] of one whose cost other objects may change.
+/// `ab` of the object in `slot` with what other objects change in its cost for the controller of its source
+/// ([`costs::reduce::price`]); as it is where any player may activate it.
 #[cold]
 #[inline(never)]
-fn of_controller<'p, G: GameStore, D: Buffer + ?Sized>(
+fn for_controller<'p, G: GameStore, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     prog: &dyn gx_view::derive::Program,
     slot: u16,
     ab: Ability<'p>,
-) -> Option<Ability<'p>> {
+) -> Ability<'p> {
     let v = d.view();
     let r = g.regions_ref();
-    let s = r.slots.get(usize::from(slot))?;
-    let on = s.zone == zone::battlefield(r.n);
-    let seat = if on {
-        chars::controller_at(&v, slot.into())?
-    } else {
-        s.owner()
-    };
-    Some(costs::reduce::price(g, &v, prog, (seat, slot), ab))
+    let seat = r.slots.get(usize::from(slot)).and_then(|s| {
+        if s.zone == zone::battlefield(r.n) {
+            chars::controller_at(&v, slot.into())
+        } else {
+            Some(s.owner())
+        }
+    });
+    match seat {
+        Some(seat) if !ab.any_player => costs::reduce::price(g, &v, prog, (seat, slot), ab),
+        _ => ab,
+    }
 }
 
 /// Words in a slot bitset at the largest layout.
@@ -464,16 +468,29 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     paying: bool,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
+    // CR 113.10, 201.5a: a part that takes the object that gave the ability asks which one that is, for each
+    // ability anew: one may be asked about while another one's payment is tried.
+    if !ab.costs.is_empty() && gx_prog::spell::takes_giver(ab.costs) {
+        return costs::with_giver(cx, (slot, at), ab, |cx| {
+            Ok(cx.cost_giver != 0 && pays_parts(cx, (seat, slot, at), ab, paying, af)?)
+        });
+    }
+    pays_parts(cx, (seat, slot, at), ab, paying, af)
+}
+
+/// [`pays_all`], with the object that gave the ability known where a part takes it.
+#[inline]
+fn pays_parts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     // CR 107.3a, 602.2b: "X can't be 0", so its cost with that X is the least there is to pay.
     let from = if ab.costs.is_empty() {
         0
     } else {
-        // CR 113.10, 201.5a: a part that takes the object that gave the ability asks which one that is.
-        if cx.cost_giver == 0 && gx_prog::spell::takes_giver(ab.costs) {
-            return costs::with_giver(cx, (slot, at), ab, |cx| {
-                Ok(cx.cost_giver != 0 && pays_all(cx, (seat, slot, at), ab, paying, af)?)
-            });
-        }
         xcost::least(ab)
     };
     if from > 0 && !xcost::pays_least(cx, (seat, slot, at), ab, from, af)? {

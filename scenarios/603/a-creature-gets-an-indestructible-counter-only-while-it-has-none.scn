@@ -1,0 +1,58 @@
+# Card A (Oracle id 44c4839f) deals combat damage to a player and gets an indestructible counter, for it has none (CR 603.4); the one of p2
+# loses its counter, for p2 was dealt that damage. With a new counter it deals damage to p1 in turn and gets no other, and p1's is gone.
+scenario a-creature-gets-an-indestructible-counter-only-while-it-has-none
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger counter keyword filter combat oracle
+def "Card A" oracle 44c4839f-c92a-4535-817b-1838c47fcb5e
+
+[setup]
+card p1 battlefield "Card A" as @mine
+card p2 battlefield "Card A" as @theirs counter indestructible 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @mine p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 17
+counter @mine indestructible 1
+counter @theirs indestructible 0
+
+[actions]
+p1 op ADD_COUNTERS @theirs indestructible 1
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @theirs p1
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+life p1 17
+counter @mine indestructible 0
+counter @theirs indestructible 1

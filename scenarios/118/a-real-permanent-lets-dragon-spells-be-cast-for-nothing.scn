@@ -1,0 +1,45 @@
+# The enchantment lets its controller cast Dragon spells without paying their mana costs. Both Dragons in the
+# hand are cast in one turn with no mana. The Zombie is not.
+scenario a-real-permanent-lets-dragon-spells-be-cast-for-nothing
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Genesis" oracle 9b06f2bf-146d-4b30-b467-e16f1a942253
+def "Test Drake" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Test Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+def "Test Ghoul Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Test Genesis" as @source
+card p1 hand "Test Drake" as @first
+card p1 hand "Test Wyrm" as @second
+card p1 hand "Test Ghoul Croc" as @zombie
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+castable @second
+not-castable @zombie
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first battlefield
+zone @second battlefield

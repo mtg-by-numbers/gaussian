@@ -12,6 +12,7 @@ use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::part::Takes;
 use gx_prog::spell::{Ability, Leg, Pips, Timing, leg};
 use gx_prog::spell_legs;
 use gx_prog::touch::Touch;
@@ -39,6 +40,7 @@ use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
 pub(in crate::control) mod after;
+pub(in crate::control) use after::puts_any;
 pub(super) use after::{Ends, buries, ends, puts};
 pub(super) mod comes;
 pub(super) mod exact;
@@ -68,12 +70,8 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if who.2 && costs::could_tap_own(&ab) {
         (a.beside, who.2) = (!a.beside, !a.beside);
     }
-    if all {
-        own(cx, who, &ab, a)?;
-    } else {
-        // CR 107.3a: X is announced.
-        super::xcost::at_costs(cx, f, &ab, |cx, ab| own(cx, who, ab, a))?;
-    }
+    // CR 107.3a: with the X announced, or the one supposed for it.
+    super::xcost::at_costs(cx, f, &ab, |cx, ab| own(cx, who, ab, a))?;
     match convoke::tap_pay_face(cx, f)? {
         Some(tp) => help(cx, who.0, (who.1, tp), a),
         None => Ok(()),
@@ -188,6 +186,8 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             leg::FLEX_PIP => {}
             _ if left_out(cx, who.1, l, a)? => {}
             leg::REMOVE_COUNTERS_SELF => marks::own(l, me.from, a),
+            // CR 122.8, 601.2h: it takes what is there once the mana is made, none included.
+            _ if spell_legs::takes_all_counters(l) => {}
             _ if passive(l) => {}
             _ => others(cx, who, l, a)?,
         }
@@ -238,6 +238,11 @@ fn others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let there = |s: u16| slots.get(usize::from(s)).is_some_and(|s| s.zone == yard);
             a.add_mixed(k, t, a.bits(there))
         }
+        _ if l.part().takes == Takes::Sum => {
+            cx.pull(gx_view::derive::ViewId::Chars)?;
+            let fits = costs::fit_set(cx, l, who);
+            a.add_sum(cx, (who.1, l), &fits)
+        }
         k => {
             let how = how(k).ok_or(Skip::Leg(k))?;
             let t = take(cx, who, l, how, a)?;
@@ -268,7 +273,8 @@ fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(true);
     }
     let read = matches!(l.kind, leg::DISCARD_RANDOM | leg::REMOVE_COUNTERS_SELF)
-        || mixed::field(l.kind).is_some();
+        || mixed::field(l.kind).is_some()
+        || l.part().takes == Takes::Sum;
     Ok(a.without == Without::Others || how(l.kind).is_none() && !read)
 }
 

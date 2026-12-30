@@ -1169,6 +1169,7 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         KeywordAct::AirbendEach(s) => obj_set(s, seen),
         KeywordAct::Monstrosity(n) | KeywordAct::Evolve(n) => value(n, seen),
         KeywordAct::PhaseOut(s)
+        | KeywordAct::PhaseOutUntilLeaves { objects: s, .. }
         | KeywordAct::Pair(s)
         | KeywordAct::TurnFaceUp(s)
         | KeywordAct::Unattach(s)
@@ -1264,7 +1265,11 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
-        Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::BindValue(_, v) => value(v, seen),
+        Effect::Amass { who, n, .. } => {
+            player_ref(*who, seen);
+            value(n, seen);
+        }
         Effect::RollDice(x) => {
             player_ref(x.who, seen);
             value(&x.times, seen);

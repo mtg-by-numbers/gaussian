@@ -826,7 +826,7 @@ fn keeps_poison(e: &Effect) -> bool {
 }
 
 /// A `PlayerSet` as the seats the engine's loop visits, or its refusal.
-fn seats(v: &Value) -> Result<Seats, Refusal> {
+pub(super) fn seats(v: &Value) -> Result<Seats, Refusal> {
     let you = |p: &Value| kind(p) == Some("AbilityController");
     let each = |v: &Value| -> Result<Vec<Seats>, Refusal> {
         v.arr().unwrap_or(&[]).iter().map(seats).collect()

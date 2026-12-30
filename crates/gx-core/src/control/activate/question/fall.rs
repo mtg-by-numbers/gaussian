@@ -377,7 +377,7 @@ pub(super) fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     };
     cx.env.listing_memo.1 = 0;
     let said = read(cx);
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    crate::control::real::taken_back(cx, h)?;
     cx.env.listing_memo.1 = 0;
     Ok(said)
 }
@@ -433,7 +433,7 @@ pub(super) fn with_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
     }
     let said = if all { read(cx) } else { None };
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    crate::control::real::taken_back(cx, h)?;
     cx.env.listing_memo.1 = 0;
     Ok(said)
 }

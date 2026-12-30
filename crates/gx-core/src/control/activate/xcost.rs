@@ -233,7 +233,7 @@ pub(super) fn pays_least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 ) -> Result<bool, StepError> {
     let offered = super::super::question::offered::activation;
     Ok(pays_at(cx, (seat, slot), ab, from, af)?
-        || at > 0 && !tap_x(ab) && offered(cx, seat, (slot, at - 1)) == Some(true))
+        || at > 0 && offered(cx, seat, (slot, at - 1)) == Some(true))
 }
 
 /// The largest X a `-X` loyalty cost allows: `n` X loyalty counters removed
@@ -267,12 +267,12 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     announces(ab) && cx.read(f.at as usize + DONE_AT, 1) == 0
 }
 
-/// The X announced so far, 0 before its decision (CR 107.3a).
+/// The X announced so far, 0 before its decision, or the one supposed for it (CR 107.3a).
 pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> u8 {
-    cx.read(f.at as usize + X_AT, 2) as u8
+    cx.x_of(f) as u8
 }
 
 /// The X announced for the ability whose cost is being paid (CR 107.3a, 602.2b), 0 for one with no X:
@@ -298,7 +298,7 @@ pub(crate) fn of_cost_paid<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
 /// The mana that X as `x` adds to the cost of `ab`: `x` for each `{X}`, less what other objects take off beyond the
 /// generic mana of the cost itself (CR 107.3a, 601.2f; [`Ability::cut_left`]), whatever may pay for it ([`pays_as`]).
 fn mana(ab: &Ability<'_>, x: u8) -> u8 {
-    count(ab).saturating_mul(x).saturating_sub(ab.cut_left())
+    ab.after_cut(count(ab).saturating_mul(x))
 }
 
 /// `ab`'s cost with X as `x` (CR 107.3a).
@@ -319,7 +319,8 @@ pub(super) fn add(ab: &Ability<'_>, x: u8, total: &mut Pips) {
 
 /// Whether the ability of frame `f`, whose X is not announced yet, can be paid for with X as `x`: the
 /// payment search says it, as it does for the list of plays, and the count of the mana where that is exact
-/// or the search has no answer (CR 107.3a, 601.2b, 601.2g, 602.2b).
+/// or the search has no answer (CR 107.3a, 601.2b, 601.2g, 602.2b). What makes mana as it is given up is
+/// not among the X objects too (CR 601.2h).
 fn pays_begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, seat, slot): (FrameRef, u8, u16),
@@ -328,12 +329,23 @@ fn pays_begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     let counted = pays_at(cx, (seat, slot), ab, x, af)?;
-    if tap_x(ab) || reads_x(ab) || af.sure(ab) {
+    let sure = resolved(ab, x, |r| {
+        // The search is not asked where the cost takes more objects than there are, and its mana brings none.
+        let few = tap_x(ab) && !counted && !super::costs::comes(r);
+        few && !super::costs::payable(cx, seat, slot, r) || af.sure(r)
+    });
+    // The count leaves out what its own source makes without a tap, and what that takes from the source.
+    let sure = sure && !super::afford::beside(cx, slot);
+    // An object pays a leg that compares with X at one X alone: `allowed` asks for each.
+    if sure || reads_x(ab) {
         return Ok(counted);
     }
     let mut total = super::costs::reduce::total(cx, seat, slot, ab)?;
     add(ab, x, &mut total);
-    Ok(flex::searched(cx, (f, seat), ab, (total, 0), 0).unwrap_or(counted))
+    let said = cx.supposing(f, x.into(), |cx| {
+        flex::searched(cx, (f, seat), ab, (total, 0), 0)
+    });
+    Ok(said.unwrap_or(counted))
 }
 
 /// The largest X the activator can pay (CR 107.3a, 602.2b; 05 "X max"):

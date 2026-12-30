@@ -34,6 +34,8 @@ group! {
     /// Several counters put at once are one occurrence for a row that hears
     /// each counter (CR 603.2c, 122.6 broken).
     PutOneOccurrence,
+    /// The row of an effect about "you put counters" hears every player (CR 109.5, 122.6 broken).
+    MadeRowHearsEveryPutter,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +61,7 @@ pub const POINTS: &[(M, &str)] = &[
         "damage-counters-name-no-putter",
     ),
     (M::PutOneOccurrence, "put-counters-one-occurrence"),
+    (M::MadeRowHearsEveryPutter, "made-row-hears-every-putter"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -67,6 +70,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MadeRowHearsEveryPutter,
+        &["122.6"],
+        &["one-more-counter-is-put-by-the-player-who-made-the-effect"],
+    ),
     (
         M::OpNamesNoPutter,
         &["122.6a", "122.6"],
@@ -127,6 +135,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::OpNamesNoPutter, "gx-core::exec::seat_ops"),
     (M::PutterIsRecipientController, "gx-core::replace::filters"),
+    (M::MadeRowHearsEveryPutter, "gx-core::replace::filters"),
     (M::RemoveOpNamesNoRemover, "gx-core::exec::seat_ops"),
     (
         M::CostNamesNoPayer,

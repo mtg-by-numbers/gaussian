@@ -95,13 +95,13 @@ const TYPES_OF: [u16; 5] = [
 /// rule's kind and count kept beside it for the walks that test only those.
 /// A copy of the rule would carry its whole filter.
 #[derive(Clone, Copy)]
-struct Src {
-    obj: ObjRef,
+pub(super) struct Src {
+    pub(super) obj: ObjRef,
     kind: u8,
-    n: u8,
-    face: u8,
-    idx: u8,
-    card: u16,
+    pub(super) n: u8,
+    pub(super) face: u8,
+    pub(super) idx: u8,
+    pub(super) card: u16,
     /// The count the rule's filter compares with ([`counted`]), as the walk comes to it.
     number: i16,
 }
@@ -228,7 +228,7 @@ fn walk_raw<G: EmitStore + Source + ?Sized>(
 /// Calls `f` with each active play permission of `seat` admitted by `want` in battlefield order,
 /// stopping on `Break`. Fast path keeps only `Option<Src>` (no array); streams any remainder in
 /// [`PAGE`]-sized batches with no upper limit (CR 601.3).
-fn each_walk<G: EmitStore + Source + ?Sized, B>(
+pub(super) fn each_walk<G: EmitStore + Source + ?Sized, B>(
     prog: &dyn Program,
     g: &mut G,
     v: &View<'_>,
@@ -407,7 +407,7 @@ fn each_listed<
 /// what the spell would be ([`super::super::costmods::as_spell`]), or the card's own, whose size and
 /// subtypes are those of the spell too; that one is its front face's (CR 712.8a), so a further face
 /// is read as printed.
-fn entry_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn entry_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face): (u16, u8),
@@ -453,6 +453,28 @@ fn passes_face<G: EmitStore + ?Sized>(
 ) -> bool {
     let filter = &src.rule(prog).filter;
     let cand = super::super::costmods::filter_candidate(prog, seat, (card, face), entry, filter);
+    passes_as(prog, g, seat, cand, src)
+}
+
+/// [`passes_face`] of a spell cast from a zone, `from` with the card's owner (CR 601.2a, 108.3).
+pub(super) fn passes_from<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    (id, from): ((u16, u8), Option<(u8, u8)>),
+    entry: Option<ChEntry>,
+    src: &Src,
+) -> bool {
+    let filter = &src.rule(prog).filter;
+    let mut cand = super::super::costmods::filter_candidate(prog, seat, id, entry, filter);
+    if let Some((zone, owner)) = from.filter(|_| filter.reads_cast_from()) {
+        // Engine point (CR 601.2a): wrong, every spell is cast from a hand.
+        let zone = match gx_state::mutant::on("given-cost-zone-unread") {
+            true => crate::exec::zone_code::HAND,
+            false => zone,
+        };
+        cand.sig = super::super::origin_sig::with_origin(cand.sig, zone, Some(owner));
+    }
     passes_as(prog, g, seat, cand, src)
 }
 
@@ -699,7 +721,7 @@ fn open_types_listed<
 }
 
 /// The per-turn allowance bits already spent by `obj` this turn (CR 601.3).
-fn spent_of<G: EmitStore + ?Sized>(g: &mut G, obj: ObjRef) -> u16 {
+pub(super) fn spent_of<G: EmitStore + ?Sized>(g: &mut G, obj: ObjRef) -> u16 {
     let owner = obj.to_u32();
     let r = g.regions();
     for i in used_rows(r.links_free, r.links.len()) {

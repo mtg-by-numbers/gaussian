@@ -1,0 +1,41 @@
+# The only mana there is comes from a creature that came this turn. The spell is offered, and the payment taps that creature.
+scenario a-real-new-mana-creature-pays-in-an-automatic-payment-as-though-it-had-haste
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag oracle multiplayer static mana cast
+def "Quick Potion" oracle 4dc5726e-2f7e-4c2b-9616-c3301d212f78
+def "Leaf Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+autopay
+card p1 battlefield "Quick Potion" as @e
+card p1 hand "Leaf Elf" as @a
+card p1 hand "Leaf Elf" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @c
+
+[actions]
+p1 op MOVE @a battlefield
+
+[expect]
+castable @c
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+tapped @a

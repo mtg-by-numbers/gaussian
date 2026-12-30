@@ -12,7 +12,7 @@ use gx_view::derive::Buffer;
 use gx_view::{ce, chars, repl_index};
 
 use super::super::super::{Ctx, GameStore};
-use super::idle;
+use super::{idle, prices};
 
 /// What of `want` a condition of a permanent looks at, or an effect on what is tapped, while `seat` pays,
 /// told as [`super::changes`] tells it.
@@ -43,6 +43,9 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             if could != Touch::NONE && !idle(prog, st) && !forgot {
                 found = found.and(could);
             }
+        }
+        if cx.env.has_cost_mods {
+            found = found.and(prices(prog, id).both(want));
         }
         let row = |f| repl_index::program::cond_row(f).is_some();
         for d in prog

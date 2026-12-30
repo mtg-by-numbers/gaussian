@@ -156,7 +156,7 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+            let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
                 break;
             };
             let sacs = after::sacrifices(cx, slot, &ab);
@@ -194,7 +194,7 @@ pub(crate) fn buries<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         while want != 0 && !any {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
+            let ab = plain::ability_in(cx, at, slot, i);
             let leaves =
                 |l: &Leg| l.kind == spell_legs::FORAGE || question::how(l.kind) == Some(How::Leave);
             any |= ab.is_some_and(|(ab, _)| {

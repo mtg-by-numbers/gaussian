@@ -310,6 +310,8 @@ pub enum Rule {
     /// The spells and abilities that a player controls, those of the filter if there is one, can't cause
     /// the player to do this (CR 101.2, 614.17). What the player pays is caused by what it is paid for.
     CantBeCaused(Act, crate::flow::CausedBy, Option<Filter>),
+    /// The damage marked on the permanent isn't removed as a turn is cleaned up (CR 514.2, 120.6).
+    DamageStays,
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -325,6 +327,9 @@ pub enum Loyalty {
     PowerUpAgain,
     /// The one use there is of each exhaust ability, as though it had not been activated (CR 702.177a, 602.5b).
     ExhaustUnused,
+    /// Not of loyalty abilities: every ability with `{T}` or `{Q}` in its cost, as though the permanent had haste
+    /// (CR 302.6, 609.4).
+    AsThoughHaste,
 }
 
 /// What some spells and abilities can't make the player do ([`Rule::CantBeCaused`]).
@@ -481,7 +486,7 @@ impl Rule {
             Self::AttacksWithOne { you } => (58, i32::from(*you)),
             Self::PlotsTop(f) => (60, hash_of(f)),
             Self::AdditionalVote(may) => (64, i32::from(*may)),
-            Self::CantSearch | Self::CantBecomeMonarch => (62, hash_of(self)),
+            Self::CantSearch | Self::CantBecomeMonarch | Self::DamageStays => (62, hash_of(self)),
         };
         (4, a, b, None)
     }

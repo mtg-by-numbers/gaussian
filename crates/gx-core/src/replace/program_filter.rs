@@ -54,10 +54,7 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
             (program::PLAYER_OPPONENT, Affected::Seat(s)) => you.is_some_and(|y| y != s),
             (program::PLAYER_ANY, Affected::Seat(_)) => true,
             (program::PLAYER_YOU_ACTIVE, Affected::Seat(s)) => you == Some(s) && their_turn,
-            // CR 607.2d, 800.4a: the chosen player, none when none was chosen.
-            (program::PLAYER_CHOSEN, Affected::Seat(s)) => {
-                crate::chosen::seat_of(g, 0, e.source) == Some(s)
-            }
+            (program::PLAYER_CHOSEN, Affected::Seat(s)) => is_chosen(g, e, s),
             // CR 303.4b: the player the Aura is attached to now, none when it is attached to none.
             (program::PLAYER_ENCHANTED, Affected::Seat(s)) => {
                 you.is_some_and(|y| crate::trigger::host::enchanted(g, e.source, (s, y)))
@@ -442,7 +439,8 @@ fn row<'p, G: EmitStore + ?Sized>(
         crate::chosen::fill_cx(g, &mut fx);
     }
     // CR 303.4: "enchanted player's" is read off the source as it is.
-    if f.reads_attached() {
+    // Engine point (CR 301.5a, 614.1a; wrong): it is attached to nothing.
+    if f.reads_attached() && !gx_state::mutant::on("source-row-forgets-its-host") {
         fx.attached = crate::trigger::attached_of(g.regions().slots, e.source);
     }
     Some((f, fx))
@@ -463,12 +461,32 @@ fn made_row<'p, G: EmitStore + ?Sized>(
     let maker = gx_state::event::emit::maker(r.lki, &sh);
     let key = side::key(sh.rider, 0, u8::try_from(k).ok()?);
     let f = prog.side_filter(side::SHIELD_ROW, key)?;
-    let fx = FilterCx {
+    let mut fx = FilterCx {
         controller: sh.controller(),
         source: maker,
         ..FilterCx::default()
     };
+    // "That player" is the one the row keeps (CR 608.2c, 611.2c).
+    if f.reads_event_player()
+        && let Ok(seat) = u8::try_from(e.source)
+    {
+        fx.event_player = seat;
+    }
     Some((f, fx))
+}
+
+/// Whether seat `s` is the player chosen for the source of `e` (CR 607.2d, 800.4a), none when none was. What an
+/// effect made has no choice of its own: this is the player its row keeps (CR 611.2c).
+fn is_chosen<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, s: u8) -> bool {
+    match e.shield {
+        NIL => crate::chosen::seat_of(g, 0, e.source) == Some(s),
+        _ => e.source == u32::from(s) || no_player(),
+    }
+}
+
+/// Engine point (CR 608.2c, 611.2c; wrong): the player that the row of an effect keeps is not asked about.
+fn no_player() -> bool {
+    gx_state::mutant::on("made-row-forgets-its-player")
 }
 
 /// Whether live object `v` passes `f` as it is now (its `chars` entry).

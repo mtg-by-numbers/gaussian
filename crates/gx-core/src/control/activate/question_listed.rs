@@ -50,26 +50,28 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if spent && costs::could_tap_own(ab) {
         (a.beside, spent) = (!a.beside, !a.beside);
     }
-    own(cx, (seat, slot, spent, None, None), ab, a)?;
+    let who = (seat, slot, spent, None, None);
+    xcost::resolved(ab, least, |ab| own(cx, who, ab, a))?;
     match super::stages::helps(ab) {
         Some(n) => help(cx, seat, (slot, TapPay::ability(n, (slot, ab.tap))), a),
         None => Ok(()),
     }
 }
 
-/// The X of the mana cost of `ab` that is asked about: it is announced once the ability is begun, so an
-/// ability can be paid for if it can with the least X that leaves its targets legal (CR 107.3a, 601.2b,
-/// 601.2c, 602.2b). A part of the cost that reads X is not in the question.
+/// The X of `ab` that is asked about: it is announced once the ability is begun, so an ability can be paid
+/// for if it can with the least X that leaves its targets legal (CR 107.3a, 601.2b, 601.2c, 602.2b). An `{X}` beside
+/// a part whose objects compare with X is not in the question.
 fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (u8, u16),
     ab: &Ability<'_>,
 ) -> Result<u8, Skip> {
-    if !ab.costs.iter().any(|l| l.kind == leg::X_MANA) {
+    let mana = ab.costs.iter().any(|l| l.kind == leg::X_MANA);
+    if !mana && !xcost::tap_x(ab) {
         return Ok(0);
     }
     let no = Skip::Leg(leg::X_MANA);
-    if xcost::tap_x(ab) || xcost::reads_x(ab) {
+    if mana && xcost::reads_x(ab) {
         return Err(no);
     }
     targets::least_x(cx, at, ab).ok().flatten().ok_or(no)

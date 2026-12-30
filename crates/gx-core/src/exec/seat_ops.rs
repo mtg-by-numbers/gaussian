@@ -289,8 +289,8 @@ impl Exec<'_> {
             None
         };
         // CR 607.2d, 106.6: mana limited to creature spells of the chosen type
-        // takes the rank of the creature type the source chose; none adds
-        // nothing (CR 106.5).
+        // takes the rank of the creature type the source chose; with none it pays
+        // for nothing (ruling of 2022-02-18).
         let rank = if mana::of_type(mana::attr(mana::key_of(w))) {
             let ty = crate::chosen::marks_resolving(
                 g,
@@ -299,10 +299,18 @@ impl Exec<'_> {
                 gx_prog::chosen::one(gx_prog::chosen::kind::TYPE),
             )
             .ty();
-            let rank = self.work.derive.prog.creature_rank(ty);
+            let prog = self.work.derive.prog;
+            // Engine point (CR 106.6): wrong, a source that chose no type adds nothing.
+            if ty == 0 && gx_state::mutant::on("mana-of-no-type-not-added") {
+                return Ok(());
+            }
+            let rank = match ty {
+                0 => crate::mana::typed::no_type(prog.typed_mana_asks()),
+                _ => prog.creature_rank(ty),
+            };
             // A chosen type the program gave no rank (more named types than
             // ranks) is a capacity stall, never mana lost without a word.
-            if rank == 0 && ty != 0 {
+            if rank == 0 {
                 return Err(ExecError::Staging(pc));
             }
             rank

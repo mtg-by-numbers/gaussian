@@ -759,7 +759,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::AddCountersEach { on: s, .. }
         | Effect::CountersWhole(s, ..) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
-        Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::BindValue(_, v) => value(v, seen),
+        Effect::Amass { who, n, .. } => {
+            player_ref(*who, seen);
+            value(n, seen);
+        }
         Effect::RollDice(x) => {
             player_ref(x.who, seen);
             value(&x.times, seen);
@@ -834,6 +838,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::BecomeBlocked(s)
             | gx_ir::effect::KeywordAct::Unsuspect(s)
             | gx_ir::effect::KeywordAct::PhaseOut(s)
+            | gx_ir::effect::KeywordAct::PhaseOutUntilLeaves { objects: s, .. }
             | gx_ir::effect::KeywordAct::Pair(s)
             | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest {

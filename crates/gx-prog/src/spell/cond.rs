@@ -393,6 +393,10 @@ pub const LATER_DRAW: u8 = 76;
 /// high byte is the seat counter's id (CR 122.1). False while there is no such player.
 pub const DEFENDER_COUNTERS: u8 = 77;
 
+/// The damage of the event compares by `cmp` with the toughness that the creature it was dealt to had as it was dealt,
+/// whatever damage was marked on it (CR 120.3, 603.2).
+pub const DAMAGE_VS_TOUGHNESS: u8 = 79;
+
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
 /// (`gx-core::trigger::cond::view::holds_view_for`). That evaluator answers no
@@ -519,4 +523,5 @@ pub const ALL: &[(u8, &str)] = &[
     (ITS_TURN, "ITS_TURN"),
     (LATER_DRAW, "LATER_DRAW"),
     (DEFENDER_COUNTERS, "DEFENDER_COUNTERS"),
+    (DAMAGE_VS_TOUGHNESS, "DAMAGE_VS_TOUGHNESS"),
 ];

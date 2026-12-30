@@ -657,6 +657,8 @@ pub mod designated {
     pub const MONARCH: u8 = 0;
     /// Renowned (CR 702.112b).
     pub const RENOWNED: u8 = 13;
+    /// Saddled (CR 702.171b): heard as the permanent becomes so, not while it is.
+    pub const SADDLED: u8 = 54;
 }
 
 /// The action ids of [`On::ObjectActs`], those of `gx_state::event::emit::act_kind` (held equal by `gx-core`).
@@ -939,6 +941,14 @@ impl Ability<'_> {
     pub const fn with_cut_left(mut self, n: u8) -> Self {
         self.effect.additional[1] = n;
         self
+    }
+
+    /// What is left of `n` generic mana that is added to [`Self::cost`], by X or by the ability's own text, once
+    /// [`Self::cut_left`] is off it (CR 107.3a, 601.2f).
+    #[inline]
+    #[must_use]
+    pub const fn after_cut(&self, n: u8) -> u8 {
+        n.saturating_sub(self.cut_left())
     }
 
     /// The word that an ability's `effect.additional` is for the bits `bits` of [`priced`].

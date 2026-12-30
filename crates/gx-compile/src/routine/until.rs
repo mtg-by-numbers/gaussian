@@ -6,7 +6,7 @@
 //! all of it, because its guard comes first:
 //!
 //! ```text
-//! BASE_PT rA, ctx.self, #0      ; the source's chars: dead once it left
+//! BASE_PT rA, ctx.self, #2      ; whether the source is the object it was: dead once it left
 //! ADD rA, rA, #1
 //! JUMP_IF rA, #+2
 //! JUMP #end                     ; CR 610.3a, 610.3b: it left, nothing moves
@@ -32,18 +32,21 @@
 //! before it serves refuses `compile:return after`.
 //!
 //! The source test reads `BASE_PT`, which has no last-known fallback, so a
-//! departed source leaves its register dead (`ADD` keeps it dead and `JUMP_IF`
+//! departed source (one that is phased out has not left, CR 702.26d) leaves its register dead (`ADD` keeps it dead and `JUMP_IF`
 //! reads it as 0), as the scenario `until` words do.
 
 use super::{Compiled, Text, m1p};
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Destination, Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, Zone};
+use gx_prog::op::BASE_PT_HAS_NOT_LEFT;
 
 /// The engine's "until" return routine (`gx-core::marks::routine::UNTIL_RETURN`).
 pub const ROUTINE: u16 = 0x7F3C;
 /// The engine's "until" return-to-hand routine (`gx-core::marks::routine::UNTIL_RETURN_HAND`).
 pub const ROUTINE_HAND: u16 = 0x7F3F;
+/// The engine's "until" phase-in, tapped (`gx-core::marks::routine::UNTIL_PHASE_IN_TAPPED`).
+pub const ROUTINE_TAPPED: u16 = 0x7F51;
 /// The delayed record's subject filter: the ability's own source
 /// (`gx-view::trig_index::filter::SELF`).
 pub const SELF: u16 = 8;
@@ -242,7 +245,8 @@ fn guard(a: u8, t: &mut Text<'_>) -> Option<usize> {
     if crate::toggle::on("until-exile-unguarded") {
         return None;
     }
-    t.lines.push(format!("BASE_PT r{a}, ctx.self, #0"));
+    t.lines
+        .push(format!("BASE_PT r{a}, ctx.self, #{BASE_PT_HAS_NOT_LEFT}"));
     t.lines.push(format!("ADD r{a}, r{a}, #1"));
     let at = t.pc();
     t.lines.push(format!("JUMP_IF r{a}, #{}", at + 2));
@@ -388,6 +392,42 @@ fn exile_all(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         t.lines[at] = format!("JUMP #{after}");
     }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// Compiles `PhaseOutUntilLeaves` (CR 610.4): nothing when the source has left already (CR 610.4b,
+/// 610.4c), else one batch of `PHASE_OUT` over the set, then the one record that holds it. The record's
+/// return phases in what is phased out (`gx-core::control::trigger::until`), all at once (CR 610.4d).
+pub(super) fn phase_out(
+    s: &ObjSet,
+    tapped: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched || !t.bound.is_empty() {
+        return Err("compile:phase out until in a batch or loop".into());
+    }
+    let a = t.reg()?;
+    let left = guard(a, t);
+    let reg = if let ObjSet::Affected(k) = s {
+        super::affected::reg(*k, c, t)?
+    } else {
+        let reg = super::sacrifice::free_set_past_library(t, "until")?;
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        super::mill_this_way::collect_into(s, reg, c, t)?;
+        reg
+    };
+    super::mill_this_way::each_in(reg, None, true, c, t, |o, lines| {
+        lines.push(format!("PHASE_OUT {o}"));
+    })?;
+    // Test-only wrong compile: they phase in at their controller's untap step instead.
+    if !crate::toggle::on("until-return-dropped") {
+        hold(reg, if tapped { ROUTINE_TAPPED } else { ROUTINE }, t);
+    }
+    let after = t.pc();
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{after}");
+    }
     Ok(())
 }
 

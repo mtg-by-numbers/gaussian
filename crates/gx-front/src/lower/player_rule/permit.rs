@@ -16,6 +16,7 @@
 //! | `Visibility` of the top card to the affected player | `look` of the static's first top permission | 401.5 |
 //! | `Visibility` of creatures others control to the affected player | `Change::LookFaceDown` | 708.5 |
 //! | `Visibility` of the cards exiled with this to the affected player | `Change::LookExiled` | 406.3, 607.2a |
+//! | `SpellCost` `Alternate` or `AlternateDuring` ([`instead`]) | `Change::CostInstead { .. }` | 118.9, 601.2b |
 //! | `SpendManaAs` over the spells of a top permission | its `any_mana_type` or `any_colour` | 609.4b |
 //!
 //! `PlayLand` over the top card is the first row limited to land cards, and `Either` (lands and spells) is two
@@ -41,7 +42,8 @@ use crate::json::Value;
 use crate::lower::filter::{filter, is_linked, linked_set};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::{Ability, ObjectDeed, TriggerEvent};
-use gx_ir::change::Change;
+use gx_ir::casting::Casting;
+use gx_ir::change::{Change, GivenCost};
 use gx_ir::effect::Counter;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::keyword::Keyword;
@@ -80,6 +82,7 @@ pub(super) fn owned(c: &Value) -> bool {
         }
         Some(("SpendManaAs", _)) => true,
         Some(("SpecialAction", v)) => played(v).is_some(),
+        Some(("SpellCost", v)) => alternate(v).is_some(),
         Some(("PlayPermission", p)) => {
             let cards = p.get("cards").unwrap_or(&Value::Null);
             origin(p).is_some_and(|z| match z {
@@ -657,7 +660,7 @@ fn action(v: &Value) -> Option<&Value> {
     args(one).get("operation")
 }
 
-/// What the action `v` plays: spells out of your graveyard, or lands and spells from the top of your library, with or
+/// What the action `v` plays: spells out of your graveyard or your hand, or lands and spells from the top of your library, with or
 /// without an ability that hears its use (CR 603.12).
 fn played(v: &Value) -> Option<Played<'_>> {
     let op = action(v)?;
@@ -674,9 +677,11 @@ fn played(v: &Value) -> Option<Played<'_>> {
     let (cards, action) = (play.get("cards")?, play.get("action")?.str()?);
     let top =
         |c: &Value| kind(c) == Some("Matching") && args(c).get("objects").is_some_and(top_card);
-    let (from, cards, lands) = match (action, zone_filter(cards, "Graveyard")) {
-        ("CastSpell", Some(spells)) => (Zone::Graveyard, spells, false),
-        ("Either", None) if top(cards) => (
+    let zone = |z| zone_filter(cards, z);
+    let (from, cards, lands) = match (action, zone("Graveyard"), zone("Hand")) {
+        ("CastSpell", Some(spells), _) => (Zone::Graveyard, spells, false),
+        ("CastSpell", None, Some(spells)) => (Zone::Hand, spells, false),
+        ("Either", None, _) if top(cards) => (
             Zone::Library,
             land_or_spell(args(cards).get("filter")?)?,
             true,
@@ -749,7 +754,8 @@ pub(in crate::lower) fn when_you_do(a: &Value) -> Option<Result<Vec<Ability>, Re
 
 /// "Once [during each of your turns], you may cast [a spell] from your graveyard", and it is exiled where it
 /// would be put into that graveyard (CR 601.3, 614.1a): the permission of [`limited`] and its rider. Or a card from
-/// the top of your library ([`played`]), and its use is heard ([`when_you_do`]).
+/// the top of your library ([`played`]), and its use is heard ([`when_you_do`]). The same of a spell from the hand "by
+/// paying" another cost is a [`Change::CostInstead`] (CR 118.9).
 fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
     use crate::lower::statics::check_keys;
     let deny = || shape("play permission");
@@ -768,11 +774,25 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
     };
     let t = play.get("terms").ok_or_else(deny)?;
     let fits = counts(v.get("limit"), "EachTurn")
-        && (counts(play.get("count"), "UpTo") || counts(play.get("count"), "Exactly"))
         && v.get("instant_speed") == Some(&Value::Bool(false))
-        && play.get("actor").is_some_and(own_turn)
-        && t.get("cost").and_then(Value::str) == Some("Normal");
+        && play.get("actor").is_some_and(own_turn);
     if !fits {
+        return Err(shape("play permission terms"));
+    }
+    let one = counts(play.get("count"), "Exactly");
+    if p.from == Zone::Hand && one && !p.then {
+        plain_terms(t, &["cost"])?;
+        return Ok(vec![Change::CostInstead {
+            cost: given_cost(t.get("cost").ok_or_else(deny)?)?,
+            spells: Box::new(from_hand(filter(p.cards)?)),
+            once: true,
+            your_turn,
+        }]);
+    }
+    if p.from == Zone::Hand
+        || !(one || counts(play.get("count"), "UpTo"))
+        || t.get("cost").and_then(Value::str) != Some("Normal")
+    {
         return Err(shape("play permission terms"));
     }
     plain_terms(t, &["cost", "into_exile"])?;
@@ -986,6 +1006,134 @@ fn look(v: &Value) -> Result<Option<Change>, Refusal> {
     Ok(linked.map(|c| Change::LookExiled(Box::new(c))))
 }
 
+/// The terms of the `SpellCost` rule `v` when it is a cost paid rather than the mana cost (CR 118.9).
+fn alternate(v: &Value) -> Option<&Value> {
+    match only(v.get("modifier")?)? {
+        ("Alternate" | "AlternateDuring", t) => Some(t),
+        _ => None,
+    }
+}
+
+/// The [`Change::CostInstead`] of the `SpellCost` rule `v` (CR 118.9, 601.2b): how often and in whose turns are
+/// read, and any other term refuses.
+fn instead(v: &Value) -> Result<Change, Refusal> {
+    let bad = || shape("cost instead");
+    let terms = alternate(v).ok_or_else(bad)?;
+    let keys = crate::lower::statics::check_keys;
+    keys(v, &["modifier", "spells"]).map_err(|_| bad())?;
+    keys(terms, &["cost", "during", "limit"]).map_err(|_| bad())?;
+    let spells = v.get("spells").ok_or_else(bad)?;
+    let once = match terms.get("limit") {
+        None | Some(Value::Null) => false,
+        Some(l) if l.get("EachTurn").and_then(Value::int) == Some(1) => true,
+        Some(_) => return Err(shape("cost instead limit")),
+    };
+    let your_turn = match terms.get("during") {
+        None | Some(Value::Null) => false,
+        Some(d) if own_turn(d) => true,
+        Some(_) => return Err(shape("cost instead turn")),
+    };
+    Ok(Change::CostInstead {
+        cost: given_cost(terms.get("cost").ok_or_else(bad)?)?,
+        spells: Box::new(match hand_or_top(spells) {
+            true => Filter::AnyOf(vec![
+                from_hand(Filter::Any),
+                Filter::CastFrom(Zone::Library),
+            ]),
+            false => filter(spells)?,
+        }),
+        once,
+        your_turn,
+    })
+}
+
+/// The spells of `f` that their caster casts from their own hand (CR 601.2a, 402.1).
+fn from_hand(f: Filter) -> Filter {
+    let mut all = vec![
+        Filter::CastFrom(Zone::Hand),
+        Filter::Owner(gx_ir::filter::Relation::You),
+    ];
+    if f != Filter::Any {
+        all.push(f);
+    }
+    Filter::AllOf(all)
+}
+
+/// Whether `v` are the spells of the payer's hand and of the top of their library: what is cast from a library is
+/// its top card (CR 401.5).
+fn hand_or_top(v: &Value) -> bool {
+    let union = (kind(v) == Some("InSet")).then(|| args(v)).map(|set| {
+        let of = (kind(set) == Some("Union")).then(|| args(set).arr());
+        of.flatten().unwrap_or(&[])
+    });
+    matches!(union, Some([hand, top]) if zone_cards(hand, "Hand") && top_card(top))
+}
+
+/// Whether the cost `c` is `{0}`.
+fn is_zero(c: &Value) -> bool {
+    let term = |t: &Value| {
+        let a = args(t);
+        let n = a.get("operands").and_then(Value::arr);
+        let said = |k: &str| a.get(k).and_then(Value::str);
+        (said("family"), said("form")) == (Some("ManaSymbol"), Some("ManaCostGeneric"))
+            && matches!(n, Some([n]) if kind(n) == Some("Integer") && args(n).int() == Some(0))
+    };
+    kind(c) == Some("List") && matches!(args(c).arr(), Some([t]) if term(t))
+}
+
+/// Whether `n` is the mana value of the spell that a rule is about.
+fn is_mana_value(n: &Value) -> bool {
+    let of = args(n);
+    let said = |k: &str, want: &str| of.get(k).and_then(Value::str) == Some(want);
+    match kind(n) {
+        Some("ObjectProperty") => {
+            said("property", "ManaValue")
+                && said("information", "CurrentOrLastKnown")
+                && kind(of.get("object").unwrap_or(&Value::Null)) == Some("Scoped")
+        }
+        Some("Earlier") => {
+            let what = of.get("measure").and_then(only);
+            said("what", "It") && matches!(what, Some(("Of", p)) if p.str() == Some("ManaValue"))
+        }
+        _ => false,
+    }
+}
+
+/// The cost `v` that is paid rather than a mana cost: nothing, the parts that a card's own alternative
+/// cost may have, or life equal to the spell's mana value.
+fn given_cost(v: &Value) -> Result<GivenCost, Refusal> {
+    if v.str() == Some("Free") {
+        return Ok(GivenCost::Parts(Box::default()));
+    }
+    let cost = match only(v) {
+        Some(("Alternate", c)) if is_zero(c) => return Ok(GivenCost::Parts(Box::default())),
+        Some(("Alternate", c)) if kind(c) == Some("Cost") => args(c),
+        _ => return Err(shape("cost instead")),
+    };
+    if let Some([part]) = cost.get("parts").and_then(Value::arr) {
+        let mana = |m: &Value| {
+            let syms = m.get("mana").and_then(Value::arr);
+            matches!(syms, Some([x]) if x.str() == Some("X"))
+                && m.get("x").is_some_and(is_mana_value)
+        };
+        match only(part) {
+            _ if part.str() == Some("LifeEqualToOwnManaValue") => {
+                return Ok(GivenCost::LifeOfManaValue);
+            }
+            Some(("Life", n)) if is_mana_value(n) => return Ok(GivenCost::LifeOfManaValue),
+            Some(("Life", n)) if kind(n) == Some("ObjectProperty") => {
+                return Err(shape("cost instead"));
+            }
+            Some(("ManaWithX", m)) if mana(m) => return Ok(GivenCost::ManaOfManaValue),
+            _ => {}
+        }
+    }
+    match crate::lower::casting::alternative(cost)? {
+        Casting::AlternativeCost(c) => Ok(GivenCost::Parts(c)),
+        _ => Err(shape("cost instead")),
+    }
+}
+
 /// The changes that `rules`, the rules of one static this module owns, lower to: each permission in
 /// its order, the look and the way mana is spent as a part of the one they belong to.
 pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<Change>, Refusal> {
@@ -995,6 +1143,7 @@ pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<
         match k {
             "PlayPermission" => perms.push(v),
             "SpecialAction" => out.extend(once(v)?),
+            "SpellCost" => out.push(instead(v)?),
             "Visibility" => {
                 let more = look(v)?;
                 if more.is_none() && core::mem::replace(&mut beside.look, true) {

@@ -21,7 +21,7 @@
 //! phase's matches.
 
 use super::group::BATCH_CONT;
-use super::{Match, Matches, Seen};
+use super::{Match, Matches, Seen, slot_of};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
@@ -254,6 +254,69 @@ pub(super) fn followed(ev: &Event, dealt_to: bool) -> u32 {
         return ev.b;
     }
     ev.a
+}
+
+/// Notes the toughness of what damage row `ri`, `ev`, of a batch of `len` rows is dealt to, before the batch is
+/// written, when the row of entry `e` asks for it ([`vs_toughness`]): counters that the damage is dealt as, or a life
+/// total it changes, may change that toughness (CR 120.3, 120.4).
+#[cold]
+#[inline(never)]
+pub(super) fn note_toughness<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    e: &TrigEntry,
+    (len, ri, ev): (usize, usize, &Event),
+    m: &mut Matches,
+) {
+    use gx_prog::spell::cond::{ALL_OF, DAMAGE_VS_TOUGHNESS};
+    if e.subject_filter & filter::PROGRAM == 0 {
+        return;
+    }
+    let row = e.ability & !gx_view::trig_index::ABILITY_RECORD;
+    let asks = match prog.trigger_cond(row).kind {
+        ALL_OF => (prog.trigger_cond_members(row).iter()).any(|c| c.kind == DAMAGE_VS_TOUGHNESS),
+        k => k == DAMAGE_VS_TOUGHNESS,
+    };
+    // Engine point (CR 120.4b): wrong, the toughness is read once the damage has done what it does.
+    if !asks || gx_state::mutant::on("damaged-toughness-read-after") {
+        return;
+    }
+    if let Some(n) = toughness(g, d, ev.b)
+        && let Some(b) = m.before_for(len).get_mut(ri)
+    {
+        *b = b.with_toughness(n);
+    }
+}
+
+/// The toughness of object `to` now; `None` for a player or what is gone.
+fn toughness<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    to: u32,
+) -> Option<i64> {
+    let si = (to >= SEAT_LIMIT).then(|| slot_of(g, to)).flatten()?;
+    gx_view::chars::get(&d.view(), si).map(|e| i64::from(e.toughness))
+}
+
+/// Whether the damage of `at` compares by `c` with the toughness that what it was dealt to had as it was dealt, with
+/// no regard to damage marked on it (CR 120.3, 603.2).
+#[cold]
+#[inline(never)]
+pub(super) fn vs_toughness<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d): (&mut G, &D),
+    c: &gx_prog::spell::Cond,
+    at: &Seen<'_>,
+) -> bool {
+    if at.ev.event_kind() != Some(K::DamageDealt) {
+        return false;
+    }
+    let had = match at.card {
+        0 => toughness(g, d, at.ev.b),
+        n => Some(i64::from(n) - 1),
+    };
+    let dealt = at.ev.c().min(i32::MAX as u32) as i32;
+    // Engine point (CR 603.2): wrong, any damage is as much as the toughness.
+    gx_state::mutant::on("damage-against-toughness-unread")
+        || had.is_some_and(|n| super::cond::compare_counts(dealt, c.cmp, n as i32))
 }
 
 /// Whether `ev` says that damage was prevented (CR 615.13).

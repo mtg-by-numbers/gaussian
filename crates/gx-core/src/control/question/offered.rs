@@ -29,19 +29,18 @@ const PRINTED: Range<u8> = 0..OTHER;
 const SYMBOLS: usize = 16;
 
 /// Whether the cast of face `face` of the card in `slot` as `mode` can be paid for. Mode 0 is the
-/// printed cast, its cost paid any way.
+/// printed cast. A cost choice is paid any way.
 pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face, mode): (u16, u8, u8),
 ) -> Option<bool> {
-    let ways = if mode == 0 { PRINTED } else { 0..1 };
     let play = code(class::CAST, cast::operand(slot, face, mode));
-    says(cx, seat, play, ways)
+    says(cx, seat, play, PRINTED)
 }
 
-/// Whether the cast of face `face` of the card in `slot` by its alternative cost can be paid for (CR
-/// 118.9).
+/// Whether the cast of face `face` of the card in `slot` by its alternative cost can be paid for, or for the `nth`
+/// cost that a rule gives, counted from 1 (CR 118.9).
 pub(in crate::control) fn alternative<
     J: Journal,
     L: FullLog + ?Sized,
@@ -51,9 +50,18 @@ pub(in crate::control) fn alternative<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face): (u16, u8),
+    nth: u8,
 ) -> Option<bool> {
     let play = code(class::CAST, cast::operand(slot, face, 0));
-    says(cx, seat, play, OTHER..OTHER + 1)
+    if nth > packed::MOST {
+        return None;
+    }
+    says(
+        cx,
+        seat,
+        play,
+        PRINTED.map(|choice| packed::other(nth, choice)),
+    )
 }
 
 /// Whether the cast of `spell`, face `face` of the card in `slot`, can be paid for. `spell` has the cost of
@@ -61,7 +69,8 @@ pub(in crate::control) fn alternative<
 /// `required_cost::leg_of` has it. `there`: its own cost can be paid with what is
 /// there now. Else it asks for more life, or for more cards of the graveyard, than there are, and a mana
 /// ability would have to give some first, which takes a total with mana in it (CR 601.2g, 119.4). `None`:
-/// not known. No other answer stands in for this one, so it is asked while a wrong engine is on too.
+/// not known. No other answer stands in for this one, so it is asked while a wrong engine is on too, but for one of the
+/// count.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -70,6 +79,9 @@ pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     (slot, card, face): (u16, u16, u8),
     (spell, symbols, way, there): (&gx_prog::spell::Spell<'_>, &[FlexPip], u8, bool),
 ) -> Option<bool> {
+    if twice::count_alone() {
+        return None;
+    }
     let id = (slot, card, face);
     let (prices, more) = cast::question::prices(cx, seat, id).ok()??;
     let ways = twice::ways(symbols);
@@ -171,7 +183,7 @@ fn says<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     code: u32,
-    ways: Range<u8>,
+    ways: impl Iterator<Item = u8>,
 ) -> Option<bool> {
     // While a wrong engine is on, the count and the judge answer alone: their scenarios test them.
     if gx_state::mutant::any() {
@@ -186,12 +198,12 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     code: u32,
-    ways: Range<u8>,
+    ways: impl Iterator<Item = u8>,
 ) -> Option<bool> {
     let mut sure = true;
     for way in ways {
         let mut nth = 0;
-        while let Some(symbols) = packed::symbols(cx, (code, way), nth) {
+        while let Some(symbols) = packed::symbols(cx, seat, (code, way), nth) {
             if nth == SYMBOLS {
                 sure = false;
                 break;
@@ -204,7 +216,9 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     Told::Limit(_) => sure = false,
                 },
                 // Past the last way; a cost with no choice is paid one way.
-                Err(Left::Skip(Skip::NoPlay)) if way != 0 && way != OTHER => {
+                Err(Left::Skip(Skip::NoPlay))
+                    if way != 0 && !matches!(packed::of_other(way), Some((_, 0))) =>
+                {
                     return sure.then_some(false);
                 }
                 Err(_) => sure = false,
