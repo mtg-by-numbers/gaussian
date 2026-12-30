@@ -410,12 +410,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SourceGoneWithItsManaUnsaid,
-        &["601.2h"],
+        &["605.3b"],
         &["a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice", "five-real-lands-at-their-last-counter-are-no-mana-and-a-sacrifice-besides", "a-real-land-at-its-last-counter-is-gone-wherever-it-goes"],
     ),
     (
         M::CountersToSpareEndTheSource,
-        &["601.2h"],
+        &["605.3b"],
         &["a-real-land-with-a-counter-to-spare-pays-and-is-the-sacrifice-too"],
     ),
 ];

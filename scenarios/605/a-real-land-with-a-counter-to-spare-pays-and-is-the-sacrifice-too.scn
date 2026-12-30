@@ -1,8 +1,8 @@
 # Four seats. A real land that keeps a counter stays as its mana ability resolves (CR 605.3b), so one land gives the
 # mana for a spell and is sacrificed for it as well (CR 601.2g, 601.2h).
 scenario a-real-land-with-a-counter-to-spare-pays-and-is-the-sacrifice-too
-cites 601.2h
-source cr-rule 601.2h
+cites 605.3b
+source cr-rule 605.3b
 seats 4
 format commander
 tag cast mana costs counters oracle multiplayer

@@ -1,8 +1,8 @@
 # Four seats. The mana of a real land that loses its last counter is there, but the land is sacrificed as the mana
 # ability resolves, before the cost is paid (CR 601.2g, 601.2h, 605.3b). A spell that also costs a land needs another one.
 scenario a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice
-cites 601.2h
-source cr-rule 601.2h
+cites 605.3b
+source cr-rule 605.3b
 seats 4
 format commander
 tag cast mana costs counters oracle multiplayer
