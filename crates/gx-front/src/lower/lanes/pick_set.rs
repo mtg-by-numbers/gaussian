@@ -6,6 +6,8 @@
 //! |---|---|---|
 //! | `ChooseObjects { player, objects, count, constraints: AtRandom, CanMoveTo or none }`, result `r` | `Effect::Pick`, one pick list or random draws; the picks are kept as the set `KEPT + r` | 608.2c, 608.2d |
 //! | the same, or one step of a selection, with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
+//! | a choice of as many as its kinds (`AsManyAsCan`), with `OneForEach` | the same; of permanents `share: Again`: one may be chosen for each kind it is of; `Unselected` after it is out of all the objects offered (`whole`) | 608.2d |
+//! | `Together` of two sacrifices of one by the same player, alone or in a loop | one such `Pick`, `share: Most`: each object is given up once, two where that can be; then the sacrifice of the picks | 608.2d, 609.3, 701.21a |
 //! | the constraint `DifferentProperty`, `DifferentNames` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
 //! | `ForEachPlayer` of every player or opponent around one `ChooseObjects`, read after it | the one `Pick`, `each` the loop: all the picks are one set | 101.4, 608.2d |
 //! | the same loop, then a second one that moves `Selected(r)`, `Unselected(r)` or `One(ChosenBy { the player, r })` | the same `Pick`, then one move of the whole set | 101.4 |
@@ -48,7 +50,7 @@ use crate::lower::players::vote::OBJECT;
 use crate::lower::result_set::kept::KEPT_ONE;
 use crate::lower::result_set::{CARDS, kept, player_cards};
 use crate::lower::{Refusal, args, constant, kind, null, shape};
-use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule};
+use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule, Share};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
 use gx_ir::players::Seats;
 
@@ -186,6 +188,8 @@ struct Reads<'a> {
     piles: Option<Piles<'a>>,
     /// Each pick is a vote, as `players::vote` says (CR 701.38a).
     votes: bool,
+    /// How the kinds one of each is chosen of share an object.
+    share: Share,
 }
 
 /// The rest of a text that separates objects into two piles (CR 700.3).
@@ -359,9 +363,18 @@ impl Reads<'_> {
     /// The sacrifice `a` of a pile by those who control the objects separated: each sacrifices their own
     /// (CR 701.21a), so it is a sacrifice of the set by every player.
     fn given_up(&self, a: &Value) -> Option<Value> {
-        let whose = self.piles?.whose?;
-        let set = self.names(field(a, "objects"))?;
         let who = field(a, "players");
+        let whose = match (self.piles, self.each) {
+            (Some(p), _) => p.whose?,
+            // Those who each picked among the permanents they control.
+            (None, Some((seats, k))) => {
+                let own = controllers(self.from).map(args)?;
+                let theirs = kind(own) == Some("Bound") && args(own).int() == Some(i64::from(k));
+                (theirs && crate::lower::players::seats(who).ok()? == seats).then_some(who)?
+            }
+            _ => return None,
+        };
+        let set = self.names(field(a, "objects"))?;
         if !field(a, "choose").is_null() || who != whose {
             return None;
         }
@@ -441,7 +454,8 @@ pub(crate) fn run(
             return Some((ins.len() - at, Ok(out)));
         }
     }
-    let Some(mut copy) = each_picks_then_acts(ins.get(at)?) else {
+    let first = ins.get(at)?;
+    let Some(mut copy) = each_picks_then_acts(first).or_else(|| gives_up_kinds(first)) else {
         if let Some(acts) = may_put_attacking(ins.get(at)?) {
             let before = &ins[at.saturating_sub(1)..at];
             let copy = [before, &acts, &ins[at + 1..]].concat();
@@ -462,6 +476,66 @@ pub(crate) fn run(
         crate::fields::read_rewritten(since, &ins[at], &Value::Arr(copy[..acts].to_vec()));
     }
     Some((ins.len() - at, out))
+}
+
+/// The member of a choice of one of each kind that says each object stands for one of them.
+const ONCE: &str = "once";
+/// The result such a choice is read by; no parser result of a pick is as high.
+const GIVEN_UP: i64 = STEPS - 1;
+
+/// "Sacrifices an artifact and a land" (`Together` of two sacrifices of one by the same player), alone or as all
+/// that each player of a loop does, as the choice of one of each kind and the sacrifice of what was
+/// chosen, all at once (CR 608.2d, 701.21a). `None` for any other instruction, and for more kinds than two.
+fn gives_up_kinds(v: &Value) -> Option<Vec<Value>> {
+    let one = match kind(v)? {
+        "ForEachPlayer" => {
+            plain_loop(args(v))?;
+            match field(field(args(v), "body"), "instructions").arr()? {
+                [one] => one,
+                _ => return None,
+            }
+        }
+        _ => v,
+    };
+    let op = (kind(one) == Some("Effect")).then(|| field(args(one), "operation"))?;
+    let [a, b] = (kind(op) == Some("Together")).then(|| args(op).arr()).flatten()? else {
+        return None;
+    };
+    let who = field(args(a), "players");
+    let of = |s: &Value| {
+        let (a, set) = (args(s), field(args(s), "objects"));
+        let single = field(a, "choose").get("Exactly").and_then(constant) == Some(1);
+        let there = field(field(args(set), "scope"), "Shared").str() == Some("Battlefield")
+            && field(args(set), "kind").str() == Some("Permanent");
+        (kind(s) == Some("Sacrifice") && single && field(a, "players") == who && kind(set) == Some("Zone") && there)
+            .then(|| field(args(set), "filter").clone())
+    };
+    let kinds = Value::Arr(vec![of(a)?, of(b)?]);
+    let by = (kind(who) == Some("One")).then(|| args(who).clone())?;
+    let set = field(args(a), "objects");
+    let theirs = node("ControlledBy", who.clone());
+    let from = with(set, "args", with(args(set), "filter", theirs));
+    let choice = obj(vec![
+        ("constraints", Value::Arr(vec![obj(vec![("OneForEach", kinds)])])),
+        ("count", obj(vec![("AsManyAsCan", node("Constant", Value::Int(2)))])),
+        ("objects", from),
+        ("player", by),
+        (ONCE, Value::Bool(true)),
+    ]);
+    let act = |op: Value, r: i64| node("Effect", obj(vec![("operation", op), ("result", Value::Int(r))]));
+    let choice = act(node("ChooseObjects", choice), GIVEN_UP);
+    let choice = match kind(v)? {
+        "ForEachPlayer" => {
+            let body = obj(vec![("instructions", Value::Arr(vec![choice]))]);
+            node("ForEachPlayer", with(args(v), "body", body))
+        }
+        _ => choice,
+    };
+    let given = obj(vec![
+        ("objects", node("Selected", Value::Int(GIVEN_UP))),
+        ("players", node("All", Value::Null)),
+    ]);
+    Some(vec![choice, act(node("Sacrifice", given), i64::from(u32::MAX))])
 }
 
 /// [`run`] of a choice, or a loop with nothing but one in its body.
@@ -833,10 +907,12 @@ fn chosen(
         }
     }
     let from = field(x, "objects");
-    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown, each, piles: None, votes };
+    let must = field(x, "count").get("AsManyAsCan").is_some();
+    let share = shared(x, kinds.is_some() && must);
+    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown, each, piles: None, votes, share };
     if let Some(kinds) = kinds {
-        let sets = of_each(x, kinds, false).filter(|_| !at_random && rule.is_none()).ok_or_else(|| shape("pick for each"))?;
-        return picked(field(x, "player"), (&one_of(false), false, None), (reads, sets), rest, base);
+        let sets = of_each(x, kinds, must).filter(|_| !at_random && rule.is_none()).ok_or_else(|| shape("pick for each"))?;
+        return picked(field(x, "player"), (&one_of(must), false, None), (reads, sets), rest, base);
     }
     let (then, sets) = then_picks(x, r, rest);
     if then.is_empty() || at_random || rule.is_some() {
@@ -852,6 +928,28 @@ fn chosen(
         }
     }
     out
+}
+
+/// How the kinds that the choice `x` is of share an object; `each`: it is of one for each kind there is.
+/// A permanent may be chosen for each of the kinds it is of, but given up only once; a card is chosen for one
+/// kind, as the rulings of the cards that reveal some and choose one of each say (CR 608.2d).
+fn shared(x: &Value, each: bool) -> Share {
+    if matches!(field(x, ONCE), Value::Bool(true)) {
+        return Share::Most;
+    }
+    // Wrong lowerings (scenario mutants): cards are chosen as permanents are; what was chosen for one kind is
+    // not offered for the next.
+    let there = permanents(field(x, "objects")) || crate::toggle::on("kinds-of-cards-shared");
+    if each && there && !crate::toggle::on("kinds-chosen-apart") { Share::Again } else { Share::Apart }
+}
+
+/// Whether the objects of `set` are permanents: a set of them, or some of such a set.
+fn permanents(set: &Value) -> bool {
+    match kind(set) {
+        Some("Zone") => field(args(set), "kind").str() == Some("Permanent"),
+        Some("Matching") => permanents(field(args(set), "objects")),
+        _ => false,
+    }
 }
 
 /// "Separate these into two piles", then `rest`: the picks are one pile.
@@ -878,7 +976,7 @@ fn separated(
         }
         return out;
     }
-    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: true, also: &[], enters: false, shown: None, each: None, piles: Some(piles), votes: false };
+    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: true, also: &[], enters: false, shown: None, each: None, piles: Some(piles), votes: false, share: Share::Apart };
     picked(field(x, "separator"), (&any_number(), false, None), (reads, Vec::new()), rest, base)
 }
 
@@ -940,7 +1038,7 @@ fn one_separates(
     then.extend(rest.iter().cloned());
     let from = field(x, "objects");
     let piles = Piles { chooser: &chooser, whose: None, face_down: true };
-    let reads = Reads { r: -1, prepared: false, id, from, many: true, also: &[], enters: false, shown: None, each: None, piles: Some(piles), votes: false };
+    let reads = Reads { r: -1, prepared: false, id, from, many: true, also: &[], enters: false, shown: None, each: None, piles: Some(piles), votes: false, share: Share::Apart };
     picked(args(who), (&any_number(), false, None), (reads, Vec::new()), &then, base)
 }
 
@@ -968,7 +1066,7 @@ fn each_separates(
     let from = field(x, "objects");
     let whose = controllers(from).filter(|w| *w == who).map(|_| by_all);
     let piles = Piles { chooser: args(chooser), whose, face_down: false };
-    let reads = Reads { r: -1, prepared: false, id: i64::from(KEPT) + STEPS + PLACED + n, from, many: true, also: &[], enters: false, shown: None, each: Some(each), piles: Some(piles), votes: false };
+    let reads = Reads { r: -1, prepared: false, id: i64::from(KEPT) + STEPS + PLACED + n, from, many: true, also: &[], enters: false, shown: None, each: Some(each), piles: Some(piles), votes: false, share: Share::Apart };
     picked(args(who), (&any_number(), false, None), (reads, Vec::new()), rest, base)
 }
 
@@ -1154,6 +1252,7 @@ fn acted_on(
         each: None,
         piles: None,
         votes: false,
+        share: Share::Apart,
     };
     let since = crate::fields::mark();
     let out = picked(by, (count, false, None), (reads, Vec::new()), &after, at);
@@ -1260,6 +1359,7 @@ fn steps_from(
         each: None,
         piles: None,
         votes: false,
+        share: Share::Apart,
     };
     if !later.is_empty() {
         return Err(shape("pick in several steps"));
@@ -1316,9 +1416,7 @@ fn picked(
     if at_random && reads.prepared {
         sets = destructible(sets, reads.from, rest)?;
     }
-    if sets.len() > 1 && holds(&marked, reads.id + IDS) {
-        return Err(shape("pick read"));
-    }
+    let whole = rest_of(&reads, &marked, sets.len())?;
     // CR 201.4: inside a token's ability a card's name is read as the token's own, so a pick by
     // name would offer nothing.
     if by_name(reads.from) {
@@ -1349,6 +1447,8 @@ fn picked(
         by,
         from,
         also: sets.collect(),
+        share: reads.share,
+        whole,
         n,
         up_to,
         at_random,
@@ -1376,6 +1476,18 @@ fn picked(
         crate::fields::read_rewritten(since, o, n);
     }
     Ok(out)
+}
+
+/// What "the rest" of a pick from several sets is out of: all that was offered, of whatever kind (CR 608.2c).
+/// `None` when nothing reads the rest, or it is out of the one set.
+fn rest_of(reads: &Reads<'_>, marked: &Value, sets: usize) -> Result<Option<ObjSet>, Refusal> {
+    if sets < 2 || !holds(marked, reads.id + IDS) {
+        return Ok(None);
+    }
+    match reads.share {
+        Share::Again => lower_set(reads.from).map(Some),
+        _ => Err(shape("pick read")),
+    }
 }
 
 /// The choice of one of the piles `reads` keeps, out of the objects `from`: the effect `at` of the body,

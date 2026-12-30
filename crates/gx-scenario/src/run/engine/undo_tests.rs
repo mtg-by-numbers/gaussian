@@ -27,6 +27,7 @@ mod cost_x;
 mod counted_values;
 mod crewed_by;
 mod damage_body;
+mod deeds_heard;
 mod departed_ability;
 mod departed_attacker;
 mod departed_spell;

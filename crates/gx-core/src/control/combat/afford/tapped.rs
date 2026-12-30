@@ -458,7 +458,8 @@ mod table_tests {
             | cond::LIBRARY_AT_LEAST
             | cond::UNSPENT_AT_LEAST
             | cond::YARD_SUBTYPE_AT_LEAST
-            | cond::DEVOTION_AT_LEAST => (true, 0, 0, 0),
+            | cond::DEVOTION_AT_LEAST
+            | cond::COLOURS_AMONG => (true, 0, 0, 0),
             _ => (true, 4, 4, 4),
         }
     }

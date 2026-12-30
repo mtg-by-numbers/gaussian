@@ -241,8 +241,8 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
     }
     let moves = n;
-    if legs.iter().any(|l| l.kind == spell_legs::COLLECT_EVIDENCE) {
-        n = evidence::collected(cx, n, w.0)?;
+    for l in legs {
+        n = evidence::collected(cx, n, (l.kind, w.0))?;
     }
     // `run` found room for the next leg's index before it opened the list.
     cx.set(at, 1, u64::from(part) + legs.len() as u64)?;

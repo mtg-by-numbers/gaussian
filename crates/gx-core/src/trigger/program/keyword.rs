@@ -56,6 +56,8 @@ pub(super) fn seat_act_ok(t: &gx_prog::spell::Trigger<'_>, ev: &Event, seat: u8,
 fn seat_act_cause(on: On) -> Option<u8> {
     use gx_state::event::emit::act_kind;
     match on {
+        // Engine point (CR 701.62b): wrong, no trigger hears that a player manifested dread.
+        On::ManifestDread if gx_state::mutant::on("dread-unheard") => None,
         On::ManifestDread => Some(act_kind::MANIFEST_DREAD),
         On::RingTempts => Some(act_kind::RING_TEMPTS),
         On::CommitsCrime => Some(act_kind::CRIME),

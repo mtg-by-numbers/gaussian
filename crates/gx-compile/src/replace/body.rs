@@ -152,6 +152,19 @@ fn links(s: &BodyStep) -> bool {
     matches!(&s.act, BodyAct::Run(b) if crate::walk::all(&b.effects).into_iter().any(link))
 }
 
+/// The routine of a made row that deals that much damage plus the number the row keeps (CR 107.3a, 614.1a).
+pub(crate) fn plus_kept(pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
+    let mut body = Body::of(false);
+    body.steps[0] = Step {
+        act: act::MORE,
+        on: on::YOU,
+        times: 1,
+        what: code::KEPT,
+        ..Step::NONE
+    };
+    push(body, BODY, pf)
+}
+
 /// The routine of a new body row that has the routine of the given trigger `k` run in place of a draw
 /// (CR 614.11).
 pub(super) fn run(k: u8, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {

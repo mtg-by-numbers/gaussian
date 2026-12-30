@@ -92,7 +92,7 @@ fn what_has_no_atom_refuses() {
     assert!(same.contains("counter comparison"), "{same}");
     assert_eq!(
         lower(r#"{"Named":"TicketCounter"}"#, "Greater", ZERO),
-        Err("shape:keyword counter filter".into())
+        Err("shape:player counter filter".into())
     );
     // CR 122.1c: a shield counter has an id, so a filter counts it.
     assert_eq!(

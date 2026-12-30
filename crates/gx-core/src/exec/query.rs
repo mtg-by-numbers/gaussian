@@ -22,7 +22,7 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::{layer, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::super::obj_ops::live_existing;
+use super::super::obj_ops::{has_not_left, live_existing};
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
 
@@ -533,6 +533,34 @@ impl Exec<'_> {
         Ok(seen.number())
     }
 
+    /// `BASE_PT`: the base power (index 0) or toughness (1) of the object `x`, of none that is gone or phased
+    /// out (CR 208.4b, 702.26b); index 2 asks whether it has not left, as one that phased out has not (CR
+    /// 610.3a, 702.26d).
+    fn base_pt<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (a, x, which): (Arg, Option<u32>, u16),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if which == gx_prog::op::BASE_PT_HAS_NOT_LEFT {
+            let there = x.is_some_and(|o| has_not_left(g, o));
+            self.query_set(a, there.then_some(false));
+            return Ok(());
+        }
+        match x.and_then(|o| live_existing(g, o)) {
+            Some(si) => {
+                let (p, t) = self.base_size(g, d, si, pc)?;
+                self.set(a, if which == 0 { p } else { t } as i32 as u32);
+            }
+            None => self.query_set(a, None),
+        }
+        Ok(())
+    }
+
     /// Runs one of the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20).
     pub(super) fn query_step<
         J: Journal,
@@ -600,15 +628,8 @@ impl Exec<'_> {
                 let n = self.count_distinct(g, d, &f, c, (pc, op))?;
                 self.set(a, n);
             }
-            // CR 208.4b: the base power (index 0) or toughness (1) of the object, of none that is gone or phased
-            // out (CR 702.26b): the compiler asks with it whether the source is still there.
-            Opcode::BasePt => match x.and_then(|o| live_existing(g, o)) {
-                Some(si) => {
-                    let (p, t) = self.base_size(g, d, si, pc)?;
-                    self.set(a, if Self::imm(c) == 0 { p } else { t } as i32 as u32);
-                }
-                None => self.query_set(a, None),
-            },
+            // CR 208.4b, 610.3a: the base size of the object, or whether it has not left.
+            Opcode::BasePt => self.base_pt(g, d, (a, x, Self::imm(c)), pc)?,
             // CR 115.9a: how many times targets were chosen.
             Opcode::TargetCount => match x.and_then(|o| self.query_targets(g, o)) {
                 Some((_, n)) => self.set(a, n as u32),

@@ -202,6 +202,8 @@ pub mod number {
     pub const POWER: u16 = 0x100;
     /// The creatures the controller of the effect controls (CR 109.2).
     pub const CREATURES: u16 = 0x101;
+    /// The number that the effect which made the row kept for it: the X of a spell or ability (CR 107.3a, 608.2h).
+    pub const KEPT: u16 = 0x102;
 }
 
 /// Whom or what a [`Step`] is about.

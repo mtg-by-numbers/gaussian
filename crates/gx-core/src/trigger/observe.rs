@@ -177,7 +177,8 @@ pub(super) struct Seen<'a> {
     pub(super) from: u8, // `Match::from`
     /// The row's place in the batch (its `Matches::before` slot).
     pub(super) ri: usize,
-    /// The card a discard row discards or a land play plays (`BeforeRow::discarded`).
+    /// The card a discard row discards or a land play plays (`BeforeRow::discarded`), or of damage the toughness it
+    /// was dealt to (`BeforeRow::with_toughness`).
     pub(super) card: u16,
 }
 
@@ -444,6 +445,24 @@ pub(super) fn collect_new<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     group::mark_others(d, prog, rows, out)
 }
 
+/// Whether the phase that `back` selects passes entry `e` over for row `ri`, `ev`, of a batch of `len` rows. The one
+/// before the batch is written notes for a later one what the damage is dealt to ([`dmgtrig::note_toughness`]).
+#[inline]
+fn skipped<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    (e, back): (&TrigEntry, bool),
+    (len, ri, ev): (usize, usize, &Event),
+    out: &mut Matches,
+) -> bool {
+    if (e.flags & flags::LOOK_BACK != 0) == back {
+        return passed_over(g, prog, ev, e);
+    }
+    if back && ev.kind == K::DamageDealt as u8 {
+        dmgtrig::note_toughness((g, d, prog), e, (len, ri, ev), out);
+    }
+    true
+}
+
 /// One phase's matching over `rows` (08 "Observe"); `back` selects phase 2.
 pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -465,7 +484,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let at = Seen::of((rows, ri, ev), subject_of(g, ev, back), before);
         for i in bits(&c) {
             let e = idx.entry(i);
-            if (e.flags & flags::LOOK_BACK != 0) != back || passed_over(g, prog, ev, &e) {
+            if skipped((g, d, prog), (&e, back), (rows.len(), ri, ev), out) {
                 continue;
             }
             // CR 704.8: a wrong engine lets a leaver see the batch after the

@@ -1,0 +1,48 @@
+# Four seats. A real mana ability (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5) costs a forage. It uses no
+# stack, but the forage for it is heard (CR 701.61a) by a real creature (Oracle id
+# 5ded56df-c7d5-4043-85df-410f47219faa).
+scenario a-real-creature-grows-as-its-controller-forages-for-a-mana-ability
+cites 701.61a
+source cr-rule 701.61a
+seats 4
+format commander
+tag keyword trigger cost mana oracle multiplayer
+def "Forage Friend" oracle 5ded56df-c7d5-4043-85df-410f47219faa
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Forage Ranger" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+
+[setup]
+card p1 battlefield "Forage Friend" as @c
+card p2 battlefield "Forage Friend" as @o
+card p1 battlefield "Forage Ranger" as @r
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+card p1 graveyard "Ash Bear" as @g3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 0
+p1 choose 1
+
+[expect]
+pool p1 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+counter @o +1/+1 0

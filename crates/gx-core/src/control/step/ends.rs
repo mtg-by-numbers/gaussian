@@ -399,12 +399,19 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     // The header's damaged count (D-P3): with no slot damaged or marked,
     // the battlefield walk is skipped; otherwise it is as before.
     if cx.g.regions().header.damaged != 0 {
+        let may_stay = cx.env.derive.prog.rare() & gx_prog::rare::WIDE_RULE != 0;
+        if may_stay {
+            cx.pull(ViewId::Chars)?;
+        }
         let bf = zone::battlefield(cx.layout_seats());
         let mut i = 0;
         while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
             i += 1;
             // Engine point (CR 703.4p): wrong, the cleanup removes no marked damage.
             if dmg == 0 && st & status::DEATHTOUCHED == 0 || gx_state::mutant::on("damage-kept") {
+                continue;
+            }
+            if may_stay && stays_damaged(cx, usize::from(o.slot)) {
                 continue;
             }
             stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
@@ -420,6 +427,21 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     n = stage_attack_row_ends(cx, n)?;
     let at = cleanup(cx.g);
     end_after(cx, f, n, at)
+}
+
+/// Whether a permanent says that the damage marked on the one in slot `si` isn't removed now (CR 101.2, 514.2). One
+/// that is phased out says nothing (CR 702.26b). The caller has pulled `chars`.
+#[cold]
+#[inline(never)]
+fn stays_damaged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    use gx_prog::player_rule::kind::DAMAGE_STAYS;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    // Engine point (CR 514.2): wrong, the damage is removed all the same.
+    !gx_state::mutant::on("damage-that-stays-is-removed")
+        && crate::control::player_rules::names_object(prog, cx.g, &v, DAMAGE_STAYS, si)
 }
 
 /// The cleanup step of this turn, as a point where durations end.

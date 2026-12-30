@@ -103,6 +103,8 @@ group! {
     NextSpellCostUsesUpOne,
     /// A number an effect keeps loses its sign when it is below 0 (CR 107.1b).
     KeptNumberLosesItsSign,
+    /// The cleanup removes the damage of a permanent that says it stays (CR 514.2, 120.6).
+    DamageThatStaysIsRemoved,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -112,6 +114,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NextSpellCostNotUsedUp, "next-spell-cost-not-used-up"),
     (M::NextSpellCostUsesUpOne, "next-spell-cost-uses-up-one"),
     (M::KeptNumberLosesItsSign, "kept-number-loses-its-sign"),
+    (M::DamageThatStaysIsRemoved, "damage-that-stays-is-removed"),
     (M::WideRuleIsItsControllers, "wide-rule-is-its-controllers"),
     (M::ObjectRuleUnread, "object-rule-unread"),
     (M::ObjectRuleIsItsObjects, "object-rule-is-its-objects"),
@@ -263,6 +266,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-hand-size-rule-for-every-player-lasts-while-its-source-does",
             "a-real-flash-rule-for-any-player-ends-as-its-controller-leaves",
         ],
+    ),
+    (
+        M::DamageThatStaysIsRemoved,
+        &["514.2"],
+        &["a-creature-keeps-the-damage-it-took-for-others-until-it-dies"],
     ),
     (
         M::ObjectRuleUnread,
@@ -495,6 +503,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::WideRuleIsItsControllers,
         "gx-core::control::player_rules",
     ),
+    (M::DamageThatStaysIsRemoved, "gx-core::control::step::ends"),
     (M::ObjectRuleUnread, "gx-core::control::player_rules"),
     (M::ObjectRuleIsItsObjects, "gx-core::control::player_rules"),
     (M::LandPlayBanUnread, "gx-core::control::land"),

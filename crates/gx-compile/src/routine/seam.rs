@@ -65,7 +65,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         // RS-701-44 (CR 701.44a, 701.44c): rules sub-orch run 37.
         Effect::Explore(o) => explore::line(*o, c, t),
         // RS-701-47 (CR 701.47a): rules sub-orch run 37.
-        Effect::Amass { n, .. } => amass::line(n, c, t),
+        Effect::Amass { who, n, .. } => amass::line(who, n, c, t),
         // CR 613.1b (#2913): each player gains control of what they own.
         Effect::OwnersGainControl(f) => owners::line(f, c, t),
         // CR 613.1b, 608.2c (#4578): a player gains control of a permanent; if they do, `then`.

@@ -5,7 +5,7 @@ gx_alloc::install!();
 
 use gx_front::json::parse;
 use gx_front::lower::ability;
-use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule};
+use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule, Share};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::players::Seats;
 use gx_ir::value::Value;
@@ -212,4 +212,56 @@ fn a_step_of_one_for_each_kind_is_one_pick_of_two_sets() {
     let e = counted(&format!("{one},{one}"), 2, "AsManyAsCan").expect("lowers");
     let x = pick(&e[0]);
     assert_eq!((&x.n, x.up_to, x.also.len()), (&Some(Value::Fixed(1)), false, 1));
+}
+
+/// Permanents on the battlefield that pass `filter`.
+fn there(filter: &str) -> String {
+    format!(
+        r#"{{"kind":"Zone","args":{{"kind":"Permanent","filter":{filter},"scope":{{"Shared":"Battlefield"}}}}}}"#
+    )
+}
+
+const LAND: &str = r#"{"kind":"CardType","args":"Land"}"#;
+const ARTIFACT: &str = r#"{"kind":"CardType","args":"Artifact"}"#;
+
+/// CR 608.2d: one of each kind there is may be the same object, and the rest is out of all that was offered.
+#[test]
+fn one_of_each_kind_may_be_one_object_for_several() {
+    let count = r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#;
+    let kinds = r#"[{"OneForEach":[{"kind":"Subtype","args":"Island"},{"kind":"Subtype","args":"Swamp"}]}]"#;
+    let pick_of = |read: &str| {
+        let e = lower(&[choose(count, &there(LAND), kinds), to_hand(read)]).expect("lowers");
+        pick(&e[0]).clone()
+    };
+    let x = pick_of(SELECTED);
+    assert_eq!((x.also.len(), x.share, x.up_to), (1, Share::Again, false));
+    assert_eq!((x.whole, x.rest), (None, None));
+    let x = pick_of(r#"{"kind":"Unselected","args":0}"#);
+    assert!(x.rest.is_some() && x.whole.is_some_and(|w| w != x.from));
+}
+
+/// CR 608.2d, 609.3, 701.21a: two sacrifices at once are one pick, each object given up once; three are refused.
+#[test]
+fn two_sacrifices_at_once_are_one_pick() {
+    let give = |f: &str| {
+        format!(
+            r#"{{"kind":"Sacrifice","args":{{"players":{{"kind":"One","args":{YOU}}},
+                "choose":{{"Exactly":{{"kind":"Constant","args":1}}}},"objects":{}}}}}"#,
+            there(f)
+        )
+    };
+    let both = |l: &[&str]| {
+        let l: Vec<_> = l.iter().map(|f| give(f)).collect();
+        format!(
+            r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Together","args":[{}]}}}}}}"#,
+            l.join(",")
+        )
+    };
+    let e = lower(&[both(&[ARTIFACT, LAND])]).expect("lowers");
+    let x = pick(&e[0]);
+    assert_eq!((x.by, x.also.len(), x.share), (PlayerRef::You, 1, Share::Most));
+    let set = ObjSet::Moved(x.keep);
+    let given = Effect::Sacrifice { players: PlayerSet::All, set, one: false };
+    assert_eq!(e[1..], [given]);
+    assert_eq!(lower(&[both(&[ARTIFACT, LAND, ARTIFACT])]), Err("Operation::Together".into()));
 }

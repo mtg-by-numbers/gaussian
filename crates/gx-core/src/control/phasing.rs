@@ -393,54 +393,59 @@ pub(crate) fn leaver_turn_passed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     Ok(batch.is_some() && super::follow::sync(cx)?)
 }
 
-/// Whether `slot` is named by a live "until" phase-out delayed record
-/// (CR 610.4a: waits for its own event, not untap or a host phasing in).
-pub(crate) fn phased_until<G: EmitStore + ?Sized>(g: &mut G, slot: u16) -> bool {
+/// Whether `obj` is a permanent that is phased out.
+pub(crate) fn is_out<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
     let r = g.regions();
-    if super::step::none_used(r.delayed_free, r.delayed.len()) {
-        return false;
-    }
-    let Some(s) = r.slots.get(usize::from(slot)) else {
-        return false;
-    };
-    let obj = ObjRef {
-        slot,
-        incarnation: s.incarnation,
-    }
-    .to_u32();
-    r.delayed.iter().enumerate().any(|(i, d)| {
-        r.delayed_free
-            .get(i / 32)
-            .is_some_and(|w| w & (1 << (i % 32)) == 0)
-            && d.flags & crate::trigger::link::PHASE_UNTIL != 0
-            && d.named == obj
-    })
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(obj)).filter(|_| obj != 0);
+    si.and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT != 0)
 }
 
-/// Live "until" phase-out delayed row indices naming `obj` (CR 610.4a),
-/// written into `out` (at most eight). Fast-paths to `0` when no delayed
-/// records are in use.
-pub(crate) fn phase_until_rows<G: EmitStore + ?Sized>(
+/// Whether a live "until" phase-out delayed record names `slot`'s object or holds it
+/// (CR 610.4a: it waits for its own event, not untap or a host phasing in).
+pub(crate) fn phased_until<G: EmitStore + ?Sized>(g: &mut G, slot: u16) -> bool {
+    let inc = (g.regions().slots.get(usize::from(slot))).map(|s| s.incarnation);
+    let obj = |incarnation| ObjRef { slot, incarnation }.to_u32();
+    inc.is_some_and(|inc| phase_until_row(g, obj(inc), 0).is_some())
+}
+
+/// The row that ends what makes the phased-out `obj` wait for an event, from entry `from` on, and the
+/// entry after it: the `DelayedEnd` of a live "until" record that names it, or the `LinkClear` of its
+/// place in the set of one that holds it (CR 610.4a). `None` at once when no delayed record is in use.
+///
+/// Cost: one walk of the delayed records and, where one keeps something out, of the links.
+pub(crate) fn phase_until_row<G: EmitStore + ?Sized>(
     g: &mut G,
     obj: u32,
-    out: &mut [u16; 8],
-) -> usize {
+    from: usize,
+) -> Option<(Event, usize)> {
+    use crate::trigger::link::{HELD_ID, PHASE_UNTIL};
     let r = g.regions();
     if super::step::none_used(r.delayed_free, r.delayed.len()) {
-        return 0;
+        return None;
     }
-    let mut k = 0;
-    for (i, d) in r.delayed.iter().enumerate() {
-        if r.delayed_free
-            .get(i / 32)
-            .is_some_and(|w| w & (1 << (i % 32)) == 0)
-            && d.flags & crate::trigger::link::PHASE_UNTIL != 0
-            && d.named == obj
-            && let Some(slot) = out.get_mut(k)
-        {
-            *slot = i as u16;
-            k += 1;
-        }
+    let keeps = |i: usize| {
+        let used = (r.delayed_free.get(i / 32)).is_some_and(|w| w & (1 << (i % 32)) == 0);
+        (r.delayed.get(i)).filter(|d| used && d.flags & PHASE_UNTIL != 0)
+    };
+    let n = r.delayed.len();
+    if let Some(i) = (from..n).find(|&i| keeps(i).is_some_and(|d| d.named == obj)) {
+        return Some((Event::new(K::DelayedEnd, 0).with_c(i as u32), i + 1));
     }
-    k
+    // Engine point (CR 610.4a): wrong, only a permanent that phased out alone waits.
+    if gx_state::mutant::on("phased-out-set-does-not-wait")
+        || !(0..n).any(|i| keeps(i).is_some())
+        || super::step::none_used(r.links_free, r.links.len())
+    {
+        return None;
+    }
+    let held = |i: &usize| {
+        r.links.get(*i).is_some_and(|l| {
+            l.link == HELD_ID && l.owner == obj && keeps(usize::from(l.value)).is_some()
+        })
+    };
+    let i = crate::marks::used_rows(r.links_free, r.links.len())
+        .filter(|&i| n + i >= from)
+        .find(held)?;
+    Some((Event::new(K::LinkClear, 0).with_c(i as u32), n + i + 1))
 }

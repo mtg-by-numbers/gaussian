@@ -1456,7 +1456,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NAME_SHARES` | 0x24 | `dst` | `obj` | `obj` | `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
 | `NAME_DIFFERS` | 0x25 | `dst` | `obj` | `obj` | `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
 | `NAMES_DISTINCT` | 0x26 | `dst` | `filter` | - | `ZONE`, `ORDER`, `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
-| `BASE_PT` | 0x27 | `dst` | `obj` | `index` power or toughness | `CHARS_BASE`, `CHARS_PT` | none | [208](../rules/200-213-parts-of-a-card.md) | [208](../rules/200-213-parts-of-a-card.md) |
+| `BASE_PT` | 0x27 | `dst` | `obj` | `index` power or toughness, or 2: whether it has not left (702.26d) | `CHARS_BASE`, `CHARS_PT` | none | [208](../rules/200-213-parts-of-a-card.md) | [208](../rules/200-213-parts-of-a-card.md) |
 | `WAS_SORCERY_TIMING` | 0x28 | `dst` | `obj` | - | `STACK`, `HISTORY` | none | [307](../rules/300-310-card-types.md) | [307](../rules/300-310-card-types.md) |
 | `TARGET_COUNT` | 0x29 | `dst` | `obj` stack object | - | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `TARGETS_ANY` | 0x2A | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
@@ -1582,7 +1582,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `AIRBEND` | 0xB4 | `obj` | `index` the routine's permission its owner gets | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
 | `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
-| `MAY_PLAY` | 0xB6 | `obj` a card in exile | `index` 8 it has suspend, 16 its owner plotted it this turn | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [702](../rules/702-a-zone-permissions.md) | new |
+| `MAY_PLAY` | 0xB6 | `obj` a card in exile | `index` 8 it has suspend, 16 its owner plotted it this turn, 32 it became foretold this turn | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [702](../rules/702-a-zone-permissions.md) | new |
 | `SOLE_TARGET` | 0xB7 | `dst` | `obj` a stack object, or a spell that left the stack, as the event group holds it (CR 608.2h) | - | `STACK` | none | [115](../rules/115-targets.md) | new |
 | `COPY_STACK_OBJECT_EXCEPT` | 0xDC | `index` reg, new targets may be chosen, template | `obj` the spell | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `COPY_CARD` | 0xDD | `set` the cards, then their copies | `val` copies of each | `obj` owner | `ZONE` | `ZoneMove`, `FrameSet` | [707](../rules/707-copying.md) | new |

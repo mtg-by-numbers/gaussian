@@ -443,8 +443,8 @@ impl Exec<'_> {
     /// Stages `PhaseOut` (`out == true`) or `PhaseIn` (`out == false`) for the
     /// battlefield permanent in slot `si` when it is not already in that state,
     /// returning whether `si` needed to change state. When staging `PhaseIn`,
-    /// also stages `DelayedEnd` in the same batch for any live `PHASE_UNTIL`
-    /// delayed records naming the permanent (CR 610.4a).
+    /// also stages in the same batch the end of any live `PHASE_UNTIL` delayed record
+    /// naming the permanent, or of its place in the set one holds (CR 610.4a).
     fn phase_one<G: EmitStore + Source, D: Buffer>(
         &mut self,
         g: &mut G,
@@ -476,10 +476,11 @@ impl Exec<'_> {
                 self.stage(ev, pc)?;
             }
             if !out {
-                let mut rows = [0u16; 8];
-                let count = crate::control::phasing::phase_until_rows(g, obj, &mut rows);
-                for &row in rows.iter().take(count) {
-                    self.stage(Event::new(K::DelayedEnd, 0).with_c(u32::from(row)), pc)?;
+                let mut from = 0;
+                while let Some((end, next)) = crate::control::phasing::phase_until_row(g, obj, from)
+                {
+                    self.stage(end, pc)?;
+                    from = next;
                 }
                 // An object that phases in is phased out directly again: its
                 // `phased_indirect` bit goes with the phase-in (702.26g).
@@ -804,6 +805,18 @@ impl Exec<'_> {
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
+        // CR 702.171b: a saddled permanent stays so, and does not become saddled for the first time again.
+        // Engine point (CR 603.2): wrong, it does.
+        if on
+            && des == designation::SADDLED
+            && g.regions()
+                .facts
+                .get(si)
+                .is_some_and(|&w| gx_state::facts::get(w, gx_state::facts::SADDLED) != 0)
+            && !gx_state::mutant::on("saddled-again-is-heard")
+        {
+            return Ok(());
+        }
         let target = {
             let r = g.regions();
             let Some(sl) = r.slots.get(si) else {

@@ -364,7 +364,7 @@ pub(in crate::lower) fn names_result(v: &Value) -> bool {
 pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
-            ((matches!(kind(v), Some("Transition" | "CountersPlaced"))
+            ((matches!(kind(v), Some("Transition" | "CountersPlaced" | "MovedToOwnersLibrary"))
                 || doers(v).is_some())
                 && v.get(EFFECT).is_none())
                 || is_result_prop(v)
@@ -441,6 +441,8 @@ pub(in crate::lower) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<
 /// counted from the ability's first effect, so it is raised by `lead`
 /// (CR 603.4, 608.2c). A body reading nothing is left alone.
 pub(in crate::lower) fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let owners = by_its_owner(ins);
+    let ins = owners.as_deref().unwrap_or(ins);
     let each = super::choose_act::one_for_each(ins)
         .or_else(|| crate::lower::players::took::who_drew(ins))
         .or_else(|| crate::lower::players::willing::together(ins));
@@ -455,6 +457,124 @@ pub(in crate::lower) fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> 
     Ok(Some(
         ins.iter().zip(&new).map(|(old, new)| raise(old, new, to)).collect(),
     ))
+}
+
+/// `ins` with "its owner puts it on top of their library" (`EachPlayer` of the one object's owner) as that
+/// move, and "if they do" (`MovedToOwnersLibrary`) as the count of what the move put into a library, where
+/// it is still (CR 608.2c): another zone in its place is no such move (CR 614.6). `None` when no
+/// instruction asks that of a move to the same end.
+fn by_its_owner(ins: &[Value]) -> Option<Vec<Value>> {
+    let mut asked = false;
+    let out = ins.iter().map(|x| owner_plain(x, ins, &mut asked)).collect();
+    asked.then_some(out)
+}
+
+/// A parser node.
+fn tagged(k: &str, a: Value) -> Value {
+    Value::Obj(vec![("kind".into(), Value::Str(k.into())), ("args".into(), a)])
+}
+
+/// A parser node with named members.
+fn node_of(k: &str, a: Vec<(&str, Value)>) -> Value {
+    let a = a.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+    tagged(k, Value::Obj(a))
+}
+
+/// The move that `v` is, by the owner of the one object it moves.
+fn owned_move(v: &Value) -> Option<&Value> {
+    let a = args(v);
+    let by = a.get("players").filter(|p| kind(p) == Some("One"))?;
+    let (act, who) = (a.get("action")?, args(by));
+    let one = kind(act) == Some("Move") && kind(who) == Some("OwnerOf");
+    let of = args(act).get("objects").filter(|_| kind(v) == Some("EachPlayer"))?;
+    (one && kind(of) == Some("One") && args(of) == args(who)).then_some(act)
+}
+
+/// The end of a library that the [`owned_move`] with result `r` in `v` puts its object on.
+fn library_end(v: &Value, r: i64) -> Option<&str> {
+    let own = || {
+        let to = args(owned_move(v.get("operation")?)?).get("destination")?;
+        to.get("Library")?.get("position")?.str()
+    };
+    match v {
+        Value::Obj(m) => (v.get("result").and_then(Value::int) == Some(r))
+            .then(own)
+            .flatten()
+            .or_else(|| m.iter().find_map(|(_, x)| library_end(x, r))),
+        Value::Arr(xs) => xs.iter().find_map(|x| library_end(x, r)),
+        _ => None,
+    }
+}
+
+/// The result `r` that `c`, the condition of an `If` in `ins`, asks of a move to that end of a library.
+fn end_asked(c: &Value, ins: &[Value]) -> Option<i64> {
+    let a = args(c);
+    let r = a.get("result").filter(|_| kind(c) == Some("MovedToOwnersLibrary"))?.int()?;
+    let end = a.get("end")?.str()?;
+    (ins.iter().find_map(|x| library_end(x, r)) == Some(end)).then_some(r)
+}
+
+/// What the instruction with result `r` moved, as it is now.
+fn after(r: i64) -> Value {
+    let a = vec![("phase", Value::Str("After".into())), ("result", Value::Int(r))];
+    node_of("Transition", a)
+}
+
+/// Whether the instruction with result `r` put something into a library.
+fn put_there(r: i64) -> Value {
+    let there = vec![("zone", Value::Str("Library".into())), ("objects", after(r))];
+    // Wrong lowering (scenario mutant): the move is taken as done.
+    let test = match crate::toggle::on("earlier-put-on-top-assumed") {
+        true => "GreaterOrEqual",
+        false => "Greater",
+    };
+    let zero = tagged("Constant", Value::Int(0));
+    let more = vec![("comparison", Value::Str(test.into())), ("value", zero)];
+    let count = tagged("CountObjects", node_of("InZone", there));
+    node_of("Compare", vec![("left", count), ("test", node_of("Compare", more))])
+}
+
+/// `body` with each move of one object done as well to what the instruction with result `r` moved: a
+/// replacement may have sent the object to another public zone, where "it" is still found (CR 400.7j).
+fn and_moved(body: &Value, r: i64) -> Value {
+    let list = body.get("instructions").and_then(Value::arr).unwrap_or(&[]);
+    let mut out = list.to_vec();
+    // Wrong lowering (scenario mutant): the object is not looked for where the replacement put it.
+    let lost = crate::toggle::on("earlier-replaced-move-lost");
+    for i in list.iter().filter(|_| !lost) {
+        let Some(op) = args(i).get("operation").filter(|o| kind(o) == Some("Move")) else {
+            continue;
+        };
+        let op = with(op, "args", with(args(op), "objects", after(r)));
+        let own = with(&with(args(i), "operation", op), "result", Value::Null);
+        out.push(with(i, "args", own));
+    }
+    with(body, "instructions", Value::Arr(out))
+}
+
+/// `v` as [`by_its_owner`] reads it; `asked` is set when a condition was read.
+fn owner_plain(v: &Value, ins: &[Value], asked: &mut bool) -> Value {
+    if let Some(m) = owned_move(v) {
+        return m.clone();
+    }
+    let r = args(v).get("condition").and_then(|c| end_asked(c, ins));
+    let new = match v {
+        Value::Obj(m) => {
+            let m = m.iter().map(|(k, x)| (k.clone(), owner_plain(x, ins, asked)));
+            Value::Obj(m.collect())
+        }
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| owner_plain(x, ins, asked)).collect()),
+        _ => return v.clone(),
+    };
+    let Some(r) = r else {
+        return new;
+    };
+    *asked = true;
+    let mut a = with(args(&new), "condition", put_there(r));
+    if let Some(no) = args(&new).get("otherwise") {
+        a = with(&a, "otherwise", and_moved(no, r));
+    }
+    with(&new, "args", a)
 }
 
 /// `new` with each `effect` mark `old` did not have raised by `by`.

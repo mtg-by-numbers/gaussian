@@ -318,6 +318,6 @@ pub(in crate::control) fn with<
         return Ok(None);
     };
     let said = matches!(moved, Ok(true)).then(|| read(cx));
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    crate::control::real::taken_back(cx, h)?;
     Ok(said)
 }

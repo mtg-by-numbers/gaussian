@@ -81,8 +81,23 @@ impl Exec<'_> {
     {
         let prog = self.work.derive.prog;
         if ability {
-            return Ok(routine.is_some_and(|r| prog.trigger_cant_be_countered(r))
-                && !gx_state::mutant::on("trigger-cant-be-countered-ignored"));
+            if routine.is_some_and(|r| prog.trigger_cant_be_countered(r))
+                && !gx_state::mutant::on("trigger-cant-be-countered-ignored")
+            {
+                return Ok(true);
+            }
+            if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {
+                return Ok(false);
+            }
+            (self.work.derive)
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            return Ok(crate::control::player_rules::abilities_stay(
+                prog,
+                g,
+                &d.view(),
+                si,
+            ));
         }
         let own = prog.cant_be_countered(card, face);
         let always = own.is_some_and(|c| c.kind == gx_prog::spell::cond::NONE);

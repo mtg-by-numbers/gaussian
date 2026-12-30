@@ -859,6 +859,7 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         }
         // CR 107.1: "if you control a prime number of lands".
         Some("IsPrime") => Cond::Prime(number(a)?),
+        Some("PlayerIn") => controlled_by_you(a)?,
         // CR 508.6: "if they aren't attacking you".
         Some("PlayerAttacks") => attacks(a)?,
         // CR 205.2a: whether two cards with the same card types are in the set.
@@ -869,6 +870,20 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
                 .unwrap_or_else(|| Err(format!("Condition::{}", other.unwrap_or("?"))));
         }
     })
+}
+
+/// `PlayerIn`: "if you controlled that creature", a player among some of whom the one asked about here is an object's
+/// controller, now or as it last existed (CR 608.2h), and the others are you. Any other refuses by name.
+fn controlled_by_you(a: &Value) -> Result<Cond, Refusal> {
+    let you = super::filter::player_set(field(a, "players")) == Ok(PlayerSet::One(PlayerRef::You));
+    match player_ref(field(a, "player")) {
+        // Wrong lowering (scenario mutant): whoever controlled it, you did.
+        Ok(PlayerRef::ControllerOf(o)) if you && toggle::on("you-controlled-it-unread") => {
+            Ok(Cond::Is(o, Filter::Type(gx_ir::filter::CardType::Creature)))
+        }
+        Ok(PlayerRef::ControllerOf(o)) if you => Ok(Cond::Is(o, Filter::Controller(Relation::You))),
+        _ => Err("Condition::PlayerIn".to_owned()),
+    }
 }
 
 /// `PlayerAttacks`: a player is attacking another when a creature the first controls attacks the second

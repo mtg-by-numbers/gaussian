@@ -3,7 +3,8 @@
 //! (`gx_front::toggle`) of cascade given to the spells a player casts
 //! (CR 702.85a, 702.85c), and of cascade or storm granted by a static over the stack's spells
 //! (CR 702.40a, 113.10), of ripple (CR 702.60a), and of the counters of a card that is suspended or was not cast
-//! from the hand (CR 702.62a, 614.1c).
+//! from the hand (CR 702.62a, 614.1c), of what is tapped as it phases in (CR 610.4) and of a card that becomes
+//! foretold (CR 702.143d).
 
 group! {
     CascadeGiven;
@@ -34,6 +35,10 @@ group! {
     RippleCastsOne,
     /// Ripple leaves the cards it did not cast on top (wrong, CR 702.60a: they go to the bottom).
     RippleLeavesTheRestOnTop,
+    /// A creature that is tapped as it phases in this way is not (wrong, CR 610.4).
+    PhasedInThisWayUntapped,
+    /// A card that becomes foretold is exiled and no more (wrong, CR 702.143d).
+    BecomesForetoldDropped,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -170,6 +175,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.60a"],
         &["a-real-ripple-casts-both-copies-and-puts-the-others-on-the-bottom-in-order"],
     ),
+    (
+        M::PhasedInThisWayUntapped,
+        &["610.4"],
+        &["a-real-enchantment-phases-a-creature-out-until-it-leaves-and-taps-it-then"],
+    ),
+    (
+        M::BecomesForetoldDropped,
+        &["702.143d"],
+        &[
+            "a-real-creature-that-deals-damage-becomes-foretold",
+            "a-real-borrowed-creature-that-deals-damage-is-foretold-for-its-owner",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -187,6 +205,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RippleCastsAnyName, "gx-front::lower::mech::kw3::cascade"),
     (M::RippleCastsOne, "gx-compile::effects::play"),
     (M::RippleLeavesTheRestOnTop, "gx-front::lower::mech::kw3::cascade"),
+    (M::PhasedInThisWayUntapped, "gx-front::lower::effect_on"),
+    (M::BecomesForetoldDropped, "gx-compile::routine::cast_permit"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -206,5 +226,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RippleCastsAnyName => "ripple-casts-any-name",
         M::RippleCastsOne => "ripple-casts-one",
         M::RippleLeavesTheRestOnTop => "ripple-leaves-the-rest-on-top",
+        M::PhasedInThisWayUntapped => "phased-in-this-way-untapped",
+        M::BecomesForetoldDropped => "becomes-foretold-dropped",
     }
 }

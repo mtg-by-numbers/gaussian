@@ -35,6 +35,7 @@ pub(super) struct Aside<'e> {
     could: Option<activate::could_board::Board>,
     asked: Option<activate::could_board::Asked>,
     cost_x: i16,
+    cost_giver: u32,
     x_value: u8,
     ban_for: Option<crate::control::cast::ban::Asked>,
 }
@@ -69,6 +70,8 @@ impl<'e> Aside<'e> {
             could: cx.could.take(),
             asked: cx.asked.take(),
             cost_x: replace(&mut cx.cost_x, gx_prog::filter::X_UNANNOUNCED),
+            // The trial is a step of the payment that takes it, so it goes on reading it.
+            cost_giver: cx.cost_giver,
             x_value: take(&mut cx.x_value),
             ban_for: cx.ban_for.take(),
         }
@@ -105,6 +108,7 @@ impl<'e> Aside<'e> {
         cx.could = self.could.take();
         cx.asked = self.asked.take();
         cx.cost_x = self.cost_x;
+        cx.cost_giver = self.cost_giver;
         cx.x_value = self.x_value;
         cx.ban_for = self.ban_for.take();
     }

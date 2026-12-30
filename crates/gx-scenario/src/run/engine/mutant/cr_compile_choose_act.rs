@@ -60,12 +60,33 @@ group! {
     /// Of what each player left unpicked in turn, only the last one's is acted on (wrong, CR 101.4,
     /// 608.2c).
     EachPickRestOfTheLast,
+    /// A permanent chosen for one kind is not offered for the next one it is of (wrong, CR 608.2d).
+    KindsChosenApart,
+    /// A card chosen for one kind is offered again for the next one it is of (wrong, CR 608.2d).
+    KindsOfCardsShared,
+    /// "The rest" is only of the objects of the kinds chosen among (wrong, CR 608.2c).
+    RestOfTheKindsAlone,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::KindsChosenApart,
+        &["609.1"],
+        &["a-real-creature-that-enters-destroys-a-land-of-each-basic-land-type"],
+    ),
+    (
+        M::KindsOfCardsShared,
+        &["609.1"],
+        &["a-real-card-revealed-is-chosen-for-one-keyword-only"],
+    ),
+    (
+        M::RestOfTheKindsAlone,
+        &["101.4"],
+        &["a-real-player-chooses-one-land-for-two-basic-land-types-and-gives-up-the-rest"],
+    ),
     (
         M::ChooserIsController,
         &["609.1"],
@@ -220,6 +241,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickedTogetherOfferedAgain, "gx-compile::routine::pick_together"),
     (M::EachPickKeepsTheLast, "gx-compile::routine::pick"),
     (M::EachPickRestOfTheLast, "gx-compile::routine::pick"),
+    (M::KindsChosenApart, "gx-front::lower::lanes::pick_set"),
+    (M::KindsOfCardsShared, "gx-front::lower::lanes::pick_set"),
+    (M::RestOfTheKindsAlone, "gx-compile::routine::pick"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -244,5 +268,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::PickedTogetherOfferedAgain => "cards-picked-together-again",
         M::EachPickKeepsTheLast => "each-pick-keeps-the-last",
         M::EachPickRestOfTheLast => "each-pick-rest-of-the-last",
+        M::KindsChosenApart => "kinds-chosen-apart",
+        M::KindsOfCardsShared => "kinds-of-cards-shared",
+        M::RestOfTheKindsAlone => "rest-of-the-kinds-alone",
     }
 }

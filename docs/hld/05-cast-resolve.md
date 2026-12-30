@@ -1821,6 +1821,10 @@ records are compared with.
   trial is fresh after it, and none made before it is wrongly fresh. The one it puts back is that of
   `CONTROL`, the tag of the pending decision, which no view is keyed by. What a listing keeps in
   `derived` and in the working memory is set aside before and pulled again after (`real::Aside`).
+- A question that puts one card on the stack or gives one permanent up under an undo mark
+  (`cast::on_stack::with`, `activate::question::fall`) ends the same way (`real::taken_back`): the list
+  goes on over the views, so they are those of the board as it is again. Debug builds ask it before
+  every entry of the walk (`real::stands`).
 - An ability with a random or hidden result (chance, a shuffle, a draw, a look, a reveal) is not
   begun: nobody may look at such a result and take it back (CR 734.1).
 - A trial opens no payment window: mana that a step costs has to be in the pool.

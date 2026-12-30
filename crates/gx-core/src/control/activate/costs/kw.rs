@@ -148,7 +148,9 @@ pub(super) fn forage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let at = f.at as usize + PART;
     if event::on_battlefield(cx, usize::from(o.slot)) {
         let done = u64::from((part & 15) | (l.n.min(15) as u8) << 4);
-        if event::pay(cx, f, (ab, l), o)? {
+        let seat = cx.read(f.at as usize + super::SEAT, 1) as u8;
+        let did = super::evidence::deed(cx, (l.kind, seat));
+        if event::pay_as(cx, f, (ab, l), (o, did))? {
             cx.set(at, 1, done)?;
         }
         return Ok(());

@@ -184,7 +184,7 @@ fn picks(picks: &[ChooseCards], seen: &mut Seen) {
 fn pick(x: &Pick, seen: &mut Seen) {
     player_ref(x.by, seen);
     obj_set(&x.from, seen);
-    x.also.iter().for_each(|s| obj_set(s, seen));
+    x.also.iter().chain(&x.whole).for_each(|s| obj_set(s, seen));
     if let Some(n) = &x.n {
         value(n, seen);
     }

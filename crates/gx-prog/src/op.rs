@@ -39,6 +39,10 @@ pub mod spec {
 // generated at build time, never committed.
 include!(env!("GX_GEN_LAYOUTS"));
 
+/// `BASE_PT`'s index that asks no size: 0 while `obj` is still the object it was, phased out or not
+/// (CR 702.26d), and dead once it has left (CR 400.7).
+pub const BASE_PT_HAS_NOT_LEFT: u16 = 2;
+
 /// `TAP`'s `b`: the permanent's controller taps it, not the routine's (CR 701.26a): "that player
 /// taps an untapped creature they control".
 pub const TAPPED_BY_ITS_CONTROLLER: u16 = 1;

@@ -116,10 +116,18 @@ fn the_chosen_targets_phase_out() {
     assert_eq!(got, Ok(vec![want]));
 }
 
+/// CR 610.4: until the ability's own source leaves; until any other object does refuses.
 #[test]
-fn phasing_out_until_an_event_refuses() {
-    let until = r#"{"WhileOnBattlefield":{"kind":"Source"}}"#;
-    assert!(effects_of(&each(until, r#"{"kind":"Targets","args":0}"#)).is_err());
+fn phasing_out_until_the_source_leaves_is_its_own_act() {
+    let targets = r#"{"kind":"Targets","args":0}"#;
+    let got = effects_of(&each(r#"{"WhileOnBattlefield":{"kind":"Source"}}"#, targets));
+    let want = act(KeywordAct::PhaseOutUntilLeaves {
+        objects: ObjSet::One(ObjRef::Target(0)),
+        tapped: false,
+    });
+    assert_eq!(got, Ok(vec![want]));
+    let other = r#"{"WhileOnBattlefield":{"kind":"EventSubject"}}"#;
+    assert!(effects_of(&each(other, targets)).is_err());
 }
 
 /// An action done to each of a set is read by its own name or refused by it, never taken for another

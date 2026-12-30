@@ -623,6 +623,8 @@ fn row_condition_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::HOLDS => super::held::still(g, e),
         // CR 603.7a: which turn the record waits for.
         cond::ITS_TURN => super::its_turn::holds(g, e, x),
+        // CR 120.3, 603.2: against the toughness from before the damage did anything.
+        cond::DAMAGE_VS_TOUGHNESS => super::dmgtrig::vs_toughness((g, d), x, at),
         cond::TESTED => {
             let ev = (Some(at.ev), super::attack::named_player(t, at.ev));
             super::cond::tested::holds((g, d, prog), &t.effect, x, (ctl, e.source), ev)

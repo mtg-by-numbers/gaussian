@@ -27,7 +27,7 @@
 
 use super::{Op, PartRow};
 use crate::filter::{Refusal, Site, Subtypes};
-use gx_ir::filter::{Filter, Relation};
+use gx_ir::filter::{ColourAmong, Filter, Relation};
 use gx_ir::statics::StaticCond;
 use gx_prog::op::spec::chars_field::{self as cf, FieldMask};
 use gx_prog::op::spec::facet as f;
@@ -107,6 +107,23 @@ fn sticker_mark(f: &Filter) -> u16 {
     } else {
         0
     }
+}
+
+/// Whether `f` asks a host for the most common colour among all permanents (CR 105.1, 611.3a), a count of the
+/// layer walk with a row of its own: the flag of that row's negation, or `None` for any other filter.
+pub(super) fn host_colour(f: &Filter) -> Option<u8> {
+    match f {
+        Filter::SharesColourAmong(ColourAmong::MostCommonPermanents) => Some(0),
+        Filter::Not(x) => host_colour(x).map(|not| not ^ cond::NOT),
+        _ => None,
+    }
+}
+
+/// The code and argument of a test `f` of the host (CR 303.4): of its own filter, or of the colours counted.
+pub(super) fn host_test(f: &Filter) -> (u8, (u16, u8)) {
+    host_colour(f).map_or((cond::HOST_MATCHES, (0, 0)), |not| {
+        (cond::COLOURS_AMONG, (cond::OF_THE_HOST, not))
+    })
 }
 
 /// Refuses a filter that compares colours with the most common one or with a creature you control:
@@ -213,8 +230,8 @@ fn counted_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
 }
 
 /// The condition code and argument of a number of cards in exile, in the controller's library or hand, or
-/// linked to the source; any other condition refuses.
-pub(super) fn cards_cond(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
+/// linked to the source, or of the colours of permanents; any other condition refuses.
+pub(super) fn counted_cond(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
     Ok(match *c {
         // CR 611.3a, 406.1: counted in the walk, by the filter beside the row ([`filter`]).
         StaticCond::ExileAtLeast { n, .. } => (cond::EXILE_AT_LEAST, (0, n)),
@@ -235,13 +252,16 @@ pub(super) fn cards_cond(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
         StaticCond::HandAtLeast(n) => (cond::HAND_AT_LEAST, (0, n)),
         // CR 611.3a, 402.3: every player's hand is counted in the walk.
         StaticCond::MostCardsInHand => (cond::HAND_AT_LEAST, (cond::MORE_THAN_EACH_OPPONENT, 0)),
+        // CR 611.3a, 105.1, 105.2: the colours are counted in the walk.
+        StaticCond::MostCommonColour(c) => (cond::COLOURS_AMONG, (c as u16, 0)),
+        StaticCond::ShareColour(_) => (cond::COLOURS_AMONG, (cond::SHARED_BY_ALL, 0)),
         _ => return Err("engine:static cards".into()),
     })
 }
 
 /// The compiled gate filter of a `ControlsWhere` static (`what` is
-/// "controls where"), an `ExileAtLeast` one ("exile where", the cards there) or a `HostMatches` one
-/// ("host matches", the filter the host passes, CR 611.3a, 303.4) whose parts are `parts`, or its
+/// "controls where"), an `ExileAtLeast` one ("exile where", the cards there), a `ShareColour` one
+/// ("colours of") or a `HostMatches` one ("host matches", the filter the host passes, CR 611.3a, 303.4) whose parts are `parts`, or its
 /// refusal `engine:static <what> layer` or `engine:static <what> reads` (CR 109.4, 613.8).
 pub(super) fn filter(
     filter: &Filter,
@@ -259,9 +279,10 @@ pub(super) fn filter(
         filter
     };
     no_common_colour(filter, what)?;
-    let counted = matches!(what, "controls where" | "exile where");
+    let counted = matches!(what, "controls where" | "exile where" | "colours of");
     let fills = match what {
         "controls where" => crate::filter::fills::GATE | sticker_mark(filter),
+        "colours of" => crate::filter::fills::GATE,
         "exile where" => crate::filter::fills::EXILE_GATE,
         // CR 122.1: the walk counts the counters of the host as they stand.
         _ => gx_prog::filter::needs::MARK | crate::filter::fills::GATE,

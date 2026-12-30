@@ -702,6 +702,13 @@ fn pair_one_of(
         "PAY_COST r{k}, #{}, #@F{off_b}",
         PAY_PHASE | payer | 1
     ));
+    // CR 701.61a: paid either way, "you" foraged.
+    if who.is_none() && crate::layout::parts::is_forage(opts, t.st) {
+        let none = super::flow::hole(t);
+        super::acts::did("ctx.controller", gx_prog::enter::acts::FORAGED, t);
+        let end = t.pc();
+        super::flow::fill(t, none, format!("JUMP_IF_NOT r{k}, #{end}"));
+    }
     Ok(k)
 }
 

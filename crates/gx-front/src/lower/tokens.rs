@@ -352,30 +352,25 @@ fn incubate(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// Lowers `KeywordAction::Explore` (CR 701.44a): the one permanent named
-/// explores once when the ability's controller performs the instruction (the
-/// permanent's controller makes the explore's choice, in the effect). A count
-/// of explores (`times`) or another actor refuses by its shape.
-fn explore(a: &Value, x: &Value) -> Result<Effect, Refusal> {
-    if super::statics::check_keys(x, &["object", "times"]).is_err()
-        || !matches!(x.get("times"), None | Some(Value::Null))
-    {
-        return Err(super::shape("explore times"));
-    }
-    if player_set(field(a, "actor"))? != PlayerSet::One(PlayerRef::You) {
-        return Err(super::shape("explore actor"));
-    }
-    Ok(Effect::Explore(super::filter::obj_ref(field(x, "object"))?))
+/// explores, as often as the action says, when the ability's controller
+/// performs the instruction (the permanent's controller makes the explore's
+/// choice, in the effect). Another actor refuses by its shape.
+fn explore(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object", "times"]).map_err(|_| super::shape("explore"))?;
+    super::keyword_act::you_do(field(a, "actor"), "explore")?;
+    let once = Effect::Explore(super::filter::obj_ref(field(x, "object"))?);
+    super::keyword_act::times(x, "explore", vec![once])
 }
 
 /// Lowers `KeywordAction::Amass` (CR 701.47a) into its two halves: a 0/0 black
 /// Army token of the subtype when you control no Army, then [`Effect::Amass`]
-/// (choose an Army, counters, the subtype). Both halves are the ability's
-/// controller's, so another actor refuses by shape.
+/// (choose an Army, counters, the subtype). Both halves are the one player's
+/// who amasses: the ability's controller, or the controller of an object it
+/// names.
 fn amass(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::filter::{Colour, Filter, Relation, Zone};
-    if player_set(field(a, "actor"))? != PlayerSet::One(PlayerRef::You) {
-        return Err(super::shape("amass actor"));
-    }
+    use gx_ir::filter::{Colour, Zone};
+    let who = super::keyword_act::doer(field(a, "actor"), "amass")?;
+    let army = gx_ir::effect::army_of(who).ok_or_else(|| super::shape("amass actor"))?;
     let sub = match field(x, "creature_type").str() {
         Some(s) if super::statics::check_keys(x, &["amount", "creature_type"]).is_ok() => {
             subtype(s)
@@ -396,14 +391,9 @@ fn amass(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     };
     let make = Effect::CreateTokens(Box::new(CreateTokens {
         count: Num::Fixed(1),
-        who: PlayerRef::You,
+        who,
         face,
     }));
-    let army = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Subtype("Army".to_owned()),
-        Filter::Controller(Relation::You),
-    ]);
     let mine = ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
@@ -426,6 +416,7 @@ fn amass(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         }
     };
     let grow = Effect::Amass {
+        who,
         subtype: sub.to_owned(),
         n,
     };
@@ -485,7 +476,7 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         return r;
     }
     if let Some(x) = act.get("Explore") {
-        return explore(a, x).map(|e| vec![e]);
+        return explore(a, x);
     }
     if let Some(x) = act.get("Connive") {
         return super::keyword_act::connive(a, x).map(|e| vec![e]);

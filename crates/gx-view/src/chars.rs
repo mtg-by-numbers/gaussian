@@ -105,7 +105,7 @@ mod cda;
 pub mod chosen;
 mod cmdr;
 mod codec;
-mod colour;
+pub mod colour;
 mod commit;
 mod copy;
 pub mod count;

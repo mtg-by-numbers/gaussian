@@ -464,16 +464,29 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     paying: bool,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
+    // CR 113.10, 201.5a: a part that takes the object that gave the ability asks which one that is, for each
+    // ability anew: one may be asked about while another one's payment is tried.
+    if !ab.costs.is_empty() && gx_prog::spell::takes_giver(ab.costs) {
+        return costs::with_giver(cx, (slot, at), ab, |cx| {
+            Ok(cx.cost_giver != 0 && pays_parts(cx, (seat, slot, at), ab, paying, af)?)
+        });
+    }
+    pays_parts(cx, (seat, slot, at), ab, paying, af)
+}
+
+/// [`pays_all`], with the object that gave the ability known where a part takes it.
+#[inline]
+fn pays_parts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     // CR 107.3a, 602.2b: "X can't be 0", so its cost with that X is the least there is to pay.
     let from = if ab.costs.is_empty() {
         0
     } else {
-        // CR 113.10, 201.5a: a part that takes the object that gave the ability asks which one that is.
-        if cx.cost_giver == 0 && gx_prog::spell::takes_giver(ab.costs) {
-            return costs::with_giver(cx, (slot, at), ab, |cx| {
-                Ok(cx.cost_giver != 0 && pays_all(cx, (seat, slot, at), ab, paying, af)?)
-            });
-        }
         xcost::least(ab)
     };
     if from > 0 && !xcost::pays_least(cx, (seat, slot, at), ab, from, af)? {

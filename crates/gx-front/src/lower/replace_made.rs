@@ -673,7 +673,7 @@ fn made(a: &Value, event: &Value) -> Option<MadeReplacement> {
 /// [`made`], of the damage of `one_source` when that is set: "the next time" is then one event with one text
 /// (CR 615.8).
 fn made_of(a: &Value, event: &Value, one_source: bool) -> Option<MadeReplacement> {
-    let (once, amount) = limit(field(a, "limit"))?;
+    let (once, mut amount) = limit(field(a, "limit"))?;
     let each = field(a, "limit").get("DamageToEach").is_some();
     let d = event.get("Damage")?;
     // "Damage would be dealt to it" is all of one time; "a source would deal damage" is that source's.
@@ -686,7 +686,13 @@ fn made_of(a: &Value, event: &Value, one_source: bool) -> Option<MadeReplacement
         let put = Some(RiderThen::PutCounters);
         amount.is_some() && *c == MadeChange::Prevent(put)
     };
+    // CR 107.3a, 614.1a: "that much damage plus X", the X of the ability.
+    let more = plus_x(field(a, "body")).filter(|_| !once && amount.is_none());
     let (change, then) = match body(field(a, "body"), &event).filter(|c| !some(c)) {
+        _ if more.is_some() => {
+            amount = more;
+            (MadeChange::More, None)
+        }
         Some(change) => (change, None),
         None if once && !one_source => return None,
         None => {
@@ -709,6 +715,20 @@ fn made_of(a: &Value, event: &Value, one_source: bool) -> Option<MadeReplacement
         chosen: None,
         then,
     })
+}
+
+/// The X of a body `b` that has only "it deals that much damage plus X instead" (CR 107.3a, 614.1a).
+fn plus_x(b: &Value) -> Option<Num> {
+    let [one] = field(b, "instructions").arr()? else {
+        return None;
+    };
+    let [much, more] = args(change(one)?.get("SetAmount")?).arr()? else {
+        return None;
+    };
+    let result = field(args(one), "result").int()?;
+    let is_sum = kind(change(one)?.get("SetAmount")?) == Some("Add") && result >= UNUSED as i64;
+    (is_sum && kind(much) == Some("EventAmount") && kind(more) == Some("AnnouncedX"))
+        .then_some(Num::X)
 }
 
 /// The text that the body `b` has after a prevention of all of the damage (CR 615.5), or, for damage of

@@ -10,7 +10,7 @@
 //! | the same over the cards exiled with the source | one `PERMIT ctx.self, seat, #i` with [`Permit::exiled_with`]: cards exiled later in the turn are covered too; one card of them, [`Permit::one`] | 607.2a, 611.2c, 601.3 |
 //! | `ExiledGains(set, Look)` | `LOOK_AT o, ctx.controller` for each card of the set | 406.3 |
 //! | `ExiledGains(set, Linked)` | `LINK o, #link` for each card of the set | 607.2a |
-//! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
+//! | `ExiledGains(set, Suspend \| Plotted \| Foretold)` | `MAY_PLAY o, #8`, `#16` or `#32` for each card of the set | 702.62a, 702.170d, 702.143d |
 //!
 //! The operand is an object the `Resolve` frame has already rechecked
 //! (CR 608.2b): a card that left the graveyard before this resolved is a new
@@ -25,6 +25,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 use gx_ir::library::{Library, PlayUntil};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::exiled_gains;
+use gx_prog::filter::prop;
 use gx_prog::side::{ONE_ROWS, Permit, price, until};
 use gx_prog::spell::{Cond, turn_history};
 
@@ -248,9 +249,21 @@ pub(super) fn gains(
         }
         ExiledGain::Suspend => exiled_gains::SUSPEND,
         ExiledGain::Plotted => exiled_gains::PLOTTED,
+        // Wrong compile (scenario mutant, CR 702.143d): the card is exiled and no more.
+        ExiledGain::Foretold if crate::toggle::on("becomes-foretold-dropped") => return Ok(()),
+        ExiledGain::Foretold => exiled_gains::FORETOLD,
     };
-    super::each_obj::each_obj(set, false, false, t, c, |o| {
-        format!("MAY_PLAY {o}, #{flag}")
+    if gain != ExiledGain::Foretold {
+        return super::each_obj::each_obj(set, false, false, t, c, |o| {
+            format!("MAY_PLAY {o}, #{flag}")
+        });
+    }
+    // CR 702.143d: the owner may look at the card as long as it remains in exile.
+    let whose = t.reg()?;
+    super::each_obj::each_obj_ops(set, (false, false, false), t, c, |o, lines| {
+        lines.push(format!("MAY_PLAY {o}, #{flag}"));
+        lines.push(format!("GET r{whose}, {o}, #{}", prop::OWNER));
+        lines.push(format!("LOOK_AT {o}, r{whose}"));
     })
 }
 

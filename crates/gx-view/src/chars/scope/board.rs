@@ -85,6 +85,7 @@ pub(in crate::chars) trait Board: Sized {
             static_cond::YARD_SUBTYPE_AT_LEAST => self.yard_subtype_holds(q.arg, ctl),
             static_cond::HAND_AT_LEAST => self.hand_holds(q.arg, ctl),
             static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
+            static_cond::COLOURS_AMONG => self.colours_hold(q, ctl),
             static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
             static_cond::EXILE_AT_LEAST => self.exile_holds(q, ctl),
@@ -144,6 +145,7 @@ pub(in crate::chars) trait Board: Sized {
                     | static_cond::HOST_MATCHES
                     | static_cond::SOURCE_MATCHES
                     | static_cond::EXILE_AT_LEAST
+                    | static_cond::COLOURS_AMONG
             ) {
                 filter = crate::ce::cond::entry_filter(self.facts(), self.prog(), slot, e);
             }
@@ -607,6 +609,51 @@ pub(in crate::chars) trait Board: Sized {
             }
         }
         have >= u32::from(n)
+    }
+
+    /// Whether the `COLOURS_AMONG` condition `q` holds: a colour, or one of the host's, is the most common
+    /// among all permanents phased in, or tied for it, or those of its filter all share one (CR 105.1, 105.2,
+    /// 702.26b). The colours are final: no part of the static is of layer 5 or before.
+    #[cold]
+    #[inline(never)]
+    fn colours_hold(&self, q: &Ask<'_>, ctl: u8) -> bool {
+        // Engine point (wrong): the permanents of the static's controller alone are counted.
+        let own = gx_state::mutant::on("static-common-colour-of-its-controller");
+        let (f, cx) = (self.facts(), self.cx());
+        let (mut held, mut n) = (crate::chars::colour::Held::default(), 0);
+        for si in stored_slots(f, zone::battlefield(f.n)) {
+            let Some(w) = self.at(si).filter(|_| !stored_phased_out(f, si)) else {
+                continue;
+            };
+            let asked = |g: &Filter| cx.program_filter(g, q.e, &w, ctl, si);
+            if q.filter.is_none_or(asked) && (!own || w.controller() == ctl) {
+                held.add(crate::chars::colours(&w));
+                n += 1;
+            }
+        }
+        let of = q.arg.0;
+        if of & static_cond::SHARED_BY_ALL != 0 {
+            // Engine point (wrong, CR 105.2): a colour that two of them have is enough.
+            let two = gx_state::mutant::on("static-colour-that-two-share");
+            return n > 0 && held.at_least(if two { n.min(2) } else { n }) != 0;
+        }
+        let asked = if of & static_cond::OF_THE_HOST == 0 {
+            1 << (of & 7)
+        } else {
+            let source = f.slots.get(usize::from(q.e.src as u16));
+            // Engine point (wrong, CR 303.4): the colours of the aura and not of its host are asked.
+            let aura = gx_state::mutant::on("static-common-colour-of-the-aura");
+            let on = |s: &gx_state::store::d01_store_identity_zones::Slot| f.resolve(s.attached);
+            let host = source.and_then(|s| {
+                self.at(if aura {
+                    usize::from(q.e.src as u16)
+                } else {
+                    on(s)?
+                })
+            });
+            host.map_or(0, |w| crate::chars::colours(&w))
+        };
+        held.most_common() & asked != 0
     }
 
     /// Whether the `YARD_SUBTYPE_AT_LEAST` condition holds for its

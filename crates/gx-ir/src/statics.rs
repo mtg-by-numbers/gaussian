@@ -234,6 +234,12 @@ pub enum StaticCond {
     /// Applies only while the static's controller has more cards in hand than each of their
     /// opponents (CR 402.3, 611.3a).
     MostCardsInHand,
+    /// Applies only while the colour is the most common one among all permanents, or tied for it (CR
+    /// 105.1, 611.3a): colourless is no colour, and with no coloured permanent none is.
+    MostCommonColour(crate::filter::Colour),
+    /// Applies only while there is a colour that every permanent the filter accepts has, and one permanent
+    /// at least (CR 105.2, 611.3a).
+    ShareColour(Box<Filter>),
     /// Applies only while the permanents the filter accepts have at least `n` different powers
     /// among them (CR 208.1, 611.3a): read of the finished characteristics, so it serves only a rule
     /// for players (CR 613.11).

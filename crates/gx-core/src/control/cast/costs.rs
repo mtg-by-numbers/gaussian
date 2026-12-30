@@ -696,7 +696,12 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let food = super::forage_leg::is_food(cx, &full, obj);
     super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
     super::origin::rider::returned(cx, o, usize::from(si))?;
-    let acted = super::super::step::act_cost(cx, ev)
+    // CR 701.61a: the Food alone is the whole forage.
+    let did = match food {
+        true => costs::evidence::deed(cx, (full.kind, seat)),
+        false => None,
+    };
+    let acted = super::super::step::act_cost(cx, ev, did)
         .map_err(|e| super::super::replace::step_error(e, f))?;
     match acted {
         Acted::Done { .. } => {

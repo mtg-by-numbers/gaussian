@@ -213,6 +213,32 @@ fn a_move_to_a_hidden_zone_refuses() {
     assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
 }
 
+/// Nor is a number of it read, and nothing is done to it (CR 400.7, 400.7j).
+#[test]
+fn a_card_moved_to_a_library_is_neither_measured_nor_acted_on() {
+    let library = r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":{"FromTop":{"args":3,"kind":"Constant"}}}}"#;
+    let exile = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
+    let it = r#"{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}"#;
+    // The condition asks about the source, so the one read of the card is the one put in below.
+    let asked = edited(EXILE_THEN_READ, it, r#"{"kind":"Source"}"#);
+    let number = format!(
+        r#""amount":{{"args":{{"information":"CurrentOrLastKnown","object":{it},"property":"ManaValue"}},"kind":"ObjectProperty"}},"players""#
+    );
+    let measured = edited(&asked, r#""amount":{"args":1,"kind":"Constant"},"players""#, &number);
+    let acted = edited(
+        &asked,
+        r#""recipients":{"args":{"args":{"kind":"Source"},"kind":"One"}"#,
+        &format!(r#""recipients":{{"args":{{"args":{it},"kind":"One"}}"#),
+    );
+    for card in [measured, acted] {
+        // The same read of an exiled card lowers: only the zone makes it refuse.
+        let Some(open) = judge(&card) else { return };
+        open.expect("a read of the exiled card lowers");
+        let hidden = judge(&edited(&card, exile, library)).expect("the release is there");
+        assert!(hidden.is_err(), "a card in a library was read: {}", shown(&hidden.expect("lowered")));
+    }
+}
+
 /// A move of a set of objects, not of one target, has no one object to read.
 #[test]
 fn a_move_of_a_set_refuses() {

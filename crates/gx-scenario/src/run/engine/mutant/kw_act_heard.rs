@@ -157,6 +157,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-elf-draws-for-the-first-ability-of-a-creature-each-turn",
             "a-real-elf-draws-before-the-spell-its-mana-paid-for",
             "a-real-elf-draws-for-its-own-ability-and-again-in-the-next-turn",
+            "a-real-creature-costs-an-opponent-life-for-each-mana-ability-of-the-chosen-name",
         ],
     ),
     (
@@ -172,6 +173,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-warrior-grows-for-an-elemental-sacrificed-for-mana",
             GIVEN_UP,
         ],
+    ),
+    (
+        M::ActivationForgetsASourceThatLeft,
+        &["201.2a"],
+        &["a-real-creature-costs-an-opponent-life-for-mana-of-a-sacrificed-source-of-the-chosen-name"],
     ),
     (
         M::ActivationOfTheTopAbilityAlone,

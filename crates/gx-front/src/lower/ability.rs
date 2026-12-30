@@ -831,8 +831,9 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     if let Some(x) = once::without_limit(x) {
         return triggered(&x, orig_ev).map(once::limited);
     }
-    if let Some((x, ev)) =
-        event::not_a_mana_ability(x, orig_ev).or_else(|| super::dmgtrig::dealt_by(x, orig_ev))
+    if let Some((x, ev)) = event::not_a_mana_ability(x, orig_ev)
+        .or_else(|| super::dmgtrig::dealt_by(x, orig_ev))
+        .or_else(|| super::dmgtrig::dealt_its_toughness(x, orig_ev))
     {
         return triggered(&x, &ev);
     }

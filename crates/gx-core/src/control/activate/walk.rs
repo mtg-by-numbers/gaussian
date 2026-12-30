@@ -106,6 +106,11 @@ fn walk_words<
             } else {
                 continue;
             };
+            #[cfg(debug_assertions)]
+            debug_assert!(
+                crate::control::real::stands(cx),
+                "a trial left slot {slot} its board"
+            );
             if !f(cx, slot, w)? {
                 return Ok(());
             }
@@ -177,6 +182,11 @@ pub(super) fn walk_lazy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         while m != 0 {
             let si = 32 * k + m.trailing_zeros() as usize;
             m &= m - 1;
+            #[cfg(debug_assertions)]
+            debug_assert!(
+                crate::control::real::stands(cx),
+                "a trial left slot {si} its board"
+            );
             let want = want_of(cx, mana, si);
             if want != 0 && !f(cx, si as u16, want)? {
                 return Ok(());

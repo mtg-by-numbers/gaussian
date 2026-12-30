@@ -78,7 +78,8 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
 /// [`read`] of `c`, or of what `c` asks of the defending player of the ability's source.
 fn defender_or_read(c: &Value) -> Result<StaticCond, Refusal> {
     let Some(asked) = defender_as_you(c) else {
-        return read(c);
+        // CR 105.1, 105.2: a colour that is the most common, or that all have.
+        return crate::lower::shares::colours(c)?.map_or_else(|| read(c), Ok);
     };
     let since = fields::mark();
     if let Some(of) = of_defender(&crate::lower::flow::condition(&asked)?) {

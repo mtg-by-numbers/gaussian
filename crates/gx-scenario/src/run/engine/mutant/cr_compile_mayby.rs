@@ -29,6 +29,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "another-player-who-may-search-is-the-one-asked-not-the-caster",
             "each-player-is-asked-in-turn-order-whether-to-search",
             "a-real-villainous-choice-is-faced-by-each-opponent-in-turn",
+            "a-real-permanent-its-owner-puts-on-top-of-their-library-costs-them-life",
         ],
     ),
     (

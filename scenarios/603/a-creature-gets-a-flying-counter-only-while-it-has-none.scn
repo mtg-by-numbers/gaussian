@@ -1,0 +1,62 @@
+# At the beginning of its controller's end step Card A (Oracle id 96186b7e) gets a flying counter if it has none. The one that
+# has a flying counter does not trigger; the one that got its counter while the ability waited gets no second (CR 603.4).
+# A counter of another kind is no flying counter (CR 122.1b). A spell cast from the hand keeps all of them from triggering.
+scenario a-creature-gets-a-flying-counter-only-while-it-has-none
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger counter keyword filter oracle
+def "Card A" oracle 96186b7e-3dd3-44e7-ad23-79638787004c
+def "Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Green Ground" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @none
+card p1 battlefield "Card A" as @has counter flying 1
+card p1 battlefield "Card A" as @soon counter lifelink 1
+card p2 battlefield "Card A" as @theirs
+card p2 hand "Growth" as @growth
+card p2 battlefield "Green Ground" as @forest
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 op ADD_COUNTERS @soon flying 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+counter @none flying 1
+counter @has flying 1
+counter @soon flying 1
+counter @theirs flying 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @forest
+p2 cast @growth target @theirs
+p2 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+
+[expect]
+stack 0
+counter @theirs flying 0

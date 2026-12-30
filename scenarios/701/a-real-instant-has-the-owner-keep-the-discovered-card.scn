@@ -1,0 +1,52 @@
+# Four seats. A real instant (Oracle id 17e11f0c-4ac7-4060-9e0b-27cd5c151e50) targets a creature of p2 with mana
+# value 1. A creature of mana value 0 is not offered as its target. p2 discovers 1: the cards of mana value 4 are
+# passed over, p2 declines to cast the found card, and it goes to the hand of p2 (CR 701.57a).
+scenario a-real-instant-has-the-owner-keep-the-discovered-card
+cites 701.57a
+source cr-rule 701.57a
+seats 4
+format commander
+tag keyword library target oracle multiplayer
+def "Late Justice" oracle 17e11f0c-4ac7-4060-9e0b-27cd5c151e50
+def "Small Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Empty Frame" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Small Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 hand "Late Justice" as @j
+card p2 battlefield "Small Elf" as @g
+card p2 battlefield "Empty Frame" as @n
+card p2 library "Tall Beast" as @t
+card p2 library "Small Goblin" as @s
+tape shuffle p2 2 3 4 5 6 7 8 9 10 11 1
+mana p1 {1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered target @n
+
+[actions]
+p1 cast @j target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+zone @s hand
+zone @t library
+count p2 hand 1
+count p1 hand 0
+count p2 exile 0

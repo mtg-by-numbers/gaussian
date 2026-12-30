@@ -19,6 +19,8 @@ pub mod exiled_gains {
     pub const SUSPEND: u16 = 8;
     /// Its owner plotted it this turn (CR 702.170d).
     pub const PLOTTED: u16 = 16;
+    /// It became foretold this turn (CR 702.143d).
+    pub const FORETOLD: u16 = 32;
 }
 
 /// Bits of [`Casting::flags`].

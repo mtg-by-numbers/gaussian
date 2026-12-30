@@ -764,7 +764,7 @@ fn cond_arg(
             (cond::CONTROLS_AT_LEAST, (cond::DOORS_ON_THEM, n))
         }
         // CR 611.3a, 303.4: the host's filter rides beside the row (`gate`).
-        Some(StaticCond::HostMatches(_)) => (cond::HOST_MATCHES, (0, 0)),
+        Some(StaticCond::HostMatches(f)) => gate::host_test(f),
         // CR 611.3a, 122.1: the source's own filter rides beside the row.
         Some(StaticCond::SourceMatches(_)) => (cond::SOURCE_MATCHES, (0, 0)),
         // CR 611.3a, 404.1: cards of a type mask in the controller's graveyard.
@@ -786,8 +786,10 @@ fn cond_arg(
             | StaticCond::LibraryAtLeast(_)
             | StaticCond::UnspentAtLeast(_)
             | StaticCond::HandAtLeast(_)
+            | StaticCond::MostCommonColour(_)
+            | StaticCond::ShareColour(_)
             | StaticCond::MostCardsInHand),
-        ) => gate::cards_cond(c)?,
+        ) => gate::counted_cond(c)?,
         Some(c) if of_this_turn(c) => (cond::TURN_HISTORY, turn_count(c)?),
         // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
         Some(StaticCond::MaxSpeed) if crate::toggle::on("max-speed-static-gate-dropped") => FREE,
@@ -913,10 +915,22 @@ fn cond_gate(
         Some(StaticCond::ExileAtLeast { filter, .. }) if **filter != Filter::Any => {
             Some(gate::filter(filter, parts, st, "exile where")?)
         }
+        Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
+        // Its colours are final after layer 5 (CR 613.1e, 613.8).
+        Some(StaticCond::MostCommonColour(_)) if !parts.iter().all(|p| gate::late(p.op)) => {
+            return Err("engine:static common colour layer".to_owned());
+        }
+        Some(StaticCond::HostMatches(f)) if gate::host_colour(f).is_some() => {
+            // With no host the negation would hold, of nothing that a part of the host's alone changes.
+            if !parts.iter().all(|p| p.scope.attached && gate::late(p.op)) {
+                return Err("engine:static host matches common colour".to_owned());
+            }
+            None
+        }
         Some(StaticCond::HostMatches(filter)) => {
             Some(gate::filter(filter, parts, st, "host matches")?)
         }
-        Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
+        Some(StaticCond::ShareColour(f)) => Some(gate::filter(f, parts, st, "colours of")?),
         Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(_, inner)) => {
             cond_gate(Some(inner), parts, st)?
         }

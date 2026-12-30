@@ -199,7 +199,7 @@ pub struct MadeReplacement {
     /// That one use is all the damage of one time, whatever its sources are, not the damage of one of
     /// them: "the next time damage would be dealt to this creature" (CR 614.1a, 616.1).
     pub whole: bool,
-    /// It is used up by that much damage: "the next N damage" (CR 615.7).
+    /// It is used up by that much damage: "the next N damage" (CR 615.7); of [`MadeChange::More`], what is added.
     pub amount: Option<crate::value::Value>,
     /// The damage sources its controller chooses the one source of the event among as the effect is made
     /// (CR 609.7a); `event` then names it as the pick just made. `None` when nothing is chosen.
@@ -299,6 +299,8 @@ pub enum MadeChange {
     Edit(DamageHow),
     /// It is dealt to this instead (CR 614.9).
     Redirect(RedirectTo),
+    /// That much damage plus [`MadeReplacement::amount`] is dealt, each time (CR 614.1a).
+    More,
 }
 
 /// What follows damage a [`MadeReplacement`] prevented (CR 615.5).

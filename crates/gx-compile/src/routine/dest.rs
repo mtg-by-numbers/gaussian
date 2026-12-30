@@ -165,7 +165,7 @@ fn beneath(
 }
 
 /// "Exile all cards from your hand face down" (CR 406.3): the cards of one player's hand or graveyard, or
-/// a pile of single objects and top cards, as one set. Any other set refuses, as a whole library, more rows than one batch holds, and so does one that a
+/// a pile of single objects and top cards, or the source, as one set. Any other set refuses, as a whole library, more rows than one batch holds, and so does one that a
 /// later instruction returns.
 fn face_down(
     s: &ObjSet,
@@ -180,6 +180,8 @@ fn face_down(
                 && matches!(players, Some(PlayerSet::One(_)))
         }
         ObjSet::Union(pile) => pile.iter().all(one),
+        // CR 702.143d: a permanent that becomes a foretold card.
+        ObjSet::One(ObjRef::Source) => true,
         _ => false,
     };
     if !whole || alone || t.this_way.returns() {

@@ -200,8 +200,11 @@ impl Row {
         (self.triggers.iter()).any(|t| match t.on {
             spell::On::ObjectActs(k) => !matches!(k, acts_on::EVOLVED | acts_on::VISITED),
             spell::On::Acts(k) => {
-                use acts::{CLAIMED, COLLECTED_EVIDENCE, OPENED, SEARCHED};
-                matches!(k, SEARCHED | COLLECTED_EVIDENCE | OPENED | CLAIMED)
+                use acts::{CLAIMED, COLLECTED_EVIDENCE, FORAGED, OPENED, SEARCHED};
+                matches!(
+                    k,
+                    SEARCHED | COLLECTED_EVIDENCE | FORAGED | OPENED | CLAIMED
+                )
             }
             _ => false,
         })

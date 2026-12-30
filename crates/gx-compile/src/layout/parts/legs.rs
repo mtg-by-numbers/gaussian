@@ -598,6 +598,19 @@ fn remove_from_leg(
     })
 }
 
+/// Whether the choice of costs `opts` is a forage (CR 701.61a): the permanent given up is a Food.
+pub(crate) fn is_forage(opts: &[gx_ir::cost::Cost], st: &Subtypes) -> bool {
+    use gx_ir::filter::Filter;
+    let food = |f: &Filter| match f {
+        Filter::AllOf(v) => v.contains(&Filter::Subtype("Food".into())),
+        _ => false,
+    };
+    let gives = opts.iter().flat_map(|o| &o.parts).any(|p| {
+        matches!(p, CostPart::Sacrifice { set: ObjSet::Zone { filter, .. }, .. } if food(filter))
+    });
+    gives && forage_leg(opts, st).is_ok()
+}
+
 /// A forage cost (CR 701.61a, 118.8): one of exiling `n` cards from your
 /// graveyard or sacrificing one permanent, in either order, as `gx-front`
 /// lowers it. Any other choice of costs stays refused.

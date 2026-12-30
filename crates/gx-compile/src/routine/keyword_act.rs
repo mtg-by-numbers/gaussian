@@ -8,6 +8,7 @@
 //! | `KeywordAct::SkipNext { player, part }` | `SKIP_NEXT player, #part` | 500.11, 614.10 |
 //! | `KeywordAct::BecomeDayNight(d)` | `DESIGNATE ctx.controller, #DESIGNATE_DAY_NIGHT, #1` (day) or `#2` (night) | 732.1 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
+//! | `KeywordAct::PhaseOutUntilLeaves { .. }` | the same and one return record, unless the source has left (`until::phase_out`) | 610.4 |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //! | `KeywordAct::EndTurn`, `EndCombat` | `END_TURN`, `END_COMBAT`, the last instruction ([`end_is_last`]) | 725.1, 725.2 |
 //! | `KeywordAct::TurnFaceUp(s)`, `Unattach(s)`, `BecomeBlocked(s)` | `TURN_FACE_UP o`, `UNATTACH o`, `BECOME_BLOCKED o`, in one batch over a set | 708.8, 701.3d, 509.1h |
@@ -78,6 +79,9 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::ExtraTurn(p) => extra_turn(p, t),
         KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
         KeywordAct::PhaseOut(s) => phase_out(s, c, t),
+        KeywordAct::PhaseOutUntilLeaves { objects, tapped } => {
+            super::until::phase_out(objects, *tapped, c, t)
+        }
         KeywordAct::Manifest {
             who,
             library,

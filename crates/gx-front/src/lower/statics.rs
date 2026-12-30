@@ -417,7 +417,10 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     let affected = x.get("affected").unwrap_or(&Value::Null);
     let scope = match super::player_rule::past_hexproof(x, affected) {
         Some(s) => s?,
-        None => scope_with(affected, all_players)?,
+        None => match super::player_rule::whole_stack(x, affected) {
+            Some(s) => s,
+            None => scope_with(affected, all_players)?,
+        },
     };
     let listed = x.get("changes").and_then(Value::arr).unwrap_or(&[]);
     let changes = match lose::barred(listed) {
@@ -451,7 +454,7 @@ fn keys_are(x: &Value, read: &[&str]) -> bool {
 }
 
 /// Refuses any non-inert key on a condition's arguments outside `read`.
-fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
+pub(super) fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
     let Some(entries) = x.obj() else {
         return Ok(());
     };

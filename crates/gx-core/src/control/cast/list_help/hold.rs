@@ -910,7 +910,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             },
         };
         if let Some((h, _)) = mark {
-            crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+            crate::control::real::taken_back(cx, h)?;
         }
         walked
     }

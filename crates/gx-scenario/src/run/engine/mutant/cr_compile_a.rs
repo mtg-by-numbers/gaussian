@@ -109,7 +109,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SorceryRestrictionDropped,
         &["307.5"],
-        &["only-as-a-sorcery-needs-a-main-phase-of-your-turn"],
+        &["only-as-a-sorcery-needs-a-main-phase-of-your-turn", "a-real-god-that-dies-is-its-owners-land-until-its-counters-are-gone"],
     ),
     (
         M::CdaCountBattlefieldStatic,

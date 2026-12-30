@@ -255,10 +255,9 @@ pub fn object_kind(k: &Value) -> Result<Counter, Refusal> {
 pub(super) fn filter(a: &Value) -> Result<Filter, Refusal> {
     let kind = match field(a, "kind") {
         Value::Null => Counter::EachKind,
-        // CR 122.1b: no board shows a filter over a keyword counter yet; a player's is on no object.
+        // CR 122.1b: a keyword counter is a counter of its kind; a player's is on no object.
         k => match kind(k)? {
-            Counter::Keyword(_) => return Err(shape("keyword counter filter")),
-            c if c.on_player() => return Err(shape("keyword counter filter")),
+            c if c.on_player() => return Err(shape("player counter filter")),
             c => c,
         },
     };
