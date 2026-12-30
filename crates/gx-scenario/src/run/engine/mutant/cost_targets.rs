@@ -130,7 +130,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CostTargetsFilterIgnored,
         &["601.2f"],
-        &["a-real-spell-an-opponent-casts-at-a-flying-creature-costs-two-more"],
+        &[
+            "a-real-spell-an-opponent-casts-at-a-flying-creature-costs-two-more",
+            "a-real-sorcerys-tax-is-on-its-own-targeting-alone",
+        ],
     ),
     (
         M::CostTargetsCountedOnce,
@@ -159,6 +162,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-makes-only-a-spell-that-targets-itself-cheaper",
             "a-real-creature-makes-an-opponents-spell-that-targets-itself-cost-two-more",
             "a-real-tax-stays-what-it-was-as-the-spell-was-cast-when-its-target-changes",
+            "a-real-sorcery-on-the-stack-taxes-spells-that-target-it",
         ],
     ),
     (

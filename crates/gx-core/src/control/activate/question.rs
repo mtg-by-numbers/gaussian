@@ -39,7 +39,7 @@ use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
 mod after;
-pub(super) use after::puts;
+pub(super) use after::{may_bury, puts};
 pub(super) mod comes;
 pub(super) mod exact;
 pub(in crate::control) mod fall;
@@ -926,6 +926,7 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         add,
         hurts,
         gives: gives.unwrap_or(0),
+        leaves: after::may_bury(ab),
         ..Use::default()
     };
     // One that counts them itself is read with them ([`counted`]).

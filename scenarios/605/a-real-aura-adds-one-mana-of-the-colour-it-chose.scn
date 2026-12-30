@@ -1,0 +1,62 @@
+# Four seats. A real Aura (Oracle id 00d8efa6-a2d9-4249-8da7-b45173675329) enchants a Forest, chooses a colour as it
+# enters (CR 614.1c), and adds one mana of that colour whenever the land is tapped for mana (CR 106.12a, 605.4a, 607.2).
+# With red chosen, the one land pays {R}{G}: the listing counts the extra red before the tap, and the tap makes both.
+scenario a-real-aura-adds-one-mana-of-the-colour-it-chose
+cites 605.4
+source cr-rule 605.4
+seats 4
+format commander
+tag mana trigger oracle multiplayer attach choose
+def "Garden Wrap" oracle 00d8efa6-a2d9-4249-8da7-b45173675329
+def "Lone Tree" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Twin Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Lone Tree" as @wrapped
+card p1 hand "Garden Wrap" as @wrap
+card p1 hand "Twin Goblin" as @gob
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @gob
+
+[actions]
+p1 cast @wrap target @wrapped
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose R
+
+[actions]
+p1 choose R
+
+[expect]
+zone @wrap battlefield
+chosen-colour @wrap R
+castable @gob
+
+[actions]
+p1 activate @wrapped
+
+[expect]
+tapped @wrapped
+pool p1 2
+count p1 stack 0
+castable @gob
+
+[actions]
+p1 cast @gob
+
+[expect]
+zone @gob stack
+pool p1 0

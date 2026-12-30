@@ -9,9 +9,11 @@ use super::super::{
 };
 use crate::filter::Subtypes;
 use gx_ir::arith::Expr;
-use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, KeywordFamily, ObjSet, Relation, Zone};
 use gx_ir::value::Value;
-use gx_prog::count::{COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_SUBTYPES_SUM};
+use gx_prog::count::{
+    COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_SUBTYPES_SUM, COUNT_YARD_PLUS_EXILE_FLASHBACK,
+};
 
 /// Packs extended CDA counts (exile, exile+yard and subtype sums) that plain `count::packed` does
 /// not carry.
@@ -19,9 +21,10 @@ pub(super) fn pack_cda(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     match v {
         Value::Count(set) => exile_single(set, st),
         Value::Expr(e) => match &**e {
-            Expr::Add(Value::Count(a), Value::Count(b)) => {
-                exile_plus_yard(a, b, st).or_else(|| subtypes_sum(a, b, st))
-            }
+            Expr::Add(Value::Count(a), Value::Count(b)) => exile_plus_yard(a, b, st)
+                .or_else(|| yard_plus_flashback(a, b, st))
+                .or_else(|| yard_plus_flashback(b, a, st))
+                .or_else(|| subtypes_sum(a, b, st)),
             _ => None,
         },
         _ => None,
@@ -106,6 +109,41 @@ fn exile_plus_yard(a: &ObjSet, b: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> 
         (
             pack(ex) | COUNT_YARD | COUNT_EXILE_PLUS_YARD << COUNT_DISTINCT_SHIFT,
             ext_of(ex) | EXT_DISTINCT_TYPES,
+        )
+    })
+}
+
+/// CR 107.1a, 404.1, 406.1, 702.34a: matching cards in graveyards plus the cards with flashback in exile that
+/// the same players own.
+fn yard_plus_flashback(yard: &ObjSet, exile: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
+    let ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::AllOf(parts),
+    } = exile
+    else {
+        return None;
+    };
+    let gy = zone_of(yard, st).filter(|c| c.zone == Some(Zone::Graveyard) && c.keyword == 0)?;
+    let (mut rest, mut flashbacks) = (ZoneCount::default(), 0);
+    let mut left: Vec<&Filter> = parts.iter().collect();
+    while let Some(f) = left.pop() {
+        match f {
+            Filter::AllOf(v) => left.extend(v),
+            Filter::HasFamily(KeywordFamily::Flashback) => flashbacks += 1,
+            f => walk_exile(f, &mut rest, st)?,
+        }
+    }
+    // Nothing but the owner is asked of the cards in exile, and it is the graveyard's.
+    let owner = ZoneCount {
+        rel: gy.rel,
+        ..ZoneCount::default()
+    };
+    let plain = pack(rest) == pack(owner) && ext_of(rest) == 0;
+    (plain && flashbacks == 1).then(|| {
+        (
+            pack(gy) | COUNT_YARD_PLUS_EXILE_FLASHBACK << COUNT_DISTINCT_SHIFT,
+            ext_of(gy) | EXT_DISTINCT_TYPES,
         )
     })
 }

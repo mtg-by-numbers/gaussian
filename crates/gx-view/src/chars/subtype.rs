@@ -825,6 +825,18 @@ pub(super) fn fill_families(
     }
 }
 
+/// Whether the object of `e` has the flashback its own face prints (CR 702.34a): none face down (CR 708.2a),
+/// nor once it lost its abilities (CR 613.1f). One that was given to it is not read.
+pub(super) fn prints_flashback(prog: &dyn Program, e: &ChEntry) -> bool {
+    let face = copy_val::face(e.copy);
+    if face & copy_val::PROFILE != 0 || super::abilities::lost_all(e) {
+        return false;
+    }
+    let card = copy_val::card(e.copy);
+    let printed = families(prog, card, super::printed_face(prog, card, face));
+    printed & u16::from(family::FLASHBACK) != 0
+}
+
 /// The words ([`family::word`]) the object of `e` has now: those of its face while it has its
 /// abilities, and those it was given (CR 113.10, 613.1f).
 #[cold]

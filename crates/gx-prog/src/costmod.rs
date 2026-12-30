@@ -65,6 +65,9 @@ pub mod flag {
     /// [`super::CostMod::which`] that the seats of [`YOU`] and [`OPPONENTS`] activate, and the filter
     /// tests their source, or with [`TARGETING`] their target. Only generic mana.
     pub const ABILITIES: u16 = 16384;
+    /// Its source works it while it is a spell on the stack, and from no other zone (CR 113.6b). With
+    /// [`TARGETING`] and [`INCREASE`] alone.
+    pub const STACK: u16 = 32768;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching

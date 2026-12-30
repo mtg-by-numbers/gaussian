@@ -38,9 +38,31 @@ pub(super) fn only(prog: &dyn Program, ab: &Ability<'_>) -> bool {
             Opcode::Max,
             Opcode::JumpIf,
             Opcode::Jump,
+            Opcode::Load,
+            Opcode::Eq,
+            Opcode::Get,
+            Opcode::CountCounters,
         ];
-        reads.iter().any(|&o| op.is(o)) || waits(prog, ab, op)
+        reads.iter().any(|&o| op.is(o)) || buries(ab, op) || waits(prog, ab, op)
     })
+}
+
+/// Whether `op` sacrifices the source of `ab`, which its own `{T}` has tapped (CR 605.3b, 701.21a), as a
+/// land without its last counter may be. What it added is in the pool by then, and the source could
+/// not be used again.
+fn buries(ab: &Ability<'_>, op: Op) -> bool {
+    if !ab.tap || !op.is(Opcode::Move) {
+        return false;
+    }
+    // "MOVE source, #3, #2": to its owner's graveyard, sacrificed (`gx-compile::routine::sacrifice`).
+    let ins = Instr::decode(op).map(|i| i.args);
+    matches!(ins, Ok([Arg::Ctx(Slot::Source), Arg::Imm(3), Arg::Imm(2)]))
+}
+
+/// Whether the source of `ab` may be sacrificed as its effect resolves ([`buries`]). A question holds it as one that
+/// leaves, whether or not it does: nothing that needs it to stay counts on it.
+pub(in crate::control::activate) fn may_bury(ab: &Ability<'_>) -> bool {
+    ab.effect.ops.iter().any(|&op| buries(ab, op))
 }
 
 /// Whether `op` sets up a trigger that adds no mana, or keeps the source from untapping in a later

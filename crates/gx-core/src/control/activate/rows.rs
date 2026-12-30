@@ -305,7 +305,8 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some((y, hurts, gives)) = told else {
         return Ok(None);
     };
-    if super::question::puts(ab) && board.counters {
+    // CR 701.21a: whether its source is sacrificed as it resolves is not in a [`State`].
+    if super::question::may_bury(ab) || super::question::puts(ab) && board.counters {
         return Ok(None);
     }
     *more = gives != Gives::default();

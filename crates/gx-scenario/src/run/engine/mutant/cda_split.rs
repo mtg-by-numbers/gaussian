@@ -154,6 +154,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-creature-defines-pt-by-cards-owned-in-exile",
             "a-real-creature-defines-power-by-instants-and-sorceries-in-exile-and-graveyard",
+            "a-real-sorcerys-token-counts-the-graveyard-and-flashback-cards-in-exile",
         ],
     ),
     (

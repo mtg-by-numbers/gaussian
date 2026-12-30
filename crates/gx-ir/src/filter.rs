@@ -705,6 +705,8 @@ pub enum Filter {
     /// It has a sticker of one of these kinds on it (CR 123.4), a bit each as in
     /// [`PutSticker`](crate::effect::PutSticker).
     Stickered(u8),
+    /// The creature's power and toughness added up compare with the number as stated (CR 208.1).
+    TotalSize(Cmp, i32),
 }
 
 /// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is

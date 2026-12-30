@@ -291,6 +291,7 @@ fn samples() -> Vec<Filter> {
         F::Alone,
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
+        F::TotalSize(Cmp::Le, 5),
         F::BaseSize(Prop::Power, Cmp::Eq, Some(2)),
         F::HasAttached(Box::new(F::Subtype("Aura".into()))),
         F::NthCast(Box::new(F::Any), 1),
@@ -363,6 +364,7 @@ fn listed(f: &Filter) {
         | F::Alone
         | F::Designated(_)
         | F::PowerVsToughness(_)
+        | F::TotalSize(..)
         | F::BaseSize(..)
         | F::ActivatedThisTurn
         | F::BlockedBy(_)

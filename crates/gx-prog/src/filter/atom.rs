@@ -411,6 +411,8 @@ pub const DONE_THIS_TURN: u8 = 81;
 /// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
 /// [`ATTACKING_EVENT_PLAYER`] is. With none chosen it matches nothing.
 pub const ATTACKING_CHOSEN_PLAYER: u8 = 83;
+/// The candidate's power and toughness added up, compared with `value` (CR 208.1).
+pub const POWER_PLUS_TOUGHNESS: u8 = 84;
 
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
@@ -634,6 +636,7 @@ pub const ROWS: &[Row] = &[
     row!(STICKERED, needs: n::MARK, parts: p::DAMAGE, own: f::STICKERS),
     // CR 508.1b, 607.2d: combat rows and the player the source chose.
     row!(ATTACKING_CHOSEN_PLAYER, needs: n::DEFENDER | n::CHOSEN, parts: p::COMBAT | p::CHOSEN, own: f::COMBAT),
+    row!(POWER_PLUS_TOUGHNESS, chars: cf::CHARS_PT),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a

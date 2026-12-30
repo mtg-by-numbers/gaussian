@@ -142,6 +142,21 @@ pub fn row_in_command(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(),
     row_with(m, st, rows, true)
 }
 
+/// [`row`] for a modifier that a spell works while it is on the stack, and nowhere else (CR 113.6b, 601.2f): the
+/// row is flagged [`flag::STACK`]. Only an increase for spells that target it: the walk looks no further.
+pub fn row_on_stack(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    let this = Filter::SameObject(ObjRef::Source);
+    let own = matches!(&m.spells, Filter::HasTargetMatching(t) if **t == this);
+    if !own || !m.increase || m.scale != Scale::Fixed || m.cond.is_some() {
+        return Err("engine:scoped cost".into());
+    }
+    row_with(m, st, rows, false)?;
+    if let Some(r) = rows.mods.last_mut() {
+        r.flags |= flag::STACK;
+    }
+    Ok(())
+}
+
 /// `f` without its conjuncts that exclude the source ("other"), and whether it had one.
 fn without_self(f: &Filter) -> (Filter, bool) {
     let Filter::AllOf(parts) = f else {

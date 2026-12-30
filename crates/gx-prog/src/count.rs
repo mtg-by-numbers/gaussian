@@ -311,6 +311,11 @@ pub const COUNT_SUBTYPES_SUM: u64 = 13;
 /// [`COUNT_DISTINCT_SHIFT`]).
 pub const COUNT_FACE_DOWN: u64 = 14;
 
+/// Two counts added up (CR 107.1a): graveyard cards matching `(types_any, owner rel, extra)`, and the cards
+/// with flashback (CR 702.34a) in exile that the same players own, whatever their types. Also carries
+/// [`COUNT_YARD`], as [`COUNT_EXILE_PLUS_YARD`] does (CR 404.1, 406.1, 604.3, [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_YARD_PLUS_EXILE_FLASHBACK: u64 = 16;
+
 /// The rest of the word is a count of its own, whose "you" is the player the source chose as it
 /// entered (CR 607.2d), 0 when none was chosen or that player left (CR 800.4a,
 /// [`COUNT_DISTINCT_SHIFT`]). The rest names no keyword, no other number of this field and no

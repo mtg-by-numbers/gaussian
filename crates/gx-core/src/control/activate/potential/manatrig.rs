@@ -11,7 +11,7 @@
 
 use super::branch::counted_type;
 use super::slot::lost_ab;
-use super::word::fixed;
+use super::word::{fixed, settled};
 use super::{Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready};
 use crate::control::activate::SLOT_WORDS;
 use crate::mana::{self, Supply};
@@ -38,6 +38,8 @@ pub(in crate::control::activate) struct ForMana {
     pub(in crate::control::activate) ty: u8,
     /// Whether its source is snow.
     pub(in crate::control::activate) snow: bool,
+    /// The colour its source chose as it entered, as [`super::word::settled`] reads it (CR 607.2).
+    pub(in crate::control::activate) chosen: u16,
     /// Its entry.
     pub(in crate::control::activate) entry: TrigEntry,
 }
@@ -113,6 +115,7 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         sac: false,
         ty: 0,
         snow: false,
+        chosen: u16::from(unit::NO_TYPE),
         entry: TrigEntry::ZERO,
     }; MAX_FOR_MANA];
     let mut n = 0;
@@ -144,10 +147,15 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             let Some(slot) = rows.get_mut(n) else {
                 break;
             };
+            let at = ObjRef::from_u32(e.source).slot;
+            // CR 607.5a: a choice made for other abilities than the source has now is none.
+            let colour = crate::chosen::chosen_colour(g, usize::from(at))
+                .filter(|_| !crate::chosen::unlinked(g, usize::from(at)));
             *slot = ForMana {
                 sac,
                 ty: e.qualifier,
-                snow: mana::slot_is_snow(d, ObjRef::from_u32(e.source).slot),
+                snow: mana::slot_is_snow(d, at),
+                chosen: colour.unwrap_or(unit::NO_TYPE).into(),
                 entry: e,
             };
             n += 1;
@@ -261,8 +269,10 @@ fn sac_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut [u32
         return;
     };
     for &op in t.effect.ops {
-        if let Some(w) = fixed(op, t.effect.consts) {
-            mana::merge(gain, mana::with_snow(w, row.snow));
+        // CR 607.2, 106.5: mana of the colour the source chose, and none where it chose none.
+        if let Some(w) = fixed(op, t.effect.consts).and_then(|w| settled(w, (row.chosen, row.snow)))
+        {
+            mana::merge(gain, w);
         }
     }
 }

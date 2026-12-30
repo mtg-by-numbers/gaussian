@@ -240,7 +240,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SacrificeThisSkipped,
         &["701.21a"],
-        &["a-real-card-sacrifices-itself-at-the-end-step"],
+        &[
+            "a-real-card-sacrifices-itself-at-the-end-step",
+            "a-real-lands-last-counter-pays-and-the-land-is-sacrificed",
+            "a-real-land-of-any-colour-is-sacrificed-with-its-last-counter",
+        ],
     ),
     (
         M::TokenTappedOnFace,

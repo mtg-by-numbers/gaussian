@@ -121,7 +121,7 @@ fn without_size(f: &Filter) -> Filter {
     let size = |k| k == atom::POWER || k == atom::TOUGHNESS;
     let mut rest = *f;
     let atoms = || f.atoms.iter().take(usize::from(f.atoms_n));
-    let both = f.holds(atom::POWER_OVER_TOUGHNESS);
+    let both = f.holds(atom::POWER_OVER_TOUGHNESS) || f.holds(atom::POWER_PLUS_TOUGHNESS);
     if both || !atoms().all(|a| !size(a.kind) || matches!(a.cmp, cmp::GE | cmp::GT)) {
         return rest;
     }
