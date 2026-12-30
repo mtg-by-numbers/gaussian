@@ -209,7 +209,6 @@ const ALT_TAP_MAX: u16 = 4;
 /// non-mana part refuses the face. Its `{X}` and its hybrid and Phyrexian symbols (CR 107.3a, 107.4e,
 /// 107.4f) stand beside the mana ([`check_symbols`]).
 pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
-    use gx_prog::spell_legs;
     let mut pips: Pips = [0; 8];
     let mut alt = prog::Casting::NONE.alt;
     let mut has_leg = false;
@@ -238,24 +237,11 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
             | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
             | CostPart::Move { .. }
             | CostPart::RevealHand
+            | CostPart::PayEnergy(_)
+            | CostPart::CollectEvidence(_)
                 if !has_leg =>
             {
-                let l = xlife::cast_leg_x(part, st)?;
-                let ok = match l.kind {
-                    leg::LIFE | spell_legs::REVEAL_HAND => true,
-                    leg::SACRIFICE
-                    | leg::DISCARD
-                    | leg::MOVE
-                    | leg::MOVE_EXILE
-                    | spell_legs::EXILE_FROM_HAND
-                    | spell_legs::EXILE_FROM_GRAVEYARD
-                    | spell_legs::RETURN_FROM_GRAVEYARD => l.n > 0,
-                    _ => false,
-                };
-                if !ok {
-                    return Err("engine:alternative cost".into());
-                }
-                alt = l;
+                alt = xlife::at_cast(part, st, "engine:alternative cost")?;
                 has_leg = true;
             }
             _ => return Err("engine:alternative cost".into()),
@@ -288,6 +274,39 @@ fn check_symbols(row: &crate::layout::Row) -> Result<(), Refusal> {
     if recs.iter().any(odd) {
         return Err(SYMBOLS.into());
     }
+    Ok(())
+}
+
+/// Adds to `rows` a cost the face gives to other spells (CR 118.9): what an alternative cost of its own
+/// would be, under a flag that no way to cast the card has.
+pub(crate) fn given(
+    c: &gx_ir::change::GivenCost,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    use gx_ir::change::GivenCost;
+    let r = match c {
+        GivenCost::Parts(c) => prog::Casting {
+            flags: flag::GIVEN,
+            ..alternative(c, st)?
+        },
+        GivenCost::LifeOfManaValue => prog::Casting {
+            flags: flag::GIVEN | flag::MANA_VALUE,
+            alt: gx_prog::spell::Leg {
+                kind: leg::LIFE,
+                ..prog::Casting::NONE.alt
+            },
+            ..Default::default()
+        },
+        GivenCost::ManaOfManaValue => prog::Casting {
+            flags: flag::GIVEN | flag::MANA_VALUE,
+            ..Default::default()
+        },
+    };
+    if rows.records.len() >= MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    rows.records.push(r);
     Ok(())
 }
 

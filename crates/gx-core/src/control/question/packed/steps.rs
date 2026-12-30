@@ -461,7 +461,7 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         let mut way = Way {
             help: slots(help.fold(0, |m, i| m | row(i))),
             delve: slots(plan.delve),
-            own: slots(plan.own.iter().fold(plan.power, |m, s| m | s)),
+            own: slots(plan.own.iter().fold(plan.sum, |m, s| m | s)),
             log: self.way.get(self.at).copied().unwrap_or(Log::NONE),
         };
         let play = b.play();

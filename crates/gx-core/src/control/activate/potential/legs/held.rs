@@ -262,8 +262,8 @@ fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 if by != seat {
                     break;
                 }
-                let l = cast::costs::cost_leg(cx, f, o);
-                (for_spell(cx, seat, o.slot, [l, None])?, None)
+                let legs = cast::costs::own_legs(cx, f, o);
+                (for_spell(cx, seat, o.slot, legs)?, None)
             }
             FrameKind::Activate => {
                 let (who, src) = costs::payer(cx, f);
@@ -297,7 +297,7 @@ fn for_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    legs: [Option<Leg>; 2],
+    legs: impl IntoIterator<Item = Option<Leg>>,
 ) -> Result<Option<Held>, StepError> {
     let mut h = Held::NONE;
     // Engine point (CR 601.2a): wrong, the card being cast pays for its own mana.

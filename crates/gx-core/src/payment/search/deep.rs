@@ -9,6 +9,7 @@
 
 use gx_state::event::mana;
 
+use super::eased::or_eased;
 use super::next::{BEGUN, alone, ends};
 use super::unit::{at, bits, mask_of};
 use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard, search, set_up};
@@ -36,6 +37,8 @@ pub(super) struct Run<'r> {
     pub ways: u32,
     /// The step to make first on the next table.
     begin: Option<Begin>,
+    /// The steps that stand: those of the way that was found.
+    stand: u8,
 }
 
 /// An open step of a way: the position with its cost paid, and the way up to it.
@@ -94,6 +97,7 @@ impl<'r> Run<'r> {
             positions: 0,
             ways: 0,
             begin: None,
+            stand: 0,
         }
     }
 }
@@ -103,12 +107,24 @@ impl<'r> Run<'r> {
 #[cold]
 #[inline(never)]
 pub fn search_real(ask: &Ask, plan: &mut Plan, real: &mut dyn Real) -> Told {
-    divide::each(ask, |ask| {
-        let mut run = Run::new(&mut *real);
-        let answer = deep(ask, Next::NONE, plan, &mut run, &mut [0; SEEN]);
+    divide::each(ask, |ask| settled(ask, Next::NONE, plan, &mut *real))
+}
+
+/// The question `ask`, all its parts settled, for a way that holds `next`. The steps of an eased play, for which
+/// there is no plan, never stand.
+pub(super) fn settled(ask: &Ask, next: Next, plan: &mut Plan, real: &mut dyn Real) -> Told {
+    let mut run = Run::new(real);
+    or_eased(ask, Some(plan), |ask, plan| {
+        let (before, bare) = (run.positions, plan.is_none());
+        let mut own = Plan::EMPTY;
+        let plan = plan.unwrap_or(&mut own);
+        let answer = deep(ask, next, plan, &mut run, &mut [0; SEEN]);
+        if bare {
+            (0..run.stand).for_each(|_| run.real.back());
+        }
         Told {
             answer,
-            positions: run.positions,
+            positions: run.positions - before,
         }
     })
 }
@@ -470,6 +486,7 @@ impl Search<'_, '_> {
         };
         match deep(&ask, next, out, run, self.seen) {
             Answer::Yes => {
+                run.stand += 1;
                 self.beyond = true;
                 return Came::Paid;
             }

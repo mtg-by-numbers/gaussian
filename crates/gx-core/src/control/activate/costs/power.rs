@@ -77,8 +77,8 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     spell_legs::taps_power(leg.kind).then_some(List { leg, seat, host })
 }
 
-/// The slots of the creatures of `set` that add to the power a leg of `kind` of what is in `host` asks for: one with a power of
-/// 0 or below adds nothing (CR 107.1b). `chars` must be pulled.
+/// The slots of the objects of `set` that add to the total a leg of `kind` of what is in `host` asks for
+/// ([`super::adds`]): one with 0 or below adds nothing (CR 107.1b). `chars` must be pulled.
 pub(in crate::control) fn adding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     set: &SlotSet,
@@ -86,7 +86,7 @@ pub(in crate::control) fn adding<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> impl Iterator<Item = usize> {
     // Engine point (wrong): each takes a place where it adds nothing.
     let all = gx_state::mutant::on("a-creature-without-power-takes-room");
-    members(set, 0).filter(move |&si| all || tap::power(cx, (si, host), kind) > 0)
+    members(set, 0).filter(move |&si| all || super::adds(cx, (si, host), kind) > 0)
 }
 
 /// The most power that the creatures `set` have together for a leg of `kind` of what is in `host`: the payer leaves out each

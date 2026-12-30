@@ -13,6 +13,7 @@
 use gx_prog::delayed;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
+use gx_prog::part::Does;
 use gx_prog::spell::Ability;
 use gx_view::ce::part::Op as Part;
 use gx_view::derive::Program;
@@ -73,6 +74,12 @@ pub(in crate::control::activate) fn puts(ab: &Ability<'_>) -> bool {
     let is = |o: &Op| o.is(Opcode::AddCounters) && Instr::decode(*o).is_ok_and(own);
     // Engine point (CR 605.3b, wrong): with such a part the mana is not known.
     ab.tap && ab.effect.ops.iter().any(is) && !gx_state::mutant::on("judge-counter-hides-the-mana")
+}
+
+/// Whether `ab` can put a counter on something, as its cost or with its effect.
+pub(in crate::control) fn puts_any(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| l.part().does == Does::Put)
+        || ab.effect.ops.iter().any(|o| o.is(Opcode::AddCounters))
 }
 
 /// Whether the trigger that part `part` of the effect of `ab` grants is known and adds no mana.

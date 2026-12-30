@@ -188,7 +188,7 @@ pub(crate) fn note_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) {
+        if let Some((ab, _)) = plain::ability_in(cx, at, slot, i) {
             eats.note(&ab);
         }
     }

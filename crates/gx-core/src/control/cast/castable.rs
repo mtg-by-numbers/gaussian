@@ -136,12 +136,17 @@ fn card_test<
         })?
     };
     // CR 601.2b, 702.33d, 118.9: failing that, a kicked cast (for a spell
-    // with unkicked-only targets) or an alternative cost.
-    if ok || lean {
+    // with unkicked-only targets) or an alternative cost, which a rule can give to a face with no
+    // record of its own.
+    if ok || !CASTING {
         return Ok(ok);
     }
+    let given = origin::ruled::any(cx.env.derive.prog);
+    if lean && !given {
+        return Ok(false);
+    }
     Ok(kick::castable(cx, seat, slot, at, face, memo)?
-        || origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, false)?)
+        || origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, (false, true, given))?)
 }
 
 /// [`castable_in`](super::castable_in) for one card outside a listing

@@ -173,6 +173,20 @@ fn the_word_has_the_wide_rule_bit_for_a_rule_that_binds_more_than_its_controller
     assert!(of(kind::HAND_SIZE, false));
 }
 
+#[test]
+fn the_word_has_the_cost_instead_bit_for_such_a_cost_and_no_other_player_rule() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::COST_INSTEAD != 0
+    };
+    assert!(of(kind::COST_INSTEAD, true));
+    assert!(!of(kind::PLAY_LIMITED, true));
+    assert!(of(kind::PLAY_LIMITED, false));
+}
+
 /// A program in which `ops` is the text of an ability that a card gives another object, served by its
 /// routine only, or of a spell; `masked` is whether it has [`Program::card_masks`].
 struct Picks {

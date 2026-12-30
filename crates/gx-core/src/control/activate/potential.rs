@@ -745,7 +745,7 @@ fn nonflex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             cells::PlainLookup::Word(w) => w,
             cells::PlainLookup::Skip => continue,
             lookup => {
-                let Some((ab, own)) = super::plain::ability_in(&*cx.d, prog, at, slot, i) else {
+                let Some((ab, own)) = super::plain::ability_in(cx, at, slot, i) else {
                     break;
                 };
                 let w = matches!(lookup, cells::PlainLookup::Miss)

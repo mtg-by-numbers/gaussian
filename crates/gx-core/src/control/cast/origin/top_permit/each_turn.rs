@@ -52,7 +52,7 @@ pub(super) const FREE_FACE: u8 = 9;
 pub(super) const BURN: u8 = 0x80;
 
 /// The use bit of rule `idx` of a face in its source's row.
-pub(super) fn bit(idx: u8) -> u16 {
+pub(in crate::control::cast::origin) fn bit(idx: u8) -> u16 {
     1 << (8 + u32::from(idx.min(7)))
 }
 
@@ -488,9 +488,23 @@ fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(row) = u.row else {
         return Ok(());
     };
+    write_row(cx, u.src, row)
+}
+
+/// Writes the uses spent of the rules of `src` this turn, `row`.
+pub(in crate::control::cast::origin) fn write_row<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: ObjRef,
+    row: u16,
+) -> Result<(), StepError> {
     let b = cx.batch()?;
     let ev = Event::new(K::LinkSet, b)
-        .with_a(u.src.to_u32())
+        .with_a(src.to_u32())
         .with_b(u32::from(TYPES) | (u32::from(row) << 16));
     cx.emit_with(&ev, &[])?;
     Ok(())

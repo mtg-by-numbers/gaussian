@@ -218,6 +218,29 @@ pub enum Change {
     /// The affected player may look at these cards in exile at any time (CR 406.3, 607.2a). Appended under
     /// D-LABEL.
     LookExiled(Box<crate::filter::ObjSet>),
+    /// The affected player may pay `cost` rather than the mana cost of a spell they cast (CR 118.9, 601.2b), from
+    /// wherever they may cast it. Appended under D-LABEL.
+    CostInstead {
+        /// What is paid.
+        cost: GivenCost,
+        /// The spells.
+        spells: Box<crate::filter::Filter>,
+        /// Once each turn: the use is the source's own (CR 400.7).
+        once: bool,
+        /// Only during their own turns.
+        your_turn: bool,
+    },
+}
+
+/// The cost of a [`Change::CostInstead`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GivenCost {
+    /// The same for every spell; no part is "without paying its mana cost".
+    Parts(Box<crate::cost::Cost>),
+    /// Life equal to the spell's mana value (CR 119.4, 202.3).
+    LifeOfManaValue,
+    /// Generic mana equal to it (CR 202.3).
+    ManaOfManaValue,
 }
 
 /// The keywords of [`Change::GainKeywordsOf`].

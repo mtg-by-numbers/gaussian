@@ -17,7 +17,7 @@ use crate::op::spec::WRITES;
 use crate::op::spec::chars_field::{self as cf, FieldMask};
 use crate::op::spec::facet::{self as f, FacetSet};
 use crate::part::{Does, Part, from};
-use crate::spell::{Ability, Leg, leg, tally};
+use crate::spell::{Ability, Cond, Leg, cond, leg, tally};
 use crate::spell_legs as legs;
 use crate::static_cond::zone_bit as z;
 
@@ -155,6 +155,16 @@ impl Filter {
     pub fn of_itself(&self) -> bool {
         let t = self.touch(z::BATTLEFIELD);
         t.zones == z::BATTLEFIELD && t.facets & (f::ATTACH | SIZE) == 0
+    }
+}
+
+impl Cond {
+    /// What a condition that is asked as the game stands looks at (CR 611.3a): only a count of permanents says so.
+    pub fn touch(&self) -> Touch {
+        match self.kind {
+            cond::COUNT => self.filter.touch(z::BATTLEFIELD),
+            _ => Touch::ALL,
+        }
     }
 }
 

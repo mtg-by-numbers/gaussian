@@ -1,0 +1,63 @@
+# The sorcery costs {1}{B}{G} and X sacrificed creatures. Red and green mana float, and the one source of black
+# mana is a creature that is sacrificed for it. One other creature is there, so X is 0 or 1. With X as 2 the
+# creature would pay twice.
+scenario a-real-sorcery-offers-no-x-that-takes-the-creature-its-mana-needs
+cites 601.2g 601.2b 118.3
+source cr-rule 601.2g
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Ruin Pact" oracle c82cc78b-ffd6-4f72-881d-85913830feb2
+def "Test Thrull" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {R}{G}
+card p1 battlefield "Test Thrull" as @thrull
+card p1 battlefield "Ash Bear" as @bear
+card p1 hand "Ruin Pact" as @spell
+card p2 battlefield "Ash Bear" as @first
+card p3 battlefield "Ash Bear" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+p1 choose target @first
+
+[expect]
+decision p1 choose
+offered activate @thrull 0
+
+[actions]
+p1 activate @thrull ability 0
+p1 choose @bear
+
+[expect]
+decision p1 priority
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thrull graveyard
+zone @bear graveyard
+zone @first graveyard
+zone @second battlefield

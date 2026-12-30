@@ -1,0 +1,45 @@
+# The instant costs {R} with kicker {4} and deals 2 damage, or 4 if it was kicked. Nine mana float, one of each
+# color and four colorless. The player pays the cost that the artifact gives and the kicker too.
+scenario a-kicker-is-paid-beside-a-cost-that-a-real-permanent-gives
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Sunstaff" oracle 6fd5e591-fae8-4128-a4d3-a848c8a8ffda
+def "Test Bolt" oracle ac2086fe-98ee-4280-9c7c-c5c2d6548a8b
+
+[setup]
+mana p1 {W}{U}{B}{R}{G}{C}{C}{C}{C}
+card p1 battlefield "Test Sunstaff" as @staff
+card p1 hand "Test Bolt" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 choose target p2
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36

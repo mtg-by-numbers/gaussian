@@ -1,0 +1,24 @@
+scenario a-real-flashback-in-life-is-offered-with-the-life-for-its-mana-too
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast
+def "S0" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "S1" oracle d87190d0-bda3-4ad9-84b2-019f751999ce
+def "S2" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "S0" x 2
+card p1 graveyard "S1" as @a
+card p2 battlefield "S2" as @g
+life p1 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @a as flashback

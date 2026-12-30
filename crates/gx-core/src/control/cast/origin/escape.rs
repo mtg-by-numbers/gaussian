@@ -213,7 +213,7 @@ pub(super) fn castable_as<
         ok && if short {
             memo.asks(cx, (seat, slot, face), None)
         } else {
-            !leans || !memo.denied(cx, (seat, slot))
+            !leans || !memo.denied(cx, (seat, slot, 0))
         }
     });
     memo.way = None;

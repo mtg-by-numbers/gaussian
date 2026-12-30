@@ -163,10 +163,6 @@ pub(in crate::control::cast) fn only_cost<
     f: FrameRef,
     (o, spell): (ObjRef, &Spell<'_>),
 ) -> Result<Option<bool>, StepError> {
-    // A kicker, still to come, can take a target away (CR 702.33g).
-    if unread() || spell.targets.iter().any(|t| t.unkicked_only) {
-        return Ok(None);
-    }
     let at = f.at as usize + FLAGS;
     let fl = cx.read(at, 1);
     let mut no = [false; 2];
@@ -174,10 +170,29 @@ pub(in crate::control::cast) fn only_cost<
         if alt == 1 {
             cx.set(at, 1, fl | u64::from(flag::ALT))?;
         }
-        let q = Asking::then_before_x(cx, (f, o), spell, Then::SAME);
-        let r = q.map_or(Ok(false), |mut q| no_targets(cx, &mut q, [0; 8]));
+        let r = refused(cx, f, (o, spell));
         cx.set(at, 1, fl)?;
         *no = r?;
     }
     Ok((no[0] != no[1]).then_some(no[0]))
+}
+
+/// Whether the cost that frame `f` names now can surely not be paid with what the targets add (CR 601.2f, 601.2h).
+#[inline(never)]
+pub(in crate::control::cast) fn refused<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+) -> Result<bool, StepError> {
+    // A kicker, still to come, can take a target away (CR 702.33g).
+    if unread() || spell.targets.iter().any(|t| t.unkicked_only) {
+        return Ok(false);
+    }
+    let q = Asking::then_before_x(cx, (f, o), spell, Then::SAME);
+    q.map_or(Ok(false), |mut q| no_targets(cx, &mut q, [0; 8]))
 }

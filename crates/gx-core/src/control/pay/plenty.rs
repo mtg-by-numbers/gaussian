@@ -38,6 +38,16 @@ impl Own {
             _ => Self::Any,
         }
     }
+
+    /// Of all parts of the cost.
+    fn all<'l>(legs: impl IntoIterator<Item = &'l Leg>) -> Self {
+        let parts = legs.into_iter().map(Self::of);
+        parts.fold(Self::Nothing, |a, b| match (a, b) {
+            (Self::Nothing, x) | (x, Self::Nothing) => x,
+            (Self::Tapped, Self::Tapped) => Self::Tapped,
+            _ => Self::Any,
+        })
+    }
 }
 
 /// Whether a cost part of kind `k` is no payment, or is told apart: mana is in the total, and life in
@@ -56,21 +66,13 @@ pub(in crate::control) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let Some(ab) = activate::frame_ability(cx, f) else {
             return Own::Nothing;
         };
-        return ab
-            .costs
-            .iter()
-            .map(Own::of)
-            .fold(Own::Nothing, |a, b| match (a, b) {
-                (Own::Nothing, x) | (x, Own::Nothing) => x,
-                (Own::Tapped, Own::Tapped) => Own::Tapped,
-                _ => Own::Any,
-            });
+        return Own::all(ab.costs);
     }
     if !cx.env.has_casting {
         return Own::Nothing;
     }
     let o = cast::obj(cx, f);
-    costs::cost_leg(cx, f, o).map_or(Own::Nothing, |l| Own::of(&l))
+    Own::all(costs::own_legs(cx, f, o).iter().flatten())
 }
 
 /// Whether the payment of frame `f` surely stands with any one answer that costs no more than `eats`

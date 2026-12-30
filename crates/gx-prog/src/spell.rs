@@ -943,6 +943,14 @@ impl Ability<'_> {
         self
     }
 
+    /// What is left of `n` generic mana that is added to [`Self::cost`], by X or by the ability's own text, once
+    /// [`Self::cut_left`] is off it (CR 107.3a, 601.2f).
+    #[inline]
+    #[must_use]
+    pub const fn after_cut(&self, n: u8) -> u8 {
+        n.saturating_sub(self.cut_left())
+    }
+
     /// The word that an ability's `effect.additional` is for the bits `bits` of [`priced`].
     #[inline]
     #[must_use]

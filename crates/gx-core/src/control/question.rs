@@ -150,6 +150,20 @@ pub enum Without {
     Others,
 }
 
+/// A part of a cost that takes any number of objects with enough power or mana value together (CR 701.59a,
+/// 702.194a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Total {
+    /// What adds to it.
+    pub from: u32,
+    /// The total it asks for.
+    pub need: u16,
+    /// Its kind.
+    pub kind: u8,
+    /// The slot of what it is paid for.
+    pub host: u16,
+}
+
 /// A question that holds every cost and limit of the payment, with the arrays it borrows and the
 /// slots of its objects.
 ///
@@ -165,9 +179,8 @@ pub struct Asked {
     m: usize,
     /// The packed search asks, which holds the two parts below; the judge holds neither.
     pub(super) packed: bool,
-    /// A part of the play's own cost that taps objects with a total power: what fits, and the total (CR
-    /// 702.194a).
-    pub(super) power: Option<(u32, u16)>,
+    /// A part of the play's own cost that asks for a total.
+    pub(super) sum: Option<Total>,
     /// One that does something to objects which stay where they are: what fits, and how many (CR 701.4a,
     /// 701.68a).
     pub(super) near: Option<(u32, u8)>,
@@ -229,6 +242,9 @@ pub struct Asked {
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
     held: i64,
     owed: u32,
+    /// The energy that the play's own cost takes (CR 107.14), which the payment search alone keeps from mana
+    /// abilities.
+    pub(in crate::control) energy: u16,
     /// Life in `owed` that the board was read with, ahead of the cost that takes it.
     ahead: u32,
     /// The life that an ability activated already is still to give ([`Self::used`]).
@@ -370,7 +386,7 @@ impl Asked {
             own: [Take::default(); OWN],
             m: 0,
             packed: false,
-            power: None,
+            sum: None,
             near: None,
             capped: (0, u8::MAX),
             itself: 0,
@@ -404,6 +420,7 @@ impl Asked {
             kind: None,
             held: 0,
             owed: 0,
+            energy: 0,
             ahead: 0,
             due: 0,
             dry: false,
@@ -737,6 +754,33 @@ impl Asked {
     pub(super) fn add_itself(&mut self, t: Take) -> Result<(), Skip> {
         self.itself |= 1 << (self.m & 7);
         self.add_own(t)
+    }
+
+    /// Adds the part `l` of the cost of what is in `host` that asks for a total: `fits` can pay it.
+    pub(super) fn add_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (host, l): (u16, &Leg),
+        fits: &[u32; SLOT_WORDS],
+    ) -> Result<(), Skip> {
+        // The judge has no word for a total, the search for one.
+        if !self.packed || self.sum.is_some() {
+            return Err(Skip::Leg(l.kind));
+        }
+        let mut from = 0;
+        for si in activate::costs::power::adding(cx, fits, (host, l.kind)) {
+            from |= 1 << self.obj(si as u16)?;
+        }
+        // Counters change a power and no mana value (CR 122.1a, 202.3).
+        self.measured |= measures(l) || !l.part().gives();
+        self.keyed |= keyed(l);
+        self.sum = Some(Total {
+            from,
+            need: l.n,
+            kind: l.kind,
+            host,
+        });
+        Ok(())
     }
 
     /// Takes `n` life off what is there for mana; more than there is leaves none, and is noted:

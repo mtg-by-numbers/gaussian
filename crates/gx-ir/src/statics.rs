@@ -312,16 +312,14 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Amount::X => i32::MAX,
     };
     let two = |a: &bool, b: &bool| i32::from(*a) | i32::from(*b) << 1;
+    let cda = |(a, b): (i32, i32)| (3, a, b, None);
     match c {
         Change::Pump { power, toughness } => (0, n(*power), n(*toughness), None),
         Change::GrantKeyword(k) => (1, 0, 0, Some(k.clone())),
         Change::Control => (2, 0, 0, None),
         Change::MonarchControls => (2, 1, 0, None),
         // The `cda` family orders by `Cda::code`; the `rule` family by `Rule::key`.
-        Change::Cda(x) => {
-            let (a, b) = x.code();
-            (3, a, b, None)
-        }
+        Change::Cda(x) => cda(x.code()),
         Change::Rule(x) => x.key(),
         Change::PumpExpr { .. } => (5, 0, 0, None),
         Change::Times { power, toughness } => (6, i32::from(*power), i32::from(*toughness), None),
@@ -389,47 +387,41 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         // The set holds no bits in the key, as the filters above.
         Change::GainActivatedOf(_) => (29, 0, 0, None),
         Change::PlayRevealed { hand, alone } => (30, i32::from(*hand), i32::from(*alone), None),
-        Change::PlayFromExile { .. } => (31, exile_terms(c), 0, None),
+        Change::PlayFromExile { .. } => (31, terms(c), 0, None),
+        Change::CostInstead { .. } => (38, terms(c), 0, None),
         Change::LookFaceDown => (32, 0, 0, None),
         Change::CantHaveKeyword(k) => (33, 0, 0, Some(k.clone())),
-        Change::CastEnters { .. } => (34, enters_terms(c), 0, None),
+        Change::CastEnters { .. } => (34, terms(c), 0, None),
         // The set and the list hold no bits in the key, as the filters above.
         Change::GainKeywordsOf(_) => (35, 0, 0, None),
         Change::LookExiled(_) => (36, 0, 0, None),
     }
 }
 
-/// The terms of a [`Change::CastEnters`] as bits, in the order with flash, heard, tapped, with a finality counter, exiled.
-fn enters_terms(c: &Change) -> i32 {
-    let Change::CastEnters {
-        tapped,
-        finality,
-        exiled,
-        heard,
-        flash,
-    } = c
-    else {
-        return 0;
-    };
-    [*flash, *heard, *tapped, *finality, *exiled]
-        .iter()
-        .fold(0, |n, b| n << 1 | i32::from(*b))
-}
-
-/// The terms of a [`Change::PlayFromExile`] as bits; its cards hold none, as the filters of [`key`].
-fn exile_terms(c: &Change) -> i32 {
-    let Change::PlayFromExile {
-        lands,
-        casts,
-        any_mana_type,
-        flash,
-        ..
-    } = c
-    else {
-        return 0;
-    };
-    let bits = [*lands, *casts, *any_mana_type, *flash];
-    bits.iter().fold(0, |n, b| n << 1 | i32::from(*b))
+/// The terms of a [`Change::PlayFromExile`], a [`Change::CastEnters`] or a [`Change::CostInstead`] as bits; the
+/// cards, the cost and the spells hold none, as the filters of [`key`].
+fn terms(c: &Change) -> i32 {
+    let of = |bits: &[bool]| bits.iter().fold(0, |n, b| n << 1 | i32::from(*b));
+    match c {
+        Change::PlayFromExile {
+            lands,
+            casts,
+            any_mana_type,
+            flash,
+            ..
+        } => of(&[*lands, *casts, *any_mana_type, *flash]),
+        Change::CastEnters {
+            tapped,
+            finality,
+            exiled,
+            heard,
+            flash,
+        } => of(&[*flash, *heard, *tapped, *finality, *exiled]),
+        Change::CostInstead {
+            once, your_turn, ..
+        } => of(&[*once, *your_turn]),
+        _ => 0,
+    }
 }
 
 impl StaticAbility {

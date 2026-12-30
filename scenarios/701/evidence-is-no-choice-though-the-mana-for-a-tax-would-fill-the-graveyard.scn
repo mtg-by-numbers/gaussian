@@ -1,0 +1,37 @@
+# Spells cost {1} more. The graveyard holds cards with mana value 6 and 3. The only mana is the {B} for which
+# the Thrull is sacrificed. Its mana value is 1, so it would make 10 with the other two, but whether evidence
+# can be collected is asked of the graveyard as it is. With one more card there the spell can be cast.
+scenario evidence-is-no-choice-though-the-mana-for-a-tax-would-fill-the-graveyard
+cites 701.59b
+source cr-rule 701.59b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Sleuth" oracle e4541d02-2860-46ef-b630-1d6307b60766
+def "Test Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Test Thrull" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Test Drake" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Test Sleuth" as @source
+card p2 battlefield "Test Sphere" as @sphere
+card p1 battlefield "Test Thrull" as @thrull
+card p1 graveyard "Test Drake" as @six
+card p1 graveyard "Test Shambler" as @three
+card p1 hand "Test Drake" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 activate @thrull ability 0
+
+[expect]
+castable @spell

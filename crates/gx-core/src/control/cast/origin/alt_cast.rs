@@ -1,6 +1,7 @@
 //! `gx-core::control::cast::origin::alt_cast`: a spell its caster can pay
-//! only by its alternative cost (CR 601.2b, 118.9), and an alternative cost
-//! under a battlefield-count condition (CR 118.9, 601.2f).
+//! only by its alternative cost (CR 601.2b, 118.9), one of its own or one that a
+//! rule gives ([`super::ruled`]), and an alternative cost under a
+//! battlefield-count condition (CR 118.9, 601.2f).
 //!
 //! **The listing** ([`alt_castable`]): after the printed cast's test
 //! (`cast::castable::castable_card`) fails on a face with a
@@ -16,7 +17,8 @@
 //! **The question** ([`announce`]): the alternative-cost question is posed
 //! only while the printed cost can be paid; when it cannot, the cast takes
 //! the alternative with no question (05 "no dead end": a listed cast is never
-//! led to a cost it cannot pay). **The condition** ([`offered`]): an
+//! led to a cost it cannot pay). Where a rule gives a cost too, [`ways`] says which
+//! of all of them can be paid. **The condition** ([`offered`]): an
 //! alternative cost whose record has a condition beside it is offered only
 //! while that holds ("if there are thirteen or more creatures on the battlefield").
 //!
@@ -27,24 +29,26 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
+use gx_prog::casting::Casting;
 use gx_prog::spell::{Leg, Spell, Timing, leg};
-use gx_state::journal::{FullLog, Journal};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{
-    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, affinity, ask, candidates, costmods, costs, flag,
-    kick, total, turn_bound,
+    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, Way, affinity, ask, candidates, costmods, costs,
+    flag, kick, total, turn_bound,
 };
-use super::{alt_record, face_of, printed_testable_for};
-use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander};
+use super::{alt_record, face_of, printed_testable_for, ruled};
+use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander, stall};
 
 /// The listing's alternative-cost test, out of line, asked by
 /// `cast::castable` for a program with casting records once the printed
 /// cast fails: the face's
 /// `ALTERNATIVE` record, its condition, and the printed cast's other tests
-/// with the record's cost (plus a commander's tax, CR 903.8) as the mana cost.
-/// With `instant` its timing doesn't matter (CR 608.2g).
+/// with the record's cost (plus a commander's tax, CR 903.8) as the mana cost;
+/// then the same with each cost that a rule gives. With `instant` its timing
+/// doesn't matter (CR 608.2g). `own` and `given` say which of the two kinds to ask about.
 #[inline(never)]
 pub(in crate::control::cast) fn alt_castable<
     J: Journal,
@@ -60,6 +64,46 @@ pub(in crate::control::cast) fn alt_castable<
     (card, in_hand): (u16, bool),
     face: u8,
     memo: &mut Listing<MODS, FLEX>,
+    (instant, own, given): (bool, bool, bool),
+) -> Result<bool, StepError> {
+    let command = !in_hand && commander::from_command(cx.g, seat, slot);
+    if !in_hand && !command {
+        return Ok(false);
+    }
+    let at = (seat, slot, card, face);
+    if own && own_castable(cx, at, command, memo, instant)? {
+        return Ok(true);
+    }
+    // Engine point (CR 118.9): wrong, a spell that only such a cost pays for is not listed.
+    if !given || gx_state::mutant::on("given-cost-not-listed") {
+        return Ok(false);
+    }
+    let mut n = 0;
+    while let Some((way, _)) = ruled::nth(cx, (seat, None), (slot, card, face), n)? {
+        n += 1;
+        let Some(rec) = ruled::cost(cx.env.derive.prog, way, (card, face)) else {
+            continue;
+        };
+        if at_cost(cx, at, (&rec, Way::Given(way, n)), command, memo, instant)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// [`alt_castable`] for the alternative cost of the face's own.
+fn own_castable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    command: bool,
+    memo: &mut Listing<MODS, FLEX>,
     instant: bool,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
@@ -71,7 +115,6 @@ pub(in crate::control::cast) fn alt_castable<
     let Some(rec) = alt.filter(|_| !gx_state::mutant::on("alt-cost-not-listed")) else {
         return Ok(false);
     };
-    let command = !in_hand && commander::from_command(cx.g, seat, slot);
     let rider = if prog.has_alt_riders() {
         prog.alt_rider(card, face)
     } else {
@@ -95,14 +138,39 @@ pub(in crate::control::cast) fn alt_castable<
             return Ok(false);
         }
     }
-    let Some(mut spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
+    if !allowed(cx, (seat, slot), (card, face), &rec)? {
+        return Ok(false);
+    }
+    let way = (&rec, Way::Alternative);
+    let instant = sneak || instant;
+    at_cost(cx, (seat, slot, card, face), way, command, memo, instant)
+}
+
+/// Whether the face can be cast now for the cost of `rec`, which the search knows as `way`, instead of its mana
+/// cost.
+fn at_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    (rec, way): (&Casting, Way),
+    command: bool,
+    memo: &mut Listing<MODS, FLEX>,
+    instant: bool,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some(mut spell) = prog.spell(card, face) else {
         return Ok(false);
     };
     // CR 305.9, 601.3: an uncastable type or a turn bound refuses it
     // whatever cost is paid.
     if prog.face(card, face).types & UNCASTABLE != 0
         || !turn_bound::allows(cx, (seat, slot), (card, face))?
-        || !allowed(cx, (seat, slot), (card, face), &rec)?
     {
         return Ok(false);
     }
@@ -114,10 +182,10 @@ pub(in crate::control::cast) fn alt_castable<
     // CR 118.9: the alternative cost replaces the mana cost, including `{X}`.
     spell = rec.price(spell);
     spell.cost = total::with_generic(spell.cost, tax);
-    if sneak || instant {
+    if instant {
         spell.timing = Timing::Instant;
     }
-    memo.way = Some(super::super::Way::Alternative);
+    memo.way = Some(way);
     let ok = pays(cx, seat, (slot, card, face), &spell, &rec.alt, memo);
     memo.way = None;
     ok
@@ -164,16 +232,18 @@ fn pays<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let id = (slot, card, face);
+    // The targets are those of the printed text where the cost is none of the face's own (CR 601.2c).
+    let own = !matches!(memo.way, Some(Way::Given(..)));
     // CR 118.3, 118.8, 118.9d: `printed_testable_for` enforces required additional
     // costs and prices the mana of a cost choice's way into `spell`.
     let paid = memo.with_leg(cx, (seat, slot, face), l, |cx, memo| {
-        printed_testable_for(cx, seat, id, spell, memo, (false, 1))
+        printed_testable_for(cx, seat, id, spell, memo, (false, own.into()))
     })?;
     if !paid {
         return Ok(false);
     }
-    if l.kind == 0 || leg_payable::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, l, true)? {
-        return Ok(true);
+    if l.kind == 0 || leg_payable::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, l, own)? {
+        return Ok(!memo.denied(cx, (seat, slot, face)));
     }
     // A walk without what the leg taps leaves out its abilities with no `{T}`, and those that give up
     // another permanent for them (CR 601.2g).
@@ -218,12 +288,6 @@ pub(super) fn leg_payable<
     l: &Leg,
     alt_paid: bool,
 ) -> Result<bool, StepError> {
-    if l.kind == leg::LIFE {
-        return Ok(crate::control::pay::can_pay_life(cx, seat, i32::from(l.n)));
-    }
-    if l.kind == gx_prog::spell_legs::REVEAL_HAND {
-        return Ok(true);
-    }
     if alt_paid && l.filter.reads_x() {
         return candidates::feasible::x::alt_some(cx, spell, (slot, seat));
     }
@@ -234,7 +298,7 @@ pub(super) fn leg_payable<
             .map_or(0, |s| s.incarnation);
     let o = ObjRef { slot, incarnation };
     if l.kind != leg::TAP_UNTAPPED {
-        return Ok(costs::count(cx, o, seat, l)? >= l.n);
+        return super::super::required_cost::leg_payable(cx, o, seat, l);
     }
     let mut walk = SlotWalk::empty();
     costs::each(cx, o, seat, l, |c| {
@@ -383,7 +447,7 @@ fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     card_face: (u16, u8),
-    rec: &gx_prog::casting::Casting,
+    rec: &Casting,
 ) -> Result<bool, StepError> {
     Ok(affinity::holds_there(cx, (seat, slot), card_face, rec)?
         || gx_state::mutant::on("alt-cost-condition-ignored"))
@@ -403,7 +467,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let rec = face_of(cx.g, o)
         .and_then(|(c, fa)| alt_record(cx.env.derive.prog, c, fa))
         .map(|(_, r)| *r)
-        .filter(|r| r.has_alt_targets());
+        .filter(Casting::has_alt_targets);
     let printed_tgts = match rec {
         Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.paid_targets)?,
         None => true,
@@ -421,21 +485,21 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if gx_state::mutant::on("alt-printed-offered-unpayable") {
         return Ok(Some(ask(seat)));
     }
-    let at = f.at as usize + FLAGS;
-    let fl = cx.read(at, 1) as u8;
+    if given(cx, f, o, 0).is_some() {
+        let ways = of_all(cx, f, (o, seat, spell), printed)?;
+        if ways.count_ones() > 1 {
+            ruled::keep(cx, f, ways)?;
+            return Ok(Some(ask(seat)));
+        }
+        // With none of them the cast goes on for its mana cost, and is taken back there (CR 734.1).
+        take(cx, f, o, ways.checked_ilog2().unwrap_or(0))?;
+        return Ok(None);
+    }
     let mut alt = !printed;
     if printed {
-        let alt_tgts = match rec {
-            Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.unpaid_targets)?,
-            None => true,
-        };
         // The wrong engine (scoped point `AltOfferedUnpayable`) asks though
         // the alternative cannot be paid.
-        if gx_state::mutant::on("alt-offered-unpayable")
-            || (alt_tgts
-                && alt_payable::<_, _, _, _>(cx, f, o, seat, spell)?
-                && alt_x(cx, o, seat, spell)?)
-        {
+        if gx_state::mutant::on("alt-offered-unpayable") || own_pays(cx, f, o, seat, spell)? {
             // CR 601.2f, 601.2h: nor a cost that cannot be paid with what the targets add.
             match costmods::taxed::whole::announced::optional::only_cost(cx, f, (o, spell))? {
                 Some(only) => alt = only,
@@ -443,13 +507,151 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             }
         }
     }
-    if !alt {
-        cx.set(at, 1, u64::from(fl | flag::ALT_ASKED))?;
-        return Ok(None);
-    }
-    cx.set(at, 1, u64::from(fl | flag::ALT_ASKED | flag::ALT))?;
-    super::designate_alt(cx, o, None)?;
+    take(cx, f, o, alt.into())?;
     Ok(None)
+}
+
+/// The `n`-th cost that a rule gives for the cast in frame `f`, and the permanent that gives it (CR 118.9).
+pub(super) fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    n: u8,
+) -> Option<(ruled::RecAt, ObjRef)> {
+    if !ruled::any(cx.env.derive.prog) {
+        return None;
+    }
+    let s = *cx.g.regions().slots.get(usize::from(o.slot))?;
+    if !ruled::open(s.cast_as) {
+        return None;
+    }
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    ruled::nth(cx, (seat, Some(f)), (o.slot, s.card, s.face), n).ok()?
+}
+
+/// The answers of the question that frame `f` stands at, as bits: 0 for the mana cost, 1 for the alternative cost of
+/// the face's own, and from [`GIVEN`] on the costs that a rule gives. With no such one, both can be paid.
+pub(super) fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u16 {
+    match ruled::asked(cx, f) {
+        0 => 0b11,
+        ways => ways,
+    }
+}
+
+/// The first answer that names a cost given by a rule.
+const GIVEN: u32 = 2;
+
+/// [`ways`] where a rule gives a cost, asked before the question is, `printed` whether the mana cost can be paid.
+fn of_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat, spell): (ObjRef, u8, &Spell<'_>),
+    printed: bool,
+) -> Result<u16, StepError> {
+    let mut can = u16::from(printed);
+    if offered(cx, f, o) && own_pays(cx, f, o, seat, spell)? {
+        can |= 2;
+    }
+    let mut v = GIVEN;
+    while let Some((at, _)) = given(cx, f, o, (v - GIVEN) as u8) {
+        if v == u16::BITS {
+            // The question has an answer for so many costs: one more is a counted stall, never left out.
+            return Err(stall(CapacityExceeded {
+                what: Capacity::ListSize,
+                need: v + 1,
+                free: u16::BITS,
+            }));
+        }
+        ruled::put(cx, f, Some(at))?;
+        let ok = given_pays(cx, f, o, seat, spell);
+        ruled::put(cx, f, None)?;
+        can |= u16::from(ok?) << v;
+        v += 1;
+    }
+    // CR 601.2f, 601.2h: nor a cost that cannot be paid with what the targets add.
+    let mut no = 0;
+    for v in (0..u16::BITS).filter(|v| can >> v & 1 != 0) {
+        let at = f.at as usize + FLAGS;
+        let fl = cx.read(at, 1);
+        match v.checked_sub(GIVEN) {
+            Some(n) => {
+                let way = given(cx, f, o, n as u8);
+                ruled::put(cx, f, way.map(|(at, _)| at))?;
+            }
+            None if v == 1 => cx.set(at, 1, fl | u64::from(flag::ALT))?,
+            None => {}
+        }
+        let r = costmods::taxed::whole::announced::optional::refused(cx, f, (o, spell));
+        ruled::put(cx, f, None)?;
+        cx.set(at, 1, fl)?;
+        no |= u16::from(r?) << v;
+    }
+    Ok(if no == can { can } else { can & !no })
+}
+
+/// Whether the alternative cost of the face's own can be paid and leaves the spell its targets.
+fn own_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    seat: u8,
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    let rec = face_of(cx.g, o).and_then(|(c, fa)| alt_record(cx.env.derive.prog, c, fa));
+    let rec = rec.map(|(_, r)| *r).filter(Casting::has_alt_targets);
+    let targets = match rec {
+        Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.unpaid_targets)?,
+        None => true,
+    };
+    Ok(targets && alt_payable(cx, f, o, seat, spell)? && alt_x(cx, o, seat, spell)?)
+}
+
+/// Whether the given cost in frame `f` can be paid and leaves the spell its targets, those of its printed text; its X
+/// is 0 (CR 107.3b, 601.2c).
+fn given_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    seat: u8,
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    use candidates::feasible::x;
+    let rec = face_of(cx.g, o).and_then(|(c, fa)| alt_record(cx.env.derive.prog, c, fa));
+    let skip = rec.map_or(0, |(_, r)| r.paid_targets);
+    Ok(
+        (skip == 0 || candidates::targets_skip(cx, spell, o.slot, seat, skip)?)
+            && (!x::varies(cx, spell, o.slot)?
+                || x::completable(cx, spell, (o.slot, seat, 0), (true, false))?)
+            && alt_priced(cx, f, o, seat, spell)?,
+    )
+}
+
+/// The cast in frame `f` is for the cost that answer `v` names ([`ways`]).
+pub(super) fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    v: u32,
+) -> Result<(), StepError> {
+    if let Some(n) = v.checked_sub(GIVEN) {
+        let way = given(cx, f, o, n as u8).ok_or(StepError::OutOfRange)?;
+        let (card, face) = face_of(cx.g, o).ok_or(StepError::OutOfRange)?;
+        let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+        ruled::take(cx, f, (seat, o.slot, card, face), way)?;
+    } else if ruled::asked(cx, f) != 0 {
+        ruled::keep(cx, f, 0)?;
+    }
+    let at = f.at as usize + FLAGS;
+    let own = if v == 1 { flag::ALT } else { 0 };
+    let fl = cx.read(at, 1) as u8;
+    cx.set(at, 1, u64::from(fl | flag::ALT_ASKED | own))?;
+    if v == 1 {
+        super::designate_alt(cx, o, None)?;
+    }
+    Ok(())
 }
 
 /// Whether the caster can pay some X at the printed cost of spell `o` that leaves every
@@ -519,6 +721,12 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(p) = kick::Pay::build(cx, f, seat, spell, (o, false))? else {
         return Ok(false);
     };
+    let given = ruled::paid(cx, f, o);
+    if given.is_some()
+        && let Some(said) = p.searched(cx, seat, &[0; 8])
+    {
+        return Ok(said);
+    }
     if !p.pays_total(cx, seat, [0; 8])? {
         return Ok(false);
     }
@@ -526,7 +734,8 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some((card, face)) = face_of(cx.g, o) else {
         return Ok(true);
     };
-    let Some(rec) = alt_record(prog, card, face).map(|(_, r)| *r) else {
+    let own = alt_record(prog, card, face).map(|(_, r)| *r);
+    let Some(rec) = given.or(own) else {
         return Ok(true);
     };
     if rec.alt.kind == 0 {
@@ -545,9 +754,8 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..*spell
     };
     let id = (o.slot, card, face);
-    Ok(
-        leg_payable::<_, _, _, _, true, false>(cx, seat, id, &priced, &rec.alt, true)?
+    Ok(leg_payable::<_, _, _, _, true, false>(
+            cx, seat, id, &priced, &rec.alt, given.is_none())?
             // As in the listing ([`pays`]).
-            || (rec.alt.kind == leg::TAP_UNTAPPED && p.judged(cx, seat)),
-    )
+            || (rec.alt.kind == leg::TAP_UNTAPPED && p.judged(cx, seat)))
 }

@@ -52,7 +52,7 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 mode: 0,
             } => cast::question::listed(cx, seat, ((slot, face), way, (false, false)), price, a),
             Action::Cast { slot, face, mode } if way == 0 => {
-                cast::question::other(cx, seat, (slot, face, mode), a)
+                cast::question::other(cx, seat, ((slot, face, mode), cast::UNSAID), a)
             }
             Action::Activate { slot, ability } if way == 0 => {
                 a.in_hand = false;
@@ -118,7 +118,7 @@ pub(super) fn yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     gx_state::mutant::trial::asked(own);
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
-    cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
+    cast::question::other(cx, seat, ((slot, face, mode), cast::UNSAID), &mut a)?;
     let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
         finish(cx, seat, None, &mut a)?;
         activate::question::yard::behind(cx, seat, None, &mut a)
@@ -139,7 +139,7 @@ pub(super) fn alternative<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 ) -> Result<Asked, Skip> {
     let id = (slot, face, 0);
     let mut a = over(cx, seat, None, |cx, a| {
-        cast::question::alternative(cx, seat, id, a)
+        cast::question::alternative(cx, seat, id, (0, cast::UNSAID), a)
     })?;
     a.cast(slot);
     Ok(a)

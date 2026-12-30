@@ -6,7 +6,7 @@ use gx_core::mana::typed;
 use gx_core::payment::board::Board;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{
-    FEES, Fee, Goes, OBJS, Own, Plain, Play, Power, Row, Seat, State, Yield, Zone, flag, how,
+    FEES, Fee, Goes, OBJS, Own, Plain, Play, Row, Seat, State, Sum, Yield, Zone, flag, how,
 };
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
@@ -25,7 +25,7 @@ pub struct Table {
     pub life: u16,
     pub energy: u16,
     pub own: Vec<Own>,
-    pub power: Option<Power>,
+    pub sum: Option<Sum>,
     pub near: Option<(u32, u8)>,
     pub delve: u32,
     help: u64,
@@ -120,7 +120,7 @@ impl Table {
             life: self.life,
             energy: self.energy,
             own: &self.own,
-            power: self.power.as_ref(),
+            sum: self.sum.as_ref(),
             near: self.near,
             split: None,
             delve: self.delve,
@@ -147,7 +147,7 @@ impl Table {
             life: self.life,
             energy: self.energy,
             owns: self.own.len() as u8,
-            power: self.power,
+            sum: self.sum,
             near: self.near,
             delve: self.delve,
             help: self.help,
@@ -184,7 +184,7 @@ impl Table {
         }
         a.pick.iter_mut().for_each(|p| *p = set(*p));
         t.own.iter_mut().for_each(|p| p.set = set(p.set));
-        if let Some(p) = &mut t.power {
+        if let Some(p) = &mut t.sum {
             p.set = set(p.set);
             p.of[..n as usize].reverse();
         }
@@ -233,7 +233,7 @@ impl Table {
             life: 0,
             energy: 0,
             own: Vec::new(),
-            power: None,
+            sum: None,
             near: None,
             delve: 0,
             help: if d.often(90) { !0 } else { !1 },
@@ -621,8 +621,11 @@ impl Table {
             self.keep = self.seat.field & 1 << d.below(self.seat.objs.into());
         }
         if d.often(8) {
-            self.power = Some(Power {
+            let taps = d.often(50);
+            self.sum = Some(Sum {
                 set: d.some(self.seat.objs) | d.some(self.seat.objs),
+                from: if taps { Zone::Field } else { Zone::Yard },
+                goes: if taps { Goes::Stays } else { Goes::Away },
                 need: 1 + u16::from(d.below(5)),
                 of: [(); OBJS].map(|()| d.below(4)),
             });
@@ -680,7 +683,7 @@ impl Table {
             *(if stays { &mut taps } else { &mut gone }) |= take;
             p.n != 0
         });
-        self.power = self.power.filter(|p| p.pays(p.set & s.field & !s.tapped & !taps));
+        self.sum = (self.sum).filter(|p| p.pays(p.there(&s) & !if p.taps() { taps } else { gone }));
         let near = |n: &(u32, u8)| (n.0 & (s.field | s.hand)).count_ones() >= n.1.into();
         self.near = self.near.filter(near);
         self.state = at;
@@ -742,7 +745,7 @@ impl Table {
         with(&|t| t.delve = 0);
         with(&|t| t.keep = 0);
         with(&|t| t.most = u8::MAX);
-        with(&|t| t.power = None);
+        with(&|t| t.sum = None);
         with(&|t| t.near = None);
         with(&|t| (t.seat.tap_open, t.seat.go_open) = (0, 0));
         with(&|t| t.state.tapped = 0);
@@ -795,7 +798,7 @@ impl fmt::Display for Table {
         writeln!(f, "{:x?}", self.state)?;
         writeln!(
             f,
-            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} power {:?} near {:?} delve {:b} help {:x} most {} keep {:b} taps only {}",
+            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} sum {:?} near {:?} delve {:b} help {:x} most {} keep {:b} taps only {}",
             self.total,
             self.admit,
             self.fees,
@@ -803,7 +806,7 @@ impl fmt::Display for Table {
             self.life,
             self.energy,
             self.own,
-            self.power,
+            self.sum,
             self.near,
             self.delve,
             self.help,

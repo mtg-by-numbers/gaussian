@@ -104,7 +104,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PrepareSpellTimingIgnored,
         &["723.1"],
-        &["a-prepare-spell-is-an-instant-or-sorcery-and-is-timed-as-one"],
+        &[
+            "a-prepare-spell-is-an-instant-or-sorcery-and-is-timed-as-one",
+            "the-copy-of-a-sorcery-is-not-cast-for-five-colours-in-the-turn-of-another-player",
+        ],
     ),
     (
         M::RemakeReadsSlotCard,

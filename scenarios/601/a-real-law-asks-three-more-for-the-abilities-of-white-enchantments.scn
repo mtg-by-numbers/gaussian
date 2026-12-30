@@ -1,0 +1,56 @@
+# Abilities of white enchantments cost {3} more, whoever controls them: {2}{W} becomes {5}{W}, and with five mana it isn't
+# offered. The mana ability of a red enchantment, {1}{R}, costs what it did, and its {R}{R}{R}{R} pays for the other.
+scenario a-real-law-asks-three-more-for-the-abilities-of-white-enchantments
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate oracle multiplayer
+def "Dark Law" oracle 4d022f53-b1fb-4071-afcc-0af3214fe604
+def "White Banner" oracle 12ef651c-5a86-49c4-a512-292e9d135a76
+def "Red Ritual" oracle c5a4d485-ab9c-48bb-866f-448b1f7707cc
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Dark Law" as @l
+card p1 battlefield "White Banner" as @w
+card p1 battlefield "Red Ritual" as @r
+card p1 battlefield "Small Bear" as @c
+card p3 battlefield "White Banner" as @x
+mana p1 {W}{W}{R}{R}{R}
+mana p3 {W}{C}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r
+
+[expect]
+pool p1 7
+
+[actions]
+p1 activate @w
+
+[expect]
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c 3
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p3 priority
+not-offered activate @x

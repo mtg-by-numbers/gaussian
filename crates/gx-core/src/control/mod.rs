@@ -366,6 +366,9 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     /// (CR 107.3a, 601.2b, 602.2b): [`gx_prog::filter::X_UNANNOUNCED`] elsewhere,
     /// where the legs ask only whether some X can pay (`activate::xcost::at_costs`).
     pub(crate) cost_x: i16,
+    /// The X supposed for the play whose frame is at an address, while the payment search is asked about
+    /// it before its player has said one (CR 107.3a, 601.2b; [`Self::supposing`]); `None` elsewhere.
+    supposed: Option<(u16, u16)>,
     /// The object that gave the ability whose cost is asked for, where a part of the cost takes it (CR 113.10,
     /// 201.5a; `activate::costs::grant::with_giver`); 0 elsewhere.
     cost_giver: u32,
@@ -402,12 +405,37 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             could: None,
             asked: None,
             cost_x: gx_prog::filter::X_UNANNOUNCED,
+            supposed: None,
             cost_giver: 0,
             x_value: 0,
             given_flashback: false,
             ban_for: None,
             j: PhantomData,
         }
+    }
+
+    /// The X of the play in frame `f`: the one announced, 0 before that, or the one supposed for it
+    /// (CR 107.3a).
+    pub(crate) fn x_of(&mut self, f: FrameRef) -> u16 {
+        match self.supposed {
+            Some((at, x)) if at == f.at => x,
+            _ => self.read(f.at as usize + cast::X_AT, 2) as u16,
+        }
+    }
+
+    /// `body` with `x` supposed as the X of the play in frame `f`: what its own cost takes is that many.
+    pub(crate) fn supposing<R>(
+        &mut self,
+        f: FrameRef,
+        x: u16,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        // Engine point (wrong): the search is asked with nothing of what X takes.
+        let x = x * u16::from(!gx_state::mutant::on("supposed-x-of-its-own-cost-unread"));
+        let was = self.supposed.replace((f.at, x));
+        let out = body(self);
+        self.supposed = was;
+        out
     }
 
     /// Emits `ev` with the staged payload.

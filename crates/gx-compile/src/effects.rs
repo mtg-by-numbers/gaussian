@@ -388,7 +388,8 @@ fn parts(
                 | Change::PlayLandsFromGraveyard(_)
                 | Change::PlayLimited { .. }
                 | Change::PlayFromExile { .. }
-                | Change::PlayFromYards { .. } => return m1p::permit::not_built(),
+                | Change::PlayFromYards { .. }
+                | Change::CostInstead { .. } => return m1p::permit::not_built(),
                 Change::RetainMana(_) => return m1p::mana::not_built(),
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
@@ -397,9 +398,7 @@ fn parts(
                 | Change::NoLifeLoss
                 | Change::LookFaceDown
                 | Change::LookExiled(_)
-                | Change::CastEnters { .. } => {
-                    return m1p::small::not_built();
-                }
+                | Change::CastEnters { .. } => return m1p::small::not_built(),
                 Change::CantHaveKeyword(_) => return Err("engine:can't have for a duration".into()),
                 Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })

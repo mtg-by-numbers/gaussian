@@ -1,0 +1,46 @@
+# The Demon lets its player collect evidence 10 rather than pay a mana cost. The half with aftermath is cast from the
+# graveyard for it (CR 118.9): no mana is there. Three other cards have mana value 9 together, which isn't enough, and
+# the split card itself is on the stack; the fourth makes 12.
+scenario a-real-half-with-aftermath-is-cast-for-the-evidence-that-a-real-permanent-gives
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost graveyard oracle multiplayer
+def "Test Demon" oracle e4541d02-2860-46ef-b630-1d6307b60766
+def "Test Deluge" oracle afaef788-34d1-460b-b884-9d7ae6ddeb18
+def "Test Halves" oracle 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98
+
+[setup]
+card p1 battlefield "Test Demon"
+card p1 graveyard "Test Halves" as @half
+card p1 graveyard "Test Deluge" as @a
+card p1 graveyard "Test Deluge" as @b
+card p1 graveyard "Test Deluge" as @c
+card p1 graveyard "Test Deluge" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @half aftermath
+
+[actions]
+p1 cast @half as aftermath
+p1 choose @a
+p1 choose @b
+p1 choose @c
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @half stack
+zone @a exile
+zone @d exile

@@ -1,7 +1,7 @@
 //! Plays a plan on the working state, by the words of the table alone.
 
 use gx_core::payment::search::{Ask, Move, Plan, Use};
-use gx_core::payment::table::{Goes, Row, Set, State, flag, how};
+use gx_core::payment::table::{Goes, OWN, Own, Row, Set, State, Sum, Zone, flag, how};
 use gx_state::event::mana;
 
 use super::slow::{affords, alone, unit_pays};
@@ -218,26 +218,45 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
         }
     }
     must!(capped <= play.most, "{capped} help where {} may", play.most);
-    for (p, &x) in play.own.iter().zip(&plan.own) {
-        let there = p.set & s.there(p.from);
+    // A card that one part puts into the graveyard and another takes from there is named once, after the parts.
+    let both = plan.own.get(play.own.len()).copied().unwrap_or(0);
+    let gives = |p: &Own| matches!(p.goes, Goes::Yard) && !matches!(p.from, Zone::Yard);
+    let takes = |p: &Own| !matches!(p.goes, Goes::Stays) && matches!(p.from, Zone::Yard);
+    let two = (0..OWN * OWN).map(|k| (k / OWN, k % OWN)).find(|&(i, j)| {
+        let (Some(p), Some(q)) = (play.own.get(i), play.own.get(j)) else {
+            return false;
+        };
+        gives(p) && takes(q) && p.set & q.set & seat.card != 0
+    });
+    let (gives, takes) = two.unwrap_or((OWN, OWN));
+    must!(both & (gone | !seat.card) == 0, "{both:b} pays from the graveyard");
+    gone |= both;
+    must!(both == 0 || two.is_some(), "no two parts take {both:b}");
+    for (i, (p, &x)) in play.own.iter().zip(&plan.own).enumerate() {
+        let came = if i == takes { p.set & both } else { 0 };
+        let x = x | if i == gives { both } else { came };
         must!(
-            x.count_ones() == p.n.into() && x & !there == 0,
+            x.count_ones() == p.n.into() && x & !(p.set & s.there(p.from) | came) == 0,
             "a part takes what it can't: {x:b}"
         );
         if matches!(p.goes, Goes::Stays) {
             must!(x & (s.tapped | taps) == 0, "a part taps what is tapped");
             taps |= x;
         } else {
-            must!(x & gone == 0, "an object leaves twice");
+            let once = x & !if i == gives { both } else { came };
+            must!(once & gone == 0, "an object leaves twice");
             gone |= x;
         }
     }
-    let strong = play.power.map_or(0, |p| p.set & s.field & !s.tapped & !taps);
+    let there = |p: &Sum| p.there(&s) & !if p.taps() { taps } else { gone };
     must!(
-        plan.power & !strong == 0 && play.power.is_none_or(|p| p.pays(plan.power)),
-        "the power is not there: {:b}",
-        plan.power
+        plan.sum & !play.sum.map_or(0, there) == 0 && play.sum.is_none_or(|p| p.pays(plan.sum)),
+        "the total is not there: {:b}",
+        plan.sum
     );
+    if play.sum.is_some_and(|p| !p.taps()) {
+        gone |= plan.sum;
+    }
     let near = |(set, n): (u32, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();
     must!(play.near.is_none_or(near), "what the cost shows is gone");
     must!(

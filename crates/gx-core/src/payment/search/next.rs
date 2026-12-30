@@ -12,7 +12,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
-use super::deep::{Run, deep};
+use super::deep::settled;
+use super::eased::or_eased;
 use super::unit::{at, bits};
 use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Why, divide, hard, search, split};
 use crate::payment::search::plan::Plan;
@@ -110,14 +111,7 @@ pub fn search_next(ask: &Ask, next: &Next, real: Option<&mut dyn Real>) -> Told 
             false => divide::each(ask, |ask| alone(ask, *next, &mut plan)),
         };
     };
-    divide::each(ask, |ask| {
-        let (mut run, mut seen) = (Run::new(&mut *real), [0; SEEN]);
-        let answer = deep(ask, *next, &mut plan, &mut run, &mut seen);
-        Told {
-            answer,
-            positions: run.positions,
-        }
-    })
+    divide::each(ask, |ask| settled(ask, *next, &mut plan, &mut *real))
 }
 
 /// The end of `ask` and what can still come, and what it means when nothing pays. `gone`: [`Next::gone`].
@@ -135,8 +129,10 @@ pub(super) fn alone(ask: &Ask, next: Next, plan: &mut Plan) -> Told {
             positions: 0,
         };
     }
-    let (on, none) = ends(ask, next.gone);
-    hard(ask, next, on, none, (&mut [0; SEEN], Some(plan)), None)
+    or_eased(ask, Some(plan), |ask, plan| {
+        let (on, none) = ends(ask, next.gone);
+        hard(ask, next, on, none, (&mut [0; SEEN], plan), None)
+    })
 }
 
 impl Search<'_, '_> {

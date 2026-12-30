@@ -90,7 +90,7 @@ pub(in crate::control::activate) fn settled(w: u32, (chosen, snow): (u16, bool))
 /// (CR 607.2): the colour index in the low nibble, as the mana type nibble a
 /// `mana::CHOSEN` word resolves to, [`unit::NO_TYPE`] when it chose none (CR
 /// 106.5); and above it the rank of its chosen creature type for a word of
-/// `mana::OF_TYPE`, 0 for none or for a program with no such mana (CR 106.6).
+/// `mana::OF_TYPE` ([`chosen_rank`]), 0 for a program with no such mana (CR 106.6).
 pub(in crate::control::activate) fn chosen_ty<
     J: Journal,
     L: FullLog + ?Sized,
@@ -101,17 +101,23 @@ pub(in crate::control::activate) fn chosen_ty<
     slot: u16,
 ) -> u16 {
     let colour = crate::chosen::chosen_colour(cx.g, usize::from(slot)).unwrap_or(unit::NO_TYPE);
-    let word = u16::from(colour) | u16::from(chosen_rank(cx, slot)) << 4;
+    let rank = chosen_rank(cx, slot);
+    let of = |colour, rank| u16::from(colour) | u16::from(rank) << 4;
+    let none = match rank {
+        0 => 0,
+        _ => mana::typed::no_type(cx.env.derive.prog.typed_mana_asks()),
+    };
     // CR 607.5a: a choice made for other abilities than the permanent has now.
-    if word != u16::from(unit::NO_TYPE) && crate::chosen::unlinked(cx.g, usize::from(slot)) {
-        return u16::from(unit::NO_TYPE);
+    let none = of(unit::NO_TYPE, none);
+    if of(colour, rank) != none && crate::chosen::unlinked(cx.g, usize::from(slot)) {
+        return none;
     }
-    word
+    of(colour, rank)
 }
 
 /// The rank of the creature type the permanent in `slot` chose
-/// (`Program::creature_rank`), 0 when none or when no mana of the program is
-/// limited to a chosen type.
+/// (`Program::creature_rank`), that of mana which pays for nothing when it chose none (ruling of 2022-02-18),
+/// as `exec::seat_ops` adds it, and 0 when no mana of the program is limited to a chosen type.
 #[inline]
 fn chosen_rank<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -120,8 +126,11 @@ fn chosen_rank<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.env.restricted_mana || !cx.env.derive.prog.chosen_type_mana() {
         return 0;
     }
-    let ty = crate::chosen::chosen_type(cx.g, usize::from(slot)).unwrap_or(0);
-    cx.env.derive.prog.creature_rank(ty)
+    let prog = cx.env.derive.prog;
+    match crate::chosen::chosen_type(cx.g, usize::from(slot)).unwrap_or(0) {
+        0 => mana::typed::no_type(prog.typed_mana_asks()),
+        ty => prog.creature_rank(ty),
+    }
 }
 
 #[cfg(test)]

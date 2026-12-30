@@ -173,8 +173,8 @@ fn per_counted_cost_mod_compiles_with_its_filter() {
     assert_eq!(e.unwrap_err(), "engine:count reduction");
 }
 
-/// A change of what abilities cost is a row marked so, with the sort of the ability; one that a mana ability would
-/// meet, a coloured one and one that asks the target of any ability are refused (CR 601.2f, 602.2b).
+/// A change of what abilities cost is a row marked so, with the sort of the ability, and whether mana abilities have it
+/// too; a coloured one and one that asks the target of any ability are refused (CR 601.2f, 602.2b, 605.3a).
 #[test]
 fn a_change_of_what_abilities_cost_compiles_to_a_marked_row() {
     use gx_compile::costred::{self, Rows as CostRows};
@@ -207,8 +207,12 @@ fn a_change_of_what_abilities_cost_compiles_to_a_marked_row() {
     costred::row(&mk(equip, false, of_target(), vec![(None, 1)]), &st, &mut rows).expect("compiles");
     assert_ne!(rows.mods[1].flags & flag::TARGETING, 0);
 
+    let mut rows = CostRows::default();
+    let every = mk(None, true, creature(), vec![(None, 1)]);
+    costred::row(&every, &st, &mut rows).expect("compiles");
+    assert_eq!(rows.mods[0].which, ability_sort::MANA);
+
     let no = |m: CostMod| costred::row(&m, &st, &mut CostRows::default()).unwrap_err();
-    assert_eq!(no(mk(None, true, creature(), vec![(None, 1)])), "engine:cost of a mana ability");
     assert_eq!(no(mk(None, false, of_target(), vec![(None, 1)])), "engine:ability cost by target");
     let blue = vec![(Some(Mana::U), 1)];
     assert_eq!(no(mk(equip, false, creature(), blue)), "engine:ability cost change");

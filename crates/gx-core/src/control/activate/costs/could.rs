@@ -498,7 +498,7 @@ fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             continue;
         }
-        let Some((ab, own)) = past.ability_in_own(&*cx.d, prog, at, (si, i, left != 0)) else {
+        let Some((ab, own)) = past.ability_in_own(cx, at, (si, i, left != 0)) else {
             cacheable = false;
             break;
         };
@@ -612,7 +612,7 @@ fn mana_abilities<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, si, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, si, i) else {
             break;
         };
         if ab.mana && identity::identity_ok(cx.g, ctrl, ab.identity) && !f(cx, &ab) {

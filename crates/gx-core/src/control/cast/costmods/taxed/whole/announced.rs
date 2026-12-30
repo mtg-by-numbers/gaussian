@@ -309,7 +309,7 @@ fn paid_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     (slot, fl): (u16, u8),
 ) -> u8 {
-    if pays_no_x(cx.g, cx.env.derive.prog, slot, fl) {
+    if pays_no_x(cx, f, slot, fl) {
         return u8::MAX;
     }
     // Engine point (CR 107.3a, wrong): the X a target needs is added to a total that has it.
@@ -511,7 +511,7 @@ fn by_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || !reads
         || spell.x == 0
         || prog.target_counts(spell.routine) != 0
-        || pays_no_x(cx.g, prog, o.slot, fl)
+        || pays_no_x(cx, f, o.slot, fl)
         || gx_state::mutant::on("target-tax-each-x-unread")
     {
         return Ok(top);

@@ -226,16 +226,21 @@ fn loyalty_grant(
     of: &gx_ir::filter::Filter,
     st: &Subtypes,
 ) -> Result<PlayerRule, Refusal> {
+    let filter = crate::filter::compile_with(of, Site::Other, st, crate::filter::fills::UNUSABLE)?;
     Ok(PlayerRule {
-        kind: kind::LOYALTY_GRANT,
+        kind: match may {
+            Loyalty::AsThoughHaste => kind::ACTIVATES_HASTY | whom::EACH,
+            _ => kind::LOYALTY_GRANT,
+        },
         n: match may {
+            Loyalty::AsThoughHaste => 0,
             Loyalty::AnyTime => loyalty::ANY_TIME,
             Loyalty::Twice => loyalty::TWICE,
             Loyalty::EquipAnyTime => loyalty::EQUIP_ANY_TIME,
             Loyalty::PowerUpAgain => loyalty::POWER_UP_AGAIN,
             Loyalty::ExhaustUnused => loyalty::EXHAUST_UNUSED,
         },
-        filter: crate::filter::compile_with(of, Site::Other, st, crate::filter::fills::UNUSABLE)?,
+        filter,
     })
 }
 
@@ -551,6 +556,7 @@ pub fn seat_static(
         if of_the_seat(s) {
             return untap_rule(s, st, face);
         }
+        crate::routine::m1p::permit::given_costs(&s.changes, st, &mut face.casting)?;
         if s.cond.is_some() {
             return permit_while(s, st, face);
         }

@@ -3,7 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::part::Does;
+use gx_prog::part::{Does, Takes};
 use gx_prog::spell::{Leg, Pips, leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
@@ -17,7 +17,6 @@ mod modes;
 pub(in crate::control) use listed::{beside, listed, prices, spell};
 pub(in crate::control) use modes::{alternative, named, other, symbols};
 
-use super::super::activate::costs::power;
 use super::super::question::{Asked, Skip, Without, how, keyed, measures, mixed, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore, commander};
@@ -55,13 +54,8 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if !gx_state::mutant::on("judge-symbol-life-forgotten") {
         a.owes_life(flex::owed_life(cx, f));
     }
-    let (l, beside) = costs::own_legs(cx, f, o);
-    // One part is read into the question.
-    if beside.is_some() {
-        return Err(Skip::Special);
-    }
-    if let Some(l) = l {
-        own(cx, seat, o, &l, a)?;
+    for l in costs::own_legs(cx, f, o).iter().flatten() {
+        own(cx, seat, o, l, a)?;
     }
     match convoke::tap_pay_face(cx, f)? {
         Some(tp) => help(cx, seat, (o.slot, tp), a),
@@ -128,19 +122,22 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.owes_life(l.n);
         return Ok(());
     }
+    if l.part().does == Does::Energy && a.packed {
+        a.energy = a.energy.saturating_add(l.n);
+        return Ok(());
+    }
     if passive(l) || a.without == Without::Others {
         return Ok(());
     }
-    if a.packed && spell_legs::taps_power(l.kind) {
-        let (fits, mut from) = (costs::fitting(cx, (o, seat), l)?, 0);
-        for si in power::adding(cx, &fits, (o.slot, l.kind)) {
-            from |= 1 << a.obj(si as u16)?;
-        }
-        (a.measured, a.power) = (true, Some((from, l.n)));
-        a.keyed |= keyed(l);
-        return Ok(());
+    if l.part().takes == Takes::Sum && (a.packed || a.without != Without::Unknown) {
+        let fits = costs::fitting(cx, (o, seat), l)?;
+        return a.add_sum(cx, (o.slot, l), &fits);
     }
     if a.packed && stays(l) {
+        // One such part has room.
+        if a.near.is_some() {
+            return Err(Skip::Leg(l.kind));
+        }
         let from = fitting(cx, seat, o, l, a)?;
         a.measured |= measures(l);
         a.keyed |= keyed(l);

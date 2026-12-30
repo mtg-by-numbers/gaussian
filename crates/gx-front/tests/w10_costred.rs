@@ -192,9 +192,10 @@ fn other_players_and_two_changes_refuse() {
 /// family's: `None`, so today's path and refusal stand.
 #[test]
 fn everything_else_keeps_the_static_path() {
+    // A cost in place of the mana cost is a player's rule (CR 118.9), which `lower::player_rule` reads.
     let alt = r#"{"Alternate":{"cost":"Free","limit":null}}"#;
+    assert!(costred::ability(&json(&cost(YOU, alt, ANY))).is_none());
     for x in [
-        cost(YOU, alt, ANY),
         r#"{"changes":[]}"#.to_owned(),
         r#"{"affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},"changes":[{"args":{"Prohibit":{}},"kind":"PlayerRule"}],"kind":"Ordinary"}"#.to_owned(),
     ] {

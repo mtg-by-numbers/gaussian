@@ -9,6 +9,8 @@
 
 use gx_prog::filter::Filter;
 use gx_prog::op::spec::facet;
+use gx_prog::player_rule::gate;
+use gx_prog::spell::ability_sort;
 use gx_prog::static_cond::zone_bit;
 use gx_prog::touch::{PRODUCES, SIZE, Touch};
 use gx_state::journal::{FullLog, Journal};
@@ -165,6 +167,22 @@ pub(in crate::control) fn conditional<
     changes(cx, u8::MAX, ANYTHING, None)
 }
 
+/// What of a change in the cost of mana abilities that `(card, face)` makes could be another as the next one is
+/// activated (CR 601.2f, 605.3b): the condition it holds under, and whether the source of the ability passes.
+fn prices(prog: &dyn Program, (card, face): (u16, u8)) -> Touch {
+    let when = |n: u8| {
+        gate::index(n).map_or(Touch::NONE, |k| {
+            let row = prog.repl_cond(card, face, k);
+            row.map_or(Touch::ALL, |(c, _)| c.touch())
+        })
+    };
+    let mods = prog.cost_mods(card, face).iter();
+    mods.filter(|m| m.which & ability_sort::MANA != 0)
+        .fold(Touch::NONE, |t, m| {
+            t.and(when(m.when)).and(m.filter.touch(0).but(facet::ZONE))
+        })
+}
+
 /// Whether static ability `s` says only that something does not untap in an untap step, where no
 /// payment is made (CR 502.3, 502.4), or how its objects attack and block, which no cost and no mana
 /// ability reads (CR 506.1, 605.1a).
@@ -224,6 +242,7 @@ pub(in crate::control) fn changes<
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
     // Engine point (wrong): no condition changes.
     let none = gx_state::mutant::on("judge-no-condition-changes");
+    let mods = cx.env.has_cost_mods;
     let has = |(si, s, id): (u16, &Slot, (u16, u8))| {
         let theirs = a.is_some() && s.controller() != seat;
         let mut statics = 0..prog.statics(id.0, id.1).len() as u8;
@@ -231,6 +250,9 @@ pub(in crate::control) fn changes<
         let cant = repl_index::class::CANT;
         let row = |f| repl_index::program::cond_row(f).is_some();
         let rows = prog.statics(id.0, id.1);
+        if mods && !none && prices(prog, id).meets(does) {
+            return true;
+        }
         statics.any(|i| {
             let at = (id.0, id.1, i);
             let could = ce::cond_touch(prog, at, theirs).both(does);

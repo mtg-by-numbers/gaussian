@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use gx_core::mana::admits as mana_admits;
 use gx_core::payment::search::Ask;
-use gx_core::payment::table::{Fee, Goes, Row, Seat, Set, State, Zone, flag, how};
+use gx_core::payment::table::{Fee, Goes, Own, Row, Seat, Set, State, Zone, flag, how};
 use gx_state::event::mana;
 
 /// What trying everything shows.
@@ -311,19 +311,23 @@ impl Try<'_> {
         if gone || play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
             return false;
         }
-        self.parts(s, 0, 0, 0)
+        self.parts(s, 0, 0, (0, 0))
     }
 
-    fn parts(&self, s: &State, i: usize, taps: Set, gone: Set) -> bool {
+    /// Whether the parts from the `i`th on are paid beside what `taps` and what is `gone`. Those that take from the
+    /// graveyard are paid last: what the others put there, `came`, is there for them (CR 601.2h).
+    fn parts(&self, s: &State, i: usize, taps: Set, (gone, came): (Set, Set)) -> bool {
         let play = self.ask.play;
         if i == play.own.len()
-            && let Some(p) = play.power
+            && let Some(p) = play.sum
         {
-            let left = p.set & s.field & !s.tapped & !taps;
+            let left = p.there(s) & !if p.taps() { taps } else { gone };
+            let left = left | if p.taps() { 0 } else { p.set & came };
             // Every set of them, the empty one too.
             let mut x = left;
             loop {
-                if p.pays(x) && self.parts(s, i + 1, taps | x, gone) {
+                let (t, g) = if p.taps() { (x, 0) } else { (0, x) };
+                if p.pays(x) && self.parts(s, i + 1, taps | t, (gone | g, came & !g)) {
                     return true;
                 }
                 if x == 0 {
@@ -332,7 +336,9 @@ impl Try<'_> {
                 x = (x - 1) & left;
             }
         }
-        let Some(p) = play.own.get(i) else {
+        let yard = |p: &&Own| matches!(p.from, Zone::Yard);
+        let first = play.own.iter().filter(|p| !yard(p));
+        let Some(p) = first.chain(play.own.iter().filter(yard)).nth(i) else {
             let mut helpers = Vec::new();
             let rows = self.ask.seat.rows().iter().enumerate();
             for (_, r) in rows.filter(|r| play.help >> r.0 & 1 != 0) {
@@ -349,10 +355,16 @@ impl Try<'_> {
         let there = p.set & s.there(p.from);
         if matches!(p.goes, Goes::Stays) {
             let sets = choices(there & !s.tapped & !taps, p.n.into());
-            sets.iter().any(|x| self.parts(s, i + 1, taps | x, gone))
+            sets.iter()
+                .any(|x| self.parts(s, i + 1, taps | x, (gone, came)))
         } else {
-            let sets = choices(there & !gone, p.n.into());
-            sets.iter().any(|x| self.parts(s, i + 1, taps, gone | x))
+            let there = there & !gone;
+            let last = matches!(p.from, Zone::Yard);
+            let sets = choices(there | if last { p.set & came } else { 0 }, p.n.into());
+            let puts = matches!(p.goes, Goes::Yard) && !last;
+            let to = |x: Set| if puts { x & self.ask.seat.card } else { 0 };
+            sets.iter()
+                .any(|&x| self.parts(s, i + 1, taps, (gone | x, (came & !x) | to(x))))
         }
     }
 

@@ -63,24 +63,14 @@ pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<activate::Bar, StepError> {
-    let legs = tap_leg::find(cx, f);
-    bar_with(cx, f, legs)
-}
-
-/// [`bar`] with the cast's tap legs `legs` already looked for.
-#[inline]
-fn bar_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    legs: Option<tap_leg::Legs>,
-) -> Result<activate::Bar, StepError> {
     if f.kind == FrameKind::Activate {
         return activate::try_frame_bar(cx, f);
     }
     let spent = super::cast::convoke::spent::bar(cx, f);
-    let bar = match legs {
-        Some(at) => tap_leg::barred(cx, f, at, spent)?,
-        None => spent,
+    let bar = if tap_leg::any(cx, f) {
+        tap_leg::barred(cx, f, spent)?
+    } else {
+        spent
     };
     match super::cast::costs::owed_life(cx, f) {
         0 => Ok(bar),

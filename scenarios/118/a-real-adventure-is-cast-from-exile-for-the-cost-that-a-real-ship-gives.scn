@@ -1,0 +1,48 @@
+# A creature exiles the top card of the library, which its player may play this turn. A ship lets them pay {0} rather than
+# the mana cost of a spell from exile, once in each of their turns: the Adventure of that card is cast for it.
+scenario a-real-adventure-is-cast-from-exile-for-the-cost-that-a-real-ship-gives
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag costs casting oracle multiplayer
+def "Night Rider Stand-in" oracle 10c0f814-e302-49ff-aded-1b8d8424fd60
+def "Red Ship" oracle e7611ef9-e5fc-45eb-bc3f-4358a27107fd
+def "Dig Goblin" oracle 9221b29b-9351-4f70-9af4-8b9a33b43138
+def "Cheap Thing" oracle 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24
+
+[setup]
+card p1 battlefield "Red Ship" as @s
+card p1 battlefield "Dig Goblin" as @g
+card p1 battlefield "Cheap Thing" as @x
+card p1 battlefield "Cheap Thing" as @y
+card p1 library "Night Rider Stand-in" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g ability 0 sacrifice @x sacrifice @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+castable-face @c 1 inset
+
+[actions]
+p1 cast @c face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+count p1 hand 1
+life p1 39

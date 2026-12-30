@@ -442,7 +442,7 @@ impl Pay {
         let base = total::with_generic(base, tax);
         let addl = cx.read(at_off + ADDL_AT, 2) as u16;
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
-        let by_x = if origin::pays_no_x(cx.g, cx.env.derive.prog, o.slot, fl) {
+        let by_x = if origin::pays_no_x(cx, f, o.slot, fl) {
             None
         } else {
             costmods::by_x::by_x(cx, (f, o), spell, kicked)?.map(|b| (b, spell.x))

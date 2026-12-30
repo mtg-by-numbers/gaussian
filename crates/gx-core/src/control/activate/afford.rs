@@ -337,7 +337,7 @@ fn feeds(pot: &Supply, total: &gx_prog::spell::Pips) -> bool {
 /// leaves out all of a source whose own `{T}` the cost needs, and that ability can still pay (CR
 /// 601.2g, 602.2b).
 #[cold]
-fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> bool {

@@ -30,6 +30,11 @@ use crate::payment::table::{Goes, Row, Zone};
 pub(super) const USES: u32 = 1 << 16;
 const COUNTERS: u32 = 2 << 16;
 
+/// The kind of counter that the limit `(on, name)` counts, if it is one of counters on object `obj`.
+pub(super) fn kind_of(&(on, name): &(u8, u32), obj: u8) -> Option<u8> {
+    (on == obj && name & COUNTERS != 0).then_some(name as u8)
+}
+
 /// Adds to `can` what the cost and the effect of `ab`, which the object in `slot` has, could change.
 pub(super) fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

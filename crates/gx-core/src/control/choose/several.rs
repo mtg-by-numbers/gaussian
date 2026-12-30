@@ -109,8 +109,15 @@ pub(in crate::control) fn without<
         cx.set(marks + i / 8, 1, b & !(1 << (i % 8)))?;
     }
     let left: u32 = open_set(cx, at).iter().map(|w| w.count_ones()).sum();
-    let owed = cx.read(at + MIN, 1).saturating_sub(cx.read(at + PICKED, 1));
-    Ok(u64::from(left) >= owed)
+    Ok(left >= u32::from(owed(cx, at)))
+}
+
+/// How many more the list at `at` has to pick.
+pub(in crate::control) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> u16 {
+    cx.read(at + MIN, 1).saturating_sub(cx.read(at + PICKED, 1)) as u16
 }
 
 /// The activation in its cost stage that the `OBJECT` list `f` is over, whichever part it pays

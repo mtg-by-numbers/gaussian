@@ -199,6 +199,11 @@ pub mod kind {
     /// seat at 0 or less life.
     pub const KEEPS_AT_ZERO_LIFE: u8 = 37;
 
+    /// The seat may pay a cost rather than the mana cost of a spell it casts that [`PlayerRule::filter`]
+    /// passes (CR 118.9, 601.2b), as [`instead`](super::instead) in `n` says. The cost is a record of the face
+    /// with the rule ([`crate::casting::Casting::given`]): the first such rule has the first.
+    pub const COST_INSTEAD: u8 = 45;
+
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
     pub const fn is_permit_or_shown(k: u8) -> bool {
@@ -208,6 +213,9 @@ pub mod kind {
     /// What the permanents cast by this face's [`PLAY_LIMITED`] permission enter with (CR 614.1c,
     /// 614.1d): `n` is the bits of [`enters`](super::enters). No permission of its own.
     pub const PLAY_LIMITED_ENTERS: u8 = 31;
+    /// The abilities of the permanents that [`PlayerRule::filter`] passes are activated as though those had haste
+    /// (CR 302.6, 609.4), read as [`CANT_BE_COUNTERED`]'s: `{T}` and `{Q}` alone, never an attack.
+    pub const ACTIVATES_HASTY: u8 = 41;
     /// The life that the ability of rad counters would take the seat gains instead (CR 122.1i).
     pub const RADIATION_GAINS: u8 = 42;
     /// The permanents [`PlayerRule::filter`](super::PlayerRule::filter) passes can be the targets of the
@@ -245,12 +253,13 @@ pub mod kind {
     /// use is the source permanent's own, as [`PLAY_LIMITED`]'s.
     pub const PLAY_FROM_YARDS: u8 = 50;
 
-    /// Whether `k` is one of the play permissions (CR 601.3) or the
-    /// spend-as-any-type rule, which the cast listing reads with them.
+    /// Whether `k` is one of the play permissions (CR 601.3), or the
+    /// spend-as-any-type rule or [`COST_INSTEAD`], which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {
         (k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE)
             || k == PLAY_LANDS_FROM_GRAVE
             || k == PLAY_LIMITED
+            || k == COST_INSTEAD
             || k == PLAY_FROM_YARDS
             || k == PLOTS_TOP
     }
@@ -521,6 +530,14 @@ pub mod limited {
     }
 }
 
+/// The bits of a [`kind::COST_INSTEAD`] rule's `n`, below its condition ([`gate`]).
+pub mod instead {
+    /// Once each turn (CR 514.2, 400.7).
+    pub const ONCE: u8 = 1;
+    /// Only during the seat's own turns (CR 102.1).
+    pub const YOUR_TURN: u8 = 2;
+}
+
 /// The `n` of a [`kind::PLAY_FROM_YARDS`] rule, below its condition ([`gate`]).
 pub mod yards {
     /// The use is for a land, else for a spell.
@@ -768,6 +785,11 @@ pub fn guards(rules: &[PlayerRule]) -> bool {
 /// Whether `rules` hold a [`kind::PLAY_FROM_EXILE`] (CR 601.3).
 pub fn plays_exile(rules: &[PlayerRule]) -> bool {
     rules.iter().any(|r| r.what() == kind::PLAY_FROM_EXILE)
+}
+
+/// Whether `rules` hold a [`kind::COST_INSTEAD`] (CR 118.9).
+pub fn gives_cost(rules: &[PlayerRule]) -> bool {
+    rules.iter().any(|r| r.what() == kind::COST_INSTEAD)
 }
 
 /// Whether `rules` hold a [`kind::SKIP_STEP`] (CR 614.10).

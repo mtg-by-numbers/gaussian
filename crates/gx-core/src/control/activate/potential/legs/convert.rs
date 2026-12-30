@@ -97,11 +97,11 @@ fn tap_leg<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if plain::ability_in(&*cx.d, prog, at, slot, i).is_some_and(|(a, _)| has_tap_leg(&a)) {
+        if plain::ability_in(cx, at, slot, i).is_some_and(|(a, _)| has_tap_leg(&a)) {
             mask |= 1u64 << i;
         }
     }
-    let ab = plain::ability_in(&*cx.d, prog, at, slot, mask.trailing_zeros() as u8);
+    let ab = plain::ability_in(cx, at, slot, mask.trailing_zeros() as u8);
     Ok(ab.map(|(a, _)| (a, mask)))
 }
 
@@ -581,7 +581,7 @@ pub(super) fn is_counted_tap_source<
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, cand, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, cand, i) else {
             break;
         };
         if !ab.mana

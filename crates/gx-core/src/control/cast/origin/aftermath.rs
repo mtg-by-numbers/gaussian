@@ -22,7 +22,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::Way;
-use super::{AFTERMATH, FLASHBACK, Listing, given, operand, printed_testable};
+use super::{AFTERMATH, FLASHBACK, Listing, given, operand, own_ways};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -62,9 +62,9 @@ fn castable<
         return Ok(false);
     };
     memo.way = Some(Way::Yard(2, AFTERMATH));
-    let ok = printed_testable(cx, seat, (slot, card), &spell, memo, true, 2);
+    let ok = own_ways(cx, seat, (slot, card, 2), &spell, memo);
     memo.way = None;
-    ok
+    Ok(ok)
 }
 
 /// Pushes the aftermath cast of `(slot, card)` when it is castable now;

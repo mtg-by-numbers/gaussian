@@ -237,8 +237,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[];
 
 /// The engine point a variant also turns on: X counted off the stack in a
-/// real card's mana cost paid as an activation cost (`act_sets::source_cost`).
-pub const POINTS: &[(M, &str)] = &[(M::XCountsOffStack, "source-cost-x-counts-two")];
+/// real card's mana cost paid as an activation cost (`act_sets::source_cost`),
+/// and an alternative cost paid on top of the mana cost
+/// (`control::cast::origin::in_place`).
+pub const POINTS: &[(M, &str)] = &[
+    (M::XCountsOffStack, "source-cost-x-counts-two"),
+    (M::AltCostAdded, "alternative-cost-added"),
+];
 
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {
