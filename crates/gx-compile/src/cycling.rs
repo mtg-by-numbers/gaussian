@@ -184,7 +184,7 @@ pub fn scoped_static(
     }
     // CR 113.6b, 601.2f: a spell that works it from the stack alone.
     if x.zone == ScopeZone::Stack {
-        return crate::costred::row_on_stack(m, st, &mut row.cost_mods);
+        return crate::costred::row_on_stack(m, st, row.types, &mut row.cost_mods);
     }
     if x.zone != ScopeZone::CommandOrBattlefield {
         return Err("engine:scoped cost".into());

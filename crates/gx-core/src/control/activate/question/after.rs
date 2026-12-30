@@ -13,10 +13,13 @@
 use gx_prog::delayed;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_view::ce::part::Op as Part;
 use gx_view::derive::Program;
 
+use super::super::{Ctx, GameStore, costs};
 use crate::control::combat::require::{OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP};
 
 /// Whether `ab` adds its mana first and always, and all that follows is felt only after the payment.
@@ -48,9 +51,8 @@ pub(super) fn only(prog: &dyn Program, ab: &Ability<'_>) -> bool {
 }
 
 /// Whether `op` sacrifices the source of `ab`, which its own `{T}` has tapped (CR 605.3b, 701.21a), as a
-/// land without its last counter may be. What it added is in the pool by then, and the source could
-/// not be used again.
-fn buries(ab: &Ability<'_>, op: Op) -> bool {
+/// land without its last counter is ([`ends`]).
+pub(in crate::control::activate) fn buries(ab: &Ability<'_>, op: Op) -> bool {
     if !ab.tap || !op.is(Opcode::Move) {
         return false;
     }
@@ -59,10 +61,101 @@ fn buries(ab: &Ability<'_>, op: Op) -> bool {
     matches!(ins, Ok([Arg::Ctx(Slot::Source), Arg::Imm(3), Arg::Imm(2)]))
 }
 
-/// Whether the source of `ab` may be sacrificed as its effect resolves ([`buries`]). A question holds it as one that
-/// leaves, whether or not it does: nothing that needs it to stay counts on it.
-pub(in crate::control::activate) fn may_bury(ab: &Ability<'_>) -> bool {
-    ab.effect.ops.iter().any(|&op| buries(ab, op))
+/// What becomes of the source of a mana ability as its effect resolves.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::control::activate) enum Ends {
+    /// It stays.
+    Stays,
+    /// It is sacrificed: the cost takes its last counter.
+    Goes,
+    /// A payment could change that, or the effect asks for something else.
+    Unsure,
+}
+
+/// What becomes of the source of `ab` in `slot`, which "remove a counter: add mana; with no counter left, sacrifice this"
+/// sacrifices only once its cost has taken the last one (CR 605.3b, 701.21a). The counters are counted now: `far` says
+/// that something else in this payment could put some there or take them.
+#[inline]
+pub(in crate::control::activate) fn ends<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    far: bool,
+) -> Ends {
+    // Most have no such cost, and no such effect.
+    if !ab.tap || ab.costs.is_empty() || !ab.effect.ops.iter().any(|&op| buries(ab, op)) {
+        return Ends::Stays;
+    }
+    counted(cx, slot, ab, far)
+}
+
+/// [`ends`] of an ability that can sacrifice its source.
+#[cold]
+#[inline(never)]
+fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    far: bool,
+) -> Ends {
+    let mut takes = ab
+        .costs
+        .iter()
+        .filter(|l| l.kind == leg::REMOVE_COUNTERS_SELF);
+    let (Some(l), None) = (takes.next(), takes.next()) else {
+        return Ends::Unsure;
+    };
+    let (n, kind) = costs::amount_kind(l.n);
+    if far || !at_none(ab.effect.ops, kind) {
+        return Ends::Unsure;
+    }
+    // Engine point (CR 605.3b, wrong): with counters to spare it is taken for gone too.
+    let last = costs::have(cx, slot, kind) <= u32::from(n);
+    if last || gx_state::mutant::on("counters-to-spare-end-the-source") {
+        Ends::Goes
+    } else {
+        Ends::Stays
+    }
+}
+
+/// Whether the one thing `ops` ask before the sacrifice is that no counter of `kind` is on the source: the `if` that
+/// `gx-compile::routine::flow` writes, whose second arm is empty.
+fn at_none(ops: &[Op], kind: u8) -> bool {
+    let ins = |pc: usize| Instr::decode(*ops.get(pc)?).ok().map(|i| (i.op, i.args));
+    let counts = |op: &Op| op.is(Opcode::CountCounters);
+    let (Some(pc), 1) = (
+        ops.iter().position(counts),
+        ops.iter().filter(|o| counts(o)).count(),
+    ) else {
+        return false;
+    };
+    let (
+        Some((_, [Arg::Reg(have), Arg::Ctx(Slot::Source), Arg::Imm(k)])),
+        Some((Opcode::Load, [Arg::Reg(none), Arg::Imm(0), _])),
+    ) = (ins(pc), ins(pc + 1))
+    else {
+        return false;
+    };
+    let Some((Opcode::Eq, [Arg::Reg(same), Arg::Reg(a), Arg::Reg(b)])) = ins(pc + 2) else {
+        return false;
+    };
+    let (
+        Some((Opcode::JumpIf, [Arg::Reg(on), Arg::Imm(then), _])),
+        Some((Opcode::Jump, [Arg::Imm(end), ..])),
+    ) = (ins(pc + 3), ins(pc + 4))
+    else {
+        return false;
+    };
+    k == u16::from(kind)
+        && (a, b) == (have, none)
+        && on == same
+        && usize::from(then) == pc + 5
+        && end > then
 }
 
 /// Whether `op` sets up a trigger that adds no mana, or keeps the source from untapping in a later

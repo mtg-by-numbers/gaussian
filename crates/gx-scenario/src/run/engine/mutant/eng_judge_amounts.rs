@@ -119,6 +119,12 @@ group! {
     /// What a cost gives up could end the condition of an object that stays and reads itself alone
     /// (wrong, CR 601.2h, 611.3a; #7049).
     JudgeWhatLeavesFeltElsewhere,
+    /// A source that is sacrificed as its own mana ability resolves is counted for that mana and nothing is said of it,
+    /// so another part of the cost takes it once more (wrong, CR 601.2h, 605.3b).
+    SourceGoneWithItsManaUnsaid,
+    /// A source with counters to spare is taken to be sacrificed as its mana ability resolves, as one without is
+    /// (wrong, CR 601.2h, 605.3b).
+    CountersToSpareEndTheSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -159,6 +165,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeCountFeelsAnyCounter, "judge-count-feels-any-counter"),
     (M::JudgeLandsFeelEverything, "judge-lands-feel-everything"),
     (M::JudgeWhatLeavesFeltElsewhere, "judge-what-leaves-felt-elsewhere"),
+    (M::SourceGoneWithItsManaUnsaid, "source-gone-with-its-mana-unsaid"),
+    (M::CountersToSpareEndTheSource, "counters-to-spare-end-the-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -400,6 +408,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-spell-is-not-castable-when-what-is-given-up-is-not-what-a-condition-reads"],
     ),
+    (
+        M::SourceGoneWithItsManaUnsaid,
+        &["601.2h"],
+        &["a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice", "five-real-lands-at-their-last-counter-are-no-mana-and-a-sacrifice-besides", "a-real-land-at-its-last-counter-is-gone-wherever-it-goes"],
+    ),
+    (
+        M::CountersToSpareEndTheSource,
+        &["601.2h"],
+        &["a-real-land-with-a-counter-to-spare-pays-and-is-the-sacrifice-too"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -440,4 +458,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeCountFeelsAnyCounter, "gx-core::control::activate::question::counted"),
     (M::JudgeLandsFeelEverything, "gx-core::control::question::steady::apart"),
     (M::JudgeWhatLeavesFeltElsewhere, "gx-core::control::question::steady::apart"),
+    (M::SourceGoneWithItsManaUnsaid, "gx-core::control::activate::potential::slot::scan"),
+    (M::CountersToSpareEndTheSource, "gx-core::control::activate::question::after"),
 ];

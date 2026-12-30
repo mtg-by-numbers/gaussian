@@ -22,6 +22,7 @@ use super::super::legs::{self, Budget};
 use super::super::{Ctx, GameStore, StepError, chosen_ty};
 use super::lost_ab;
 use crate::control::activate::bar::Lost;
+use crate::control::activate::question::{Ends, ends};
 use crate::control::activate::{costs, try_ready};
 use crate::mana;
 
@@ -121,6 +122,13 @@ impl<'e> Scan<'e> {
         if !r || !budget.tap_fits(cx, (seat, slot), (&ab, sp, pooled, self_sac), lost)? {
             track.drop_out();
             return Ok(());
+        }
+        // CR 605.3b, 701.21a: what it adds is there, its source may not be. The walk counts the mana alone.
+        // Engine point (wrong): nobody is told, and the source is sacrificed for the play once more.
+        if ends(cx, slot, &ab, false) != Ends::Stays
+            && !gx_state::mutant::on("source-gone-with-its-mana-unsaid")
+        {
+            budget.note_buried(slot);
         }
         track.step(cx.env.derive.prog, &ab, own && plain);
         self.tap_pool |= u64::from(pooled) << i;

@@ -412,7 +412,7 @@ pub const DONE_THIS_TURN: u8 = 81;
 /// [`ATTACKING_EVENT_PLAYER`] is. With none chosen it matches nothing.
 pub const ATTACKING_CHOSEN_PLAYER: u8 = 83;
 /// The candidate's power and toughness added up, compared with `value` (CR 208.1).
-pub const POWER_PLUS_TOUGHNESS: u8 = 84;
+pub const POWER_PLUS_TOUGHNESS: u8 = 85;
 
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
@@ -639,13 +639,21 @@ pub const ROWS: &[Row] = &[
     row!(POWER_PLUS_TOUGHNESS, chars: cf::CHARS_PT),
 ];
 
-/// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
-/// gap); [`Row::NONE`] (parts `UNKNOWN`, nothing else) for a number that is no kind.
+/// The row of `kind`, at place `kind - 1` or, past a number that no kind has, before it (`tests/id_registry.rs` keeps the
+/// kinds in order); [`Row::NONE`] (parts `UNKNOWN`, nothing else) for a number that is no kind.
 pub const fn row(kind: u8) -> &'static Row {
-    match ROWS.split_at_checked((kind as usize).wrapping_sub(1)) {
-        Some((_, [r, ..])) if r.kind == kind => r,
-        _ => &Row::NONE,
+    let mut at = if (kind as usize) < ROWS.len() {
+        kind as usize
+    } else {
+        ROWS.len()
+    };
+    while let Some((_, [r, ..])) = ROWS.split_at_checked(at.wrapping_sub(1)) {
+        if r.kind <= kind {
+            return if r.kind == kind { r } else { &Row::NONE };
+        }
+        at -= 1;
     }
+    &Row::NONE
 }
 
 /// The numbers of [`FACT`]. 0 to 15 are the bits of

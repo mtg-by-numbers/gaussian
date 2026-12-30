@@ -40,6 +40,7 @@ pub(super) mod taxed;
 pub(super) mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
+use crate::exec::faces::SPELL_TYPES;
 pub(in crate::control) use typed::as_spell;
 use typed::{chars_pt, is_commander, slot_obj, source_ctl, source_face};
 
@@ -257,7 +258,8 @@ fn each_source(
     let bf = zone::battlefield(r.n);
     // CR 113.6b, 903.6: a card in the command zone works the modifiers
     // that say so too, and a source there has no controller, so its owner
-    // is who they count for (CR 113.8). A spell on the stack works those that name the stack.
+    // is who they count for (CR 113.8). The abilities of an instant or sorcery work while it is
+    // on the stack and nowhere else (CR 113.6).
     let segs = [
         (SourceIn::Field, bf),
         (SourceIn::Command, zone::command(r.n)),
@@ -279,6 +281,13 @@ fn each_source(
             let Some(cf) = source_face(prog, (copies, v), (s, si), in_command) else {
                 continue;
             };
+            // Engine point (CR 113.6, wrong): a spell on the stack works none.
+            if place == SourceIn::Stack
+                && (prog.face(cf.0, cf.1).types & SPELL_TYPES == 0
+                    || gx_state::mutant::on("spells-on-the-stack-tax-nothing"))
+            {
+                continue;
+            }
             each_of_face((prog, v), (s, si, place), cf, &wants, &mut f)?;
         }
     }
@@ -334,10 +343,8 @@ fn each_of_face(
     };
     let level = chars::level_of(prog, s.ctl_base);
     for (at, m) in mods.iter().enumerate() {
-        // Only a modifier that names the command zone or the stack works from it, and one that names
-        // the stack works from nowhere else.
+        // Only a modifier that names the command zone works from it.
         if place == SourceIn::Command && m.flags & flag::COMMAND == 0
-            || (place == SourceIn::Stack) != (m.flags & flag::STACK != 0)
             || !wants(m, ctl)
             || !chars::record_active(prog, level, (card, face), level_src::COST_MOD, at as u8)
         {

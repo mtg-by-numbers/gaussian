@@ -20,6 +20,7 @@ use gx_view::sba_cand::counter;
 use super::super::super::question::any_card;
 use super::super::super::question::hand::mark;
 use super::super::costs::{self, event, pick};
+use super::super::question::{Ends, buries, ends};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::{self, Board, Can};
 use super::{Built, flag, reads};
@@ -70,8 +71,33 @@ pub(super) fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
     }
     // An effect that does more is no row: its step is made in the game.
-    let held = ab.effect.ops.iter().filter_map(Op::changes);
-    can.does = held.fold(can.does, Touch::and);
+    let stays = ends(cx, slot, ab, false) == Ends::Stays;
+    if !stays {
+        mark(&mut can.gone, slot);
+    }
+    let held = ab
+        .effect
+        .ops
+        .iter()
+        .filter(|&&op| !(stays && buries(ab, op)));
+    can.does = held.filter_map(Op::changes).fold(can.does, Touch::and);
+}
+
+/// Notes in `row` that the source is sacrificed as the ability of the object at `at` resolves, as a part of its cost
+/// would do it.
+pub(super) fn buried<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    b: &mut Built,
+    row: &mut Row,
+) -> Result<(), StepError> {
+    let l = Leg {
+        kind: leg::SACRIFICE_SELF,
+        n: 1,
+        filter: Filter::ANY,
+    };
+    row.flags |= (goes(l.part()) as u8) << flag::OWN;
+    gone(cx, at, (&l, l.part()), at.1, b).map(|_| ())
 }
 
 /// What became of a cost part.
