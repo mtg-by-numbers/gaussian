@@ -714,10 +714,6 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ThisTurn(_)
         | Filter::Stickered(_)
         | Filter::ActivatedThisTurn
-        | Filter::Modified
-        | Filter::Equipped
-        | Filter::Enchanted
-        | Filter::IsAttached
         | Filter::WasCast
         | Filter::HasFamily(_)
         | Filter::CastFrom(_)
@@ -725,6 +721,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ManaWasSpent
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
+        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::IsAttached => {}
     }
 }
 

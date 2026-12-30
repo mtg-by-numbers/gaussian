@@ -261,7 +261,8 @@ fn prop_atom(p: Prop) -> Result<u8, Refusal> {
 
 /// Compiles a `Controller(r)` or `Owner(r)` filter literal (CR 109.5, 115.1c,
 /// 506.2, 603.2).
-fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
+fn relation_lit(f: &Filter, r: Relation, neg: bool) -> Result<Lit, Refusal> {
+    let owner = matches!(f, Filter::Owner(_));
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     match (owner, r) {
         // CR 108.3, 115.1: an object a chosen player owns.
@@ -802,8 +803,7 @@ pub(super) fn literal(
         // name table (`Subtypes::card_name`) gives its id, and a name it lacks refuses.
         Filter::Named(n) => named_lit(table, n, neg, sx.partner)?,
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
-        Filter::Controller(r) => relation_lit(false, *r, neg)?,
-        Filter::Owner(r) => relation_lit(true, *r, neg)?,
+        Filter::Controller(r) | Filter::Owner(r) => relation_lit(f, *r, neg)?,
         Filter::Parity(p, odd) => parity(*p, *odd != neg)?,
         Filter::Compare(p, c, v) => compare_lit((*p, turned(*c, neg)), v, site, table, sx)?,
         Filter::Subtype(s) => subtype_lit(table.id(s)?, neg)?,
