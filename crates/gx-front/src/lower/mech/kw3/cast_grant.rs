@@ -8,15 +8,18 @@
 //! is dropped (a copy is not cast, CR 707.10); "the first spell you cast each turn" is the
 //! row's count. A zone it names, another mechanic or another change keep their refusals (`None`). The grant works from the moment the
 //! spell is cast (CR 601.2i, 603.2). Wrong lowerings (scenario mutants): every player's
-//! casts, or every spell. [`next_spell`] is the same keyword promised to the next spell.
+//! casts, or every spell. "This spell has cascade as long as ..." is the spell's own cast trigger, whose
+//! condition is asked of the event alone, and so is "not cast from your hand". An emblem's static is read
+//! here too (`lanes::emblem`, CR 114.4). [`next_spell`] is the same keyword promised to the next spell.
 
 use super::{cascade, own_cast, trig};
 use crate::json::Value;
+use crate::lower::cast_filter::with_caster_is_you;
 use crate::lower::{Refusal, args, filter::filter, kind, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::rule::Rule;
 
@@ -36,7 +39,7 @@ fn spells(f: &Value) -> Option<Result<Filter, Refusal>> {
     }
     // CR 601.2i: "the first spell you cast each turn" is one you cast.
     if kind(f) == Some("NthCast") {
-        return Some(filter(f));
+        return Some(with_caster_is_you(true, || filter(f)));
     }
     let parts = (kind(f) == Some("AllOf"))
         .then(|| args(f).arr())
@@ -61,10 +64,7 @@ pub fn given(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 /// The abilities a printed static granting cascade or storm to the spells its controller casts
 /// lowers to, or `None` when `a` is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let (a, asked) = inner(a)?;
     if kind(a) != Some("Static") {
         return None;
     }
@@ -86,7 +86,19 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     if !stack {
         return None;
     }
-    let body = keyword_body(c)?;
+    let own = z.get("filter").filter(|f| of_itself(f));
+    let mut body = keyword_body(c, own.map_or(ObjRef::EventSubject, |_| ObjRef::Source))?;
+    // CR 601.2i, 603.2: whether the spell has the keyword is asked as it is cast, and not again.
+    // Wrong lowering (scenario mutant): it always has it.
+    if let Some(asked) = asked.filter(|_| !toggle::on("cast-grant-condition-dropped")) {
+        match crate::lower::flow::condition(asked) {
+            Ok(k) => (body.effects).insert(0, Effect::Intervening(Cond::OnEvent(Box::new(k)))),
+            Err(r) => return Some(Err(r)),
+        }
+    }
+    if own.is_some() {
+        return Some(Ok(vec![cascade::as_cast(body)]));
+    }
     let sp = spells(z.get("filter")?)?;
     // Wrong lowerings (scenario mutants): every player's casts, or every spell.
     let players = if toggle::on("cast-grant-any-caster") {
@@ -98,6 +110,23 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         return Some(Err(r));
     }
     Some(sp.map(|spells| {
+        let spells = match spells {
+            // Wrong lowering (scenario mutant): only a spell cast from a library lacks it.
+            Filter::NthCast(of, n)
+                if away(&of).is_some() && toggle::on("cast-grant-from-the-hand-too") =>
+            {
+                let own = vec![
+                    Filter::CastFrom(Zone::Library),
+                    Filter::Owner(Relation::You),
+                ];
+                Filter::NthCast(Box::new(Filter::Not(Box::new(Filter::AllOf(own)))), n)
+            }
+            spells => spells,
+        };
+        let first = match &spells {
+            Filter::NthCast(of, _) => away(of),
+            _ => None,
+        };
         let spells = if toggle::on("cast-grant-any-spell") {
             Filter::Any
         } else {
@@ -113,21 +142,74 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
             Filter::NthCast(spells, n) => TriggerEvent::NthEachTurn(Box::new(given(*spells)), n),
             spells => given(spells),
         };
-        vec![Ability::Triggered { event, body }]
+        vec![Ability::Triggered {
+            event,
+            body: elsewhere(body, first),
+        }]
     }))
 }
 
+/// The zone of "not cast from your hand", when `f` is that.
+fn away(f: &Filter) -> Option<Zone> {
+    match f {
+        Filter::Not(x) => match &**x {
+            Filter::AllOf(v) => match v.as_slice() {
+                [Filter::CastFrom(z), Filter::Owner(Relation::You)] => Some(*z),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `body` of a spell cast from anywhere but its caster's `zone`, if one is named: the event asks it (CR 603.2),
+/// and the count of the turn's casts asks it of each.
+fn elsewhere(mut body: Body, zone: Option<Zone>) -> Body {
+    if let Some(z) = zone {
+        let not = Cond::Not(Box::new(Cond::SpellCastFromCaster(z)));
+        (body.effects).insert(0, Effect::Intervening(Cond::OnEvent(Box::new(not))));
+    }
+    body
+}
+
+/// The static inside `a`, and the condition under which it holds of a spell on the stack.
+fn inner(a: &Value) -> Option<(&Value, Option<&Value>)> {
+    let (mut a, mut asked) = (a, None);
+    loop {
+        let x = args(a);
+        a = match kind(a)? {
+            "WithPresentation" => x.get("ability")?,
+            // CR 113.6: "this spell has cascade as long as ..." works on the stack.
+            "Scoped" => {
+                let zones = x.get("zones")?.arr()?;
+                let c = x.get("condition").filter(|c| !null(Some(c)));
+                if !matches!(zones, [z] if z.str() == Some("Stack")) || asked.is_some() {
+                    return None;
+                }
+                asked = c;
+                x.get("ability")?
+            }
+            _ => return Some((a, asked)),
+        };
+    }
+}
+
+/// Whether the filter `f` is of the source alone.
+fn of_itself(f: &Value) -> bool {
+    kind(f) == Some("SameObject") && kind(args(f)) == Some("Source")
+}
+
 /// The body of the cascade or storm that the change `c` gives a spell, or `None` for any other
-/// change. The ability is the spell's own (CR 113.7), so its source is the spell; the event's
-/// spell is the same object, named as the given cascade does.
-fn keyword_body(c: &Value) -> Option<Body> {
+/// change, about the spell `of`. The ability is the spell's own (CR 113.7), so its source is the spell; the
+/// event's spell is the same object, named as the given cascade does.
+fn keyword_body(c: &Value, of: ObjRef) -> Option<Body> {
     let m = args(c)
         .get("args")
         .filter(|_| kind(c) == Some("GrantAbility") && kind(args(c)) == Some("Mechanic"))?;
     if !["amount", "cost", "filter"].iter().all(|k| null(m.get(k))) {
         return None;
     }
-    let of = ObjRef::EventSubject;
     match m.get("mechanic").and_then(Value::str)? {
         "Cascade" => Some(cascade::body(of)),
         "Storm" => Some(trig::storm_body(of)),
@@ -191,7 +273,11 @@ pub fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
     };
     let n = a.get("subject")?.get("Next")?;
     let shield = kind(c) == Some("CantBeCountered") && null(c.get("args"));
-    let body = if shield { None } else { Some(keyword_body(c)?) };
+    let body = if shield {
+        None
+    } else {
+        Some(keyword_body(c, ObjRef::EventSubject)?)
+    };
     // CR 702.85a: the ability is the caster's, and a delayed trigger is its maker's (CR 603.7d).
     if n.get("player").and_then(kind) != Some("AbilityController")
         || !matches!(n.get("this_turn"), Some(Value::Bool(true)))

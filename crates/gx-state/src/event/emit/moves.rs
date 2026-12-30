@@ -279,7 +279,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if !create && (made.0 || made.1 || bad_tapped) {
             return Err(EmitError::BadOperand(k));
         }
-        let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
+        let carry = self.face_carry(si, (from, to, cause), (ev.b, ev.batch))?;
         let facts = self.facts_move_save(si, (from, to), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
         let combat = (!create).then(|| self.combat_leave_save(si, ev.batch));
@@ -604,7 +604,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let damaged = self.leave_damaged(si, false, K::PushSpell, ev.batch)?;
         // Not a resolution: `face_carry_of` reads only `Resolve` (there is
         // no cast cause), so `Effect` stands for the cast.
-        let carry = self.face_carry(si, (from, stack, Cause::Effect), ev.batch)?;
+        let carry = self.face_carry(si, (from, stack, Cause::Effect), (0, ev.batch))?;
         let facts = self.facts_move_save(si, (from, stack), ev.batch)?;
         let stale = Some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
@@ -898,6 +898,9 @@ pub mod enter_face {
     pub const TAPPED: u32 = 1 << 9;
     /// It enters flipped (the `FLIPPED` status, CR 110.5b, 710.2); [`FACE`] says the face.
     pub const FLIPPED: u32 = 1 << 10;
+    /// On a resolving spell's move into exile: what sends it there is that it was cast as an Adventure, so it
+    /// goes on an adventure (CR 716.3d). Another effect that exiles it does not say so.
+    pub const ON_ADVENTURE: u32 = 1 << 11;
     /// `ZoneMove` cause `Create`, `flags` bit 3: the created battlefield
     /// permanent enters tapped (CR 614.1d, 707.2); sets `status::TAPPED`
     /// without emitting `Tap`.

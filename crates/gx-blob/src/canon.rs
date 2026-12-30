@@ -49,17 +49,21 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d10_combat::CombatHeader;
 use gx_state::zone::{self, END, HIDDEN_INCARNATION};
 
+pub mod frames;
 mod hidden;
+mod incarnation;
 mod key;
 mod parts;
 mod rewrite;
 use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
 pub use parts::{n2, n4, n8};
+pub use rewrite::{
+    SNEAK_ALT_COST, is_seat_rule_link, is_tag_valued_link, is_ts_valued_link, link_tag,
+};
 use rewrite::{
     TS_MASK, To, decode_link_tag, rank_rest, rewrite_pools, rewrite_rest, rewrite_slots,
 };
-pub use rewrite::{is_seat_rule_link, is_tag_valued_link, is_ts_valued_link, link_tag};
 
 /// Why a store has no canonical form here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -413,6 +417,15 @@ fn slot_edges(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError>
             {
                 w.edge(p.slots, me, v, mix(kind::TARGET, (k + 32) as u64))?;
             }
+        } else if s.stack_source == 0
+            && p.facts
+                .get(i)
+                .is_some_and(|&fw| gx_state::facts::cast_for(fw, rewrite::SNEAK_ALT_COST))
+            && let Some((first, 1)) = stack_word::run(s.choice_at)
+            && let Some(target) = p.choices.get(first).copied().and_then(|v| v.checked_sub(1))
+            && ObjRef::from_u32(target).incarnation != 0
+        {
+            w.edge(p.slots, me, target, mix(kind::TARGET, 32))?;
         }
     }
     Ok(())

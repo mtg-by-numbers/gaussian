@@ -198,6 +198,7 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
         free: true,
         count: 1,
         into_exile: None,
+        plays: false,
     }));
     Ok(if cap.is_none() && up_to_one {
         Effect::May(vec![eff])

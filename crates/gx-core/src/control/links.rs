@@ -25,10 +25,12 @@
 //! Design: [09-sba.md](../../../../docs/hld/09-sba.md).
 
 use super::{Ctx, GameStore, StepError};
+use crate::act::lki_is_free;
 use crate::exec::{is_over, origin_is_over};
 use crate::marks::{link, used_rows};
 use crate::trigger::link::tag;
-use gx_state::event::{Event, EventKind as K, emit::Regions};
+use gx_state::event::emit::{Regions, lki_row_spell};
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
@@ -54,6 +56,12 @@ fn named<B: ?Sized>(r: &Regions<'_, B>, by: u16) -> bool {
         || used_rows(r.links_free, r.links.len())
             .filter_map(|i| r.links.get(i))
             .any(|l| l.link == link::PLAY_PERMIT && is(l.owner))
+        // A spell that left the stack, as something that waits last knew it: a copy of it refers to the
+        // cards that paid for it (CR 608.2h, 707.10).
+        || !gx_state::mutant::on("paid-cards-of-a-gone-spell-are-freed")
+            && (r.lki.iter().enumerate())
+                .filter(|&(i, l)| is(l.old) && !lki_is_free(r.lki_free, i))
+                .any(|(_, l)| lki_row_spell(l, r.lki_spill).is_some())
 }
 
 /// Whether the object `raw` still exists.

@@ -17,7 +17,7 @@
 //!   every other dealt slot's `CHARS_BASE` and every blanked owner's `LINK` are
 //!   marked dirty, one generation more, so the views that read identity refresh;
 //! - **drawn**: what another player secretly chose and `d` doesn't know (CR 101.4), evenly from the answers there
-//!   can be ([`draw_answers`]); in a seat root it is blank;
+//!   can be, by who asked for the world ([`draw_answers`]: it needs the program); until then, and in a seat root, it is blank;
 //! - **refused**: a root whose open undo records hold a hidden slot's earlier
 //!   identity or a hidden owner's link record ([`Refused::MarkHoldsHidden`]).
 //!
@@ -209,6 +209,12 @@ impl Redeal {
         self.move_rows = on;
     }
 
+    /// Whether the last world dealt has an answer that a player chose secretly (CR 101.4): it is blank there, and
+    /// [`draw_answers`] draws one that its question offers, for which it needs the program.
+    pub const fn has_secrets(&self) -> bool {
+        self.secrets
+    }
+
     /// Makes (`g`, `d`) a world of the root (`root_g`, `root_d`) for searching
     /// seat `seat` and world seed `ws` (a search's root is its seat root,
     /// `seat::root`, never the true store): the fork, then [`Self::check_marks`],
@@ -233,9 +239,6 @@ impl Redeal {
         let (hidden, moved) = self.deal_identities(g, seat, ws);
         reseed_chance(g, ws);
         let links_blanked = self.blank_hidden_links(g, seat);
-        if self.secrets {
-            draw_answers(g, seat, ws);
-        }
         let (rows_moved, rows_marked) = self.mark_derived((root_g, root_d), d);
         Ok(Dealt {
             hidden,
@@ -290,9 +293,6 @@ impl Redeal {
         } else {
             self.blank_hidden_links(g, seat)
         };
-        if self.secrets {
-            draw_answers(g, seat, ws);
-        }
         let (rows_moved, rows_marked) = if hit {
             self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
         } else {
@@ -415,9 +415,6 @@ impl Redeal {
         } else {
             self.blank_hidden_links(g, seat)
         };
-        if self.secrets {
-            draw_answers(g, seat, ws);
-        }
         let (rows_moved, rows_marked) = if hit {
             self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
         } else {

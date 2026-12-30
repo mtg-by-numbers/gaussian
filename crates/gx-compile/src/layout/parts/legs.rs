@@ -173,9 +173,11 @@ fn announced_leg(many: Many, part: &CostPart, st: &Subtypes) -> Result<spell::Le
         let n = l.n & 0xFF00 | u16::from(least);
         return Ok(spell::Leg { kind, n, ..l });
     }
-    // CR 601.2b: "one or more" is no 0; only the exile of cards has room for it.
+    // CR 601.2b: "one or more" is no 0; only what is given up has room for it.
     let n = match many {
-        Many::Least(least) if kind == EXILE_GY_X => l.n | u16::from(least) << 8,
+        Many::Least(least) if matches!(kind, EXILE_GY_X | SACRIFICE_X) => {
+            l.n | u16::from(least) << 8
+        }
         _ => sole(many).map(|()| l.n)?,
     };
     Ok(spell::Leg { kind, n, ..l })
@@ -225,6 +227,10 @@ fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, 
             filter: filter::compile_with(&host, Site::Cost, st, filter::fills::COST)?,
         });
     }
+    // CR 113.10, 201.5a, 701.21a: the object that gave the ability, when the payer controls it.
+    if matches!(set, ObjSet::One(ObjRef::GrantingObject)) && count == 1 {
+        return giver_leg(leg::SACRIFICE, st);
+    }
     // CR 601.2c, 118.12: a payment's frame holds neither the ability's targets
     // nor its event group, so a leg that names either is not built (#2752).
     match set {
@@ -255,6 +261,18 @@ fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, 
         kind,
         n: count,
         filter: filter::compile_with(&rest, Site::Cost, st, filter::fills::COST)?,
+    })
+}
+
+/// The part of kind `kind` that takes the object that gave the ability, and no other one of its name (CR 113.10,
+/// 201.5a, 400.7): as [`Site::Cost`] reads it (`gx-core` `activate::costs::grant`).
+fn giver_leg(kind: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    let giver = Filter::SameObject(ObjRef::GrantingObject);
+    let fills = filter::fills::COST | gx_prog::filter::needs::EVENT_PLAYER;
+    Ok(spell::Leg {
+        kind,
+        n: 1,
+        filter: filter::compile_with(&giver, Site::Cost, st, fills)?,
     })
 }
 
@@ -381,6 +399,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::Sacrifice { set, count } => sacrifice_leg(set, u16::from(*count), st)?,
+        CostPart::Unattach(ObjRef::GrantingObject) => giver_leg(gx_prog::part::UNATTACH, st)?,
         CostPart::Announced { many, part } => announced_leg(*many, part, st)?,
         CostPart::SacrificeAll { set } => sacrifice_all_leg(set, st)?,
         CostPart::Discard {
@@ -672,6 +691,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Untap => "engine:cost part untap",
         CostPart::Exert => "engine:cost part exert",
         CostPart::TapHost => "engine:cost part tap host",
+        CostPart::Unattach(_) => "engine:cost part unattach",
         CostPart::Announced { part, .. } => part_reason(part),
         CostPart::Sacrifice { .. } | CostPart::SacrificeAll { .. } => "engine:cost part sacrifice",
         CostPart::Discard { .. } => "engine:cost part discard",

@@ -53,6 +53,7 @@ mod follow;
 mod library;
 mod sticker;
 pub(crate) use library::ScryState;
+pub(crate) use library::entering_barred;
 pub(crate) use library::put_flag;
 pub(crate) use library::zones_head;
 mod mana;

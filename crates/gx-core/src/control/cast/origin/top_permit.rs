@@ -805,7 +805,7 @@ fn push<
         let (hit, grants, flash) = top_match(cx, memo, seat, (slot, card));
         // The wrong engine offers the card whatever the filter says.
         let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
-        if !(hit || grants) || prog.face(card, 0).no_cost {
+        if !(hit || grants) {
             return true;
         }
         // The printed hybrid and Phyrexian symbols are paid as the cost's own (CR 107.4e).
@@ -851,9 +851,6 @@ fn push<
         let Some(spell) = prog.spell(card, 0) else {
             return true;
         };
-        if prog.face(card, 0).no_cost {
-            return true;
-        }
         let types = types_as(cx, seat, (slot, card, 0));
         let open = open_types_listed(cx, memo, seat, types);
         if open == 0 || !castable(cx, seat, (slot, card, 0), &spell, memo, true) {

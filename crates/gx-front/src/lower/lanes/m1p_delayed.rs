@@ -720,7 +720,7 @@ fn swap_in<T: PartialEq>(
 /// 400.7). The source's own move is read as the event's subject, which is the
 /// source (`FOLLOW`); an unmarked node, an Aura's host and every other form
 /// refuse.
-fn made_ref(v: &Value) -> Option<ObjRef> {
+pub(super) fn made_ref(v: &Value) -> Option<ObjRef> {
     if kind(v) != Some("One") {
         return None;
     }

@@ -1,0 +1,67 @@
+# e83c617f-1e07-40db-9b12-ae01122a3e24: with two instant cards in its controller's graveyard a counterspell
+# does nothing to it. Cast with one there it is countered, however many another player has.
+scenario a-real-spell-cant-be-countered-while-two-instants-are-in-the-graveyard
+cites 101.2 611.3a
+source cr-rule 101.2
+seats 4
+format duel
+tag cast counter graveyard oracle multiplayer
+def "Stand-in Fire" oracle e83c617f-1e07-40db-9b12-ae01122a3e24
+def "Stand-in Denial" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p2 20
+card p1 hand "Stand-in Fire" as @s
+card p1 hand "Stand-in Fire" as @r
+card p1 graveyard "Stand-in Denial" as @x
+card p1 graveyard "Stand-in Denial" as @y
+card p3 graveyard "Stand-in Denial" as @z
+card p3 graveyard "Stand-in Denial" as @w
+card p2 hand "Stand-in Denial" as @c
+card p2 hand "Stand-in Denial" as @k
+mana p1 {1}{R}{R}{1}{R}{R}
+mana p2 {U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 cast @c target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 16
+
+[actions]
+p1 op MOVE @x exile
+p1 op MOVE @s exile
+p1 cast @r target p2
+p1 pass
+p2 cast @k target @r
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r graveyard
+life p2 16

@@ -221,10 +221,10 @@ fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32, cost: i16) -> bool {
 /// Whether the source's spell was cast, from the zone `want` names (the zone
 /// code + 1, 0 for any; CR 601.2a, 603.4): the facts word's `ZONE`, designated
 /// as the spell was cast and carried to the permanent; 0 for a copy or an
-/// object put onto the battlefield (CR 707.10, 400.7). Engine point: the test
+/// object put onto the battlefield (CR 707.10, 400.7). A hand is `ctl`'s own. Engine point: the test
 /// holds for an object that was put there too.
-fn cast_from<G: EmitStore + ?Sized>(g: &mut G, source: u32, want: i16) -> bool {
-    let z = gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::ZONE);
+fn cast_from<G: EmitStore + ?Sized>(g: &mut G, (source, ctl): (u32, u8), want: i16) -> bool {
+    let z = crate::facts::cast_from(g, None, source, ctl);
     if gx_state::mutant::on("cast-test-true-when-put") {
         return true;
     }
@@ -878,7 +878,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 702.74a, 603.4: "if its evoke cost was paid".
         cond::ALT_PAID => alt_paid(g, source, c.value),
         // CR 601.2a, 603.4: "if you cast it (from your hand)".
-        cond::CAST_FROM => cast_from(g, source, c.value),
+        cond::CAST_FROM => cast_from(g, (source, ctl), c.value) != (c.cmp == cmp::NE),
         // CR 601.2a, 603.2, 108.3: the cast zone `CastCommitted` carries,
         // optional caster-ownership test, and optional negation.
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(g, e, c, ctl)),

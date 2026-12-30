@@ -366,6 +366,9 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     /// (CR 107.3a, 601.2b, 602.2b): [`gx_prog::filter::X_UNANNOUNCED`] elsewhere,
     /// where the legs ask only whether some X can pay (`activate::xcost::at_costs`).
     pub(crate) cost_x: i16,
+    /// The object that gave the ability whose cost is asked for, where a part of the cost takes it (CR 113.10,
+    /// 201.5a; `activate::costs::grant::with_giver`); 0 elsewhere.
+    cost_giver: u32,
     /// The mana value a supposed X adds to the spell whose targets are judged, while the
     /// legal values of X are looked for (CR 202.3e, 601.2b; `cast::candidates::feasible::x`);
     /// 0 elsewhere.
@@ -399,6 +402,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             could: None,
             asked: None,
             cost_x: gx_prog::filter::X_UNANNOUNCED,
+            cost_giver: 0,
             x_value: 0,
             given_flashback: false,
             ban_for: None,

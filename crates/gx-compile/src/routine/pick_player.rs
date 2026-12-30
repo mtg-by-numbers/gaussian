@@ -4,12 +4,15 @@
 //!
 //! The one compiler of that choice: the opponent of a clash (701.30b), of a pile
 //! (700.3), and the player a text names later ([`bind`]). The engine drops who left
-//! the game from the mask (800.4a), and asks nothing when no seat is left.
+//! the game from the mask (800.4a), and asks nothing when no seat is left. "A player with the most life or tied for
+//! most life" puts into the mask only those of whom it is true ([`those_who`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Compiled, Refusal, Text, filter_ref, player};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::players::Seats;
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 use gx_prog::op::choose_hand;
@@ -31,8 +34,30 @@ pub(super) struct Pick {
 /// `there` at 0 nobody is asked, as when no player is left.
 fn pick(
     chooser: &PlayerRef,
-    from: &PlayerSet,
+    from: Among<'_>,
     there: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Pick, Refusal> {
+    let Pick { mask, seat, tmp } = question(chooser, from, there, c, t)?;
+    // The picked mask 2^s becomes the seat s: 7 less the seats whose bit is above it.
+    t.lines.push(format!("LOAD r{seat}, #{}", SEATS - 1));
+    for k in 1..SEATS {
+        t.lines.push(format!("LT r{tmp}, r{mask}, #{}", 1u32 << k));
+        t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
+    }
+    Ok(Pick { mask, seat, tmp })
+}
+
+/// The players to choose from: a set, and what is asked of each of them beside it.
+pub(super) type Among<'a> = (&'a PlayerSet, Option<&'a (u8, Cond)>);
+
+/// The question of [`pick`], its last line, whose answer is the picked seat's bit: `seat` holds no seat yet.
+pub(super) fn question(
+    chooser: &PlayerRef,
+    (from, only): Among<'_>,
+    there: Option<u8>,
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Pick, Refusal> {
     // A choice inside an open batch would split it (D4).
@@ -42,7 +67,10 @@ fn pick(
     let who = player(chooser, t)?;
     let but = excluded(from, t)?;
     let (mask, tmp, seat) = (t.reg()?, t.reg()?, t.reg()?);
-    candidates(seat, tmp, but, t);
+    match only {
+        Some(only) => those_who(from, only, (seat, tmp), c, t)?,
+        None => candidates(seat, tmp, but, t),
+    }
     if let Some(n) = there {
         t.lines.push(format!("MUL r{seat}, r{seat}, r{n}"));
     }
@@ -52,13 +80,38 @@ fn pick(
     t.lines.push(format!("ADD r{tmp}, r{tmp}, {who}"));
     t.lines
         .push(format!("CHOOSE_SEAT r{mask}, r{seat}, r{tmp}"));
-    // The picked mask 2^s becomes the seat s: 7 less the seats whose bit is above it.
-    t.lines.push(format!("LOAD r{seat}, #{}", SEATS - 1));
-    for k in 1..SEATS {
-        t.lines.push(format!("LT r{tmp}, r{mask}, #{}", 1u32 << k));
-        t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
-    }
     Ok(Pick { mask, seat, tmp })
+}
+
+/// Puts into `mask` the players of `from` of whom the condition is true (CR 608.2d): every seat is asked before the
+/// choice, as the game is then, and one of whom it asks something that has no answer is left out.
+fn those_who(
+    from: &PlayerSet,
+    (k, only): &(u8, Cond),
+    (mask, tmp): (u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let seats = match from {
+        PlayerSet::All => Seats::All,
+        PlayerSet::Opponents(PlayerRef::You) => Seats::Opponents,
+        _ => return Err("engine:chosen player set".into()),
+    };
+    let code = super::seats::code(seats);
+    t.lines.push(format!("LOAD r{mask}, #0"));
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = super::players::open(t);
+    let over = super::players::passed_over((*k, only), s, c, t)?;
+    t.lines
+        .push(format!("GET r{tmp}, r{s}, #{}", prop::SEAT_BIT));
+    t.lines.push(format!("ADD r{mask}, r{mask}, r{tmp}"));
+    let next = t.pc();
+    super::flow::fill(t, over, format!("JUMP #{next}"));
+    let line = |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
+    super::players::close(head, line, t);
+    t.release(mark, c);
+    Ok(())
 }
 
 /// The player `from` leaves out, if any.
@@ -121,9 +174,9 @@ fn fresh(binding: u8, t: &Text<'_>) -> Result<(), Refusal> {
 
 /// The controller picks an opponent. The second answer is the line the caller patches
 /// with a jump, taken when the mask is 0 (nobody left).
-pub(super) fn opponent(t: &mut Text<'_>) -> Result<(Pick, usize), Refusal> {
+pub(super) fn opponent(c: &mut Compiled, t: &mut Text<'_>) -> Result<(Pick, usize), Refusal> {
     let you = PlayerRef::You;
-    let p = pick(&you, &PlayerSet::Opponents(you), None, t)?;
+    let p = pick(&you, (&PlayerSet::Opponents(you), None), None, c, t)?;
     let none = t.pc();
     t.lines.push(String::new());
     Ok((p, none))
@@ -136,7 +189,7 @@ pub(super) fn opponent(t: &mut Text<'_>) -> Result<(Pick, usize), Refusal> {
 pub(super) fn bind(
     binding: u8,
     chooser: &PlayerRef,
-    (from, gains): (&PlayerSet, Option<&ObjSet>),
+    (from, gains): (Among<'_>, Option<&ObjSet>),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -156,7 +209,7 @@ pub(super) fn bind(
             Ok::<_, Refusal>(n)
         })
         .transpose()?;
-    let Pick { mask, seat, .. } = pick(chooser, from, there, t)?;
+    let Pick { mask, seat, .. } = pick(chooser, from, there, c, t)?;
     let at = t.pc();
     t.lines.push(format!("JUMP_IF r{mask}, #{}", at + 2));
     // No object is attached to nothing: a read with no value.
@@ -167,7 +220,7 @@ pub(super) fn bind(
         let you = player(&PlayerRef::You, t)?;
         t.lines.push(format!("LOAD r{seat}, {you}"));
     }
-    chosen(binding, seat, from, t);
+    chosen(binding, seat, from.0, t);
     Ok(())
 }
 

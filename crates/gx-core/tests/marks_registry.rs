@@ -372,6 +372,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-prog/src/enter.rs",
+        "0x7FC7",
+        "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_UNDER reads",
+    ),
+    (
+        "gx-prog/src/enter.rs",
         "0x7FBC",
         "the mark of a spell that enters tapped, which marks::link::ENTERS_TAPPED reads",
     ),

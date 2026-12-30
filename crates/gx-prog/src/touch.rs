@@ -237,6 +237,7 @@ impl Part {
             Does::Life => Touch::of(f::LIFE),
             Does::Energy => Touch::of(f::SEAT_COUNTERS),
             Does::Tap | Does::Untap => Touch::of(f::TAPPED),
+            Does::Unattach => Touch::of(f::ATTACH),
             Does::Loyalty | Does::Put | Does::Take => Touch::COUNTS,
             Does::Give => Touch::leaves(zones(self.from)),
         }

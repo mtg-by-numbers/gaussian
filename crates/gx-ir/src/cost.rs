@@ -390,6 +390,9 @@ pub enum CostPart {
     /// Pay energy for each unit of the number, read once as the payment is made ("an amount of {E} equal to its mana
     /// value", CR 107.14, 608.2c). A payment made as something resolves only.
     PayEnergyValue(Value),
+    /// The object becomes unattached and stays (CR 118.3, 602.2b, 701.3d). It cannot be paid while the object is
+    /// attached to nothing; who controls the object is not asked.
+    Unattach(ObjRef),
 }
 
 /// The number of a [`CostPart::Announced`].

@@ -27,7 +27,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::WhenYouDoTakesOneAlong,
         &["603.3"],
-        &["a-real-when-you-do-attaches-one-of-the-equipment-the-look-put"],
+        &[
+            "a-real-when-you-do-attaches-one-of-the-equipment-the-look-put",
+        ],
     ),
     (
         M::WhenYouDoTakesNoneAlong,
@@ -41,6 +43,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-returned-creature-fights-the-target-of-its-when-you-do",
             "a-real-exiled-nonland-card-deals-its-mana-value",
             "a-real-exiled-creature-card-gives-its-toughness-in-counters",
+            "a-real-creature-with-its-new-role-fights-the-target-of-its-when-you-do",
+            "a-real-axe-just-made-is-attached-and-its-attacker-strikes-twice",
+            "a-real-inkling-just-made-takes-an-equipment-from-the-graveyard",
+            "a-real-permanent-whose-mana-value-is-paid-in-energy-is-destroyed",
         ],
     ),
     (

@@ -68,14 +68,16 @@ pub const DAMAGE_SUM_LINKS: (u16, u16) = (0x7EA0, 0x7EA3);
 pub const SECRET_LINK: u16 = 0x7FC1;
 
 /// The value of a [`SECRET_LINK`] row, and who may read it: the answer in bits 0 to 7, who chose it in bits 8 to 10,
-/// whose answer it is in bits 12 to 14, and [`SHOWN`](secret::SHOWN). The two seats differ where another player chose
-/// for one who left while asked (CR 800.4g).
+/// [`PLAYER`](secret::PLAYER) in bit 11, whose answer it is in bits 12 to 14, and [`SHOWN`](secret::SHOWN) in bit 15:
+/// no bit is free. The two seats differ where another player chose for one who left while asked (CR 800.4g).
 pub mod secret {
     use crate::store::d01_store_identity_zones::SeatFacts;
 
     /// The bits of the answer.
     pub const ANSWER: u16 = 0x00FF;
     const BY: u16 = 8;
+    /// The answer is a player: a bit for their seat, and no number (CR 701.38b).
+    pub const PLAYER: u16 = 1 << 11;
     const SEAT: u16 = 12;
     /// The answers were revealed: every seat reads it.
     pub const SHOWN: u16 = 1 << 15;
@@ -99,9 +101,16 @@ pub mod secret {
         (value >> BY & 7) as u8
     }
 
-    /// The row `value` with each of its two seats turned by `f`.
+    /// The row `value` with each of its two seats turned by `f`, and the seat of a [`PLAYER`] too.
     pub fn turned(value: u16, f: impl Fn(u8) -> u8) -> u16 {
-        value & (ANSWER | SHOWN)
+        let answer = match value & ANSWER {
+            a if value & PLAYER != 0 => (0..8u8)
+                .filter(|s| a >> s & 1 != 0)
+                .fold(0, |m, s| m | 1 << (f(s) & 7)),
+            a => a,
+        };
+        answer
+            | value & (PLAYER | SHOWN)
             | u16::from(f(by(value)) & 7) << BY
             | u16::from(f(seat(value)) & 7) << SEAT
     }

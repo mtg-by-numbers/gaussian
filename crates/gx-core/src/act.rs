@@ -130,7 +130,7 @@ pub mod observe;
 pub(crate) use lki::{
     ability_source_lki, group_lki_row, held_lki, held_lki_attached, held_lki_cells,
     held_lki_counters, held_lki_owner, held_lki_stickers, held_spell, held_spell_row, held_spell_x,
-    lki_card_slot, pending_source_lki,
+    lki_card_slot, lki_is_free, pending_source_lki,
 };
 
 /// A collecting set member's last-known image (CR 608.2h, 400.7j): see

@@ -10,6 +10,7 @@ use super::{ProgFilters, ReplDef, flags, routine};
 use crate::filter::{Refusal, Subtypes};
 use crate::routine::counter;
 use crate::routine::m1p::dmgrepl_any;
+use gx_ir::effect::{Effect, ExiledGain};
 use gx_ir::shield::{
     BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody, DamageClass, ShieldTextOf,
 };
@@ -91,13 +92,17 @@ pub(super) fn behind_move(
     let ok = |s: &BodyStep| match s.act {
         BodyAct::Put(_, BodyOn::Affected) | BodyAct::GainLife => s.times == 0,
         BodyAct::Put(_, BodyOn::Source) => true,
-        BodyAct::Run(_) => steps.len() == 1,
+        BodyAct::Run(_) => true,
         _ => false,
     };
     if !steps.iter().all(ok) {
         return Err("engine:replacement body act".into());
     }
-    super::row(moved, out, pf)?;
+    if steps.iter().any(links) {
+        crate::routine::linked::linked_behind(|| super::row(moved, out, pf))?;
+    } else {
+        super::row(moved, out, pf)?;
+    }
     let exile = routine::code(routine::REDIRECT, routine::ZONE_EXILE);
     let moved = out.last_mut().filter(|d| d.routine == exile);
     let moved = moved.ok_or("engine:replaced move destination")?;
@@ -139,6 +144,12 @@ pub(crate) fn beside_damage(
     body.steps[0] = text;
     let k = routine::arg(push(body, BODY, pf)?) & 0xFF;
     Ok(gx_prog::repl::body::shield(k as u8))
+}
+
+/// Whether step `s` is a text that links the card that moved to the source (CR 607.2a).
+fn links(s: &BodyStep) -> bool {
+    let link = |e: &Effect| matches!(e, Effect::ExiledGains(_, ExiledGain::Linked));
+    matches!(&s.act, BodyAct::Run(b) if crate::walk::all(&b.effects).into_iter().any(link))
 }
 
 /// The routine of a new body row that has the routine of the given trigger `k` run in place of a draw

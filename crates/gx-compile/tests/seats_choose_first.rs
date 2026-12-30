@@ -21,7 +21,7 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{self, Arg, Instr, OpGroup, Opcode};
+use gx_prog::op::{self, Arg, Ctx, Instr, OpGroup, Opcode};
 
 /// Cards that are right as they are, each with why.
 const RIGHT: &[(&str, &str)] = &[
@@ -66,7 +66,10 @@ fn mixed(ops: &[Op]) -> Vec<(usize, Vec<Opcode>)> {
     for (at, i) in ins.iter().enumerate() {
         let (Opcode::ForEachSeat, Arg::Imm(end)) = (i.op, i.args[2]) else { continue };
         let body = &ins[at + 1..usize::from(end)];
-        if body.iter().any(|i| asks(i.op)) && body.iter().any(acts) {
+        // The controller alone chooses, for one player after another: what they say aloud tells no one who still chooses.
+        let mine = body.iter().filter(|i| asks(i.op)).all(|i| i.args[2] == Arg::Ctx(Ctx::Controller));
+        let acts = |i: &&Instr| acts(i) && !(mine && i.op == Opcode::RevealAnswers);
+        if body.iter().any(|i| asks(i.op)) && body.iter().any(|i| acts(&i)) {
             let both = body.iter().filter(|i| asks(i.op) || acts(i));
             out.push((at, both.map(|i| i.op).collect()));
         }

@@ -1,0 +1,46 @@
+# Oracle id 89390fc2-17af-4754-bb1c-7af905d4a2a8: at p1's upkeep p2 and p3 are tied for the lowest life total. p1 chooses one of those two
+# (CR 119.1), who gains control (CR 613.1b) of it.
+scenario a-real-creature-goes-to-the-player-its-controller-chooses-among-the-lowest
+cites 119.1 613.1b
+source cr-rule 119.1
+seats 4
+format commander
+tag static oracle multiplayer choice control upkeep
+def "Stand-in Keeper" oracle 89390fc2-17af-4754-bb1c-7af905d4a2a8
+
+[setup]
+card p1 battlefield "Stand-in Keeper" as @k
+life p1 30
+life p2 20
+life p3 20
+life p4 25
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+not-offered choose p1
+not-offered choose p4
+
+[actions]
+p1 choose p3
+
+[expect]
+controller @k p3
+decision p1 priority

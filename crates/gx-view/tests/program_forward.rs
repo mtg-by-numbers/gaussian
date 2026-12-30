@@ -563,8 +563,8 @@ impl Program for NonDefault {
     fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         &SAMPLE_PLAYER_RULES
     }
-    fn cant_be_countered(&self, _: u16, _: u8) -> bool {
-        true
+    fn cant_be_countered(&self, _: u16, _: u8) -> Option<&gx_prog::spell::Cond> {
+        Some(&gx_prog::spell::Cond::NONE)
     }
     fn trigger_cant_be_countered(&self, _: u16) -> bool {
         true
@@ -769,7 +769,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.some_routine(&mut |r| r == 7) && !p.some_routine(&mut |r| r != 7));
     assert!(p.has_delayed_source());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
-    assert!(p.cant_be_countered(1, 0));
+    assert!(p.cant_be_countered(1, 0).is_some());
     assert!(p.trigger_cant_be_countered(1));
     assert!(p.has_class_levels());
     assert_eq!(p.static_min_level(1, 0, 0), 2);

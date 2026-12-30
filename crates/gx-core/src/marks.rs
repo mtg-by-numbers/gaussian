@@ -100,6 +100,9 @@ pub mod link {
     pub const ENTERS_WITH_CHARGE: u16 = gx_prog::enter::ENTERS_WITH[2].link;
     /// The same of finality counters (CR 122.1h).
     pub const ENTERS_WITH_FINALITY: u16 = gx_prog::enter::ENTERS_WITH[3].link;
+    /// The same of +1/+1 counters under a condition, which the value holds too
+    /// ([`gx_prog::enter::under`]; CR 702.54a).
+    pub const ENTERS_WITH_UNDER: u16 = gx_prog::enter::ENTERS_WITH[4].link;
     /// Id on a spell on the stack whose permanent enters tapped because of how it was cast (CR
     /// 614.1d). An object-lifetime mark (CR 400.7).
     pub const ENTERS_TAPPED: u16 = gx_prog::enter::ENTERS_TAPPED_LINK;
@@ -552,6 +555,7 @@ pub mod link {
         (ENTERS_WITH_LOYALTY, "ENTERS_WITH_LOYALTY"),
         (ENTERS_WITH_CHARGE, "ENTERS_WITH_CHARGE"),
         (ENTERS_WITH_FINALITY, "ENTERS_WITH_FINALITY"),
+        (ENTERS_WITH_UNDER, "ENTERS_WITH_UNDER"),
         (ENTERS_TAPPED, "ENTERS_TAPPED"),
         (PREPARED_COPY, "PREPARED_COPY"),
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),

@@ -1,0 +1,31 @@
+# The graveyard of the spell's player has an artifact creature and an instant, three card types, and that of an opponent has an enchantment: the spell has no
+# cascade as it is cast (CR 702.85a, 113.6).
+scenario a-real-spell-with-three-card-types-in-the-graveyard-has-no-cascade
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag faces oracle
+def "Red Marauder" oracle 25ca4b6c-2c4a-40f1-aee8-3bd373572eb7
+def "Tin Bird" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Big Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "War Song" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 graveyard "Tin Bird" as @g0
+card p1 graveyard "Big Spark" as @g1
+card p2 graveyard "War Song" as @o
+card p1 hand "Red Marauder" as @m
+mana p1 {1}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+
+[expect]
+stack 1

@@ -16,8 +16,8 @@ use super::rewrite::{
 use super::{CanonError, Parts, PartsMut, W, order, pairs, used};
 use crate::redact::hidden_from;
 use gx_state::event::emit::{
-    ACTIVATE_KIND, CAST_KIND, GAME_KIND, PRIORITY_KIND, REDACTED_RESOLVE, STEP_KIND, TURN_KIND,
-    combat_role as role, frame as fr,
+    ACTIVATE_KIND, CAST_KIND, GAME_KIND, PRIORITY_KIND, REDACTED_RESOLVE, REPLACE_KIND, STEP_KIND,
+    TURN_KIND, combat_role as role, frame as fr,
 };
 use gx_state::facts;
 use gx_state::store::ObjRef;
@@ -350,6 +350,9 @@ pub(super) fn withhold(
                 let s = slots.get(usize::from(u16::from_le_bytes([lo, hi])));
                 down || s.is_some_and(|s| hidden_from(s.zone, s.known, seat, n))
             }
+            // Staged event rows and payloads in an unpacked `Replace` frame are renumbered
+            // (`frames::visit_frames`) rather than withheld unless a hidden face-down card exists.
+            (REPLACE_KIND, _) => down || gx_state::mutant::on("seat-copy-blanks-replace-frame"),
             _ => down,
         };
         if told {

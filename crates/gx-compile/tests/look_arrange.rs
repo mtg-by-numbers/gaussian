@@ -111,10 +111,10 @@ fn reveal_top_x_reveals_every_card_any_number_rest_to_graveyard() {
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     assert!(c.x, "the routine reads X");
     let text = "TAKE_TOP s1, ctx.controller, ctx.x; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
+        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, k12; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #10; \
-        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #12, r0; JUMP_IF_NOT r2, #18; \
+        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #13, r0; JUMP_IF_NOT r2, #18; \
         SET_ADD s1, r0, #0; NEXT #14; MOVE_SET s1, #3, #0; RET";
     assert_eq!(format!("{:?}", c.ops), want(text));
 }
@@ -143,7 +143,7 @@ fn a_mandatory_take_from_the_owners_library() {
     };
     // `GET r1, r0, #5`: the target's owner (prop 5).
     let text = "GET r1, r0, #5; TAKE_TOP s1, r1, #1; BATCH_OPEN; FOR_EACH_IN r2, s1, #6; \
-        REVEAL r2, #255; NEXT #3; BATCH_CLOSE; LOAD r3, #33025; SEARCH r3, #0, r1; \
+        REVEAL r2, #255; NEXT #3; BATCH_CLOSE; LOAD r3, k10; SEARCH r3, #0, r1; \
         SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r2, s0, #14; \
         PUT_ONTO_BATTLEFIELD r2, r1, #0; NEXT #11; BATCH_CLOSE; RET";
     assert_eq!(ops_of(&b), want(text));
@@ -427,7 +427,7 @@ fn a_reveal_enters_a_card_with_counters_and_a_grant_reads_the_arrival() {
     };
     let b = body(vec![reveal.clone()]);
     let text = "TAKE_TOP s1, ctx.controller, #10; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; \
+        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, k10; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; SET_OP s2, s0, #1; \
         COLLECT_NEXT s0; BATCH_OPEN; FOR_EACH_IN r0, s2, #16; \
         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; ADD_COUNTERS r0, #257, #3; \

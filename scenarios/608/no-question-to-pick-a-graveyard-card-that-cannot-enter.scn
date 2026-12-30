@@ -1,0 +1,56 @@
+# A CHOOSE_OBJS hand-or-graveyard pick to put onto the battlefield (Oracle id
+# 335b5302-2272-405a-b2b8-3943b3df335f) drops the graveyard artifact card while
+# 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9 forbids permanent cards in graveyards to enter, leaving
+# only the artifact card in hand offered; when only a graveyard card remains, nothing is asked
+# (CR 608.2d, 101.2, 614.17).
+scenario no-question-to-pick-a-graveyard-card-that-cannot-enter
+cites 608.2d 101.2 614.17
+source cr-rule 608.2d
+seats 2
+format duel
+tag oracle
+def "Stand-in Walker" oracle 335b5302-2272-405a-b2b8-3943b3df335f
+def "Stand-in Jailer" oracle 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 12
+card p2 battlefield "Stand-in Jailer"
+card p1 hand "Stand-in Ring" as @hand
+card p1 graveyard "Stand-in Ring" as @gy
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @hand
+not-offered choose @gy
+
+[actions]
+p1 choose @hand
+
+[expect]
+zone @hand battlefield
+zone @gy graveyard
+decision p1 priority main1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 activate @w ability 2
+p1 pass
+p2 pass
+
+[expect]
+zone @gy graveyard
+decision p1 priority main1

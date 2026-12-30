@@ -701,8 +701,8 @@ fn kept_loops(
     };
     let is = |cond: Cond, not: bool| if not { Cond::Not(Box::new(cond)) } else { cond };
     let found = super::flow::condition(c)?;
-    // What was chosen secretly is settled with the reveal: nothing the loop does changes who is one of them.
-    if earlier || kind(c) == Some("ChoseExtreme") {
+    // What was chosen is settled with the last answer, or the reveal: nothing the loop does changes who is one of them.
+    if earlier || secret::is_settled_test(c) {
         return Ok(vec![each(is(found, not), act)]);
     }
     Ok(vec![

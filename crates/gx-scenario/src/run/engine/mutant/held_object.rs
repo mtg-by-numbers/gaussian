@@ -25,6 +25,10 @@ group! {
     OwnCostCardForgotten,
     /// It finds that card in the zone the cost names only (wrong, CR 400.7j, 614.6).
     OwnCostCardElsewhereLost,
+    /// The followed object that the trigger itself exiled is read as the source (wrong, CR 603.7c).
+    MovedFollowedIsTheSource,
+    /// A trigger that lasts for the turn keeps no card that a move before it made (wrong, CR 603.7c).
+    MadeCardForgotten,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -32,6 +36,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MovedFollowedIsTheSource,
+        &["603.7c"],
+        &["a-real-followed-creature-that-its-trigger-exiles-returns-under-its-owners-control"],
+    ),
+    (
+        M::MadeCardForgotten,
+        &["603.7c"],
+        &["a-real-sorcery-copies-the-card-it-exiled-for-each-creature-that-deals-its-damage"],
+    ),
     (M::KeptSetFirstOnly, &["603.7c"], &["a-real-delayed-destruction-takes-the-target-and-its-source"]),
     (M::SacrificeByYouOnly, &["701.21a"], &["a-real-delayed-sacrifice-is-made-by-the-creatures-new-controller"]),
     (M::KeptObjectIsTheSource, &["603.7c"], &["a-real-taken-creature-of-small-mana-value-is-sacrificed-later"]),
@@ -73,6 +87,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FollowedTokenIsTheSource, "gx-compile::routine::delayed_trigger"),
     (M::OwnCostCardElsewhereLost, "gx-compile::routine::delayed_trigger"),
     (M::OwnCostCardForgotten, "gx-front::lower::lanes::m1p_delayed"),
+    (M::MovedFollowedIsTheSource, "gx-front::lower::lanes::sb_delayed"),
+    (M::MadeCardForgotten, "gx-front::lower::lanes::sb_delayed"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -88,5 +104,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::FollowedTokenIsTheSource => "followed-token-is-the-source",
         M::OwnCostCardElsewhereLost => "held-cost-card-in-the-graveyard-only",
         M::OwnCostCardForgotten => "own-cost-card-forgotten",
+        M::MovedFollowedIsTheSource => "moved-followed-object-is-the-source",
+        M::MadeCardForgotten => "made-card-forgotten",
     }
 }

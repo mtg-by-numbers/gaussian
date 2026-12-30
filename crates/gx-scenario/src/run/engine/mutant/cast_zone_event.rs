@@ -21,6 +21,8 @@ group! {
     /// A cost modifier that counts the caster's permanents of a type (granted affinity, CR
     /// 702.41a) counts every player's (wrong, CR 601.2f).
     GrantedAffinityCountsEveryController,
+    /// A spell cast from another player's hand was cast from "your hand" (wrong, CR 109.5, 402.1).
+    CastFromAnyHandIsYours,
     /// A static granting convoke or improvise is ignored (wrong, CR 702.51a).
     GrantedTapPayIgnored,
     /// A static granting convoke or improvise ignores its spell filter (wrong, CR 702.51a).
@@ -43,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::GrantedAffinityCountsEveryController,
         "granted-affinity-counts-every-controller",
     ),
+    (M::CastFromAnyHandIsYours, "cast-from-any-hand-is-yours"),
     (M::GrantedTapPayIgnored, "granted-tap-pay-ignored"),
     (M::GrantedTapPayAnySpell, "granted-tap-pay-any-spell"),
     (M::GrantedTapPayAnyController, "granted-tap-pay-any-controller"),
@@ -67,6 +70,34 @@ const OPPONENT_STEM: &[&str] = &["an-opponents-artifact-spell-gets-no-convoke-fr
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CastFromAnyHandIsYours,
+        &["603.4"],
+        &[
+            "a-real-creature-cast-from-an-opponents-hand-gives-no-mana",
+            "a-real-creature-cast-from-an-opponents-hand-destroys-nothing",
+        ],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["402.1"],
+        &["a-real-creature-cast-from-an-opponents-hand-has-its-caster-lose"],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["614.1c"],
+        &["a-real-creature-cast-from-an-opponents-hand-enters-with-its-counters"],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["702.88a"],
+        &["a-real-rebound-spell-cast-from-an-opponents-hand-is-not-exiled"],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["101.2"],
+        &["a-real-ban-on-casts-from-outside-the-hand-covers-the-hand-of-another"],
+    ),
     (
         M::CastZoneOfEventIgnored,
         &["601.2a"],
@@ -123,6 +154,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::EventCastNegationIgnored, "gx-core::trigger::cond"),
     (M::CastFromOfCostIgnored, "gx-core::control::cast::costmods"),
+    (M::CastFromAnyHandIsYours, "gx-state::facts"),
     (
         M::GrantedAffinityCountsEveryController,
         "gx-core::control::cast::costmods",

@@ -257,6 +257,10 @@ pub mod alt {
 pub mod kick {
     /// Mask of the ten kick bits (0..=9).
     pub const MASK: u16 = 0x03FF;
+    /// On a face whose one optional cost has a number beside it (`Program::cast_extra`), the bit of the second
+    /// cost, which such a face never has: that number was not 0 as the spell became cast (CR 601.2i). A copy
+    /// of the spell wasn't cast and doesn't have it (CR 707.10).
+    pub const NOTED: u16 = 1 << 1;
     /// Bit mask for kicker cost `i` (0 or 1).
     pub const fn bit(i: usize) -> u16 {
         if i < 2 { 1 << i } else { 0 }

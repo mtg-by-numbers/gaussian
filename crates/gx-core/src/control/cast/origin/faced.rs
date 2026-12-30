@@ -277,10 +277,6 @@ fn priced(
     spell: &mut Spell<'_>,
     price: u16,
 ) -> Option<u32> {
-    // CR 118.6: a face with no mana cost has none to pay.
-    if prog.face(card, face).no_cost && price != price::TWO {
-        return None;
-    }
     if price == price::OWN {
         // An aftermath half at its own cost is listed by `codes`, from a graveyard.
         return (mode != AFTERMATH).then(|| operand(slot, face, mode));

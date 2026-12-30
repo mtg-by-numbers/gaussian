@@ -247,6 +247,8 @@ pub mod routine {
     pub const REVEALED_BOTTOM: u16 = 8;
     /// `arg` of [`ZONE_REPL`]: revealed, then [`LIBRARY_TOP`] (CR 701.20a).
     pub const REVEALED_TOP: u16 = 9;
+    /// `arg` of [`ZONE_REPL`]: the spell that was cast as an Adventure goes into exile, on an adventure (CR 716.3d).
+    pub const ON_ADVENTURE: u16 = 10;
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
     pub const DREDGE: u16 = 0x100;
 

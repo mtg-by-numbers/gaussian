@@ -557,6 +557,9 @@ pub(crate) fn spell_effect(a: &Value) -> Result<Effect, Refusal> {
     if let Some(e) = super::counter::spell_enters_with(a) {
         return e;
     }
+    if let Some(e) = super::effect_on::resolves::rebound(a) {
+        return e;
+    }
     let since = crate::fields::mark();
     let made = spell_change(a).ok_or_else(|| shape("next spell cast"))?;
     let mut e = effect(&made)?;

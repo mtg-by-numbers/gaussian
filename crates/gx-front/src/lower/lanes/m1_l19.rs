@@ -72,6 +72,12 @@ pub const HOOKS: Hooks = Hooks {
 /// The member a resolved `Result` carries: the target its move named.
 const BECAME: &str = "became";
 
+/// The target whose move made the object that the marked node `v` names, and the result of that move.
+pub(super) fn became(v: &Value) -> Option<(u8, &Value)> {
+    let i = v.get(BECAME)?.int()?;
+    Some((u8::try_from(i).ok()?, args(v).get("result")?))
+}
+
 /// The member a `Before` `Result` of a move from a graveyard to a hand carries:
 /// the target moved.
 const BEFORE: &str = "before";

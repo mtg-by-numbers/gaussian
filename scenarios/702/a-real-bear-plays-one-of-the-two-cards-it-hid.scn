@@ -1,0 +1,140 @@
+# Four seats. A real creature (Oracle id 65c32889-3d70-449f-af76-05385c78c5a9) with hideaway twice hides a land and an instant.
+# Its damage to a player lets p1 play one of the two, or none: the land is this turn's land play, no land put there (CR 305.4). A
+# turn cycle later the instant is the one left, and is cast for nothing.
+scenario a-real-bear-plays-one-of-the-two-cards-it-hid
+cites 702.75a 305.4 607.2a
+source cr-rule 702.75a
+seats 4
+format commander
+tag keyword linked land cast combat oracle multiplayer
+def "Stand-in Cub" oracle 65c32889-3d70-449f-af76-05385c78c5a9
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Cub" as @s
+mana p1 {G}{G}{G}{G}{G}
+card p1 exile "Stand-in Bolt" as @o
+card p1 library "Stand-in Forest" as @l
+card p1 library "Filler Card" x 2
+card p1 library "Stand-in Bolt" as @b
+tape pick 2 0
+tape pick 2 0
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l
+
+[actions]
+p1 choose @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @l exile
+zone @b exile
+face-down @l
+face-down @b
+hidden-from @b p2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+decision p1 choose
+offered choose @l
+offered choose @b
+offered choose done
+not-offered choose @o
+
+[actions]
+p1 choose @l
+
+[expect]
+zone @l battlefield
+controller @l p1
+lands-played p1 1
+zone @b exile
+face-down @b
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+offered choose done
+not-offered choose @o
+
+[actions]
+p1 choose @b
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 28
+life p3 37
+zone @b graveyard

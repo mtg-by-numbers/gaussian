@@ -103,6 +103,8 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         // controller chooses, who need not be the player whose ability
         // resolves; a changed target (CR 115.7a) is the resolving player's.
         let by = if mode == 1 {
+            // Its `face` says how far the seat of the original's controller is from the copy's.
+            cast::places::reseat(cx, card, usize::from(face))?;
             cx.g.regions()
                 .slots
                 .get(usize::from(card.slot))
@@ -183,7 +185,10 @@ pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let mut m = 0u8;
         for (i, opt) in options_of(prog, &s, n).into_iter().enumerate() {
             let Some((face, _)) = opt else { continue };
-            if prog.spell(s.card, face).is_none() {
+            // CR 305.2, 305.3: a card to play may be a land, whose land play `filter_options` asks for.
+            let land =
+                flags & cast_flag::PLAY != 0 && prog.face(s.card, face).types & land::LAND != 0;
+            if prog.spell(s.card, face).is_none() && !land {
                 continue;
             }
             // CR 601.3e, 715.3a: the type asked for is that of the face being cast.

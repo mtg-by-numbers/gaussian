@@ -133,6 +133,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             to,
             amount: n,
         } => (super::guards::host_lki(t)?, to, n),
+        // CR 113.10, 201.5a, 120.2, 608.2h: the object that gave the ability, as it was if it has left.
+        Effect::DamageFrom {
+            source: ObjRef::GrantingObject,
+            to,
+            amount: n,
+        } => (super::giver(t)?, to, n),
         // CR 608.2c, 120.2: the permanent the body's pick chose deals the damage.
         Effect::DamageFrom {
             source: ObjRef::Picked(k),

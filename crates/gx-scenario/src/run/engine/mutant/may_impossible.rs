@@ -12,6 +12,10 @@ group! {
     StoppedGainOffered,
     /// A creature that can't be turned face up offers the action to do so (wrong, CR 101.2, 116.2b).
     BarredTurnUpOffered,
+    /// An optional put onto the battlefield is still offered while an effect forbids the card to enter (wrong, CR 608.2d, 101.2, 614.17).
+    BarredPutOffered,
+    /// A separate choose-then-put instruction narrows away cards that cannot enter instead of letting them be chosen (wrong, CR 608.2c, 101.3, 609.3).
+    UnmarkedPickNarrowed,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -19,6 +23,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MayHiddenUncastableAsked, "may-hidden-uncastable-asked"),
     (M::StoppedGainOffered, "stopped-gain-offered"),
     (M::BarredTurnUpOffered, "barred-turn-up-offered"),
+    (M::BarredPutOffered, "barred-put-offered"),
+    (M::UnmarkedPickNarrowed, "unmarked-pick-narrowed"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -42,6 +48,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["116.2b"],
         &["a-real-aura-keeps-a-manifested-creature-card-from-being-turned-up-for-its-mana-cost"],
     ),
+    (
+        M::BarredPutOffered,
+        &["608.2d", "101.2", "614.17"],
+        &[
+            "no-question-to-put-a-card-that-cannot-enter",
+            "no-question-to-may-put-a-card-that-cannot-enter-goes-to-hand",
+            "no-question-to-may-put-a-revealed-library-creature-that-cannot-enter",
+            "no-question-to-pick-a-graveyard-card-that-cannot-enter",
+            "no-question-to-look-put-a-creature-that-cannot-enter",
+            "no-option-to-return-a-card-that-cannot-enter-to-the-battlefield",
+            "no-question-to-return-face-down-land-when-permanents-cannot-enter",
+            "mandatory-split-pick-keeps-barred-card-out-of-hand",
+        ],
+    ),
+    (
+        M::UnmarkedPickNarrowed,
+        &["101.3", "614.17"],
+        &[
+            "choosing-a-barred-graveyard-card-for-each-player-is-still-legal",
+            "choosing-barred-mana-value-graveyard-cards-is-still-legal",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -49,4 +77,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MayHiddenUncastableAsked, "gx-core::exec::choice"),
     (M::StoppedGainOffered, "gx-core::exec::choice"),
     (M::BarredTurnUpOffered, "gx-core::control::special"),
+    (M::BarredPutOffered, "gx-core::exec::library"),
+    (M::UnmarkedPickNarrowed, "gx-core::exec::choice"),
 ];

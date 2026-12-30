@@ -1,4 +1,4 @@
-//! `gx-ir::play`: casting cards during a resolution (CR 608.2g, 118.9).
+//! `gx-ir::play`: casting or playing cards during a resolution (CR 608.2g, 118.9, 305.2).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -23,4 +23,7 @@ pub struct PlayCards {
     /// "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), of a spell that is
     /// one of these as it is cast; `None` for no spell.
     pub into_exile: Option<Filter>,
+    /// "You may play it", not "cast it": a land among them counts while its player has a land play left (CR
+    /// 305.2, 305.3, 601.1).
+    pub plays: bool,
 }

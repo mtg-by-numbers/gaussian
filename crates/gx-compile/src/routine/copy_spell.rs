@@ -245,7 +245,7 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
             };
             // CR 608.2c: "that token" is one of the tokens an effect made instead of one.
             let made = if one_token(set, t) {
-                super::attach::one_created(&PlayerRef::You, c, t)
+                super::attach::one_made(set, &PlayerRef::You, c, t)
                     .and_then(|s| super::mill_this_way::each_in(s, None, false, c, t, one))
             } else {
                 each_obj_ops(set, (true, false, false), t, c, one)

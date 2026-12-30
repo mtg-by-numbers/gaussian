@@ -47,6 +47,16 @@ fn names_hidden(v: u32, slots: &[Slot], seat: u8, n: usize) -> bool {
             .is_some_and(|s| s.incarnation == r.incarnation && hidden_lib_or_hand(s, seat, n))
 }
 
+/// Whether the reference `v` names the object that a card became in `to`, a library or hand, and is one no more.
+fn left_a_pile(v: u32, to: u8, slots: &[Slot], n: usize) -> bool {
+    let r = ObjRef::from_u32(v);
+    r.incarnation != 0
+        && matches!(zone::kind(to, n), ZoneKind::Library | ZoneKind::Hand)
+        && slots
+            .get(usize::from(r.slot))
+            .is_some_and(|s| s.incarnation != r.incarnation)
+}
+
 /// Whether the row that does `does` with the object `v` tells `seat` a hidden card. A move or a draw does by the slot when
 /// that is a hidden library or hand card, before it or after it, or has left the game since (CR 400.2, 400.7, 800.4a), and
 /// a draw that is done to all but who drew, wherever the card went.
@@ -62,10 +72,12 @@ fn tells_hidden(v: u32, does: Row, slots: &[Slot], seat: u8, n: usize) -> bool {
         })
 }
 
-/// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card.
+/// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card, and wherever it names an object that a
+/// library or hand had and that has moved on: how often the card moved there since is for nobody to tell (CR 402.3), and
+/// nothing reads such a row to find it (CR 400.7).
 fn blank_lki_hidden(lki: &mut [Lki], slots: &[Slot], seat: u8, n: usize) {
     for row in lki.iter_mut() {
-        if names_hidden(row.new_ref, slots, seat, n) {
+        if names_hidden(row.new_ref, slots, seat, n) || left_a_pile(row.new_ref, row.to, slots, n) {
             row.new_ref = 0;
         }
     }

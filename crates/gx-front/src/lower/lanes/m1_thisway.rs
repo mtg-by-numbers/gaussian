@@ -499,7 +499,7 @@ pub(in crate::lower) fn with(v: &Value, k: &str, new: Value) -> Value {
 }
 
 /// The body's instructions with every resolvable reference marked.
-fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
+pub(in crate::lower) fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
     // First, since the references are resolved by lowering the instructions before them.
     let excess = crate::lower::excess::marked(ins)?;
     Ok(resolved(excess.as_deref().unwrap_or(ins))?.or(excess))

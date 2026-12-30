@@ -32,6 +32,10 @@ group! {
     EachPickEntersUnderYou,
     /// A rule "as long as an opponent has more" is there whatever they have (wrong, CR 611.3a).
     RuleWithNobodyAhead,
+    /// A player chooses one of the face-down cards in exile that nobody may look at (wrong, CR 406.4).
+    UnseenCardIsChosen,
+    /// "You may play one of them" offers no land (wrong, CR 305.4, 601.1).
+    PlayOneOfThemCasts,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -51,6 +55,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::FaceDownPileIsTold => Some("face-down-pile-is-told"),
         M::EachPickEntersUnderYou => Some("each-pick-enters-under-you"),
         M::RuleWithNobodyAhead => Some("rule-with-nobody-ahead"),
+        M::UnseenCardIsChosen => Some("unseen-card-is-chosen"),
+        M::PlayOneOfThemCasts => Some("play-one-of-them-casts"),
         _ => None,
     }
 }
@@ -102,6 +108,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::UnseenCardIsChosen,
+        &["406.4"],
+        &["a-real-wall-returns-at-random-one-of-the-cards-nobody-may-look-at"],
+    ),
+    (
+        M::PlayOneOfThemCasts,
+        &["305.4"],
+        &["a-real-bear-plays-one-of-the-two-cards-it-hid"],
+    ),
+    (
         M::FaceDownPileIsShown,
         &["700.3"],
         &[
@@ -147,4 +163,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FaceDownPileIsTold, "gx-compile::routine::pile"),
     (M::EachPickEntersUnderYou, "gx-front::lower::lanes::pick_set"),
     (M::RuleWithNobodyAhead, "gx-compile::player_rule"),
+    (M::UnseenCardIsChosen, "gx-compile::routine::linked"),
+    (M::PlayOneOfThemCasts, "gx-compile::effects::play"),
 ];

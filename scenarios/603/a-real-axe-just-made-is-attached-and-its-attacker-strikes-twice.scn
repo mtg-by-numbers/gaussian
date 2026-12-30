@@ -1,0 +1,80 @@
+# CR 603.12, 111.1, 608.2c. The token that was made is what "it" names: it goes onto the target chosen after it was made.
+# As the maker attacks beside its bearer, the bearer alone gains double strike.
+scenario a-real-axe-just-made-is-attached-and-its-attacker-strikes-twice
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger token attach combat oracle multiplayer
+def "Iron Dwarf" oracle 9924c189-3c82-431a-b570-7805b2a406f0
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Iron Dwarf" as @i
+card p1 battlefield "Plain Cub" as @c
+mana p1 {2}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @axe "Equipment"
+unattached @axe
+offered choose @c
+offered choose @i
+
+[actions]
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @axe @c
+power @c 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 upkeep
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @i p3
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @c double-strike
+not-keyword @i double-strike
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 34
+life p3 39

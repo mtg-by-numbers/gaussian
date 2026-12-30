@@ -44,7 +44,7 @@ fn kind_of(a: &Ability) -> &'static str {
         Ability::Casting(_) => "Casting",
         Ability::Prototype { .. } => "Prototype",
         Ability::Replacement(_) => "Replacement",
-        Ability::CantBeCountered => "CantBeCountered",
+        Ability::CantBeCountered(_) => "CantBeCountered",
         Ability::Anchored { .. } => "Anchored",
         Ability::ColourIndicator(_) => "ColourIndicator",
         Ability::CounterBand(_) => "CounterBand",

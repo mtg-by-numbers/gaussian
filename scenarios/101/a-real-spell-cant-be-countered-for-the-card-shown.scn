@@ -1,0 +1,62 @@
+# 46bc0aaf-987f-4c8d-b98b-50b90f97c9a3: with a Dragon card shown a counterspell does nothing to it, and its
+# caster draws. The other, cast with no card shown and no Dragon, is countered.
+scenario a-real-spell-cant-be-countered-for-the-card-shown
+cites 101.2 611.3a
+source cr-rule 101.2
+seats 4
+format duel
+tag cast counter reveal oracle multiplayer
+def "Stand-in Telling" oracle 46bc0aaf-987f-4c8d-b98b-50b90f97c9a3
+def "Stand-in Whelp" oracle 3f48f6a7-906d-4287-8440-06bfabc93b89
+def "Stand-in Denial" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 hand "Stand-in Telling" as @s
+card p1 hand "Stand-in Telling" as @r
+card p1 hand "Stand-in Whelp" as @d
+card p2 hand "Stand-in Denial" as @c
+card p2 hand "Stand-in Denial" as @k
+mana p1 {5}{U}{U}{U}{U}{3}
+mana p2 {U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s kick 1
+p1 choose @d
+p1 pass
+p2 cast @c target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 6
+
+[actions]
+p1 cast @r kick 0
+p1 pass
+p2 cast @k target @r
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r graveyard
+count p1 hand 5

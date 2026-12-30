@@ -300,9 +300,6 @@ fn face<
     let Some(spell) = prog.spell(card, f) else {
         return true;
     };
-    if prog.face(card, f).no_cost {
-        return true;
-    }
     let entry = entry_as(cx, seat, (slot, f));
     let (mine, any) = (
         header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
@@ -329,9 +326,15 @@ fn face<
         if !covered {
             continue;
         }
-        // CR 118.9: no mana cost is paid; additional costs still apply.
+        // CR 118.9: no mana cost is paid; additional costs still apply. A card with no mana cost may be cast so
+        // too (CR 118.6a). Engine point: wrong, it may not.
         let mut priced = spell;
         if free {
+            if prog.face(card, f).no_cost
+                && gx_state::mutant::on("no-mana-cost-not-cast-free-once-a-turn")
+            {
+                continue;
+            }
             priced.cost = [0; 8];
         }
         if castable(cx, seat, (slot, card, f), &priced, memo, !free)

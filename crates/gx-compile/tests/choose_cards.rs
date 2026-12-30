@@ -341,7 +341,11 @@ fn a_card_of_your_hand_or_graveyard_is_one_pick_list() {
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     assert_eq!(
         got.words.last().copied(),
-        Some(choose_objs::pack(1, 1, choose_objs::HAND_GRAVE))
+        Some(choose_objs::pack(
+            1,
+            1,
+            choose_objs::HAND_GRAVE | choose_objs::ENTER
+        ))
     );
     let choices = got.ops.iter().filter(|o| o.code() == 0x3B).count();
     assert_eq!(choices, 0, "no per-zone CHOOSE_HAND");
@@ -392,7 +396,11 @@ fn a_pick_from_hand_or_graveyard_enters_attached() {
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     assert_eq!(
         got.words.last().copied(),
-        Some(choose_objs::pack(1, 1, choose_objs::HAND_GRAVE))
+        Some(choose_objs::pack(
+            1,
+            1,
+            choose_objs::HAND_GRAVE | choose_objs::ENTER
+        ))
     );
     use gx_prog::op::{Instr, Opcode};
     let ops: Vec<Opcode> = got

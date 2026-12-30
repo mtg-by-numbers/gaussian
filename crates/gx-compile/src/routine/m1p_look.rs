@@ -181,8 +181,18 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             take_every(&f, r, t)?;
         } else {
             let k = t.reg()?;
-            t.lines
-                .push(format!("LOAD r{k}, #{}", most | least << 8 | LOOK));
+            let enter = match to {
+                Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_) => {
+                    gx_prog::op::search_look::ENTER
+                }
+                _ => 0,
+            };
+            crate::routine::operand::emit_search_look_counts(
+                k,
+                u32::from(most) | u32::from(least) << 8 | u32::from(LOOK) | enter,
+                c,
+                t,
+            );
             t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
         }
         t.lines.push("SET_OP s1, s0, #3".into());

@@ -1,0 +1,56 @@
+# p1's spell (Oracle id 71faaee5) exiles a permanent of each player, and p3 copies it (Oracle id a1f55890) and keeps
+# the targets. Each target was chosen for one player and still is, whoever controls the copy (CR 707.10c), so the
+# copy exiles all four.
+scenario a-real-copy-by-an-opponent-exiles-the-kept-target-of-each-player
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy targets oracle multiplayer
+def "Stand-in Exile" oracle 71faaee5-70ff-449c-85c8-560eb189a0a7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Fork" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Stand-in Exile" as @s
+card p1 battlefield "Stand-in Bear" as @p
+card p2 battlefield "Stand-in Bear" as @a
+card p3 battlefield "Stand-in Bear" as @b
+card p4 battlefield "Stand-in Bear" as @l
+card p3 hand "Stand-in Fork" as @v
+mana p1 {5}{W}{W}{U}{U}{B}{B}
+mana p3 {R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose @p
+p1 choose @a
+p1 choose @b
+p1 choose @l
+p1 pass
+p2 pass
+p3 cast @v target @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose done
+p3 choose done
+p3 choose done
+p3 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p exile
+zone @a exile
+zone @b exile
+zone @l exile

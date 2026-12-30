@@ -102,7 +102,7 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
 fn a_class_level_record_outside_the_gated_tables_is_refused() {
     let bar = ClassBar { cost: ManaCost::default(), first: 1 };
     let card = Card {
-        abilities: vec![Ability::CantBeCountered, Ability::CantBeCountered],
+        abilities: vec![Ability::CantBeCountered(None), Ability::CantBeCountered(None)],
         ..Card::default()
     };
     let err = compile_class(&card, &[bar], &Subtypes::default()).expect_err("a level-2 face-wide ability is refused");

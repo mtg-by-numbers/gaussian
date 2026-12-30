@@ -131,6 +131,7 @@ fn free_cast_from_hand_lowers() {
             free: true,
             count: 1,
             into_exile: None,
+            plays: false,
         }))])]
     );
 }

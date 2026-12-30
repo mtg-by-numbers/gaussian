@@ -122,6 +122,7 @@ fn life_tap_and_move_compile_to_additional_records() {
             2,
             1,
         ),
+        (vec![discard(1, true)], leg::DISCARD_RANDOM, 1, 0),
         (vec![tap_untapped(2)], leg::TAP_UNTAPPED, 2, 0),
         (vec![mana(2, 0), tap_untapped(1)], leg::TAP_UNTAPPED, 1, 2),
         (vec![move_zone(Bf, false, 1, Hand)], leg::MOVE, 1, 0),
@@ -162,7 +163,6 @@ fn other_shapes_are_refused_by_name() {
     let tap = compiled(vec![CostPart::Tap]);
     assert_eq!(tap.err().as_deref(), Some("engine:cost part tap"));
     for parts in [
-        vec![discard(1, true)],
         vec![discard(1, false), sacrifice(1)],
         vec![CostPart::PayLife(Value::Fixed(0))],
         vec![tap_untapped(0)],

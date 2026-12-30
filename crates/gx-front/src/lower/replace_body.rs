@@ -554,7 +554,7 @@ fn heals(i: &Value) -> bool {
 }
 
 /// A constant from 1 on.
-fn constant(v: &Value) -> Option<u8> {
+pub(super) fn constant(v: &Value) -> Option<u8> {
     let n = (kind(v) == Some("Constant")).then(|| args(v).int())??;
     u8::try_from(n).ok().filter(|n| *n > 0)
 }

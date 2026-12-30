@@ -11,7 +11,7 @@
 use gx_prog::enter::DESIGNATE_EXPLOITED;
 use gx_prog::op::{
     Arg, Ctx as Slot, FOLLOW_SOURCE_EXILE, FOLLOW_SOURCE_GRAVE, FOLLOW_SUBJECT, Instr, OpGroup,
-    Opcode,
+    Opcode, choose_hand, choose_objs, search_look,
 };
 use gx_state::event::EventKind;
 use gx_state::event::emit::set_tail;
@@ -22,27 +22,51 @@ use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::Cause;
 use gx_view::derive::ViewId;
 
-use super::super::Exec;
 use super::super::sets::set_op;
+use super::super::{Exec, Regs};
 use super::library::{posed_filter, posed_instr};
 use crate::control::choose::object;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
-/// Takes the objects that can't make the move off the pick list of the choice at `frame`: the `MOVE_SET` of set register
-/// `reg`, or the loop over it that moves each one, that follows at `pc` in the routine of `f`. Before it only ops may
-/// stand that change nothing ([`reads_on`]). After any other op the list stays whole: "choose a creature, put a
-/// counter on it, then sacrifice it" is a legal pick for the counter alone. After the move the register holds what
-/// moved, so nothing there reads the pick.
+/// Takes the objects that can't make the move off the pick list of the choice at `frame`: a move of set register
+/// `reg` that follows at `pc` in the routine of `f` ([`leave_out_move`]), or a battlefield put that the compiler marked
+/// as one instruction with the pick at `last` (`choose_hand::ENTER`, `choose_objs::ENTER`, `search_look::ENTER`;
+/// CR 608.2d, 101.2, 614.17). A pick without that mark stays whole for a put: "choose ... then put" may still pick a
+/// card that can't enter (CR 608.2c).
 pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    frame: u16,
+    (last, pc): (u16, u16),
+    reg: u8,
+    regs: &Regs,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let (cant_move, cant_enter) = (prog.has_cant_move(), prog.has_cant_enter());
+    if !cant_move && !cant_enter {
+        return Ok(());
+    }
+    if cant_move {
+        leave_out_move(cx, f, frame, pc, reg)?;
+    }
+    if cant_enter {
+        leave_out_enter(cx, f, frame, (last, pc), regs)?;
+    }
+    Ok(())
+}
+
+/// [`leave_out`] for a sacrifice, a discard or an exile, when `Program::has_cant_move` holds: the `MOVE_SET` of set
+/// register `reg`, or the loop over it that moves each one, that follows at `pc`. Before it only ops may stand that
+/// change nothing ([`reads_on`]). After any other op the list stays whole: "choose a creature, put a counter on it, then
+/// sacrifice it" is a legal pick for the counter alone. After the move the register holds what moved, so nothing there
+/// reads the pick.
+fn leave_out_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     frame: u16,
     pc: u16,
     reg: u8,
 ) -> Result<(), StepError> {
-    if !cx.env.derive.prog.has_cant_move() {
-        return Ok(());
-    }
     if let Some(all) = joined(cx, f, pc, reg) {
         if let Some(cause) = moved_later(cx, f, pc, all) {
             object::leave_out_forbidden(cx, frame, cause)?;
@@ -149,6 +173,84 @@ fn moved_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     None
+}
+
+/// Whether the pick op at `last` is marked by the compiler as a single-instruction battlefield put
+/// (`Some(keep_if_empty)`), or `None` for any unmarked pick (CR 608.2c, 608.2d).
+fn enter_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    regs: &Regs,
+) -> Option<bool> {
+    let ins = posed_instr(cx, f, last)?;
+    let reg_val = |a: Arg| match a {
+        Arg::Reg(r) => regs.r.get(usize::from(r)).copied(),
+        _ => None,
+    };
+    // Engine point (CR 608.2c, 101.3, 609.3): wrong, unmarked separate-instruction picks are
+    // narrowed as though choosing and putting were one instruction.
+    let all = gx_state::mutant::on("unmarked-pick-narrowed");
+    match ins.op {
+        Opcode::ChooseHand => (all || choose_hand::enters(reg_val(ins.args[2])?)).then_some(false),
+        Opcode::ChooseObjs => (all || choose_objs::enters(reg_val(ins.args[2])?)).then_some(false),
+        Opcode::Search => {
+            let counts = reg_val(ins.args[0])?;
+            (all || counts & search_look::ENTER != 0)
+                .then_some(counts & search_look::KEEP_IF_EMPTY != 0)
+        }
+        _ => None,
+    }
+}
+
+/// Resolves the seat operand of a `PUT_ONTO_BATTLEFIELD` / `PUT_ATTACHED` op in `f`.
+fn resolve_put_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: Arg,
+    regs: &Regs,
+) -> u8 {
+    let ctl = cx.read(
+        usize::from(f.at) + core::mem::offset_of!(FrameResolve, ctl),
+        1,
+    ) as u8;
+    let seats = cx.seats();
+    match seat {
+        Arg::Reg(r) => regs
+            .r
+            .get(usize::from(r))
+            .copied()
+            .filter(|&s| (s as usize) < seats)
+            .map_or(ctl, |s| s as u8),
+        Arg::Imm(s) if usize::from(s) < seats => s as u8,
+        Arg::Ctx(Slot::Active) => cx.g.regions().turn_plan.active,
+        Arg::Ctx(Slot::Owner) => source_slot(cx, f)
+            .and_then(|si| cx.g.regions().slots.get(si))
+            .map_or(ctl, |sl| sl.owner()),
+        _ => ctl,
+    }
+}
+
+/// Narrowing for a compiler-marked single-instruction battlefield pick when `Program::has_cant_enter`
+/// holds (CR 608.2d, 101.2, 614.17).
+fn leave_out_enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    frame: u16,
+    (last, pc): (u16, u16),
+    regs: &Regs,
+) -> Result<(), StepError> {
+    let Some(keep_if_empty) = enter_mark(cx, f, last, regs) else {
+        return Ok(());
+    };
+    let Some((seat_arg, flags)) = (pc..)
+        .map_while(|at| posed_instr(cx, f, at))
+        .find_map(|ins| crate::exec::library::put_enter_spec(&ins))
+    else {
+        return Ok(());
+    };
+    let seat = resolve_put_seat(cx, f, seat_arg, regs);
+    object::leave_out_cant_enter(cx, frame, seat, flags, keep_if_empty)
 }
 
 /// The cause a `MOVE` or `MOVE_SET` names.

@@ -39,6 +39,7 @@ use gx_prog::spell::{Cond, cond};
 
 mod grant_row;
 use grant_row::compile_grant;
+pub(crate) use grant_row::under;
 pub(crate) mod spell_fact;
 use gx_prog::enter::{Price, counted as counts};
 use spell_fact::spell_fact;
@@ -997,6 +998,25 @@ fn choice_flag(c: &gx_ir::change::Change) -> Option<u8> {
     }
 }
 
+/// The counters that the one ability `s` gives puts on what it is given to as that enters (bloodthirst, CR
+/// 702.54a); `None` for any other static.
+fn given_counters(s: &gx_ir::statics::StaticAbility) -> Option<(Counter, Value)> {
+    let [gx_ir::change::Change::GrantAbility(a)] = s.changes.as_slice() else {
+        return None;
+    };
+    let gx_ir::ability::Ability::Enter(e) = &**a else {
+        return None;
+    };
+    let [(k, n)] = e.counters.as_slice() else {
+        return None;
+    };
+    let alone = Entry {
+        counters: e.counters.clone(),
+        ..Entry::default()
+    };
+    (**e == alone).then(|| (*k, n.clone()))
+}
+
 /// A static giving the objects its controller puts onto the battlefield an
 /// "as it enters" choice (CR 113.10, 614.1c): riot, unleash or read ahead, as
 /// one entry grant of the granter's face. `None` when `s` is no such static.
@@ -1004,6 +1024,7 @@ pub fn choice_grant(
     s: &gx_ir::statics::StaticAbility,
     st: &Subtypes,
     (rows, combat): (&mut Rows, &mut Vec<gx_prog::combat::Check>),
+    filters: &mut Vec<gx_prog::filter::Filter>,
 ) -> Option<Result<(), Refusal>> {
     let gx_ir::statics::Scope::Objects(ObjSet::Zone {
         zone: Zone::Battlefield,
@@ -1013,6 +1034,15 @@ pub fn choice_grant(
     else {
         return None;
     };
+    if let (Some((counter, amount)), None) = (given_counters(s), &s.cond) {
+        let g = gx_ir::enter::Grant {
+            who: filter.clone(),
+            counter,
+            amount,
+        };
+        let g = compile_grant(&g, st, filters, &mut rows.watches);
+        return Some(g.and_then(|g| rows.grant(g)));
+    }
     let flags: Vec<u8> = s.changes.iter().map_while(choice_flag).collect();
     if flags.is_empty() || flags.len() != s.changes.len() {
         return None;

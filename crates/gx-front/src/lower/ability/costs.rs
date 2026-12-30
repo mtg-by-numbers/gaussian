@@ -131,6 +131,10 @@ fn sacrifice_part(a: &Value) -> Result<CostPart, Refusal> {
             CostPart::times_x(CostPart::Sacrifice { set, count: 1 })
         } else if choose.str() == Some(ANY_NUMBER) {
             own_number(0, CostPart::Sacrifice { set, count: 1 })?
+        } else if let Some(n) = choose.get("AtLeast") {
+            let least = crate::lower::constant(n).and_then(|n| u8::try_from(n).ok());
+            let least = least.ok_or_else(|| shape("cost count"))?;
+            own_number(least, CostPart::Sacrifice { set, count: 1 })?
         } else if choose.is_null() && kind(objects) == Some("Zone") {
             CostPart::SacrificeAll { set }
         } else {
@@ -337,6 +341,8 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         // CR 107.3a, 602.2b: "sacrifice X permanents" takes the announced X.
         // CR 701.43a: "exert this creature", the source alone.
         "Exert" if kind(a) == Some("Source") => CostPart::Exert,
+        // CR 701.3d: "unattach" an Equipment, which stays where it is.
+        "Unattach" => CostPart::Unattach(crate::lower::filter::obj_ref(a)?),
         "Reveal" => revealed(a)?,
         "Sacrifice" => sacrifice_part(a)?,
         "Discard" => CostPart::Discard {

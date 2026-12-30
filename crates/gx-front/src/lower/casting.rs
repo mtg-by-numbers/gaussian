@@ -12,8 +12,8 @@
 //! - a `ReduceCost` of the spell itself ([`amount::own`]) by constant amounts or
 //!   by a number, generic or one colour (CR 601.2f, 118.7);
 //! - an `AdditionalCost` that is mana only, once and not optional, or that has
-//!   one non-random discard, sacrifice, fixed life payment, tap of untapped
-//!   permanents, or supported zone move (and at most one mana part), or
+//!   one discard, chosen or at random, sacrifice, fixed life payment, tap of untapped
+//!   permanents, counters put on a permanent, or supported zone move (and at most one mana part), or
 //!   "pay X life", "discard X cards" or "exile X cards from your graveyard",
 //!   the X announced with the spell (`xcost`), to
 //!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.3, 118.8);
@@ -26,8 +26,7 @@
 //!   702.8a); any other cost is `shape:flash cost`.
 //!
 //! Refused by shape, each counted under its own name:
-//! `shape:additional cost parts` (any other part, a second non-mana part, a
-//! random discard), `shape:alternative cost
+//! `shape:additional cost parts` (any other part, a second non-mana part), `shape:alternative cost
 //! parts` (a part of an alternative cost outside mana plus at most one
 //! supported non-mana leg, or a second non-mana leg),
 //! `shape:alternative cost taps` (a tap selection that is not one `Exactly n`),
@@ -43,6 +42,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(super) mod amount;
+pub(super) mod as_cast;
 pub(super) mod when;
 mod xcost;
 
@@ -277,9 +277,13 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     let cost = a.get("cost").unwrap_or(&Value::Null);
     let req = a.get("optional") == Some(&Value::Bool(false));
     let parts = cost.get("parts").and_then(Value::arr).unwrap_or(&[]);
-    // CR 601.2b, 701.59c: "you may collect evidence N" beside the rest of the cost.
-    if optional_evidence(a) {
-        return Ok(Casting::KickerCost(Box::new(xcost::cost(cost)?)));
+    // CR 601.2b, 118.8b, 701.59c: "you may collect evidence N", "you may reveal a Dragon card".
+    if optional_part(a).is_some() {
+        let c = Box::new(xcost::cost(cost)?);
+        return Ok(match as_cast::noted() {
+            Some(k) => Casting::OptionalOr(c, Box::new(k)),
+            None => Casting::KickerCost(c),
+        });
     }
     if req
         && !parts.is_empty()
@@ -308,19 +312,19 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     Ok(Casting::AdditionalMana(pips))
 }
 
-/// Whether `a` is an additional cost that may be paid once or not, evidence alone (CR 701.59c): whether it was
-/// paid is asked of the bits every optional cost has (`super::mech::kw3::bargain`).
-pub(super) fn optional_evidence(a: &Value) -> bool {
-    let parts = (a.get("cost"))
-        .and_then(|c| c.get("parts"))
-        .and_then(Value::arr);
-    let keyword = parts.and_then(|p| match p {
-        [p] => p.get("Keyword"),
-        _ => None,
-    });
-    a.get("optional") == Some(&Value::Bool(true))
-        && a.get("repetition").and_then(Value::str) == Some("Once")
-        && keyword.and_then(|k| k.get("action")).and_then(Value::str) == Some("CollectEvidence")
+/// The one part of the additional cost `a` that may be paid once or not: evidence (CR 701.59c) or a card
+/// shown (CR 701.20a). Whether it was paid is asked of the bits every optional cost has
+/// (`super::mech::kw3::bargain`).
+pub(super) fn optional_part(a: &Value) -> Option<&Value> {
+    let part = match a.get("cost")?.get("parts")?.arr()? {
+        [p] => p,
+        _ => return None,
+    };
+    let once = a.get("optional") == Some(&Value::Bool(true))
+        && a.get("repetition").and_then(Value::str) == Some("Once");
+    let evidence = |k: &Value| k.get("action").and_then(Value::str) == Some("CollectEvidence");
+    let known = part.get("Keyword").is_some_and(evidence) || part.get("Reveal").is_some();
+    (once && known).then_some(part)
 }
 
 /// Whether a `Move` cost part is a required additional spell cost leg the
@@ -366,9 +370,9 @@ fn move_additional(set: &ObjSet, count: u8, to: Destination) -> bool {
 }
 
 /// An additional cost with a part past mana (CR 601.2b, 601.2h, 118.3, 118.8):
-/// at most one `Mana` part and exactly one non-random discard, sacrifice,
-/// fixed positive life payment, tap of untapped permanents, or supported zone
-/// move. Any other part, a second one, a zero count, or a random discard keeps
+/// at most one `Mana` part and exactly one discard, chosen or at random (CR 701.9b), sacrifice,
+/// fixed positive life payment, tap of untapped permanents, counters put on a permanent
+/// (CR 122.6), or supported zone move. Any other part, a second one or a zero count keeps
 /// `shape:additional cost parts`.
 fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
     let bad = || shape("additional cost parts");
@@ -382,7 +386,9 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
     for p in &c.parts {
         match p {
             CostPart::Mana(_) => mana += 1,
-            CostPart::Discard { random: false, .. } | CostPart::Sacrifice { .. } => other += 1,
+            CostPart::Discard { .. }
+            | CostPart::Sacrifice { .. }
+            | CostPart::PutCountersOn { .. } => other += 1,
             CostPart::PayLife(gx_ir::value::Value::Fixed(n))
                 if *n > 0 && u16::try_from(*n).is_ok() =>
             {

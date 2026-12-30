@@ -1,0 +1,39 @@
+# CR 603.12, 608.2c. The robot is destroyed while its ability waits: nobody gains control of it, so p1 draws no card. It can be given
+# away in p1's turn only.
+scenario a-real-robot-gone-before-it-is-given-draws-nothing
+cites 110.1
+source cr-rule 110.1
+seats 4
+format commander
+tag trigger control draw oracle multiplayer
+def "Yes Bot" oracle 16b8eab0-ccbd-4dbf-9998-82a4d85d0f77
+
+[setup]
+card p1 battlefield "Yes Bot" as @y counter quest 1
+card p2 battlefield "Yes Bot" as @z
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[expect]
+not-offered activate @z
+
+[actions]
+p1 activate @y target p2
+p1 op DESTROY @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+stack 0
+decision p1 priority main1

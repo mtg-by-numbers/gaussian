@@ -23,10 +23,13 @@ fn want(z: Option<Zone>) -> i16 {
     z.map_or(0, |z| zone_code(z) as i16 + 1)
 }
 
-/// The trigger row's test (CR 603.4): `cond::CAST_FROM`.
-pub(in crate::routine) fn row(z: Option<Zone>) -> Cond {
+/// The trigger row's test (CR 603.4): `cond::CAST_FROM`, negated for "if you didn't".
+pub(in crate::routine) fn row(z: Option<Zone>, negated: bool) -> Cond {
+    // Wrong compile (scenario mutant): "if you didn't" is read as "if you did".
+    let negated = negated && !crate::toggle::on("not-cast-from-is-cast-from");
     Cond {
         kind: cond::CAST_FROM,
+        cmp: if negated { cmp::NE } else { cmp::EQ },
         value: want(z),
         ..Cond::NONE
     }

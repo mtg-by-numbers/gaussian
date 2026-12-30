@@ -50,6 +50,7 @@ pub(super) fn demonstrate(of: ObjRef) -> Body {
         binding: OPPONENT,
         chooser: PlayerRef::You,
         from: PlayerSet::Opponents(PlayerRef::You),
+        only: None,
         at_random: false,
         gains: None,
     };

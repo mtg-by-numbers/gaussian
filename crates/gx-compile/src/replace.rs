@@ -635,6 +635,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::Revealed(_)
         | Repl::DiesInstead { .. }
         | Repl::LeavesExiled
+        | Repl::AsResolves(..)
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::SelfDiscardedInstead { .. }
         | Repl::MayDiscardOnTop { .. }

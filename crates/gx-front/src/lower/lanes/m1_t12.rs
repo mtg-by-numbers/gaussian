@@ -36,7 +36,7 @@ use crate::lower::modal::{shift, shift_ann};
 use crate::lower::results;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Body, Effect, TargetCount, TargetRead};
+use gx_ir::effect::{Body, Carries, Effect, TargetCount, TargetRead};
 use gx_ir::flow::Cond;
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -54,13 +54,25 @@ const CARRIED: i64 = 255;
 /// The member a resolved trigger carries: the index of the instruction whose
 /// doing fires it.
 const AFTER: &str = "after";
-/// The member of one whose text names the objects that instruction moved or made: each is
-/// `EventSubject` in it.
+/// The member of one whose text names the objects that instruction moved or made, or one target of the text
+/// before it, which is then the member: each is `EventSubject` in it.
 pub(in crate::lower) const CARRIES: &str = "carries";
 
 /// An ability with a reflexive trigger no index resolves: lowered from a copy
 /// whose triggers carry it; `None` for any other.
 fn ability(a: &Value) -> Answer<Ability> {
+    match body_map_with(a, &|ins, _| Ok(told_apart(ins))) {
+        Ok(Some(copy)) => {
+            let since = crate::fields::mark();
+            let lowered = super::m1_thisway::lowered_copy(a, &copy);
+            if lowered.is_ok() {
+                excess_read(since, a);
+            }
+            return Some(lowered);
+        }
+        Ok(None) => {}
+        Err(e) => return Some(Err(e)),
+    }
     if !refers(a) {
         return None;
     }
@@ -77,6 +89,97 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
 }
 
+/// `ins` with each "when it deals excess damage this way" (`WithReflexive`) as two instructions: its action,
+/// and a trigger that waits for no instruction but asks for that damage (CR 120.10, 603.12a). `None` when
+/// there is none.
+fn told_apart(ins: &[Value]) -> Option<Vec<Value>> {
+    let mut out: Option<Vec<Value>> = None;
+    for (j, inst) in ins.iter().enumerate() {
+        let two = on_excess(inst);
+        if two.is_some() && out.is_none() {
+            out = Some(ins[..j].to_vec());
+        }
+        if let Some(out) = &mut out {
+            out.extend(two.map_or_else(|| vec![inst.clone()], Vec::from));
+        }
+    }
+    out
+}
+
+/// Credits what the lowering since `since` read of each text under `v` that [`on_excess`] put in as a trigger:
+/// where it names that much damage the trigger holds a member changed ([`that_much`]).
+fn excess_read(since: crate::fields::Mark, v: &Value) {
+    let text = || raw(raw(raw(raw(v, "operation")?, "args")?, "body")?, "args");
+    let of = |v: &Value| raw(v, "result").and_then(Value::int);
+    if let (Some(text), Some(r)) = (text(), of(v)) {
+        crate::fields::read_rewritten(since, text, &that_much(text, r));
+    }
+    match v {
+        Value::Obj(m) => m.iter().for_each(|(_, x)| excess_read(since, x)),
+        Value::Arr(xs) => xs.iter().for_each(|x| excess_read(since, x)),
+        _ => {}
+    }
+}
+
+/// The two instructions of [`told_apart`] that `inst` is.
+fn on_excess(inst: &Value) -> Option<[Value; 2]> {
+    let node = |k: &str, a: Vec<(&str, Value)>| {
+        total_word::node(k, Value::Obj(a.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()))
+    };
+    let x = args(inst);
+    let op = x.get("operation").filter(|o| kind(o) == Some("WithReflexive"))?;
+    let (action, text) = (args(op).get("action")?, args(op).get("body")?);
+    let to = args(op).get("when")?.get("ExcessDamage")?;
+    let text = (kind(text) == Some("Ability")).then(|| args(text).clone())?;
+    if kind(&text) != Some("Spell") {
+        return None;
+    }
+    let r = x.get("result")?.int()?;
+    let to = match to.is_null() {
+        true => Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]),
+        false => total_word::node("SameObject", to.clone()),
+    };
+    let zero = total_word::node("Constant", Value::Int(0));
+    // Wrong compile (scenario mutant `ExcessWhenUntested`): any damage sets it off.
+    let more = match crate::toggle::on("excess-when-untested") {
+        true => "GreaterOrEqual",
+        false => "Greater",
+    };
+    let more = Value::Str(more.into());
+    let some = node(
+        "Compare",
+        vec![
+            ("left", node("ExcessDamage", vec![("result", Value::Int(r)), ("to", to)])),
+            ("test", node("Compare", vec![("comparison", more), ("value", zero)])),
+        ],
+    );
+    let part = |k: &str| that_much(args(&text).get(k).unwrap_or(&Value::Null), r);
+    let trigger = node(
+        "ReflexiveTrigger",
+        vec![
+            ("announcement", part("announcement")),
+            ("body", part("body")),
+            ("condition", some),
+            ("performed", Value::Null),
+        ],
+    );
+    let last = with(&with(x, "operation", trigger), "result", Value::Null);
+    let first = with(inst, "args", with(x, "operation", action.clone()));
+    Some([first, with(inst, "args", last)])
+}
+
+/// `v` with each "that amount of excess damage" the number its trigger is put with ([`CARRIED`], CR 603.12).
+fn that_much(v: &Value, r: i64) -> Value {
+    if kind(v) == Some("Game") && args(v).str() == Some("ExcessDamageThisWay") {
+        return with(&total_word::node("Performed", Value::Int(r)), EFFECT, Value::Int(CARRIED));
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), that_much(x, r))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| that_much(x, r)).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// The `ReflexiveTrigger` operation `op` as one that is put wherever its text is reached and `only`
 /// holds, if it has no condition of its own (CR 603.12a).
 pub(in crate::lower) fn waits_for_nothing(op: &Value, only: Option<Value>) -> Value {
@@ -87,6 +190,18 @@ pub(in crate::lower) fn waits_for_nothing(op: &Value, only: Option<Value>) -> Va
         Some(_) => op.clone(),
         None => with(op, "args", a),
     }
+}
+
+/// The trigger of the text `v` that a `WithReflexive` puts behind its action, put wherever it is reached
+/// (CR 603.12a): its `Program`, with no targets.
+pub(in crate::lower) fn program(v: &Value) -> Result<Effect, Refusal> {
+    if kind(v) != Some("Program") {
+        return Err(shape("reflexive program"));
+    }
+    own(&Value::Obj(vec![
+        (AFTER.into(), Value::Int(CARRIED)),
+        ("body".into(), args(v).clone()),
+    ]))
 }
 
 /// A `ReflexiveTrigger` operation: its effect.
@@ -244,7 +359,10 @@ fn trigger(a: &Value) -> Result<Effect, Refusal> {
     let of_it = gx_ir::ability::TriggerEvent::Explores(gx_ir::filter::Filter::Any);
     let mut e = crate::lower::evsubj::body(&of_it, || own(a))?;
     if let Effect::Reflexive { body, .. } = &mut e {
-        body.carries = true;
+        body.carries = match a.get(CARRIES) {
+            Some(Value::Bool(_)) | None => Carries::Done,
+            Some(o) => Carries::Object(crate::lower::filter::obj_ref(o)?),
+        };
     }
     Ok(e)
 }
@@ -491,7 +609,7 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
     if r.is_some_and(|r| enters(ins, j, r) && numbers(&op, r)) {
         return Err(shape("reflexive number of what entered"));
     }
-    let op = r.map_or_else(|| op.clone(), |r| carrying(&op, r));
+    let op = r.map_or_else(|| op.clone(), |r| naming_a_target(&carrying(&op, r)));
     Ok(Some(with(inst, "args", with(x, "operation", op))))
 }
 
@@ -535,25 +653,79 @@ fn carrying(op: &Value, r: i64) -> Value {
                 && a.get("phase").and_then(Value::str) == Some("After")
                 && a.get("result").and_then(Value::int) == Some(r)
         };
-        let subject = || Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))]);
         match () {
             () if of("Result") => Some(subject()),
-            () if of("Transition") => Some(total_word::node("One", subject())),
+            () if of("Transition") || kind(v) == Some("Created") && a.int() == Some(r) => {
+                Some(total_word::node("One", subject()))
+            }
             () => None,
         }
     }
-    fn named(v: &Value, r: i64) -> Value {
+    along(op, Value::Bool(true), &|v| it(v, r))
+}
+
+/// The word of a trigger's text for the object its event names.
+fn subject() -> Value {
+    Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))])
+}
+
+/// The trigger `op` with each read of the one target of the text before it that it names, "that creature",
+/// a read of its own event's (CR 603.12, 608.2c). Its targets are numbered on from those of that text; one
+/// that names several of them is left as it is, and has no number for them.
+fn naming_a_target(op: &Value) -> Value {
+    fn outer(v: &Value, first: i64, seen: &mut Vec<Value>) {
+        let before = |s: i64| s < first;
+        match v {
+            Value::Obj(m) => {
+                let slot = args(v).get("slot").and_then(Value::int);
+                if kind(v) == Some("Target") && slot.is_some_and(before) {
+                    if !seen.contains(v) {
+                        seen.push(v.clone());
+                    }
+                    return;
+                }
+                m.iter().for_each(|(_, x)| outer(x, first, seen));
+            }
+            Value::Arr(xs) => xs.iter().for_each(|x| outer(x, first, seen)),
+            _ => {}
+        }
+    }
+    let a = args(op);
+    // The targets of a text with modes are numbered by `lower::modal`.
+    let own = match raw(a, "announcement") {
+        None | Some(Value::Null) => i64::MAX,
+        Some(n) if raw(n, "modes").is_some_and(|m| !m.is_null()) => return op.clone(),
+        Some(n) => raw(n, "targets")
+            .and_then(|specs| raw(specs.arr()?.first()?, "slot")?.int())
+            .unwrap_or(i64::MAX),
+    };
+    let mut seen = Vec::new();
+    for k in ["announcement", "body"] {
+        raw(a, k).into_iter().for_each(|v| outer(v, own, &mut seen));
+    }
+    match &seen[..] {
+        [one] if a.get(CARRIES).is_none() => {
+            along(op, one.clone(), &|v| (v == one).then(subject))
+        }
+        _ => op.clone(),
+    }
+}
+
+/// The trigger `op` with each part `it` has a word for replaced by that word, and `CARRIES` set to `what`;
+/// `op` itself when there is none.
+fn along(op: &Value, what: Value, it: &dyn Fn(&Value) -> Option<Value>) -> Value {
+    fn named(v: &Value, it: &dyn Fn(&Value) -> Option<Value>) -> Value {
         // A member that reads them is read here, where its word is taken (#3536).
-        let member = |k: &str, x: &Value| match it(x, r) {
+        let member = |k: &str, x: &Value| match it(x) {
             Some(new) => v.get(k).map(|_| new),
-            None => Some(named(x, r)),
+            None => Some(named(x, it)),
         };
         match v {
             Value::Obj(m) => {
                 Value::Obj(m.iter().filter_map(|(k, x)| Some((k.clone(), member(k, x)?))).collect())
             }
             Value::Arr(xs) => {
-                let item = |x: &Value| it(x, r).unwrap_or_else(|| named(x, r));
+                let item = |x: &Value| it(x).unwrap_or_else(|| named(x, it));
                 Value::Arr(xs.iter().map(item).collect())
             }
             _ => v.clone(),
@@ -561,14 +733,14 @@ fn carrying(op: &Value, r: i64) -> Value {
     }
     let a = args(op);
     let body = a.get("body").map(|b| match b.get("instructions") {
-        Some(ins) => with(b, "instructions", named(ins, r)),
-        None => named(b, r),
+        Some(ins) => with(b, "instructions", named(ins, it)),
+        None => named(b, it),
     });
-    let ann = a.get("announcement").map(|n| named(n, r));
+    let ann = a.get("announcement").map(|n| named(n, it));
     if body.as_ref() == a.get("body") && ann.as_ref() == a.get("announcement") {
         return op.clone();
     }
-    let mut a = with(a, CARRIES, Value::Bool(true));
+    let mut a = with(a, CARRIES, what);
     for (k, v) in [("body", body), ("announcement", ann)] {
         if let Some(v) = v {
             a = with(&a, k, v);

@@ -17,7 +17,7 @@ mod enc;
 mod text;
 
 pub use amount::{AMOUNTS, NOT_AMOUNTS, amount_operand};
-pub use choose::{choose_hand, choose_objs, choose_option};
+pub use choose::{choose_hand, choose_objs, choose_option, search_look};
 pub use code::{
     COUNT, DEFERRED, FREE, Mode, OpGroup, OpInfo, Opcode, ROWS, Slot, TABLE, is_deferred,
 };

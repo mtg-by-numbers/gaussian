@@ -731,5 +731,7 @@ pub(super) fn deliver_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Result<(), StepError> {
     let t = tail(cx.g, at);
     let picked = byte(cx.g, t + 1) & cx.live_mask();
-    crate::control::resolve::put_reg(cx, dest, reg, u32::from(picked))
+    let seat = byte(cx.g, at + super::SEAT);
+    let val = super::option::known_to(cx, at as u16, u32::from(picked), seat);
+    crate::control::resolve::put_reg(cx, dest, reg, val)
 }

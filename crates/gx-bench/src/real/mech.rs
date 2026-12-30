@@ -51,7 +51,7 @@ pub struct Facts {
     granted_protection: Vec<gx_prog::filter::Filter>,
     /// What each of them keeps (`Program::granted_protection_keeps`).
     granted_keeps: Vec<u8>,
-    /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
+    /// Some row has rebound or gives it (`Program::has_rebound`, CR 702.88a).
     rebound: bool,
     /// Some row has an enchant filter (`Program::has_enchant_filters`, CR 702.5a).
     enchant_filters: bool,
@@ -190,7 +190,7 @@ impl Facts {
             ward_rows: ward_rows(rows)?,
             granted_protection,
             granted_keeps,
-            rebound: rows.iter().any(|r| r.mech.rebound),
+            rebound: rows.iter().any(Row::has_rebound),
             enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })
     }
@@ -289,7 +289,7 @@ impl Facts {
         self.enchant_filters
     }
 
-    /// Whether some row has rebound (CR 702.88a).
+    /// Whether some row has rebound or gives it (CR 702.88a).
     pub fn rebound(&self) -> bool {
         self.rebound
     }

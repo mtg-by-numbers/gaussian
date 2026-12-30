@@ -330,9 +330,14 @@ event emits nothing.
   on resolution (intervening-if checked via `trigger_cond`, 603.4); `"Solved —"`
   statics, triggers, and activated abilities function only while solved. Any
   zone move clears `ctl_base` (400.7), and copy values exclude it (720.3b).
-- **An Adventure resolves into exile** (716.3d): `destination` sends an
-  `INSET` spell to exile, and the `ZoneMove` fold (cause `Resolve`) marks
-  it `cast_as = ON_ADVENTURE`, which any later move clears. The permission
+- **An Adventure resolves into exile** (716.3d): the spell's move to the
+  graveyard has a rules entry of the replacement index
+  (`gx_view::repl_index::rebound`), so its controller orders it with any
+  other effect on that move (616.1). When it is applied the move says so in
+  `b` (`enter_face::ON_ADVENTURE`), and the `ZoneMove` fold marks the card
+  `cast_as = ON_ADVENTURE`, which any later move clears; a card that another
+  effect exiled is not marked. An Omen's shuffle (721.3d) is the same entry
+  with another routine. The permission
   is the spell's controller as it resolved, not its owner: the fold keeps
   that seat as the slot's controller in exile, where a move would reset it
   to the owner. That seat's `adventures` count (01-seat, the last reserve

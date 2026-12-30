@@ -6,6 +6,7 @@
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
+use crate::control::cast::noted;
 use crate::marks::link::{ACT_TALLY_OF, LINK_ORIGIN};
 use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
@@ -25,6 +26,7 @@ pub(crate) mod door;
 pub(crate) mod mark;
 mod size;
 pub(crate) mod turn;
+use super::copy_original::CopyOriginal;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 use size::token_size;
 
@@ -64,6 +66,9 @@ fn face_of(card: u16) -> u16 {
 /// asks for new targets (CR 707.10c). Low bits hold `slot + 1` (0 is none;
 /// slots fit `u16`).
 pub(super) const COPY_HAS_TARGETS: u32 = 1 << 31;
+
+/// Beside it from this bit on, three bits: how many seats after the copy's controller the original's sits.
+const COPY_SHIFT_AT: u32 = 24;
 
 /// [`Exec::aux`] while `CHANGE_TARGETS` waits for the `Cast` frame that poses
 /// the new targets: the run comes back to the same op, which then goes on.
@@ -353,6 +358,29 @@ impl Exec<'_> {
         Ok(id)
     }
 
+    /// Stages what the copy `new` of `orig` does not have of it (CR 707.10): a choice that its original was made
+    /// without (CR 607.5a), and what was so as the original was cast, for the copy was not.
+    fn stage_not_had<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        orig: &CopyOriginal,
+        new: ObjRef,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let made = crate::chosen::made(&crate::chosen::choices(&g.regions()), orig.obj.to_u32());
+        if let Some(effect) = made {
+            self.stage(crate::chosen::unlinked_row(new.to_u32(), effect, 0), pc)?;
+        }
+        let Some((card, face, 0)) = orig.face(g) else {
+            return Ok(());
+        };
+        let paid = orig.options(g);
+        match noted::uncast(self.work.derive.prog, (card, face), paid, new) {
+            Some(ev) => self.stage(ev, pc),
+            None => Ok(()),
+        }
+    }
+
     /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
     /// object `src` on top of the stack, controlled by seat `who`; `dst`
     /// holds it after. With a target, its controller may choose new
@@ -433,11 +461,7 @@ impl Exec<'_> {
             incarnation: zone::next_incarnation(o.incarnation),
             ..o
         };
-        // CR 707.10, 607.5a: a copy of an ability made with no choice has none.
-        let made = crate::chosen::made(&crate::chosen::choices(&g.regions()), orig.obj.to_u32());
-        if let Some(effect) = made {
-            self.stage(crate::chosen::unlinked_row(new.to_u32(), effect, 0), pc)?;
-        }
+        self.stage_not_had(g, &orig, new, pc)?;
         self.stage_same_ability(g, new.to_u32(), orig.obj.to_u32(), pc)?;
         self.stage_paid_objects(g, o, orig.obj, pc)?;
         if orig.spliced(g) {
@@ -450,14 +474,18 @@ impl Exec<'_> {
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
         // `COPY_STACK_OBJECT_SAME` keeps the original's targets and asks nothing.
         let ask = orig.targets && (retarget || gx_state::mutant::on("copy-same-targets-asks"));
-        self.aux = (u32::from(o.slot) + 1) | if ask { COPY_HAS_TARGETS } else { 0 };
+        // CR 707.10: what the copy keeps stays with the player it was chosen for (`cast::places`).
+        let shift = if ask { orig.seats_after(g, seat) } else { 0 };
+        self.aux = (u32::from(o.slot) + 1)
+            | if ask { COPY_HAS_TARGETS } else { 0 }
+            | u32::from(shift) << COPY_SHIFT_AT;
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
         // Engine point (CR 707.10): the copy is counted as cast.
         if gx_state::mutant::on("copy-spell-counts-as-cast") {
             self.count_as_cast::<J, L, G>(g, d, log, o.slot, pc)?;
         }
-        self.finish_copy(g, a, o.slot, ask, pc)
+        self.finish_copy(g, a, o.slot, (ask, shift), pc)
     }
 
     /// Says of `new`, the copy of the ability `orig`, that it is the same one: of the same card (CR 707.10,
@@ -585,7 +613,7 @@ impl Exec<'_> {
         g: &mut G,
         a: Arg,
         slot: u16,
-        tgts: bool,
+        (tgts, shift): (bool, u8),
         pc: u16,
     ) -> Result<(), ExecError> {
         let now = {
@@ -610,7 +638,7 @@ impl Exec<'_> {
                 pc,
                 card: new.to_u32(),
                 flags: super::cast_flag::NEW_TARGETS,
-                face: 0,
+                face: shift,
                 mode: 1,
             });
         }
@@ -628,11 +656,13 @@ impl Exec<'_> {
     ) -> Result<Option<u32>, ExecError> {
         let raw = self.aux;
         self.aux = 0;
-        let Some(slot) = (raw & !COPY_HAS_TARGETS).checked_sub(1) else {
+        let Some(slot) = (raw & 0xFFFF).checked_sub(1) else {
             return Ok(None);
         };
         let tgts = raw & COPY_HAS_TARGETS != 0 && self.iter == 1;
-        self.finish_copy(g, a, slot as u16, tgts, pc).map(|()| None)
+        let shift = (raw >> COPY_SHIFT_AT) as u8 & 7;
+        self.finish_copy(g, a, slot as u16, (tgts, shift), pc)
+            .map(|()| None)
     }
 
     /// Turns face-down battlefield permanent `si` face up (CR 708.8), or if

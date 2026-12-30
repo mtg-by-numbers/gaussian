@@ -20,7 +20,7 @@
 use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::part::{Does, Part, from};
+use gx_prog::part::{Does, Part, Takes, from};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
@@ -418,6 +418,14 @@ pub(in crate::control) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     l: &Leg,
     mut f: impl FnMut(ObjRef) -> bool,
 ) -> Result<(), StepError> {
+    // CR 701.9b, 118.3: the cards a random part may take are those a choice of the same cards has.
+    let l = &match l.part().takes {
+        Takes::Random => Leg {
+            kind: l.part().plain,
+            ..*l
+        },
+        _ => *l,
+    };
     let p = l.part();
     if !p.picked() {
         return Ok(());
@@ -489,6 +497,13 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let l = super::forage_leg::narrow(l, picked);
     if !enough(cx, (o, seat), &l, owes - picked)? {
         return abandon(cx, f);
+    }
+    // CR 701.9b: nobody picks the card.
+    if l.part().takes == Takes::Random && !gx_state::mutant::on("cast-random-discard-asks") {
+        return match super::several::at_random(cx, f, (o, seat), &l)? {
+            true => Ok(Flow::Continue),
+            false => abandon(cx, f),
+        };
     }
     // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
     if picked == 0 && super::several::open(cx, f, (o, seat), &l)? {

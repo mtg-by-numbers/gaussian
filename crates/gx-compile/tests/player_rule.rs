@@ -434,7 +434,7 @@ fn cant_be_countered_is_a_face_fact() {
         }}"#
     );
     let row = compile(&json).expect("compiles");
-    assert!(row.cant_be_countered);
+    assert_eq!(row.cant_be_countered, Some(gx_prog::spell::Cond::NONE));
     assert!(row.statics.is_empty());
 }
 

@@ -310,6 +310,15 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     row_with_watches(x, st, rows, None)
 }
 
+/// The row of `flags` with the mana `m`.
+fn mana_row(flags: u32, m: &[(Option<Mana>, u8)]) -> Result<prog::Casting, Refusal> {
+    Ok(prog::Casting {
+        flags,
+        pips: pips_of(m)?,
+        ..Default::default()
+    })
+}
+
 /// Compiles a way to cast `x` into `rows`, recording any watched-tally filters in `watches`.
 pub(crate) fn row_with_watches(
     x: &Casting,
@@ -334,16 +343,8 @@ pub(crate) fn row_with_watches(
         Casting::Flashback(FlashCost::Cost(c)) => yard::flashback_cost(c, st, rows)?,
         Casting::BeamMeUp(c) => yard::beam_me_up(c, st, rows)?,
         Casting::Harmonize(c) => yard::harmonize(c, st, rows)?,
-        Casting::ReduceSelf(m) => prog::Casting {
-            flags: flag::REDUCE,
-            pips: pips_of(m)?,
-            ..Default::default()
-        },
-        Casting::AdditionalMana(m) => prog::Casting {
-            flags: flag::ADDITIONAL,
-            pips: pips_of(m)?,
-            ..Default::default()
-        },
+        Casting::ReduceSelf(m) => mana_row(flag::REDUCE, m)?,
+        Casting::AdditionalMana(m) => mana_row(flag::ADDITIONAL, m)?,
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
@@ -377,6 +378,7 @@ pub(crate) fn row_with_watches(
         | Casting::WarpRider
         | Casting::SneakRider
         | Casting::FlashUntilCleanup
+        | Casting::OptionalOr(..)
         | Casting::AltKeyword(_) => return pushed(x, st, rows),
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
@@ -444,6 +446,11 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::ReducePerOpponent(m) => crate::routine::m1p::castcond::per_opponent(m, st, rows),
         // CR 601.3: a condition beside a record that says nothing else.
         Casting::OnlyIf(c) => crate::routine::m1p::castcond::only_if(c, st, rows),
+        // CR 601.2i, 118.8b: an optional cost, and a condition noted as the spell becomes cast.
+        Casting::OptionalOr(c, k) => {
+            let cost = kick(&Casting::KickerCost(c.clone()), st, rows)?;
+            crate::routine::m1p::castcond::noted(cost, k, st, rows)
+        }
         Casting::Retrace => yard::retrace(rows),
         Casting::JumpStart => yard::jump_start(rows),
         Casting::Escape(c) => yard::escape(c, st, rows),

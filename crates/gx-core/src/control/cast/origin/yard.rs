@@ -91,10 +91,6 @@ pub(super) fn yard_castable<
     let Some(spell) = prog.spell(card, 0) else {
         return Ok(false);
     };
-    // CR 118.6: a card with no mana cost cannot be cast at its own cost.
-    if prog.face(card, 0).no_cost {
-        return Ok(false);
-    }
     let mut held = false;
     let exiled = in_exile(cx, slot);
     let any = own_by_yards();

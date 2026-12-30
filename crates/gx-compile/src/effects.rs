@@ -134,6 +134,8 @@ pub const CAST_MAY: u16 = 2;
 /// `CAST`'s `b` bit: `c` is the seat that casts and is asked, and there is no cap
 /// (`gx_core::exec::cast_flag::BY`, CR 608.2d, 608.2g).
 pub const CAST_BY: u16 = 4;
+/// `CAST`'s `b` bit: "you may play", so a land counts (`gx_core::exec::cast_flag::PLAY`; CR 305.2, 305.3).
+pub const CAST_PLAY: u16 = 512;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
 /// choice when there are two or more (`gx_core::exec::cast_flag::ONE`; CR 608.2g, 608.2d).
 pub const CAST_ONE: u16 = 64;
@@ -800,7 +802,10 @@ pub(crate) fn rows_with(
     granted: &mut Vec<Granted>,
 ) -> Result<Rows, Refusal> {
     let mut r = Rows::default();
-    for a in &c.abilities {
+    // CR 607.2a, 603.11: the texts these effects have write the link the face or the paragraph reads.
+    let _link = crate::routine::linked::face(c, st)?;
+    for (i, a) in c.abilities.iter().enumerate() {
+        let _paragraph = crate::routine::linked::paragraph(c, i, st);
         match a {
             Ability::Spell(b) => r.spell = table_with(b, st, granted)?,
             Ability::Activated { body, .. } => r.abilities.push(table_with(body, st, granted)?),

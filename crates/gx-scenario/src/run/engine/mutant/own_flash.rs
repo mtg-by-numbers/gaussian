@@ -67,8 +67,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyWasCastByOwnFlash, &["707.10"], &[COPIED]),
     (
         M::ResolvingCastUsesOwnFlash,
-        &["702.94a"],
+        &["608.2g", "702.94a"],
         &[
+            "a-real-card-that-has-flash-for-more-mana-is-cast-from-exile-in-a-resolution-without-it",
             "a-real-enchantment-cast-for-a-miracle-in-another-players-turn-is-not-sacrificed",
             "a-real-card-that-has-flash-for-more-mana-is-cast-for-a-miracle-without-it",
         ],

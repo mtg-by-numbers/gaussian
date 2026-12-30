@@ -1,0 +1,49 @@
+# As its controller attacks they choose odd: creatures with an odd mana value can't block this turn, also one that comes under
+# the defender's control after that (CR 509.1b, 611.2c). One with an even mana value can.
+scenario a-real-attack-keeps-the-creatures-of-one-parity-from-blocking-this-turn
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag bloodthirst grant oracle multiplayer
+def "Paired Hunger" oracle 4a8f2104-57ec-4b23-9857-f26afa5cbcfe
+def "Stone Cat" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Paired Hunger" as @t
+card p1 battlefield "Moss Bear" as @a
+card p2 battlefield "Stone Cat" as @odd
+card p2 battlefield "Moss Bear" as @even
+card p2 hand "Stone Cat" as @late
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 op MOVE @late battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @even @a
+not-offered block @odd @a
+not-offered block @late @a

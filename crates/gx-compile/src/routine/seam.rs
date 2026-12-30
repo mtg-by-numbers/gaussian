@@ -61,7 +61,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         // SB-CTYPE (CR 608.2d, 205.3m): cards chunk 13.
         Effect::ChooseCreatureType(except) => super::choose_type::line(except.as_deref(), t),
         Effect::ChooseCardName(who, of) => super::choose_type::name(*who, *of, t),
-        Effect::Secret(x) => super::secret::line(*x, t),
+        Effect::Secret(x) => super::secret::line(*x, c, t),
         // RS-701-44 (CR 701.44a, 701.44c): rules sub-orch run 37.
         Effect::Explore(o) => explore::line(*o, c, t),
         // RS-701-47 (CR 701.47a): rules sub-orch run 37.

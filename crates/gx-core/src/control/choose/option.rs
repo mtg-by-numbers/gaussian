@@ -418,12 +418,25 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             crate::control::activate::answered(cx, dest, val)
         };
     }
-    // CR 101.4, 800.4g: once a player has left, who answers a secret question may not be who was asked.
-    if (cx.live_mask().count_ones() as usize) < cx.seats() {
-        let (prog, r) = (cx.env.derive.prog, cx.g.regions());
-        if super::role::is_secret(prog, r.frames, r.control.used, r.slots, f.at) {
-            val = crate::exec::chosen_by(val, seat);
-        }
-    }
+    val = known_to(cx, f.at, val, seat);
     crate::control::resolve::put_reg(cx, dest, reg, val)
+}
+
+/// The answer `val` of `seat` to the question at `at`, with who gave it when it is a secret one and a player has
+/// left: who answers may not be who was asked (CR 101.4, 800.4g).
+pub(super) fn known_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    val: u32,
+    seat: u8,
+) -> u32 {
+    if (cx.live_mask().count_ones() as usize) >= cx.seats() {
+        return val;
+    }
+    let (prog, r) = (cx.env.derive.prog, cx.g.regions());
+    if super::role::is_secret(prog, r.frames, r.control.used, r.slots, at) {
+        crate::exec::chosen_by(val, seat)
+    } else {
+        val
+    }
 }

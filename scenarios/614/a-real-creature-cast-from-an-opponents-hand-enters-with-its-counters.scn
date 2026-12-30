@@ -1,0 +1,49 @@
+# A player casts a card from an opponent's hand as an ability resolves. A card in a hand is its owner's (CR 402.1), so
+# the caster did not cast it from "their hand" (CR 614.1c), and it enters with three counters.
+scenario a-real-creature-cast-from-an-opponents-hand-enters-with-its-counters
+cites 614.1c 402.1
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle
+def "Mind Raider" oracle ce70f16c-ea45-4f1d-aafb-34a5d05d31e7
+def "Lone Fiend" oracle 54e2d2ff-51d2-48a5-ab2e-7d9de8c78b7e
+
+[setup]
+card p1 battlefield "Mind Raider" as @k
+card p2 hand "Lone Fiend" as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+controller @a p1
+now-counter @a +1/+1 3

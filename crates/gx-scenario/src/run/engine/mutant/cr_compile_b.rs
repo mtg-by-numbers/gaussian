@@ -674,6 +674,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-may-return-with-no-target-is-not-asked",
             "a-may-play-with-no-exiled-card-is-not-asked",
+            "a-real-gift-that-left-the-battlefield-makes-no-ally",
         ],
     ),
 ];

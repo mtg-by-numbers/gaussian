@@ -5,6 +5,7 @@
 
 use gx_prog::filter::Filter;
 use gx_prog::op::Opcode;
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::player_rule::{PlayerRule, ban, kind};
 use gx_prog::{part, spell};
 
@@ -78,20 +79,26 @@ impl Row {
     }
 
     /// Refuses a filter for the cards exiled with the source (CR 607.2a) where the face holds no
-    /// `LINK` of its own, so that another face or a cost exiles them (craft, CR 702.167c), or where
-    /// one of its costs exiles cards beside it (CR 607.2q): the engine writes no link for either, and
-    /// the filter would find too few.
-    pub(super) fn links_what_it_reads(self) -> Result<Self, Refusal> {
+    /// `LINK` or `HIDEAWAY` of its own, or where one of its costs exiles cards beside it (CR 607.2q): the engine writes
+    /// no link for that, and the filter would find too few. A `crafted` face has the cards exiled to craft it
+    /// (CR 702.167c), and none of its own beside them: one link holds one kind.
+    pub(super) fn links_what_it_reads(self, crafted: bool) -> Result<Self, Refusal> {
         let ban = |r: &PlayerRule| r.what() == kind::CANT_CAST && r.n & ban::EXILED != 0;
+        let mut own = core::iter::once(&self.ops)
+            .chain(self.abilities.iter().map(|a| &a.ops))
+            .chain(self.triggers.iter().map(|t| &t.ops));
+        // CR 702.75a: hideaway writes the link of each card it exiles.
+        let links = |o: &Op| o.is(Opcode::Link) || o.is(Opcode::Hideaway);
+        let own = own.any(|ops| ops.iter().any(links));
+        if own && crafted {
+            return Err("engine:exiled with the source and used to craft it".into());
+        }
         if !self.any_filter_at_all(|f| f.exiled_with().is_some())
             && !self.player_rules.iter().any(ban)
         {
             return Ok(self);
         }
-        let routines = core::iter::once(&self.ops)
-            .chain(self.abilities.iter().map(|a| &a.ops))
-            .chain(self.triggers.iter().map(|t| &t.ops));
-        if !routines.flatten().any(|o| o.is(Opcode::Link)) {
+        if !own && !crafted {
             return Err("engine:exiled with the source by no instruction of its face".into());
         }
         let exiles = |l: &spell::Leg| {
@@ -204,10 +211,15 @@ impl Row {
         (self.triggers.iter()).any(|t| asks(&t.cond) || t.members.iter().any(asks))
     }
 
-    /// The conditions that say how many modes this face's spell and triggers choose (CR 700.2).
+    /// The conditions that say how many modes this face's spell and triggers choose (CR 700.2), and the one
+    /// while which the spell can't be countered.
     pub(super) fn mode_conds(&self) -> impl Iterator<Item = &spell::Cond> {
         let triggers = self.triggers.iter().filter_map(|t| t.mode_when.as_ref());
-        self.mode_when.iter().chain(triggers).map(|w| &w.cond)
+        let shield = self
+            .cant_be_countered
+            .iter()
+            .filter(|c| c.kind != spell::cond::NONE);
+        (self.mode_when.iter().chain(triggers).map(|w| &w.cond)).chain(shield)
     }
 
     /// Whether `reads` holds for a filter of this face: a replacement's, an entry's, a
@@ -253,4 +265,26 @@ impl Row {
 /// record on.
 pub(super) fn in_words(words: &[u32], reads: impl Fn(&Filter) -> bool) -> bool {
     (0..words.len()).any(|k| Filter::decode(&words[k..]).is_some_and(|f| reads(&f)))
+}
+
+/// Writes that the spell of `row` can't be countered (CR 101.2), or the condition `k` while which it can't (CR 611.3a), one a face:
+/// what was paid or noted for the spell, its X, or a count of objects. No other is asked as something would
+/// counter it.
+pub(super) fn uncounterable(
+    row: &mut super::Row,
+    k: Option<&gx_ir::flow::Cond>,
+    st: &crate::filter::Subtypes,
+) -> Result<(), crate::filter::Refusal> {
+    use gx_prog::spell::cond::{CAST_X, COUNT, KICKED};
+    let Some(k) = k else {
+        row.cant_be_countered = Some(spell::Cond::NONE);
+        return Ok(());
+    };
+    let why = || "engine:cant be countered condition".to_owned();
+    let c = crate::routine::flow::row::cond_of_ir(k, st)?;
+    if row.cant_be_countered.is_some() || ![CAST_X, COUNT, KICKED].contains(&c.kind) {
+        return Err(why());
+    }
+    row.cant_be_countered = Some(c);
+    Ok(())
 }

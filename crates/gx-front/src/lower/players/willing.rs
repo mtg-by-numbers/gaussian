@@ -8,13 +8,12 @@
 //!
 //! | Paid | Read as |
 //! |---|---|
-//! | permanents sacrificed, cards discarded, or cards of the payer's graveyard moved | an offer to those who have so many to give up, done by all at once; `PaymentChosen` asks whether any went ([`together`]) |
+//! | permanents sacrificed, cards discarded, cards of the payer's graveyard moved, or a permanent of theirs tapped | an offer to those who have so many to give up, done by all at once; `PaymentChosen` asks whether any went ([`together`]) |
 //! | damage the source deals to the payer | a loop that keeps who accepts and binds a number to 1, then a loop in which the kept are dealt it at once |
 //! | something the ability's controller does | a loop that binds the number to 1 when a player accepts, then that action, once |
 //! | mana, a spell's mana cost, or life | a loop in which each may pay, and if they do the number is 1: nothing a later payer can see or a trigger can count tells it from one step |
 //!
-//! In the last three the number is 0 before the loop and `PaymentChosen` is "it is more than 0". A
-//! permanent tapped is refused: all choose before the first one taps (CR 101.4), and no such loop is written yet. Any
+//! In the last three the number is 0 before the loop and `PaymentChosen` is "it is more than 0". Any
 //! other payment, a body with a second one or that reads what it moved, an offer made several
 //! times and one with a price for declining keep the refusal by name.
 //!
@@ -119,7 +118,21 @@ fn ask(x: &Value) -> Option<Vec<Value>> {
     }
     // What they let the ability's controller do is done once, after all have chosen (CR 101.4).
     if let Some(act) = yours(a) {
-        out.push(each(a, vec![optional(&me, vec![yes])]));
+        let asking = each(a, vec![optional(&me, vec![yes])]);
+        // CR 608.2d: nobody may choose that a card is moved when there is none.
+        // Wrong lowering (scenario mutant): they are asked all the same.
+        let moved = match act {
+            [one] if !crate::toggle::on("offer-of-nothing-asked") => moved_by(one),
+            _ => None,
+        };
+        out.push(match moved {
+            Some(set) => {
+                let some = more_than_none(node("CountObjects", set.clone()));
+                let gate = when(some, Value::Null);
+                node("If", set_field(args(&gate), "then", steps(vec![asking]))?)
+            }
+            None => asking,
+        });
         let gate = when(paid(r), Value::Null);
         out.push(node(
             "If",
@@ -147,6 +160,12 @@ fn ask(x: &Value) -> Option<Vec<Value>> {
     };
     out.push(each(a, body));
     Some(out)
+}
+
+/// What the step `x` moves, when that is all it does.
+fn moved_by(x: &Value) -> Option<&Value> {
+    let op = field(args(x), "operation");
+    (kind(x) == Some("Effect") && kind(op) == Some("Move")).then(|| field(args(op), "objects"))
 }
 
 /// "`who` may do `act`".
@@ -239,6 +258,23 @@ fn given(a: &Value, r: i64) -> Option<Given> {
             ("players", who),
         ];
         (n, cards_of(&me, "Hand"), vec![step("Discard", &give, r)])
+    } else if let Some((pick, by)) = taps(a) {
+        let set = field(pick, "objects");
+        let picked = r + PICKED;
+        let go = [
+            ("objects", node("Selected", Value::Int(picked))),
+            ("tapped", Value::Bool(true)),
+            (TAPPED, Value::Bool(true)),
+        ];
+        let acts = vec![
+            step("ChooseObjects", &chosen(by, set, most(1)), picked),
+            step("SetTapped", &go, r),
+        ];
+        (
+            number(field(pick, "choose")).filter(|n| *n == 1)?,
+            set.clone(),
+            acts,
+        )
     } else {
         let p = part(a, "Move")?;
         let [pick] = field(p, "selections").arr()? else {
@@ -248,18 +284,15 @@ fn given(a: &Value, r: i64) -> Option<Given> {
         own_yard(set, &me).then_some(())?;
         // The pick has a number of its own beside the payment's.
         let picked = r + PICKED;
-        let pick = [
-            ("constraints", Value::Arr(Vec::new())),
-            ("count", most(n)),
-            ("objects", set.clone()),
-            ("player", me.clone()),
-        ];
         let go = [
             ("destination", field(p, "destination").clone()),
             ("objects", node("Selected", Value::Int(picked))),
             ("qualifiers", Value::Arr(Vec::new())),
         ];
-        let acts = vec![step("ChooseObjects", &pick, picked), step("Move", &go, r)];
+        let acts = vec![
+            step("ChooseObjects", &chosen(&me, set, most(n)), picked),
+            step("Move", &go, r),
+        ];
         (n, set.clone(), acts)
     };
     // Wrong lowering (scenario mutant, CR 118.3): a player who can't is asked too.
@@ -276,6 +309,38 @@ fn given(a: &Value, r: i64) -> Option<Given> {
         )
     });
     Some(Given { can, acts })
+}
+
+/// The choice by `me` of `count` objects of `set`.
+fn chosen(me: &Value, set: &Value, count: Value) -> [(&'static str, Value); 4] {
+    [
+        ("constraints", Value::Arr(Vec::new())),
+        ("count", count),
+        ("objects", set.clone()),
+        ("player", me.clone()),
+    ]
+}
+
+/// The one pick of an untapped permanent of the payer's that the offer with the arguments `a` has them tap, and
+/// the payer as the set says who controls it (CR 701.26a).
+fn taps(a: &Value) -> Option<(&Value, &Value)> {
+    let p = part(a, "ChangeTapState")?;
+    let [pick] = field(p, "selections").arr()? else {
+        return None;
+    };
+    let set = field(pick, "objects");
+    let tests = args(field(args(set), "filter")).arr()?;
+    let payer = |t: &&Value| {
+        let who = args(args(t));
+        kind(t) == Some("ControlledBy")
+            && kind(args(t)) == Some("One")
+            && kind(who) == Some("Bound")
+            && args(who) == field(a, "binding")
+    };
+    let me = args(args(tests.iter().find(payer)?));
+    let untapped = |t: &Value| kind(t) == Some("Not") && kind(args(t)) == Some("Tapped");
+    let tap = field(p, "tapped") == &Value::Bool(true) && field(p, "symbol") == &Value::Bool(false);
+    (kind(set) == Some("Zone") && tests.iter().any(untapped) && tap).then_some((pick, me))
 }
 
 /// The number of a pick of [`given`], above any an ability's own steps have.
@@ -322,10 +387,17 @@ pub(in crate::lower) fn together(ins: &[Value]) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// The member of a `SetTapped` that says an offer has each payer tap what they picked: all of it was untapped as
+/// it was picked, so what the step acted on is what was tapped this way (CR 701.26a).
+pub(in crate::lower) const TAPPED: &str = "tapped by an offer";
+
 /// Whether `v` is an offer paid with objects, which [`together`] reads.
 pub(in crate::lower) fn gives(v: &Value) -> bool {
     let paid = |k: &&str| part(args(v), k).is_some();
-    kind(v) == Some(OFFER) && ["Sacrifice", "Discard", "Move"].iter().any(paid)
+    kind(v) == Some(OFFER)
+        && ["Sacrifice", "Discard", "Move", "ChangeTapState"]
+            .iter()
+            .any(paid)
 }
 
 /// Credits the offer of `ins` that [`together`] rewrote into the same step of `copy`.
@@ -357,6 +429,8 @@ pub(in crate::lower) fn credit_given(since: Mark, ins: &[Value], copy: &[Value])
             read_rewritten(since, p, op(1));
             let picks = field(p, "selections").arr().unwrap_or(&[]);
             picks.iter().for_each(|s| read_rewritten(since, s, op(0)));
+        } else if let Some((pick, _)) = taps(a) {
+            read_rewritten(since, pick, op(0));
         }
     }
 }

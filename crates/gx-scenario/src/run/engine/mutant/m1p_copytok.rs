@@ -133,6 +133,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-activated-ability-creates-an-artifact-token-copy-of-the-exiled-cost-card",
             "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
+            "a-real-permanent-suspends-the-card-its-cost-exiled",
             "a-real-skaab-copies-the-zombie-it-sacrificed-a-token-too",
             "a-real-shapeshifter-becomes-the-creature-it-sacrificed-and-keeps-its-ability",
         ],

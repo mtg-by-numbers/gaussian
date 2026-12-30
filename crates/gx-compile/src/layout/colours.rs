@@ -346,6 +346,7 @@ fn casting_colours(c: &Casting) -> u8 {
         // in the other cast costs above (the Bringer cycle's five colours).
         Casting::AlternativeCost(c)
         | Casting::KickerCost(c)
+        | Casting::OptionalOr(c, _)
         | Casting::AdditionalCost(c)
         | Casting::Entwine(c)
         | Casting::Escape(c)

@@ -35,6 +35,9 @@ const SEATS: u8 = 16;
 /// No op has written the register yet: 0 too.
 const UNSET: u8 = 32;
 
+/// The `GET` property that counts the secret answers equal to its operand.
+const COUNTED: u16 = prop::SECRET as u16 | (gx_prog::filter::secret::HOW_MANY as u16) << 8;
+
 /// Whether `op`'s first operand names the set register it fills, not a register it writes.
 const fn names_a_set(op: Opcode) -> bool {
     matches!(op, Opcode::ChooseObj | Opcode::ChooseHand | Opcode::Search)
@@ -99,6 +102,8 @@ fn may_read(ins: &Instr, slot: usize) -> u8 {
         Opcode::AddEffect if matches!(ins.args[0], Arg::Imm(e) if e & LIVE_SCOPE != 0) => NONE,
         // So is what only an object has: no player has a size or a mana value.
         Opcode::Get if names_someone(ins.args[2]) || sizes(ins.args[2]) => NONE,
+        // The answer that is counted: a word's number, or the bit of a player voted for (CR 701.38b).
+        Opcode::Get if ins.args[2] == Arg::Imm(COUNTED) => WORD | SEATS,
         // Myriad's loop over its tokens takes a new defender when none is left for the last one, so
         // on its first round; the walk does not see that the first round always does.
         Opcode::EnterAttacking if slot == 1 => UNSET,

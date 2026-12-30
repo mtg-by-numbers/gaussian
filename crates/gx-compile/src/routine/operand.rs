@@ -160,3 +160,19 @@ pub(crate) fn emit_choose_hand_word(
     t.lines
         .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
 }
+
+/// Loads a `SEARCH` look-choice counts word into `r{k}`: an immediate when it fits in 16 bits,
+/// else a 32-bit constant word (`search_look::ENTER` / `KEEP_IF_EMPTY`).
+pub(in crate::routine) fn emit_search_look_counts(
+    k: u8,
+    word: u32,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) {
+    if let Ok(imm) = u16::try_from(word) {
+        t.lines.push(format!("LOAD r{k}, #{imm}"));
+    } else {
+        c.words.push(word);
+        t.lines.push(format!("LOAD r{k}, k@F{}", c.words.len() - 1));
+    }
+}

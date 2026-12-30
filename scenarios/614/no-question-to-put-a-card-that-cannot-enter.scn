@@ -1,0 +1,43 @@
+# An ability (Oracle id 861e427f-cbb4-4ed5-8356-747ac638ac34) lets its controller reveal a
+# creature card from the top five and optionally put it onto the battlefield, else into hand.
+# With 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd keeping creature cards in libraries from entering,
+# no second question is asked and the card goes straight to hand (CR 608.2d, 101.2, 614.17).
+scenario no-question-to-put-a-card-that-cannot-enter
+cites 614.17 101.2
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle multiplayer
+def "Scout" oracle 861e427f-cbb4-4ed5-8356-747ac638ac34
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Scout" as @s
+card p2 battlefield "Cage"
+card p1 hand "Growth" as @g
+mana p1 {G}
+card p1 library "Moss Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @b hand
+decision p1 priority

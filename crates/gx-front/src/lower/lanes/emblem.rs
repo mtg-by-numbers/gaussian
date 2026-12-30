@@ -57,12 +57,19 @@ fn emblem(a: &Value) -> Result<Effect, Refusal> {
                 crate::lower::atkdef::body(&none, || {
                     crate::lower::dmgtrig::body(&none, || {
                         let _moved = crate::lower::filter::self_moved_to(None);
-                        crate::lower::ability::ability(one)
+                        // CR 114.4, 702.40a: a keyword it gives to spells is one trigger as each is cast.
+                        match crate::lower::mech::kw3::cast_grant::given(one) {
+                            Some(all) => all,
+                            None => crate::lower::ability::ability(one).map(|a| vec![a]),
+                        }
                     })
                 })
             })
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
     // Wrong lowerings (scenario mutants): no emblem is made (a draw of none);
     // the emblem's ability does nothing (a static with no change).
     if crate::toggle::on("emblem-none-made") {

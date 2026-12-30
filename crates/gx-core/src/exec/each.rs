@@ -876,7 +876,8 @@ impl Exec<'_> {
                 None => crate::act::lki::departed_host_owner(g),
             });
         }
-        if let Some(w) = crate::facts::get_prop(g, self.group, v, p) {
+        let me = self.ctx_of(Ctx::Controller) as u8;
+        if let Some(w) = crate::facts::get_prop(g, self.group, v, p, me) {
             return Ok(Some(w));
         }
         let Some(si) = self.here(g, v) else {
@@ -905,11 +906,8 @@ impl Exec<'_> {
             return Ok((host != 0).then_some(host));
         }
         if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
-            return Ok(g
-                .regions()
-                .slots
-                .get(si)
-                .map(|sl| Self::decode_kick(crate::act::lki::slot_kicks(sl), p)));
+            let kicks = g.regions().slots.get(si).map(crate::act::lki::slot_kicks);
+            return Ok(kicks.map(|f| Self::decode_kick(f, p)));
         }
         self.work
             .derive

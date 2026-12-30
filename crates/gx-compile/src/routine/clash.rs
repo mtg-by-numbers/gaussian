@@ -29,10 +29,14 @@ const LIBRARY_BOTTOM: u16 = 256;
 
 /// The registers of the player to clash with, and the hole to fill with a jump when nobody is left to
 /// choose.
-fn other(with: Option<PlayerRef>, t: &mut Text<'_>) -> Result<(Pick, Option<usize>), Refusal> {
+fn other(
+    with: Option<PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(Pick, Option<usize>), Refusal> {
     let Some(p) = with else {
         // CR 701.30b: the controller chooses the opponent.
-        return super::pick_player::opponent(t).map(|(p, none)| (p, Some(none)));
+        return super::pick_player::opponent(c, t).map(|(p, none)| (p, Some(none)));
     };
     let who = super::value::player(&p, t)?;
     let (mask, tmp, seat) = (t.reg()?, t.reg()?, t.reg()?);
@@ -61,7 +65,7 @@ pub(super) fn line(
         .push(format!("TAKE_TOP s{named}, ctx.controller, #1"));
     let chosen = free_set(t, "clash")?;
     // The mask is scratch from here.
-    let (opponent, none) = other(with, t)?;
+    let (opponent, none) = other(with, c, t)?;
     let (mv, opp, card) = (opponent.mask, opponent.seat, opponent.tmp);
     let (seat, theirs, mine) = (t.reg()?, t.reg()?, t.reg()?);
     let base = t.pc();

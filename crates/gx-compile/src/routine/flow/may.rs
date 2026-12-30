@@ -70,7 +70,7 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
         return Some(crate::routine::play_shown::cast(r, x, true, c, t));
     }
     match x.set {
-        ObjSet::Zone { .. } | ObjSet::Without(..) => {
+        ObjSet::Zone { .. } | ObjSet::Without(..) | ObjSet::Held => {
             Some(crate::effects::play_cards(x, true, c, t))
         }
         ObjSet::Top(_) if x.count != u8::MAX => Some(crate::effects::play_cards(x, true, c, t)),
@@ -123,6 +123,7 @@ pub(super) fn run_steps(
     match steps {
         [first, rest @ ..] if !rest.is_empty() && t.this_way.read() && is_this_way_head(first) => {
             crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
+            crate::routine::reflexive::first_of_may(rest, c, t)?;
             t.this_way.quiet = true;
             let done = crate::routine::created::lines(rest, c, t);
             t.this_way.quiet = false;
@@ -640,6 +641,22 @@ pub(super) fn possible(
         {
             let n = gx_ir::value::Value::Count(Box::new(x.from.clone()));
             crate::routine::amount(&n, c, t)?
+        }
+        // A permanent that has left, or a player who has or isn't a legal target now, is no choice.
+        [
+            Effect::GainControlThen(to, on @ (ObjRef::Target(_) | ObjRef::Source), _),
+            ..,
+        ] if !crate::toggle::on("may-without-target-asks") => {
+            let there = crate::routine::seam::gain_control::there(*on);
+            let f = crate::routine::filter_ref(c, &there, t)?;
+            let who = crate::routine::player(to, t)?;
+            let (n, seat) = (t.reg()?, t.reg()?);
+            t.lines.push(format!("COUNT r{n}, {f}"));
+            let seat_of = gx_prog::filter::prop::PLAYER_OR_CONTROLLER;
+            t.lines.push(format!("GET r{seat}, {who}, #{seat_of}"));
+            t.lines.push(format!("EQ r{seat}, r{seat}, r{seat}"));
+            t.lines.push(format!("MUL r{n}, r{n}, r{seat}"));
+            format!("r{n}")
         }
         // Any number of targets was none, or none is legal now.
         [e, ..]

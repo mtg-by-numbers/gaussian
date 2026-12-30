@@ -4,6 +4,7 @@
 
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, SeatFacts, Slot};
+use gx_state::store::d04_control_stack::Control;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, LkiSpill};
 use gx_state::store::d07_replacement::Shield;
@@ -52,6 +53,7 @@ pub(super) struct PartsMut<'a> {
     pub(super) free: &'a mut [u32],
     pub(super) order: &'a mut [u16],
     pub(super) lki: &'a mut [Lki],
+    pub(super) lki_free: &'a [u32],
     pub(super) lki_spill: &'a mut [LkiSpill],
     pub(super) pending: &'a mut [Pending],
     pub(super) pending_free: &'a mut [u32],
@@ -66,15 +68,19 @@ pub(super) struct PartsMut<'a> {
     pub(super) choices: &'a mut [u32],
     pub(super) counters: &'a mut [CounterCell],
     pub(super) links: &'a mut [LinkedAbilityRecord],
+    pub(super) links_free: &'a [u32],
     pub(super) piles: &'a mut [Pile],
     pub(super) stickers: &'a mut [Sticker],
+    pub(super) control: &'a Control,
+    pub(super) frames: &'a mut [u8],
 }
 
 macro_rules! canon_layout {
-    ($($m:ident $layout:ident),+) => {$(
+    ($($m:ident $layout:ident $dec_checked:ident),+) => {$(
         #[doc = concat!("Canonical order of [`gx_state::store::", stringify!($m), "::Store`].")]
         pub mod $m {
-            use super::super::{CanonError, Canonical, W, hidden, run};
+            use super::super::{CanonError, Canonical, W, hidden, incarnation, run};
+            use crate::codec::{Checked, CodecError};
             use crate::redact::{Layout, SeatNumbers};
             use super::{Parts, PartsMut};
             use gx_state::store::$m::{self as st, Store, S, N};
@@ -118,8 +124,7 @@ macro_rules! canon_layout {
             }
 
             /// Every region is named here, so a store that gets a new one is not built until it is said
-            /// whether its rows name objects. Those after `stickers` do not, but for `frames` (refused by
-            /// `canon`, withheld from a seat) and `mark_buffer` (closed in both).
+            /// whether its rows name objects. Those after `frames` do not, and `mark_buffer` is closed in both.
             fn parts_mut(g: &mut Store) -> PartsMut<'_> {
                 let Store {
                     header,
@@ -147,15 +152,13 @@ macro_rules! canon_layout {
                     stickers,
                     seats: _,
                     cmd_damage: _,
-                    pad_slots: _,
-                    pad_order: _,
+                    pad_slots: _, pad_order: _, pad_control: _, pad_end: _,
                     zones: _,
-                    lki_free: _,
+                    lki_free,
                     lki_spill_pool: _,
-                    pad_control: _,
-                    control: _,
+                    control,
                     turn_plan: _,
-                    frames: _,
+                    frames,
                     mark_buffer: _,
                     delayed_free: _,
                     trig_free: _,
@@ -166,13 +169,12 @@ macro_rules! canon_layout {
                     targets_free: _,
                     counter_free: _,
                     choices_free: _,
-                    links_free: _,
+                    links_free,
                     patches: _,
                     patches_free: _,
                     piles_free: _,
                     stickers_free: _,
                     history: _,
-                    pad_end: _,
                 } = g;
                 PartsMut {
                     header,
@@ -182,6 +184,7 @@ macro_rules! canon_layout {
                     free,
                     order,
                     lki,
+                    lki_free,
                     lki_spill,
                     pending,
                     pending_free,
@@ -196,8 +199,11 @@ macro_rules! canon_layout {
                     choices,
                     counters: counter_spill,
                     links,
+                    links_free,
                     piles,
                     stickers,
+                    control,
+                    frames,
                 }
             }
 
@@ -224,34 +230,39 @@ macro_rules! canon_layout {
                 type Work = Work;
                 const WORK: Work = Work::ZERO;
 
+                fn decode_covered(&mut self, b: &[u8], c: &Checked) -> Result<(), CodecError> {
+                    crate::codec::$dec_checked(self, b, c, true)
+                }
+
                 fn number<'a>(
                     &mut self,
                     seat: u8,
                     work: &'a mut Work,
                     out: &'a mut Self,
                 ) -> Result<Option<Canonical<'a, Self>>, CanonError> {
-                    let marked = self.mark_buffer.is_open();
-                    let down = hidden::any(&parts(self), seat);
-                    let told = hidden::withhold(
-                        &mut self.frames,
-                        &mut self.control,
-                        &self.slots,
-                        (seat, N, down),
-                    );
-                    if !down && !told && !marked {
-                        return Ok(None);
-                    }
-                    crate::codec::empty_marks(&mut self.mark_buffer);
+                    let (marked, down) = (self.mark_buffer.is_open(), hidden::any(&parts(self), seat));
+                    let told = hidden::withhold(&mut self.frames, &mut self.control, &self.slots, (seat, N, down));
                     let mut w = buffers(work);
-                    hidden::name(&parts(self), &mut w, seat);
-                    *out = *self;
-                    hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
-                    *self = *out;
-                    hidden::number(&parts(self), &mut w, seat)?;
-                    hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
-                    hidden::settle(&parts(self), &w, &mut parts_mut(out));
-                    let work: &'a Work = work;
-                    let out: &'a Store = out;
+                    let freed = self.lki_spill_pool.free;
+                    let wiped = incarnation::wipe_freed(&mut self.lki_spill, freed);
+                    let inc = incarnation::renumber(&mut parts_mut(self), &mut w, (seat, N))? | wiped;
+                    if !down && !told && !marked {
+                        if !inc {
+                            return Ok(None);
+                        }
+                        w.perm.iter_mut().enumerate().for_each(|(i, x)| *x = i as u16);
+                        *out = *self;
+                    } else {
+                        crate::codec::empty_marks(&mut self.mark_buffer);
+                        hidden::name(&parts(self), &mut w, seat);
+                        *out = *self;
+                        hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
+                        *self = *out;
+                        hidden::number(&parts(self), &mut w, seat)?;
+                        hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
+                        hidden::settle(&parts(self), &w, &mut parts_mut(out));
+                    }
+                    let (work, out): (&'a Work, &'a Store) = (work, out);
                     Ok(Some(Canonical {
                         perm: &work.perm,
                         slots: out.slots.as_ptr().cast(),
@@ -294,4 +305,4 @@ macro_rules! canon_layout {
     )+};
 }
 
-canon_layout!(n2 N2, n4 N4, n8 N8);
+canon_layout!(n2 N2 decode_n2_checked, n4 N4 decode_n4_checked, n8 N8 decode_n8_checked);

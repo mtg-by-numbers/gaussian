@@ -1,0 +1,61 @@
+# 367ec7c5-8c76-4af6-b941-a3a8c2ff67ff: the counter goes on a creature its caster controls, theirs to
+# choose, as the spell is cast. Another player's creature is none to choose, and with no creature of one's
+# own the spell is not offered.
+scenario a-real-spell-puts-a-minus-counter-on-a-creature-as-its-cost
+cites 118.3 122.6
+source cr-rule 118.3
+seats 4
+format duel
+tag cast cost counter oracle multiplayer
+def "Stand-in Toll" oracle 367ec7c5-8c76-4af6-b941-a3a8c2ff67ff
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+
+[setup]
+card p1 hand "Stand-in Toll" as @s
+card p1 hand "Stand-in Toll" as @r
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @w
+card p2 battlefield "Stand-in Wurm" as @t
+mana p1 {1}{B}{1}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 1
+p1 choose 0
+
+[expect]
+offered choose @b
+offered choose @w
+not-offered choose @t
+
+[actions]
+p1 choose @w
+
+[expect]
+counter @w -1/-1 1
+stats @w 1 1
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+offered cast @r
+
+[actions]
+p1 op MOVE @b graveyard
+p1 op MOVE @w graveyard
+
+[expect]
+not-offered cast @r

@@ -520,7 +520,8 @@ fn check_header(h: &BlobHeader, schema: u16, seats: u8) -> Result<[u8; 16], Code
 
 /// A checked blob's parts: its header, where the fixed sections end, and
 /// the payload offset of the mark section an L1 blob may carry.
-pub(crate) struct Checked {
+#[doc(hidden)]
+pub struct Checked {
     pub(crate) header: BlobHeader,
     pub(crate) end: usize,
     pub(crate) mark: Option<usize>,
@@ -607,7 +608,7 @@ pub(crate) fn seal(out: &mut [u8], end: usize, mut h: BlobHeader) -> Result<(), 
 }
 
 macro_rules! codec {
-    ($($m:ident => $dec:ident),+) => {$(
+    ($($m:ident => $dec:ident / $dec_checked:ident),+) => {$(
         impl StoreCodec for schema::$m::Store {
             const SEATS: u8 = schema::$m::SEATS;
             const BYTES: usize = schema::$m::BYTES;
@@ -661,12 +662,21 @@ macro_rules! codec {
             bytes: &[u8],
             allow_redacted: bool,
         ) -> Result<(), CodecError> {
+            let c = check_blob(bytes, &schema::$m::SECTIONS, schema::$m::SCHEMA, schema::$m::SEATS)?;
+            $dec_checked(store, bytes, &c, allow_redacted)
+        }
+
+        pub(crate) fn $dec_checked(
+            store: &mut schema::$m::Store,
+            bytes: &[u8],
+            c: &Checked,
+            allow_redacted: bool,
+        ) -> Result<(), CodecError> {
             let s = &schema::$m::SECTIONS;
-            let c = check_blob(bytes, s, schema::$m::SCHEMA, schema::$m::SEATS)?;
             check_store(
                 bytes,
                 s,
-                &c,
+                c,
                 &gx_state::store::$m::Store::EMPTY.slots,
                 allow_redacted,
             )?;
@@ -697,4 +707,4 @@ macro_rules! codec {
     )+};
 }
 
-codec!(n2 => decode_n2, n4 => decode_n4, n8 => decode_n8);
+codec!(n2 => decode_n2 / decode_n2_checked, n4 => decode_n4 / decode_n4_checked, n8 => decode_n8 / decode_n8_checked);

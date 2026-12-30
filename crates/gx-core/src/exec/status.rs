@@ -851,7 +851,12 @@ impl Exec<'_> {
                 .find(|(k, _)| k.link == link)
                 .map_or(0, |(_, n)| u32::from(n))
         };
-        let Ok(sum) = u16::try_from(had.saturating_add(n)) else {
+        // A number that carries its condition adds up under that one alone (CR 702.54c).
+        let sum = match link == gx_prog::enter::under::LINK {
+            true => gx_prog::enter::under::add(had as u16, n as u16),
+            false => u16::try_from(had.saturating_add(n)).ok(),
+        };
+        let Some(sum) = sum else {
             return Err(ExecError::Operand {
                 pc,
                 op: Opcode::Designate,

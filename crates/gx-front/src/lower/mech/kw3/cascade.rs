@@ -38,7 +38,7 @@ pub(super) fn ripple(n: i32) -> Ability {
 }
 
 /// "When you cast this spell", a trigger of the spell itself (CR 113.6c).
-fn as_cast(body: Body) -> Ability {
+pub(super) fn as_cast(body: Body) -> Ability {
     Ability::Triggered {
         event: TriggerEvent::Cast {
             players: PlayerSet::One(PlayerRef::You),
@@ -68,6 +68,7 @@ pub(super) fn ripple_body(n: i32, of: ObjRef) -> Body {
             free: true,
             count: u8::MAX,
             into_exile: None,
+            plays: false,
         })),
     ];
     if !toggle::on("ripple-leaves-the-rest-on-top") {

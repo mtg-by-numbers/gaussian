@@ -433,22 +433,28 @@ fn hosts(
             each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
             Ok(Host::Set(s))
         }
-        AttachHost::Among(ObjSet::Created(_)) => one_created(who, c, t).map(Host::Set),
+        AttachHost::Among(set @ ObjSet::Created(_)) => one_made(set, who, c, t).map(Host::Set),
         AttachHost::Among(set) => pick(set, who, (1, 1), c, t).map(Host::Set),
         AttachHost::Player(_) => Err("engine:choose host set".into()),
     }
 }
 
-/// "It", "that token": the set register of the one object just created, picked by `who` when
-/// there are several (CR 608.2c).
-pub(super) fn one_created(
+/// "It", "that token": the set register of the one object of `set`, those just created or the
+/// trigger's own, picked by `who` when there are several (CR 608.2c).
+pub(super) fn one_made(
+    set: &ObjSet,
     who: &PlayerRef,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<u8, Refusal> {
-    super::created::ready(t)?;
-    let s = super::sacrifice::free_set(t, "choose host")?;
-    t.lines.push(format!("SET_OP s{s}, s0, #1"));
+    let s = if matches!(set, ObjSet::Created(_)) {
+        super::created::ready(t)?;
+        let s = super::sacrifice::free_set(t, "choose host")?;
+        t.lines.push(format!("SET_OP s{s}, s0, #1"));
+        s
+    } else {
+        super::follow::gathered(set, "choose host", c, t)?
+    };
     let seat = player(who, t)?;
     let (one, k) = (t.reg()?, t.reg()?);
     // One object is "it": nothing is asked.
@@ -589,7 +595,7 @@ fn put_on_chosen(
     t.lines.push(format!("LOAD r{o}, {from}"));
     super::if_there(&format!("r{o}"), t, |t| {
         let s = match among {
-            ObjSet::Created(_) => one_created(&PlayerRef::You, c, t)?,
+            ObjSet::Created(_) | ObjSet::EventGroup => one_made(among, &PlayerRef::You, c, t)?,
             ObjSet::Zone {
                 zone: Zone::Battlefield,
                 players: None,

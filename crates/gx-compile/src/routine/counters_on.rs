@@ -408,11 +408,18 @@ fn spell_enters_with(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    use gx_prog::enter::ENTERS_WITH;
     let id = counter::of(counter, t.st)?;
-    let Some(k) = gx_prog::enter::ENTERS_WITH.iter().find(|k| k.counter == id) else {
+    const UNDER: usize = ENTERS_WITH.len() - 1;
+    let Some(k) = ENTERS_WITH.iter().find(|k| k.counter == id) else {
         return Err("engine:counter a spell enters with".into());
     };
-    let n = super::value::amount(n, c, t)?;
+    let (k, n) = match crate::enter::under(n)? {
+        // The condition is asked as it enters (CR 614.12), so it goes along.
+        Some(v) if id == ENTERS_WITH[UNDER].counter => (&ENTERS_WITH[UNDER], format!("#{v}")),
+        Some(_) => return Err("engine:counter a spell enters with".into()),
+        None => (k, super::value::amount(n, c, t)?),
+    };
     if o == ObjRef::EventSubject {
         return super::evmember::each(c, t, |_, t, m| {
             t.lines.push(format!("DESIGNATE {m}, #{}, {n}", k.code));

@@ -74,12 +74,14 @@ mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
 mod must;
+pub(crate) mod noted;
 pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
 pub(crate) mod origin_sig;
 pub mod paid_cost;
 pub(crate) mod paid_object;
 mod per_target;
+pub(crate) mod places;
 mod price;
 pub(super) mod question;
 mod required_cost;
@@ -822,6 +824,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         flash_for::note(cx, o, fl)?;
         modes::several::as_cast(cx, spell, (o, seat))?;
+        noted::write(cx, (o, seat))?;
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = origin::rebound::note(cx, at, o)?;
         origin::rebound::note_leaving(cx, f.below, (seat, o))?;

@@ -11,6 +11,8 @@ group! {
     CopyForgetsTheCardItsCostExiled,
     /// Nothing convoked a copy of the spell (CR 707.10).
     CopyForgetsWhatConvokedItsOriginal,
+    /// What paid for a spell is forgotten as the spell leaves the stack, before it is copied (CR 608.2h).
+    PaidCardsOfAGoneSpellAreFreed,
 }
 
 /// The name each variant turns on.
@@ -18,6 +20,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostExileUnlinked, "cost-exile-unlinked"),
     (M::CopyForgetsTheCardItsCostExiled, "copy-forgets-the-card-its-cost-exiled"),
     (M::CopyForgetsWhatConvokedItsOriginal, "copy-forgets-what-convoked-its-original"),
+    (M::PaidCardsOfAGoneSpellAreFreed, "paid-cards-of-a-gone-spell-are-freed"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -53,6 +56,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.10"],
         &["a-real-token-of-a-copied-spell-puts-counters-on-what-convoked-the-original"],
     ),
+    (
+        M::PaidCardsOfAGoneSpellAreFreed,
+        &["707.10"],
+        &["a-real-copy-of-a-countered-spell-returns-the-card-that-paid-for-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -60,4 +68,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostExileUnlinked, "gx-core::control::cast::cost_link"),
     (M::CopyForgetsTheCardItsCostExiled, "gx-core::control::cast::cost_link"),
     (M::CopyForgetsWhatConvokedItsOriginal, "gx-core::control::cast::cost_link"),
+    (M::PaidCardsOfAGoneSpellAreFreed, "gx-core::control::links"),
 ];

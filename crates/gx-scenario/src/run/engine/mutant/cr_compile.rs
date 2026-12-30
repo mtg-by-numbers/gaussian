@@ -332,6 +332,7 @@ impl super::Mutation {
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
             Self::EngMutate(m) => super::eng_mutate::toggle(m),
+            Self::WhenYouDoAct(m) => Some(super::when_you_do_act::toggle(m)),
             Self::EngCaused(m) => super::eng_caused::toggle(m),
             Self::EngEarlierTurns(m) => super::eng_earlier_turns::toggle(m),
             Self::AttackedPlayers(m) => super::attacked_players::toggle(m),
@@ -387,6 +388,7 @@ impl super::Mutation {
             Self::CameInstead(m) => super::came_instead::toggle(m),
             Self::LibraryEnds(m) => super::library_ends::toggle(m),
             Self::OwnFlash(m) => super::own_flash::toggle(m),
+            Self::AsResolves(m) => Some(super::as_resolves::toggle(m)),
             _ => None,
         }
     }

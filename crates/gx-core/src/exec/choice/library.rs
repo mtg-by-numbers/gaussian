@@ -17,7 +17,8 @@ use gx_state::zone;
 use gx_view::derive::Buffer;
 
 use super::super::{ExecError, Regs};
-use crate::control::choose::library::{self as lib, zones};
+use crate::control::choose::library::zones;
+use crate::control::choose::{self, library as lib};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 // ---------------------------------------------------------------- library
@@ -66,14 +67,10 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             (None, Some(cards), 0, 0, None)
         }
         _ => {
-            let Some((filter, source, ctl, x)) =
+            let (filter, source, ctl, x) =
                 posed_filter_nth(cx, f, last, Opcode::Search, (0, &mut head))
-            else {
-                return Err(exec_error(e, last));
-            };
-            let Ok(within) = look_set(cx, f, last, regs) else {
-                return Err(exec_error(e, last));
-            };
+                    .ok_or_else(|| exec_error(e, last))?;
+            let within = look_set(cx, f, last, regs).map_err(|_| exec_error(e, last))?;
             (Some((filter, x)), None, source, ctl, within)
         }
     };
@@ -92,12 +89,12 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         crate::control::resolve::put_set(cx, f.at, reg, None)?;
         return Ok(Flow::Continue);
     }
-    let spec = crate::control::choose::Spec {
-        kind: if pair.is_some() || names {
-            kind | crate::control::choose::library::PAIR
-        } else {
-            kind
-        },
+    let mut kind = kind;
+    if pair.is_some() || names {
+        kind |= lib::PAIR;
+    }
+    let spec = choose::Spec {
+        kind,
         seat,
         min,
         max,
@@ -105,7 +102,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         dest: f.at,
         reg,
     };
-    let frame = crate::control::choose::push(cx, &spec)?;
+    let frame = choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
     if let Some(n) = pair {
         pair_marks(cx, (f, last), (frame, seat), (n, area)).map_err(|_| exec_error(e, last))?;
@@ -118,11 +115,14 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             zones::begin(cx, frame, &a, (&filter, &fcx))?;
             return Ok(Flow::Continue);
         }
-        crate::control::choose::library::begin(cx, frame, (seat, owner), (&filter, &fcx), within)?;
+        lib::begin(cx, frame, (seat, owner), (&filter, &fcx), within)?;
     } else if let Some(cards) = cards {
-        crate::control::choose::library::begin_slots(cx, frame, cards.as_slice())?;
+        lib::begin_slots(cx, frame, cards.as_slice())?;
     }
-    crate::control::choose::clamp_bounds(cx, frame)?;
+    if within.is_some() {
+        super::forbidden::leave_out(cx, f, frame, (last, pc), reg, regs)?;
+    }
+    choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
 }
 
@@ -552,6 +552,9 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::choose::set::begin(cx, frame, f.at, reg)?;
     super::tell_earlier(cx, (f, last), frame, regs)?;
+    if kind == crate::control::choose::kind::SET && cast_kept.is_none() {
+        super::forbidden::leave_out(cx, f, frame, (last, pc), reg, regs)?;
+    }
     if let Some(w) = pick_rule(cx, f, last, regs) {
         crate::control::choose::rule::set(cx, frame, w)?;
     }

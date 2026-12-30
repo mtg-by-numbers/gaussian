@@ -705,9 +705,8 @@ impl Program for RealBook {
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
         self.player_rules_of(self.dfc.row_of(card, f))
     }
-    fn cant_be_countered(&self, card: u16, f: u8) -> bool {
-        self.row(self.dfc.row_of(card, f))
-            .is_some_and(|r| r.cant_be_countered)
+    fn cant_be_countered(&self, card: u16, f: u8) -> Option<&gx_prog::spell::Cond> {
+        (self.row(self.dfc.row_of(card, f))?.cant_be_countered).as_ref()
     }
     #[rustfmt::skip]
     fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept { self.copy.get(id) }

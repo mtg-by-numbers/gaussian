@@ -13,6 +13,8 @@ pub enum ExiledGain {
     Plotted,
     /// The controller may look at it, however long the effect that says so lasts (CR 406.3).
     Look,
+    /// It is exiled with the source, for the abilities of the source that say so (CR 607.2a).
+    Linked,
 }
 
 /// An effect that gives a player a static ability about players for a time (CR 611.2a, 611.2c):
@@ -50,7 +52,8 @@ mod target;
 pub use target::{Recipient, Target, TargetBase, TargetForm, TargetKind};
 mod body;
 pub use body::{
-    Body, Chooser, TargetChooser, TargetCount, TargetRead, TargetTotal, TotalCap, TotalProp,
+    Body, Carries, Chooser, TargetChooser, TargetCount, TargetRead, TargetTotal, TotalCap,
+    TotalProp,
 };
 /// The most lists a choice of one value has (CR 608.2d): the card types that a card can have are nine (205.2a).
 pub const MAX_LISTS: usize = 9;

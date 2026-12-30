@@ -12,6 +12,7 @@
 use crate::lower::total_word::raw;
 use super::Hooks;
 use crate::json::Value;
+use crate::lower::casting::as_cast;
 use crate::lower::filter::cost_objects;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::arith::Expr;
@@ -28,15 +29,22 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 use std::cell::{Cell, RefCell};
 
-thread_local! {
-    /// The sole `Casting::AdditionalCost` ability index of the face being
-    /// lowered (when the face has one), so `PaymentRef::Casting { ability: k }`
+/// What the other abilities of a face ask of its one additional cost: looked up once ([`with_additional`]).
+struct Own {
+    /// Its ability index (when the face has one such cost), so `PaymentRef::Casting { ability: k }`
     /// resolves even when another ability (e.g. a keyword mechanic) precedes it.
-    static ADDITIONAL_AT: Cell<Option<i64>> = const { Cell::new(None) };
+    at: Option<i64>,
+    /// Whether it is to show one card of a hand and nothing else (CR 701.20a).
+    shows_one: bool,
+    /// The pair the face asks for, and what its second half says ([`as_cast::asked`]).
+    noted: Option<(Value, Cond)>,
+}
+
+thread_local! {
+    /// The additional cost of the face being lowered.
+    static OWN: RefCell<Own> = const { RefCell::new(Own { at: None, shows_one: false, noted: None }) };
     /// Whether the face announces one number that is no X, and no X (CR 601.2b, 107.3a).
     static ONE_NUMBER: Cell<bool> = const { Cell::new(false) };
-    /// Whether the face's sole additional cost is to show one card of a hand (CR 701.20a).
-    static SHOWS_ONE: Cell<bool> = const { Cell::new(false) };
     /// How many objects each part of the cost read last takes, `None` for the number announced.
     static TAKEN: RefCell<Vec<Option<i32>>> = const { RefCell::new(Vec::new()) };
 }
@@ -165,12 +173,12 @@ pub(in crate::lower) fn announced(v: &Value) -> Option<Num> {
     })
 }
 
-/// The cost of the `AdditionalCost` ability `a`.
+/// The members of the `AdditionalCost` ability `a`.
 fn additional(a: &Value) -> Option<&Value> {
     let x = raw(a, "args")?;
     match raw(x, "ability") {
         Some(inner) => additional(inner),
-        None => raw(raw(x, "AdditionalCost")?, "cost"),
+        None => raw(x, "AdditionalCost"),
     }
 }
 
@@ -188,7 +196,7 @@ fn shows_one(cost: &Value) -> bool {
 /// "The revealed card's power" `a`, the card being the one that the additional cost of the spell showed: its
 /// number as it was shown (CR 608.2h). `None` where the cost shows none.
 pub(in crate::lower) fn shown(a: &Value) -> Option<Result<Expr, Refusal>> {
-    if field(a, "what").str() != Some("Revealed") || !SHOWS_ONE.with(Cell::get) {
+    if field(a, "what").str() != Some("Revealed") || !OWN.with(|o| o.borrow().shows_one) {
         return None;
     }
     let p = field(field(a, "measure"), "Of").str().and_then(crate::lower::arith::named)?;
@@ -215,7 +223,7 @@ fn is_additional_cost(a: &Value) -> bool {
             .is_some()
 }
 
-/// Runs `f` with the face's sole `AdditionalCost` ability index recorded, and whether the one number
+/// Runs `f` with what the face's sole `AdditionalCost` ability says recorded ([`Own`]), and whether the one number
 /// it announces is no X, of its abilities or its `mana` cost.
 pub(in crate::lower) fn with_additional<T>(
     abs: &[Value],
@@ -230,15 +238,19 @@ pub(in crate::lower) fn with_additional<T>(
         (Some(i), None) => Some(i),
         _ => None,
     };
-    let prev = ADDITIONAL_AT.with(|c| c.replace(sole));
     let (any, x) = abs.iter().chain(mana).map(|a| numbers(a, false)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
     let one = ONE_NUMBER.with(|c| c.replace(any == 1 && x == 0));
-    let own = sole.and_then(|i| additional(abs.get(usize::try_from(i).ok()?)?));
-    let shows = SHOWS_ONE.with(|c| c.replace(own.is_some_and(shows_one)));
-    let out = with_cost(own.unwrap_or(&Value::Null), f);
-    SHOWS_ONE.with(|c| c.set(shows));
+    let added = sole.and_then(|i| additional(abs.get(usize::try_from(i).ok()?)?));
+    let cost = added.and_then(|a| raw(a, "cost"));
+    let own = Own {
+        at: sole,
+        shows_one: cost.is_some_and(shows_one),
+        noted: added.and_then(|a| as_cast::asked(abs, a)),
+    };
+    let prev = OWN.with(|o| o.replace(own));
+    let out = with_cost(cost.unwrap_or(&Value::Null), f);
+    OWN.with(|o| o.replace(prev));
     ONE_NUMBER.with(|c| c.set(one));
-    ADDITIONAL_AT.with(|c| c.set(prev));
     out
 }
 
@@ -251,7 +263,12 @@ pub(in crate::lower) fn is_payment(v: &Value) -> bool {
     let Some(ab) = field(v, "Casting").get("ability").and_then(Value::int) else {
         return false;
     };
-    ab == ADDITIONAL_AT.with(Cell::get).unwrap_or(0)
+    ab == OWN.with(|o| o.borrow().at).unwrap_or(0)
+}
+
+/// `f` of the pair that the face asks for and of what is noted for it as its spell becomes cast.
+pub(in crate::lower) fn noted<T>(f: impl FnOnce(&Value, &Cond) -> T) -> Option<T> {
+    OWN.with(|o| o.borrow().noted.as_ref().map(|(v, k)| f(v, k)))
 }
 
 /// The cost part `k` and the filter of a matched test.

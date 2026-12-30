@@ -411,6 +411,7 @@ fn deal_damage(a: &Value) -> Result<Effect, Refusal> {
         source @ (ObjRef::Target(_)
         | ObjRef::EventSubject
         | ObjRef::AttachedToSourceLki
+        | ObjRef::GrantingObject
         | ObjRef::Picked(_)
         | ObjRef::Bound(_)) => unprev(Effect::DamageFrom { source, to, amount }),
         // Neither is an object a damage instruction can name.
@@ -735,7 +736,7 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
 
 /// The event `ev` without its test of the zone the spell was cast from, and
 /// the leading effect: `lead`, or that test, made as the spell is cast (CR
-/// 601.2a, 603.2). Both at once refuse.
+/// 601.2a, 603.2), or both, of which the test of the event is not made again (CR 603.4).
 fn cast_lead(
     ev: &Value,
     lead: Option<Effect>,
@@ -745,10 +746,16 @@ fn cast_lead(
         return Ok((Cow::Borrowed(ev), lead));
     };
     let (inner, test) = r?;
-    if lead.is_some() && test.is_some() {
-        return Err(shape("cast zone with an intervening if"));
-    }
-    Ok((Cow::Owned(inner), lead.or(test)))
+    let lead = match (lead, test) {
+        // Wrong lowering (scenario mutant): the "if" alone is asked.
+        (Some(lead), Some(_)) if crate::toggle::on("cast-zone-lost-beside-an-if") => Some(lead),
+        (Some(Effect::Intervening(own)), Some(Effect::Intervening(zone))) => {
+            Some(Effect::Intervening(Cond::All(vec![zone, own])))
+        }
+        (Some(_), Some(_)) => return Err(shape("cast zone with an intervening if")),
+        (lead, test) => lead.or(test),
+    };
+    Ok((Cow::Owned(inner), lead))
 }
 
 /// A triggered ability's arguments `x` with the event `ev` (its own

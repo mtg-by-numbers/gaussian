@@ -41,3 +41,18 @@ fn a_permission_for_the_next_spell_is_undone_saved_and_loaded_as_it_is_used_up()
         each_action_undone_and_forked(name);
     }
 }
+
+/// An added cost: the card shown, a card discarded at random and a counter put on a creature; and what was
+/// controlled as the spell became cast, which a copy and the permanent have or lack (CR 601.2h, 601.2i, 707.10).
+#[test]
+fn an_added_cost_and_what_was_so_as_the_spell_was_cast_are_undone_and_forked() {
+    for name in [
+        "608/a-real-spell-may-show-a-card-of-a-kind-for-more",
+        "608/a-real-counterspell-remembers-the-dragon-controlled-as-it-was-cast",
+        "603/a-real-copy-of-a-creature-spell-draws-for-the-card-shown-alone",
+        "701/a-real-spell-discards-a-card-at-random-as-it-is-cast",
+        "118/a-real-creature-sacrificed-for-the-mana-takes-no-counter",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

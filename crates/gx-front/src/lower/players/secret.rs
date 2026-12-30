@@ -10,6 +10,9 @@
 //! | `ChoseExtreme { highest, player }` | the player's number is that one |
 //! | `PlayerIn { p, Matching { b, ChoseExtreme of b } }` | the same of `p` ([`of_one`]) |
 //!
+//! What the players chose of words or of the players, secretly or not, is written by [`super::vote`] alone, in the
+//! words [`WORD`], [`PLAYER`], [`TIMES`] and [`FOR_PLAYER`] that no parser has.
+//!
 //! The text has no highest number; a question has ([`gx_prog::op::ANY_MOST`]). A lowest above 0 is refused: a
 //! question from there offers too few. So is a secret choice of anything but a number, and a condition on the
 //! numbers of some of the players.
@@ -18,13 +21,23 @@
 
 use super::raw;
 use crate::json::Value;
-use crate::lower::filter::player_ref;
+use crate::lower::filter::{player_ref, player_set};
 use crate::lower::{Refusal, args, kind, shape, statics::is_inert};
 use gx_ir::arith::Expr;
 use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerSet;
 use gx_ir::flow::Cond;
 use gx_ir::secret::{Answer, Secret};
 use gx_ir::value::{Cmp, Value as Num};
+
+/// The choice of a word by one player for one: [`Secret::Word`].
+pub(super) const WORD: &str = "ChosenWord";
+/// The choice of a player: [`Secret::Player`].
+pub(super) const PLAYER: &str = "ChosenPlayer";
+/// How many chose a word: [`Answer::Times`].
+pub(super) const TIMES: &str = "TimesChosen";
+/// How many chose a player: [`Answer::ForPlayer`].
+pub(super) const FOR_PLAYER: &str = "TimesChosenFor";
 
 /// The largest number a question offers: `gx_prog::op::ANY_MOST`, which this crate can't name.
 const MOST: u8 = 250;
@@ -36,6 +49,8 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// The step the operation `k` with arguments `a` is; `None` for no secret choice.
 pub(in crate::lower) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     let step = match k {
+        WORD => word(a),
+        PLAYER => among_players(a),
         "ChooseValue" if matches!(raw(raw(a, "terms")?, "secret"), Some(Value::Bool(true))) => {
             choice(a)
         }
@@ -46,6 +61,59 @@ pub(in crate::lower) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refu
         _ => return None,
     };
     Some(step.map(Effect::Secret))
+}
+
+fn word(a: &Value) -> Result<Secret, Refusal> {
+    let words = at(a, "words").int().and_then(|n| u8::try_from(n).ok());
+    Ok(Secret::Word {
+        by: player_ref(at(a, "by"))?,
+        of: player_ref(at(a, "of"))?,
+        words: words.ok_or_else(|| shape("words of a choice"))?,
+        open: matches!(at(a, "open"), Value::Bool(true)),
+    })
+}
+
+fn among_players(a: &Value) -> Result<Secret, Refusal> {
+    let by = player_ref(at(a, "by"))?;
+    let set = at(a, "among");
+    // CR 102.1: "another player" is any but the one who chooses.
+    let set = if kind(set) == Some("OthersThan") && player_ref(args(set))? == by {
+        PlayerSet::Opponents(by)
+    } else {
+        player_set(set)?
+    };
+    Ok(Secret::Player(by, set))
+}
+
+/// How many chose the word or the player that `v` names.
+pub(in crate::lower) fn times(v: &Value) -> Option<Result<Expr, Refusal>> {
+    match raw(v, "kind")?.str()? {
+        TIMES => {
+            let word = args(v).int().and_then(|n| u8::try_from(n).ok());
+            let word = word.ok_or_else(|| shape("words of a choice"));
+            Some(word.map(|w| Expr::Secret(Answer::Times(w))))
+        }
+        FOR_PLAYER => Some(player_ref(args(v)).map(|p| Expr::Secret(Answer::ForPlayer(p)))),
+        _ => None,
+    }
+}
+
+/// Whether the condition `c` asks what some player chose, or whether one was chosen: settled with the last answer, as
+/// nothing a player does then changes it.
+pub(super) fn is_settled_test(c: &Value) -> bool {
+    let k = |v: &Value| raw(v, "kind").and_then(Value::str).map(str::to_owned);
+    let inner = |v| raw(v, "args");
+    match k(c).as_deref() {
+        Some("ChoseExtreme") => true,
+        Some("Not") => inner(c).is_some_and(is_settled_test),
+        Some("Compare") => (inner(c).and_then(|a| raw(a, "left"))).is_some_and(|l| {
+            let own = inner(l).and_then(|a| raw(a, "number"));
+            k(l).as_deref() == Some(FOR_PLAYER)
+                || k(l).as_deref() == Some("PlayerNumber")
+                    && own.and_then(Value::str) == Some("ChosenNumber")
+        }),
+        _ => false,
+    }
 }
 
 /// The secret choice of one number by one player.

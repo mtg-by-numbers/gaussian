@@ -13,6 +13,8 @@ fn permanents_that_enter_with_more_are_undone_saved_and_loaded() {
         "702/a-real-creature-kicked-with-the-second-kicker-gives-life-for-its-damage",
         "707/a-real-copy-of-a-copier-that-copies-nothing-has-the-counters-of-the-first",
         "707/a-real-copy-keeps-the-copied-counters-when-the-copied-permanent-leaves-with-its-player",
+        "702/a-real-spell-that-gained-bloodthirst-asks-for-the-damage-as-its-creature-enters",
+        "702/a-real-creature-gives-bloodthirst-to-the-other-colourless-creatures-of-its-side",
     ] {
         each_action_undone_and_forked(name);
     }

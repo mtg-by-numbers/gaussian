@@ -258,8 +258,7 @@ fn priced(
     (card, face, own): (u16, u8, u8),
     free: bool,
 ) -> Option<gx_prog::spell::Spell<'_>> {
-    // CR 118.6: the top card's face with no mana cost has none to pay.
-    if !free && (hand_only(own) || prog.face(card, face).no_cost) {
+    if !free && hand_only(own) {
         return None;
     }
     let mut spell = prog.spell(card, face)?;
@@ -423,11 +422,6 @@ fn yard<
     let types = types_of(cx, seat, (slot, card));
     let of = |f: u8| types.get(usize::from(f)).copied().unwrap_or(0);
     for (at, (face, _, t)) in (0..).zip(typed(prog, card, of)) {
-        let printed = prog.face(card, face);
-        // CR 118.6: a face with no mana cost has none to pay.
-        if printed.no_cost {
-            continue;
-        }
         let (open, ok) = match last {
             Some((f, open, ok)) if f == face => (open, ok),
             _ => {

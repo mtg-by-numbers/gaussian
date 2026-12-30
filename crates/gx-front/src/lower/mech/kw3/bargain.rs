@@ -27,8 +27,8 @@ pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
             "Mechanic" => x.get("mechanic").and_then(Value::str).map(str::to_owned),
             "CostBranch" => x.get("keyword").and_then(Value::str).map(str::to_owned),
             "Casting" => (x.get("AdditionalCost"))
-                .is_some_and(crate::lower::casting::optional_evidence)
-                .then(|| "AdditionalCost".to_owned()),
+                .and_then(crate::lower::casting::optional_part)
+                .map(|_| "AdditionalCost".to_owned()),
             _ => None,
         }
     };

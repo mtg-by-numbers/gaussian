@@ -27,7 +27,7 @@ use gx_prog::filter::Filter as Fits;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
-use gx_state::event::emit::{RECORD_WORDS, cast_as, ce_flag, dur, face_change, record_to_words};
+use gx_state::event::emit::{RECORD_WORDS, cast_as, ce_flag, dur, enter_face, face_change, record_to_words};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -260,7 +260,7 @@ impl World {
             &[],
         );
         let to = pack_dest(zone::exile(4), Pos::Top);
-        self.em(|b| Event::zone_move(b, o.to_u32(), to, Cause::Resolve), &[])
+        self.em(|b| Event::zone_move(b, o.to_u32(), to, Cause::Resolve).with_b(enter_face::ON_ADVENTURE), &[])
     }
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
@@ -525,7 +525,7 @@ fn an_adventure_is_cast_by_its_controller() {
     let to = pack_dest(zone::exile(4), Pos::Top);
     let armed = gx_alloc::check::arm();
     let away = w.em(
-        |b| Event::zone_move(b, on.to_u32(), to, Cause::Resolve),
+        |b| Event::zone_move(b, on.to_u32(), to, Cause::Resolve).with_b(enter_face::ON_ADVENTURE),
         &[],
     );
     assert_eq!(armed.disarm(), 0);

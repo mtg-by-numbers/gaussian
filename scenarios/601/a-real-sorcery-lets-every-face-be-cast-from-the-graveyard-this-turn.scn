@@ -8,7 +8,8 @@
 # 7644148f-3b26-447d-9f52-28c94c111b69) or a bestowed (702.103a; Oracle id
 # aedcd2fb-813a-4915-b7b9-ac7479863462) card, and a Room by either door (Oracle id
 # 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7). A half costs its own mana, is exiled instead of going to the
-# graveyard, and the next spell may still be cast. An opponent's graveyard is not covered, and the next turn
+# graveyard, and the next spell may still be cast. The Adventure would exile itself too, so its player says which of the
+# two does (616.1). An opponent's graveyard is not covered, and the next turn
 # nothing is offered.
 scenario a-real-sorcery-lets-every-face-be-cast-from-the-graveyard-this-turn
 cites 601.3e
@@ -113,6 +114,12 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @ad
 
 [expect]
 zone @ad exile

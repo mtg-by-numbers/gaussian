@@ -52,9 +52,17 @@ pub(in crate::lower) fn index(before: &[Value], upto: &[Value]) -> Result<Option
         .transpose()
 }
 
-/// Number of effects `before` lowers to.
+/// Number of effects `before` lowers to. When one of them reads an earlier one itself, it is counted with that
+/// read marked, as the whole body is (CR 608.2c).
 pub(in crate::lower) fn start(before: &[Value]) -> Result<usize, Refusal> {
-    Ok(instructions(before)?.len())
+    let why = match instructions(before) {
+        Ok(v) => return Ok(v.len()),
+        Err(why) => why,
+    };
+    match m1_thisway::rewrite(before)? {
+        Some(marked) => Ok(instructions(&marked)?.len()),
+        None => Err(why),
+    }
 }
 
 /// The instruction that an earlier result names.
@@ -1274,12 +1282,12 @@ fn destroyed(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
 
 /// The one instruction that does `what` before the read `n` in the same arm of the "if" or "may"
 /// `ins[j]`, when nothing before that does it too (CR 608.2c): what it moved is named by the index
-/// of `ins[j]`, as `result_set` names it.
+/// of `ins[j]`, as `result_set` names it. With a result it is the instruction that has it.
 fn own_arm<'a>(
     ins: &'a [Value],
     j: usize,
     n: &Value,
-    what: &str,
+    (what, r): (&str, Option<i64>),
 ) -> Result<Option<Producer<'a>>, Refusal> {
     fn only(v: &Value, what: &str) -> Option<i64> {
         match v {
@@ -1295,7 +1303,13 @@ fn own_arm<'a>(
     }
     let at = ins.get(j).filter(|x| kind(x) != Some("Effect"));
     let all: usize = ins.iter().take(j + 1).map(|x| doers(x, what)).sum();
-    let Some(r) = at.filter(|_| all == 1).and_then(|x| only(x, what)) else {
+    let r = match r {
+        Some(r) => at
+            .filter(|x| find(x, r).is_some_and(|o| does(o, what)))
+            .map(|_| r),
+        None => at.filter(|_| all == 1).and_then(|x| only(x, what)),
+    };
+    let Some(r) = r else {
         return Ok(None);
     };
     let found = crate::lower::result_set::producer(ins, j, n, r)?;
@@ -1317,8 +1331,8 @@ fn measured(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let what = a.get("what").and_then(Value::str);
     let who = by(a.get("by"))?;
     let r = a.get("result").and_then(Value::int);
-    let p = match what.filter(|_| r.is_none()) {
-        Some(w) => own_arm(ins, j, n, w)?,
+    let p = match what {
+        Some(w) => own_arm(ins, j, n, (w, r))?,
         None => None,
     };
     let p = p.map_or_else(|| producer(ins, j, r, what), Ok)?;
@@ -1328,6 +1342,7 @@ fn measured(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         (Some("Returned"), By::You) if p.to("OwnersHand") && m.str() == Some("Count") => YOURS,
         (Some("Milled"), By::Nobody) if m.get("Total").is_some() => ALL,
         (Some("Exiled"), By::Nobody) if m.get("Of").is_some() && p.exiles_top_card() => ALL,
+        (Some("Exiled"), By::Nobody) if m.get("Total").is_some() && r.is_some() => ALL,
         _ => return Err(shape("earlier read")),
     };
     Ok(Some(mark(n, p.at, how)))

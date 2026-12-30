@@ -47,6 +47,7 @@ fn an_offer_to_every_player_is_undone_forked_and_saved() {
         "101/a-real-spell-is-countered-once-a-player-discards-three",
         "118/a-real-attacker-deals-no-damage-once-a-player-exiles-three-cards",
         "118/a-real-search-gives-the-card-or-draws-three",
+        "118/a-real-kraken-is-tapped-by-an-opponents-tapped-creature",
     ] {
         each_action_undone_and_forked(name);
     }

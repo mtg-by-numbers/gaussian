@@ -139,14 +139,38 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<Paid, StepError> {
     let at = f.at as usize;
     let part = cx.read(at + PART, 1) as u8;
-    let owed = usize::from(l.n.saturating_sub(u16::from(part >> 4)));
+    let owed = l.n.saturating_sub(u16::from(part >> 4));
     let me = super::who(cx, f, ab).1;
-    let mut left = fitting(cx, seat, me, l);
+    let fits = fitting(cx, seat, me, l);
+    let Some(taken) = draw(cx, seat, fits, owed)? else {
+        return Ok(Paid::Fail);
+    };
+    // CR 400.7j: the card's number as it was in hand, read before it moves.
+    for si in members(&taken, 0) {
+        super::power_x::record_paid(cx, f, ab, l, si)?;
+    }
+    cx.set(at + PART, 1, u64::from(nx))?;
+    let (mut n, by) = (0, event::by(cx, f, ab));
+    for si in members(&taken, 0) {
+        n = event::stage(cx, n, (l.kind, 1), si, by)?;
+    }
+    several::move_all(cx, f.at, n)?;
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// `owed` cards at random among those `left` of `seat`'s hand (CR 701.9b), one result for each; `None` where
+/// there are fewer.
+pub(in crate::control) fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut left: SlotSet,
+    owed: u16,
+) -> Result<Option<SlotSet>, StepError> {
     let mut taken: SlotSet = [0; SLOT_WORDS];
     for _ in 0..owed {
         let n = left.iter().map(|w| w.count_ones()).sum::<u32>();
         if n == 0 {
-            return Ok(Paid::Fail);
+            return Ok(None);
         }
         let x = pick(cx, n)?;
         let b = cx.batch()?;
@@ -159,20 +183,12 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             .filter(|&s| holds(&left, s))
             .nth(x as usize);
         let Some(slot) = card else {
-            return Ok(Paid::Fail);
+            return Ok(None);
         };
-        // CR 400.7j: the card's number as it was in hand, read before it moves.
-        super::power_x::record_paid(cx, f, ab, l, usize::from(slot))?;
         flip(&mut left, slot);
         flip(&mut taken, slot);
     }
-    cx.set(at + PART, 1, u64::from(nx))?;
-    let (mut n, by) = (0, event::by(cx, f, ab));
-    for si in members(&taken, 0) {
-        n = event::stage(cx, n, (l.kind, 1), si, by)?;
-    }
-    several::move_all(cx, f.at, n)?;
-    Ok(Paid::On(Flow::Continue))
+    Ok(Some(taken))
 }
 
 /// The cards in `seat`'s hand that pass random leg `l`.

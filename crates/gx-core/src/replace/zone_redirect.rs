@@ -172,6 +172,12 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
         let hand = u16::from(crate::exec::zone_code::HAND);
         return Ok(super::redirect_row(g, rows, at, &ev, hand, false));
     }
+    if arg == routine::ON_ADVENTURE {
+        // CR 716.3d: the move says why the card is exiled, for no other exile lets it be played.
+        let exile = u16::from(crate::exec::zone_code::EXILE);
+        let own = ev.with_b(ev.b | enter_face::ON_ADVENTURE);
+        return Ok(super::redirect_row(g, rows, at, &own, exile, false));
+    }
     if let Some(more) = routine::more_counters(routine::code(routine::ZONE_REPL, arg)) {
         // Engine point (CR 614.1c, wrong): it enters with none more.
         if !gx_state::mutant::on("enters-with-more-dropped") {

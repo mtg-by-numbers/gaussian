@@ -98,8 +98,8 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         | Effect::SkipYourNextUntap(s)
         | Effect::SkipNextUntapLive(s)
         | Effect::BecomeRenowned(s)
-        | Effect::MayPlayThisTurn(s, _)
-        | Effect::ExiledGains(s, _) => obj_set(s, seen),
+        | Effect::MayPlayThisTurn(s, _) => obj_set(s, seen),
+        Effect::ExiledGains(s, _) => acted(s, seen),
         Effect::SkipSeatsNextUntap(p, s) => {
             player_ref(*p, seen);
             obj_set(s, seen);
@@ -193,6 +193,19 @@ fn pick(x: &Pick, seen: &mut Seen) {
     }
 }
 
+/// The players a [`Secret`] names: who chooses, for whom, and who may be chosen.
+fn secret(s: &Secret, seen: &mut Seen) {
+    if let Secret::Word { of, .. } = s {
+        player_ref(*of, seen);
+    }
+    if let Secret::Player(_, among) = s {
+        player_set(among, seen);
+    }
+    if let Some(p) = s.by() {
+        player_ref(p, seen);
+    }
+}
+
 /// The planned effects (seams M1T-IR, SK-CHOOSE, M1-IR2), fights and
 /// sacrifices: the players, sets and objects they read, and a delayed
 /// trigger's followed target.
@@ -257,9 +270,9 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::KeepPlayer(p)
         | Effect::LookAtHand(p)
         | Effect::ChooseCardName(p, _)
-        | Effect::Secret(Secret::Number(p, ..))
         | Effect::LookAtTop { whose: p, .. }
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),
+        Effect::Secret(s) => secret(s, seen),
         Effect::CopySpell(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
@@ -318,8 +331,16 @@ fn delayed_trigger(d: &gx_ir::ability::DelayedTrigger, seen: &mut Seen) {
     }
 }
 
+/// The objects an instruction acts on, the card a cost exiled among them (CR 118.3, 400.7j).
+pub(super) fn acted(s: &ObjSet, seen: &mut Seen) {
+    match s {
+        ObjSet::One(ObjRef::Paid(p @ 0..8)) => held_paid(*p, true, seen),
+        s => obj_set(s, seen),
+    }
+}
+
 /// Notes the object cost part `k < 8` paid as held by a delayed trigger, or by a token copy
-/// when `copy` (CR 603.7c, 400.7j, 707.2): a reference of the body like any other.
+/// or by an instruction on the card itself, when `copy` (CR 603.7c, 400.7j, 707.2): a reference of the body like any other.
 pub(super) fn held_paid(k: u8, copy: bool, seen: &mut Seen) {
     seen.refs
         .push((ObjRef::Paid(k), crate::routine::asof::Read::Act));

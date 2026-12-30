@@ -59,6 +59,30 @@ impl CopyOriginal {
         Some((e.copy as u16, (e.copy >> 16) as u8, source))
     }
 
+    /// What was paid for it of its optional costs, and noted as it was cast (`kick::MASK`); 0 for an ability.
+    pub(super) fn options<G: EmitStore + ?Sized>(&self, g: &mut G) -> u16 {
+        let r = g.regions();
+        let flags = match self.row {
+            None => (r.slots.get(usize::from(self.obj.slot))).map(chars::paid_options),
+            Some(row) => (r.lki.get(row as usize))
+                .and_then(|l| lki_row_spell(l, r.lki_spill))
+                .map(|s| s.cast_flags),
+        };
+        flags.unwrap_or(0) & gx_prog::casting::kick::MASK
+    }
+
+    /// How many seats after `seat` the player sits who controls it, or last did (CR 608.2h).
+    pub(super) fn seats_after<G: EmitStore + ?Sized>(&self, g: &mut G, seat: u8) -> u8 {
+        let r = g.regions();
+        let of = match self.row {
+            None => (r.slots.get(usize::from(self.obj.slot))).map(|s| s.controller()),
+            Some(row) => r.lki.get(row as usize).map(|l| l.controller()),
+        };
+        of.map_or(0, |of| {
+            ((usize::from(of) + r.n - usize::from(seat)) % r.n.max(1)) as u8
+        })
+    }
+
     /// Its targets, as it has them or last had them (CR 608.2h), and how many.
     pub(crate) fn run<G: EmitStore + ?Sized>(&self, g: &mut G) -> ([u32; MAX_TARGETS], usize) {
         let Some(row) = self.row else {

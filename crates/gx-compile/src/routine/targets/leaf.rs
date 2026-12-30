@@ -55,8 +55,8 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::PayEnergyValue(v)
             | CostPart::ManaCounted { x: v, .. } => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
-            // The object whose mana cost is paid (CR 118.6).
-            CostPart::ManaCostOf(r) => obj_ref(*r, seen),
+            // The object whose mana cost is paid (CR 118.6), and the one unattached (CR 701.3d).
+            CostPart::ManaCostOf(r) | CostPart::Unattach(r) => obj_ref(*r, seen),
             // A tap of other permanents reads its set, so a target the set
             // names is a target the activation announces (CR 602.2b,
             // 702.122a).

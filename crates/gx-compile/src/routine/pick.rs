@@ -32,7 +32,7 @@ use crate::filter::Refusal;
 use crate::toggle::on;
 use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation};
-use gx_ir::library::Library;
+use gx_ir::library::{Chosen, Dest, Library, Turned};
 use gx_ir::players::Seats;
 use gx_ir::value::Value;
 use gx_prog::op::choose_hand::{self, rule};
@@ -243,11 +243,12 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         return Err("engine:pick in two branches".into());
     }
     c.picks_group |= matches!(x.from, ObjSet::EventGroup);
+    let enter = one_instruction_put(x, t.effects);
     let (set, rest) = match x.each {
-        Some(seats) => by_each(x, seats, c, t)?,
+        Some(seats) => by_each(x, seats, enter, c, t)?,
         None => {
             let set = empty(t)?;
-            let rest = offered(x, &x.from, (set, &|mode| mode), c, t)?;
+            let rest = offered(x, &x.from, (set, enter, &|mode| mode), c, t)?;
             (set, rest)
         }
     };
@@ -274,6 +275,7 @@ pub(super) fn empty(t: &mut Text<'_>) -> Result<u8, Refusal> {
 fn by_each(
     x: &Pick,
     (loops, k): (Seats, u8),
+    enter: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(u8, Option<u8>), Refusal> {
@@ -310,10 +312,10 @@ fn by_each(
     let done = match &votes {
         Some(votes) => players::votes::each((s, Some(set)), c, t, |c, t| {
             t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
-            offered(&one, &from, (set, &told), c, t)?;
+            offered(&one, &from, (set, enter, &told), c, t)?;
             votes.vote(set, c, t)
         }),
-        None => offered(&one, &from, (set, &told), c, t).map(|_| ()),
+        None => offered(&one, &from, (set, enter, &told), c, t).map(|_| ()),
     };
     t.bound.pop();
     done?;
@@ -341,7 +343,7 @@ fn by_each(
 fn offered(
     x: &Pick,
     from: &ObjSet,
-    (set, told): (u8, &dyn Fn(u8) -> u8),
+    (set, enter, told): (u8, bool, &dyn Fn(u8) -> u8),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<u8>, Refusal> {
@@ -358,7 +360,7 @@ fn offered(
         None => None,
     };
     let rule = rule_of(x, c, t)?;
-    let k = word(x, told, c, t)?;
+    let k = word(x, enter, told, c, t)?;
     let word = t.next;
     let op = if x.at_random {
         "CHOOSE_RANDOM"
@@ -449,9 +451,52 @@ fn rule_of(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal>
     })
 }
 
+/// Whether `x` and the `Library::Put` immediately after it in `list` are one instruction
+/// putting the picked cards onto the battlefield (CR 608.2d, 101.2, 614.17), rather than
+/// separate "choose ... then put" instructions (CR 608.2c).
+fn one_instruction_put(x: &Pick, list: &[Effect]) -> bool {
+    if x.pile || x.votes || x.at_random {
+        return false;
+    }
+    let Some(next) =
+        crate::walk::next_after(list, &|e| matches!(e, Effect::Pick(p) if p.keep == x.keep))
+    else {
+        return false;
+    };
+    let next = match next {
+        Effect::Kept(_, inner) => inner,
+        e => e,
+    };
+    let Effect::Library(lib) = next else {
+        return false;
+    };
+    let Library::Put {
+        from: Chosen::Set(ObjSet::Moved(k)),
+        to,
+        controller,
+        ..
+    } = &**lib
+    else {
+        return false;
+    };
+    if *k != x.keep {
+        return false;
+    }
+    if let Some((_, b)) = x.each {
+        return x.by == PlayerRef::Bound(b) && *to == Dest::BattlefieldUnderOwner;
+    }
+    match to {
+        Dest::BattlefieldTurned(Turned::FaceDown(_)) => x.by == *controller,
+        Dest::Battlefield | Dest::BattlefieldTurned(_) => x.up_to && x.by == *controller,
+        Dest::BattlefieldUnderOwner => x.up_to && x.by == PlayerRef::You,
+        _ => false,
+    }
+}
+
 /// The register of the pick's seat word.
 fn word(
     x: &Pick,
+    enter: bool,
     told: &dyn Fn(u8) -> u8,
     c: &mut Compiled,
     t: &mut Text<'_>,
@@ -459,6 +504,7 @@ fn word(
     // Test-only wrong compile (CR 608.2d): fewer may be picked, or may not.
     let forced = on("split-found-choice-skipped");
     let up_to = !forced && x.up_to != on("pick-up-to-swapped");
+    let enter_bit = if enter { choose_hand::ENTER } else { 0 };
     let (least, most) = match &x.n {
         None if forced => (u8::MAX, u8::MAX),
         // Wrong compile (scenario mutant `PileNeedsAnObject`, CR 700.3d): a pile may not be empty.
@@ -471,7 +517,13 @@ fn word(
             (if up_to { 0 } else { n }, n)
         }
         Some(n) => {
-            return discard::picked::counted((n, up_to), &x.by, told(choose_hand::AMONG), c, t);
+            return discard::picked::counted(
+                (n, up_to),
+                &x.by,
+                told(choose_hand::AMONG | enter_bit),
+                c,
+                t,
+            );
         }
     };
     // Wrong compile (scenario mutant `PilesYouSeparate`, CR 700.3): the controller separates them.
@@ -484,7 +536,7 @@ fn word(
     let mode = if x.pile {
         choose_hand::PILE
     } else {
-        choose_hand::AMONG
+        choose_hand::AMONG | enter_bit
     };
     emit_choose_hand_word(k, &seat, least, most, told(mode), c, t);
     Ok(k)

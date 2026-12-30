@@ -3,6 +3,7 @@
 //! append a variant here.
 
 use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use crate::flow::Cond;
 use crate::value::Value;
 
 /// The binding of the player the controller clashes with (CR 701.30b), and of whether the
@@ -175,6 +176,9 @@ pub enum KeywordAct {
         chooser: PlayerRef,
         /// The players to choose from.
         from: PlayerSet,
+        /// Of those, only the players of whom this is true, whom it names by the bound number before it ("a player
+        /// with the most life or tied for most life").
+        only: Option<(u8, Cond)>,
         /// Whether chance picks, and nobody chooses.
         at_random: bool,
         /// What that player gains control of, or gets onto the battlefield, when the choice is made only for

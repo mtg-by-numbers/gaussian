@@ -176,13 +176,10 @@ fn asked_again(mut a: Ability) -> Ability {
 }
 
 /// "This spell can't be countered" (CR 101.2): a `Scoped` static of the stack
-/// that prohibits a counter of its own source spell. Any other static or
-/// scope shape refuses `shape:cant be countered`.
+/// that prohibits a counter of its own source spell, always or while a condition holds (CR 611.3a). Any
+/// other static or scope shape refuses `shape:cant be countered`.
 fn cant_be_countered(x: &Value) -> Result<Ability, Refusal> {
     let refuse = || shape("cant be countered");
-    if !null(x.get("condition")) {
-        return Err(refuse());
-    }
     let inner = field(x, "ability");
     if kind(inner) != Some("Static") {
         return Err(refuse());
@@ -192,7 +189,15 @@ fn cant_be_countered(x: &Value) -> Result<Ability, Refusal> {
         return Err(refuse());
     }
     match field(a, "changes").arr().unwrap_or(&[]) {
-        [one] if prohibits_counter(one) => Ok(Ability::CantBeCountered),
+        [one] if prohibits_counter(one) => Ok(match x.get("condition") {
+            // Scoped wrong lowering (CR 611.3a): it never can be.
+            Some(c)
+                if !null(Some(c)) && !crate::toggle::on("uncounterable-whatever-the-condition") =>
+            {
+                Ability::CantBeCountered(Some(Box::new(super::flow::condition(c)?)))
+            }
+            _ => Ability::CantBeCountered(None),
+        }),
         _ => Err(refuse()),
     }
 }

@@ -26,7 +26,7 @@
 
 use crate::filter::Refusal;
 use crate::replace::{ProgFilters, ReplDef, class, filter, kind, qual, routine};
-use gx_ir::ability::Repl;
+use gx_ir::ability::{Repl, ResolvesTo};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{CardType, Filter, ObjRef, Relation, Zone};
 
@@ -130,6 +130,43 @@ fn to_library(to: &Destination, reveal: bool) -> Result<u16, Refusal> {
     Ok(routine::code(routine::ZONE_REPL, end))
 }
 
+/// The move of a permanent that leaves the battlefield, wherever it goes.
+fn leaving() -> u16 {
+    // Wrong compile (scenario mutant `LeavesExiledAsItDies`): only its death is changed.
+    if crate::toggle::on("leaves-exiled-as-it-dies") {
+        crate::replace::DIE
+    } else {
+        crate::replace::LEAVES
+    }
+}
+
+/// The qualifier and the filter of the spells sent elsewhere as they resolve (CR 608.2n).
+fn resolving(spells: &Filter, pf: &mut ProgFilters<'_>) -> Result<(u8, u16), Refusal> {
+    crate::routine::linked::refuse_unlinked("a replacement")?;
+    let affected = match spells {
+        Filter::SameObject(ObjRef::Source) => filter::SELF,
+        f => pf.going(f)?,
+    };
+    // Wrong compile (scenario mutant `CounteredExiledToo`): a countered spell goes there too.
+    let any = crate::toggle::on("as-resolves-however-it-leaves");
+    Ok((if any { qual::ANY } else { qual::RESOLVED }, affected))
+}
+
+/// The routine that sends a spell elsewhere than to a graveyard as it resolves (CR 608.2n, 614.1a).
+fn resolves(to: ResolvesTo) -> u16 {
+    match to {
+        ResolvesTo::Exile => routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+        ResolvesTo::Rebound => routine::code(routine::MADNESS, gx_prog::repl::rebound::ARG),
+    }
+}
+
+impl crate::replace::ReplDef {
+    /// Whether it exiles a spell with rebound's delayed trigger (CR 702.88a).
+    pub fn gives_rebound(&self) -> bool {
+        self.routine == resolves(ResolvesTo::Rebound)
+    }
+}
+
 /// The filter of what dies.
 fn dying(objects: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
     let affected = match objects {
@@ -200,13 +237,13 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             crate::routine::linked::refuse_unlinked("a replacement")?;
             (GRAVEYARD, to_library(to, true)?, pf.going(objects)?)
         }
+        Repl::AsResolves(spells, to) => {
+            let affected;
+            (qualifier, affected) = resolving(spells, pf)?;
+            (TO_GRAVEYARD, resolves(*to), affected)
+        }
         Repl::LeavesExiled => (
-            // Wrong compile (scenario mutant `LeavesExiledAsItDies`): only its death is changed.
-            if crate::toggle::on("leaves-exiled-as-it-dies") {
-                crate::replace::DIE
-            } else {
-                crate::replace::LEAVES
-            },
+            leaving(),
             routine::code(routine::REDIRECT, routine::ZONE_EXILE),
             filter::SELF,
         ),

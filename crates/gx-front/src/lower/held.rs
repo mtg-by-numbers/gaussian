@@ -66,6 +66,9 @@
 //!
 //! `52b88034` destroys a target of each opponent. A published note of 2014 passes over an opponent with nothing
 //! legal; another card's, of 2018, removes such an ability (CR 603.3d). Off until the rules say which.
+//!
+//! `e5e2e4ef` may exile the card that died, and is asked that also when the card has left the graveyard (CR 608.2d).
+//! Off until the question looks for the card first.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -125,6 +128,9 @@ const X_NEEDS_MANA: &str = "engine:an X of cards counts one that the mana needs 
 /// The refusal of a card whose published note passes over a player with nothing legal to target.
 const PASSED_OVER: &str = "rules:a target for each opponent where one has none (CR 601.2c, 603.3d)";
 
+/// The refusal of a card that may exile a card, and is asked also when that card has left.
+const GONE_ASKED: &str = "compile:a card that has left is offered to be exiled (CR 608.2d)";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -146,6 +152,7 @@ const HELD: &[(&str, &str)] = &[
     ("fd26127d-6807-41e3-9dcf-20ef257d71d3", TOKEN_GONE),
     ("7d309b18-8dc5-41ee-888c-e275761029e7", AURA_UNHELD),
     ("472efb69-47c8-4c93-b60a-f6dba4364b8c", MOVED_TWICE),
+    ("e5e2e4ef-1d78-41eb-b634-1a90d4cb7125", GONE_ASKED),
     ("27e0948b-9916-473b-8d8c-a51bdfbc7457", GIVEN_ESCAPE),
     ("6316158c-2f66-4dc4-b78c-c6ff7c39bb77", GIVEN_ESCAPE),
     ("fd06d110-417c-42f5-a7b2-fd032f631dd2", GIVEN_ESCAPE),

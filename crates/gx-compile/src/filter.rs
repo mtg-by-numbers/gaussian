@@ -545,6 +545,8 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
         ObjRef::Target(i) => relation::compile(i, neg, site)?,
         ObjRef::HostOfTarget(i) => relation::host_of_target(i, neg)?,
         ObjRef::EventSubject => Lit::Atom(atom::EVENT_OBJECT, op, 1),
+        // CR 113.10, 201.5a: an activation has no event, so its cost keeps the giver there.
+        ObjRef::GrantingObject if site == Site::Cost => Lit::Atom(atom::EVENT_OBJECT, op, 1),
         // CR 400.7e, 603.3d: the card the event's object became.
         ObjRef::EventDestination if site == Site::TriggerTarget => {
             Lit::Atom(atom::EVENT_OBJECT, op, atom::BECAME)

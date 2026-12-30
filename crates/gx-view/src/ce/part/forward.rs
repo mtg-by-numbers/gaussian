@@ -525,7 +525,7 @@ macro_rules! forward_program {
         fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
             $inner.player_rules(card, face)
         }
-        fn cant_be_countered(&$s, card: u16, face: u8) -> bool {
+        fn cant_be_countered(&$s, card: u16, face: u8) -> Option<&gx_prog::spell::Cond> {
             $inner.cant_be_countered(card, face)
         }
         fn trigger_cant_be_countered(&$s, routine: u16) -> bool {

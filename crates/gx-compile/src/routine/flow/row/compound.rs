@@ -91,7 +91,7 @@ pub(crate) fn name_watch(
 }
 
 /// The expression a condition compares with a number, or `None`.
-fn watched(k: &C) -> Option<&Expr> {
+pub(super) fn watched(k: &C) -> Option<&Expr> {
     match k {
         C::Compare(Value::Expr(e), ..) | C::Compare(_, _, Value::Expr(e)) => Some(e),
         C::Not(x) | C::OnEvent(x) => watched(x),

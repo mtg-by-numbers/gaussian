@@ -552,3 +552,158 @@ fn no_seat_can_tell_what_another_chose_secretly_before_all_is_revealed() {
         }
     }
 }
+
+/// CR 402.3, 400.7: p1 holds two equal cards, puts one of them back on top of the library, takes it back into the hand and
+/// discards one. Only p1 can tell whether that is the one that was put back.
+#[test]
+fn no_seat_can_tell_that_the_discarded_card_had_been_put_back() {
+    let game = |back: &str| {
+        let text = format!(
+            "scenario put-back-and-discarded\ncites 402.3\nsource cr-rule 402.3\nseats 4\nformat commander\ntag draw\n\n\
+             [setup]\ncard p1 hand \"Filler Card\" as @a\ncard p1 hand \"Filler Card\" as @b\n\
+             card p1 library \"Filler Card\" x 8\ncard p2 library \"Filler Card\" x 8\n\
+             card p3 library \"Filler Card\" x 8\ncard p4 library \"Filler Card\" x 8\nturn p1 main1\npriority p1\n\n\
+             [actions]\np1 op MOVE {back} library\np1 op MOVE {back} hand\np1 op DISCARD p1 1 0\np1 choose @a\n\n\
+             [expect]\nzone @a graveyard\nzone @b hand\n"
+        );
+        dsl::parse(&text).unwrap_or_else(|e| panic!("{e:?}"))
+    };
+    let told = twin::told(&game("@a"), &game("@b")).expect("plays");
+    for (seat, what) in told.iter().enumerate() {
+        println!("p{}: {what}", seat + 1);
+    }
+    assert!(!told[0].is_empty(), "p1 knows which card was put back");
+    assert!(told[1..].iter().all(String::is_empty), "{told:?}");
+    if gx_state::mutant::LIVE {
+        let wrong = twin::told_with_true_incarnation(&game("@a"), &game("@b")).expect("plays");
+        for (i, what) in wrong[1..].iter().enumerate() {
+            assert!(
+                what.contains("INCARNATION") && what.contains("4 vs 2"),
+                "wrong engine should leak incarnation to p{}, got: {what:?}",
+                i + 2
+            );
+        }
+    }
+}
+
+/// CR 402.3, 400.7 (#7953): one card is cycled twice with the first ability still on the stack,
+/// moving between hand and library in between in one game and another card moving in the other.
+/// Numbering by publicly observable links (not raw numeric neighbours) gives p2..p4 identical
+/// copies; preserving raw numeric neighbours leaks `5 vs 4`.
+#[test]
+fn no_seat_can_tell_hidden_moves_between_two_cycles_of_one_card() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let game = |moved: &str| {
+        let text = format!(
+            "scenario twin-cycle\ncites 402.3\nsource cr-rule 402.3\nseats 4\nformat commander\n\
+             tag oracle multiplayer\ndef \"Cyc\" oracle 07237694-b5d5-4c92-a429-55e343b8dd1c\n\n\
+             [setup]\nautopay\ncard p1 hand \"Cyc\" as @a\ncard p1 hand \"Cyc\" as @b\nmana p1 {{4}}\n\
+             card p1 library \"Filler Card\" x 8\ncard p2 library \"Filler Card\" x 8\n\
+             card p3 library \"Filler Card\" x 8\ncard p4 library \"Filler Card\" x 8\n\
+             turn p1 main1\npriority p1\n\n\
+             [actions]\np1 activate @a discard @a\np1 op MOVE @a hand\n\
+             p1 op MOVE {moved} library\np1 op MOVE {moved} hand\np1 activate @a discard @a\n\n\
+             [expect]\nzone @a graveyard\n"
+        );
+        dsl::parse(&text).unwrap_or_else(|e| panic!("{e:?}"))
+    };
+    let (a, b) = (game("@a"), game("@b"));
+    let told = twin::told(&a, &b).expect("plays");
+    assert!(told[1..].iter().all(String::is_empty), "{told:?}");
+    if gx_state::mutant::LIVE {
+        let wrong =
+            twin::told_with_mutant("seat-copy-keeps-raw-incarnation-neighbours", &a, &b)
+                .expect("plays");
+        for (i, what) in wrong[1..].iter().enumerate() {
+            assert!(
+                what.contains("INCARNATION") && what.contains("5 vs 4"),
+                "wrong engine should leak gap to p{}, got: {what:?}",
+                i + 2
+            );
+        }
+    }
+}
+
+/// Two games that differ only in which of two equal cards, `@a` or `@b` for each `{moved}` in `play`, made a trip that
+/// only p1 sees: no other player can tell them apart, and under the wrong engine each of them can.
+fn a_hidden_trip_is_told_to_nobody_else(defs: &str, setup: &str, play: &str, wrong: &'static str) {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let library: String = (1..5)
+        .map(|p| format!("card p{p} library \"Filler Card\" x 8\n"))
+        .collect();
+    let game = |moved: &str| {
+        let text = format!(
+            "scenario twin-hidden-trip\ncites 402.3\nsource cr-rule 402.3\nseats 4\nformat commander\n\
+             tag oracle multiplayer\n{defs}\n[setup]\n{setup}{library}turn p1 main1\npriority p1\n\n\
+             [actions]\n{}",
+            play.replace("{moved}", moved)
+        );
+        dsl::parse(&text).unwrap_or_else(|e| panic!("{e:?}"))
+    };
+    let (a, b) = (game("@a"), game("@b"));
+    let told = twin::told(&a, &b).expect("plays");
+    assert!(told[1..].iter().all(String::is_empty), "{play}: {told:?}");
+    if gx_state::mutant::LIVE {
+        let told = twin::told_with_mutant(wrong, &a, &b).expect("plays");
+        let all = told[1..].iter().all(|w| !w.is_empty());
+        assert!(all, "{play}: {wrong} is not seen: {told:?}");
+    }
+}
+
+/// CR 402.3, 400.7 (#7953): a permanent whose ability is on the stack goes to the hand. Then it, or another card with the
+/// same name, goes into the library and comes back, and in the end the first one is discarded, put onto the battlefield or
+/// still in the hand.
+#[test]
+fn no_seat_can_tell_what_a_returned_permanent_did_in_the_hand() {
+    let defs = "def \"Ping\" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe\n";
+    let setup = "card p1 battlefield \"Ping\" as @a\ncard p1 hand \"Ping\" as @b\n";
+    let ends = [
+        "p1 op DISCARD p1 1 0\np1 choose @a\n",
+        "p1 op MOVE @a battlefield\n",
+        "",
+    ];
+    for end in ends {
+        let play = format!(
+            "p1 activate @a target p2\np1 op MOVE @a hand\np1 op MOVE {{moved}} library\np1 op MOVE {{moved}} hand\n{end}"
+        );
+        a_hidden_trip_is_told_to_nobody_else(defs, setup, &play, "seat-copy-names-what-was-in-a-hand");
+    }
+}
+
+/// CR 402.3, 608.2h (#7953): an Aura that was cast from the hand is attached to a creature that leaves. When nothing asks
+/// any more what the creature last was, the copy says nothing of the Aura that was on it.
+#[test]
+fn no_seat_can_tell_from_a_freed_last_known_row_what_an_aura_did_in_the_hand() {
+    let defs = "def \"Host\" oracle 41129dc1-be88-4198-94f9-032817a79bc7\n\
+                def \"Aura\" oracle 0b633017-bfdf-47cd-a60f-c93816b47e9c\n\
+                def \"Door\" oracle 0214805d-d207-42da-a25f-2a8e1990904e\n";
+    let setup = "card p1 battlefield \"Host\" as @g\ncard p1 hand \"Aura\" as @a\ncard p1 hand \"Aura\" as @b\n\
+                 card p1 hand \"Door\" as @door\nautopay\nmana p1 {R}{R}{R}{W}{W}{W}{W}{W}\n";
+    let pass = "p1 pass\np2 pass\np3 pass\np4 pass\n";
+    let play = format!(
+        "p1 op MOVE {{moved}} library\np1 op MOVE {{moved}} hand\np1 cast @a target @g\n{pass}\
+         p1 activate @g target p2\np1 cast @door target @g\n{pass}{pass}"
+    );
+    a_hidden_trip_is_told_to_nobody_else(defs, setup, &play, "seat-copy-keeps-freed-spill");
+}
+
+/// CR 402.3, 614.6 (#7953): a creature that came from the hand explores, and another text is run in place of that. While
+/// that text asks something, the event that waits names the creature by the number that the copy gives it.
+#[test]
+fn no_seat_can_tell_from_an_event_that_waits_what_its_creature_did_in_the_hand() {
+    let defs = "def \"Warden\" oracle d80562c2-cf90-43a4-9721-28da40fdfeed\n\
+                def \"Scout\" oracle ec3911c0-686f-4c78-838d-a683eed6c01c\n\
+                def \"Twice\" oracle 0171861e-98d5-4e58-834f-899d8ad7acea\n";
+    let setup = "card p1 battlefield \"Warden\"\ncard p1 hand \"Scout\" as @a\ncard p1 hand \"Scout\" as @b\n\
+                 card p1 hand \"Twice\" as @c\nmana p1 {1}\n";
+    let pass = "p1 pass\np2 pass\np3 pass\np4 pass\n";
+    let play = format!(
+        "p1 op MOVE {{moved}} library\np1 op MOVE {{moved}} hand\np1 op MOVE @c battlefield\n{pass}\
+         p1 op MOVE @a battlefield\n{pass}\n[expect]\ndecision p1 choose\n"
+    );
+    a_hidden_trip_is_told_to_nobody_else(defs, setup, &play, "seat-copy-keeps-the-replaced-object");
+}

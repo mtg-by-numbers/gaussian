@@ -8,7 +8,8 @@
 # 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389), a prototyped (719.3; Oracle id
 # 7644148f-3b26-447d-9f52-28c94c111b69) or a bestowed (702.103a; Oracle id
 # aedcd2fb-813a-4915-b7b9-ac7479863462) card, and a Room by either door. Each costs its own mana, and is
-# exiled instead of going to the graveyard. The next turn nothing is offered.
+# exiled instead of going to the graveyard; the Adventure would exile itself too, and its player says which of the two
+# does (616.1). The next turn nothing is offered.
 scenario a-real-room-lets-every-face-be-cast-from-the-graveyard-this-turn
 cites 601.3e
 source cr-rule 601.3e
@@ -94,6 +95,12 @@ count p1 hand 1
 p1 cast @ad face 1 as inset
 p1 pass
 p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @ad
 
 [expect]
 zone @ad exile

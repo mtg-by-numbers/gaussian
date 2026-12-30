@@ -24,6 +24,7 @@ use gx_ir::library::{Library, PlayUntil};
 use gx_ir::pay::{Pay, PayBy};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
+use gx_prog::op::{Instr, Opcode};
 
 /// "Exile target card from a graveyard."
 fn exile_target() -> Ability {
@@ -194,10 +195,10 @@ fn an_exile_without_a_target_links_each_card() {
     assert_eq!(ops(&row, 0), text(want));
 }
 
-/// CR 406.4: a card nobody may look at is chosen at random, which a pick list is not.
+/// CR 406.4: a card nobody may look at is chosen at random, and a pick of as many as the player likes is none.
 #[test]
-fn a_pick_among_cards_exiled_face_down_refuses() {
-    let pick = |hidden: bool| {
+fn a_pick_among_cards_exiled_face_down_is_at_random() {
+    let pick = |hidden: bool, upto: bool| {
         let (player, n) = (PlayerRef::You, Value::Fixed(2));
         let top = if hidden {
             Library::ExileTopFaceDown { player, n }
@@ -212,19 +213,21 @@ fn a_pick_among_cards_exiled_face_down_refuses() {
                 filter: Filter::ExiledWith { link: 0 },
             },
             n: 1,
-            upto: false,
+            upto,
             to: Some(Destination::Hand),
             tapped: false,
         };
-        face(vec![
+        let row = face(vec![
             untargeted(Effect::Library(Box::new(top))),
             untargeted(Effect::ChooseCards(Box::new(choose))),
-        ])
-        .err()
+        ])?;
+        let mut ops = (row.abilities[1].ops.iter()).filter_map(|o| Instr::decode(*o).ok());
+        Ok::<_, String>(ops.any(|i| i.op == Opcode::ChooseRandom))
     };
-    assert_eq!(pick(false), None);
+    assert_eq!(pick(false, false), Ok(false));
+    assert_eq!(pick(true, false), Ok(true));
     let want = "engine:pick among cards exiled face down";
-    assert_eq!(pick(true).as_deref(), Some(want));
+    assert_eq!(pick(true, true).unwrap_err(), want);
 }
 
 /// The lands `players` control.
