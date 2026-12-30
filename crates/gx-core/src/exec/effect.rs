@@ -509,6 +509,14 @@ impl Exec<'_> {
             }
             return Ok(seat.map(|s| (dur_kind, s)));
         }
+        if dur_kind == dur::DURING_ADDED_COMBAT {
+            // CR 500.8: the phase was added just before, in this batch or an earlier one of the resolution.
+            let staged = (self.work.staged.iter().take(self.staged))
+                .filter(|e| crate::control::turn::adds_combat(e))
+                .count() as u32;
+            let n = staged + crate::control::turn::combats_waiting(g);
+            return Ok((n != 0).then_some((dur_kind, n)));
+        }
         if dur_kind == dur::END_OF_COMBAT_OF {
             // CR 611.2a, 109.4: whose phase is found as one goes on; the one that goes on now is not the next.
             let Some(si) = live_existing(g, on.1).filter(|_| on.0) else {
@@ -796,7 +804,10 @@ impl Exec<'_> {
             let t = probe.get_mut(..words).ok_or(stall)?;
             self.set_words(g, set - 1, t, pc)?;
             left_out::keep(t, only);
-            if t.iter().all(|&w| w == 0) {
+            // CR 508.1c: "only these can attack" of none keeps every creature home.
+            if t.iter().all(|&w| w == 0)
+                && !crate::control::combat::only_these(self.work.derive.prog, &rec)
+            {
                 return Ok(());
             }
         }

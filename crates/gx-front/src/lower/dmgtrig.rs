@@ -25,7 +25,7 @@ use gx_ir::ability::{PlayerDeed, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients, Subject};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 use std::borrow::Cow;
@@ -316,6 +316,11 @@ pub fn matching(ev: &Value) -> Option<Result<(Value, Effect), Refusal>> {
     } else {
         d.get(who)?.get("Players")?
     };
+    if event == "Damage"
+        && let Some(cond) = its_defender(d, set)
+    {
+        return Some(cond.and_then(|c| to_any_player((event, d), who, c)));
+    }
     let m = holders(set);
     if kind(&m) != Some("Matching") || super::atkdef::defender_cond(ev).is_some() {
         return None;
@@ -326,6 +331,27 @@ pub fn matching(ev: &Value) -> Option<Result<(Value, Effect), Refusal>> {
         crate::fields::read_rewritten(since, set, copy);
     }
     Some(done)
+}
+
+/// "Deals combat damage to defending player" (CR 506.2, 508.5, 510.1c): the test that the source `d` names is attacking
+/// the event's player, or a permanent of theirs. Redirected damage may go to somebody else. `None` for other recipients.
+fn its_defender(d: &Value, set: &Value) -> Option<Result<Cond, Refusal>> {
+    let who = (kind(set) == Some("One")).then(|| args(set))?;
+    if kind(who) != Some("DefendingPlayerOf") {
+        return None;
+    }
+    let source = field(d, "sources");
+    if kind(source) != Some("SameObject") || args(source) != args(who) {
+        return Some(Err(shape("defending player of another object")));
+    }
+    Some(match super::filter::filter(source) {
+        Ok(Filter::SameObject(o)) => Ok(Cond::Is(
+            o,
+            Filter::AttackingPlayerOrWalker(Relation::EventSubject),
+        )),
+        Ok(_) => Err(shape("defending player of another object")),
+        Err(e) => Err(e),
+    })
 }
 
 fn matching_of(
@@ -343,6 +369,15 @@ fn matching_of(
     // #3536: the loop's player read as the event's (CR 603.2): what the test read
     // in that copy is the release's condition, read.
     crate::fields::read_rewritten(since, release, &copy);
+    to_any_player((event, d), who, cond)
+}
+
+/// The event `d` to any player in its member `who`, and the leading effect that tests `cond` at the event.
+fn to_any_player(
+    (event, d): (&str, &Value),
+    who: &str,
+    cond: Cond,
+) -> Result<(Value, Effect), Refusal> {
     let Value::Obj(members) = d else {
         return Err(shape("damage recipients"));
     };

@@ -33,6 +33,26 @@ pub(in crate::control) fn copy_choice<
     Some((row, mark_seat(cx, f, row)?))
 }
 
+/// What the filter `f` of the copy choice of `seat` reads that is no candidate's, for the object that enters by the row
+/// `mv`. A number is read as the choice is made, of the spell that is about to enter (CR 601.2h, 614.12a); for a token
+/// none was cast.
+fn copy_cx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &gx_prog::filter::Filter,
+    seat: u8,
+    mv: &Event,
+) -> Option<gx_prog::filter::FilterCx> {
+    let mut fcx = gx_prog::filter::FilterCx {
+        controller: seat,
+        ..gx_prog::filter::FilterCx::EMPTY
+    };
+    if f.ops_n != 0 {
+        fcx.source = if is_create(mv) { 0 } else { mv.a };
+        crate::filter_cx::read::fill(cx, f, &mut fcx, mv.a).ok()?;
+    }
+    Some(fcx)
+}
+
 /// Runs `each` on the slot of everything the pending copy choice at `row` of `f` offers
 /// `seat`, in zone order, until it answers false; returns how many it saw (`None`: the
 /// entering face or its view is gone). They are the permanents on the battlefield now, or the cards in the
@@ -65,6 +85,7 @@ pub(in crate::control) fn copy_options<
         entry = crate::act::entering::copying::copied_entry((prog, cx.g.regions().patches), v);
     }
     let (c, _) = entry.copies()?;
+    let fcx = copy_cx(cx, &c.filter, seat, &mv)?;
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;
     let v = cx.d.view();
     let r = cx.g.regions();
@@ -79,10 +100,6 @@ pub(in crate::control) fn copy_options<
         } else {
             gx_state::zone::battlefield(r.n)
         }
-    };
-    let fcx = gx_prog::filter::FilterCx {
-        controller: seat,
-        ..gx_prog::filter::FilterCx::EMPTY
     };
     let mut n = 0;
     let held = zones.flat_map(|p| gx_state::zone::segment(r.order, r.zones, r.index, zone(p)));

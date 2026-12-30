@@ -49,6 +49,7 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
             value(&x.total, seen);
             x.always.iter().for_each(|o| obj_ref(*o, seen));
         }
+        Effect::PutCountersPerColour { on, .. } => obj_set(on, seen),
         Effect::PickedCounters(x) => {
             obj_set(&x.from, seen);
             x.to.iter().for_each(|to| obj_set(to, seen));

@@ -26,6 +26,8 @@
 //! | `Rule::CantPlayLands` | [`kind::CANT_PLAY_LANDS`] | 305.2, 101.2 | built (a condition too) |
 //! | `Rule::CantBeCountered`, over spells on the stack | [`kind::CANT_BE_COUNTERED`], the filter the spells; over the whole stack `n` [`NOR_ABILITIES`](gx_prog::player_rule::NOR_ABILITIES) | 101.2, 701.6a | built (a condition refuses `engine:player rule scope`) |
 //! | `Rule::DespiteHexproof` | [`kind::TARGETABLE_DESPITE`], the filter the permanents, or `n` [`DESPITE_PLAYERS`] | 609.4 | built (a condition refuses) |
+//! | `Rule::DespiteHexproofByAll`, over permanents | the same with `n` [`DESPITE_BY_ALL`] | 609.4 | built (as above) |
+//! | `Rule::NoWardTriggers`, over permanents | [`kind::NO_WARD_TRIGGERS`], the filter the permanents | 702.21a | built (as above) |
 //! | `Rule::NoLegendRule`, over permanents | [`kind::NO_LEGEND_RULE`], the filter the permanents | 704.5j | built (as above) |
 //! | `Rule::DamageStays`, of the permanent itself | [`kind::DAMAGE_STAYS`], the filter the permanent | 514.2, 120.6 | built (as above) |
 //! | `Rule::PositivePower`, of the permanent itself | [`kind::POSITIVE_POWER`], the filter the permanent | 510.1a | built (as above) |
@@ -60,7 +62,7 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
-use gx_prog::player_rule::{DESPITE_PLAYERS, MAX_PER_FACE};
+use gx_prog::player_rule::{DESPITE_BY_ALL, DESPITE_PLAYERS, MAX_PER_FACE, NOR_ABILITIES};
 use gx_prog::player_rule::{
     PlayerRule, first_draw, from_exile, gate, kind, loyalty, plots, retain, taps_as, ward, whom,
 };
@@ -284,9 +286,17 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
         (Rule::KeepsAtZeroLoyalty, Zone::Battlefield) => {
             Some((kind::KEEPS_AT_ZERO_LOYALTY, filter))
         }
-        (Rule::DespiteHexproof, Zone::Battlefield) => Some((kind::TARGETABLE_DESPITE, filter)),
+        (Rule::DespiteHexproof | Rule::DespiteHexproofByAll, Zone::Battlefield) => {
+            Some((kind::TARGETABLE_DESPITE, filter))
+        }
+        (Rule::NoWardTriggers, Zone::Battlefield) => Some((kind::NO_WARD_TRIGGERS, filter)),
         _ => None,
     }
+}
+
+/// Whether the rule of `s` is of every player's spells and abilities (CR 609.4).
+fn by_all(s: &StaticAbility) -> bool {
+    matches!(s.changes.as_slice(), [Change::Rule(r)] if **r == Rule::DespiteHexproofByAll)
 }
 
 /// Whether `c`, said of objects, is a rule the engine asks of an object: what can't target it (CR 115.1)
@@ -895,9 +905,10 @@ fn untap_rule(
         Some((k, f)) => PlayerRule {
             kind: k | whom::EACH,
             // Everything on the stack is spells and abilities; "spells" is a filter of its own.
-            n: match k == kind::CANT_BE_COUNTERED && *f == gx_ir::filter::Filter::Any {
-                true => gx_prog::player_rule::NOR_ABILITIES,
-                false => 0,
+            n: match k {
+                kind::CANT_BE_COUNTERED if *f == gx_ir::filter::Filter::Any => NOR_ABILITIES,
+                kind::TARGETABLE_DESPITE if by_all(s) => DESPITE_BY_ALL,
+                _ => 0,
             },
             filter: crate::filter::compile(f, Site::Other, st)?,
         },

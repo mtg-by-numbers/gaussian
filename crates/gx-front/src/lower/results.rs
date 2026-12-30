@@ -232,7 +232,7 @@ fn shown_choice(x: &Value) -> bool {
 }
 
 /// The member that says how a marked node is read.
-const HOW: &str = "earlier";
+pub(in crate::lower) const HOW: &str = "earlier";
 /// Whether [`resolve`] marked `n`.
 pub(in crate::lower) fn marked(n: &Value) -> bool {
     n.get(HOW).is_some()
@@ -308,11 +308,12 @@ const PRODUCERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move"];
 /// The operations that leave the objects they act on where they are, by the test that names them.
 const DAMAGE: &[&str] = &["DealDamage"];
 const PUT: &str = "PutCounters";
+const PUT_CHOSEN: &str = "PutChosenCounters";
 
 /// The result of the put of counters `e` names ("that had a counter put on it this way").
 fn put_on(ins: &[Value], j: usize, e: &Value) -> Option<i64> {
     let r = args(e).int().filter(|_| kind(e) == Some("Affected"))?;
-    (kind(made(&ins[..j], r)?.op) == Some(PUT)).then_some(r)
+    matches!(kind(made(&ins[..j], r)?.op), Some(PUT | PUT_CHOSEN)).then_some(r)
 }
 
 /// The instruction before `j` that `r` (its result) or else `what` names, when it lowers
@@ -435,8 +436,14 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
         return Ok((Producer { at, kind, op }, By::Nobody));
     }
     if let Some(r) = put_on(ins, j, n) {
-        let (at, op) = mover(ins, j, r, &[PUT])?.ok_or_else(|| shape("counters put this way"))?;
-        return Ok((Producer { at, kind: PUT, op }, By::Nobody));
+        let (at, op) =
+            mover(ins, j, r, &[PUT, PUT_CHOSEN])?.ok_or_else(|| shape("counters put this way"))?;
+        let kind = if kind(op) == Some(PUT_CHOSEN) {
+            PUT_CHOSEN
+        } else {
+            PUT
+        };
+        return Ok((Producer { at, kind, op }, By::Nobody));
     }
     let r = a.get("result").and_then(Value::int);
     match kind(n) {
@@ -523,7 +530,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         Some("Zone") => within(ins, j, n),
         Some("CreateReplacement") => heard(ins, j, n),
         Some("ObjectMatches") => was_moved(ins, j, n),
-        Some("CountObjects") if is_read(a) => counted(ins, j, n, a),
+        Some("CountObjects") if is_read(a) || put_on(ins, j, a).is_some() => counted(ins, j, n, a),
         Some("ObjectProperty") => exiled_card(ins, j, n),
         Some("Performed") => destroyed(ins, j, n),
         Some("CountPlayers") => match hurt_of(ins, j, a)? {
@@ -553,7 +560,7 @@ fn counted(ins: &[Value], j: usize, n: &Value, a: &Value) -> Swap<Value> {
     }
     let (p, who) = set_read(ins, j, a)?;
     let how = match (p.kind, who) {
-        ("Mill" | "Discard", By::Nobody) => ALL,
+        ("Mill" | "Discard" | PUT | PUT_CHOSEN, By::Nobody) => ALL,
         ("Move", By::Nobody) if p.to("Exile") => ALL,
         ("Discard", By::You) => YOURS,
         (_, By::Bound) => looped(&p, a)?,
@@ -959,7 +966,7 @@ fn within(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     // In the zone they were taken from the text means them as they last were there, which is no set
     // of objects that are there now (CR 400.7).
     let there = |z: &str| match p.kind {
-        "DealDamage" | PUT => z == "Battlefield",
+        "DealDamage" | PUT | PUT_CHOSEN => z == "Battlefield",
         UNTIL => z == "Exile",
         _ => p.to(z) || (z == "Graveyard" && p.does("PutInGraveyard")),
     };
@@ -1426,7 +1433,9 @@ fn and(a: Filter, b: Filter) -> Box<Filter> {
 pub(in crate::lower) fn set(v: &Value) -> Answer<ObjSet> {
     match kind(v) {
         Some("Matching" | "Zone") if v.get(HOW).is_some() => Some(moved(v)),
-        Some("Recorded" | "MovedBy" | "Earlier") if v.get(HOW).is_some() => Some(moved(v)),
+        Some("Recorded" | "MovedBy" | "Earlier" | "Affected") if v.get(HOW).is_some() => {
+            Some(moved(v))
+        }
         _ => None,
     }
 }

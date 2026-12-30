@@ -324,6 +324,20 @@ fn when(
 /// never fall back to the controller (CR 608.2b).
 fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     let event = match o {
+        // CR 508.5a: each attacker of a loop has its own.
+        ObjRef::Bound(b) => {
+            // Wrong compile (scenario mutant, CR 508.5a): the lands of the attacker's own controller count.
+            let whose = match crate::toggle::on("each-defender-is-the-controller") {
+                true => prop::CONTROLLER,
+                false => prop::DEFENDING,
+            };
+            return super::each_object::whose(b, whose, t);
+        }
+        ObjRef::EventOther => {
+            let (o, r) = (super::guards::resolve_obj(o, t)?, t.reg()?);
+            t.lines.push(format!("GET r{r}, {o}, #{}", prop::DEFENDING));
+            return Ok(format!("r{r}"));
+        }
         ObjRef::Source => false,
         ObjRef::EventSubject if t.trigger => true,
         _ => return Err("engine:defending player of object".into()),

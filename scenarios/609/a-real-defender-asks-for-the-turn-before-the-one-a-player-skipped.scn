@@ -1,0 +1,77 @@
+# p3 attacks p1 and skips their next turn (Oracle id 4bdffa67). The turn that never began isn't p3's last turn (CR 500.11), so a real
+# creature with defender (Oracle id 0903b941) can attack p3 in the next turn of p1 and in the one after it (CR 508.6, 609.4).
+scenario a-real-defender-asks-for-the-turn-before-the-one-a-player-skipped
+cites 609.4 508.6 500.11
+source cr-rule 609.4
+seats 4
+format commander
+tag combat oracle multiplayer history
+def "Stand-in Gate" oracle 0903b941-82f1-4d3e-9717-29ab7d0c8cef
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Eon" oracle 4bdffa67-e6b3-4588-b76e-c11db6f043ca
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Gate" as @gate
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @b3
+card p2 battlefield "Stand-in Walker" as @w2 counter loyalty 3
+card p3 battlefield "Stand-in Eon" as @eon
+card p3 battlefield "Stand-in Island" as @isle
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p3 begin-combat
+priority p3
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @b3 p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 block done
+p3 pass-to p3 main2
+p3 activate @isle
+p3 activate @eon ability 1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass-to p4 upkeep
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @gate p3
+not-offered attack @gate p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p4 upkeep
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @gate p3
+not-offered attack @gate p2

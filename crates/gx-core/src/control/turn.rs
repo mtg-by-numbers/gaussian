@@ -628,11 +628,18 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let draws = gx_prog::format::format(format).is_none_or(|x| x.starting_player_draws(n))
         && !gx_state::mutant::on("starting-seat-skips-draw");
     let t = &*r.turn_plan;
+    // The active seat's own skips (CR 500.11: "skip your next ...").
+    let mut skips = t.skips.get(seat).copied().unwrap_or(0);
+    let (n_ins, inserted) = (t.n_ins(), t.inserted);
+    // Asked where a combat phase may be next: past the first main phase, or with a phase added.
+    let near = f.pc as u8 == id::BEGIN_COMBAT || n_ins != 0;
+    if near && skips & COMBATS == 0 && super::player_rules::skips_combat(cx, seat as u8).is_some() {
+        skips |= 1 << (3 * skip::COMBAT);
+    }
     Plan {
-        // The active seat's own skips (CR 500.11: "skip your next ...").
-        skips: t.skips.get(seat).copied().unwrap_or(0),
-        n_ins: t.n_ins(),
-        inserted: t.inserted,
+        skips,
+        n_ins,
+        inserted,
         // Engine point (CR 103.8a): wrong, the starting seat draws at two seats.
         no_first_draw: !draws && turn_no == 1 && !gx_state::mutant::on("first-draw-kept"),
         attackers,
@@ -644,6 +651,32 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 #[cold]
 fn phasing_point() -> bool {
     gx_state::mutant::on("phasing-despite-skipped-untap")
+}
+
+/// The count of skipped combat phases in a seat's skips.
+const COMBATS: u16 = 7 << (3 * skip::COMBAT);
+
+/// Whether the combat phase that `seat` skips is skipped by an effect that lasts (CR 611.2a, 614.10), not by one of
+/// the counted skips of the plan; an effect about the next one alone ends with it. A counted skip goes first: it would
+/// outlast the turn, so the player who chooses between them (CR 616.1) loses nothing by it.
+fn effect_skips<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bit: u8,
+) -> Result<bool, StepError> {
+    let counted = cx.g.regions().turn_plan.skips.get(usize::from(seat));
+    if bit != skip::COMBAT || counted.is_some_and(|s| s & COMBATS != 0) {
+        return Ok(false);
+    }
+    let Some((k, once)) = super::player_rules::skips_combat(cx, seat) else {
+        return Ok(false);
+    };
+    // Engine point (CR 614.10): wrong, a skip of the next one is a skip of each.
+    if once && !gx_state::mutant::on("next-combat-skip-is-kept") {
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
+    }
+    Ok(true)
 }
 
 fn clear_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -765,6 +798,12 @@ fn keep_history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 } else if s != active && gx_state::mutant::on("last-turn-is-your-last-turn") {
                     next = was;
                 }
+            }
+            // Engine point (wrong, CR 500.1): what a player did in any turn is what they did in their own.
+            if row.span == span::OWN_LAST_TURN
+                && gx_state::mutant::on("own-last-turn-is-the-last-turn")
+            {
+                next = now;
             }
             // Engine point (wrong, CR 500.7): what happened in this game is what happened in the last turn.
             if row.span == span::THIS_GAME && gx_state::mutant::on("this-game-forgets-older-turns")
@@ -984,6 +1023,60 @@ pub fn join_newest<G: EmitStore>(g: &mut G) -> u32 {
     }
 }
 
+/// Whether `ev` adds a combat phase to the turn (CR 500.8).
+pub(crate) fn adds_combat(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::AddStep)
+        && ev.flags() == 0
+        && ev.c() as u8 == PHASE | step::phase::COMBAT
+}
+
+/// How many combat phases among the first `n` entries of `plan` wait, `done` being those that are over or run.
+fn waiting_combats(done: u8, plan: &[u8; 16], n: u8) -> u32 {
+    (0..n)
+        .filter(|&e| done & (1 << e) == 0)
+        .map(|e| plan_entry::get(plan, e))
+        .filter(|&(id, ..)| id == PHASE | step::phase::COMBAT)
+        .map(|(.., more)| 1 + u32::from(more))
+        .sum()
+}
+
+/// How many added combat phases of plan `p` wait at `pos`.
+fn waiting_in(p: &Plan, pos: Pos) -> u32 {
+    waiting_combats(pos.done, &p.inserted, n_ins(p))
+}
+
+/// How many added combat phases of this turn wait. The newest of them is always the next, so the number names one
+/// of them until it begins: an effect made for that one keeps it (`dur::DURING_ADDED_COMBAT`).
+pub(crate) fn combats_waiting<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
+    let there = turn_frame(g);
+    let r = g.regions();
+    let done = there.and_then(|at| r.frames.get(at + RESERVE).copied());
+    waiting_combats(
+        done.unwrap_or(0),
+        &r.turn_plan.inserted,
+        r.turn_plan.n_ins().min(8),
+    )
+}
+
+/// What the skip `bit` of a step of `seat` leaves to do: what goes with an untap step, and the end of the skip that is
+/// used up (CR 614.10).
+fn skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bit: u8,
+) -> Result<(), StepError> {
+    if bit == skip::UNTAP {
+        if phasing_point() {
+            super::phasing::untap(cx)?;
+        }
+        super::follow::while_out::untap_skipped(cx, seat)?;
+    }
+    if effect_skips(cx, seat, bit)? {
+        return Ok(());
+    }
+    clear_skip(cx, seat, bit)
+}
+
 /// The `Turn` frame's handler.
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -1006,30 +1099,31 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut pos = old;
     let mut skip_mask = 0u16;
-    // At most seven skips of a combat phase, each of a use split off before it.
+    // A walk past that many skips goes on when the frame runs again.
     for _ in 0..16 {
         let mut p = read_plan(cx, f);
         p.skips &= !skip_mask;
         let before = pos;
         match plan_next_prev(&mut pos, &p) {
             (Next::Push(s), prev) => {
+                if s == id::BEGIN_COMBAT && pos.prog != 0 {
+                    step::added_combat(cx, waiting_in(&p, before), true)?;
+                }
                 write_pos(cx, f, old, pos)?;
                 step::push(cx, s, prev)?;
                 return Ok(Flow::Continue);
             }
             (Next::Skip(bit), _) => {
+                // An added phase is taken as it is skipped.
+                if bit == skip::COMBAT && before.done != pos.done {
+                    step::added_combat(cx, waiting_in(&p, before), false)?;
+                }
                 if super::turn_end::defer_step_skip(cx, seat, bit)? {
                     skip_mask |= 7u16 << (3 * bit);
                     pos = before;
                     continue;
                 }
-                if bit == skip::UNTAP && phasing_point() {
-                    super::phasing::untap(cx)?;
-                }
-                if bit == skip::UNTAP {
-                    super::follow::while_out::untap_skipped(cx, seat)?;
-                }
-                clear_skip(cx, seat, bit)?;
+                skipped(cx, seat, bit)?;
             }
             (Next::Split(edit), _) => {
                 pos = edit_plan(cx, edit, pos)?;
@@ -1040,7 +1134,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    Err(StepError::BadFrame(f.at))
+    if pos == old {
+        return Err(StepError::BadFrame(f.at));
+    }
+    write_pos(cx, f, old, pos)?;
+    Ok(Flow::Continue)
 }
 
 /// Enters a game mid-turn, for hosts that write a position directly (a

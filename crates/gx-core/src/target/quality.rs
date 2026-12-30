@@ -133,6 +133,13 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         q::ACTIVE => cx.g.regions().turn_plan.active == seat,
         q::ATTACKED => attacked_this_turn(cx.g, seat),
         q::ATTACKED_BY_SOURCE => crate::marks::attacked_players(cx.g, fx.source) >> seat & 1 != 0,
+        // CR 508.6: they attacked the other player.
+        q::KEPT => {
+            let kept = q::lead(a.value) as usize;
+            let row = cx.g.regions().history.get(usize::from(seat));
+            row.and_then(|h| h.get(kept))
+                .is_some_and(|m| m.checked_shr(u32::from(other)).unwrap_or(0) & 1 != 0)
+        }
         q::LOST_LIFE => crate::exec::tally::read(cx.g, usize::from(seat), tally::LIFE_LOST)
             .is_some_and(|n| n != 0),
         q::DAMAGED => crate::act::toxic::any_seats(cx.g, fx.source) >> seat & 1 != 0,

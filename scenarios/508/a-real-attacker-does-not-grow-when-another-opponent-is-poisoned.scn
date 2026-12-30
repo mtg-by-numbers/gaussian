@@ -1,0 +1,32 @@
+# Four seats. A real creature (Oracle id c7335845-ace9-402d-a5be-3bfe3fe9b089) attacks p4.
+# p2 has a poison counter and p4, its defending player, has none, so it does not trigger (CR 508.5, 603.4).
+scenario a-real-attacker-does-not-grow-when-another-opponent-is-poisoned
+cites 508.5 603.4
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle multiplayer combat trigger
+def "Sick Rat" oracle c7335845-ace9-402d-a5be-3bfe3fe9b089
+
+[setup]
+card p1 battlefield "Sick Rat" as @t
+poison p2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p4
+
+[expect]
+count p1 stack 0
+
+[expect]
+stats @t 2 2

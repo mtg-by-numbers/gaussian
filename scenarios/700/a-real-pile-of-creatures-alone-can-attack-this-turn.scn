@@ -1,0 +1,48 @@
+# As p2's combat begins, p1's real permanent (Oracle id 2fc42640) has p1 separate p2's creatures into two piles, and p2
+# chooses one: only its creatures can attack this turn (CR 700.3, 508.1c). Of two that have to attack each combat if
+# able, the one in the chosen pile has to, and the one in the other isn't able to (CR 508.1d).
+scenario a-real-pile-of-creatures-alone-can-attack-this-turn
+cites 700.3 508.1d
+source cr-rule 700.3
+seats 2
+format duel
+tag combat oracle pile trigger
+def "Stand-in Piles" oracle 2fc42640-983a-49ca-9020-7756135077b4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Must" oracle 8f4f0cd2-9777-4ea1-944d-306347dc48a2
+
+[setup]
+card p1 battlefield "Stand-in Piles" as @piles
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Must" as @c
+card p2 battlefield "Stand-in Must" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p1 choose @a
+p1 choose @d
+p1 choose done
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+done-not-offered
+offered attack @a p1
+offered attack @d p1
+not-offered attack @b p1
+not-offered attack @c p1

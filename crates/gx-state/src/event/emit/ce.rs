@@ -157,6 +157,12 @@ pub mod dur {
     /// the turn would have begun (CR 800.4m).
     pub const DURING_NEXT_TURN_OF: u8 = 20;
 
+    /// During the added combat phase it was made with (CR 500.8, 611.2a). Made, it waits ([`asleep`]); `until` is how
+    /// many added combat phases of the turn waited then, that one among them. They run newest first, so it is the one
+    /// that begins as that many wait. The record is then written again as [`END_OF_COMBAT`] with its own timestamp;
+    /// it ends with a phase that is skipped (CR 500.11), and in the cleanup step of a turn that has none any more.
+    pub const DURING_ADDED_COMBAT: u8 = 21;
+
     /// The `until` of [`DURING_NEXT_TURN_OF`] for "its controller's next turn" (CR 611.2a, 109.4), and of an
     /// [`END_OF_COMBAT_OF`] that no combat phase saw made: the turn of
     /// whoever controls the one object in `scope` as that turn begins, not as the effect is made.
@@ -168,6 +174,7 @@ pub mod dur {
     pub fn asleep(kind: u8) -> bool {
         // Engine point (CR 611.2a): wrong, it applies from the moment it is made.
         kind == DURING_NEXT_TURN_OF && !crate::mutant::on("next-turn-effect-applies-at-once")
+            || kind == DURING_ADDED_COMBAT
     }
 
     /// The name of the combat phase numbered `phase` (from 1) of turn `turn`, in which `seat` is active.
@@ -216,6 +223,7 @@ pub mod dur {
                 | END_OF_YOUR_NEXT_TURN
                 | END_OF_COMBAT_OF
                 | DURING_NEXT_TURN_OF
+                | DURING_ADDED_COMBAT
         )
     }
 }

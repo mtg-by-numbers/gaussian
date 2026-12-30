@@ -8,7 +8,7 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine::Text;
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::{CausedBy, Cond as C};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{Cond, On, cond, seat};
@@ -446,6 +446,46 @@ pub(crate) fn cond_of_ir(k: &C, st: &Subtypes) -> Result<Cond, Refusal> {
         }),
         other => fold_row(other, None, st),
     }
+}
+
+/// The rows that ask about the defending player of the source, or of what it is attached to (CR 506.2, 508.5): that
+/// the damage of the event was dealt to that player, and how many counters of a kind the player has (CR 122.1).
+pub(super) fn defended(k: &C, on: Option<On>) -> Result<Option<Cond>, Refusal> {
+    let (kind, cmp, value) = match (k, on) {
+        (C::OnEvent(x), Some(On::Damage)) => match &**x {
+            C::Is(o, Filter::AttackingPlayerOrWalker(Relation::EventSubject)) => {
+                let host = match o {
+                    ObjRef::Source => 0,
+                    ObjRef::AttachedToSource => 1,
+                    _ => return refuse(k),
+                };
+                (cond::DAMAGED_DEFENDER, 0, host)
+            }
+            _ => return Ok(None),
+        },
+        (C::Compare(Value::Expr(e), op, Value::Fixed(n)), Some(_)) => match &**e {
+            Expr::PlayerCounters(
+                counter,
+                PlayerSet::One(PlayerRef::DefendingPlayerOf(ObjRef::Source)),
+            ) => {
+                let n = u8::try_from(*n).map_err(|_| "compile:intervening if count")?;
+                let counter = super::super::counter::seat_of(*counter)?;
+                (
+                    cond::DEFENDER_COUNTERS,
+                    code(*op),
+                    i16::from_le_bytes([n, counter]),
+                )
+            }
+            _ => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    Ok(Some(Cond {
+        kind,
+        cmp,
+        value,
+        ..Cond::NONE
+    }))
 }
 
 /// Whether `k` is exactly the source in the battlefield or the command zone:

@@ -36,7 +36,7 @@ use gx_state::store::{self, ObjRef};
 use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::flags;
 
-use crate::marks::link::GONE_CARD;
+use crate::marks::link::{BLOCKED_PAIR, GONE_CARD};
 
 use super::group::{MAX_GROUP_WORDS, RUN_WORDS, group_full, keeps_32};
 use super::image::put_image;
@@ -188,9 +188,18 @@ pub(crate) fn group_run(targets: &[ObjRef], at: u16) -> Option<(usize, usize)> {
     n.checked_sub(gone).filter(|&n| n > 0).map(|n| (first, n))
 }
 
+/// Where the event group at `at` names its object, for a filter that asks what that object did: its first
+/// member, and with no member left the first object that is gone (CR 608.2i, `departed`).
+pub(crate) fn group_object(targets: &[ObjRef], at: u16, departed: bool) -> Option<usize> {
+    group_run(targets, at)
+        .or_else(|| stack_word::run(at).filter(|_| departed))
+        .map(|(first, _)| first)
+}
+
 /// Adds to the `count` members in `list` the objects that delayed record `row` holds, that are gone and
-/// that a choice of a source of damage may still take (`marks::link::GONE_CARD`; CR 609.7a), and the entry
-/// that tells them from the members. Returns how many entries the list has then, `None` for more than it
+/// that a choice of a source of damage may still take (`marks::link::GONE_CARD`; CR 609.7a) or that blocked
+/// or were blocked (`marks::link::BLOCKED_PAIR`; CR 608.2i), and the entry that tells them from the members.
+/// Returns how many entries the list has then, `None` for more than it
 /// can hold.
 ///
 /// None are added where the pools have little room: with them there is still a free run for the targets
@@ -205,14 +214,23 @@ fn gone<G: EmitStore + ?Sized>(
     let rows =
         || crate::marks::used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i));
     // Engine point (CR 609.7a): wrong, a token that was gone before the trigger fired is forgotten then.
-    if gx_state::mutant::on("source-pick-forgets-a-token-once-its-trigger-fires")
-        || !rows().any(|l| l.link == GONE_CARD)
-    {
+    let forgets = gx_state::mutant::on("source-pick-forgets-a-token-once-its-trigger-fires");
+    let fought = |l: &LinkedAbilityRecord| {
+        (BLOCKED_PAIR.0..=BLOCKED_PAIR.1).contains(&l.link)
+            // Engine point (CR 608.2i): wrong, what one that is gone blocked is forgotten with it.
+            && !gx_state::mutant::on("gone-blocker-is-forgotten")
+    };
+    if !rows().any(|l| l.link == GONE_CARD && !forgets || fought(l)) {
         return Some(count);
     }
     let mut n = count;
     for l in rows().filter(|l| l.link == link::HELD_ID && l.value == row) {
-        let known = || rows().any(|x| x.link == GONE_CARD && x.owner == l.owner);
+        let known = || {
+            rows().any(|x| {
+                x.link == GONE_CARD && !forgets && x.owner == l.owner
+                    || fought(x) && (x.owner == l.owner || x.value == link::tag(l.owner))
+            })
+        };
         if store::resolve(r.slots, ObjRef::from_u32(l.owner)).is_none() && known() {
             *list.get_mut(n)? = l.owner;
             n += 1;

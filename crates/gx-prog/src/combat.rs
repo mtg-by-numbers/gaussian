@@ -107,6 +107,22 @@ pub enum Kind {
     /// No combat check but a rule of a resolving effect (`Program::effect_block`): a permanent in scope that
     /// passes [`Check::who`] can't be the target of what passes [`Check::by`] (CR 115.1, 101.2).
     CantBeTargeted = 22,
+    /// Creatures in scope that pass [`Check::who`] can attack as though what [`attack_despite`] writes into the pips
+    /// did not keep them from it (CR 302.6, 508.1a, 609.4, 702.3b): any defender, or with a [`Check::by`] of a
+    /// player only a player who is what it asks, and with [`flags::OR_PLANESWALKERS`] their planeswalkers.
+    AttackDespite = 23,
+    /// Only the objects that its effect locked can attack (CR 508.1c, 611.2c); a check of an effect alone.
+    OnlyTheseAttack = 26,
+}
+
+/// The pip byte of a [`Kind::AttackDespite`] check: what it passes over.
+pub mod attack_despite {
+    /// Where it is, one of [`SICK`] and [`DEFENDER`].
+    pub const WHAT: usize = 1;
+    /// That its controller has not controlled it since the turn began: "as though it had haste" (CR 302.6).
+    pub const SICK: u8 = 1;
+    /// Defender (CR 702.3b).
+    pub const DEFENDER: u8 = 2;
 }
 
 /// The pip bytes of a [`Kind::Despite`] check: which ability it passes over.

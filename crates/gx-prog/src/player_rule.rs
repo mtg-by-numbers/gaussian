@@ -233,6 +233,9 @@ pub mod kind {
     /// A creature [`PlayerRule::filter`](super::PlayerRule::filter) passes whose power is below 0 assigns combat
     /// damage as though it were as far above 0 (CR 510.1a, 609.4).
     pub const POSITIVE_POWER: u8 = 57;
+    /// Ward abilities of the permanents [`PlayerRule::filter`](super::PlayerRule::filter) passes don't trigger
+    /// (CR 101.2, 603.2, 702.21a).
+    pub const NO_WARD_TRIGGERS: u8 = 58;
     /// The seat attacks with at least one creature each combat if able (CR 508.1d): anybody if `n` is 0, the
     /// controller of the rule or a planeswalker of theirs if it is 1.
     pub const ATTACKS_WITH_ONE: u8 = 40;
@@ -457,12 +460,17 @@ pub mod guard {
 /// Packing of [`PlayerRule::n`] for [`kind::SKIP_STEP`] (CR 614.10).
 ///
 /// Low nibble (`0..4`): step id (`0..=11`, matching `gx-core::control::step::id`).
+/// Bit `0x10` of an unconditional one: a skip an effect gives, used up by the first ([`skip::ONCE`]).
 /// High bit (`0x80`) clear: unconditional. High bit set: conditional; bits `4..7` hold the
 /// `0..=7` index into `Program::repl_cond` (which carries both the condition
 /// and the inner affected filter).
 pub mod skip {
     /// Bit 7 set: the skip is gated by a `Program::repl_cond` row.
     pub const COND: u8 = 0x80;
+
+    /// Bit 4 of an unconditional skip that an effect gives a player: only the next one, and the effect ends with it
+    /// (CR 611.2a, 614.10).
+    pub const ONCE: u8 = 0x10;
 
     /// Packs an unconditional step skip.
     pub const fn encode(step: u8) -> u8 {
@@ -579,6 +587,8 @@ pub mod enters {
 
 /// `n` of [`kind::TARGETABLE_DESPITE`]: the rule is about players, not permanents (CR 702.11c).
 pub const DESPITE_PLAYERS: u8 = 1;
+/// `n` of [`kind::TARGETABLE_DESPITE`]: the rule is about permanents, for the spells and abilities of every player.
+pub const DESPITE_BY_ALL: u8 = 2;
 
 /// `n` of [`kind::CANT_BE_COUNTERED`]: the rule is about abilities too, not spells alone (CR 113.7a, 701.6a).
 pub const NOR_ABILITIES: u8 = 1;

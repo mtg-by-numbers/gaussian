@@ -239,6 +239,7 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         | atom::ATTACKED_LAST_TURN
         | atom::HAS_DEALT
         | atom::DONE_THIS_TURN
+        | atom::COMBAT_HISTORY
         | atom::STICKERED => Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1)),
         atom::CHOSEN_QUALITY => Some((i16::from(has_chosen(a, c, cx)), 1)),
         // CR 601.2a, 707.10: the cast-from fact of the facts word.

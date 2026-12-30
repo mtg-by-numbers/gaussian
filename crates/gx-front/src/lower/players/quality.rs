@@ -14,6 +14,7 @@
 //! | a `Matching` of a life equal to the greatest among the opponents of the controller | [`Quality::MostLife`], by [`mostlife`] |
 //! | a `Matching` of a state of the player | [`Quality::Poisoned`], [`Quality::Monarch`] |
 //! | a `Matching` of a history of this turn | [`Quality::Attacked`], [`Quality::LostLife`], [`Quality::DamagedBySource`] |
+//! | a `Matching` of "attacked you during their last turn" | [`Quality::AttackedInTheirTurn`] |
 //!
 //! The conditions on a defending or attacking player are read here too ([`matching`]; CR 508.1c, 509.1b).
 //!
@@ -101,6 +102,11 @@ pub(in crate::lower) fn matching(binding: &Value, cond: &Value) -> Result<Qualit
             Some("Monarch") => Ok(Quality::Monarch),
             _ => Err(refused()),
         };
+    }
+    if kind(cond) == Some("PlayerDid") {
+        return attacked_you(a, b)
+            .then_some(Quality::AttackedInTheirTurn(PlayerRef::You))
+            .ok_or_else(refused);
     }
     if kind(cond) != Some("Compare") {
         return Err(refused());
@@ -224,6 +230,18 @@ fn compared(b: i64, cond: &Value) -> Result<Quality, Refusal> {
         lead,
         announced: false,
     }))
+}
+
+/// Whether what a player did, `did`, is that the one bound by `b` attacked the controller in their own last turn
+/// (CR 508.6).
+fn attacked_you(did: &Value, b: i64) -> bool {
+    let bound = |v: &Value| kind(v) == Some("Bound") && args(v).int() == Some(b);
+    let whom = at(did, "event").get("AttackedPlayer");
+    did.obj().is_some_and(|p| p.len() == 3)
+        && at(did, "event").obj().is_some_and(|p| p.len() == 1)
+        && whom.is_some_and(|p| kind(p) == Some("AbilityController"))
+        && bound(at(did, "player"))
+        && at(did, "window").get("LastTurnOf").is_some_and(bound)
 }
 
 /// Whether the history `h` is "attacked this turn" of the player bound by `b` (CR 508.1).

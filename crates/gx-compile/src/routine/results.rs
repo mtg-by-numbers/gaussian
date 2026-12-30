@@ -10,10 +10,11 @@
 
 use super::Text;
 use crate::filter::Refusal;
-use gx_ir::effect::{Body, Effect, KEPT};
+use gx_ir::effect::{Body, Destination, Effect, KEPT, Target};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::library::Library;
 use gx_prog::filter::prop;
+use gx_prog::op;
 
 /// The refusal for a moved set this compile cannot serve.
 pub(crate) const THIS_WAY: &str = "compile:this way set";
@@ -57,6 +58,8 @@ pub(super) struct ThisWay {
     reads: u8,
     /// Bit `k` set: `MovedBefore(k, _)` needs `MOVE_SET` LKI capture (bit 8).
     lki_reads: u8,
+    /// Bit `k` set: of effect `k`'s move only the number of its objects is asked ([`counted_out_of_sight`]).
+    ones: u8,
     /// Bit `i` set: a delayed trigger of the body holds what an exile of target `i` made.
     held: u8,
     /// The set register with every card that exile made of target `i` (CR 713.8c).
@@ -108,8 +111,8 @@ pub(super) struct ThisWay {
 }
 
 impl ThisWay {
-    /// The state for compiling `b`, with a register of its own for each result when `apart`.
-    pub(super) fn new(b: &Body, apart: bool) -> ThisWay {
+    /// The state for compiling `b`, whose targets are `targets`, with a register of its own for each result when `apart`.
+    pub(super) fn new(b: &Body, targets: &[Target], apart: bool) -> ThisWay {
         let ends = super::m1p::delayed::mask(b);
         let (reads, lki_reads) = super::asof::Plan::of(b).this_way();
         let props = prop_reads(b);
@@ -118,6 +121,7 @@ impl ThisWay {
             reads,
             held: super::delayed_trigger::held_targets(&b.effects),
             lki_reads: lki_reads | destroyed_props(b, &props),
+            ones: counted_out_of_sight(b, targets),
             returns: super::until::mask(b) | ends,
             also: super::until::others(b),
             ends,
@@ -232,12 +236,11 @@ impl ThisWay {
         self.keep || (!self.quiet && self.at < 8 && self.reads & (1 << self.at) != 0)
     }
 
+    /// What the `MOVE_SET` of the effect being compiled has to keep, in its cause operand: the image of each object
+    /// it moves, one card for each permanent, both or neither.
     pub(super) fn lki_flag(&self) -> u16 {
-        if !self.quiet && self.at < 8 && self.lki_reads & (1 << self.at) != 0 {
-            0x100
-        } else {
-            0
-        }
+        let asks = |m: u8| !self.quiet && self.at < 8 && m & (1 << self.at) != 0;
+        (u16::from(asks(self.lki_reads)) << 8) | (u16::from(asks(self.ones)) * op::ONE_FOR_EACH)
     }
 
     /// Whether a register `is` answers for holds a property read before a move ([`capture`]).
@@ -906,6 +909,30 @@ fn destroyed_props(b: &Body, props: &[(usize, Prop)]) -> u8 {
                     b.effects.get(*k),
                     Some(Effect::Destroy(_) | Effect::DestroyNoRegen(_))
                 )
+        })
+        .fold(0, |m, (k, _)| m | 1 << k)
+}
+
+/// Bit `k` set: effect `k` returns permanents to a hand and all that is asked of them later is `Count(Moved(k))`, how
+/// many they were. The cards of a melded or merged one are told from others in a public zone alone, so the move
+/// gathers one card for each permanent ([`op::ONE_FOR_EACH`]; CR 713.8e, 731.3).
+fn counted_out_of_sight(b: &Body, targets: &[Target]) -> u8 {
+    let text = format!("{:?}", b.effects);
+    let returns = |e: &&Effect| matches!(e, Effect::Move(s, Destination::Hand) if super::look_back::permanents(s, targets));
+    let counted = |k: usize| {
+        let reads = ["Moved", "MovedBefore", "MovedWhere"].map(|w| {
+            let read = |end: char| text.matches(&format!("{w}({k}{end}")).count();
+            read(')') + read(',')
+        });
+        let counts = text.matches(&format!("Count(Moved({k}))")).count();
+        counts != 0 && reads.iter().sum::<usize>() == counts
+    };
+    (b.effects.iter().take(8).enumerate())
+        .filter(|&(k, _)| counted(k))
+        .filter(|(_, e)| {
+            crate::walk::all(core::slice::from_ref(*e))
+                .iter()
+                .any(returns)
         })
         .fold(0, |m, (k, _)| m | 1 << k)
 }

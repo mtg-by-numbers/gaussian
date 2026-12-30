@@ -938,6 +938,9 @@ pub(super) fn repeated(a: &Value) -> Result<Effect, Refusal> {
 
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(r) = super::each_object::by_its_defender(a) {
+        return r;
+    }
     if let Some(r) = chosen_gains(a) {
         return r;
     }

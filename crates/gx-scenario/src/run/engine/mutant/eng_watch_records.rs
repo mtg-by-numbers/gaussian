@@ -67,6 +67,14 @@ group! {
     WardOfPowerCostsNothing,
     /// Every land a watch counts was played from a hand (CR 305.4).
     LandPlayedZoneIsHand,
+    /// "This combat" reads any combat of the turn (CR 506.1).
+    ThisCombatIsThisTurn,
+    /// Who blocked and who was blocked are taken for each other (CR 509.1g).
+    BlockedPairReversed,
+    /// A delayed trigger forgets what a creature that is gone blocked (CR 608.2i).
+    GoneBlockerIsForgotten,
+    /// "Blocked or was blocked" asks only the first (wrong lowering, CR 509.1h).
+    BlockedOrWasBlockedReadsOne,
 }
 
 /// The toggle name a wrong lowering turns on, `None` for an engine point.
@@ -74,6 +82,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ExiledCountsForItsOwner => Some("exiled-permanent-counts-for-its-owner"),
         M::CycledReadsDiscards => Some("cycled-this-turn-reads-discards"),
+        M::BlockedOrWasBlockedReadsOne => Some("blocked-or-was-blocked-reads-one"),
         M::PlayedFromExileIsCast => Some("played-from-exile-is-cast"),
         M::OwnDamageOfOnePlayer => Some("own-damage-of-one-player"),
         _ => None,
@@ -84,6 +93,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
 pub const POINTS: &[(M, &str)] = &[
     (M::EnergyLostCountsOnce, "energy-lost-counts-once"),
     (M::LandPlayedZoneIsHand, "land-played-zone-is-hand"),
+    (M::ThisCombatIsThisTurn, "this-combat-is-this-turn"),
+    (M::BlockedPairReversed, "blocked-pair-reversed"),
+    (M::GoneBlockerIsForgotten, "gone-blocker-is-forgotten"),
     (M::WardOfPowerCostsNothing, "ward-of-power-costs-nothing"),
     (M::CastWatchCountsAnySpell, "cast-watch-counts-any-spell"),
     (M::CastWatchCountsNothing, "cast-watch-counts-nothing"),
@@ -115,6 +127,37 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must kill on an
 /// `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ThisCombatIsThisTurn,
+        &["506.1"],
+        &[
+            "a-real-creature-that-attacked-this-combat-lends-its-wolf-a-blocker",
+            "a-real-creature-that-blocked-this-combat-is-marked-at-its-end-though-it-left-combat",
+            "a-real-creature-that-dies-hits-only-what-it-blocked-in-this-combat",
+            "a-real-spell-lets-only-what-its-target-blocked-this-combat-trample",
+        ],
+    ),
+    (
+        M::BlockedPairReversed,
+        &["509.1g"],
+        &[
+            "a-real-spell-destroys-what-its-wall-blocked-in-two-combats",
+            "a-real-creature-that-blocks-takes-what-it-blocked-with-it-at-end-of-combat",
+        ],
+    ),
+    (
+        M::GoneBlockerIsForgotten,
+        &["608.2i"],
+        &["a-real-spell-destroys-what-its-wall-blocked-in-two-combats"],
+    ),
+    (
+        M::BlockedOrWasBlockedReadsOne,
+        &["509.1h"],
+        &[
+            "a-real-enchantment-destroys-all-that-blocked-or-were-blocked-this-turn",
+            "a-real-spell-destroys-both-the-blockers-and-the-blocked-of-its-target",
+        ],
+    ),
     (
         M::LandPlayedZoneIsHand,
         &["305.4"],
@@ -331,6 +374,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::EnergyLostCountsOnce, "gx-core::act::tally::acts"),
     (M::LandPlayedZoneIsHand, "gx-core::act::tally::moved"),
+    (M::ThisCombatIsThisTurn, "gx-core::control::combat::history"),
+    (M::BlockedPairReversed, "gx-core::control::combat::history"),
+    (M::GoneBlockerIsForgotten, "gx-core::trigger::held"),
+    (M::BlockedOrWasBlockedReadsOne, "gx-front::lower::history::object"),
     (M::PlayedFromExileIsCast, "gx-front::lower::history"),
     (M::WardOfPowerCostsNothing, "gx-core::trigger::keyword"),
     (M::ExiledCountsForItsOwner, "gx-front::lower::history"),

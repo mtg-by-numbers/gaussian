@@ -303,7 +303,7 @@ pub(super) fn branch_lines(
         effects: list.to_vec(),
         ..gx_ir::effect::Body::default()
     };
-    let new = super::results::ThisWay::new(&body, t.this_way.is_apart());
+    let new = super::results::ThisWay::new(&body, t.targets, t.this_way.is_apart());
     let outer = core::mem::replace(&mut t.this_way, new);
     // CR 608.2c, 702.33d: "this way" in the text of an arm names a step of that arm, as in a mode.
     let own = super::arith::Performed::of_mode(&body, &t.performed);

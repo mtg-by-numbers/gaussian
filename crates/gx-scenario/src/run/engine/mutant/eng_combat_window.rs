@@ -62,6 +62,8 @@ group! {
     AddedPartAfterThePhase,
     /// No upkeep that began is counted, so each is the first (wrong, CR 603.2).
     UpkeepWatchCountsNone,
+    /// A permanent is turned face up by its owner, whoever's action or effect it is (wrong, CR 116.2b, 608.2c).
+    TurnedUpByItsOwner,
     /// A creature that became tapped after it was declared as an attacker counts as tapped by that (wrong, CR 508.1f).
     AttackerAlwaysBeingDeclared,
     /// A step added after a phase comes after an older added phase of the same kind (wrong, CR 500.8).
@@ -109,6 +111,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AwaitedPhaseIsForgotten, "awaited-phase-is-forgotten"),
     (M::AddedPartAfterThePhase, "added-part-after-the-phase"),
     (M::UpkeepWatchCountsNone, "upkeep-watch-counts-none"),
+    (M::TurnedUpByItsOwner, "turned-up-by-its-owner"),
     (M::AttackerAlwaysBeingDeclared, "attacker-is-always-being-declared"),
     (M::AddedStepWaitsForOlderPhase, "added-step-waits-for-an-older-phase"),
 ];
@@ -182,6 +185,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TrigWindowIgnored, &["506.1"], &["a-real-trigger-of-dying-during-combat-is-silent-in-the-main-phase"]),
     (M::AddedPartAfterThePhase, &["500.9"], &["two-real-curses-add-an-upkeep-step-each-after-the-first"]),
     (M::UpkeepWatchCountsNone, &["500.9"], &[ "two-real-curses-add-an-upkeep-step-each-after-the-first"]),
+    (M::TurnedUpByItsOwner, &["603.1"], &["a-discard-is-spared-by-a-permanent-its-player-turned-face-up-this-turn"]),
     (M::AttackerAlwaysBeingDeclared, &["702.20b"], &["a-real-enchantment-hears-an-attacker-with-vigilance-tapped-after-the-declaration"]),
     (M::AddedStepWaitsForOlderPhase, &["500.8"], &["a-real-upkeep-step-added-later-comes-before-a-combat-phase-added-earlier"]),
 ];
@@ -216,6 +220,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AwaitedPhaseIsForgotten, "gx-core::control::turn"),
     (M::AddedPartAfterThePhase, "gx-core::exec::m1p_combat"),
     (M::UpkeepWatchCountsNone, "gx-core::act::tally::acts"),
+    (M::TurnedUpByItsOwner, "gx-core::exec::faces"),
     (M::AttackerAlwaysBeingDeclared, "gx-core::control::combat::declared"),
     (M::AddedStepWaitsForOlderPhase, "gx-core::control::turn"),
     (M::NamedTurnFirstCombatOnly, "gx-front::lower::period"),

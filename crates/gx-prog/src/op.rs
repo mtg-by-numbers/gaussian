@@ -63,7 +63,13 @@ pub const OWNER_SAW_MOVE: u16 = 1 << 11;
 /// stays in the set (CR 400.7j, 614.6): the card exiled instead of being put into a graveyard is the "it" of the
 /// next sentence.
 pub const FOUND_IN_PUBLIC: u16 = 1 << 12;
-const _: () = assert!(FOUND_IN_PUBLIC & (0x3FF | SHOWN_MOVE | OWNER_SAW_MOVE) == 0);
+
+/// Bit of the cause operand of `MOVE_SET`: of a melded or merged permanent the set gathers one card, one that went
+/// where the move was going, and not a commander put into the command zone (CR 713.8e, 731.3, 903.9c). For a set whose
+/// members are only counted: the other cards are in no register.
+pub const ONE_FOR_EACH: u16 = 1 << 13;
+const _: () =
+    assert!((FOUND_IN_PUBLIC | ONE_FOR_EACH) & (0x3FF | SHOWN_MOVE | OWNER_SAW_MOVE) == 0);
 
 /// The choice-slot immediate of `CHOOSE_VALUE` that offers `n` options is
 /// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);

@@ -18,14 +18,14 @@ impl<B: MarkOps> Regions<'_, B> {
         Some((at, u16::from_le_bytes([*b.first()?, *b.get(1)?])))
     }
 
-    /// Whether `batch` is the collecting set's and asked for images (`capture` 1).
+    /// Whether `batch` is the collecting set's and asked for images ([`tail::CAPTURE_IMAGES`]).
     pub fn set_captures(&self, batch: u16) -> bool {
         let Some((t, _)) = self.set_tail() else {
             return false;
         };
         let at = |o: usize| self.frames.get(t + o).copied();
         let b = self.frames.get(t + tail::BATCH..t + tail::BATCH + 2);
-        at(tail::CAPTURE) == Some(1)
+        at(tail::CAPTURE).is_some_and(|c| c & tail::CAPTURE_IMAGES != 0)
             && at(tail::COLLECT).is_some_and(|c| c != COLLECT_NONE)
             && b.and_then(|b| b.try_into().ok()).map(u16::from_le_bytes) == Some(batch)
     }

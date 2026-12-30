@@ -21,9 +21,8 @@
 //!   is, before it moves and becomes a new object, CR 400.7).
 //!
 //! The shuffle is a marker row (`act::shuffle::marker`) after the move: phase 3
-//! shuffles the library only when the batch's final row for that card still
-//! puts it there (a later replacement, CR 616.1, 903.9b, may send it elsewhere),
-//! drawing the order from the caller's chance source (CR 401.3, 701.24a).
+//! shuffles the library, also when a later replacement (CR 616.1, 903.9b) sends the
+//! card elsewhere (CR 701.24c), drawing the order from the caller's chance source (CR 401.3, 701.24a).
 //! Nothing here allocates.
 
 use super::{

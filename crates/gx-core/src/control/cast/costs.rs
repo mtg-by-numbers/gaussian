@@ -759,15 +759,15 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         true => costs::evidence::deed(cx, (full.kind, seat)),
         false => None,
     };
+    super::forage_leg::last(cx, f, &full, food)?;
     let acted = super::super::step::act_cost(cx, ev, did)
         .map_err(|e| super::super::replace::step_error(e, f))?;
     match acted {
         Acted::Done { .. } => {
             super::cost_link::write(cx, o, usize::from(si))?;
-            paid(cx, f, acted)?;
-            super::forage_leg::ends(cx, f, &full, food)
+            paid(cx, f, acted)
         }
-        Acted::Suspended { .. } => Ok(()),
+        Acted::Suspended { .. } => super::forage_leg::stays_open(cx, f, food),
     }
 }
 

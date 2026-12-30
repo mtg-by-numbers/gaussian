@@ -33,6 +33,15 @@ pub enum AsThough {
     Untapped,
 }
 
+/// What keeps a creature from attacking that a [`Rule::AttackDespite`] passes over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AttackBar {
+    /// It came under its controller's control this turn (CR 302.6): "as though it had haste".
+    Sickness,
+    /// It has defender (CR 702.3b).
+    Defender,
+}
+
 /// What of a player a [`Rule::CantAttackYou`] keeps creatures from attacking (CR 508.1b, 508.1c), or a
 /// [`Rule::DeclareCost`] is about (CR 508.1h).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -91,6 +100,9 @@ pub enum Rule {
         /// What is paid.
         cost: Cost,
     },
+    /// No creature but the objects of the effect can attack while it lasts (CR 508.1c): one that comes later, or one
+    /// of them that left and came back (CR 400.7), can't either.
+    OnlyTheseAttack,
     /// The objects attack each combat if able (CR 508.1d).
     MustAttack,
     /// The objects attack in one combat phase if able, the one that ends the effect
@@ -141,6 +153,16 @@ pub enum Rule {
     /// The objects attack only the opponent of their controller who sits nearest in the direction the source has
     /// chosen, or a planeswalker of that player's (CR 508.1c, 607.2d, 802.3a).
     AttackNearest,
+    /// Creatures can attack as though `despite` did not keep them from it (CR 508.1a, 609.4): anyone and anything, or
+    /// with a [`Filter::Player`] only a player who is what it asks, and with `walkers` their planeswalkers.
+    AttackDespite {
+        /// What does not keep them from it.
+        despite: AttackBar,
+        /// Whom they can attack so.
+        whom: Filter,
+        /// Their planeswalkers too.
+        walkers: bool,
+    },
     /// The objects are goaded by the controller of the effect that made this, or
     /// of the source of the static that does: each attacks each combat if able and
     /// attacks a player other than that controller if able (CR 701.15a, 701.15b).
@@ -330,6 +352,11 @@ pub enum Rule {
     /// While its power is below 0 the creature assigns combat damage as though it were as far above 0 (CR 510.1a,
     /// 609.4). Its power stays what it is.
     PositivePower,
+    /// The spells and abilities of every player can target the permanents as though they had no hexproof (CR 609.4,
+    /// 702.11b); [`Rule::DespiteHexproof`] is of one player's.
+    DespiteHexproofByAll,
+    /// Ward abilities of the permanents don't trigger (CR 101.2, 603.2, 702.21a).
+    NoWardTriggers,
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -443,7 +470,7 @@ impl Rule {
             Self::NoMaxHandSize => (7, 0),
             Self::ExtraLands(n) => (8, i32::from(*n)),
             Self::Hexproof => (9, 0),
-            Self::Shroud | Self::PlayerProtection(_) => (9, hash_of(self)),
+            Self::Shroud | Self::PlayerProtection(_) | Self::NoWardTriggers => (9, hash_of(self)),
             Self::MustBeBlockedByAll => (10, 0),
             Self::MustBeBlocked => (11, 0),
             Self::MustBeBlockedByAllMatching(f) => (12, hash_of(f)),
@@ -456,11 +483,11 @@ impl Rule {
             Self::ToughnessDamage => (18, 0),
             Self::CantActivate => (19, 0),
             Self::CantActivateSome(..) | Self::CantBeAttached(_) => (19, hash_of(self)),
-            Self::CantBeCaused(..) => (19, hash_of(self)),
+            Self::CantBeCaused(..) | Self::DespiteHexproofByAll => (19, hash_of(self)),
             Self::MayExert => (20, 0),
             Self::CrewBonus(n) => (21, i32::from(*n)),
             Self::SaddleBonus(n) => (53, i32::from(*n)),
-            Self::CantCrew => (21, hash_of(self)),
+            Self::CantCrew | Self::OnlyTheseAttack => (21, hash_of(self)),
             Self::UntapEachOtherStep => (22, 0),
             Self::FlashSpells(f) => (23, hash_of(f)),
             Self::CastFromGraveyard(f) => (24, hash_of(f)),
@@ -475,7 +502,7 @@ impl Rule {
             Self::NoLegendRule => (33, 0),
             Self::CantPlayLands => (34, 0),
             Self::HandSizeBy(n) => (35, i32::from(*n)),
-            Self::HandSizeIs(_) => (35, hash_of(self)),
+            Self::HandSizeIs(_) | Self::AttackDespite { .. } => (35, hash_of(self)),
             Self::CantBeTargeted(_) => (36, 0),
             Self::DespiteHexproof => (59, 0),
             Self::DamageFloor(n) => (37, i32::from(*n)),

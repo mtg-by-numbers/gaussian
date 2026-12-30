@@ -327,14 +327,14 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
     if rows.copy.is_some() {
         return Err("engine:enter copy twice".into());
     }
-    let compile = |f: &Filter| {
-        let filter = crate::filter::compile(f, Site::Other, st)?;
+    let compile = |f: &Filter, fills: u16| {
+        let filter = crate::filter::compile_with(f, Site::Other, st, fills)?;
         if filter.reads_attached() || filter.reads_chosen() {
             return Err(Refusal::from("engine:enter copy filter"));
         }
         Ok(filter)
     };
-    let filter = compile(&c.filter)?;
+    let filter = compile(&c.filter, crate::filter::fills::ENTRY_COPY)?;
     for w in &c.with {
         let (n, x) = match w.n {
             Value::Fixed(n) => (u8::try_from(n).unwrap_or(0), false),
@@ -353,7 +353,7 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
             .map(|(f, value)| {
                 Ok::<_, Refusal>(Cond {
                     kind: cond::COUNT,
-                    filter: compile(f)?,
+                    filter: compile(f, 0)?,
                     value,
                     ..Cond::NONE
                 })

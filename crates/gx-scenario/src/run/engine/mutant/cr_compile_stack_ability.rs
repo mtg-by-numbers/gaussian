@@ -65,6 +65,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-in-a-graveyard-or-exile-asks-each-zone-its-own-words",
             "a-real-angel-exiles-creatures-of-the-battlefield-and-of-graveyards",
             "a-real-angel-does-not-exile-a-target-that-died",
+            "a-real-instant-returns-a-nonland-permanent-or-suspended-card",
+            "a-real-creature-changes-time-counters-on-a-permanent-or-suspended-card",
         ],
     ),
     (

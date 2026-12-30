@@ -135,7 +135,9 @@ fn ability(
         .truncate(one.abilities.len().saturating_sub(gives));
     let [mut a] = <[AbilityRow; 1]>::try_from(one.abilities)
         .map_err(|_| Refusal::from("engine:scoped ability"))?;
-    if !one.triggers.is_empty() {
+    // Those after its own are what its effect makes later (CR 603.7a), which the card's own list holds too.
+    let later = one.triggers.len();
+    if one.own_triggers != 0 {
         return Err("engine:scoped triggers".into());
     }
     if a.mana {
@@ -159,7 +161,9 @@ fn ability(
         }
     };
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
-    let eff = match gives + usize::from(one.granted_statics) {
+    // Wrong compile (scenario mutant, CR 603.7a): the later trigger keeps the place it had in the text alone.
+    let later = later * usize::from(!crate::toggle::on("scoped-later-trigger-is-the-first"));
+    let eff = match gives + later + usize::from(one.granted_statics) {
         0 => one.effects.abilities.into_iter().next().unwrap_or_default(),
         _ => effects::table_with(body, st, granted)?,
     };

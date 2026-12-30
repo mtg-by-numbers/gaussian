@@ -204,27 +204,28 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         // target slot; `gx-compile` emits `prop::PLAYER_OR_CONTROLLER` when the
         // target can name a player.
         Some("PlayerOrControllerOf") => Some(player_or_controller(args(p))),
-        // CR 506.2, 508.5: the defending player of the source, read in the
-        // body of the trigger of its own attack (whose stack object keeps
-        // the seat once the source leaves combat); any other object or body
-        // keeps its refusal.
-        Some("DefendingPlayerOf")
-            if kind(args(p)) == Some("Source") && super::evsubj::source_attacks() =>
-        {
-            Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::Source)))
-        }
-        // CR 506.2, 508.5: the attacker a single-attack trigger fired for.
-        Some("DefendingPlayerOf")
-            if kind(args(p)) == Some("EventSubject") && super::evsubj::attacker_event() =>
-        {
-            Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject)))
-        }
+        // CR 506.2, 508.5.
+        Some("DefendingPlayerOf") => attacker(args(p)).map(|o| Ok(PlayerRef::DefendingPlayerOf(o))),
         // CR 303.4, 701.3a: "enchanted player", the player the source Aura is
         // attached to. Other objects than the source keep their refusal.
         Some("EnchantedBy") if kind(args(p)) == Some("Source") => {
             Some(Ok(PlayerRef::EnchantedBy(ObjRef::Source)))
         }
         _ => None,
+    }
+}
+
+/// The attacking creature `o` whose defending player is read (CR 508.5): the source, in the body of the
+/// trigger of its own attack (whose stack object keeps the seat once the source leaves combat); the one
+/// that a single attack's trigger is about; the one that dealt the damage, in a body about the creature it
+/// was dealt to; or the one that a loop is at, as each has its own (CR 508.5a). `None` for any other
+/// object or body, which keeps its refusal.
+fn attacker(o: &Value) -> Option<ObjRef> {
+    match kind(o) {
+        Some("Source") if super::evsubj::source_attacks() => Some(ObjRef::Source),
+        Some("EventSubject") if super::evsubj::attacker_event() => Some(ObjRef::EventSubject),
+        Some("Damage") => super::dmgtrig::dealer(args(o)),
+        _ => super::each_object::bound(o),
     }
 }
 

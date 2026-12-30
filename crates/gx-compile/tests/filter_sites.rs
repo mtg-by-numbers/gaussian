@@ -8,7 +8,7 @@ use gx_compile::filter::sites::{Fact, SITES, UNGUARDED, bits};
 use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with, fills};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{
-    Arrival, CardType, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp,
+    Arrival, CardType, ColourAmong, CombatHistory, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp,
 };
 use gx_ir::value::{Cmp, Value};
 
@@ -271,6 +271,17 @@ fn samples() -> Vec<Filter> {
         F::HasTargetMatching(Box::new(F::Type(CardType::Creature))),
         F::ArrivedThisTurn(Arrival::From(Zone::Battlefield)),
         F::ArrivedThisTurn(Arrival::Anywhere),
+        F::CombatHistory(CombatHistory::BLOCKED_THIS_TURN),
+        F::CombatHistory(CombatHistory {
+            did: CombatHistory::ATTACKED | CombatHistory::BLOCKED,
+            this_combat: true,
+            with: None,
+        }),
+        F::CombatHistory(CombatHistory {
+            did: CombatHistory::BLOCKED | CombatHistory::WAS_BLOCKED,
+            this_combat: false,
+            with: Some(o),
+        }),
         F::Not(Box::new(F::WordPlace(0))),
         F::Alike {
             prop: SharedProp::CreatureTypes,
@@ -380,6 +391,7 @@ fn listed(f: &Filter) {
         | F::HasDealtDamage { .. }
         | F::CreatedWith
         | F::ThisTurn(_)
+        | F::CombatHistory(_)
         | F::Stickered(_)
         | F::SharesWith(..)
         | F::SharesColourAmong(_)

@@ -208,6 +208,7 @@ impl Exec<'_> {
         sets: u32,
         pc: u16,
     ) -> Result<Option<usize>, ExecError> {
+        let prog = self.work.derive.prog;
         let r = g.regions();
         let words = r.locked.len() / SETS;
         let ending = |k: usize| {
@@ -220,7 +221,12 @@ impl Exec<'_> {
         let empty = (0..r.ce.len())
             .filter(|&k| !free(r.ce_free, k) && !ending(k))
             .find_map(|k| {
-                let s = ce_scope::set(r.ce.get(k)?.scope)?;
+                let rec = r.ce.get(k)?;
+                let s = ce_scope::set(rec.scope)?;
+                // CR 508.1c: "only these can attack" of none says something still.
+                if crate::control::combat::only_these(prog, rec) {
+                    return None;
+                }
                 let held = r.locked.get(s * words..(s + 1) * words)?;
                 (sets & 1 << s == 0 && held.iter().all(|&w| w == 0)).then_some((k, s))
             });

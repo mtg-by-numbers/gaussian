@@ -16,8 +16,8 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::filter::{
-    CardType, ChosenQuality, Colour, ColourAmong, Filter, ObjRef, Prop, Relation, Supertype,
-    TurnFact, Zone,
+    CardType, ChosenQuality, Colour, ColourAmong, CombatHistory, Filter, ObjRef, Prop, Relation,
+    Supertype, TurnFact, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
@@ -394,15 +394,6 @@ fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
 fn turn_fact_lit(fact: TurnFact, neg: bool) -> Lit {
     let status = |b, off| sig_lit(sig::STATUS + b, off);
     match fact {
-        // CR 509.1g: the turn's mark says it. Wrong toggle: only a creature that is blocking now.
-        TurnFact::Blocked if crate::toggle::on("blocked-this-turn-is-blocking") => {
-            status(status::BLOCKING, neg)
-        }
-        TurnFact::Blocked => Lit::Atom(
-            atom::DONE_THIS_TURN,
-            [cmp::EQ, cmp::NE][usize::from(neg)],
-            gx_prog::spell::BLOCKED as i16,
-        ),
         // CR 302.6: the bit says that they did not. Wrong toggle: whenever it came.
         TurnFact::ControlledSinceItBegan if crate::toggle::on("since-turn-began-is-always") => {
             status(status::PERMANENT, neg)
@@ -414,6 +405,7 @@ fn turn_fact_lit(fact: TurnFact, neg: bool) -> Lit {
 /// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     let kind = match f {
         Filter::WasDealtDamageThisTurn => atom::WAS_DEALT_DAMAGE_THIS_TURN,
         Filter::AttackedThisTurn => atom::ATTACKED_THIS_TURN,
@@ -440,11 +432,7 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 _ => return Some(Err("engine:filter player damage relation".into())),
             };
             let value = rel | if *combat { pd::COMBAT } else { 0 };
-            return Some(Ok(Lit::Atom(
-                atom::DEALT_DAMAGE_TO_PLAYER,
-                [cmp::EQ, cmp::NE][usize::from(neg)],
-                value,
-            )));
+            return Some(Ok(Lit::Atom(atom::DEALT_DAMAGE_TO_PLAYER, op, value)));
         }
         // CR 122.6, 102.2: counters put on it by "you", an opponent or anyone this turn.
         Filter::CountersPut { by, plus_one } => {
@@ -456,39 +444,32 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 Some(_) => return Some(Err("engine:filter counters put relation".into())),
             };
             let value = who | if *plus_one { cp::PLUS_ONE } else { 0 };
-            return Some(Ok(Lit::Atom(
-                atom::COUNTERS_PUT,
-                [cmp::EQ, cmp::NE][usize::from(neg)],
-                value,
-            )));
+            return Some(Ok(Lit::Atom(atom::COUNTERS_PUT, op, value)));
         }
         // CR 508.1, 611.3a.
         Filter::AttackedLastTurn { yours } => {
             use atom::last_turn as t;
             return Some(Ok(Lit::Atom(
                 atom::ATTACKED_LAST_TURN,
-                [cmp::EQ, cmp::NE][usize::from(neg)],
+                op,
                 if *yours { t::YOURS } else { t::ITS_CONTROLLERS },
             )));
         }
         // CR 123.4.
         Filter::Stickered(kinds) => {
-            return Some(Ok(Lit::Atom(
-                atom::STICKERED,
-                [cmp::EQ, cmp::NE][usize::from(neg)],
-                i16::from(*kinds),
-            )));
+            return Some(Ok(Lit::Atom(atom::STICKERED, op, i16::from(*kinds))));
         }
         // CR 120.2a, 510.2.
         Filter::HasDealtDamage { combat } => {
             use gx_prog::enter::has_dealt as h;
             return Some(Ok(Lit::Atom(
                 atom::HAS_DEALT,
-                [cmp::EQ, cmp::NE][usize::from(neg)],
+                op,
                 [h::ANY, h::COMBAT][usize::from(*combat)] as i16,
             )));
         }
         Filter::ThisTurn(fact) => return Some(Ok(turn_fact_lit(*fact, neg))),
+        Filter::CombatHistory(f) => return Some(combat_history_lit(*f, neg)),
         // CR 702.95b.
         Filter::Paired { with_source } => {
             let bit = if *with_source {
@@ -496,15 +477,48 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
             } else {
                 atom::worn::PAIRED
             };
-            return Some(Ok(Lit::Atom(
-                atom::PAIRED,
-                [cmp::EQ, cmp::NE][usize::from(neg)],
-                i16::from(bit),
-            )));
+            return Some(Ok(Lit::Atom(atom::PAIRED, op, i16::from(bit))));
         }
         _ => return None,
     };
-    Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
+    Some(Ok(Lit::Atom(kind, op, 1)))
+}
+
+/// Whether `f` asks for the owner and not the controller (CR 108.3, 108.4).
+const fn owned(f: &Filter) -> bool {
+    matches!(f, Filter::Owner(_))
+}
+
+/// Compiles what a creature did in combat (CR 508.1, 509.1g, 509.1h).
+fn combat_history_lit(f: CombatHistory, neg: bool) -> Result<Lit, Refusal> {
+    use atom::combat_history as v;
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    let (value, target) = match f.with {
+        // CR 509.1g: the turn's mark says it. Wrong toggle: only a creature that is blocking now.
+        None if !f.this_combat && f.did & CombatHistory::ATTACKED == 0 => {
+            if crate::toggle::on("blocked-this-turn-is-blocking") {
+                return Ok(sig_lit(sig::STATUS + status::BLOCKING, neg));
+            }
+            let bit = |did, bit| if f.did & did == 0 { 0 } else { bit };
+            let bits = bit(CombatHistory::BLOCKED, gx_prog::spell::BLOCKED)
+                | bit(CombatHistory::WAS_BLOCKED, gx_prog::spell::WAS_BLOCKED);
+            return Ok(Lit::Atom(atom::DONE_THIS_TURN, op, bits as i16));
+        }
+        None if f.this_combat && f.did & CombatHistory::WAS_BLOCKED == 0 => (v::ANY, 0),
+        None => return Err("engine:filter was blocked this combat".into()),
+        Some(ObjRef::Source) => (v::SOURCE, 0),
+        Some(ObjRef::EventSubject) => (v::EVENT_OBJECT, 0),
+        Some(ObjRef::Target(i)) if usize::from(i) < gx_prog::filter::MAX_TARGET_REFS => {
+            (v::TARGET, i)
+        }
+        Some(_) => return Err("engine:filter combat history with".into()),
+    };
+    if f.with.is_some() && f.did & CombatHistory::ATTACKED != 0 {
+        return Err("engine:filter combat history with".into());
+    }
+    let combat = if f.this_combat { v::THIS_COMBAT } else { 0 };
+    let value = i16::from(f.did) | combat | value | i16::from(target) << v::TARGET_SHIFT;
+    Ok(Lit::Atom(atom::COMBAT_HISTORY, op, value))
 }
 
 /// Compiles who crewed or saddled what this turn (CR 702.122c, 702.171c).
@@ -785,6 +799,7 @@ pub(super) fn literal(
         | Filter::ManaWasSpent
         | Filter::HasDealtDamage { .. }
         | Filter::ThisTurn(_)
+        | Filter::CombatHistory(_)
         | Filter::Stickered(_)
         | Filter::AttackedLastTurn { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
@@ -797,8 +812,7 @@ pub(super) fn literal(
         // name table (`Subtypes::card_name`) gives its id, and a name it lacks refuses.
         Filter::Named(n) => named_lit(table, n, neg, sx.partner)?,
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
-        Filter::Controller(r) => relation_lit(false, *r, neg)?,
-        Filter::Owner(r) => relation_lit(true, *r, neg)?,
+        Filter::Controller(r) | Filter::Owner(r) => relation_lit(owned(f), *r, neg)?,
         Filter::Parity(p, odd) => parity(*p, *odd != neg)?,
         Filter::Compare(p, c, v) => compare_lit((*p, turned(*c, neg)), v, site, table, sx)?,
         Filter::Subtype(s) => subtype_lit(table.id(s)?, neg)?,
@@ -1018,8 +1032,11 @@ fn one_mark(pf: &pf::Filter, site: Site) -> Result<(), Refusal> {
     let stickers = pf.atoms.iter().filter(asks).count() as u32;
     // CR 120.2a, 510.2: the same bit says that it has dealt the damage the filter names.
     // CR 607.2a, 607.2c, 509.1g: and that the filter's source exiled or created it, or that it blocked.
+    // CR 509.1: one test may name more than one thing a creature did, and any of them is enough.
+    let fought = |a: &&pf::Atom| matches!(a.kind, atom::DONE_THIS_TURN | atom::COMBAT_HISTORY);
+    let used = &pf.atoms[..usize::from(pf.atoms_n).min(pf.atoms.len())];
     if pf.has_dealt().count_ones()
-        + pf.done_this_turn().count_ones()
+        + used.iter().filter(fought).count() as u32
         + u32::from(pf.last_attack().is_some())
         + pf.links_asked()
         + stickers

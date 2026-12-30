@@ -704,6 +704,49 @@ fn rules_asked_of_one_permanent_stand_alone() {
     assert_eq!(when("Less", 2), Err("shape:assigned as a positive power".to_owned()));
 }
 
+/// CR 609.4: hexproof of permanents is passed over for your own spells and abilities or for everybody's; that of a player
+/// for yours alone (CR 702.11c).
+#[test]
+fn hexproof_is_passed_over_for_you_or_for_everybody() {
+    let creatures = r#"{"Objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"CardType","args":"Creature"}}}}"#;
+    let of = |by: &str| {
+        format!(r#"{{"TargetableDespite":{{"keyword":"Hexproof","sources":{by}}}}}"#)
+    };
+    let of_objects = |by: &str| {
+        let c = format!(r#"{{"kind":"Rule","args":{}}}"#, of(by));
+        match gx_front::lower::statics::ability(&statics(creatures, &[&c])) {
+            Ok(Ability::Static(s)) => s.changes,
+            other => panic!("a rule about creatures: {other:?}"),
+        }
+    };
+    let you = r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let any = r#"{"kind":"Any"}"#;
+    assert_eq!(of_objects(you), vec![seat_rule(Rule::DespiteHexproof)]);
+    assert_eq!(of_objects(any), vec![seat_rule(Rule::DespiteHexproofByAll)]);
+    let opponents = r#"{"Players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#;
+    let players = player_rule_change(&of(any));
+    assert_eq!(refused(&statics(opponents, &[&players])), "RuleChange::TargetableDespite");
+}
+
+/// CR 603.2, 702.21a: ward abilities of permanents that don't trigger are a rule about the permanents; of another keyword,
+/// or with an event named, the static keeps its refusal.
+#[test]
+fn ward_that_does_not_trigger_is_a_rule_of_the_permanents() {
+    let read = |family: &str, cause: &str| {
+        let text = format!(
+            r#"{{"kind":"TriggerRule","args":{{"abilities":{{"kind":"AllOf","args":[{{"kind":"OnStack","args":"Triggered"}},{{"kind":"HasKeywordFamily","args":"{family}"}},{{"kind":"AbilityOf","args":{{"kind":"CardType","args":"Creature"}}}}]}},"cause":{cause},"rule":"DoesntTrigger"}}}}"#
+        );
+        gx_front::lower::ability::ability(&json(&text))
+    };
+    let Ok(Ability::Static(s)) = read("Ward", "null") else {
+        panic!("a rule about creatures");
+    };
+    assert_eq!(s.changes, vec![seat_rule(Rule::NoWardTriggers)]);
+    assert!(read("Prowess", "null").is_err());
+    let enters = r#"{"ZoneChange":{"from":null,"objects":{"kind":"CardType","args":"Creature"},"to":"Battlefield"}}"#;
+    assert!(read("Ward", enters).is_err());
+}
+
 /// CR 509.1a: the player who attacks may be the one who chooses how creatures block; no other rule of the
 /// family is said of them.
 #[test]

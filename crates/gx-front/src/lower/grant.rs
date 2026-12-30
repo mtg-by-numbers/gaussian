@@ -74,6 +74,20 @@ fn mechanic_name(a: &Value) -> Option<&str> {
     (kind(a) == Some("Mechanic")).then(|| args(a).get("mechanic").and_then(Value::str))?
 }
 
+/// The keyword that `c` gives, when the IR carries what it means as other abilities: the grantee has
+/// it beside them, as a printed one (CR 613.1f, 113.10; [`super::dedup::printed_marker`]). `Some` of
+/// `None` is the wrong lowering (scenario mutant): what the keyword means is given alone.
+fn given_marker(c: &Value) -> Option<Option<Change>> {
+    if kind(c) != Some("GrantAbility") {
+        return None;
+    }
+    Some(match super::dedup::printed_marker(args(c))? {
+        w @ Keyword::Word(_) => Some(Change::GrantAbility(Box::new(Ability::Keyword(w)))),
+        _ if crate::toggle::on("granted-keyword-marker-dropped") => None,
+        k => Some(Change::GrantKeyword(k)),
+    })
+}
+
 /// The changes one change node `c` of a static or an effect lowers to: `one`
 /// for every node but a `GrantAbility` whose payload triggers on any of several
 /// events ("whenever this creature attacks or blocks, ...", CR 603.2), which is
@@ -112,12 +126,8 @@ pub(super) fn expand(
         }
         return Ok(out);
     }
-    // CR 613.1f, 113.10: a given keyword with a word is that word too, beside its ability.
-    if kind(c) == Some("GrantAbility")
-        && let Some(w) = mechanic_name(args(c)).and_then(super::family_filter::word)
-    {
-        let word = Change::GrantAbility(Box::new(Ability::Keyword(Keyword::Word(w))));
-        return Ok(vec![one(c)?, word]);
+    if let Some(m) = given_marker(c) {
+        return Ok(std::iter::once(one(c)?).chain(m).collect());
     }
     if kind(c) == Some("LandTypes") {
         return super::cda::every_basic(args(c));

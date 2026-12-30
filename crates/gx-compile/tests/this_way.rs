@@ -277,12 +277,12 @@ fn a_move_that_is_read_goes_through_the_set_path() {
     assert_eq!(format!("{:?}", got.ops[mv]), format!("{:?}", want[0]));
 }
 
-/// A count of what a move made also reads its set; the move to hand and to
-/// the graveyard name their zones.
+/// A count of what a move made also reads its set; the move to hand and to the graveyard name their zones. Of
+/// permanents that go to a hand the set gathers one card each (`op::ONE_FOR_EACH`; CR 713.8e, 731.3).
 #[test]
 fn a_moved_count_reads_the_set() {
     for (d, line) in [
-        (Destination::Hand, "MOVE_SET s0, #1, #0"),
+        (Destination::Hand, "MOVE_SET s0, #1, #8192"),
         (Destination::Graveyard, "MOVE_SET s0, #3, #0"),
         (Destination::LibraryBottom, "MOVE_SET s0, #256, #0"),
     ] {

@@ -8,16 +8,22 @@ gx_alloc::install!();
 
 use gx_compile::layout::types::CREATURE;
 use gx_core::act::{self, Acted};
+use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
 use gx_core::replace::{self, result};
-use gx_state::event::emit::SHIELD_WORDS;
-use gx_state::event::{Event, EventKind as K, emit};
-use gx_state::journal::NoJournal;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode, SHIELD_PLAIN};
+use gx_state::event::emit::{SHIELD_WORDS, shield_flag};
+use gx_state::event::{Event, EventKind as K, Purpose, SourceFlag, emit, open_mark, rollback};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::rng::{ChanceError, ChanceSource};
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::n4;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
+use gx_view::repl_index::{ReplDef, class, filter, qual, routine};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -158,4 +164,235 @@ fn a_full_pool_makes_no_event() {
     g.shields_free.fill(0);
     assert_eq!(replace::add_event(&*g, &sh, &mut words, 0, 0), None);
     assert_eq!(armed.disarm(), 0);
+}
+
+const R_RESOLVES: u16 = 1;
+const R_DIES: u16 = 2;
+
+struct ReclaimProg;
+
+impl Program for ReclaimProg {
+    fn face(&self, card: u16, _: u8) -> Face {
+        Cards.face(card, 0)
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn has_repl_routines(&self) -> bool {
+        true
+    }
+    fn repl_routine_at(&self, rid: u16, idx: u16) -> Option<ReplDef> {
+        if idx != 0 {
+            return None;
+        }
+        let qualifier = match rid {
+            R_RESOLVES => qual::RESOLVED,
+            R_DIES => qual::ANY,
+            _ => return None,
+        };
+        Some(ReplDef {
+            kind: K::ZoneMove,
+            zq: ZoneClass::ToGraveyard.bit(),
+            qualifier,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+            affected: filter::SELF,
+            source: filter::ANY,
+        })
+    }
+}
+
+#[derive(Default)]
+struct EvLog(Vec<Event>);
+
+impl FullLog for EvLog {
+    fn append(&mut self, ev: &Event) {
+        self.0.push(*ev);
+    }
+    fn mark(&self) -> FullMark {
+        FullMark {
+            ring_tail: self.0.len() as u64,
+            chain_hash: 0,
+        }
+    }
+    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, m: FullMark) -> Result<(), FullLogError> {
+        self.0.truncate(m.ring_tail as usize);
+        Ok(())
+    }
+}
+
+struct NoChance;
+
+impl ChanceSource for NoChance {
+    const FLAG: SourceFlag = SourceFlag::Tape;
+    fn chance(&mut self, _: Purpose, _: u32) -> Result<u32, ChanceError> {
+        Err(ChanceError::BadResult { draw: 0 })
+    }
+    fn shuffle(&mut self, _: &mut [u16]) -> Result<(), ChanceError> {
+        Err(ChanceError::BadResult { draw: 0 })
+    }
+}
+
+fn fill_shields(g: &mut St, first: &[Shield]) {
+    let plain = Shield {
+        recipient: 0,
+        remaining: 3,
+        ..Shield::ZERO
+    };
+    for k in 0..g.shields.len() {
+        g.shields[k] = first.get(k).copied().unwrap_or(plain);
+        g.shields_free[k / 32] &= !(1 << (k % 32));
+    }
+}
+
+fn run_shields(
+    g: &mut St,
+    d: &mut Dv,
+    log: &mut (dyn FullLog + 'static),
+    ops: &[Instr],
+) -> Result<(), ExecError> {
+    let mut x = Box::new(Scratch::ZERO);
+    let mut words: Vec<Op> = ops.iter().map(|i| i.encode().expect("encodes")).collect();
+    words.push(Op::ZERO);
+    let routine = Routine {
+        ops: &words,
+        consts: &[],
+    };
+    let mut staged = [Event::ZERO; 16];
+    let mut payload = [0u16; 32];
+    let mut ex = Exec::new(
+        Context::seats(0, 0),
+        Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: PullCx::new(&ReclaimProg, &mut *x),
+        },
+    );
+    ex.run::<Full, dyn FullLog, St, NoChance>(g, d, log, &mut NoChance, &routine, 20)
+        .map(|_| ())
+}
+
+/// CR 400.7, 608.2n, 614.1a: on a full shield table, two `SHIELD` ops in one batch reclaim two
+/// distinct dead `body_resolves` rows with `ShieldEnd` before `ShieldAdd` of each row, leave all
+/// other shields intact, and roll back cleanly to the exact prior table.
+#[test]
+fn full_table_reclaims_gone_spell_rows_in_order_and_rolls_back() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut log = EvLog::default();
+    g.header.seat_fields[0] = 4;
+
+    let dead = |slot: u16| Shield {
+        recipient: ObjRef {
+            slot,
+            incarnation: 1,
+        }
+        .to_u32(),
+        remaining: 0xFFFF,
+        rider: R_RESOLVES,
+        flags: shield_flag::BODY,
+        ..Shield::ZERO
+    };
+    fill_shields(&mut g, &[dead(10), dead(11)]);
+    let before_rows = g.shields;
+    let before_free = g.shields_free;
+
+    let sh = Instr::new(
+        Opcode::Shield,
+        Arg::Imm(1),
+        Arg::Imm(5),
+        Arg::Imm(SHIELD_PLAIN),
+    );
+    let ops = [
+        Instr::new(Opcode::BatchOpen, Arg::None, Arg::None, Arg::None),
+        sh,
+        sh,
+        Instr::new(Opcode::BatchClose, Arg::None, Arg::None, Arg::None),
+    ];
+    let h = open_mark::<Full, dyn FullLog, St>(&mut g, &log).expect("mark");
+    run_shields(&mut g, &mut d, &mut log, &ops).expect("reclaims rows 0 and 1");
+
+    let seq: Vec<(K, u32, u16)> = log
+        .0
+        .iter()
+        .filter_map(|e| {
+            let k = e.event_kind()?;
+            matches!(k, K::ShieldEnd | K::ShieldAdd).then_some((k, e.c(), e.batch))
+        })
+        .collect();
+    assert_eq!(seq.len(), 4, "{seq:?}");
+    let b = seq[0].2;
+    assert_eq!(
+        seq,
+        vec![
+            (K::ShieldEnd, 0, b),
+            (K::ShieldAdd, 0, b),
+            (K::ShieldEnd, 1, b),
+            (K::ShieldAdd, 1, b),
+        ]
+    );
+    assert_eq!(g.shields[0].remaining, 5);
+    assert_eq!(g.shields[1].remaining, 5);
+    assert_eq!(&g.shields[2..], &before_rows[2..]);
+
+    rollback::<Full, dyn FullLog, St>(&mut g, &mut d, &mut log, h, &mut [], &[]).expect("rollback");
+    assert_eq!(g.shields, before_rows, "rollback restores prior rows");
+    assert_eq!(g.shields_free, before_free, "rollback restores free mask");
+}
+
+/// CR 400.7, 608.2n: a live `body_resolves` row (spell still on the stack) and a dead row of
+/// another kind (`qual::ANY`) are never reclaimed; when no gone-spell row exists, `ExecStaging`
+/// stays an error.
+#[test]
+fn full_table_never_frees_live_spell_or_other_shield_kind() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut log = EvLog::default();
+    g.header.seat_fields[0] = 4;
+
+    let stack = pack_dest(zone::stack(n4::N), Pos::Top);
+    let live_spell = emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 0, stack, Cause::Create).with_b(1),
+        &[],
+    )
+    .unwrap();
+    let live_row = Shield {
+        recipient: live_spell.to_u32(),
+        remaining: 0xFFFF,
+        rider: R_RESOLVES,
+        flags: shield_flag::BODY,
+        ..Shield::ZERO
+    };
+    let other_dead = Shield {
+        recipient: ObjRef {
+            slot: 12,
+            incarnation: 1,
+        }
+        .to_u32(),
+        remaining: 0xFFFF,
+        rider: R_DIES,
+        flags: shield_flag::BODY,
+        ..Shield::ZERO
+    };
+    fill_shields(&mut g, &[live_row, other_dead]);
+    let ops = [Instr::new(
+        Opcode::Shield,
+        Arg::Imm(1),
+        Arg::Imm(5),
+        Arg::Imm(SHIELD_PLAIN),
+    )];
+    let err = run_shields(&mut g, &mut d, &mut log, &ops).expect_err("must stall");
+    assert!(matches!(err, ExecError::Staging(_)), "{err:?}");
+    assert_eq!(g.shields[0], live_row);
+    assert_eq!(g.shields[1], other_dead);
 }

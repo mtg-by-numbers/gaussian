@@ -929,14 +929,24 @@ for a program that asks (side flag 16); the filter atom `HAS_DEALT` reads it. It
 end, and a full link pool never takes the row of a permanent that is there.
 
 That a creature was declared as a blocker this turn (CR 509.1g) is bit 6 of the turn's mark `DONE_THIS_TURN` (0x7E93), written for
-a program that asks (side flag 18) once every defending player has declared; the filter atom `DONE_THIS_TURN` reads it.
+a program that asks (side flag 18) once every defending player has declared; bit 7 is that it became blocked (CR 509.1h),
+by a declaration or by an effect. The filter atom `DONE_THIS_TURN` reads both.
+
+Which creature blocked which this turn is one link row a declared pair, on the blocker with the attacker's tag
+(`BLOCKED_PAIR`, 0x7E80 to 0x7E8F: an id for each combat phase of the turn, CR 506.1), and the combat phase a creature last
+attacked in and last blocked in is one row on it (`COMBAT_PHASES`, 0x7E9E, a byte each). `gx-core::control::combat::history` writes
+both as attackers and blockers are declared, only for a program that asks (side flag 20), and the filter atom `COMBAT_HISTORY` reads
+them: "this combat" is the id, or the byte, of the phase that is on, so nothing is cleared between two combats. A creature put
+onto the battlefield attacking or blocking has neither (CR 508.4, 509.4), and a mark stays when it leaves combat (CR 506.4).
+A seventeenth combat phase in one turn has no id: its first block stops the game (`Links`), as a full link pool does.
 The players a creature was declared against this turn (CR 508.1b, 508.6) are a bit a seat in its row `ATTACKED_PLAYERS` (0x7E9D),
 written with the declaration for a program that asks (side flag 19); the player quality `ATTACKED_BY_SOURCE` reads it.
 
 What happened in an earlier turn ("if you lost life last turn", "if you haven't been dealt combat damage since your last turn",
 CR 500.1, 603.4) is one row a program keeps for each seat, `gx-prog::spell::tally::Kept`: over a count of one turn, a
 fixed tally or a watch, either the count of the turn just before (`span::LAST_TURN`) or whether there was any since the seat's own turn
-(`span::SINCE_OWN_TURN`), or in any turn of the game before this one (`span::THIS_GAME`, read with this turn's count). A card names it as a watch with a `span`, `gx-bench::real::watches` gives the program at most four such rows (ids 60
+(`span::SINCE_OWN_TURN`), or in any turn of the game before this one (`span::THIS_GAME`, read with this turn's count). `span::OWN_LAST_TURN`
+is the count of the seat's own last turn, whole: a mask of seats for "who attacked you during their last turn", which a combat check names (508.6). A card names it as a watch with a `span`, `gx-bench::real::watches` gives the program at most four such rows (ids 60
 to 63) and refuses a fifth by name, and `gx-core::control::turn` writes them just before `TurnBegin`, when everything of the old turn has
 happened, a second cleanup step included (514.3a), and its counts still stand. Every seat's row is kept from the first turn on, so a card that enters later
 finds it. A skipped turn writes nothing new (500.11). It is asked as "at least one" or "none", never as a number. A program with no such card keeps no

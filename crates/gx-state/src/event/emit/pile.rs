@@ -666,6 +666,26 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         (sets::Swept::Words { at: 0, count: len }, w)
     }
+    /// The slot of the one card that a set gathers of the permanent that `ev` moves, whose cards are to have the
+    /// slots `words` ([`Self::pile_swept`]): the first that goes where the move was going, and not a commander that is
+    /// put into the command zone (CR 713.8e, 731.3, 903.9c). `None` when the set gathers all of them, and for one card.
+    fn gathers_one(&self, pool: &PilePool<'_>, ev: &Event, words: &SweptBuf) -> Option<usize> {
+        let (t, _) = self.set_tail()?;
+        let asked = *self.frames.get(t + sets::tail::CAPTURE)? & sets::tail::CAPTURE_ONE != 0;
+        // Engine point (CR 713.8e, 731.3): wrong, each card of a permanent is an object that moved.
+        if !asked || crate::mutant::on("set-gathers-each-merged-card") {
+            return None;
+        }
+        let si = usize::from(crate::store::resolve(self.slots, ObjRef::from_u32(ev.a))?);
+        let (_, p) = self.live_pile(pool, si)?;
+        // Engine point (CR 903.9c): wrong, it is the first to leave, the commander among them.
+        let apart =
+            commander_apart(ev, self.n) && !crate::mutant::on("gathered-card-is-the-commander");
+        let order = leave_order(&p, ev, (self.n, commander_apart(ev, self.n)));
+        let goes = |&i: &usize| !apart || (pile_comp(&p, i) >> 30) & 3 == 0;
+        let k = order.iter().take(usize::from(p.len)).position(goes);
+        words.get(1 + k.unwrap_or(0)).map(|&s| usize::from(s))
+    }
     /// The zone whose pending-return bit the move `ev` of slot `si` to `to` leaves ([`commander_to`]).
     #[inline(always)]
     pub(super) fn commander_zone<const PILE: bool>(
@@ -913,6 +933,12 @@ pub(super) fn fold_set_face_cold<G: EmitStore + ?Sized>(
     }
     g.regions().fold(K::SetFace, ev, p)
 }
+/// The move `ev` as a set sweeps the slots of what it does not gather ([`NO_COLLECT`]).
+fn uncollected(ev: &Event) -> Event {
+    ev.with_cause(Cause::Destroy as u8)
+        .with_flags(ev.flags() | moves::NO_COLLECT)
+}
+
 #[cold]
 #[inline(never)]
 pub(super) fn fold_pile_leave<G: EmitStore + ?Sized>(
@@ -924,13 +950,22 @@ pub(super) fn fold_pile_leave<G: EmitStore + ?Sized>(
     let (mut r, pool) = g.regions_piles();
     let (sw, words) = r.pile_swept(&pool, ev);
     let active = !matches!(sw, sets::Swept::Nothing);
+    // Of a permanent that a set gathers one card of, the others are swept as cards that it does not gather.
+    let one = r.gathers_one(&pool, ev, &words).filter(|_| active);
+    let rest = one.map_or(*ev, |_| uncollected(ev));
     if active {
-        r.sweep_save(sw, ev, &words)?;
+        r.sweep_save(sw, &rest, &words)?;
+    }
+    if let Some(si) = one {
+        r.sweep_save(sets::Swept::One(si), ev, &words)?;
     }
     let mut ctx = (pool, ([0; MAX_EXTRA], 0));
     let (obj, mut t) = r.fold_zone_move::<true>(ev, Some(&mut ctx))?;
     if active {
-        t.swept = r.sweep_put(sw, ev, &words);
+        t.swept = r.sweep_put(sw, &rest, &words);
+    }
+    if let Some(si) = one {
+        t.swept |= r.sweep_put(sets::Swept::One(si), ev, &words);
     }
     let wn = derived::narrow(
         K::ZoneMove,

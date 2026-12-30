@@ -962,7 +962,7 @@ fn new_text<'s>(
         pre_counts: Default::default(),
         token_dest: None,
         arm_regs: [None; 2],
-        this_way: results::ThisWay::new(b, kind.apart),
+        this_way: results::ThisWay::new(b, &b.targets, kind.apart),
         affected: Vec::new(),
         entering: Vec::new(),
         performed: arith::Performed::new(b),

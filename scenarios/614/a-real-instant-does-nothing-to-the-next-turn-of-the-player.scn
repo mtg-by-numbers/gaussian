@@ -1,0 +1,42 @@
+# Two real instants (Oracle id 43af5041) each make p1 skip their next combat phase of this turn. The turn has one, and skipping it
+# uses one of the effects (CR 614.10); the other ends with the turn (CR 514.2), so the combat phase of p1's next turn comes.
+scenario a-real-instant-does-nothing-to-the-next-turn-of-the-player
+cites 614.10
+source cr-rule 614.10
+seats 2
+format duel
+tag combat oracle turn skip
+def "Stand-in Hush" oracle 43af5041-a4bd-4b61-b1a1-bdea916afc59
+
+[setup]
+card p1 hand "Stand-in Hush" as @h1
+card p1 hand "Stand-in Hush" as @h2
+mana p1 {W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h1
+p1 choose p1
+p1 pass
+p2 pass
+p1 cast @h2
+p1 choose p1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat

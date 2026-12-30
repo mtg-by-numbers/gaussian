@@ -619,13 +619,13 @@ fn a_tape_driven_store_shuffles_the_library_through_its_source() {
     );
 }
 
-/// The 903.9b redirect after the shuffle entry: the commander goes to the
-/// command zone instead of the library the reveal-and-shuffle sent it to, so no
-/// shuffle of a library it did not join is left in the batch (CR 401.3, 616.1).
-/// Every order the entries can be answered in ends with exactly the rows its
-/// zone calls for, and some order sends it to the command zone after the reveal.
+/// The 903.9b redirect after the shuffle entry: the commander goes to the command zone instead of the
+/// library the reveal-and-shuffle sent it to, and that library is shuffled all the same: an effect
+/// moved the card it would shuffle in to another zone (CR 701.24c). In every order the entries can be
+/// answered in, one shuffle row stands where the entry applied and none where it did not, and some
+/// order sends the card to the command zone after the reveal.
 #[test]
-fn a_later_commander_redirect_leaves_no_shuffle_row() {
+fn a_later_commander_redirect_still_shuffles_the_library() {
     /// Plays the answers in `path`; `Err(count)` when another choice of
     /// `count` answers is open (or `path` names a missing one).
     fn play(path: &[u16]) -> Result<(u8, Vec<Event>), u16> {
@@ -698,10 +698,9 @@ fn a_later_commander_redirect_leaves_no_shuffle_row() {
                     .filter(|e| e.event_kind() == Some(K::Shuffle))
                     .count();
                 let revealed = rows.iter().any(|e| e.event_kind() == Some(K::Reveal));
-                let in_library = z == zone::library(1);
                 assert_eq!(
                     shuffles,
-                    usize::from(in_library && revealed),
+                    usize::from(revealed),
                     "path {path:?}: zone {z}, rows {rows:?}"
                 );
                 redirected_after_reveal |= revealed && z == zone::command(n4::N);

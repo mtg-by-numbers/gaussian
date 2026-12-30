@@ -63,7 +63,7 @@ pub(in crate::control) mod untap;
 
 pub use draw::{discard_row, max_hand};
 use draw::{discard_to_hand_size, draw, draw_after_priority};
-pub use ends::{ce_can_end, end_durations, end_turn_start, none_used, wake};
+pub use ends::{added_combat, ce_can_end, end_durations, end_turn_start, none_used, wake};
 pub(crate) use ends::{outlasts_phasing, waits_point};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base

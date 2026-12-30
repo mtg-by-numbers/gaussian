@@ -40,11 +40,14 @@ pub(super) fn line(
         | Effect::Proliferate(_)
         | Effect::Explore(_)
         | Effect::AddPart { .. } => true,
+        // CR 701.53a: the counters of the token that this time made, which is the newest set of them.
+        Effect::AddCounters { on, .. } => matches!(on, gx_ir::filter::ObjSet::Created(_)),
         Effect::KeywordAct(k) => matches!(
             **k,
             KeywordAct::TimeTravel
                 | KeywordAct::Did(..)
                 | KeywordAct::ExtraTurn(_)
+                | KeywordAct::SkipNext { .. }
                 | KeywordAct::OpenAttraction(_)
         ),
         _ => false,
@@ -62,7 +65,7 @@ pub(super) fn line(
     let head = t.pc();
     t.lines.push(format!("LE r{done}, r{left}, #0"));
     let exit = flow::hole(t);
-    body.iter().try_for_each(|e| super::line(e, c, t))?;
+    super::created::lines(body, c, t)?;
     t.lines.push(format!("SUB r{left}, r{left}, #1"));
     // Wrong compile (scenario mutant, CR 701.16a): once, whatever the number.
     if !on("investigate-counted-once") {

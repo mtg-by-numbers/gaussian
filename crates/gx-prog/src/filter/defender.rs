@@ -277,6 +277,9 @@ impl super::Filter {
                     | super::atom::ATTACHED_TO_EVENT_OBJECT
             )
         }) || self.reads_crewed() && self.needs & super::atom::crewed::EVENT_NEEDS != 0
+            || self.combat_history().is_some_and(|v| {
+                super::atom::combat_history::needs(v) == super::needs::EVENT_PLAYER
+            })
             || self.reads_event_ref()
             || self.reads_event_defending()
     }
@@ -288,8 +291,8 @@ impl super::Filter {
     /// [`needs::MARK`](super::needs::MARK).
     pub fn reads_seat_history(&self) -> bool {
         use super::atom::{
-            ATTACKED_LAST_TURN, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, DONE_THIS_TURN, EXILED_WITH,
-            HAS_DEALT, PAIRED, STICKERED,
+            ATTACKED_LAST_TURN, COMBAT_HISTORY, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER,
+            DONE_THIS_TURN, EXILED_WITH, HAS_DEALT, PAIRED, STICKERED,
         };
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
@@ -302,6 +305,7 @@ impl super::Filter {
                         | ATTACKED_LAST_TURN
                         | HAS_DEALT
                         | DONE_THIS_TURN
+                        | COMBAT_HISTORY
                         | STICKERED
                 )
             })
@@ -349,6 +353,16 @@ impl super::Filter {
     /// [`atom::DONE_THIS_TURN`](super::atom::DONE_THIS_TURN) tests ask for together (CR 509.1g); 0 without one.
     pub fn done_this_turn(&self) -> u16 {
         self.mark_bits(super::atom::DONE_THIS_TURN)
+    }
+
+    /// The [`atom::combat_history`](super::atom::combat_history) word of its [`atom::COMBAT_HISTORY`](super::atom::COMBAT_HISTORY) test, of
+    /// which the compiler gives a filter one at most.
+    pub fn combat_history(&self) -> Option<i16> {
+        if self.needs & super::needs::MARK == 0 {
+            return None;
+        }
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        atoms.find_map(|a| (a.kind == super::atom::COMBAT_HISTORY).then_some(a.value))
     }
 
     /// The values of its atoms of `kind`, a kind of mark, together.

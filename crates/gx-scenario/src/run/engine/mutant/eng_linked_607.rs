@@ -171,6 +171,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-exiler-that-became-a-copy-does-not-give-back-what-it-exiled-before",
             "a-real-exiler-that-became-a-copy-of-its-own-card-does-not-give-back-what-it-exiled-before",
             "a-real-exiler-that-becomes-a-copy-of-itself-keeps-the-abilities-it-exiled-apart",
+            "a-real-copy-counts-no-card-that-its-own-ability-exiled",
         ],
     ),
     (

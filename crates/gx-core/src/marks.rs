@@ -362,6 +362,13 @@ pub mod link {
     /// asks ([`gx_prog::side::ATTACKED_PLAYERS`]). Its owner is the whole reference, so an object that left and came
     /// back has none (CR 400.7). Per-turn.
     pub const ATTACKED_PLAYERS: u16 = 0x7E9D;
+    /// Ids on a creature declared as a blocker (CR 509.1g), one for each combat phase of the turn: the value is
+    /// the tag of an attacker it blocked (`trigger::link::tag`), one row for each pair (`LINK_BY_VALUE`). Written
+    /// and read by `control::combat::history` alone, in a program that asks (`gx_prog::side::COMBAT_HISTORY`). Per-turn.
+    pub const BLOCKED_PAIR: (u16, u16) = (0x7E80, 0x7E8F);
+    /// Id on a creature: the number of the combat phase it was last declared as an attacker in (low byte) and as
+    /// a blocker (high byte; CR 508.1, 509.1g). Written and read as [`BLOCKED_PAIR`] is. Per-turn.
+    pub const COMBAT_PHASES: u16 = 0x7E9E;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
@@ -758,6 +765,23 @@ pub mod link {
         (CREWED, "CREWED"),
         (SADDLED, "SADDLED"),
         (ATTACKED_PLAYERS, "ATTACKED_PLAYERS"),
+        (BLOCKED_PAIR.0, "BLOCKED_PAIR_0"),
+        (BLOCKED_PAIR.0 + 1, "BLOCKED_PAIR_1"),
+        (BLOCKED_PAIR.0 + 2, "BLOCKED_PAIR_2"),
+        (BLOCKED_PAIR.0 + 3, "BLOCKED_PAIR_3"),
+        (BLOCKED_PAIR.0 + 4, "BLOCKED_PAIR_4"),
+        (BLOCKED_PAIR.0 + 5, "BLOCKED_PAIR_5"),
+        (BLOCKED_PAIR.0 + 6, "BLOCKED_PAIR_6"),
+        (BLOCKED_PAIR.0 + 7, "BLOCKED_PAIR_7"),
+        (BLOCKED_PAIR.0 + 8, "BLOCKED_PAIR_8"),
+        (BLOCKED_PAIR.0 + 9, "BLOCKED_PAIR_9"),
+        (BLOCKED_PAIR.0 + 10, "BLOCKED_PAIR_10"),
+        (BLOCKED_PAIR.0 + 11, "BLOCKED_PAIR_11"),
+        (BLOCKED_PAIR.0 + 12, "BLOCKED_PAIR_12"),
+        (BLOCKED_PAIR.0 + 13, "BLOCKED_PAIR_13"),
+        (BLOCKED_PAIR.0 + 14, "BLOCKED_PAIR_14"),
+        (BLOCKED_PAIR.1, "BLOCKED_PAIR_15"),
+        (COMBAT_PHASES, "COMBAT_PHASES"),
         (RIOT, "RIOT"),
         (ENTER_PRICE, "ENTER_PRICE"),
         (UNLEASH, "UNLEASH"),
@@ -814,6 +838,7 @@ pub mod link {
         (DAMAGE_PAIR, DAMAGE_PAIR),
         (ENLISTED_BY, ENLISTED_BY),
         (CREWED, SADDLED),
+        BLOCKED_PAIR,
         (CONVOKED, CONVOKED),
         (TAP_PAID, TAP_PAID),
         (PAID_OBJECT, PAID_OBJECT),

@@ -150,6 +150,22 @@ fn noncombat_damage_by_your_sources_is_a_watch_of_their_controller() {
     }
 }
 
+/// CR 116.2b, 608.2c: the permanents a player turned face up are a watch of its own; of a quality it refuses.
+#[test]
+fn permanents_you_turned_face_up_are_a_watch() {
+    let types = ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"];
+    let event = |n: usize| {
+        let of = types[..n].iter().map(|t| format!(r#"{{"args":"{t}","kind":"CardType"}}"#));
+        let of = of.collect::<Vec<_>>().join(",");
+        format!(
+            r#"{{"Player":{{"event":"TurnsFaceUp","objects":{{"args":[{of}],"kind":"AnyOf"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}}}}"#
+        )
+    };
+    let any = watch(WatchEdge::TurnedUp, Filter::Any);
+    assert_eq!(counted(&event(6), "Occurrences"), num(any));
+    assert!(counted(&event(5), "Occurrences").is_err());
+}
+
 /// `event` counted this turn by `measure`, as the release spells it.
 fn counted(event: &str, measure: &str) -> Result<Num, String> {
     lower(&format!(

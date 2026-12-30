@@ -330,12 +330,36 @@ pub enum ChosenQuality {
 /// A fact of an object in this turn ([`Filter::ThisTurn`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TurnFact {
-    /// The creature was declared as a blocker, whoever controls it now and whether or not it is still in
-    /// combat (CR 509.1g, 400.7). One put onto the battlefield blocking never blocked (CR 509.4).
-    Blocked,
     /// Its controller has controlled the permanent since the turn began (CR 302.6). Lowered only where that
     /// is the player whose turn it is: the engine knows it since a player's own last turn began.
     ControlledSinceItBegan,
+}
+
+/// What a creature did in combat ([`Filter::CombatHistory`]), whoever controls it now and whether or not it is still
+/// in combat (CR 506.4, 400.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CombatHistory {
+    /// The bits of what it did, one or more of [`Self::ATTACKED`] and on: any of them is enough.
+    pub did: u8,
+    /// In the combat phase that is on now (CR 506.1), not in the whole turn.
+    pub this_combat: bool,
+    /// The creature that it blocked, or that blocked it; `None` for any.
+    pub with: Option<ObjRef>,
+}
+
+impl CombatHistory {
+    /// It was declared as an attacker (CR 508.1); one put onto the battlefield attacking never attacked (508.4).
+    pub const ATTACKED: u8 = 1;
+    /// It was declared as a blocker (CR 509.1g); one put onto the battlefield blocking never blocked (509.4).
+    pub const BLOCKED: u8 = 2;
+    /// It became blocked (CR 509.1h); with [`Self::with`], that creature was declared as its blocker.
+    pub const WAS_BLOCKED: u8 = 4;
+    /// "It blocked this turn".
+    pub const BLOCKED_THIS_TURN: Self = Self {
+        did: Self::BLOCKED,
+        this_combat: false,
+        with: None,
+    };
 }
 
 /// How a card came to its graveyard this turn ([`Filter::ArrivedThisTurn`]).
@@ -444,6 +468,8 @@ pub enum Filter {
     CreatedWith,
     /// What is true of the object in this turn (CR 500.1).
     ThisTurn(TurnFact),
+    /// The creature did one of these things in combat this turn, or this combat (CR 508.1, 509.1).
+    CombatHistory(CombatHistory),
     // M1Z-11 (seam M1Z-3)
     /// The object attacked the ability's controller this combat, as declared:
     /// a reselect does not change it, a removal from combat does not erase it

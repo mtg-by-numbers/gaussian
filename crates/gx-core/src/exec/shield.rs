@@ -4,8 +4,10 @@
 use gx_prog::op::{self as pop, Ctx, Instr, Opcode};
 use gx_state::event::emit::{SHIELD_WORDS, shield_dur, shield_flag, shield_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::Shield;
-use gx_view::derive::Source;
+use gx_view::ce::part::Program;
+use gx_view::derive::{Facts, Source};
 use gx_view::repl_index::{filter, permanent, routine};
 
 /// The operand of a row that protects no one is the seat no event names.
@@ -289,18 +291,23 @@ impl Exec<'_> {
             }
         }
         let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
-        let row = (0..f.shields.len())
-            .find(|&k| {
-                let free = f
-                    .shields_free
-                    .get(k / 32)
-                    .is_some_and(|w| w & (1 << (k % 32)) != 0);
-                let used = staged
-                    .iter()
-                    .any(|e| e.event_kind() == Some(K::ShieldAdd) && e.c() as usize == k);
-                free && !used
-            })
-            .ok_or(ExecError::Staging(pc))?;
+        let row = (0..f.shields.len()).find(|&k| {
+            let free = f
+                .shields_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            let used = staged.iter().any(|e| {
+                matches!(e.event_kind(), Some(K::ShieldAdd | K::ShieldEnd)) && e.c() as usize == k
+            });
+            free && !used
+        });
+        let row = match row {
+            Some(row) => row,
+            None => match self.reclaim_resolved_spell(&f, pc)? {
+                Some(row) => row,
+                None => return Ok(()),
+            },
+        };
         let at = self.payload;
         let dst = self
             .work
@@ -317,4 +324,52 @@ impl Exec<'_> {
         self.payload += SHIELD_WORDS;
         Ok(())
     }
+
+    /// When every shield row is in use, frees one that says where a spell goes as it resolves
+    /// (`body_resolves`) whose spell is no longer there (CR 400.7, 608.2n), staging `ShieldEnd`
+    /// before the caller's `ShieldAdd` of the same row. Returns `Err(ExecError::Staging(pc))` when
+    /// every row is still live, and `Ok(None)` only for the wrong engine that drops the new row.
+    #[cold]
+    #[inline(never)]
+    fn reclaim_resolved_spell(
+        &mut self,
+        f: &Facts<'_>,
+        pc: u16,
+    ) -> Result<Option<usize>, ExecError> {
+        let prog = self.work.derive.prog;
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        let row = (0..f.shields.len())
+            .find(|&k| {
+                let used = f
+                    .shields_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) == 0);
+                let named = staged.iter().any(|e| {
+                    matches!(
+                        e.event_kind(),
+                        Some(K::ShieldAdd | K::ShieldEnd | K::ShieldUse)
+                    ) && e.c() as usize == k
+                });
+                used && !named && over(prog, f, k)
+            })
+            .ok_or(ExecError::Staging(pc))?;
+        // Engine point (CR 614.1a, wrong): the row of a gone spell stays, so no room is made.
+        if gx_state::mutant::on("resolved-spell-row-stays") {
+            return Ok(None);
+        }
+        self.stage(Event::new(K::ShieldEnd, 0).with_c(row as u32), pc)?;
+        Ok(Some(row))
+    }
+}
+
+/// Whether shield row `k` says where one spell goes as it resolves (`body_resolves`) and that
+/// spell no longer exists, so the row has nothing left to do (CR 400.7, 608.2n).
+#[cold]
+#[inline(never)]
+fn over(prog: &dyn Program, f: &Facts<'_>, k: usize) -> bool {
+    f.shields.get(k).is_some_and(|sh| {
+        sh.recipient >= SEAT_LIMIT
+            && gx_state::store::resolve(f.slots, ObjRef::from_u32(sh.recipient)).is_none()
+            && gx_view::repl_index::body_resolves(prog, sh)
+    })
 }

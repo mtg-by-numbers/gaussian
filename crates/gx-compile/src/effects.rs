@@ -112,6 +112,9 @@ pub const DURING_NEXT_TURN_OF: u16 = 20;
 /// The high byte of [`DURING_NEXT_TURN_OF`] for whoever controls the effect's one object as a turn begins
 /// (`ce::dur::OF_ITS_CONTROLLER`, CR 109.4).
 pub const OF_ITS_CONTROLLER: u16 = 0xFF;
+/// `ADD_EFFECT`'s duration for "during that combat phase", the one added just before
+/// (`ce::dur::DURING_ADDED_COMBAT`, CR 500.8, 611.2a).
+pub const DURING_ADDED_COMBAT: u16 = 21;
 /// `ADD_EFFECT`'s duration for "until the next" step (`ce::dur::UNTIL_STEP`, CR 611.2a); the step's code
 /// rides in the high byte.
 pub const UNTIL_STEP: u16 = 2;
@@ -1057,8 +1060,10 @@ fn moved_recipient(
 pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let part = next_part(t)?;
     // CR 611.2a: what waits is a change of the rules; a value would be found now and hold later.
-    if matches!(x.duration, Duration::DuringNextTurnOf(_))
-        && !x.changes.iter().all(|c| matches!(c, Change::Rule(_)))
+    if matches!(
+        x.duration,
+        Duration::DuringNextTurnOf(_) | Duration::DuringAddedCombat
+    ) && !x.changes.iter().all(|c| matches!(c, Change::Rule(_)))
     {
         return Err("engine:next turn effect changes".to_owned());
     }
@@ -1067,6 +1072,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         && let Some(one) = live::on_that(x, o)
     {
         return line(&one, c, t);
+    }
+    if x.duration == Duration::DuringAddedCombat && !after_added_combat(t) {
+        return Err("engine:effect of an added combat phase".to_owned());
     }
     let dur = live::duration(x.duration, live::one_of(&x.on), c, t)?;
     crate::routine::follow::check_until_cast(x.duration, t)?;
@@ -1123,12 +1131,44 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             let reg = crate::routine::created::passing(f, c, t)?;
             live::set_register(x, reg, (part, dur), c, t)?;
         }
+        // CR 508.1c: one record of all the targets, for it is about what is none of them.
+        Recipient::Objects(ObjSet::Union(v)) if only_these(x) => {
+            gather(v, t)?;
+            live::set_register(x, 0, (part, dur), c, t)?;
+        }
         Recipient::Objects(s) => objects_set(x, s, (part, dur, doubles), c, t)?,
         Recipient::Live(s) => live::line(x, s, part, dur, c, t)?,
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }
     Ok(())
+}
+
+/// Whether effect `x` says that its objects alone can attack (CR 508.1c): one record holds them all.
+pub(crate) fn only_these(x: &Continuous) -> bool {
+    use gx_ir::rule::Rule;
+    let one = |c: &Change| matches!(c, Change::Rule(r) if **r == Rule::OnlyTheseAttack);
+    matches!(x.changes.as_slice(), [c] if one(c))
+}
+
+/// The targets `v` in `s0`.
+fn gather(v: &[ObjSet], t: &mut Text<'_>) -> Result<(), Refusal> {
+    t.lines.push("SET_OP s0, s0, #0".into());
+    for s in v {
+        let ObjSet::One(o) = s else {
+            return Err("engine:only these attack set".to_owned());
+        };
+        let o = object_operand(o, t)?;
+        t.lines.push(format!("SET_ADD s0, {o}, #0"));
+    }
+    Ok(())
+}
+
+/// Whether the instruction before this one added a combat phase alone (CR 500.8), which the effect is of.
+fn after_added_combat(t: &Text<'_>) -> bool {
+    let id = crate::routine::m1p::combat::COMBAT_PHASE;
+    let add = format!("ADD_COMBAT #{id},");
+    t.lines.last().is_some_and(|l| l.starts_with(&add))
 }
 
 /// Emits an effect over an [`ObjSet`] (snapshot or event group): `NoCombatDamage`

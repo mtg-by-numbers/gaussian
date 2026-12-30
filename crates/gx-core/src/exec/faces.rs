@@ -707,8 +707,10 @@ impl Exec<'_> {
             let all = (1u32 << n) - 1;
             return self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc);
         }
-        // CR 116.2b, 708.7: the player whose special action or effect it is turns it face up.
+        // CR 116.2b, 608.2c: the player whose special action or effect it is turns it face up. Engine point: its owner.
         let by = (self.ctx.slots.get(Ctx::Controller as usize)).map_or(SEAT_NONE, |&c| c as u8);
+        let owners = gx_state::mutant::on("turned-up-by-its-owner");
+        let by = if owners { slot.owner() } else { by };
         self.stage(
             Event::new(K::TurnFaceUp, 0)
                 .with_a(o.to_u32())

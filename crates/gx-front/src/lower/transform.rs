@@ -11,7 +11,9 @@
 use super::{args, kind};
 use crate::json::Value;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{Arrival, Designation, Filter, KeywordFamily, ObjRef, Prop, TurnFact, Zone};
+use gx_ir::filter::{
+    Arrival, CombatHistory, Designation, Filter, KeywordFamily, ObjRef, Prop, TurnFact, Zone,
+};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The filter an `ObjectFilter::State` atom `v` lowers to, or `None` for any
@@ -32,7 +34,7 @@ pub fn state(v: &Value) -> Option<Filter> {
             Filter::HasFamily(KeywordFamily::Kicker),
         ])),
         Some("Blocked") => Some(Filter::Blocked),
-        Some("BlockedThisTurn") => Some(Filter::ThisTurn(TurnFact::Blocked)),
+        Some("BlockedThisTurn") => Some(Filter::CombatHistory(CombatHistory::BLOCKED_THIS_TURN)),
         // CR 302.6: known of the player whose turn it is.
         Some("ControlledSinceTurnBegan") if super::evsubj::of_active_player() => {
             Some(Filter::ThisTurn(TurnFact::ControlledSinceItBegan))

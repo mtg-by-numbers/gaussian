@@ -26,6 +26,15 @@ use crate::control::{Ctx, GameStore};
 /// record's routine and its `chk` the part.
 pub(super) const EFFECT_FACE: u8 = u8::MAX;
 
+/// No slot and no set, in a row of [`Kind::OnlyTheseAttack`].
+const NOBODY: u16 = u16::MAX;
+
+/// Whether the effect record `rec` says that its objects alone can attack (CR 508.1c).
+pub(crate) fn only_these(prog: &dyn Program, rec: &gx_state::store::d06_layers::CeRecord) -> bool {
+    prog.effect_block(rec.routine, rec.part)
+        .is_some_and(|c| c.kind == Kind::OnlyTheseAttack)
+}
+
 /// Parts one effect's record can expand to (`gx_compile::effects::SLOT`).
 pub(crate) const SLOT: u8 = 8;
 
@@ -82,7 +91,10 @@ impl Active {
             } else {
                 match store::resolve(r.slots, ObjRef::from_u32(rec.scope)) {
                     Some(slot) => Some(slot),
-                    None => continue,
+                    None => {
+                        self.push_only_these(prog, rec);
+                        continue;
+                    }
                 }
             };
             for i in 0..SLOT {
@@ -94,6 +106,50 @@ impl Active {
                 }
             }
         }
+    }
+
+    /// The row of an effect whose locked objects alone can attack (CR 508.1c): several, none, or one that left.
+    fn push_only_these(&mut self, prog: &dyn Program, rec: &gx_state::store::d06_layers::CeRecord) {
+        if only_these(prog, rec) {
+            let set = ce_scope::set(rec.scope).map_or(NOBODY, |s| s as u16);
+            let sum = Summary {
+                kind: Kind::OnlyTheseAttack,
+                ..Summary::NONE
+            };
+            self.push_row(effect_row(NOBODY, set, rec, rec.part, sum));
+        }
+    }
+
+    /// Whether an effect that names others keeps `u` from attacking (CR 508.1c, 611.2c): each such effect must have
+    /// it among its objects.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::control::combat) fn left_out<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        u: &Unit,
+    ) -> bool {
+        let r = cx.g.regions();
+        let words = r.locked.len() / ce_scope::SETS as usize;
+        let at = usize::from(u.obj.slot);
+        let named = |row: &Row| {
+            row.slot == u.obj.slot
+                || row.attached != NOBODY
+                    && r.locked
+                        .get(usize::from(row.attached) * words + at / 32)
+                        .is_some_and(|w| w >> (at % 32) & 1 != 0)
+        };
+        let mut rows = self.rows.iter().take(self.n);
+        // Engine point (CR 508.1c): wrong, one of two such effects is enough.
+        if gx_state::mutant::on("only-these-attack-of-any-effect") {
+            return !rows.any(|x| x.check.kind == Kind::OnlyTheseAttack && named(x));
+        }
+        rows.any(|x| x.check.kind == Kind::OnlyTheseAttack && !named(x))
     }
 
     /// A check of an effect that locked no set: it reads the creatures as they are (CR 611.2c).

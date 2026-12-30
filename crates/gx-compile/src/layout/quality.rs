@@ -50,6 +50,10 @@ pub(super) fn filter(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter
                     }
                     out = compile_with(f, site, st, fills::TARGET)?;
                 }
+                // The link names the kept count of a combat check alone.
+                if matches!(**x, Quality::AttackedInTheirTurn(_)) && !matches!(site, Site::Combat) {
+                    return Err("engine:target player by an earlier turn".into());
+                }
                 let (cmp, value) = asked(x)?;
                 add(atom::SEAT_QUALITY, cmp, value)
             }
@@ -61,6 +65,12 @@ pub(super) fn filter(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter
         out.atoms_n += 1;
     }
     Ok(out.with_reads())
+}
+
+/// Whether `f` asks what a player did in an earlier turn: only the checks of a permanent have a link to name it.
+pub(crate) fn asks_kept(f: &pf::Filter) -> bool {
+    (f.atoms.iter().take(usize::from(f.atoms_n)))
+        .any(|a| a.kind == atom::SEAT_QUALITY && a.value & q::WHAT == q::KEPT)
 }
 
 /// The comparison and the value of the atom of `x`.
@@ -102,6 +112,14 @@ fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
         Quality::Active => (cmp::EQ, q::ACTIVE),
         Quality::Attacked => (cmp::EQ, q::ATTACKED),
         Quality::AttackedBySource => (cmp::EQ, q::ATTACKED_BY_SOURCE),
+        // CR 508.6, 500.1: the players they attacked, as the program keeps them of each player's own last turn.
+        Quality::AttackedInTheirTurn(PlayerRef::You) => {
+            let id = gx_prog::spell::tally::OPPONENTS_ATTACKED;
+            (cmp::EQ, q::KEPT | q::with_lead(id as i8))
+        }
+        Quality::AttackedInTheirTurn(_) => {
+            return Err("compile:player target of another player".into());
+        }
         Quality::LostLife => (cmp::EQ, q::LOST_LIFE),
         Quality::DamagedBySource(false) => (cmp::EQ, q::DAMAGED),
         Quality::DamagedBySource(true) => (cmp::EQ, q::COMBAT_DAMAGED),
@@ -113,18 +131,23 @@ fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
 /// What a combat check asks of the defending or attacking player (CR 508.1c, 509.1b): only what the
 /// game holds for every program, or keeps for one with such a filter.
 pub(crate) fn combat(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
-    use Quality::{Alike, AtLeast, AttackedBySource, Monarch, MostLife, Poisoned, Than};
+    use Quality::{
+        Alike, AtLeast, AttackedBySource, AttackedInTheirTurn, Monarch, MostLife, Not, Poisoned,
+        Than,
+    };
     match f {
         Filter::Player(x)
             if matches!(
                 **x,
-                Than(..)
+                Not(PlayerRef::You)
+                    | Than(..)
                     | AtLeast(..)
                     | Alike(..)
                     | MostLife
+                    | AttackedBySource
+                    | AttackedInTheirTurn(_)
                     | Monarch
                     | Poisoned
-                    | AttackedBySource
             ) =>
         {
             filter(f, Site::Combat, st)

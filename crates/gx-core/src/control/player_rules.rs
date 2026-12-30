@@ -568,6 +568,41 @@ pub(in crate::control) fn seats_have(
         })
 }
 
+/// The effect that has `seat` skip their combat phases now (CR 500.11, 611.2a, 614.10): its index among the records
+/// of effects, and whether it is about the next one alone. One of those is used up before one about each of them.
+pub(in crate::control) fn skips_combat<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Option<(usize, bool)> {
+    let prog = cx.env.derive.prog;
+    // Engine point (CR 614.10): the wrong engine reads no such effect.
+    if !can_give(prog) || gx_state::mutant::on("combat-skip-of-an-effect-unread") {
+        return None;
+    }
+    let r = cx.g.regions();
+    let mut found = None;
+    for (k, (_, _, g)) in seat_records_at(prog, (r.ce, r.ce_free), seat) {
+        for rule in g.player_rules {
+            use player_rule::skip;
+            if rule.what() == player_rule::kind::SKIP_STEP
+                && skip::step(rule.n) == super::step::id::BEGIN_COMBAT
+            {
+                let once = rule.n & skip::ONCE != 0;
+                if once {
+                    return Some((k, true));
+                }
+                found = found.or(Some((k, false)));
+            }
+        }
+    }
+    found
+}
+
 /// Who chooses which creatures of `seat` block, and how (CR 509.1a, 101.1): the maker of the newest live
 /// effect of another player that says so, while they are in the game; else `seat` (ruling of 2014-11-24). The
 /// rule of a permanent names the attacking player, the active one (CR 506.2), and is as old as the permanent.
@@ -993,7 +1028,10 @@ pub(crate) fn despite_hexproof<G: EmitStore + ?Sized>(
         && names_walk(prog, g, v, kind, si, |r, _, cx| {
             // Engine point (CR 109.5, 609.4): wrong, every player's spells and abilities have the rule.
             let of_all = gx_state::mutant::on("despite-hexproof-for-everyone");
-            passes_over(r, false) && (cx.controller == by || of_all)
+            // Engine point (CR 609.4): wrong, a rule for everybody is its controller's alone.
+            let all = r.n == player_rule::DESPITE_BY_ALL
+                && !gx_state::mutant::on("despite-hexproof-of-all-is-yours");
+            passes_over(r, false) && (cx.controller == by || all || of_all)
         })
 }
 

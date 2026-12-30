@@ -291,6 +291,7 @@ apart.
 | `TESTED` | the condition the trigger's own routine starts with: the row runs those ops (`gx-core::trigger::cond::tested`) on the state right after the event, writing nothing. The general one, for a condition no other kind asks |
 | `CAUSED` | a spell or ability causes the event ([below](#what-causes-an-event)): one of any player's, the controller's or an opponent's, or one its event's player controls (`CAUSED_BY`), and with `CAUSED_IS` a spell its filter passes ("a white instant or sorcery spell causes you to gain life") |
 | `LATER_DRAW` | the draw is not the first card its player draws in their own draw step (CR 504.1, 121.2): each card of an instruction is a draw of its own, a replaced draw is none, and a draw made before the source came counts. `NE` asks the opposite |
+| `DAMAGED_DEFENDER` | the damage was dealt to the defending player of the source, or of the object it is attached to (CR 506.2, 508.5): "deals combat damage to defending player", where a redirected part may go to somebody else |
 
 </details>
 

@@ -529,6 +529,9 @@ pub enum WatchEdge {
     /// The points of noncombat damage dealt to anything (CR 120.2b): counted for the player who controlled
     /// the source as it was dealt (CR 608.2h). The filter is asked of the source then.
     NoncombatDealtBy,
+    /// A permanent a player turned face up (CR 116.2b): by the special action, or by a spell or an ability, of which
+    /// its controller follows the instructions (CR 608.2c). Whose permanent it is isn't asked, and the filter is any.
+    TurnedUp,
 }
 
 /// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.

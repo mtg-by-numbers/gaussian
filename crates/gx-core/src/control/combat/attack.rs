@@ -43,6 +43,7 @@ use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError,
 };
 use crate::legal::{Sink, arg_of, class, class_of, code};
+use gx_prog::combat::attack_despite;
 use gx_prog::spell::Pips;
 
 /// The frame's stages (its header `pc`).
@@ -353,7 +354,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !candidate(cx, &u, seat, &mut unless) {
+        if !candidate(cx, &scan.active, &u, seat, &mut unless) {
             continue;
         }
         let fit = match &whole {
@@ -411,7 +412,7 @@ pub(super) fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // to a creature that cannot attack.
     let forced = gx_state::mutant::on("attack-next-turn-forces-the-unable")
         && super::require::attack_object(cx, u);
-    if !forced && !candidate(cx, u, scan.seat, unless) {
+    if !forced && !candidate(cx, &scan.active, u, scan.seat, unless) {
         return false;
     }
     let must = super::require::must_attack(cx, u);
@@ -455,7 +456,7 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !candidate(cx, &u, seat, &mut unless) {
+        if !candidate(cx, &scan.active, &u, seat, &mut unless) {
             continue;
         }
         let must = match &whole {
@@ -510,24 +511,37 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// (302.6, 702.10b).
 pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
     u: &Unit,
     seat: u8,
     unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    let sick = u.status & status::SICK != 0
-        && (!super::rule::hasty(u)
-            || (gx_state::mutant::LIVE && super::rule::taken_haste_unread(cx, u)));
     if u.controller != seat
         || u.types & ty::CREATURE == 0
-        || sick
-        || (u.any(kw::DEFENDER) && !super::rule::ignore_defender(cx, u))
+        // CR 609.4: what a check passes over keeps it from some defenders only (`Active::may_attack`).
+        || barred(cx, u) & !active.passed_over() != 0
         || u.status & (status::ATTACKING | status::BLOCKING) != 0
         || (u.status & status::TAPPED != 0 && !tapped_haste_point(u))
+        || (active.has_only_these() && active.left_out(cx, u))
     {
         return false;
     }
     // CR 508.1, 613.11: a rule that keeps it from attacking (the rule family's).
     super::rule::may_attack(cx, u, seat, unless) && super::attack_ext::extra(cx, u, seat)
+}
+
+/// What of itself keeps `u` from attacking, as [`attack_despite`] bits: that it is summoning sick with no haste (CR
+/// 302.6, 702.10b), and defender (702.3b) where no rule lets it attack anyone.
+#[inline]
+pub(super) fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> u8 {
+    let sick = u.status & status::SICK != 0
+        && (!super::rule::hasty(u)
+            || (gx_state::mutant::LIVE && super::rule::taken_haste_unread(cx, u)));
+    let defends = u.any(kw::DEFENDER) && !super::rule::ignore_defender(cx, u);
+    (u8::from(sick) * attack_despite::SICK) | (u8::from(defends) * attack_despite::DEFENDER)
 }
 
 /// Engine point (CR 702.10b): wrong, a tapped creature with haste may
@@ -615,15 +629,16 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     let live = cx.live_mask();
     let mut unless = super::rule::UnlessCache::EMPTY;
-    let Some(u) = super::unit(cx, slot as usize).filter(|u| candidate(cx, u, seat, &mut unless))
-    else {
-        return Ok(false);
-    };
     if (slot as usize) < from {
         return Ok(false);
     }
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
+    let Some(u) = super::unit(cx, slot as usize)
+        .filter(|u| candidate(cx, &scan.active, u, seat, &mut unless))
+    else {
+        return Ok(false);
+    };
     // CR 508.1d, 701.15b: not past a required attacker, and only targets that
     // obey at least as many requirements as the best tax-free target.
     if let Some(w) = Whole::of(cx, &field, &scan, &mut unless) {

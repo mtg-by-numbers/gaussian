@@ -53,7 +53,7 @@ use crate::lower::lanes::Answer;
 use crate::lower::players::dealt::at_least_one;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::cost::PowerTap;
-use gx_ir::filter::{Filter, ObjRef, PlayerSet, Relation};
+use gx_ir::filter::{CombatHistory, Filter, ObjRef, PlayerSet, Relation};
 
 /// The keys of a `Damage` event.
 const DAMAGE: [&str; 6] = [
@@ -359,6 +359,80 @@ fn crewed(p: &Value) -> Result<(Filter, bool), Refusal> {
     Ok((f, false))
 }
 
+/// What the candidate did in combat (CR 508.1, 509.1g, 509.1h): "blocked", "was blocked", with one object or
+/// any, and "attacked this combat". `None` for any other event `ev`.
+fn combat_history(ev: &Value, this_combat: bool) -> Option<Result<CombatHistory, Refusal>> {
+    let (one, pair) = (ev.get("Object"), ev.get("Pair"));
+    let e = one.or(pair)?;
+    let did = match at(e, "event").str()? {
+        "Attacks" if this_combat && one.is_some() && keys(e, &["event", "objects"]) => {
+            CombatHistory::ATTACKED
+        }
+        "Blocks" => CombatHistory::BLOCKED,
+        "BecomesBlocked" if one.is_some() => CombatHistory::WAS_BLOCKED,
+        "BecomesBlockedBy" if pair.is_some() => CombatHistory::WAS_BLOCKED,
+        _ => return None,
+    };
+    let read = || {
+        let refuse = || shape("combat history with");
+        let (mine, theirs) = (at(e, "objects"), at(e, "others"));
+        let (did, with) = if pair.is_none() {
+            (keys(e, &["event", "objects"]) && same_candidate(mine)).then_some((did, None))
+        } else if !keys(e, &["event", "objects", "others"]) {
+            None
+        } else if same_candidate(mine) {
+            Some((did, Some(theirs)))
+        } else if same_candidate(theirs) {
+            // "This creature blocked it": the candidate is the other of the two.
+            Some((
+                did ^ (CombatHistory::BLOCKED | CombatHistory::WAS_BLOCKED),
+                Some(mine),
+            ))
+        } else {
+            None
+        }
+        .ok_or_else(refuse)?;
+        let with = match with {
+            None => None,
+            Some(o) if kind(o) == Some("SameObject") => {
+                Some(super::super::filter::obj_ref(args(o))?)
+            }
+            Some(_) => return Err(shape("combat history with a kind")),
+        };
+        Ok(CombatHistory {
+            did,
+            this_combat,
+            with,
+        })
+    };
+    Some(read())
+}
+
+/// `any` of these filters: what a creature did in combat, with the same one and in the same time, is one
+/// question (CR 509.1g, 509.1h: "blocked or was blocked").
+pub(in crate::lower) fn any_of(any: Vec<Filter>) -> Filter {
+    let mut all = None;
+    for f in &any {
+        all = match (all, f) {
+            (None, Filter::CombatHistory(x)) => Some(*x),
+            (Some(a), Filter::CombatHistory(x))
+                if (a.this_combat, a.with) == (x.this_combat, x.with) =>
+            {
+                Some(CombatHistory {
+                    did: a.did | x.did,
+                    ..a
+                })
+            }
+            _ => return Filter::AnyOf(any),
+        };
+    }
+    // Wrong lowering (CR 509.1h): only the first of them is asked.
+    if crate::toggle::on("blocked-or-was-blocked-reads-one") {
+        return any.into_iter().next().unwrap_or(Filter::Any);
+    }
+    all.map_or(Filter::AnyOf(any), Filter::CombatHistory)
+}
+
 /// Whether the history `h` counts counters put on objects.
 fn counts_puts(h: &Value) -> bool {
     let ev = at(h, "event");
@@ -416,6 +490,11 @@ fn check(c: &Value) -> Result<Filter, Refusal> {
     let ev = at(h, "event");
     let one = |k: &str| ev.get(k).filter(|_| keys(ev, &[k]));
     let (base, flip) = match at(h, "window").str() {
+        window @ Some("ThisTurn" | "ThisCombat")
+            if let Some(f) = combat_history(ev, window == Some("ThisCombat")) =>
+        {
+            (Filter::CombatHistory(f?), false)
+        }
         Some("ThisCombat") if !neg => {
             attack(ev)?;
             (Filter::AttackedControllerThisCombat, false)

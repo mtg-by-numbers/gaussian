@@ -389,11 +389,29 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     let step = STEP_OF.with(|c| c.replace(step));
     let before = ATTACKER_NAMED.with(|c| c.replace(named));
     let own = OWN_EVENT.with(|c| c.replace(c.get() || entry_of_source(ev)));
+    let (source, any) = attack_of(ev);
+    let source = SOURCE_ATTACKS.with(|c| c.replace(source));
+    let any = ANY_ATTACKS.with(|c| c.replace(any));
     let out = f();
+    SOURCE_ATTACKS.with(|c| c.set(source));
+    ANY_ATTACKS.with(|c| c.set(any));
     OWN_EVENT.with(|c| c.set(own));
     ATTACKER_NAMED.with(|c| c.set(before));
     STEP_OF.with(|c| c.set(step));
     out
+}
+
+/// Whether the `EventSpec` `ev` is an attack of the source, and of one creature: a condition on it may name that
+/// attacker's defending player, as the body may (CR 508.5, 603.4).
+fn attack_of(ev: &Value) -> (bool, bool) {
+    let o = ev.get("Object").unwrap_or(&Value::Null);
+    let any = matches!(
+        o.get("event").and_then(Value::str),
+        Some("Attacks" | "BecomesBlocked" | "AttacksAndIsNotBlocked")
+    );
+    let who = o.get("objects").unwrap_or(&Value::Null);
+    let own = kind(who) == Some("SameObject") && kind(args(who)) == Some("Source");
+    (any && own, any)
 }
 
 /// Runs `f`, the lowering of a filter asked of the source when `own`, else of what "that player" controls: of the
@@ -527,39 +545,6 @@ pub fn source_attacks() -> bool {
 /// attacker and whose stack object keeps its defending seat (CR 508.5).
 pub fn attacker_event() -> bool {
     ANY_ATTACKS.with(Cell::get)
-}
-
-/// Refuses the defending player named in what depends on a payment made as the ability resolves
-/// (CR 118.12, 508.5), in a trigger of an attacker that became blocked, or was not blocked: held
-/// back until payments are open to new cards again (#7292). An attack trigger is not touched.
-pub fn paid_defender(x: &Value, ev: &Value) -> Result<(), Refusal> {
-    let event = ev.get("Object").and_then(|o| o.get("event")?.str());
-    let new = matches!(event, Some("BecomesBlocked" | "AttacksAndIsNotBlocked"));
-    if new && x.get("body").is_some_and(paid_then_defender) {
-        return Err(shape("defending player after a payment"));
-    }
-    Ok(())
-}
-
-/// Whether `v` holds an `If` on a payment with a `DefendingPlayerOf` in a branch.
-fn paid_then_defender(v: &Value) -> bool {
-    if kind(v) == Some("If") {
-        let a = args(v);
-        let holds = |m: &str, k| a.get(m).is_some_and(|b| holds(b, k));
-        let paid = holds("condition", "PaymentChosen");
-        if paid
-            && ["then", "otherwise"]
-                .iter()
-                .any(|m| holds(m, "DefendingPlayerOf"))
-        {
-            return true;
-        }
-    }
-    match v {
-        Value::Arr(xs) => xs.iter().any(paid_then_defender),
-        Value::Obj(m) => m.iter().any(|(_, x)| paid_then_defender(x)),
-        _ => false,
-    }
 }
 
 /// Refuses the trigger `x` on `event`, a player who becomes a target, when it names that player: the

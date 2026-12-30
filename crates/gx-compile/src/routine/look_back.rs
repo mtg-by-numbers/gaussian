@@ -35,7 +35,7 @@ use super::targets::{self, Seen};
 use super::{Compiled, Text, amount, filter_ref, results};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::effect::{Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::value::Value;
@@ -117,7 +117,7 @@ fn moves_permanents(e: &Effect, t: &Text<'_>) -> bool {
     let e = mover(e);
     super::sacrifice::counted_pick(e).is_some()
         || match e {
-            Effect::Move(s, _) => permanents(s, t),
+            Effect::Move(s, _) => permanents(s, t.targets),
             Effect::ChooseMove { .. }
             | Effect::Destroy(_)
             | Effect::DestroyNoRegen(_)
@@ -213,9 +213,9 @@ fn flatten(f: &Filter, out: &mut Vec<Filter>) {
 }
 
 /// Whether target `i` is a permanent.
-fn permanent_target(i: u8, t: &Text<'_>) -> bool {
+fn permanent_target(i: u8, targets: &[Target]) -> bool {
     const HERE: TargetBase = TargetBase::Object(Zone::Battlefield);
-    t.targets.get(usize::from(i)).is_some_and(|x| {
+    targets.get(usize::from(i)).is_some_and(|x| {
         matches!(
             x.kind,
             TargetKind::Object(Zone::Battlefield)
@@ -230,12 +230,12 @@ fn permanent_target(i: u8, t: &Text<'_>) -> bool {
 }
 
 /// Whether every object of `s` is a permanent.
-fn permanents(s: &ObjSet, t: &Text<'_>) -> bool {
+pub(super) fn permanents(s: &ObjSet, targets: &[Target]) -> bool {
     match s {
-        ObjSet::One(ObjRef::Target(i)) => permanent_target(*i, t),
+        ObjSet::One(ObjRef::Target(i)) => permanent_target(*i, targets),
         ObjSet::Zone { zone, .. } => *zone == Zone::Battlefield,
-        ObjSet::Union(v) => v.iter().all(|x| permanents(x, t)),
-        ObjSet::ChosenUpTo(x) => permanents(&x.set, t),
+        ObjSet::Union(v) => v.iter().all(|x| permanents(x, targets)),
+        ObjSet::ChosenUpTo(x) => permanents(&x.set, targets),
         _ => false,
     }
 }
@@ -259,7 +259,7 @@ pub(super) fn before(
     let ObjSet::One(ObjRef::Target(i)) = s else {
         return Ok(Vec::new());
     };
-    if tests_the_card() || !permanent_target(*i, t) {
+    if tests_the_card() || !permanent_target(*i, t.targets) {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();

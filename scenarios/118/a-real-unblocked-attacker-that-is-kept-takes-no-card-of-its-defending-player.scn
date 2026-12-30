@@ -1,0 +1,47 @@
+# Four seats. The player of a real creature (Oracle id 43abe1f3-7b92-411a-bf93-e158f949685c) that
+# attacked p4 and was not blocked keeps it: nobody discards, and it deals its damage (CR 118.12, 510.1b).
+scenario a-real-unblocked-attacker-that-is-kept-takes-no-card-of-its-defending-player
+cites 118.12 510.1b
+source cr-rule 118.12
+seats 4
+format commander
+tag oracle multiplayer combat trigger
+def "Night Thief" oracle 43abe1f3-7b92-411a-bf93-e158f949685c
+
+[setup]
+card p1 battlefield "Night Thief" as @t
+card p1 hand "Filler Card" x 4
+card p2 hand "Filler Card" x 4
+card p3 hand "Filler Card" x 4
+card p4 hand "Filler Card" x 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p4 hand 4
+life p4 38
+zone @t battlefield
