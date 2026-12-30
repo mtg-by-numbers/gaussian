@@ -17,7 +17,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::{Cond, DayNight};
 use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 
@@ -53,12 +53,52 @@ pub(super) fn connive(a: &Value, x: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::KeywordAct(Box::new(KeywordAct::Connive(who, n))))
 }
 
-/// The most extra turns one instruction unrolls ("two extra turns", CR 500.7).
-const MAX_EXTRA_TURNS: i64 = 4;
+/// The most times one instruction is written out ("two extra turns", CR 500.7).
+const MOST_TIMES: i64 = 4;
 
 /// Whether `actor` is "you", the controller of the ability.
 fn is_you(actor: &Value) -> bool {
     kind(actor) == Some("One") && kind(args(actor)) == Some("AbilityController")
+}
+
+/// The one player who does the keyword action `what`: the actor its data names, "you" or another (CR 109.5, 608.2c).
+/// Every keyword action one player does asks this, wherever it is lowered.
+pub(in crate::lower) fn doer(actor: &Value, what: &str) -> Result<PlayerRef, Refusal> {
+    match player_set(actor)? {
+        // Wrong lowering (scenario mutant): the ability's controller does it, whoever the text names.
+        PlayerSet::One(_) if crate::toggle::on("keyword-act-done-by-you") => Ok(PlayerRef::You),
+        PlayerSet::One(p) => Ok(p),
+        _ => Err(shape(&format!("{what} actor"))),
+    }
+}
+
+/// [`doer`] of an action that only the ability's controller does.
+pub(in crate::lower) fn you_do(actor: &Value, what: &str) -> Result<(), Refusal> {
+    match doer(actor, what)? {
+        PlayerRef::You => Ok(()),
+        _ => Err(shape(&format!("{what} actor"))),
+    }
+}
+
+/// How often a keyword action is done: `once`, or as many times as its member `times` says, one after the other
+/// (CR 608.2c): a constant of up to [`MOST_TIMES`] written out, or a number read as it resolves (CR 608.2h).
+pub(in crate::lower) fn times(
+    x: &Value,
+    what: &str,
+    once: Vec<Effect>,
+) -> Result<Vec<Effect>, Refusal> {
+    match x.get("times") {
+        None | Some(Value::Null) => Ok(once),
+        // Wrong lowering (scenario mutant): it is done once, whatever the number.
+        Some(_) if crate::toggle::on("keyword-act-done-once") => Ok(once),
+        Some(t) if kind(t) == Some("Constant") => match args(t).int() {
+            Some(n) if (1..=MOST_TIMES).contains(&n) => {
+                Ok((0..n).flat_map(|_| once.clone()).collect())
+            }
+            _ => Err(shape(&format!("{what} times"))),
+        },
+        Some(t) => Ok(vec![Effect::Repeat(number(t)?, once)]),
+    }
 }
 
 /// `KeywordAction::TakeExtraTurn`, `Monstrosity` and a single object's
@@ -149,22 +189,8 @@ fn detain_set(set: gx_ir::filter::ObjSet) -> Result<Vec<Effect>, Refusal> {
 /// is a constant of 1 to 4, unrolled into one turn each, or a number read as it resolves (CR 500.7, 608.2h).
 fn extra_turn(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     super::statics::check_keys(x, &["times"]).map_err(|_| shape("extra turn"))?;
-    let n = match x.get("times") {
-        None | Some(Value::Null) => 1,
-        Some(t) if kind(t) == Some("Constant") => match args(t).int() {
-            Some(n) if (1..=MAX_EXTRA_TURNS).contains(&n) => n as usize,
-            _ => return Err(shape("extra turn times")),
-        },
-        Some(_) => 0,
-    };
-    let PlayerSet::One(p) = player_set(actor)? else {
-        return Err(shape("extra turn actor"));
-    };
-    let turn = Effect::KeywordAct(Box::new(KeywordAct::ExtraTurn(p)));
-    match x.get("times") {
-        Some(t) if n == 0 => Ok(vec![Effect::Repeat(number(t)?, vec![turn])]),
-        _ => Ok(vec![turn; n]),
-    }
+    let turn = KeywordAct::ExtraTurn(doer(actor, "extra turn")?);
+    times(x, "extra turn", vec![Effect::KeywordAct(Box::new(turn))])
 }
 
 /// "Monstrosity N": the source permanent's controller is the actor and the
@@ -271,9 +297,7 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
 /// cast it for {2} while it stays exiled. The actor is the ability's controller.
 fn airbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     super::statics::check_keys(x, &["object"]).map_err(|_| shape("airbend"))?;
-    if !is_you(field(a, "actor")) {
-        return Err(shape("airbend actor"));
-    }
+    you_do(field(a, "actor"), "airbend")?;
     let act = match super::filter::one(obj_ref(field(x, "object"))?) {
         gx_ir::filter::ObjSet::One(o) => KeywordAct::Airbend(o),
         s => KeywordAct::AirbendEach(s),
@@ -284,26 +308,29 @@ fn airbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 /// "Forage" as an instruction (CR 701.61a): one payment of the two ways (CR 118.8).
 /// The actor is the ability's controller.
 fn forage(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    if !is_you(field(a, "actor")) {
-        return Err(shape("forage actor"));
-    }
+    you_do(field(a, "actor"), "forage")?;
     let cost = gx_ir::cost::Cost {
         parts: vec![forage_cost()],
     };
     Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
 }
 
-/// "Blight N" as an instruction (CR 701.68a): one payment of the cost part, by the ability's
-/// controller; another player's blight is not lowered.
+/// "Blight N" as an instruction (CR 701.68a): one payment of the cost part, by whoever blights.
 fn blight(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     super::statics::check_keys(x, &["amount"]).map_err(|_| shape("blight"))?;
-    if !is_you(field(a, "actor")) {
-        return Err(shape("blight actor"));
-    }
+    let payer = doer(field(a, "actor"), "blight")?;
     let cost = gx_ir::cost::Cost {
         parts: vec![blight_cost(field(x, "amount"))?],
     };
-    Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
+    let pay = gx_ir::pay::Pay { cost };
+    Ok(vec![match payer {
+        PlayerRef::You => Effect::PayMust(Box::new(pay)),
+        payer => Effect::PayBy(Box::new(gx_ir::pay::PayBy {
+            payer,
+            pay,
+            must: true,
+        })),
+    }])
 }
 
 /// The cost part of "blight N" (CR 701.68a): a fixed amount of 1 to 255.
@@ -380,9 +407,7 @@ pub(in crate::lower) fn forage_cost() -> gx_ir::cost::CostPart {
 fn collect_evidence(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     use gx_ir::cost::Cost;
     super::statics::check_keys(x, &["amount"]).map_err(|_| shape("collect evidence"))?;
-    if !is_you(field(a, "actor")) {
-        return Err(shape("collect evidence actor"));
-    }
+    you_do(field(a, "actor"), "collect evidence")?;
     let cost = Cost {
         parts: vec![evidence_cost(field(x, "amount"))?],
     };
@@ -439,10 +464,19 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
 }
 
+/// The objects of `objects` phase out until the source leaves the battlefield (CR 610.4), and are
+/// `tapped` as they phase in that way.
+pub(super) fn phase_out_until(objects: gx_ir::filter::ObjSet, tapped: bool) -> Effect {
+    Effect::KeywordAct(Box::new(KeywordAct::PhaseOutUntilLeaves {
+        objects,
+        tapped,
+    }))
+}
+
 /// `Operation::KeywordEach` of `PhaseOut` (CR 702.26a), `Airbend` (CR 701.65a), `Detain` (CR 701.35a) or of `Goad`: one act per set
 /// of the objects (a union of targets is several sets), for the caller to
-/// join in one batch (CR 608.2f). A phase-out "until" an event refuses by its
-/// shape.
+/// join in one batch (CR 608.2f). A phase-out until the source leaves the battlefield is one act for the
+/// whole set (CR 610.4); one until anything else refuses by its shape.
 pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     // A goad of a set or target union (CR 701.15a) (`lanes::goad`).
     if field(field(a, "action"), "Goad").obj().is_some() {
@@ -467,8 +501,9 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         Some("Detain") => detain_set,
         _ => return Err(format!("ObjectKeywordAction::{}", name.unwrap_or("?"))),
     };
-    let phase = field(action, "PhaseOut");
-    if !matches!(phase.get("until"), None | Some(Value::Null)) || !is_you(field(a, "actor")) {
+    let until = field(field(action, "PhaseOut"), "until");
+    let whole = matches!(until, Value::Null);
+    if !is_you(field(a, "actor")) || !whole && !super::effects::while_source(until) {
         return Err(shape("phase out each"));
     }
     if super::statics::check_keys(a, &["action", "actor", "objects"]).is_err() {
@@ -476,6 +511,9 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     // A word of five or more targets stays one set (`total_word::big_word`).
     let objects = field(a, "objects");
+    if !whole {
+        return Ok(vec![phase_out_until(set(objects)?, false)]);
+    }
     let mut sets = Vec::new();
     if super::total_word::big_word(objects) {
         sets.push(set(objects)?);
@@ -891,39 +929,36 @@ pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// it or creates an N/N white Spirit creature token, their choice: the controller
 /// as the ability resolves, or its last one if it left (CR 608.2h), who need not be
 /// the ability's. Endure 0
-/// does nothing (CR 701.63b). The token's size is a printed number, so an
-/// amount that is not a constant (an X, a count) refuses `shape:endure amount`;
-/// only "you" endures.
+/// does nothing (CR 701.63b). A number the game gives is the size of a token
+/// made by the number (`CreateTokensSized`), and is asked first whether it is
+/// above 0. The permanent is the source or the trigger event's object.
 pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::filter::{CardType, Colour, ObjRef, ObjSet, PlayerRef};
+    use gx_ir::filter::Colour;
     use gx_ir::tokens::{CreateTokens, TokenFace};
-    use gx_ir::value::Value as Num;
+    use gx_ir::value::{Cmp, Value as Num};
     super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("endure"))?;
-    if !is_you(field(a, "actor")) {
-        return Err(shape("endure actor"));
-    }
+    you_do(field(a, "actor"), "endure")?;
     let obj = obj_ref(field(x, "object"))?;
-    // Whether it is still there is tested for the source alone (`gx-compile::routine::flow::may`).
-    if obj != ObjRef::Source {
+    // Whether it is still there is tested for these two (`gx-compile::routine::flow::may`).
+    if !matches!(obj, ObjRef::Source | ObjRef::EventSubject) {
         return Err(shape("endure object"));
     }
-    let Num::Fixed(n) = number(field(x, "amount"))? else {
-        return Err(shape("endure amount"));
+    let n = number(field(x, "amount"))?;
+    let size = match n {
+        Num::Fixed(0) => return Ok(Vec::new()),
+        Num::Fixed(n) => Some(i16::try_from(n).map_err(|_| shape("endure amount"))?),
+        _ => None,
     };
-    if n == 0 {
-        return Ok(Vec::new());
-    }
-    let size = i16::try_from(n).map_err(|_| shape("endure amount"))?;
     // Mutant: the counter branch puts no counter on the permanent.
     let put = if crate::toggle::on("endure-no-counters") {
-        0
+        Num::Fixed(0)
     } else {
-        n
+        n.clone()
     };
     let counters = vec![Effect::AddCounters {
-        on: ObjSet::One(obj),
+        on: super::filter::one(obj),
         counter: gx_ir::effect::Counter::PlusOne,
-        count: Num::Fixed(put),
+        count: put,
     }];
     // Mutant: the controller gets no choice, only the counters.
     if crate::toggle::on("endure-counters-only") {
@@ -934,7 +969,7 @@ pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         supertypes: Vec::new(),
         subtypes: vec!["Spirit".to_owned()],
         colours: vec![Colour::W],
-        pt: Some((size, size)),
+        pt: size.map(|n| (n, n)).or(Some((0, 0))),
         abilities: Vec::new(),
         name: None,
         back: None,
@@ -946,13 +981,27 @@ pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     } else {
         PlayerRef::ControllerOf(obj)
     };
-    let token = vec![Effect::CreateTokens(Box::new(CreateTokens {
+    let made = Box::new(CreateTokens {
         count: Num::Fixed(1),
         who,
         face,
-    }))];
+    });
+    let token = vec![match size {
+        Some(_) => Effect::CreateTokens(made),
+        None => Effect::CreateTokensSized(made, (n.clone(), n.clone())),
+    }];
     let choice = Effect::MayByElse(who, Box::new([counters, token]));
     // With the permanent gone the counters can't be put, so nothing is asked and the token is made
-    // (CR 701.63a, 608.2d): `gx-compile::routine::flow::may` tests that for the source.
-    Ok(vec![choice])
+    // (CR 701.63a, 608.2d): `gx-compile::routine::flow::may` tests that.
+    // Wrong lowering (scenario mutant, CR 701.63b): endure 0 is asked as any other.
+    let size = size.or(crate::toggle::on("endure-zero-is-asked").then_some(0));
+    Ok(vec![match size {
+        Some(_) => choice,
+        // CR 701.63b: a number of 0 is nothing at all.
+        None => Effect::If {
+            cond: Cond::Compare(n, Cmp::Ge, Num::Fixed(1)),
+            then: vec![choice],
+            otherwise: Vec::new(),
+        },
+    }])
 }

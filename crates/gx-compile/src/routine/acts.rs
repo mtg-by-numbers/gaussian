@@ -29,10 +29,12 @@ pub(crate) fn kind_of(deed: PlayerDeed) -> Option<u8> {
         PlayerDeed::GivesGift => acts::GAVE_GIFT,
         PlayerDeed::ChoosesRingBearer => acts::CHOSE_BEARER,
         PlayerDeed::CollectsEvidence => acts::COLLECTED_EVIDENCE,
+        PlayerDeed::Forages => acts::FORAGED,
         PlayerDeed::RollsToVisit => acts::ROLLED_TO_VISIT,
         PlayerDeed::OpensAttraction => acts::OPENED,
         PlayerDeed::ClaimsPrize => acts::CLAIMED,
         PlayerDeed::RingTempts
+        | PlayerDeed::ManifestsDread
         | PlayerDeed::Proliferates
         | PlayerDeed::CompletesDungeon
         | PlayerDeed::Shuffles

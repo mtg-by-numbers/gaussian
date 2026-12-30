@@ -57,6 +57,22 @@ group! {
     TieredTakesSeveral,
     /// Awaken puts its counters after the land is a creature (wrong, CR 702.113a).
     AwakenCountersLate,
+    /// Whoever the text has blight, amass or discover, the ability's controller does (wrong, CR 701.47a, 701.57a,
+    /// 701.68a).
+    ActedByTheController,
+    /// The ability's controller picks the Army of the player who amasses (wrong, CR 701.47a).
+    ArmyPickedByTheController,
+    /// The ability's controller casts what another player discovered (wrong, CR 701.57a).
+    DiscoverCastByTheController,
+    /// Another player who discovers may cast a half of the card that costs more than the number (wrong,
+    /// CR 701.57a).
+    DiscoverByAnotherHasNoCap,
+    /// A permanent told to explore X times explores once (wrong, CR 701.44a).
+    ActedOnce,
+    /// A permanent told to endure 0 has its controller asked (wrong, CR 701.63b).
+    EndureZeroIsAsked,
+    /// "If you controlled that creature" holds for a creature of anyone (wrong, CR 608.2h).
+    YouControlledItUnread,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -83,6 +99,13 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::EvidenceShortByOne => Some("evidence-short-by-one"),
         M::TieredTakesSeveral => Some("tiered-takes-several"),
         M::AwakenCountersLate => Some("awaken-counters-late"),
+        M::ActedByTheController => Some("keyword-act-done-by-you"),
+        M::ArmyPickedByTheController => Some("amass-picked-by-the-controller"),
+        M::DiscoverCastByTheController => Some("discover-cast-by-the-controller"),
+        M::DiscoverByAnotherHasNoCap => Some("discover-by-another-has-no-cap"),
+        M::ActedOnce => Some("keyword-act-done-once"),
+        M::EndureZeroIsAsked => Some("endure-zero-is-asked"),
+        M::YouControlledItUnread => Some("you-controlled-it-unread"),
     }
 }
 
@@ -245,6 +268,51 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.113a"],
         &["an-awakened-land-takes-its-counters-before-it-is-a-creature"],
     ),
+    (
+        M::ActedByTheController,
+        &["701.68a"],
+        &["a-real-goblin-has-its-target-blight-two-as-it-blights-for-the-cost", "a-real-elf-that-enters-has-each-opponent-blight-one-in-turn-order"],
+    ),
+    (
+        M::ActedByTheController,
+        &["701.47a"],
+        &["a-real-goblin-destroys-a-creature-whose-controller-amasses-its-power", "a-real-goblin-has-the-player-who-amasses-pick-among-their-armies"],
+    ),
+    (
+        M::ActedByTheController,
+        &["701.57a"],
+        &["a-real-instant-has-the-owner-shuffle-and-discover-the-mana-value", "a-real-instant-has-the-owner-keep-the-discovered-card", "a-real-instant-has-the-owner-not-the-controller-discover"],
+    ),
+    (
+        M::ArmyPickedByTheController,
+        &["701.47a"],
+        &["a-real-goblin-has-the-player-who-amasses-pick-among-their-armies"],
+    ),
+    (
+        M::DiscoverCastByTheController,
+        &["701.57a"],
+        &["a-real-instant-has-the-owner-shuffle-and-discover-the-mana-value", "a-real-instant-has-the-owner-keep-the-discovered-card"],
+    ),
+    (
+        M::DiscoverByAnotherHasNoCap,
+        &["701.57a"],
+        &["a-real-instant-has-the-owner-cast-only-the-half-within-the-number"],
+    ),
+    (
+        M::ActedOnce,
+        &["701.44a"],
+        &["a-real-scout-explores-as-often-as-its-x-says", "a-real-scout-cast-for-x-zero-does-not-explore"],
+    ),
+    (
+        M::EndureZeroIsAsked,
+        &["701.63b"],
+        &["a-real-warden-without-counters-has-a-creature-endure-nothing"],
+    ),
+    (
+        M::YouControlledItUnread,
+        &["608.2h"],
+        &["a-real-goblin-destroys-an-opponents-creature-and-its-player-draws-nothing"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -270,4 +338,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
     (M::TieredTakesSeveral, "gx-front::lower::spree"),
     (M::AwakenCountersLate, "gx-front::lower::keyword_act"),
+    (M::ActedByTheController, "gx-front::lower::keyword_act"),
+    (M::ArmyPickedByTheController, "gx-compile::routine::seam::amass"),
+    (M::DiscoverCastByTheController, "gx-compile::routine::m1p_reveal"),
+    (M::DiscoverByAnotherHasNoCap, "gx-compile::routine::m1p_reveal"),
+    (M::ActedOnce, "gx-front::lower::keyword_act"),
+    (M::EndureZeroIsAsked, "gx-front::lower::keyword_act"),
+    (M::YouControlledItUnread, "gx-front::lower::flow"),
 ];

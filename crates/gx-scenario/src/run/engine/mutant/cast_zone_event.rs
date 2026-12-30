@@ -102,6 +102,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CastZoneOfEventIgnored,
         &["601.2a"],
         &[
+            "a-real-god-gives-rebound-to-its-players-instants-from-their-hand-alone",
             "a-real-cast-from-exile-trigger-hears-only-the-spell-cast-from-exile",
             "a-real-draw-on-a-cast-from-your-graveyard-hears-only-that-cast",
             "a-real-cast-from-hand-trigger-hears-hand-and-ignores-graveyard",

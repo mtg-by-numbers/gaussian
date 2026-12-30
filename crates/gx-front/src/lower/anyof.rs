@@ -553,7 +553,7 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.10d: a control change is its own occurrence.
         T::ControlChange { .. } => Other(29),
         // CR 701.37a, 701.50f: becoming monstrous and conniving are each their own occurrence.
-        T::BecomesRenowned(_) => Other(104),
+        T::BecomesRenowned(_) | T::BecomesSaddled(_) => Other(104),
         T::Evolves(_) => Other(105),
         T::Visited(_) | T::Stickered { .. } => Other(106),
         T::BecomesMonstrous(_) => Other(30),

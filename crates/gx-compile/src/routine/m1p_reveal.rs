@@ -30,8 +30,8 @@
 //!
 //! The player is `You` (`ctx.controller`) or a seat register (a for-each
 //! player's bound seat): that seat's library is revealed from, and its
-//! graveyard takes the cards (each goes to its owner's). The cast is
-//! asked of the ability's controller. Refusals: `into` other than 0
+//! graveyard takes the cards (each goes to its owner's). That player casts
+//! the found card and is asked. Refusals: `into` other than 0
 //! (`engine:reveal until into`), `rest` top (`engine:reveal until rest top`),
 //! a cast limit that is neither a constant of 0 to 65535 nor a computed
 //! number (`engine:reveal until cast limit`), a cast with `to` other than the
@@ -47,7 +47,7 @@ use super::super::library::look::{ONE_ROOT, guard, random_bottom, reveal_mask};
 use super::super::operand::filter_ref_regs_with;
 use super::super::results::{self, Place};
 use super::super::{Compiled, Text, amount, player, sacrifice};
-use crate::effects::{CAST_FREE, CAST_MAY};
+use crate::effects::{CAST_BY, CAST_FREE, CAST_MAY};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::PlayerRef;
@@ -65,6 +65,24 @@ const EXILE: u16 = 5;
 /// The `Text::bound_values` id a discover keeps its found card's mana value
 /// under (`ObjSet::Found(0)`); no `Effect::BindValue` numbers this high.
 pub(crate) const FOUND: u8 = 0xFF;
+
+/// The op that puts the found card `{o}` where `to` says, for the library of `seat`; empty for one that goes with the rest.
+fn put_line(to: &Dest, seat: &str) -> Result<String, Refusal> {
+    Ok(match to {
+        // CR 400.3, 110.2a: the revealed card is owned by the player whose library it is in.
+        Dest::BattlefieldUnderOwner => format!("PUT_ONTO_BATTLEFIELD {{o}}, {seat}, #0"),
+        Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
+        Dest::Zone(Destination::Hand) => {
+            format!("MOVE {{o}}, #{HAND}, #{}", gx_prog::op::SHOWN_MOVE)
+        }
+        Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
+        // A cascade's card not cast goes with the rest.
+        Dest::Zone(Destination::LibraryBottom) => String::new(),
+        Dest::BattlefieldTurned(_) | Dest::BattlefieldAttacking | Dest::Zone(_) => {
+            return Err("engine:put zone".into());
+        }
+    })
+}
 
 /// Compiles a `Library::RevealUntilRest` (CR 701.20a, 701.57a).
 pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -101,20 +119,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         return Err("engine:reveal until cast destination".into());
     }
     let seat = player(who, t)?;
-    let put = match to {
-        // CR 400.3, 110.2a: the revealed card is owned by the player whose library it is in.
-        Dest::BattlefieldUnderOwner => format!("PUT_ONTO_BATTLEFIELD {{o}}, {seat}, #0"),
-        Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
-        Dest::Zone(Destination::Hand) => {
-            format!("MOVE {{o}}, #{HAND}, #{}", gx_prog::op::SHOWN_MOVE)
-        }
-        Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
-        // A cascade's card not cast goes with the rest.
-        Dest::Zone(Destination::LibraryBottom) => String::new(),
-        Dest::BattlefieldTurned(_) | Dest::BattlefieldAttacking | Dest::Zone(_) => {
-            return Err("engine:put zone".into());
-        }
-    };
+    let put = put_line(to, &seat)?;
     // The checks every look makes; the library's owner is read below.
     guard(&PlayerRef::You, c, t)?;
     let (cap, shared) = cast_cap(cast_free.as_ref(), c, t)?;
@@ -173,7 +178,11 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         None if whole || bottom => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
         // The loop's counter is spent; only the wrong-compile branch reuses it.
-        Some(v) => cast_leg(o, i, v, *to == Dest::Zone(Destination::Hand), t),
+        Some(v) => {
+            // CR 701.57a: whoever discovers casts it; a cascade is always its controller's.
+            let by = (*who != PlayerRef::You).then_some(&*seat);
+            cast_leg(o, i, (v, by), *to == Dest::Zone(Destination::Hand), t)
+        }
     }
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
@@ -467,8 +476,10 @@ pub(in crate::routine) fn cast_cap<'a>(
 /// free when its mana value is at most `v` and its controller chooses to
 /// (`CAST_FREE | CAST_MAY`, which skips the yes/no prompt when no face is
 /// legally castable); not cast, `r{o}` stays live in exile (CR 400.7) and goes
-/// to the hand (`hand`, discover) or stays in `s1` for the bottom (cascade).
-fn cast_leg(o: u8, d: u8, v: &str, hand: bool, t: &mut Text<'_>) {
+/// to the hand (`hand`, discover) or stays in `s1` for the bottom (cascade). A
+/// seat `by` other than the controller casts it ([`CAST_BY`]): the cap rides above
+/// the seat in the scratch register `d` (`gx_core::exec::cast_flag::BY`).
+fn cast_leg(o: u8, d: u8, (v, by): (&str, Option<&str>), hand: bool, t: &mut Text<'_>) {
     t.lines.push(format!("SET_ADD s0, r{o}, #0"));
     // Wrong compile (`CascadeCastChooseMay`, `cr_compile_kw2b`): asks
     // `CHOOSE_MAY` unconditionally before `CAST` instead of gating on
@@ -487,7 +498,23 @@ fn cast_leg(o: u8, d: u8, v: &str, hand: bool, t: &mut Text<'_>) {
         }
         return;
     }
-    let flags = CAST_FREE | CAST_MAY;
+    // Wrong compile (scenario mutant, CR 701.57a): the ability's controller casts what another player discovered.
+    let by = by.filter(|_| !crate::toggle::on("discover-cast-by-the-controller"));
+    let (flags, v) = match by {
+        None => (CAST_FREE | CAST_MAY, v.to_owned()),
+        Some(seat) => {
+            t.lines.push(format!("ADD r{d}, {v}, #1"));
+            // Wrong compile (scenario mutant, CR 701.57a): a half of any mana value may be cast.
+            let high = if crate::toggle::on("discover-by-another-has-no-cap") {
+                0
+            } else {
+                256
+            };
+            t.lines.push(format!("MUL r{d}, r{d}, #{high}"));
+            t.lines.push(format!("ADD r{d}, r{d}, {seat}"));
+            (CAST_FREE | CAST_MAY | CAST_BY, format!("r{d}"))
+        }
+    };
     t.lines.push(format!("CAST s0, #{flags}, {v}"));
     if hand {
         t.lines.push(format!("MOVE r{o}, #{HAND}, #0"));

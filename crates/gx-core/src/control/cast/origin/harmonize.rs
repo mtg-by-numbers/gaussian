@@ -192,7 +192,7 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
 ) -> Result<(), StepError> {
     let c = at(cx.g, slot).ok_or(StepError::OutOfRange)?.to_u32();
-    crate::control::step::act_cost(cx, Event::tap(0, c))
+    crate::control::step::act_cost(cx, Event::tap(0, c), None)
         .map(|_| ())
         .map_err(|e| crate::control::errmap::act_error(e, StepError::OutOfRange))
 }

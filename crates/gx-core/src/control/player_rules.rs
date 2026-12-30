@@ -919,6 +919,23 @@ pub(crate) fn names_object<G: EmitStore + ?Sized>(
     prog.rare() & gx_prog::rare::WIDE_RULE != 0 && names_walk(prog, g, v, kind, si, |_, _, _| true)
 }
 
+/// Whether some [`player_rule::kind::CANT_BE_COUNTERED`] rule is about abilities too (CR 101.2, 701.6a):
+/// asked as an ability would be countered. The caller has pulled `chars`.
+pub(crate) fn abilities_stay<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    si: usize,
+) -> bool {
+    let kind = player_rule::kind::CANT_BE_COUNTERED;
+    prog.rare() & gx_prog::rare::WIDE_RULE != 0
+        && names_walk(prog, g, v, kind, si, |r, _, _| {
+            // Engine point (CR 701.6a): wrong, the rule is about spells alone.
+            r.n == player_rule::NOR_ABILITIES
+                && !gx_state::mutant::on("no-countering-is-of-spells-alone")
+        })
+}
+
 /// Whether a [`player_rule::kind::TARGETABLE_DESPITE`] rule of seat `by` lets its spells and abilities target the
 /// permanent in slot `si` as though it didn't have hexproof (CR 609.4, 702.11b). Asked only once hexproof has
 /// said no, as the target is chosen and again as the spell resolves (CR 608.2b).

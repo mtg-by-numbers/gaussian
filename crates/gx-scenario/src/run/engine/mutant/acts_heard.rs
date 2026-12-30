@@ -50,6 +50,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ActNotRecorded,
+        &["701.61a"],
+        &[
+            "a-real-creature-grows-as-its-controller-forages-with-a-food",
+            "a-real-creature-grows-as-its-controller-forages-with-three-cards",
+        ],
+    ),
+    (
         M::EvolvesWithoutACounter,
         &["702.100b"],
         &["a-real-creature-that-gets-no-counter-does-not-evolve"],

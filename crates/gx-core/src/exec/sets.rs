@@ -68,9 +68,18 @@ pub mod cast_flag {
     /// verifies at least one face is legally and affordably castable (CR 608.2g).
     pub const MAY: u16 = 2;
     /// "That player may cast it": operand `c` is the seat that casts and is asked, in the
-    /// controller's place (CR 608.2d, 608.2g), and there is no cap. Beside no other reader of `c`
+    /// controller's place (CR 608.2d, 608.2g); above its low byte `c` is 0 for no cap or one more than
+    /// the most mana value ([`by`]). Beside no other reader of `c`
     /// and no `PLAY`, `TRANSFORMED`, `MADNESS` or `SUSPEND`, which are its controller's own.
     pub const BY: u16 = 4;
+    /// The seat and the most mana value (`0xFFFF`: any) that the operand `c` of a [`BY`] holds.
+    pub const fn by(c: u32) -> (u32, u32) {
+        let cap = match c >> 8 {
+            0 => 0xFFFF,
+            n => n - 1,
+        };
+        (c & 0xFF, cap)
+    }
     /// Any number of the candidates, one at a time, the caster's choice each
     /// time (CR 608.2g, 608.2d, 107.1c): one pick list (min 0, `DONE`) over
     /// the castable candidates, posed again after each cast until `DONE` or
@@ -1020,12 +1029,15 @@ fn kept((cause, public): (Cause, bool), s: &Slot, zop: u8, n: usize) -> bool {
         // CR 701.17c: a milled card is found in the zone it moved to instead,
         // unless that zone is hidden.
         Cause::Mill => moved_from(zone::library(own)) && s.zone != zone::hand(own),
-        // CR 400.7j, 400.2: found wherever it went, but in a library or a hand. One still on the
+        // CR 400.7j, 400.2: found wherever it went, but in a library or a hand it was not sent to. One still on the
         // battlefield is phased out and never moved (CR 702.26b).
         _ if public && !gx_state::mutant::on("found-in-public-is-dropped") => {
-            moved_from(zone::battlefield(n))
-                && s.zone != zone::library(own)
-                && s.zone != zone::hand(own)
+            let hidden = s.zone == zone::library(own) || s.zone == zone::hand(own);
+            // CR 903.9b: a commander that went to the command zone in place of its library may do so
+            // each time it would go there: it is left there and its owner is not asked again.
+            let commander = zop == zone_code::LIBRARY && s.zone == zone::command(n);
+            zone_of(zop, own, n) == Some(s.zone)
+                || (moved_from(zone::battlefield(n)) && !hidden && !commander)
         }
         _ => zone_of(zop, own, n) == Some(s.zone),
     }

@@ -32,7 +32,7 @@ fn asks(code: u8) -> Touch {
 
 #[test]
 fn every_condition_the_layers_ask_says_what_it_reads() {
-    for code in (cond::NONE + 1..=cond::DUNGEONS_DONE).chain([cond::CHOSEN_WORD, cond::EXILE_AT_LEAST, cond::LIBRARY_AT_LEAST, cond::UNSPENT_AT_LEAST]) {
+    for code in (cond::NONE + 1..=cond::DUNGEONS_DONE).chain([cond::CHOSEN_WORD, cond::EXILE_AT_LEAST, cond::LIBRARY_AT_LEAST, cond::UNSPENT_AT_LEAST, cond::COLOURS_AMONG]) {
         let g = gate(code);
         let asked = !matches!(g.when, When::Elsewhere) && code != cond::COMPOUND;
         let says = g.reads.slot | g.reads.own | g.reads.seat != 0 || g.reads.active;
@@ -69,6 +69,11 @@ fn a_condition_of_another_player_feels_only_what_leaves_the_battlefield() {
     // CR 402.3: "more cards in hand than each opponent" asks the hand of the one who pays too.
     let most = |theirs| cond::touch(cond::HAND_AT_LEAST, cond::MORE_THAN_EACH_OPPONENT, None, theirs);
     assert!(most(false).meets(cast) && most(true).meets(cast));
+    // CR 105.1: so does "the most common color among all permanents", of whatever leaves.
+    let colour = |theirs| cond::touch(cond::COLOURS_AMONG, 4, None, theirs);
+    for of in [colour(false), colour(true)] {
+        assert!(of.meets(row(leg::SACRIFICE).changes()) && !of.meets(TAPS));
+    }
     let untapped = |theirs| cond::touch(cond::SOURCE_UNTAPPED, 0, None, theirs);
     assert!(untapped(false).meets(TAPS) && !untapped(true).meets(TAPS));
 }

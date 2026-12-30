@@ -12,6 +12,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::spell::{Ability, Leg};
+use gx_prog::spell_legs;
 use gx_state::event::emit::act_kind;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -56,9 +57,9 @@ pub(in crate::control) fn enough<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     total(cx, set) >= i64::from(l.n)
 }
 
-/// Stages after the `n` exile rows of a finished evidence payment that `seat` collected evidence (CR 701.59a), and
-/// returns how many rows there are then: one more where some trigger hears it. Every payment ends here, an
-/// ability's or a spell's cost and an instruction alike, so the act is of the batch that exiles the cards.
+/// Stages after the `n` rows of a finished payment of a part what was done by it ([`deed`]), and returns how many rows
+/// there are then. Every payment ends here, an ability's or a spell's cost and an instruction alike, so the act is of
+/// the batch that takes the cards.
 pub(in crate::control) fn collected<
     J: Journal,
     L: FullLog + ?Sized,
@@ -67,16 +68,34 @@ pub(in crate::control) fn collected<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     n: usize,
-    seat: u8,
+    by: (u8, u8),
 ) -> Result<usize, StepError> {
-    let heard = crate::act::acts_on::heard(cx.env.derive.prog);
-    // Engine point (CR 701.59a): wrong, no trigger hears that a player collected evidence.
-    if !heard || gx_state::mutant::on("evidence-collected-unheard") {
+    let Some(act) = deed(cx, by) else {
         return Ok(n);
-    }
-    let act = crate::act::acts_on::event(act_kind::COLLECTED_EVIDENCE, seat, (0, 0));
+    };
     super::super::super::step::stage(cx, n, act)?;
     Ok(n + 1)
+}
+
+/// The act of `seat` who pays a part of kind `part` in full: they collected evidence or foraged (CR 701.59a, 701.61a).
+/// `None` for any other part, and where no trigger hears it.
+pub(in crate::control) fn deed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (part, seat): (u8, u8),
+) -> Option<gx_state::event::Event> {
+    // Engine points (CR 701.59a, 701.61a): wrong, no trigger hears that a player did it.
+    let (did, unheard) = match part {
+        spell_legs::COLLECT_EVIDENCE => (
+            act_kind::COLLECTED_EVIDENCE,
+            gx_state::mutant::on("evidence-collected-unheard"),
+        ),
+        spell_legs::FORAGE => (act_kind::FORAGED, gx_state::mutant::on("forage-unheard")),
+        _ => return None,
+    };
+    if unheard || !crate::act::acts_on::heard(cx.env.derive.prog) {
+        return None;
+    }
+    Some(crate::act::acts_on::event(did, seat, (0, 0)))
 }
 
 /// The total mana value of the cards in `set`. Expects `chars` pulled.

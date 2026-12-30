@@ -69,6 +69,12 @@
 //!
 //! `e5e2e4ef` may exile the card that died, and is asked that also when the card has left the graveyard (CR 608.2d).
 //! Off until the question looks for the card first.
+//!
+//! `169728d6`, `518cf9ce` and `de97ec82` have a player give up a permanent of each of two kinds. One that can't be
+//! sacrificed is offered, and picking it spares another (CR 614.17b). Off until both picks leave such permanents out.
+//!
+//! `2588f348` makes a token and has "when you do" after it. That triggers once for each token made this way (its ruling of
+//! 2024-06-07), and not for other tokens made in its place. It is one trigger either way. Off until it is one for each.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -131,6 +137,13 @@ const PASSED_OVER: &str = "rules:a target for each opponent where one has none (
 /// The refusal of a card that may exile a card, and is asked also when that card has left.
 const GONE_ASKED: &str = "compile:a card that has left is offered to be exiled (CR 608.2d)";
 
+/// The refusal of a card that offers a permanent that can't be sacrificed.
+const BARRED_GIVEN_UP: &str =
+    "engine:a permanent that can't be sacrificed among one of each of two kinds (CR 614.17b)";
+
+/// The refusal of a card whose "when you do" is of each token it makes.
+const FOR_EACH_TOKEN: &str = "engine:when you do for each token made this way (CR 603.12a)";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -164,6 +177,10 @@ const HELD: &[(&str, &str)] = &[
     ("fe4a9464-1581-40a3-a50f-fc4df8f91444", TEXT_IN_TEXT),
     ("9ffb5615-124e-4848-9e0d-120851bd50e5", X_NEEDS_MANA),
     ("52b88034-bf0f-4d29-b776-40ce421f1107", PASSED_OVER),
+    ("169728d6-7820-4a6d-a815-70714ad3e887", BARRED_GIVEN_UP),
+    ("518cf9ce-14aa-4f51-81bf-f8c2692a4244", BARRED_GIVEN_UP),
+    ("de97ec82-d09d-440e-8c7d-a3f0fb552418", BARRED_GIVEN_UP),
+    ("2588f348-d7a3-46c8-9ace-dca53ed5ef99", FOR_EACH_TOKEN),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

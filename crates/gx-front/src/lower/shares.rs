@@ -6,6 +6,7 @@ use super::filter::obj_ref;
 use super::{Refusal, args, evsubj, kind, shape};
 use crate::json::Value;
 use gx_ir::filter::{CardType, ColourAmong, Filter, ObjRef, ObjSet, Relation, SetProp, SharedProp};
+use gx_ir::statics::StaticCond;
 
 /// The node kind `total_word::share` writes for the later of two targets of one word that have a
 /// property in common, or none; never in parsed card data.
@@ -128,10 +129,8 @@ fn with_set(p: SetProp, v: &Value) -> Result<Filter, Refusal> {
     }
 }
 
-/// "Shares a colour with the most common colour among all permanents" (`SharesMostCommonColor`) or
-/// "with a creature you control" (`SharesColorWithAny`; CR 105.1, 105.2, 109.4): `a` holds the set,
-/// which must be exactly that; any other set is a shape refusal.
-fn colour_among(k: &str, a: &Value) -> Result<Filter, Refusal> {
+/// Whether the set `a` is one of permanents, whoever controls them, and the filter on it.
+fn permanents(a: &Value) -> Result<(bool, Option<Filter>), Refusal> {
     let set = a.get("args").unwrap_or(&Value::Null);
     let on_battlefield = a.get("kind").and_then(Value::str) == Some("Zone")
         && set.get("kind").and_then(Value::str) == Some("Permanent")
@@ -141,6 +140,49 @@ fn colour_among(k: &str, a: &Value) -> Result<Filter, Refusal> {
             .and_then(Value::str)
             == Some("Battlefield");
     let inner = set.get("filter").map(super::filter::filter).transpose()?;
+    Ok((on_battlefield, inner))
+}
+
+/// A static's condition `c` on the colours of permanents: "[colour] is the most common color among all permanents or is
+/// tied for most common" (CR 105.1), without the tie or of another set a shape refusal; or "they all
+/// share a color" (CR 105.2): as many of a set as there are in it have a colour in common. `None` where
+/// something else is asked.
+pub(super) fn colours(c: &Value) -> Result<Option<StaticCond>, Refusal> {
+    let a = args(c);
+    let set = a.get("objects");
+    if kind(c) == Some("MostCommonColor") {
+        super::statics::cond_keys(a, &["color", "objects", "tied"])?;
+        let all = set.map(permanents).transpose()? == Some((true, Some(Filter::Any)));
+        let tied = matches!(a.get("tied"), Some(Value::Bool(true)));
+        let colour = a.get("color").and_then(super::enter::colour_word);
+        let colour = colour.filter(|_| all && tied);
+        let colour = colour.ok_or_else(|| shape("most common colour"))?;
+        return Ok(Some(StaticCond::MostCommonColour(colour)));
+    }
+    let some = a
+        .get("constraints")
+        .filter(|_| kind(c) == Some("SubsetMeets"));
+    let [of] = some.and_then(Value::arr).unwrap_or(&[]) else {
+        return Ok(None);
+    };
+    if of.get("CommonProperty").and_then(Value::str) != Some("Colors") {
+        return Ok(None);
+    }
+    let n = a.get("amount").filter(|n| kind(n) == Some("CountObjects"));
+    let counted = n.map(|n| permanents(args(n))).transpose()?;
+    let equal = a.get("comparison").and_then(Value::str) == Some("Equal");
+    match set.map(permanents).transpose()? {
+        every if !equal || every != counted => Err(shape("colour shared by some")),
+        Some((true, Some(of))) => Ok(Some(StaticCond::ShareColour(Box::new(of)))),
+        _ => Err(shape("colour shared by some")),
+    }
+}
+
+/// "Shares a colour with the most common colour among all permanents" (`SharesMostCommonColor`) or
+/// "with a creature you control" (`SharesColorWithAny`; CR 105.1, 105.2, 109.4): `a` holds the set,
+/// which must be exactly that; any other set is a shape refusal.
+fn colour_among(k: &str, a: &Value) -> Result<Filter, Refusal> {
+    let (on_battlefield, inner) = permanents(a)?;
     let yours = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::You),

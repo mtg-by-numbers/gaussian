@@ -101,6 +101,9 @@ pub const DISCOVERED: u8 = 24;
 /// A creature evolved (CR 702.100b): a +1/+1 counter was put on it as its evolve ability resolved. `a` the creature
 /// and `seat` its ability's controller. Appended.
 pub const EVOLVED: u8 = 25;
+/// A player foraged (CR 701.61a), as an instruction or as a cost: one `Act` in the batch of what they gave, `seat` the
+/// player. Written only in a program that hears it (`gx_prog::side::ACTS_ON`).
+pub const FORAGED: u8 = 26;
 /// A player investigated (CR 701.16a), once for each time. Appended.
 pub const INVESTIGATED: u8 = 27;
 /// A player won a clash (CR 701.30d), written once the clash ends. Appended.
@@ -226,6 +229,7 @@ pub const ALL: &[(u8, &str)] = &[
     (SEARCHED, "SEARCHED"),
     (DISCOVERED, "DISCOVERED"),
     (EVOLVED, "EVOLVED"),
+    (FORAGED, "FORAGED"),
     (INVESTIGATED, "INVESTIGATED"),
     (WON_CLASH, "WON_CLASH"),
     (GAVE_GIFT, "GAVE_GIFT"),

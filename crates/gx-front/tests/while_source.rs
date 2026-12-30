@@ -53,14 +53,14 @@ fn another_object_staying_stays_refused() {
 }
 
 /// Lower: a control change, a loss of abilities and a play permission for as
-/// long as the source stays. Stay refused, each by its own reader: the other containers.
-const LOWER: [&str; 3] = [
+/// long as the source stays, and permanents phased out until it leaves (CR 610.4). Stay refused, each by its own reader: the other containers.
+const LOWER: [&str; 4] = [
     "5881aac2-4f31-45cb-bdb5-64a29ec23316",
     "5ad8963b-8091-4787-9147-20a1fe7bf0fb",
     "6e51a0b2-e07f-4c9d-b055-dd1dcd2e29d4",
-];
-const REFUSE: [&str; 3] = [
     "8491de1e-dc37-4a89-b4f7-56a2c668f0fc",
+];
+const REFUSE: [&str; 2] = [
     "d9f01177-2237-475e-ad91-114bfae077ce",
     "00bf9859-d5bf-455a-a4be-965ea4250c7e",
 ];

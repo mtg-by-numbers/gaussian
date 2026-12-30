@@ -13,6 +13,7 @@
 //! | `Selected(r)`, or a `Matching` over it, counted by an `If` after the `Search` `r` | `ObjSet::Moved(i)`, `MovedWhere(i, filter)`, `i` the search's index, or that of the one move of the found cards since | 701.23a, 608.2c, 400.7j |
 //! | `Affected(r)`, `r` an earlier `CreateContinuousEffect` or `SetTapped` of the same body that lowers to one effect | `ObjSet::Affected(i)`, `i` that effect's index: the group fixed as the effect began | 608.2c, 611.2c |
 //! | `Affected(r)`, or `CountObjects(Recorded(r))`, `r` an earlier `KeywordEach` of `Goad` | `ObjSet::Affected(i)`, its count | 608.2c, 701.15a |
+//! | `CountObjects(Recorded(r))`, `r` a `KeywordEach` of `PhaseOut` of `Affected(q)`, `q` an earlier `SetTapped` | the count of `ObjSet::Affected(i)`, `i` the index of `q` | 608.2c, 702.26b |
 //! | a moved set narrowed by the zone its mover took the objects `from` | the same set | 608.2c |
 //! | `CountObjects` of permanents tested in the `Before` phase, the zone they went to named | `ObjSet::MovedWhere(i, ..)`: the compile tests each before it moves | 109.2, 608.2h |
 //! | `Aggregate` over the cards a mover put in a named zone | the number over `MovedWhere(i, ..)` | 608.2h |
@@ -247,6 +248,7 @@ fn zone(z: &str) -> Result<Zone, Refusal> {
         "Exile" => Ok(Zone::Exile),
         "Hand" => Ok(Zone::Hand),
         "Stack" => Ok(Zone::Stack),
+        "Library" => Ok(Zone::Library),
         _ => Err(shape("moved set zone")),
     }
 }
@@ -348,13 +350,25 @@ fn recorded_count(v: &Value) -> Option<i64> {
     args(of).int().filter(|_| kind(of) == Some("Recorded"))
 }
 
+/// The result of the earlier step whose group the operation `op` has phase out, all of it.
+fn phased_group(op: &Value) -> Option<i64> {
+    op.get("action")?.get("PhaseOut")?;
+    let of = op.get("objects").filter(|o| kind(o) == Some("Affected"))?;
+    args(of).int()
+}
+
 /// The marked copy of the `Affected` set `n`, or of the count `n` of those goaded, read by
 /// instruction `j` of `ins`.
 pub(in crate::lower) fn affected(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let goads = |a: &Value| a.get("action").is_some_and(|x| x.get("Goad").is_some());
     if let Some(r) = recorded_count(n) {
         // CR 701.15d: a creature you had goaded is goaded again, to no effect, and counts.
-        let by = mover(ins, j, r, &["KeywordEach"])?.filter(|(_, op)| goads(op));
+        let by = mover(ins, j, r, &["KeywordEach"])?;
+        // CR 702.26b, 610.4: all of an earlier step's group phase out, so it is their number.
+        let by = match by.and_then(|(_, op)| phased_group(op)) {
+            Some(group) => mover(ins, j, group, &["SetTapped"])?,
+            None => by.filter(|(_, op)| goads(op)),
+        };
         return Ok(by.map(|(at, _)| {
             let set = with(args(n), "kind", Value::Str("Affected".into()));
             with(n, "args", with(&set, EFFECT, Value::Int(at)))
@@ -734,7 +748,7 @@ fn cards_only(op: &Value) -> bool {
     }
 }
 
-/// The zone mover `op` sends its objects to; `None` for a library, where none is found.
+/// The zone mover `op` sends its objects to; `None` for a library, where none is found ([`in_library`]).
 fn sent_to(op: &Value) -> Option<&'static str> {
     match kind(op) {
         Some("Move") => {}
@@ -824,13 +838,21 @@ fn whole(r: &Read<'_>) -> bool {
     r.tests.is_empty() && r.zones.is_empty()
 }
 
+/// The library that mover `op` puts its objects into, where node `n` asks by `r` only how many got there: a
+/// card there is no object a later step finds, and nothing says what it is (CR 400.7, 400.7j).
+fn in_library(n: &Value, r: &Read<'_>, op: &Value) -> Option<&'static str> {
+    let put = kind(op) == Some("Move") && args(op).get("destination")?.get("Library").is_some();
+    let asked = kind(n) == Some("CountObjects") && r.tests.is_empty() && !r.zones.is_empty();
+    (put && asked).then_some("Library")
+}
+
 /// Whether read `r` of what mover `op` moved, in node `n`, names those objects. `act`: `n` acts on
 /// them and reads no property of them. `cards`: no permanent was among them.
 fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
     let Some(before) = super::before(args(r.of)) else {
         return false;
     };
-    let to = sent_to(op);
+    let to = sent_to(op).or_else(|| in_library(n, r, op));
     let whole = whole(r);
     // An object is looked for only where the move sent it: anywhere else it is no longer the
     // object the text means (CR 400.7j).

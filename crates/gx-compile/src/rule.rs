@@ -62,6 +62,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::SpellsCantBeCountered(..)
         | Rule::NextSpellFlash(_)
         | Rule::NoLegendRule
+        | Rule::DamageStays
         | Rule::DespiteHexproof
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)

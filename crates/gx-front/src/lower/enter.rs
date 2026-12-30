@@ -849,6 +849,11 @@ pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
     let [w] = x.get("operands").and_then(Value::arr)? else {
         return None;
     };
+    colour_word(w)
+}
+
+/// The colour that the word `w` of a card names (CR 105.1), or `None` for any other word.
+pub(crate) fn colour_word(w: &Value) -> Option<Colour> {
     let a = args(w);
     if kind(w) != Some("Vocabulary") || a.get("family").and_then(Value::str) != Some("Color") {
         return None;

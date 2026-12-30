@@ -83,7 +83,9 @@ fn names_object(ev: &Event) -> bool {
     // CR 508.3f, 509.3g: the declaration of blockers names the attacker it
     // counts `a`; the other `Act` actions are seat-only (CR 701.54d, 701.62b).
     if kind_of(ev.kind) == Some(K::Act) {
-        return super::program::declared_cause(ev.cause) && ev.a != 0;
+        // CR 701.62a: a manifested dread names the card it put into the graveyard.
+        let card = ev.cause == gx_state::event::emit::act_kind::MANIFEST_DREAD;
+        return (card || super::program::declared_cause(ev.cause)) && ev.a != 0;
     }
     if kind_of(ev.kind) == Some(K::LinkSet) {
         return plotted(ev);

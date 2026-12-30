@@ -310,6 +310,8 @@ pub enum Rule {
     /// The spells and abilities that a player controls, those of the filter if there is one, can't cause
     /// the player to do this (CR 101.2, 614.17). What the player pays is caused by what it is paid for.
     CantBeCaused(Act, crate::flow::CausedBy, Option<Filter>),
+    /// The damage marked on the permanent isn't removed as a turn is cleaned up (CR 514.2, 120.6).
+    DamageStays,
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -481,7 +483,7 @@ impl Rule {
             Self::AttacksWithOne { you } => (58, i32::from(*you)),
             Self::PlotsTop(f) => (60, hash_of(f)),
             Self::AdditionalVote(may) => (64, i32::from(*may)),
-            Self::CantSearch | Self::CantBecomeMonarch => (62, hash_of(self)),
+            Self::CantSearch | Self::CantBecomeMonarch | Self::DamageStays => (62, hash_of(self)),
         };
         (4, a, b, None)
     }

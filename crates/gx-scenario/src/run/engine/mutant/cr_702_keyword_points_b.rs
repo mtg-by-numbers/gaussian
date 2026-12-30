@@ -65,6 +65,11 @@ group! {
     /// A granted toxic replaces the source's total toxic value instead of
     /// adding to it (CR 702.164b).
     GrantedToxicReplacesTotal,
+    /// A permanent that phased out together with others until an event phases in at its untap step
+    /// (CR 610.4a).
+    PhasedOutSetDoesNotWait,
+    /// A source that is phased out counts as one that left the battlefield (CR 702.26d, 610.4b).
+    PhasedOutSourceHasLeft,
     /// Affinity for a card type reduces the spell's cost by nothing
     /// (CR 702.41a).
     AffinityCountsNothing,
@@ -106,6 +111,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PhasedInUnattached, "phased-in-unattached"),
     (M::PhasingEmitsUnattach, "phasing-emits-unattach"),
     (M::PhasedOutStaysOnLeaving, "phased-out-stays-on-leaving"),
+    (M::PhasedOutSetDoesNotWait, "phased-out-set-does-not-wait"),
+    (M::PhasedOutSourceHasLeft, "phased-out-source-has-left"),
     (M::KickersOneOrTheOther, "kickers-one-or-the-other"),
     (M::MultikickerChargedOnce, "multikicker-charged-once"),
     (M::KickCountReadAsKicked, "kick-count-read-as-kicked"),
@@ -169,6 +176,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EffectReachesPhasedOut,
         &["702.26e"],
         &["a-resolving-effect-misses-a-phased-out-permanent"],
+    ),
+    (
+        M::PhasedOutSetDoesNotWait,
+        &["610.4a"],
+        &["a-real-enchantment-phases-all-creatures-out-until-its-last-counter-is-gone"],
+    ),
+    (
+        M::PhasedOutSourceHasLeft,
+        &["702.26d"],
+        &["a-real-artifact-that-is-phased-out-itself-has-not-left"],
+    ),
+    (
+        M::PhasedOutSourceHasLeft,
+        &["610.3"],
+        &["a-real-exile-until-a-creature-leaves-happens-though-that-creature-is-phased-out"],
     ),
     (
         M::KickersOneOrTheOther,
@@ -237,6 +259,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasedInUnattached, "gx-core::control::phasing"),
     (M::PhasingEmitsUnattach, "gx-core::exec::status"),
     (M::PhasedOutStaysOnLeaving, "gx-core::control::leave"),
+    (M::PhasedOutSetDoesNotWait, "gx-core::control::phasing"),
+    (M::PhasedOutSourceHasLeft, "gx-core::exec::query"),
     (M::KickersOneOrTheOther, "gx-core::control::cast"),
     (M::MultikickerChargedOnce, "gx-core::control::cast"),
     (M::KickCountReadAsKicked, "gx-core::exec::each"),

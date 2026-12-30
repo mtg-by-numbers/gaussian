@@ -436,6 +436,34 @@ pub(super) fn dealt_by(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     Some((x, Value::Obj(vec![("Damage".into(), d)])))
 }
 
+/// The arguments of the triggered ability `x` on the damage `ev`, one event for each source and recipient, whose "if"
+/// compares the damage with the toughness of the creature it was dealt to, and its event with that comparison as a
+/// condition of its own: it is part of what the ability hears, and nothing asks it again (CR 603.2, 603.4). The two
+/// are read about the recipient already ([`recipient`]). `None` for any other trigger.
+pub(super) fn dealt_its_toughness(x: &Value, ev: &Value) -> Option<(Value, Value)> {
+    let d = ev.get("Damage")?;
+    let hit = per(d) == Some(Per::SourceRecipient);
+    let c = x.get("intervening_if")?;
+    let said = |k: &str, v: Value| (k.to_owned(), v);
+    let own = field(d, "subject").str() == Some("Recipient") && hit && compares_toughness(c);
+    own.then(|| {
+        let inner = vec![said("condition", c.clone()), said("event", ev.clone())];
+        let event = Value::Obj(vec![said("Filtered", Value::Obj(inner))]);
+        (super::anyof::with(x, "intervening_if", &Value::Null), event)
+    })
+}
+
+/// Whether the condition `c` compares the amount of its event with the toughness of the object of that event.
+fn compares_toughness(c: &Value) -> bool {
+    let test = args(field(args(c), "test"));
+    let n = field(test, "value");
+    kind(c) == Some("Compare")
+        && kind(field(args(c), "left")) == Some("EventAmount")
+        && kind(n) == Some("ObjectProperty")
+        && field(args(n), "property").str() == Some("Toughness")
+        && kind(field(args(n), "object")) == Some("EventSubject")
+}
+
 /// Whether the damage `d` can be read hit by hit, a hit being one source's damage to one
 /// recipient. One event for each recipient can when `whole`: its effect takes all of that
 /// damage away, or elsewhere, so hit by hit is the same (CR 615.1, 614.9), and what follows a

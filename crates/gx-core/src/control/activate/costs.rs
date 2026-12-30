@@ -785,7 +785,16 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })))
 }
 
-/// Proposes one event through `act` (D4) and says whether it pays. It does when a replacement
+/// [`emit_as`] of a payment that is no act of its own.
+fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ev: &Event,
+) -> Result<bool, StepError> {
+    emit_as(cx, f, ev, None)
+}
+
+/// Proposes one event, and the act `did` that paying with it is, through `act` (D4) and says whether it pays. It does when a replacement
 /// effect changed it, to nothing too (CR 118.11), and not when an effect that says "can't" stopped
 /// it (`class::CANT`, CR 614.17c) or no row was emitted; a batch waiting in a `Replace` frame
 /// reports `true`, since that frame decides its rows when it resolves.
@@ -793,12 +802,13 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// A move that is impossible (a token that has left the battlefield, CR 111.8) sets the same mark,
 /// `SKIPPED`, as one that was replaced by nothing. No cost moves such an object: what pays is
 /// looked up where it lies.
-fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn emit_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ev: &Event,
+    did: Option<Event>,
 ) -> Result<bool, StepError> {
-    let acted = super::super::step::act_cost(cx, *ev)
+    let acted = super::super::step::act_cost(cx, *ev, did)
         .map_err(|e| super::super::replace::step_error(e, f))?;
     Ok(match acted {
         act::Acted::Done {

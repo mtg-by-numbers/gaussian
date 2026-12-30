@@ -23,7 +23,7 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::counter::MINUS_ONE;
 
 use super::super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, step};
-use super::{OBJ, SEAT, emit, kw, tap};
+use super::{OBJ, SEAT, emit_as, kw, tap};
 
 /// Who pays, and for what: what a payment's event names besides the object.
 #[derive(Clone, Copy, Debug, Default)]
@@ -240,16 +240,26 @@ pub(super) fn takes_none() -> bool {
     mutant::on("remove-counters-from-takes-none")
 }
 
-/// Pays part `l` of the activation `f` of `ab` with `o`, and says whether that pays ([`emit`]).
+/// Pays part `l` of the activation `f` of `ab` with `o`, and says whether that pays ([`emit_as`]).
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (ab, l): (&Ability<'_>, &Leg),
     o: ObjRef,
 ) -> Result<bool, StepError> {
+    pay_as(cx, f, (ab, l), (o, None))
+}
+
+/// [`pay`] where paying with `o` is the act `did` as well, in the same batch.
+pub(super) fn pay_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (ab, l): (&Ability<'_>, &Leg),
+    (o, did): (ObjRef, Option<Event>),
+) -> Result<bool, StepError> {
     let by = by(cx, f, ab);
     match paying(cx, (l.kind, l.n), o, by) {
-        Some(ev) => emit(cx, f, &ev),
+        Some(ev) => emit_as(cx, f, &ev, did),
         None => Ok(true),
     }
 }

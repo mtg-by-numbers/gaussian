@@ -24,9 +24,10 @@
 //! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (0 to 31, 0 for damage that takes no life; a condition on the seat too) |
 //! | `Rule::UntapLimit(n, f)` | [`kind::UNTAP_LIMIT`], `n`, filter `f` | 502.3 | built (1 to 31; a condition on the source too) |
 //! | `Rule::CantPlayLands` | [`kind::CANT_PLAY_LANDS`] | 305.2, 101.2 | built (a condition too) |
-//! | `Rule::CantBeCountered`, over spells on the stack | [`kind::CANT_BE_COUNTERED`], the filter the spells | 101.2, 701.6a | built (a condition refuses `engine:player rule scope`) |
+//! | `Rule::CantBeCountered`, over spells on the stack | [`kind::CANT_BE_COUNTERED`], the filter the spells; over the whole stack `n` [`NOR_ABILITIES`](gx_prog::player_rule::NOR_ABILITIES) | 101.2, 701.6a | built (a condition refuses `engine:player rule scope`) |
 //! | `Rule::DespiteHexproof` | [`kind::TARGETABLE_DESPITE`], the filter the permanents, or `n` [`DESPITE_PLAYERS`] | 609.4 | built (a condition refuses) |
 //! | `Rule::NoLegendRule`, over permanents | [`kind::NO_LEGEND_RULE`], the filter the permanents | 704.5j | built (as above) |
+//! | `Rule::DamageStays`, of the permanent itself | [`kind::DAMAGE_STAYS`], the filter the permanent | 514.2, 120.6 | built (as above) |
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
@@ -246,9 +247,14 @@ pub fn of_the_seat(s: &StaticAbility) -> bool {
 }
 
 /// The kind of a rule about objects that the engine asks where it would matter, and those objects:
-/// spells that can't be countered (CR 701.6a), permanents the legend rule passes over (CR 704.5j).
+/// spells that can't be countered (CR 701.6a), permanents the legend rule passes over (CR 704.5j), the one
+/// permanent whose damage stays (CR 514.2).
 fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
-    use gx_ir::filter::{ObjSet, Zone};
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+    const ITSELF: &Filter = &Filter::SameObject(ObjRef::Source);
+    if let ([Change::Rule(r)], IrScope::This) = (s.changes.as_slice(), &s.scope) {
+        return (**r == Rule::DamageStays).then_some((kind::DAMAGE_STAYS, ITSELF));
+    }
     let (
         [Change::Rule(r)],
         IrScope::Objects(ObjSet::Zone {
@@ -864,7 +870,11 @@ fn untap_rule(
         // The filter names "you" itself, so the rule is asked for every object.
         Some((k, f)) => PlayerRule {
             kind: k | whom::EACH,
-            n: 0,
+            // Everything on the stack is spells and abilities; "spells" is a filter of its own.
+            n: match k == kind::CANT_BE_COUNTERED && *f == gx_ir::filter::Filter::Any {
+                true => gx_prog::player_rule::NOR_ABILITIES,
+                false => 0,
+            },
             filter: crate::filter::compile(f, Site::Other, st)?,
         },
         None => unconditional(s, st)?,

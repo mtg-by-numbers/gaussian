@@ -62,9 +62,6 @@ group! {
     /// Cloaking two cards from a library cloaks both in one simultaneous batch
     /// instead of one at a time (CR 701.58e).
     CloakSimultaneous,
-    /// The "manifests dread" trigger listens for a permanent becoming tapped,
-    /// so manifesting dread never triggers it (CR 701.62b).
-    DreadTriggerSilent,
     /// A Shard token's ability draws before it scries (CR 111.10e).
     ShardDrawsFirst,
     /// A Powerstone or Vibranium token's mana carries class 0 instead of its
@@ -154,7 +151,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CloakNoWard, &["701.58", "701.58a"]),
     (M::CloakOnlyOnce, &["701.58e"]),
     (M::CloakSimultaneous, &["701.58e"]),
-    (M::DreadTriggerSilent, &["701.62b"]),
     (M::ShardDrawsFirst, &["111.10e"]),
     (M::RoleStaticDropped, &["111.10j", "111.10k"]),
     (M::RoleBonusLost, &["111.10m", "111.10n", "111.10p", "111.10q"]),

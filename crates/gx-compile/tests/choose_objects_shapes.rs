@@ -137,7 +137,7 @@ fn exile_until_the_source_leaves_guards_and_holds_the_picks() {
     ]);
     same(
         &b,
-        "BASE_PT r0, ctx.self, #0\nADD r0, r0, #1\nJUMP_IF r0, #4\nJUMP #8\n\
+        "BASE_PT r0, ctx.self, #2\nADD r0, r0, #1\nJUMP_IF r0, #4\nJUMP #8\n\
          ADD r1, ctx.controller, k10\nCHOOSE_OBJS r2, #0, r1\nMOVE_SET s0, #5, #3\n\
          DELAY #32572, #8, #32896\nRET",
     );

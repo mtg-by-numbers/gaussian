@@ -55,6 +55,8 @@ group! {
     AddedUpkeepIsABeginningPhase,
     /// "The first upkeep each turn" is the first one the source hears (wrong, CR 603.2).
     FirstUpkeepIsOnceEachTurn,
+    /// "If a Pirate and a Vehicle attacked" asks for the first of the two alone (wrong, CR 508.6).
+    AttackedByTheFirstKindAlone,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -132,6 +134,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.6"],
         &["an-opponents-only-attacker-is-gone-and-they-attacked-you-still"],
     ),
+    (M::AttackedByTheFirstKindAlone, &["603.4"], &["two-kinds-that-attacked-together-are-asked-for-as-attackers-are-declared"]),
     (M::AddedPartInAnyTurn, &["500.10"], &["a-real-copied-ability-gives-no-upkeep-step-in-another-players-turn"]),
     (M::AddedBeginningIsAnUpkeep, &["501.1"], &["a-real-sphinx-adds-a-whole-beginning-phase-after-the-second-main-phase", "a-real-curse-adds-a-beginning-phase-to-the-enchanted-players-turn"]),
     (M::AddedUpkeepIsABeginningPhase, &["500.10"], &["a-real-ogres-damage-adds-that-many-upkeep-steps-after-the-combat-phase"]),
@@ -152,6 +155,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MatchedPlayerIsYou, "gx-front::lower::dmgtrig"),
     (M::AttackersOfYouOnTheBattlefield, "gx-compile::routine::attackers"),
     (M::AttackedYouAskedAgain, "gx-front::lower::lanes::m1p_raid"),
+    (M::AttackedByTheFirstKindAlone, "gx-front::lower::lanes::m1p_raid"),
     (M::AddedPartInAnyTurn, "gx-compile::routine::m1p_combat"),
     (M::AddedBeginningIsAnUpkeep, "gx-compile::routine::m1p_combat"),
     (M::AddedUpkeepIsABeginningPhase, "gx-compile::routine::m1p_combat"),
@@ -174,6 +178,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::MatchedPlayerIsYou => Some("matched-player-is-you"),
         M::AttackersOfYouOnTheBattlefield => Some("attackers-of-you-counted-on-the-battlefield"),
         M::AttackedYouAskedAgain => Some("attacked-you-asked-again"),
+        M::AttackedByTheFirstKindAlone => Some("attacked-by-the-first-kind-alone"),
         M::AddedPartInAnyTurn => Some("added-part-in-any-turn"),
         M::AddedBeginningIsAnUpkeep => Some("added-beginning-is-an-upkeep"),
         M::AddedUpkeepIsABeginningPhase => Some("added-upkeep-is-a-beginning-phase"),

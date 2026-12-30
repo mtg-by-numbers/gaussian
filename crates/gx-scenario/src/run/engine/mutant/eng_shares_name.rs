@@ -349,7 +349,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LinkedSetIsAllExile, "gx-view::chars::shared::with_linked"),
     (M::HeldObjectUnread, "gx-core::filter_cx::event_ref::fill_held"),
     (M::CommonColourUnread, "gx-core::filter_cx::common_colour::fill"),
-    (M::CommonColourTieFirst, "gx-core::filter_cx::common_colour::fill"),
+    (M::CommonColourTieFirst, "gx-view::chars::colour"),
     (M::CommonColourAnyController, "gx-core::filter_cx::common_colour::fill"),
     (M::LeftTargetTypesNotKept, "gx-core::act::left_types"),
     (M::TypelessTargetForgotten, "gx-core::act::left_types"),

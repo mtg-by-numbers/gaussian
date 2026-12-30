@@ -44,9 +44,14 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     let [pick] = body.get("instructions")?.arr()? else {
         return None;
     };
-    let (Some(r), "ChooseObjects", _) = effect_op(pick)? else {
+    let (Some(r), "ChooseObjects", choice) = effect_op(pick)? else {
         return None;
     };
+    // One of each kind is several picks kept as one set, which the loop makes: `pick_set` reads it.
+    let kinds = |c: &Value| c.get("OneForEach").is_some();
+    if choice.get("constraints").and_then(Value::arr).is_some_and(|c| c.iter().any(kinds)) {
+        return None;
+    }
     let mv = ins.get(at + 1)?;
     let (_, "Move", ma) = effect_op(mv)? else {
         return None;

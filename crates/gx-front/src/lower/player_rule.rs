@@ -254,6 +254,26 @@ pub(super) fn despite(v: &Value) -> Result<Rule, Refusal> {
     }
 }
 
+/// What stands on the stack, for a static `x` that says of the spells and abilities of all (`affected` is
+/// `AnyZone(Any)`) that they can't be countered (CR 101.2, 701.6a): nothing else can be. `None` for any other static.
+pub(super) fn whole_stack(x: &Value, affected: &Value) -> Option<Scope> {
+    use gx_ir::filter::{ObjSet, Zone};
+    let of = affected
+        .get("Objects")
+        .filter(|s| kind(s) == Some("AnyZone"))?;
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    let counter = kind(c) == Some("Rule")
+        && args(c).obj()?.len() == 1
+        && args(c).get("Prohibit").and_then(Value::str) == Some("Counter");
+    (counter && kind(args(of)) == Some("Any")).then_some(Scope::Objects(ObjSet::Zone {
+        zone: Zone::Stack,
+        players: None,
+        filter: Filter::Any,
+    }))
+}
+
 /// The permanents of a static `x` over `affected` that has some "with hexproof" be targets as though they had none
 /// ([`despite`]): all that pass the other tests, for with no hexproof to pass over the rule changes nothing.
 pub(super) fn past_hexproof(x: &Value, affected: &Value) -> Option<Result<Scope, Refusal>> {

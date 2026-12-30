@@ -466,6 +466,7 @@ impl Exec<'_> {
                 self.aux = 0;
                 return Ok(());
             }
+            self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, dread::NO_SLOT, 0);
             return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         self.look_at_slots::<J, L, G>(g, d, log, seat, top.get(..len).unwrap_or(&[]), pc)?;
@@ -560,7 +561,13 @@ impl Exec<'_> {
             dread::chosen(self.aux),
             dread::inc5(self.aux),
         );
-        self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, dread::NO_SLOT, 0);
+        // What it put there is what [`Exec::dread_notify`] names: both cards stay in the word.
+        self.aux = dread::pack(
+            dread::NOTIFY,
+            dread::other(self.aux),
+            dread::chosen(self.aux),
+            dread::inc5(self.aux),
+        );
         // Engine point (CR 701.62a): wrong, the other card stays in the library.
         let other = (!gx_state::mutant::on("dread-no-graveyard")).then_some(other);
         // Engine point (CR 701.62a, 701.40f): wrong, a chosen card that can't be manifested stays there.
@@ -593,7 +600,9 @@ impl Exec<'_> {
 
     /// Phase 3 of manifest dread: stage and flush the completion event so
     /// "whenever a player manifests dread" triggers fire after the process
-    /// completes (CR 701.62b), clearing `aux` on completion.
+    /// completes (CR 701.62b), clearing `aux` on completion. It names the card
+    /// put into the graveyard; two that went there are two rows of one batch,
+    /// and with none the one row names nothing.
     fn dread_notify<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -605,13 +614,28 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        let yard = zone::graveyard(usize::from(seat));
+        // Engine point (CR 701.62a, 603.2): wrong, the event does not say which card it was.
+        let told = !gx_state::mutant::on("dread-names-no-card");
+        let cards = [dread::other(self.aux), dread::chosen(self.aux)].map(|slot| {
+            let s = g.regions().slots.get(usize::from(slot)).copied();
+            s.filter(|s| told && s.zone == yard).map_or(0, |s| {
+                ObjRef {
+                    slot,
+                    incarnation: s.incarnation,
+                }
+                .to_u32()
+            })
+        });
         self.aux = dread::pack(dread::DONE, dread::NO_SLOT, dread::NO_SLOT, 0);
-        self.stage(
-            Event::new(K::Act, 0)
-                .with_seat(seat)
-                .with_cause(act_kind::MANIFEST_DREAD),
-            pc,
-        )?;
+        let did = Event::new(K::Act, 0)
+            .with_seat(seat)
+            .with_cause(act_kind::MANIFEST_DREAD);
+        let [first, second] = cards;
+        self.stage(did.with_a(if first == 0 { second } else { first }), pc)?;
+        if first != 0 && second != 0 {
+            self.stage(did.with_a(second), pc)?;
+        }
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
         Ok(())

@@ -57,7 +57,7 @@ const WALKED: [u8; 12] = [
     static_cond::COMPOUND,
 ];
 /// Classified codes with no card in the walk yet: each needs one.
-const NOT_WALKED: [u8; 14] = [
+const NOT_WALKED: [u8; 15] = [
     static_cond::CONTROLS_COMMANDER,
     static_cond::LIFE_OVER_START,
     static_cond::YARD_AT_LEAST,
@@ -72,6 +72,7 @@ const NOT_WALKED: [u8; 14] = [
     static_cond::EXILE_AT_LEAST,
     static_cond::LIBRARY_AT_LEAST,
     static_cond::UNSPENT_AT_LEAST,
+    static_cond::COLOURS_AMONG,
 ];
 
 /// The last two slots of [`DEAL`] exile cards: a condition and a linked part.

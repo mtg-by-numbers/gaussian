@@ -128,6 +128,7 @@ const fn expected_negatable(code: u8) -> bool {
             | sc::UNSPENT_AT_LEAST
             | sc::YARD_SUBTYPE_AT_LEAST
             | sc::DEVOTION_AT_LEAST
+            | sc::COLOURS_AMONG
     )
 }
 

@@ -182,6 +182,8 @@ pub mod acts {
     pub const DISCOVERED: u8 = 24;
     /// The permanent evolved (CR 702.100b).
     pub const EVOLVED: u8 = 25;
+    /// The player foraged (CR 701.61a): the engine's own row, as [`SEARCHED`].
+    pub const FORAGED: u8 = 26;
     /// The player investigated (CR 701.16a).
     pub const INVESTIGATED: u8 = 27;
     /// The player won a clash (CR 701.30d).

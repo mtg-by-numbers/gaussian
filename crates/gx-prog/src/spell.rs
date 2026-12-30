@@ -657,6 +657,8 @@ pub mod designated {
     pub const MONARCH: u8 = 0;
     /// Renowned (CR 702.112b).
     pub const RENOWNED: u8 = 13;
+    /// Saddled (CR 702.171b): heard as the permanent becomes so, not while it is.
+    pub const SADDLED: u8 = 54;
 }
 
 /// The action ids of [`On::ObjectActs`], those of `gx_state::event::emit::act_kind` (held equal by `gx-core`).

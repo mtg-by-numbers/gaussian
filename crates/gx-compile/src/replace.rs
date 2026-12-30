@@ -144,11 +144,13 @@ impl<'a> ProgFilters<'a> {
     /// combat damage alone (`combat_only`) is in the combat then (CR 510.2), read as it is.
     pub fn source(&mut self, f: &Filter, combat_only: bool) -> Result<u16, Refusal> {
         use crate::filter::fills::{CHOICE, COMBAT_SOURCE, DAMAGE_SOURCE};
+        // CR 301.5a, 303.4: the engine reads what a permanent with such words is attached to as it is now.
+        let own = CHOICE | gx_prog::filter::needs::ATTACHED;
         if combat_only {
-            return self.build(f, COMBAT_SOURCE | CHOICE);
+            return self.build(f, COMBAT_SOURCE | own);
         }
         crate::routine::m1p::dmgrepl_any::left_source(f)?;
-        self.build(f, DAMAGE_SOURCE | CHOICE)
+        self.build(f, DAMAGE_SOURCE | own)
     }
 
     /// The code of `f` as the source filter of a row an effect makes (CR 611.2,
@@ -173,6 +175,13 @@ impl<'a> ProgFilters<'a> {
     /// source. The maker's own choice is refused, as in [`made_source`](Self::made_source).
     pub fn made_affected(&mut self, f: &Filter) -> Result<u16, Refusal> {
         self.push(f, crate::filter::fills::MADE)
+    }
+
+    /// [`made_affected`](Self::made_affected) of a row that keeps the player its event names, "that player" in `f`
+    /// (CR 603.2, 608.2c).
+    pub(crate) fn made_of_player(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        use gx_prog::filter::needs::EVENT_PLAYER;
+        self.push(f, crate::filter::fills::MADE | EVENT_PLAYER)
     }
 
     /// The row of `f` as the objects an entry grant of this face reaches (CR 614.1c), which the

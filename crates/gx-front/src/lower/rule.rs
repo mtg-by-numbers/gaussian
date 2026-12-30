@@ -146,8 +146,6 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::CantBeCountered
         | Rule::SpellsCantBeCountered(..)
         | Rule::NextSpellFlash(_)
-        | Rule::NoLegendRule
-        | Rule::DespiteHexproof
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
         | Rule::DamageFloor(_)
@@ -167,6 +165,8 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::PlotsTop(_)
         | Rule::AdditionalVote(_)
         | Rule::MayEnlist => false,
+        // Asked of a permanent, whatever it does in combat.
+        Rule::NoLegendRule | Rule::DamageStays | Rule::DespiteHexproof => false,
         Rule::CantSearch | Rule::CantBecomeMonarch => false,
     }
 }
@@ -978,6 +978,8 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         // CR 704.5j.
         None if args(c).str() == Some("LegendRuleExempt") => Ok(Rule::NoLegendRule),
+        // CR 514.2, 120.6.
+        None if args(c).str() == Some("DamageStaysMarked") => Ok(Rule::DamageStays),
         _ => Err(shape("rule change")),
     };
     Some(r.map(|r| Change::Rule(Box::new(r))))

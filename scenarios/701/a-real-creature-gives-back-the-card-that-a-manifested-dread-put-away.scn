@@ -1,0 +1,69 @@
+# Four seats. A real sorcery (Oracle id df5a66d1-61f6-44d9-b464-3ee739e78dce) manifests dread (CR 701.62a) under a
+# real creature (Oracle id 8cbe71d3-b77b-49a7-9c51-ed308011b8b0): the card that went to the graveyard as it did
+# comes into p1's hand, and no card that was there before. The same creature of p2 hears nothing.
+scenario a-real-creature-gives-back-the-card-that-a-manifested-dread-put-away
+cites 701.62a 701.62b
+source cr-rule 701.62a
+seats 4
+format commander
+tag keyword trigger zones oracle multiplayer
+def "Dread Watcher" oracle 8cbe71d3-b77b-49a7-9c51-ed308011b8b0
+def "Dread Rite" oracle df5a66d1-61f6-44d9-b464-3ee739e78dce
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dread Watcher" as @a
+card p2 battlefield "Dread Watcher" as @o
+card p1 hand "Dread Rite" as @s
+mana p1 {1}{G}
+card p1 graveyard "Ash Bear" as @old
+card p1 library "Ash Bear" as @l1
+card p1 library "Ash Bear" as @l2
+card p1 library "Ash Bear" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @l2 battlefield
+face-down @l2
+zone @l1 graveyard
+count p1 stack 1
+count p2 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l1
+not-offered choose @old
+
+[actions]
+p1 choose @l1
+
+[expect]
+zone @l1 hand
+zone @old graveyard
+zone @s graveyard
+zone @l2 battlefield
+count p1 hand 1

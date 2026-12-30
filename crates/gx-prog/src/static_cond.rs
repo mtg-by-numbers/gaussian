@@ -97,6 +97,15 @@ pub const EXILE_AT_LEAST: u8 = 31;
 pub const LIBRARY_AT_LEAST: u8 = 32;
 /// Controller has at least `n` unspent mana (CR 106.4, 611.3a).
 pub const UNSPENT_AT_LEAST: u8 = 33;
+/// The colours of the permanents (CR 105.1, 611.3a), as `Program::static_cond_arg`.0 asks: the colour of that
+/// place, white to green, is the most common one among all permanents or tied for it; the host has such a
+/// colour ([`OF_THE_HOST`]); or those that pass the filter all share one ([`SHARED_BY_ALL`]).
+/// Any permanent that comes or leaves can begin it or end it.
+pub const COLOURS_AMONG: u8 = 34;
+/// The flag of a [`COLOURS_AMONG`] row that asks for the colours of the permanent the source is attached to.
+pub const OF_THE_HOST: u16 = 1 << 14;
+/// The flag of a [`COLOURS_AMONG`] row that asks for a colour that all permanents of its filter have.
+pub const SHARED_BY_ALL: u16 = 1 << 15;
 /// The flag of a [`LINKED_CREATURE_CARD`] row, beside the least number in `Program::static_cond_arg`.0, that
 /// counts the linked cards and not the card types among them (CR 607.2a).
 pub const CARDS_THEMSELVES: u16 = 1 << 15;
@@ -568,6 +577,8 @@ pub const fn gate(code: u8) -> Gate {
         }
         SOURCE_MATCHES => row(STATE, w::SOURCE_STATE, Walk, OwnFilter, WALK),
         DEVOTION_AT_LEAST => row(PERMANENTS, w::CONTROLS_AT_LEAST, Walk, None, WALK),
+        // What leaves can begin it as well as end it: no `ending`.
+        COLOURS_AMONG => row(HOST.and(PERMANENTS), w::HOST_CHARS, Walk, None, WALK),
         // The zones of a hand and a graveyard gate, which share a wake bit; the leaves' bits
         // give the others, and the leaves say what it reads ([`Compound::touch`]).
         COMPOUND => row(

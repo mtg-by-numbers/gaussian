@@ -60,9 +60,9 @@ fn an_optional_forage_is_the_optional_payment_of_the_forage_cost() {
     assert!(matches!(got.as_slice(), [Effect::Pay(_), _]), "{got:?}");
 }
 
-/// Refused as a part of a cost, or by the shape of the action (CR 118.12).
+/// Refused as a part of a cost, by the shape of the action (CR 118.12), or by the player who would do it.
 fn refused(r: &str) -> bool {
-    r.contains("CostPart::PlayerAction") || r.starts_with("shape:")
+    r.contains("CostPart::PlayerAction") || r.starts_with("shape:") || r == "PlayerRef::Opponent"
 }
 
 /// Another actor, a second instruction in the action and a different action keep the refusal.

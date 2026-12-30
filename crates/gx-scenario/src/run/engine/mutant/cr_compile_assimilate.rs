@@ -14,6 +14,8 @@ group! {
     ArrivalChangesMissing,
     /// A card that attacks as it enters only if it is of a kind never does so (wrong, CR 508.4).
     WhenAttackingNeverSo,
+    /// A permanent that enters transformed gets none of the counters it is to enter with (wrong, CR 122.6).
+    TurnedArrivalLosesItsCounters,
 }
 
 /// No wrong reading is rule-wide: each is claim-scoped to the scenarios that read the card text it breaks.
@@ -31,6 +33,11 @@ const BOARDS: &[&str] = &[
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AssimilateWithoutCounter, &["701.72b"], BOARDS),
     (M::AssimilateKeepsTypes, &["701.72b"], BOARDS),
+    (
+        M::TurnedArrivalLosesItsCounters,
+        &["122.6"],
+        &["a-spell-that-comes-back-with-its-other-face-has-its-counter", "a-real-god-that-dies-is-its-owners-land-until-its-counters-are-gone"],
+    ),
     (
         M::ArrivalChangesMissing,
         &["611.2e"],
@@ -53,6 +60,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AssimilateKeepsTypes, "gx-front::lower::keyword_act::assimilate"),
     (M::ArrivalChangesMissing, "gx-front::lower::lanes::arrive_changes"),
     (M::WhenAttackingNeverSo, "gx-front::lower::enter::when"),
+    (
+        M::TurnedArrivalLosesItsCounters,
+        "gx-front::lower::lanes::arrive_changes",
+    ),
 ];
 
 /// The toggle name a wrong reading turns on in `gx_front::toggle`.
@@ -62,5 +73,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AssimilateKeepsTypes => "assimilate-keeps-types",
         M::ArrivalChangesMissing => "arrival-changes-missing",
         M::WhenAttackingNeverSo => "when-attacking-never-so",
+        M::TurnedArrivalLosesItsCounters => "turned-arrival-loses-its-counters",
     }
 }

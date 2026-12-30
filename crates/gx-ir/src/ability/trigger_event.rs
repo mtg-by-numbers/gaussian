@@ -672,6 +672,9 @@ pub enum TriggerEvent {
         /// What the object must be, whose it is included.
         on: Filter,
     },
+    /// A permanent that is not saddled becomes so (CR 702.171b), the first time each turn: it stays saddled until the
+    /// turn ends.
+    BecomesSaddled(Filter),
 }
 
 /// A kind of sticker (CR 123.1) that a trigger of [`TriggerEvent::Stickered`] hears.
@@ -742,6 +745,11 @@ pub enum PlayerDeed {
     OpensAttraction,
     /// They claim the prize of an Attraction (CR 702.159b).
     ClaimsPrize,
+    /// They forage (CR 701.61a), as an instruction or as a cost.
+    Forages,
+    /// They manifest dread (CR 701.62b), whatever of it was done; the event's objects are the cards they put into
+    /// their graveyard as they did.
+    ManifestsDread,
 }
 
 /// Where a [`TriggerEvent::PlaysLand`] takes the land from (CR 305.1).

@@ -131,7 +131,7 @@ pub const CAST_FREE: u16 = 1;
 /// 608.2g): `begin_cast::check_may` poses `YES`/`NO` only when at least one
 /// face is legally and affordably castable.
 pub const CAST_MAY: u16 = 2;
-/// `CAST`'s `b` bit: `c` is the seat that casts and is asked, and there is no cap
+/// `CAST`'s `b` bit: `c` is the seat that casts and is asked, with a cap or none above its low byte
 /// (`gx_core::exec::cast_flag::BY`, CR 608.2d, 608.2g).
 pub const CAST_BY: u16 = 4;
 /// `CAST`'s `b` bit: "you may play", so a land counts (`gx_core::exec::cast_flag::PLAY`; CR 305.2, 305.3).

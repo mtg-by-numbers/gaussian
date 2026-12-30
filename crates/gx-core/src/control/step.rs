@@ -446,8 +446,8 @@ pub fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Emits a cost's one event through `act`, a library-joining replacement's
-/// shuffle drawn from the game's chance source (CR 614.6, 701.24a).
+/// Emits a cost's one event `ev`, and in its batch the act `did` that paying with it is, through `act`, a
+/// library-joining replacement's shuffle drawn from the game's chance source (CR 614.6, 701.24a).
 pub(in crate::control) fn act_cost<
     J: Journal,
     L: FullLog + ?Sized,
@@ -456,15 +456,23 @@ pub(in crate::control) fn act_cost<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ev: Event,
+    did: Option<Event>,
 ) -> Result<Acted, act::ActError> {
     let env = &mut *cx.env;
-    let rows = [ev];
+    let (one, both);
+    let rows: &[Event] = if let Some(did) = did {
+        both = [ev, did];
+        &both
+    } else {
+        one = [ev];
+        &one
+    };
     // Engine point (CR 701.24a): wrong, a cost's shuffle takes nothing from the game's chance source.
     if gx_state::mutant::on("cost-shuffle-ignores-the-chance-source") {
-        let via = (rows.as_slice(), &mut act::shuffle::Unshuffled);
+        let via = (rows, &mut act::shuffle::Unshuffled);
         return act::shuffle::act_via::<J, L, G, _>(cx.g, cx.d, cx.log, &mut env.derive, via);
     }
-    let via = (rows.as_slice(), &mut *env.chance);
+    let via = (rows, &mut *env.chance);
     act::shuffle::act_via::<J, L, G, C>(cx.g, cx.d, cx.log, &mut env.derive, via)
 }
 

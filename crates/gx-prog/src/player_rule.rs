@@ -216,6 +216,9 @@ pub mod kind {
     pub const TARGETABLE_DESPITE: u8 = 46;
     /// The seat looks at [`PlayerRule::n`](super::PlayerRule::n) more cards each time it surveils (CR 701.25b).
     pub const SURVEIL_MORE: u8 = 43;
+    /// The damage marked on the permanents [`PlayerRule::filter`](super::PlayerRule::filter) passes isn't removed
+    /// as a turn is cleaned up (CR 514.2, 120.6).
+    pub const DAMAGE_STAYS: u8 = 55;
     /// The seat attacks with at least one creature each combat if able (CR 508.1d): anybody if `n` is 0, the
     /// controller of the rule or a planeswalker of theirs if it is 1.
     pub const ATTACKS_WITH_ONE: u8 = 40;
@@ -553,6 +556,9 @@ pub mod enters {
 
 /// `n` of [`kind::TARGETABLE_DESPITE`]: the rule is about players, not permanents (CR 702.11c).
 pub const DESPITE_PLAYERS: u8 = 1;
+
+/// `n` of [`kind::CANT_BE_COUNTERED`]: the rule is about abilities too, not spells alone (CR 113.7a, 701.6a).
+pub const NOR_ABILITIES: u8 = 1;
 
 /// The condition a rule of the kinds [`gate::takes`] names holds under, in the top three bits of its
 /// `n`: 0 for none, else 1 plus the index into `Program::repl_cond` (CR 611.3a).

@@ -179,6 +179,12 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
 /// `FirstForObjectEachTurn` around `a` (CR 603.2): the first time each turn for each object, whatever the
 /// others did. The engine remembers it of a permanent that became tapped (CR 701.26a).
 fn first_for_object(a: &Value) -> Result<TriggerEvent, Refusal> {
+    // CR 702.171b: a permanent stays saddled until the turn ends, so the first time is when it was not.
+    if let Some(o) = a.get("Object")
+        && field(o, "event").str() == Some("BecomesSaddled")
+    {
+        return Ok(TriggerEvent::BecomesSaddled(filter(field(o, "objects"))?));
+    }
     match trigger_event(a)? {
         ev @ (TriggerEvent::BecomesTapped(_) | TriggerEvent::CountersPut { .. }) => {
             Ok(TriggerEvent::NthEachTurn(Box::new(ev), 1))
@@ -611,7 +617,7 @@ fn becomes_target(b: &Value) -> Result<TriggerEvent, Refusal> {
 
 /// "Whenever a player activates an ability" (CR 602.2). A mana ability is heard too (CR 605.1a), unless the
 /// shape says that it is none, or says what no mana ability is, a loyalty ability or one with a target. A
-/// source that may be a card anywhere, whose last known information is not kept, is refused.
+/// source that may be a card anywhere is refused, but for one that only its name tells.
 fn activated(a: &Value) -> Result<TriggerEvent, Refusal> {
     #[derive(Default)]
     struct Said {
@@ -660,6 +666,8 @@ fn activated(a: &Value) -> Result<TriggerEvent, Refusal> {
     let source = (s.source.into_iter()).fold(Filter::Any, crate::lower::filter::and);
     let there = |f: &Filter| match f {
         Filter::Any | Filter::SameObject(_) | Filter::Zone(Zone::Battlefield) => true,
+        // CR 113.7a, 201.2: a name is read of the source wherever it is, or as the ability keeps it.
+        Filter::ChosenName => true,
         Filter::AllOf(v) => v.contains(&Filter::Zone(Zone::Battlefield)),
         _ => false,
     };
@@ -800,6 +808,11 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
     if let Some(deed) = deed_of(event) {
         return Ok(Some(TriggerEvent::Does(deed, crime_players(a)?)));
     }
+    // CR 701.62b: once for each time, about the cards it put into the graveyard.
+    if event == "ManifestsDread" {
+        let one = TriggerEvent::Does(PlayerDeed::ManifestsDread, crime_players(a)?);
+        return Ok(Some(TriggerEvent::Batch(Box::new(one))));
+    }
     Ok(Some(match event {
         // CR 603.9, 603.10f: "whenever a player loses the game".
         "LosesGame" => {
@@ -900,6 +913,8 @@ fn deed_of(event: &str) -> Option<PlayerDeed> {
         "Investigates" => PlayerDeed::Investigates,
         // CR 701.59a: "whenever you collect evidence", for an instruction or a cost.
         "CollectsEvidence" => PlayerDeed::CollectsEvidence,
+        // CR 701.61a: "whenever you forage", likewise.
+        "Forages" => PlayerDeed::Forages,
         // CR 706.1: "whenever you roll a 6", each die.
         "RollsADie" => PlayerDeed::RollsADie,
         "RollsToVisit" => PlayerDeed::RollsToVisit,

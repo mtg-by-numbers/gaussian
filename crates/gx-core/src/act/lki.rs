@@ -223,6 +223,13 @@ impl BeforeRow {
     pub(crate) const fn discarded(self) -> u16 {
         self.kicks()
     }
+    /// This damage row, with the toughness of what it is dealt to before the batch ([`Self::discarded`] reads it):
+    /// one more than that toughness, so that 0 is a row that says nothing (CR 120.3). A negative one is 0.
+    pub(crate) fn with_toughness(mut self, n: i64) -> Self {
+        let kept = n.clamp(0, i64::from(u16::MAX) - 1) as u32 + 1;
+        self.meta = self.meta & 0xFFFF | kept << 16;
+        self
+    }
     /// The facts word before the batch (D-ARCH1).
     pub(crate) const fn facts(self) -> u64 {
         self.lo as u64 | (self.hi as u64) << 32

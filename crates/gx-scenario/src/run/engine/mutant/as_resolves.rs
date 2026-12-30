@@ -36,7 +36,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ExiledSpellUnlinked, &["607.2a"], &["a-real-artifact-casts-one-of-four-spells-it-exiled-as-they-resolved"]),
     (M::AnyOwnersSpellExiled, &["608.2n"], &["a-real-angel-leaves-another-players-spell-to-its-owners-graveyard"]),
     (M::HandBesideIfDropped, &["702.88a"], &["a-real-creature-that-attacked-gives-no-rebound-to-a-spell-from-the-graveyard"]),
-    (M::GivenReboundNoUpkeep, &["702.88a"], &["a-real-creature-that-attacked-gives-a-spell-rebound", "a-real-walker-gives-the-next-spell-rebound-and-no-other"]),
+    (M::GivenReboundNoUpkeep, &["702.88a"], &["a-real-creature-that-attacked-gives-a-spell-rebound", "a-real-walker-gives-the-next-spell-rebound-and-no-other", "a-real-god-gives-rebound-to-its-players-instants-from-their-hand-alone"]),
 ];
 
 /// The module each engine point breaks.

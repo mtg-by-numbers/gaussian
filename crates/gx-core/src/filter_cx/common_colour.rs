@@ -4,13 +4,14 @@
 
 use gx_prog::filter::{Filter, atom, sig};
 use gx_state::zone::{self, status};
+use gx_view::chars::colour::Held;
 use gx_view::sba_cand::ty;
 
 /// The mask of colours (white to green) of the set `f` reads: the colours held by the most
 /// permanents, every tied colour set, or every colour of a creature the controller `by` controls;
 /// 0 when `f` reads none or the set has no colour (colourless is no colour, CR 105.1). A
-/// phased-out permanent is not counted (CR 702.26b). Test-only wrong engines: the colours are not
-/// read; a tie keeps only the first colour (the lowest bit).
+/// phased-out permanent is not counted (CR 702.26b). Test-only wrong engine: the colours are not
+/// read.
 pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
@@ -24,7 +25,7 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
         return 0;
     }
     let yours = set == atom::colour_among::YOUR_CREATURES;
-    let mut count = [0u16; 5];
+    let mut held = Held::default();
     let (n, total) = (g.regions().n, g.regions().slots.len());
     for si in 0..total {
         let live =
@@ -45,33 +46,12 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
                 continue;
             }
         }
-        let have = (word >> sig::COLOURS) as u32 & atom::SHARED_COLOURS;
-        for (i, c) in count.iter_mut().enumerate() {
-            *c += u16::from(have >> i & 1 != 0);
-        }
+        held.add(gx_view::chars::colours(&e));
     }
     // A creature you control: every colour present; the most common: those held by the most.
-    let best = if yours {
-        1
+    if yours {
+        held.any()
     } else {
-        count.iter().copied().max().unwrap_or(0)
-    };
-    tied(&count, best)
-}
-
-/// The colours whose count is at least `best` (none when `best` is 0); a test-only wrong engine
-/// keeps only the first.
-fn tied(count: &[u16; 5], best: u16) -> u8 {
-    let mut mask = 0u8;
-    for (i, _) in count
-        .iter()
-        .enumerate()
-        .filter(|&(_, &c)| best > 0 && c >= best)
-    {
-        mask |= 1 << i;
-        if gx_state::mutant::on("common-colour-tie-first") {
-            break;
-        }
+        held.most_common()
     }
-    mask
 }

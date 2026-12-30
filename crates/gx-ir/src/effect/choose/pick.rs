@@ -21,6 +21,11 @@ pub struct Pick {
     /// same number out of each of these, among the objects not picked yet (CR 608.2d). All the
     /// picks are kept as one set.
     pub also: Vec<ObjSet>,
+    /// Whether one object may stand for several of the kinds `from` and `also` (CR 608.2d).
+    pub share: Share,
+    /// What `rest` is out of, when that is more than the objects of the kinds offered: "the rest" of the
+    /// lands of which one of each basic land type was chosen (CR 608.2c).
+    pub whole: Option<ObjSet>,
     /// How many: as many of them as there are (CR 609.3). `None`: any number.
     pub n: Option<Value>,
     /// Fewer than `n` may be picked, none included.
@@ -43,6 +48,19 @@ pub struct Pick {
     /// Each pick of `each` is a vote: the picks kept are the objects with the most votes, every one of them in
     /// a tie (CR 701.38a).
     pub votes: bool,
+}
+
+/// How the kinds of a [`Pick`] share the objects offered (CR 608.2d).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Share {
+    /// Each object stands for one kind.
+    #[default]
+    Apart,
+    /// An object may be chosen again for each kind that it is of: "a land of each basic land type".
+    Again,
+    /// Each object stands for one of the two kinds, and each pick leaves one for the other where it can:
+    /// "sacrifices an artifact and a land" gives up two permanents if that is possible (CR 609.3).
+    Most,
 }
 
 /// One of the two piles a [`Pick`] made is chosen (CR 700.3): from then on `chosen` names its

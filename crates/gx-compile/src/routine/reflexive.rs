@@ -745,6 +745,13 @@ fn done_by_last(body: &Body, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, R
         // CR 118.12: the payment's register is 1 when it was paid.
         return Ok(k);
     }
+    // CR 701.61a: a paid forage is recorded behind its payment, over the same register.
+    if let [.., paid, act] = t.lines.as_slice()
+        && act.starts_with("DESIGNATE ")
+        && let Some(k) = paid.strip_prefix("JUMP_IF_NOT r").and_then(reg)
+    {
+        return Ok(k);
+    }
     let s = last
         .strip_prefix("MOVE_SET s")
         .and_then(reg)

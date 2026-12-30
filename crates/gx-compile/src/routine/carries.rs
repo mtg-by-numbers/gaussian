@@ -8,7 +8,7 @@ use gx_prog::spell::On;
 /// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, the
 /// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), the
 /// becomes-a-target `Act` (it names the targeted permanent, CR 115.1), the activation of an ability (its source,
-/// CR 602.2), and, for a
+/// CR 602.2), the `Act` of a manifested dread (the card it put into the graveyard, CR 701.62a), and, for a
 /// damage row, the source or the recipient object its entry tests
 /// (`gx-core::trigger::dmgtrig::subject`; [`crate::dmgtrig::groups`] says which damage
 /// rows qualify).
@@ -32,6 +32,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::CopiesSpell
         | On::Discard
         | On::Mills
+        | On::ManifestDread
         | On::Transforms
         | On::Mutates
         | On::TurnedFaceUp
@@ -66,7 +67,6 @@ pub fn carries_group(on: &On) -> bool {
         | On::Draw
         | On::GainLife
         | On::LoseLife
-        | On::ManifestDread
         | On::RingTempts
         | On::CommitsCrime
         | On::Expend(_)

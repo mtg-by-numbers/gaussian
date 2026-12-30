@@ -96,7 +96,7 @@ pub(crate) fn compare(n: i32, c: u8, value: i16) -> bool {
 }
 
 /// Whether `n cmp m` holds for two counts.
-fn compare_counts(n: i32, c: u8, m: i32) -> bool {
+pub(super) fn compare_counts(n: i32, c: u8, m: i32) -> bool {
     match c {
         cmp::EQ => n == m,
         cmp::NE => n != m,

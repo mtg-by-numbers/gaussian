@@ -1,6 +1,6 @@
 // group: EngEvidence + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_evidence`: engine points for collect evidence
-//! (CR 701.59a). Each is a wrong branch in `gx-core::control::activate::costs::evidence` or in
+//! (CR 701.59a) and for a forage that pays a cost (CR 701.61a). Each is a wrong branch in `gx-core::control::activate::costs::evidence` or in
 //! its lowering, behind `gx_state::mutant::on("name")` or `toggle::on("name")`; debug builds
 //! only.
 
@@ -12,6 +12,8 @@ group! {
     ShownCardUnread,
     /// No trigger hears that a player collected evidence (wrong, CR 701.59a, 603.2).
     EvidenceCollectedUnheard,
+    /// No trigger hears that a player foraged to pay a cost (wrong, CR 701.61a, 603.2).
+    ForageUnheard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -19,6 +21,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EvidenceCountsCards, "evidence-counts-cards"),
     (M::ShownCardUnread, "shown-card-unread"),
     (M::EvidenceCollectedUnheard, "evidence-collected-unheard"),
+    (M::ForageUnheard, "forage-unheard"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -64,6 +67,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ForageUnheard,
+        &["701.61a"],
+        &[
+            "a-real-creature-grows-as-its-controller-forages-for-a-mana-ability",
+            "a-real-creature-grows-as-its-controller-forages-for-a-spell",
+            "a-real-creature-grows-as-its-controller-forages-for-an-ability",
+            "a-real-creature-grows-as-its-controller-forages-with-a-food-for-a-spell",
+            "a-real-creature-grows-as-its-controller-forages-with-a-food-for-an-ability",
+        ],
+    ),
+    (
         M::ShownCardUnread,
         &["118.3"],
         &[
@@ -83,6 +97,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::evidence",
     ),
     (M::ShownCardUnread, "gx-core::control::cast::costs"),
+    (
+        M::ForageUnheard,
+        "gx-core::control::activate::costs::evidence",
+    ),
     (
         M::EvidenceCollectedUnheard,
         "gx-core::control::activate::costs::evidence",

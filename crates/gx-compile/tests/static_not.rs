@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::statics::{StaticRow, cond, row};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Colour, ColourAmong, Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
@@ -102,6 +102,27 @@ fn the_threshold_gates_have_their_own_codes() {
         (r.cond, r.arg),
         (cond::DEVOTION_AT_LEAST, (0b1_0000, 5 | cond::NOT))
     );
+    let r = compile(StaticCond::MostCommonColour(Colour::G)).expect("compiles");
+    assert_eq!((r.cond, r.arg), (cond::COLOURS_AMONG, (4, cond::NOT)));
+}
+
+/// CR 105.1, 303.4m, 611.3a: whether the host has the most common colour is the count's own row, and so is
+/// its negation; for a part that is not of the host, and with another test beside it, it refuses.
+#[test]
+fn a_host_is_asked_for_the_most_common_colour_by_the_count() {
+    let common = Filter::SharesColourAmong(ColourAmong::MostCommonPermanents);
+    let host = |f: Filter, attached| {
+        whole(StaticCond::HostMatches(Box::new(f)), attached).map(|r| (r.cond, r.arg))
+    };
+    let not = Filter::Not(Box::new(common.clone()));
+    let is = |not| Ok((cond::COLOURS_AMONG, (cond::OF_THE_HOST, not)));
+    assert_eq!(host(common.clone(), true), is(0));
+    assert_eq!(host(not, true), is(cond::NOT));
+    assert!(host(common.clone(), false).is_err());
+    let both = Filter::AllOf(vec![Filter::Type(CardType::Creature), common]);
+    assert!(host(both, true).is_err());
+    let share = whole(StaticCond::ShareColour(Box::new(Filter::Any)), true).unwrap();
+    assert_eq!(share.arg, (cond::SHARED_BY_ALL, 0));
 }
 
 /// The row of `c` as it is, on the host of its source with `attached`.

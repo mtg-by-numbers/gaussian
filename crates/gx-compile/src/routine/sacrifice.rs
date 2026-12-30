@@ -596,8 +596,9 @@ pub(super) fn move_this_way(
     let tested = super::look_back::before(s, c, t)?;
     // CR 400.7j, 614.6: "it" of the one card put into a graveyard is found where it was exiled instead.
     // Cards "put into a graveyard this way" are only those that arrived.
-    let public =
-        u16::from(d == Destination::Graveyard && is_one_pick(s, t)) * gx_prog::op::FOUND_IN_PUBLIC;
+    let found = (d == Destination::Graveyard && is_one_pick(s, t))
+        || (matches!(s, ObjSet::One(_)) && moved_on_if_not(t));
+    let public = u16::from(found) * gx_prog::op::FOUND_IN_PUBLIC;
     t.lines.push(format!(
         "MOVE_SET s{reg}, #{zone}, #{}",
         u16::from(cause) | t.this_way.lki_flag() | public
@@ -609,6 +610,15 @@ pub(super) fn move_this_way(
         super::results::leave_target(t, *i);
     }
     super::linked::moved(reg, zone, t)
+}
+
+/// Whether an "if they didn't" moves on what this effect moved, wherever that went (CR 400.7j).
+fn moved_on_if_not(t: &Text<'_>) -> bool {
+    let k = t.this_way.at;
+    let on = |e: &Effect| matches!(e, Effect::Move(ObjSet::Moved(i), _) if usize::from(*i) == k);
+    t.effects
+        .iter()
+        .any(|e| matches!(e, Effect::If { otherwise, .. } if otherwise.iter().any(on)))
 }
 
 /// Whether `s` is what a pick of one object took.

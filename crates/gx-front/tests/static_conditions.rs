@@ -204,6 +204,45 @@ fn at_most_so_many_cards_in_hand() {
     assert!(cond(&compare(&theirs, "LessOrEqual", 1), PUMP).is_err());
 }
 
+/// CR 105.1, 611.3a: the most common colour among all permanents, or tied for it; without the tie, and among
+/// the permanents of one player, it refuses.
+#[test]
+fn a_colour_that_is_the_most_common_among_all_permanents() {
+    let most = |tied: bool, filter: &str| {
+        format!(
+            r#"{{"kind":"MostCommonColor","args":{{"color":{{"kind":"Vocabulary","args":{{"family":"Color","form":"Green"}}}},"objects":{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{filter}}}}},"tied":{tied}}}}}"#
+        )
+    };
+    let any = r#"{"kind":"Any"}"#;
+    let yours = r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let green = StaticCond::MostCommonColour(gx_ir::filter::Colour::G);
+    assert_eq!(cond(&most(true, any), PUMP), Ok(green));
+    assert!(cond(&most(false, any), PUMP).is_err());
+    assert!(cond(&most(true, yours), PUMP).is_err());
+}
+
+/// CR 105.2, 611.3a: a colour that as many of a set have as there are in it; shared by two of them, or by at
+/// least so many, it refuses.
+#[test]
+fn a_colour_that_all_permanents_of_a_set_share() {
+    let set = |f: &str| {
+        format!(
+            r#"{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"{f}"}}}}}}"#
+        )
+    };
+    let all = |amount: &str, objects: &str, is: &str| {
+        format!(
+            r#"{{"kind":"SubsetMeets","args":{{"amount":{amount},"comparison":"{is}","constraints":[{{"CommonProperty":"Colors"}}],"objects":{objects}}}}}"#
+        )
+    };
+    let count = format!(r#"{{"kind":"CountObjects","args":{}}}"#, set("Any"));
+    let every = StaticCond::ShareColour(Box::new(Filter::Any));
+    assert_eq!(cond(&all(&count, &set("Any"), "Equal"), PUMP), Ok(every));
+    let two = r#"{"kind":"Constant","args":2}"#;
+    assert!(cond(&all(two, &set("Any"), "Equal"), PUMP).is_err());
+    assert!(cond(&all(&count, &set("Any"), "GreaterOrEqual"), PUMP).is_err());
+}
+
 /// CR 700.5, 611.3a: "devotion less than five" is the negation of at least five,
 /// over the named colours; another seat's permanents refuse.
 #[test]

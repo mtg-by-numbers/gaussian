@@ -9,6 +9,7 @@
 //! | `rule` | `CHOOSE_HAND`'s second operand (`choose_hand::rule`), a limit the game gives in a register | 608.2d |
 //! | `pile` | the mode `PILE`: any number of them are one pile, `sR` the other; `routine::pile` has the choice | 700.3 |
 //! | `also` | for each: its objects into `sN` without the picks (`#3`), the same pick over `sN`, and `SET_OP sP, sN, #2` | 608.2d |
+//! | `share` | `Again`: `sN` keeps the picks; `Most`: when `sN` has one object alone, the first pick is made without it if it leaves another ([`leave_one`]) | 608.2d, 609.3 |
 //! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
 //! | `each` | `SET_OP` empties `sK` (and `sR`); `FOR_EACH_SEAT rS`: the offered set for the seat in `rS` (`bound_count::set`), its pick, `SET_OP sK, sP, #2`; `NEXT` | 101.4, 608.2d |
 //! | `votes` | each pick adds one to its object's number (`counters_on::shared::Numbers`) and `sK` is the objects with the greatest | 701.38a |
@@ -30,7 +31,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use crate::toggle::on;
-use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule};
+use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule, Share};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation};
 use gx_ir::library::{Chosen, Dest, Library, Turned};
 use gx_ir::players::Seats;
@@ -233,7 +234,7 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     if x.votes && (x.each.is_none() || x.rest.is_some()) {
         return Err("engine:votes for objects".into());
     }
-    if !t.bound.is_empty() || x.each.is_some() && !x.also.is_empty() {
+    if !t.bound.is_empty() {
         return Err("engine:each player picks".into());
     }
     if t.batched {
@@ -291,18 +292,26 @@ fn by_each(
     let s = t.reg()?;
     let head = players::open(t);
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    let theirs = |set: &ObjSet| bound_count::set(set, k, s);
     let one = Pick {
         rest: None,
+        also: x.also.iter().map(theirs).collect(),
         ..x.clone()
     };
     t.bound.push((k, s));
-    let from = bound_count::set(&x.from, k, s);
+    let from = theirs(&x.from);
     if let Some(r) = rest {
         // Wrong compile (scenario mutant `EachPickRestOfTheLast`): what the players before left stays.
         if on("each-pick-rest-of-the-last") {
             t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
         }
-        mill_this_way::collect_into(&from, r, c, t)?;
+        // Wrong compile (scenario mutant): "the rest" is of the objects of the kinds alone.
+        let whole = x
+            .whole
+            .as_ref()
+            .filter(|_| !on("rest-of-the-kinds-alone"))
+            .map(theirs);
+        mill_this_way::collect_into(whole.as_ref().unwrap_or(&from), r, c, t)?;
         c.regs = c.regs.max(t.next);
     }
     let told = |mode| match &votes {
@@ -354,11 +363,21 @@ fn offered(
     let rest = match x.rest {
         Some(_) => {
             let r = empty(t)?;
-            t.lines.push(format!("SET_OP s{r}, s{set}, #{UNION}"));
+            match &x.whole {
+                Some(whole) => {
+                    mill_this_way::collect_into(whole, r, c, t)?;
+                    c.regs = c.regs.max(t.next);
+                    t.next = mark;
+                }
+                None => t.lines.push(format!("SET_OP s{r}, s{set}, #{UNION}")),
+            }
             Some(r)
         }
         None => None,
     };
+    if x.share == Share::Most {
+        leave_one(x, from, set, c, t)?;
+    }
     let rule = rule_of(x, c, t)?;
     let k = word(x, enter, told, c, t)?;
     let word = t.next;
@@ -369,14 +388,17 @@ fn offered(
     };
     t.lines.push(format!("{op} r{set}, #{rule}, r{k}"));
     if let Some((first, more)) = x.also.split_first() {
-        // CR 608.2d: each object fills one place, so what is picked is offered no more.
+        // CR 608.2d: each object fills one place, so what is picked is offered no more, unless
+        // it may be chosen for each kind it is of.
         let next = sacrifice::free_set(t, "pick")?;
         for from in std::iter::once(first).chain(more) {
             t.lines.push(format!("SET_OP s{next}, s{next}, #0"));
             mill_this_way::collect_into(from, next, c, t)?;
             c.regs = c.regs.max(t.next);
             t.next = word;
-            left_over(next, set, t);
+            if x.share != Share::Again {
+                left_over(next, set, t);
+            }
             t.lines.push(format!("{op} r{next}, #0, r{k}"));
             // Scoped wrong compile (CR 608.2d): the later pick takes the place of the one before it.
             let op = if crate::toggle::on("two-kinds-move-one") {
@@ -393,6 +415,41 @@ fn offered(
         apart(x, r, set, t);
     }
     Ok(rest)
+}
+
+/// Of the objects `set` of the first of two kinds, takes away the only object of the second kind, when
+/// that leaves one: an object of each kind is given up where that can be done (CR 609.3).
+fn leave_one(
+    x: &Pick,
+    from: &ObjSet,
+    set: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let [second] = &x.also[..] else {
+        return Err("engine:pick of the most of several kinds".into());
+    };
+    let mark = t.next;
+    let other = empty(t)?;
+    mill_this_way::collect_into(second, other, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{other}, #0"));
+    t.lines.push(format!("EQ r{n}, r{n}, #1"));
+    let several = super::flow::hole(t);
+    left_over(set, other, t);
+    t.lines.push(format!("COUNT_SET r{n}, s{set}, #0"));
+    let left = super::flow::hole(t);
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    mill_this_way::collect_into(from, set, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    let end = t.pc();
+    super::flow::fill(t, several, format!("JUMP_IF_NOT r{n}, #{end}"));
+    super::flow::fill(t, left, format!("JUMP_IF r{n}, #{end}"));
+    Ok(())
 }
 
 /// The offered objects `r` without the picks `set` of `x` (CR 700.3a).

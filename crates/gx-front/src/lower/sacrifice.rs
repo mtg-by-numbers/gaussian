@@ -64,6 +64,8 @@ fn single_counted(who: PlayerRef, from: ObjSet, count: Num) -> Effect {
                 n: Some(count),
                 up_to: false,
                 also: Vec::new(),
+                share: gx_ir::effect::Share::Apart,
+                whole: None,
                 at_random: false,
                 rule: None,
                 keep: SAC_PICK_ID,

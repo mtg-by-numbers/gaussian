@@ -96,8 +96,9 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// and its link says that it is a player, a question for new targets of a copy says how many seats lie between its
 /// controller and that of its original, an ability on the stack keeps the object that gave it while its cost is paid,
 /// the cards exiled to craft a permanent are linked to it, and a waiting move into exile says that its card goes on an
-/// adventure).
-pub const HISTORY_REV: u16 = 26;
+/// adventure; 27: a delayed trigger may bring a permanent that phased out back tapped, the row of an effect that adds to
+/// damage keeps by how much, and the row of an effect on what a player or their permanents are dealt keeps that player).
+pub const HISTORY_REV: u16 = 27;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

@@ -119,11 +119,8 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         n = event::stage(cx, n, (l.kind, l.n), si, by(o, seat))?;
     }
     cx.set(usize::from(f.at) + CURSOR, 1, u64::from(l.n))?;
-    // CR 701.59a: evidence collected for a spell is collected as any is.
-    let rows = match l.kind {
-        spell_legs::COLLECT_EVIDENCE => evidence::collected(cx, n, seat)?,
-        _ => n,
-    };
+    // CR 701.59a, 701.61a: evidence collected for a spell is collected as any is, and so is a forage.
+    let rows = evidence::collected(cx, n, (l.kind, seat))?;
     let done = list::move_all(cx, f.at, rows)?;
     super::cost_link::delve(cx, f.at, n, done)
 }

@@ -394,6 +394,13 @@ fn number<G: EmitStore + Source + ?Sized>(
     what: u16,
 ) -> u32 {
     use gx_view::chars;
+    if what == body::number::KEPT {
+        // Engine point (CR 614.1a): wrong, the number the effect kept is not read.
+        let kept = g.regions().shields.get(usize::from(e.shield));
+        return kept
+            .filter(|_| !gx_state::mutant::on("kept-damage-bonus-unread"))
+            .map_or(0, |s| u32::from(s.remaining));
+    }
     if what == body::number::CREATURES {
         let you = filters::you_of(g, ch, e);
         let r = g.regions();
