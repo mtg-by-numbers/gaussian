@@ -36,6 +36,9 @@ group! {
     /// The counters an object had are not kept for the ability its own leaving
     /// makes, so that ability finds none (CR 122.2, 122.8, 603.10a).
     LeavingCountersNotKept,
+    /// The counters an object had are not kept for a delayed trigger watching
+    /// it leave the battlefield, so that trigger finds none (CR 122.8, 603.7, 608.2h).
+    DelayedLeavingCountersNotKept,
     /// Of an object with more than six kinds of counters only six are kept (CR 122.2).
     LeavingCountersSixKindsOnly,
     /// "Put its counters on" puts only the first kind the object had (CR 122.8).
@@ -59,6 +62,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttachedAsItLeftIsTheNewObject, "attached-as-it-left-is-the-new-object"),
     (M::EachKindDoublesFirstOnly, "each-kind-doubles-first-only"),
     (M::LeavingCountersNotKept, "leaving-counters-not-kept"),
+    (
+        M::DelayedLeavingCountersNotKept,
+        "delayed-leaving-counters-not-kept",
+    ),
     (M::LeavingCountersSixKindsOnly, "leaving-counters-six-kinds-only"),
     (M::PutCountersFirstKindOnly, "put-its-counters-first-kind-only"),
     (M::MovedCountersFirstKindOnly, "moved-counters-first-kind-only"),
@@ -154,6 +161,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::DelayedLeavingCountersNotKept,
+        &["122.8", "603.7c", "608.2h"],
+        &["a-real-redirect-delayed-death-trigger-moves-counters-and-draws"],
+    ),
+    (
         M::LeavingCountersSixKindsOnly,
         &["122.8"],
         &[
@@ -202,6 +214,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachedAsItLeftIsTheNewObject, "gx-core::exec::each"),
     (M::EachKindDoublesFirstOnly, "gx-core::exec::seat_ops"),
     (M::LeavingCountersNotKept, "gx-core::act::lki::left"),
+    (M::DelayedLeavingCountersNotKept, "gx-core::act::lki::left"),
     (M::LeavingCountersSixKindsOnly, "gx-state::event::emit::triggers"),
     (M::PutCountersFirstKindOnly, "gx-core::exec::counters"),
     (M::MovedCountersFirstKindOnly, "gx-core::exec::counters"),

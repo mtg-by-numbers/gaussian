@@ -62,6 +62,9 @@ group! {
     ActivatedMarkForgotten,
     /// Whether a mode was chosen is read from the target of the mode beside it (CR 700.2c).
     ModeToldByAnotherTarget,
+    /// A discarded card cast from the graveyard skips the graveyard check, so a
+    /// card replaced to exile is still offered (wrong, CR 701.9c).
+    DiscardCastIgnoresGraveyard,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -160,6 +163,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.2c"],
         &["a-real-spell-of-eight-targets-does-only-the-modes-chosen"],
     ),
+    (
+        M::DiscardCastIgnoresGraveyard,
+        &["701.9c"],
+        &["a-real-wizard-cannot-cast-a-discarded-card-replaced-to-exile"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -182,6 +190,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DilemmaCapForgotten, "gx-compile::layout::trigger"),
     (M::ActivatedMarkForgotten, "gx-compile::layout"),
     (M::ModeToldByAnotherTarget, "gx-compile::routine::modal"),
+    (M::DiscardCastIgnoresGraveyard, "gx-compile::effects::play"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -205,5 +214,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DilemmaCapForgotten => "dilemma-cap-forgotten",
         M::ActivatedMarkForgotten => "activated-mark-forgotten",
         M::ModeToldByAnotherTarget => "mode-told-by-another-target",
+        M::DiscardCastIgnoresGraveyard => "discard-cast-ignores-graveyard",
     }
 }

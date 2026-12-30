@@ -1,0 +1,58 @@
+# Four seats. A real sorcery (Oracle id 2a9783c5) destroys target creature and returns it only if a creature card is
+# put into a graveyard this way (CR 701.7a, 111.6, 111.8): a destroyed creature token does not return to the
+# battlefield, and an indestructible creature is not destroyed and stays under its opponent's control.
+scenario a-real-destroy-does-not-return-a-token-or-an-indestructible-creature
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag destroy token indestructible oracle multiplayer
+def "Stand-in Return" oracle 2a9783c5-084b-4cd3-b7fa-ae9d7fed51d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Anvil Stand-in" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+
+[setup]
+card p1 hand "Stand-in Return" as @s1
+card p1 hand "Stand-in Return" as @s2
+card p2 battlefield "Stand-in Bear" as @tok token
+card p2 battlefield "Anvil Stand-in" as @guard
+mana p1 {2}{B}{2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2 number 3
+priority p1
+
+[actions]
+p1 cast @s1 target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+tokens p2 0 creature
+
+[actions]
+p1 cast @s2 target @guard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @guard battlefield
+controller @guard p2
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @guard battlefield
+controller @guard p2

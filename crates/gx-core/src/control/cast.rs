@@ -839,7 +839,8 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(Flow::Continue);
         }
     }
-    until_cast::end(cx, o)?;
+    let from_hand = cx.read(at + FROM, 1) as u8 == crate::exec::zone_code::HAND;
+    until_cast::end(cx, o, from_hand)?;
     close(cx, f)?;
     crate::trigger::becomes_target::committed(cx, o, seat)?;
     mana::rider::triggers(cx, o, seat)?;

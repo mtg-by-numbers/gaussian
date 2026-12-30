@@ -179,6 +179,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "CountDistinct" => distinct(args(v))?,
         "LargestSharedGroup" => largest_group(args(v)),
         "PartySize" => player_ref(args(v)).map(Expr::PartySize), // CR 700.8
+        "AsOf" => as_of(args(v))?,
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -189,6 +190,107 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             Ok(n)
         }
     }))
+}
+
+/// A value read as it was at an earlier moment (`Expr::AsOf`, CR 500.1, 601.2i, 608.2h):
+/// per-seat snapshots as the turn began, or instant/sorcery spells cast before the event's spell.
+fn as_of(a: &Value) -> Option<Result<Expr, Refusal>> {
+    let moment = a.get("moment").unwrap_or(&Value::Null);
+    let val = a.get("value").unwrap_or(&Value::Null);
+    if moment.str() == Some("TurnBegan") {
+        return as_of_turn_began(val);
+    }
+    if moment.get("Cast").and_then(kind) == Some("EventSubject") {
+        return as_of_cast_subject(val);
+    }
+    None
+}
+
+/// `AsOf { moment: Cast(EventSubject), value: EventHistory(Instant|Sorcery cast ThisTurn) }`.
+fn as_of_cast_subject(val: &Value) -> Option<Result<Expr, Refusal>> {
+    if kind(val) != Some("EventHistory") {
+        return None;
+    }
+    let h = args(val);
+    if h.get("measure").and_then(Value::str) != Some("Occurrences")
+        || h.get("window").and_then(Value::str) != Some("ThisTurn")
+    {
+        return None;
+    }
+    let sp = h.get("event")?.get("Spell")?;
+    if sp.get("event").and_then(Value::str) != Some("Cast") {
+        return None;
+    }
+    let spells = sp.get("spells").unwrap_or(&Value::Null);
+    let items = (kind(spells) == Some("AnyOf")).then(|| args(spells).arr())??;
+    let is_type = |v: &Value, t: &str| kind(v) == Some("CardType") && args(v).str() == Some(t);
+    let inst_sorc = items.len() == 2
+        && items.iter().any(|v| is_type(v, "Instant"))
+        && items.iter().any(|v| is_type(v, "Sorcery"));
+    if !inst_sorc {
+        return None;
+    }
+    let players = sp.get("players").unwrap_or(&Value::Null);
+    let all_players = match kind(players)? {
+        "All" => true,
+        "One" if kind(args(players)) == Some("AbilityController") => false,
+        _ => return None,
+    };
+    Some(Ok(Expr::CastInstantsBefore { all_players }))
+}
+
+/// `AsOf { moment: "TurnBegan", value }`: life total, cards in hand, or untapped lands controlled.
+fn as_of_turn_began(val: &Value) -> Option<Result<Expr, Refusal>> {
+    use gx_ir::arith::TurnStart;
+    match kind(val)? {
+        "PlayerNumber" => {
+            let va = args(val);
+            let what = match va.get("number").and_then(Value::str)? {
+                "Life" => TurnStart::Life,
+                "CardsInHand" => TurnStart::CardsInHand,
+                _ => return None,
+            };
+            let p = player_ref(va.get("player").unwrap_or(&Value::Null)).ok()?;
+            Some(Ok(Expr::AtTurnStart(what, p)))
+        }
+        "CountObjects" => as_of_untapped_lands(args(val)),
+        _ => None,
+    }
+}
+
+/// `CountObjects(Zone(Battlefield, Permanent, AllOf([Land, ControlledBy(One(p)), Not(Tapped)])))`.
+fn as_of_untapped_lands(z: &Value) -> Option<Result<Expr, Refusal>> {
+    if kind(z) != Some("Zone") {
+        return None;
+    }
+    let za = args(z);
+    let bf = za
+        .get("scope")
+        .and_then(|s| s.get("Shared"))
+        .and_then(Value::str)
+        == Some("Battlefield");
+    if !bf || za.get("kind").and_then(Value::str) != Some("Permanent") {
+        return None;
+    }
+    let f = za.get("filter").unwrap_or(&Value::Null);
+    let parts = (kind(f) == Some("AllOf")).then(|| args(f).arr())??;
+    if parts.len() != 3 {
+        return None;
+    }
+    let (mut land, mut untapped, mut who) = (false, false, None);
+    for p in parts {
+        match kind(p) {
+            Some("CardType") if args(p).str() == Some("Land") => land = true,
+            Some("Not") if kind(args(p)) == Some("Tapped") => untapped = true,
+            Some("ControlledBy") if kind(args(p)) == Some("One") => {
+                who = player_ref(args(args(p))).ok();
+            }
+            _ => return None,
+        }
+    }
+    (land && untapped)
+        .then(|| who.map(|p| Ok(Expr::AtTurnStart(gx_ir::arith::TurnStart::UntappedLands, p))))
+        .flatten()
 }
 
 /// A number a player has that no object count gives: their life, their speed, or how many colours
@@ -487,6 +589,16 @@ fn object_property(a: &Value) -> Option<Expr> {
     if kind(object) == Some("BlockPair") && obj_ref(object).is_ok_and(|o| o == ObjRef::EventSubject)
     {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
+    }
+    // CR 607.2a, 607.3: "the exiled card's power / mana value", the card exiled with the source
+    // (0 when no card is exiled with it, or when the exiled card has no such value).
+    if let Some(all) = super::filter::linked_one(object) {
+        let set = super::filter::set(all).ok()?;
+        // Wrong lowering (scenario mutant): reads 0 instead of the exiled card's property.
+        if crate::toggle::on("linked-exile-property-zero") {
+            return Some(Expr::Add(Num::Fixed(0), Num::Fixed(0)));
+        }
+        return Some(Expr::Sum(p, set));
     }
     // CR 608.2c, 608.2h: "that creature", the one an earlier instruction of
     // the body moved (`m1_thisway` marks the `Transition`), as it last existed.

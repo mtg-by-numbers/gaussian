@@ -144,7 +144,7 @@ fn face_points(face: &mut crate::ce::part::Face) {
 }
 
 #[inline(always)]
-fn write_base_slot(
+pub(super) fn write_base_slot(
     f: &Facts<'_>,
     prog: &dyn Program,
     si: usize,

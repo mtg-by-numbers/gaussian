@@ -376,6 +376,7 @@ pub(crate) fn own_watch(
             Some(Err("engine:a count of the game as one tally".into()))
         }
         Expr::Earlier(turns, of) => Some(kept(*turns, of, watches, st).map(|(_, id)| id)),
+        Expr::AtTurnStart(what, _) => Some(turn_began_id(*what, watches)),
         Expr::DealtBy { combat, from, .. } => {
             let edge = WatchEdge::DealtBySource { combat: *combat };
             Some(watch_of_source(edge, from, watches, st))
@@ -386,6 +387,27 @@ pub(crate) fn own_watch(
         }
         _ => None,
     }
+}
+
+/// The routine-local id of what [`Expr::AtTurnStart`] records as the turn begins (CR 500.1).
+fn turn_began_id(what: gx_ir::arith::TurnStart, watches: &mut Vec<Watch>) -> Result<u16, Refusal> {
+    use gx_ir::arith::TurnStart;
+    use watch_tally::turn_began;
+    let code = match what {
+        TurnStart::Life => turn_began::LIFE,
+        TurnStart::CardsInHand => turn_began::CARDS_IN_HAND,
+        TurnStart::UntappedLands => turn_began::UNTAPPED_LANDS,
+        TurnStart::Monarch => turn_began::MONARCH,
+    };
+    enlist(
+        Watch {
+            edge: watch_tally::edge::tally(code),
+            filter: gx_prog::filter::Filter::ANY,
+            batches: false,
+            span: watch_tally::span::TURN_BEGAN,
+        },
+        watches,
+    )
 }
 
 /// The register holding what `of` came to in the earlier turns `turns` (CR 500.1).
@@ -531,6 +553,13 @@ pub(in crate::routine) fn of_watch(
         Expr::Watched { edge, filter } => watched(*edge, filter, c, t),
         Expr::WatchedBy { who, edge, filter } => watched_by(who, *edge, filter, c, t),
         Expr::Earlier(turns, of) => earlier(*turns, of, c, t),
+        Expr::AtTurnStart(what, who) => {
+            let id = turn_began_id(*what, &mut c.watches)?;
+            let seat = super::super::player(who, t)?;
+            let d = t.reg()?;
+            t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
+            Ok(format!("r{d}"))
+        }
         Expr::DealtTo { to, by, from } => dealt_to(*to, by.as_ref(), from, c, t),
         Expr::DealtBy { combat, from, most } => {
             let edge = WatchEdge::DealtBySource { combat: *combat };
@@ -560,7 +589,7 @@ const fn bits(edge: WatchEdge) -> u16 {
 /// The flag a row carries on the id of the controller's watch that `e` reads; `None` for any other number.
 fn own_flag(e: &Expr) -> Option<u16> {
     match e {
-        Expr::Watched { .. } | Expr::Earlier(..) => Some(0),
+        Expr::Watched { .. } | Expr::Earlier(..) | Expr::AtTurnStart(_, PlayerRef::You) => Some(0),
         Expr::DealtBy { most, .. } => Some(sources(*most)),
         // Scoped wrong compile (CR 120.3): only the asking player's own sources count.
         Expr::DealtTo { .. } if crate::toggle::on("own-damage-of-one-player") => Some(0),

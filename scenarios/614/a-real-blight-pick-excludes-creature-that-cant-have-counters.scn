@@ -1,0 +1,47 @@
+# Issue #8094 (CR 608.2d, 614.17b, 701.68a): an optional blight pick puts
+# -1/-1 counters on a chosen creature you control; a creature that can't have
+# counters put on it (6f2f4c31) is excluded from the pick list.
+scenario a-real-blight-pick-excludes-creature-that-cant-have-counters
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag oracle choice replace
+def "Stand-in Blighter" oracle 322c1c8f-ef8a-4a9f-b9ce-927720bad1d6
+def "Stand-in Bare" oracle 6f2f4c31-74dc-4a52-96ad-94c3d51398d1
+
+[setup]
+card p1 battlefield "Stand-in Blighter" as @blighter
+card p1 battlefield "Stand-in Bare" as @bare
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 draw
+priority p1
+
+[actions]
+# Advance from draw to first main phase so the blight trigger fires.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Resolve the trigger.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @bare
+offered choose @blighter
+
+[actions]
+p1 choose @blighter
+
+[expect]
+counter @blighter -1/-1 2
+counter @bare -1/-1 0
+life p1 40
+decision p1 priority

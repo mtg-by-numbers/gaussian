@@ -199,6 +199,9 @@ pub struct Compiled {
     /// It reads the X of the spell a cast trigger is about (`Expr::CastSpellX`): `ctx.event_n`
     /// of a row marked `this::SPELL_X`.
     pub reads_cast_x: bool,
+    /// It reads instant and sorcery spells cast before the triggering spell this turn
+    /// (`Expr::CastInstantsBefore`): `Some(true)` for all players, `Some(false)` for controller.
+    pub reads_cast_before: Option<bool>,
     /// It reads the event's own amount (`Expr::EventAmount`): `ctx.event_n`.
     pub reads_event_amount: bool,
     /// The tallies its conditions compare with a constant, and the largest

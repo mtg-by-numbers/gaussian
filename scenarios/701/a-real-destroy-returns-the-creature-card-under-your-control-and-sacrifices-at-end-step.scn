@@ -1,0 +1,43 @@
+# Four seats. A real sorcery (Oracle id 2a9783c5) destroys target creature, immediately returns that creature card to
+# the battlefield under its controller's control if it was put into a graveyard this way (CR 608.2c, ruling 2024-09-20),
+# and sacrifices it at the beginning of its controller's next end step (CR 603.7b).
+scenario a-real-destroy-returns-the-creature-card-under-your-control-and-sacrifices-at-end-step
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag destroy return trigger oracle multiplayer
+def "Stand-in Return" oracle 2a9783c5-084b-4cd3-b7fa-ae9d7fed51d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Return" as @spell
+card p2 battlefield "Stand-in Bear" as @bear
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2 number 3
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+controller @bear p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard

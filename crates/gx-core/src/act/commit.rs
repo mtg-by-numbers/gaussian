@@ -617,7 +617,7 @@ where
         } else {
             patch_hold::hold::<J, L, G>((g, d, log), rows, batch)?
         };
-        joins::write::<J, L, G>((g, d, log, pcx), rows, (batch, pay, pre), joins)?;
+        joins::write::<J, L, G>((g, d, log, pcx), rows, (batch, pay, pre), joins, matches)?;
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             if held.is_none() || !gx_state::mutant::on("ceased-token-trigger-lost") {
                 crate::trigger::pend::<J, L, G>(g, d, log, (rows, left), batch, matches)?;

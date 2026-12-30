@@ -100,8 +100,41 @@ pub(super) fn line(r: &Rule, until: bool, t: &mut Text<'_>) -> Result<(), Refusa
             let n = spells(f).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
             spells_line(kind::NEXT_SPELL, n | mask::AS_FLASH, t)
         }
+        Rule::NextSpell {
+            filter,
+            flash,
+            uncounterable,
+            plus_one,
+            from_hand_to_hand,
+        } => next_spell_line(
+            filter,
+            (*flash, *uncounterable, *plus_one, *from_hand_to_hand),
+            t,
+        ),
         _ => Err("engine:turn rule".to_owned()),
     }
+}
+
+/// CR 601.3e, 101.2, 614.1c, 608.2n: a next-spell rule with its rider bits.
+fn next_spell_line(
+    filter: &Filter,
+    (flash, uncounterable, plus_one, from_hand_to_hand): (bool, bool, bool, bool),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mut n = spells(filter).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
+    if flash {
+        n |= mask::AS_FLASH;
+    }
+    if uncounterable {
+        n |= mask::UNCOUNTERABLE;
+    }
+    if plus_one {
+        n |= mask::PLUS_ONE;
+    }
+    if from_hand_to_hand {
+        n |= mask::HAND_TO_HAND;
+    }
+    spells_line(kind::NEXT_SPELL, n, t)
 }
 
 /// CR 101.2, 611.2a: the spells covered can't be countered; the number is the mask of them.

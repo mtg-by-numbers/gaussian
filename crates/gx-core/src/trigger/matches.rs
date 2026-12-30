@@ -2,6 +2,20 @@
 
 use super::{MATCHES_INLINE, MAX_MATCHES, Match, TrigError};
 use crate::act::lki::BeforeRow;
+use gx_state::event::emit::pile::MAX_EXTRA;
+
+/// Maximum pile-leave rows tracked per batch in working memory (CR 731.3, 713.8).
+const MAX_PILE_LEAVES: usize = 8;
+
+/// Extra component slots allocated when merged or melded permanents leave the battlefield in
+/// phase 3 (`act::quiet::emit_pile_leave`): working memory, never saved, `None` on ordinary
+/// batches.
+pub(super) struct PileExtras {
+    rows: [u16; MAX_PILE_LEAVES],
+    slots: [[u16; MAX_EXTRA]; MAX_PILE_LEAVES],
+    lens: [u8; MAX_PILE_LEAVES],
+    n: u8,
+}
 
 /// A fixed list of matches (D2: working memory; never crosses a decision).
 ///
@@ -27,6 +41,8 @@ pub struct Matches<'a> {
     /// Whether phase 2's pull left `trig_index` fresh by the fresh mask (no
     /// live dynamic static condition): phase 4's no-pull test needs it.
     pub(super) fresh: bool,
+    /// Whether the program has a choice of a source of damage (`gx_prog::rare::SOURCE_PICK`, CR 609.7a).
+    pub(super) source_pick: bool,
     /// The matches, from the first push on.
     m: Option<[Match; MATCHES_INLINE]>,
     /// Each batch row's pre-batch zone, owner byte and kick bits, for a
@@ -37,6 +53,8 @@ pub struct Matches<'a> {
     /// The long batch's lists ([`Spill`]), when it has more than
     /// [`MATCHES_INLINE`] rows: they replace the three above.
     spill: Option<&'a mut Spill>,
+    /// Extra component slots of leaving merged/melded permanents in this batch (working memory).
+    pile_extras: Option<PileExtras>,
 }
 
 /// The lists of a batch of up to [`MAX_MATCHES`] rows. A cold frame holds it
@@ -98,10 +116,12 @@ impl Matches<'_> {
             any_facts: false,
             any_kept: false,
             fresh: false,
+            source_pick: false,
             m: None,
             before_small: [BeforeRow::NONE; SMALL_ROWS],
             before_big: None,
             spill: None,
+            pile_extras: None,
         }
     }
     /// The matches so far.
@@ -178,6 +198,55 @@ impl Matches<'_> {
     /// Whether phase 2 left `trig_index` fresh by the fresh mask.
     pub(crate) fn fresh(&self) -> bool {
         self.fresh
+    }
+    /// Whether any row in this batch left as a merged or melded permanent with extra component
+    /// slots (`emit_pile_leave`). One byte test on ordinary batches.
+    #[inline(always)]
+    pub(super) fn has_pile_extras(&self) -> bool {
+        self.pile_extras.is_some()
+    }
+    /// Records the extra component slots allocated for pile-leave row `row` in phase 3.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn record_pile_extras(&mut self, row: usize, extra: &[u16]) {
+        if extra.is_empty() {
+            return;
+        }
+        let pe = self.pile_extras.get_or_insert(PileExtras {
+            rows: [0; MAX_PILE_LEAVES],
+            slots: [[0; MAX_EXTRA]; MAX_PILE_LEAVES],
+            lens: [0; MAX_PILE_LEAVES],
+            n: 0,
+        });
+        let idx = usize::from(pe.n);
+        let (Some(r_dst), Some(s_dst), Some(l_dst)) = (
+            pe.rows.get_mut(idx),
+            pe.slots.get_mut(idx),
+            pe.lens.get_mut(idx),
+        ) else {
+            return;
+        };
+        let k = extra.len().min(MAX_EXTRA);
+        *r_dst = row as u16;
+        for (dst, &src) in s_dst.iter_mut().zip(extra.iter().take(k)) {
+            *dst = src;
+        }
+        *l_dst = k as u8;
+        pe.n += 1;
+    }
+    /// Returns the extra component slots recorded for row `row`, if any.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn pile_extras_of(&self, row: usize) -> Option<([u16; MAX_EXTRA], u8)> {
+        let pe = self.pile_extras.as_ref()?;
+        let r = u16::try_from(row).ok()?;
+        let n = usize::from(pe.n);
+        for ((&pr, &slots), &len) in pe.rows.iter().zip(&pe.slots).zip(&pe.lens).take(n) {
+            if pr == r {
+                return Some((slots, len));
+            }
+        }
+        None
     }
 }
 

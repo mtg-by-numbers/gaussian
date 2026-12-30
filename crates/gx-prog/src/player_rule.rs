@@ -44,9 +44,19 @@ pub mod spells {
     /// Sorcery spells.
     pub const SORCERY: u16 = 8;
     /// Of a [`super::kind::NEXT_SPELL`] row: its player may cast that spell as though it had flash
-    /// (CR 601.3e, 702.8a); without it the spell can't be countered. With none of the bits above, the
-    /// spells are those of the creature type in the link row of the same owner (CR 607.2d).
+    /// (CR 601.3e, 702.8a); without it (and without [`PLUS_ONE`] or [`HAND_TO_HAND`]) the spell can't
+    /// be countered. With none of the bits above, the spells are those of the creature type in the
+    /// link row of the same owner (CR 607.2d).
     pub const AS_FLASH: u16 = 16;
+    /// Of a [`super::kind::NEXT_SPELL`] row: the spell can't be countered even when another bit
+    /// (such as [`AS_FLASH`]) is also set (CR 101.2, 611.2a).
+    pub const UNCOUNTERABLE: u16 = 32;
+    /// Of a [`super::kind::NEXT_SPELL`] row: the creature spell enters with an additional +1/+1
+    /// counter on it (CR 614.1c, 611.2a).
+    pub const PLUS_ONE: u16 = 64;
+    /// Of a [`super::kind::NEXT_SPELL`] row: covers only a spell cast from its owner's hand; as it
+    /// resolves it goes to its owner's hand instead of into its owner's graveyard (CR 608.2n, 614.1a).
+    pub const HAND_TO_HAND: u16 = 128;
     /// The bits that say which spells.
     pub const SET: u16 = ANY | CREATURE | INSTANT | SORCERY;
 }

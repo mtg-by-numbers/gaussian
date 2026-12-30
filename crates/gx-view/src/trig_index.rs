@@ -265,9 +265,25 @@ fn grouping(row: u8) -> u8 {
         | of(this::ONCE_EACH_TURN, flags::ONCE_EACH_TURN)
 }
 
+/// Whether `t` is a non-self card-destination trigger ("whenever a card / one or more cards is/are
+/// put into exile/hand/library").
+pub fn is_card_dest(t: &Trigger<'_>) -> bool {
+    const CARD_BIT: u128 = 1u128 << (gx_prog::filter::sig::STATUS + gx_prog::filter::status::CARD);
+    matches!(t.on, On::ToExile(_) | On::ToHand(_) | On::ToLibrary(_))
+        && t.this & gx_prog::spell::this::RELATION_MASK != gx_prog::spell::this::SOURCE
+        && (t.filter.clauses.iter())
+            .take(usize::from(t.filter.n))
+            .any(|cl| cl.mask & CARD_BIT != 0 && cl.want & CARD_BIT != 0)
+}
+
 /// [`flags::LOOK_BACK`] of a row that looks back in time (CR 603.10), or none.
 fn look_back(t: &Trigger<'_>) -> u8 {
-    if (t.on.looks_back() || rebuild::force_look_back(t)) && !rebuild::drop_look_back(t) {
+    // Engine point (CR 603.10a): wrong, card-destination rows drop LOOK_BACK.
+    let drop_card = mutant::on("card-dest-drops-look-back") && is_card_dest(t);
+    if (t.on.looks_back() || rebuild::force_look_back(t))
+        && !rebuild::drop_look_back(t)
+        && !drop_card
+    {
         flags::LOOK_BACK
     } else {
         0

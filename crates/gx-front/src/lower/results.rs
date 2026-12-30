@@ -110,15 +110,29 @@ pub(in crate::lower) fn effect_of(
     m: &Made<'_>,
     inside: Option<usize>,
 ) -> Result<Option<i64>, Refusal> {
+    // A look-arrange chain collapses to one effect in `m1p_look`, so taking `&ins[..=m.at]`
+    // would split the chain and assign a stale effect index; leave it for `m1p_look` + `kept`.
+    if (0..m.at).any(|k| {
+        matches!(
+            super::library::look_read::read(ins, k),
+            Some((used, Ok(_))) if k + used > m.at
+        )
+    }) {
+        return Ok(None);
+    }
     let upto = &ins[..=m.at];
     // A choice among cards just shown lowers from the copy `shown_set` marks. Where that makes none,
     // the cards are marked already, and the reader that marked them names what was moved.
-    let copy = match upto.iter().any(shown_choice) {
-        true => match super::lanes::shown_set::marked_copy(upto) {
+    // A RevealUntil prefix not taken by `library::look` also lowers through `shown_set` when it marks it.
+    let copy = if upto.iter().any(shown_choice) {
+        match super::lanes::shown_set::marked_copy(upto) {
             None => return Ok(None),
             copy => copy,
-        },
-        false => None,
+        }
+    } else if upto.iter().any(shown_reveal_until) {
+        super::lanes::shown_set::marked_copy(upto)
+    } else {
+        None
     };
     let upto = copy.as_deref().unwrap_or(upto);
     if let Some(lead) = inside {
@@ -231,6 +245,14 @@ fn shown_choice(x: &Value) -> bool {
     kind(x) == Some("Effect") && op.is_some_and(|o| holds(o, "Observed"))
 }
 
+/// Whether `x` is a `RevealUntil` effect.
+fn shown_reveal_until(x: &Value) -> bool {
+    kind(x) == Some("Effect")
+        && args(x)
+            .get("operation")
+            .is_some_and(|o| kind(o) == Some("RevealUntil"))
+}
+
 /// The member that says how a marked node is read.
 pub(in crate::lower) const HOW: &str = "earlier";
 /// Whether [`resolve`] marked `n`.
@@ -248,6 +270,8 @@ const YOURS: &str = "yours";
 const THEIRS: &str = "theirs";
 /// Those the loop's player controlled, as they last existed (CR 608.2h).
 const HELD: &str = "held";
+/// The triggering object of a graveyard zone-change trigger (CR 603.2, 608.2h).
+const EVENT: &str = "event";
 /// Those of the read inside that pass the tests of the zone around it.
 const WITHIN: &str = "within";
 
@@ -1072,6 +1096,7 @@ fn exiled_there(e: &Value) -> Option<&Value> {
 /// `Matching { filter, objects }` of `objects` `e`, when those are ones an earlier instruction moved.
 fn matched(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
     match kind(e) {
+        Some("Earlier") if read_elsewhere(ins, args(e)) => Ok(None),
         _ if is_read(e) => passing(ins, j, n, e),
         Some("Transition") => of_those(ins, j, n, e),
         _ if exiled_there(e).is_some() => still_exiled(ins, j, n, e),
@@ -1339,12 +1364,25 @@ fn measured(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let what = a.get("what").and_then(Value::str);
     let who = by(a.get("by"))?;
     let r = a.get("result").and_then(Value::int);
+    let m = a.get("measure").unwrap_or(&Value::Null);
+    if what == Some("PutInGraveyard")
+        && matches!(who, By::Nobody)
+        && r.is_none()
+        && m.get("Of").is_some()
+        && super::evsubj::in_graveyard_body()
+        && ins[..j]
+            .iter()
+            .map(|x| doers(x, "PutInGraveyard"))
+            .sum::<usize>()
+            == 0
+    {
+        return Ok(Some(mark(n, 0, EVENT)));
+    }
     let p = match what {
         Some(w) => own_arm(ins, j, n, (w, r))?,
         None => None,
     };
     let p = p.map_or_else(|| producer(ins, j, r, what), Ok)?;
-    let m = a.get("measure").unwrap_or(&Value::Null);
     let how = match (what, who) {
         (Some("Returned"), By::Nobody) if p.to("OwnersHand") && m.str() == Some("Count") => ALL,
         (Some("Returned"), By::You) if p.to("OwnersHand") && m.str() == Some("Count") => YOURS,
@@ -1458,6 +1496,15 @@ pub(in crate::lower) fn number(v: &Value) -> Answer<Num> {
         Some("ObjectProperty") if v.get(HOW).is_some() => Some(sum(prop(a.get("property")))),
         Some("Performed") if v.get(HOW).is_some() => {
             Some(moved(v).map(|s| Num::Count(Box::new(s))))
+        }
+        Some("Earlier") if v.get(HOW).and_then(Value::str) == Some(EVENT) => {
+            let m = a.get("measure").unwrap_or(&Value::Null);
+            let obj = if crate::toggle::on("earlier-source-read") {
+                ObjRef::Source
+            } else {
+                ObjRef::EventSubject
+            };
+            Some(prop(m.get("Of")).map(|p| Num::Expr(Box::new(Expr::Of(p, obj)))))
         }
         Some("Earlier") if v.get(HOW).is_some() => {
             let m = a.get("measure").unwrap_or(&Value::Null);

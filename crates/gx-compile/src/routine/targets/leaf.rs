@@ -138,7 +138,10 @@ fn reveal_reads(l: &Library, seen: &mut Seen) {
             player_set(players, seen);
             value(n, seen);
         }
-        Library::RevealAtRandom { player } => player_ref(*player, seen),
+        Library::RevealAtRandom { player, n, .. } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
         _ => {}
     }
 }

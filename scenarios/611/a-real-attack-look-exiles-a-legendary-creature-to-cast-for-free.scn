@@ -1,0 +1,57 @@
+# Four seats. A real creature (Oracle id 2c0061ab-4123-4b0c-8286-3207e8f9497d) attacks and
+# looks at the top six cards of p2's library, exiles a legendary creature card, puts the rest on
+# the bottom in a random order, and grants permission to cast the exiled card without paying its
+# mana cost until end of turn (CR 611.2a, 701.20e).
+scenario a-real-attack-look-exiles-a-legendary-creature-to-cast-for-free
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle multiplayer trigger look exile cast
+def "Pair Rider" oracle 2c0061ab-4123-4b0c-8286-3207e8f9497d
+def "Pond Legend" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+
+[setup]
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p2 battlefield "Pair Rider" as @rider
+card p2 library "Pond Legend" as @legend
+card p2 library "Filler Card" x 10
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @rider p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @legend
+
+[expect]
+zone @legend exile
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+castable-as @legend plotted
+
+[actions]
+p2 cast @legend as plotted
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @legend battlefield

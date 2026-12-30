@@ -1111,6 +1111,24 @@ pub(super) fn player_did(a: &Value) -> Answer<Cond> {
     if let Some(cycled) = ev.get("Cycled").and_then(Value::arr) {
         return Some(cycled_so_many(a, cycled));
     }
+    // CR 500.1, 726.2: controller held the monarch designation when the turn began.
+    if ev.str() == Some("WasMonarch") {
+        let read = || {
+            if kind(at(a, "player")) != Some("AbilityController") {
+                return Err(shape("player did player"));
+            }
+            is(a, "window", "ThisTurn", "player did window")?;
+            Ok(Cond::Compare(
+                expr(Expr::AtTurnStart(
+                    gx_ir::arith::TurnStart::Monarch,
+                    PlayerRef::You,
+                )),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ))
+        };
+        return Some(read());
+    }
     if let Some(done) = played(a, ev) {
         return Some(done);
     }

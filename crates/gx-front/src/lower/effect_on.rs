@@ -84,6 +84,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let one = one.or_else(|| resolves::effect(a));
     let one = one
         .or_else(|| super::costred::next_spell_x(a))
+        .or_else(|| spell_rider(a))
         .or_else(|| phased_tapped(a));
     if let Some(e) = one.or_else(|| lasting(a)) {
         return e;
@@ -103,6 +104,88 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         }
         _ => Err(shape("effect on an object subject")),
     }
+}
+
+/// `EffectOn` on `One(EventSubject)` giving a spell an entry counter or a keyword for a stated
+/// duration (CR 614.1c, 400.7a, 611.2a), or `None`.
+fn spell_rider(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [term] = field(a, "effects").arr()? else {
+        return None;
+    };
+    let t = args(term);
+    if kind(term) != Some("Term") || field(t, "family").str() != Some("SpellEffect") {
+        return None;
+    }
+    let objs = field(a, "subject").get("Objects")?;
+    if kind(objs) != Some("One")
+        || kind(args(objs)) != Some("EventSubject")
+        || !null(a.get("until"))
+    {
+        return None;
+    }
+    match (field(t, "form").str()?, field(t, "operands").arr()?) {
+        ("EntersWithACounter", [c]) => Some(super::counter::object_kind(c).map(|k| {
+            Effect::SpellEntersWith(ObjRef::EventSubject, k, gx_ir::value::Value::Fixed(1))
+        })),
+        ("AddAbilityUntil", [ab, dur])
+            if kind(ab) == Some("Ability")
+                && kind(args(ab)) == Some("Keyword")
+                && kind(dur) == Some("Duration") =>
+        {
+            let n = kind(args(args(ab))).unwrap_or("?");
+            let Some(k) = gx_ir::keyword::Keyword::of(n) else {
+                return Some(Err(format!("Keyword::{n}")));
+            };
+            let kw = match super::statics::grantable(k) {
+                Ok(k) => k,
+                Err(e) => return Some(Err(e)),
+            };
+            let Some(duration) = super::effects::clock(args(dur)) else {
+                return Some(Err(shape("effect on an object duration")));
+            };
+            Some(Ok(Effect::Continuous(gx_ir::continuous::Continuous {
+                on: gx_ir::effect::Recipient::Objects(ObjSet::One(ObjRef::EventSubject)),
+                changes: vec![Change::GrantKeyword(kw)],
+                duration,
+            })))
+        }
+        _ => None,
+    }
+}
+
+/// Expands any `EffectOn` with multiple `effects` in `ins` into one `EffectOn` per effect.
+pub(super) fn split_effects(ins: &[Value]) -> Option<Vec<Value>> {
+    let mut out = Vec::with_capacity(ins.len());
+    let mut changed = false;
+    for x in ins {
+        if let Some(es) = multi_effect_on(x) {
+            changed = true;
+            out.extend(es);
+        } else {
+            out.push(x.clone());
+        }
+    }
+    changed.then_some(out)
+}
+
+/// If `x` is an `Effect(EffectOn)` with more than one entry in `effects`, returns one instruction per effect.
+fn multi_effect_on(x: &Value) -> Option<Vec<Value>> {
+    let op = args(x)
+        .get("operation")
+        .filter(|_| kind(x) == Some("Effect"))?;
+    let a = (kind(op) == Some("EffectOn")).then(|| args(op))?;
+    let es = a
+        .get("effects")
+        .and_then(Value::arr)
+        .filter(|es| es.len() > 1)?;
+    let one = |e: &Value| {
+        let one_a = with(a, "effects", Value::Arr(vec![e.clone()]));
+        node(
+            "Effect",
+            with(args(x), "operation", node("EffectOn", one_a)),
+        )
+    };
+    Some(es.iter().map(one).collect())
 }
 
 /// "[Objects] phase out until this leaves the battlefield. Tap them as they phase in this way" (CR 610.4),
@@ -146,8 +229,9 @@ fn cascades(a: &Value) -> Option<Result<Effect, Refusal>> {
     Some(super::mech::kw3::cast_grant::cascade_this_turn(each))
 }
 
-/// The controller's next spell of a kind may be cast as though it had flash (CR 601.3e, 611.2a), or
-/// `None`. The release says it of the player, with the spells as an operand, or of the next spell itself.
+/// The controller's next spell of a kind may be cast as though it had flash (CR 601.3e, 611.2a),
+/// with optional riders (can't be countered, enters with a +1/+1 counter), or resolves into its
+/// owner's hand instead of graveyard when cast from hand (CR 608.2n, 614.1a), or `None`.
 fn next_flash(a: &Value) -> Option<Result<Effect, Refusal>> {
     let [term] = field(a, "effects").arr()? else {
         return None;
@@ -155,7 +239,7 @@ fn next_flash(a: &Value) -> Option<Result<Effect, Refusal>> {
     let t = (kind(term) == Some("Term")).then(|| args(term))?;
     let said = (field(t, "family").str()?, field(t, "form").str()?);
     let subject = field(a, "subject");
-    let (who, spells) = match said {
+    let (who, spells, rule) = match said {
         // CR 701.18b: a land of that kind is a card played too and uses the permission up, which the
         // rule of the next spell does not see.
         ("FuturePlayerEffect", "NextCardPlayedThisCanCanBePlayedAsThoughItHadFlash") => {
@@ -166,13 +250,46 @@ fn next_flash(a: &Value) -> Option<Result<Effect, Refusal>> {
                 return None;
             };
             let p = subject.get("Players").filter(|p| kind(p) == Some("One"));
-            (p.map(args), (kind(f) == Some("Filter")).then_some(args(f)))
+            (
+                p.map(args),
+                (kind(f) == Some("Filter")).then_some(args(f)),
+                (false, false, false),
+            )
+        }
+        ("FuturePlayerEffect", "MayCastTheirNextSpellThisTurnAsThoughItHadFlashWithEffects") => {
+            let [f, list] = field(t, "operands").arr()? else {
+                return None;
+            };
+            let riders = (kind(list) == Some("List")).then(|| args(list).arr())??;
+            let Some((unc, plus)) = next_riders(riders) else {
+                return Some(Err(shape("effect on an object")));
+            };
+            let p = subject.get("Players").filter(|p| kind(p) == Some("One"));
+            (
+                p.map(args),
+                (kind(f) == Some("Filter")).then_some(args(f)),
+                (unc, plus, false),
+            )
         }
         ("SpellEffect", "MayCastAsThoughItHadFlash") => {
             let n = subject.get("NextSpell")?;
             let turn = matches!(n.get("this_turn"), Some(Value::Bool(true)));
             let anywhere = turn && null(n.get("from"));
-            (n.get("caster"), n.get("spells").filter(|_| anywhere))
+            (
+                n.get("caster"),
+                n.get("spells").filter(|_| anywhere),
+                (false, false, false),
+            )
+        }
+        ("SpellEffect", "ResolvesIntoHandInsteadOfGraveyard") => {
+            let n = subject.get("NextSpell")?;
+            let turn = matches!(n.get("this_turn"), Some(Value::Bool(true)));
+            let from_hand = turn && field(n, "from").str() == Some("Hand");
+            (
+                n.get("caster"),
+                n.get("spells").filter(|_| from_hand),
+                (false, false, true),
+            )
         }
         _ => return None,
     };
@@ -180,7 +297,41 @@ fn next_flash(a: &Value) -> Option<Result<Effect, Refusal>> {
     let Some(spells) = spells.filter(|_| yours && null(a.get("until"))) else {
         return Some(Err(shape("effect on an object subject")));
     };
-    Some(super::filter::filter(spells).map(|f| Effect::TurnRule(Rule::NextSpellFlash(f))))
+    Some(super::filter::filter(spells).map(|filter| {
+        let (uncounterable, plus_one, from_hand_to_hand) = rule;
+        if !uncounterable && !plus_one && !from_hand_to_hand {
+            Effect::TurnRule(Rule::NextSpellFlash(filter))
+        } else {
+            Effect::TurnRule(Rule::NextSpell {
+                filter,
+                flash: !from_hand_to_hand,
+                uncounterable,
+                plus_one,
+                from_hand_to_hand,
+            })
+        }
+    }))
+}
+
+/// Riders on a next-spell-with-flash effect: `(can't be countered, enters with a +1/+1 counter)`.
+fn next_riders(riders: &[Value]) -> Option<(bool, bool)> {
+    let (mut unc, mut plus) = (false, false);
+    for r in riders {
+        let t = (kind(r) == Some("Term")).then(|| args(r))?;
+        if field(t, "family").str() != Some("SpellEffect") {
+            return None;
+        }
+        match (field(t, "form").str()?, field(t, "operands").arr()?) {
+            ("CantBeCountered", []) => unc = true,
+            ("EntersWithACounter", [c])
+                if super::counter::object_kind(c).ok() == Some(gx_ir::effect::Counter::PlusOne) =>
+            {
+                plus = true;
+            }
+            _ => return None,
+        }
+    }
+    (unc || plus).then_some((unc, plus))
 }
 
 /// What an object is or must do for a stated time, written as the continuous effect it is (CR 611.2,

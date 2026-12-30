@@ -65,6 +65,7 @@ pub(crate) fn times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         from: 0,
         ri: 0,
         card: 0,
+        pile_comp: 0,
     };
     1 + extra(g, d, prog, &e, &at)
 }

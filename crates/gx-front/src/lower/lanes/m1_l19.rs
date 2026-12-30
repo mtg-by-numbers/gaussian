@@ -355,6 +355,12 @@ pub(in crate::lower) fn is_self_object(who: &Value) -> bool {
 /// A sacrifice moves a permanent from the battlefield to its owner's graveyard (CR 701.21a), the
 /// source or another one.
 fn moved_to(ev: &Value) -> Leaves {
+    if let Some(c) = ev.get("Caused").and_then(|c| c.get("event")) {
+        return moved_to(c);
+    }
+    if let Some(f) = ev.get("Filtered").and_then(|f| f.get("event")) {
+        return moved_to(f);
+    }
     if let Some(p) = ev.get("Player") {
         let sacrificed = p.get("event").and_then(Value::str) == Some("Sacrifices");
         let own = p.get("objects").is_some_and(is_self_object);

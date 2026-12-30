@@ -31,6 +31,8 @@ group! {
     ExiledLookedAtByAll,
     /// A listed card is priced as if the player who may cast it owned it (CR 601.2f).
     ListedOwnerUnread,
+    /// A property of a card exiled with the source reads as 0 (wrong lowering, CR 607.2a, 607.3).
+    LinkedExilePropertyZero,
 }
 
 /// The `gx_state::mutant::on` name the engine point turns on.
@@ -55,6 +57,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-goblin-entry-flips-uncalled-coins-and-tails-players-sacrifice-together",
             "a-real-spell-damages-white-creatures-and-each-player-controlling-one-once",
             "a-real-spell-damages-nobody-when-no-white-creatures-exist",
+            "a-real-discard-spell-makes-players-who-didnt-discard-a-creature-lose-life",
+            "a-real-escape-giant-makes-opponents-who-didnt-discard-a-nonland-lose-life",
         ],
     ),
     (
@@ -124,6 +128,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["406.3"],
         &["a-real-creature-makes-another-players-hidden-card-castable-with-one-mana-less"],
     ),
+    (
+        M::LinkedExilePropertyZero,
+        &["607.2a"],
+        &[
+            "a-real-vampire-exiles-until-it-leaves-and-pumps-by-exiled-power",
+            "a-real-saga-exiles-a-graveyard-permanent-and-reads-its-mana-value",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -142,6 +154,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TheirTurnNamesYou, "gx-front::lower::atkdef"),
     (M::ExiledLookedAtByAll, "gx-core::control::cast::origin::top_permit::look"),
     (M::ListedOwnerUnread, "gx-core::control::cast::costmods"),
+    (M::LinkedExilePropertyZero, "gx-front::lower::arith"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -156,6 +169,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::PlayGrantToTheController => Some("play-grant-to-the-controller"),
         M::ExiledCardsUnseen => Some("exiled-cards-unseen"),
         M::TheirTurnNamesYou => Some("their-turn-names-you"),
+        M::LinkedExilePropertyZero => Some("linked-exile-property-zero"),
         M::FaceDownExileShownToItsOwner | M::ExiledLookedAtByAll | M::ListedOwnerUnread => None,
     }
 }

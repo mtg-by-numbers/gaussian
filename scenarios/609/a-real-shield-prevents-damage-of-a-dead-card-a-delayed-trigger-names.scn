@@ -1,0 +1,110 @@
+# Four seats. A real spell (Oracle id a3b3e02f-c75d-4cd6-8c57-d85ce00975fb) is cast on a
+# real defender (Oracle id d8dd601f-3615-4cef-b837-52329cb361f8) that blocks nothing. At end
+# of combat the delayed trigger is on the stack; in response the defender activates its damage
+# ability, is destroyed, and an opponent activates a real artifact (Oracle id
+# 265204a9-0ce2-4a0a-a9ea-8537cd94b079) and chooses the dead defender. Its damage to that
+# opponent is prevented as it last was, while the other opponents still take 1 (CR 609.7a).
+scenario a-real-shield-prevents-damage-of-a-dead-card-a-delayed-trigger-names
+cites 609.7a
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage prevent delayed stack graveyard oracle multiplayer
+def "Delay Spell" oracle a3b3e02f-c75d-4cd6-8c57-d85ce00975fb
+def "Ping Defender" oracle d8dd601f-3615-4cef-b837-52329cb361f8
+def "Source Picker" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Kill Spell" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Plain Bear" as @atk
+card p1 battlefield "Source Picker" as @picker
+card p1 battlefield "White Land" as @l0
+card p1 battlefield "White Land" as @l1
+card p1 battlefield "White Land" as @l2
+card p1 battlefield "White Land" as @l3
+card p1 battlefield "Black Land" as @b0
+card p1 battlefield "Black Land" as @b1
+card p1 battlefield "Black Land" as @b2
+card p1 hand "Kill Spell" as @kill
+card p2 battlefield "Ping Defender" as @wall
+card p2 hand "Delay Spell" as @delay
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {B}
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 cast @delay target @wall
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 end-combat
+
+[expect]
+stack 1
+zone @wall battlefield
+
+[actions]
+p1 pass
+p2 activate @wall
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b0
+p1 activate @b1
+p1 activate @b2
+p1 cast @kill target @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wall graveyard
+stack 2
+
+[actions]
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @picker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @wall
+
+[actions]
+p1 choose @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p3 39
+life p4 39
+stack 1

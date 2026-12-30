@@ -56,6 +56,8 @@ group! {
     /// A trigger made by the text that follows prevented damage knows a source that left before as the card
     /// it became, its owner's (wrong, CR 608.2h).
     TextTriggerForgetsSource,
+    /// Treats a damage replacement (`Cancel`) as a prevention so unpreventable damage bypasses it (wrong, CR 614.6, 615.12).
+    DamageCancelAsPrevent,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -84,6 +86,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TextBesideStartsUnapplied, "text-beside-damage-starts-unapplied"),
     (M::TextTriggerAboutNothing, "trigger-of-a-text-about-nothing"),
     (M::TextTriggerForgetsSource, "trigger-of-a-text-forgets-the-source"),
+    (M::DamageCancelAsPrevent, "damage-cancel-as-prevent"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -298,6 +301,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-real-creatures-of-two-colours-each-share-none-of-them",
         ],
     ),
+    (
+        M::DamageCancelAsPrevent,
+        &["614.6", "615.12"],
+        &["a-real-zombie-replaces-unpreventable-damage-with-sacrificing-permanents"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -326,4 +334,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TextBesideStartsUnapplied, "gx-core::replace::body"),
     (M::TextTriggerAboutNothing, "gx-core::exec::delay"),
     (M::TextTriggerForgetsSource, "gx-core::trigger::link"),
+    (M::DamageCancelAsPrevent, "gx-core::replace::body"),
 ];

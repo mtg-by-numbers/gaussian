@@ -259,11 +259,15 @@ fn counted<B: ?Sized, D: Buffer + ?Sized>(
         .iter()
         .any(|x| {
             let e = idx.entry(usize::from(x.entry));
+            let delayed = e.ability & ABILITY_RECORD != 0;
+            // Engine point (CR 122.8, 608.2h, 603.7): wrong, delayed triggers drop the leaving object's counters.
+            if delayed && gx_state::mutant::on("delayed-leaving-counters-not-kept") {
+                return false;
+            }
             (e.source == obj || x.subject == obj)
-                && e.subject_filter & filter::PROGRAM != 0
-                && e.ability & ABILITY_RECORD == 0
+                && (e.subject_filter & filter::PROGRAM != 0 || delayed)
                 && prog
-                    .trigger_by_routine(e.ability)
+                    .trigger_by_routine(e.ability & !ABILITY_RECORD)
                     .is_some_and(|t| reads_counters(&t.effect) || damages(prog, &t.effect))
         })
         .then_some(*s)

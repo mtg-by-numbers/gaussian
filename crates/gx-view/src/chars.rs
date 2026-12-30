@@ -208,6 +208,39 @@ pub use trace::{
 
 // ---------------------------------------------------------------- read
 
+/// Layer-0 characteristics of a single component `comp` of the merged or melded permanent at slot
+/// `si`, keeping its battlefield zone and controller while reading `comp`'s own card, owner, and
+/// token/card status (CR 603.10a, 731.3, 713.8).
+#[cold]
+#[inline(never)]
+pub fn pile_component(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    si: usize,
+    comp: u32,
+    ctl: u8,
+) -> Option<ChEntry> {
+    use gx_state::event::emit::pile;
+    let raw = f.slots.get(si)?;
+    let mut slot = *raw;
+    let card = pile::comp_card(comp);
+    let is_token = pile::comp_flags(comp) & pile::COMP_TOKEN != 0;
+    slot.card = card;
+    slot.face = 0;
+    slot.base = crate::ce::part::copy_val::pack(card, 0, 0);
+    slot.pile = 0;
+    slot.set_owner(pile::comp_owner(comp));
+    slot.set_controller(ctl);
+    slot.ctl_base = 0;
+    slot.status &= !(gx_state::zone::status::TOKEN | gx_state::zone::status::FACE_DOWN);
+    if is_token {
+        slot.status |= gx_state::zone::status::TOKEN;
+    }
+    let mut e = ChEntry::ZERO;
+    base::write_base_slot(f, prog, si, &slot, false, &mut e);
+    Some(e)
+}
+
 /// Slot `slot`'s current entry (pull first). `trig_index`, `repl_index` and
 /// `sba_cand`'s object checks read through this and the helpers below.
 #[inline]

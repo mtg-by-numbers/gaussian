@@ -59,10 +59,12 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         _ => {}
     }
     // CR 615.12: damage that can't be prevented stays, and what does not count the damage
-    // prevented is still done.
-    let stays = b.prevents && shield::unpreventable(Some(&ev));
+    // prevented is still done. Engine point (CR 614.6, 615.12): wrong, treats a damage
+    // replacement (`!b.prevents`) as a prevention.
+    let prevents = b.prevents || gx_state::mutant::on("damage-cancel-as-prevent");
+    let stays = prevents && shield::unpreventable(Some(&ev));
     let there = b.steps.iter().any(|s| s.act != act::NONE && !s.prevented);
-    let at = if b.prevents {
+    let at = if prevents {
         match then::place(rows, at, there)? {
             Some(at) => at,
             None => return Ok(()),

@@ -399,6 +399,28 @@ pub enum Expr {
     /// The total power, or the total toughness, on the stickers of a power and toughness that are on the permanents
     /// the player controls (CR 123.8), an overridden one too.
     StickerTotal(Prop, PlayerRef),
+    /// A per-seat value recorded as the turn began (CR 500.1, 608.2h): life total, cards in hand,
+    /// untapped lands controlled (before the untap step), or whether the seat was the monarch (CR 726.2).
+    AtTurnStart(TurnStart, PlayerRef),
+    /// Instant and sorcery spells cast this turn before the spell a cast trigger is about
+    /// (CR 601.2i, 608.2h): by all players when `all_players`, else by the trigger's controller.
+    CastInstantsBefore {
+        /// Whether every player's casts count; `false` for the trigger controller's alone.
+        all_players: bool,
+    },
+}
+
+/// What [`Expr::AtTurnStart`] records for each seat as the turn begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TurnStart {
+    /// The seat's life total (clamped at 0 for positive-only uses, CR 107.1b).
+    Life,
+    /// The number of cards in the seat's hand.
+    CardsInHand,
+    /// The number of untapped lands the seat controlled (before the untap step, CR 502.1).
+    UntappedLands,
+    /// 1 if the seat was the monarch, else 0 (CR 726.2).
+    Monarch,
 }
 
 /// What [`Expr::NameStickers`] counts.

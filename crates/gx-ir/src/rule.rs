@@ -361,6 +361,20 @@ pub enum Rule {
     MustBeBlockedByExactlyOne,
     /// It can't be blocked unless every creature the defending player controls blocks it (CR 509.1b).
     BlockedOnlyByAll,
+    /// The next matching spell the player casts this turn gets these riders and uses the rule up
+    /// (CR 601.2i, 611.2a, 608.2n, 614.1a, 614.1c). Given by `Effect::TurnRule`.
+    NextSpell {
+        /// Which spells the rule covers.
+        filter: Filter,
+        /// May be cast as though it had flash (CR 601.3e).
+        flash: bool,
+        /// Can't be countered (CR 101.2).
+        uncounterable: bool,
+        /// Enters with an additional +1/+1 counter on it (CR 614.1c).
+        plus_one: bool,
+        /// Only from hand; resolves into its owner's hand instead of graveyard (CR 608.2n, 614.1a).
+        from_hand_to_hand: bool,
+    },
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -543,7 +557,7 @@ impl Rule {
             Self::CrewsByToughness => (50, 0),
             Self::SaddlesByToughness => (51, 0),
             Self::KeepsAtZeroLife => (52, 0),
-            Self::NextSpellFlash(f) => (53, hash_of(f)),
+            Self::NextSpellFlash(_) | Self::NextSpell { .. } => (53, hash_of(self)),
             Self::ManaBecomes(c) => (54, hash_of(c)),
             Self::RadiationGainsLife => (55, 0),
             Self::SurveilMore(n) => (56, i32::from(*n)),

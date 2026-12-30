@@ -49,6 +49,10 @@ group! {
     PutOnTopAssumed,
     /// A permanent that went to another zone instead is not found there by the next sentence (wrong, CR 400.7j).
     ReplacedMoveLost,
+    /// A card moved to a graveyard or exile is tested as the permanent before the move (wrong, CR 109.2, 608.2c, 614.6).
+    MovedAfterCardTestedAsPermanent,
+    /// Copying an exiled card to cast the copy casts the exiled card itself instead (wrong, CR 707.12).
+    CopyExiledCardCastsOriginal,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -73,6 +77,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CounteredSourceAnyKind => "countered-source-of-any-kind",
         M::PutOnTopAssumed => "earlier-put-on-top-assumed",
         M::ReplacedMoveLost => "earlier-replaced-move-lost",
+        M::MovedAfterCardTestedAsPermanent => "moved-after-card-tested-as-permanent",
+        M::CopyExiledCardCastsOriginal => "copy-exiled-card-casts-original",
     }
 }
 
@@ -145,6 +151,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SourceRead,
         &["608.2h"],
         &["a-real-dying-creature-costs-life-for-the-mana-value-of-the-card-it-exiled"],
+    ),
+    (
+        M::SourceRead,
+        &["603.6c", "608.2h"],
+        &["a-real-devil-pays-life-equal-to-mana-value-to-take-a-creature-from-an-opponents-graveyard"],
     ),
     (
         M::TargetAsked,
@@ -226,6 +237,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-sorcery-exchanges-only-permanents-with-a-permanent-type-in-common",
         ],
     ),
+    (
+        M::MovedAfterCardTestedAsPermanent,
+        &["614.6", "701.8a"],
+        &[
+            "a-real-destroy-and-return-does-not-return-a-creature-exiled-instead",
+            "a-real-destroy-and-return-does-not-return-an-animated-land-from-graveyard",
+        ],
+    ),
+    (
+        M::CopyExiledCardCastsOriginal,
+        &["707.12"],
+        &[
+            "a-real-imprint-artifact-copies-exiled-instant-and-casts-free",
+            "a-real-imprint-upkeep-artifact-copies-split-card-and-casts-one-half",
+            "a-real-imprint-equipment-copies-exiled-instant-on-combat-damage",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -249,4 +277,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounteredSourceAnyKind, "gx-front::lower::result_set::kept"),
     (M::PutOnTopAssumed, "gx-front::lower::lanes::m1_thisway"),
     (M::ReplacedMoveLost, "gx-front::lower::lanes::m1_thisway"),
+    (M::MovedAfterCardTestedAsPermanent, "gx-front::lower::result_set"),
+    (M::CopyExiledCardCastsOriginal, "gx-front::lower::play"),
 ];

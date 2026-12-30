@@ -221,7 +221,17 @@ pub(in crate::lower) fn read(v: &Value) -> Answer<ObjSet> {
                 f => fs.push(f),
             }
         }
-        if r.card && tokens {
+        // CR 109.2, 608.2c, 614.6: `TransitionWhere { phase: After, to: z }` over a move of
+        // permanents tests the card where it arrived, not the permanent before the move.
+        // Wrong lowering (scenario mutant): drops `Filter::Card` so the test runs as a permanent.
+        let card_after = tokens
+            && kind(r.of) == Some("TransitionWhere")
+            && args(r.of).get("phase").and_then(Value::str) == Some("After")
+            && r.zones.iter().any(|z| *z != "Battlefield")
+            && !crate::toggle::on("moved-after-card-tested-as-permanent");
+        if card_after {
+            fs.push(Filter::Card);
+        } else if r.card && tokens {
             fs.push(Filter::Not(Box::new(Filter::Token)));
         }
         if r.of.get(LAST).is_some() {

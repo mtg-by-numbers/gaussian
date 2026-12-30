@@ -1,0 +1,90 @@
+# 6afe197b (CR 607.2a, 714.3): Saga Chapter I exiles a permanent card from your
+# graveyard and gains life equal to its mana value; Chapter II puts that many
+# +1/+1 counters on target creature you control (reading the exiled card's mana
+# value); Chapter III returns the Saga and the exiled card to hand.
+scenario a-real-saga-exiles-a-graveyard-permanent-and-reads-its-mana-value
+cites 607.2a 714.3
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle linked saga multiplayer
+def "Stand-in Saga" oracle 6afe197b-0779-4284-a192-357a3c89b7e3
+def "Stand-in Four" oracle c2dd6c78-e482-4a3c-ad9c-7dd71b3e34d2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Saga" as @saga
+card p1 graveyard "Stand-in Four" as @perm
+card p1 battlefield "Stand-in Bear" as @bear
+mana p1 {2}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Cast Saga -> enters with 1 lore counter -> Chapter I exiles @perm (MV 4) and gains 4 life.
+p1 cast @saga
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @perm
+
+[expect]
+zone @saga battlefield
+zone @perm exile
+life p1 44
+
+[actions]
+# Advance to p1's next main1 for Chapter II (MV 4 -> 4 +1/+1 counters on @bear).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 end
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear +1/+1 4
+
+[actions]
+# Advance to p1's third main1 for Chapter III (returns @saga and @perm to hand).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 end
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @saga hand
+zone @perm hand
+decision p1 priority

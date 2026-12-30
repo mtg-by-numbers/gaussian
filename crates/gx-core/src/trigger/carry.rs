@@ -47,14 +47,64 @@ fn amount<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>, back: 
     if back { counters(g, at) } else { cast_x(g, at) }
 }
 
-/// The number the pending trigger of entry `e` carries: what was [`attached`], else [`amount`].
+/// The number the pending trigger of entry `e` carries: instant/sorcery casts before the spell
+/// (`+ 1`), what was [`attached`], else [`amount`].
 pub(super) fn number<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     (g, d, prog): (&mut G, &D, &dyn Program),
     e: &TrigEntry,
     at: &Seen<'_>,
     (ctl, back): (u8, bool),
 ) -> u16 {
+    if !back
+        && at.ev.kind == K::CastCommitted as u8
+        && e.subject_filter & filter::PROGRAM != 0
+        && let Some(n) = cast_instants_before(g, prog, e, ctl)
+    {
+        return n;
+    }
     attached((g, d, prog), e, at, (ctl, back)).unwrap_or_else(|| amount(g, e, at, back))
+}
+
+/// For an `On::Cast` row with [`gx_prog::spell::this::INSTANT_SORCERY_BEFORE`], returns
+/// `1 + count` of instant/sorcery spells cast before this spell this turn (all players, or `ctl`
+/// alone when `this::SPELL_X` is also set; CR 601.2i, 608.2h). Adding 1 lets `0` stay "unset"
+/// even when zero spells were cast before this one.
+#[cold]
+#[inline(never)]
+fn cast_instants_before<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    ctl: u8,
+) -> Option<u16> {
+    use gx_prog::spell::{On, tally, this};
+    let t = prog.trigger_by_routine(e.ability & !ABILITY_RECORD)?;
+    let is_before = t.on == On::Cast
+        && t.this & this::INSTANT_SORCERY_BEFORE != 0
+        && t.this & this::SPELL_SOURCE == 0
+        && t.this & this::RELATION_MASK != this::SOURCE;
+    if !is_before {
+        return None;
+    }
+    let col = usize::from(tally::INSTANT_SORCERY_SPELLS_CAST);
+    let total: usize = if t.this & this::SPELL_X != 0 {
+        usize::from(
+            g.regions()
+                .history
+                .get(usize::from(ctl))
+                .and_then(|r| r.get(col))
+                .copied()
+                .unwrap_or(0),
+        )
+    } else {
+        g.regions()
+            .history
+            .iter()
+            .map(|r| usize::from(r.get(col).copied().unwrap_or(0)))
+            .sum()
+    };
+    let before = total.saturating_sub(1);
+    Some(u16::try_from(before).unwrap_or(u16::MAX - 1) + 1)
 }
 
 /// How many permanents that pass the filter of entry `e`'s row were attached to the creature whose

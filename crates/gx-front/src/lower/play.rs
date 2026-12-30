@@ -162,9 +162,46 @@ fn moves_spells(x: &Value) -> bool {
         && moves.is_some_and(|z| field(z, "from").str() == Some("Stack"))
 }
 
+/// Whether instruction `x` is an optional `PayCost` whose single action copies cards by you
+/// (`"You may copy ..."`), returning its payment result id, the result id of the copies and the
+/// `CopyCards` arguments.
+fn may_copy_cards(x: &Value) -> Option<(i64, i64, &Value)> {
+    let a = args(x);
+    let op = field(a, "operation");
+    if kind(x) != Some("Effect") || kind(op) != Some("PayCost") {
+        return None;
+    }
+    let pa = args(op);
+    if pa.get("optional") != Some(&Value::Bool(true))
+        || kind(field(pa, "player")) != Some("AbilityController")
+    {
+        return None;
+    }
+    let [part] = field(field(pa, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let act = part.get("PlayerAction")?;
+    if kind(field(act, "player")) != Some("AbilityController") {
+        return None;
+    }
+    let [inner] = field(field(act, "body"), "instructions").arr()? else {
+        return None;
+    };
+    if !copies_cards(inner) {
+        return None;
+    }
+    let made = args(inner);
+    let (copy, n) = (args(field(made, "operation")), field(made, "result").int()?);
+    let who = field(copy, "actor");
+    if kind(who) != Some("One") || kind(args(who)) != Some("AbilityController") {
+        return None;
+    }
+    Some((field(a, "result").int()?, n, copy))
+}
+
 /// Whether [`join`] may take instruction `x` out of its list.
 fn joins(x: &Value) -> bool {
-    copies_cards(x) || moves_spells(x)
+    copies_cards(x) || may_copy_cards(x).is_some() || moves_spells(x)
 }
 
 /// `v` with the first instruction list in it that copies cards, or says where a spell it casts goes, joined
@@ -225,6 +262,11 @@ fn join(ins: &[Value]) -> Option<Vec<Value>> {
     if moves_spells(ins.get(j)?) {
         return exile_joined(ins, j);
     }
+    if let Some((r, n, copy)) = may_copy_cards(ins.get(j)?) {
+        // No instruction but the cast may read the copies: they are not made on their own.
+        return may_copy_joined(ins, j, r, copy)
+            .filter(|out| !out.iter().any(|x| reads_copies(x, n)));
+    }
     let made = args(ins.get(j)?);
     let (copy, n) = (args(field(made, "operation")), field(made, "result").int()?);
     let who = field(copy, "actor");
@@ -236,8 +278,88 @@ fn join(ins: &[Value]) -> Option<Vec<Value>> {
     out.remove(j);
     let cast = out.get_mut(j)?;
     *cast = cast_of(cast, n, copy, &mut left);
-    let is = |v: &Value| kind(v) == Some("Copies") && args(v).int() == Some(n);
-    (left == 1 && !out.iter().any(|x| any_node(x, &is))).then_some(out)
+    (left == 1 && !out.iter().any(|x| reads_copies(x, n))).then_some(out)
+}
+
+/// Whether something in `x` reads the copies that result `n` made.
+fn reads_copies(x: &Value, n: i64) -> bool {
+    any_node(x, &|v| {
+        kind(v) == Some("Copies") && args(v).int() == Some(n)
+    })
+}
+
+/// The instructions `ins` with an optional `PayCost(CopyCards)` at `j` and its following
+/// `If(PaymentChosen(r), Optional(PlayCards(Earlier(CopiedSpell))))` joined into one optional
+/// `PlayCards` over the linked exiled card(s) with `COPIES` set (CR 707.12, 608.2g).
+fn may_copy_joined(ins: &[Value], j: usize, r: i64, copy: &Value) -> Option<Vec<Value>> {
+    let branch = ins.get(j + 1)?;
+    if kind(branch) != Some("If") {
+        return None;
+    }
+    let ba = args(branch);
+    let cond = field(ba, "condition");
+    if kind(cond) != Some("PaymentChosen")
+        || args(cond).int() != Some(r)
+        || !field(field(ba, "otherwise"), "instructions")
+            .arr()
+            .is_some_and(<[_]>::is_empty)
+    {
+        return None;
+    }
+    let [opt] = field(field(ba, "then"), "instructions").arr()? else {
+        return None;
+    };
+    if kind(opt) != Some("Optional")
+        || kind(field(args(opt), "decider")) != Some("AbilityController")
+    {
+        return None;
+    }
+    let [cast] = field(field(args(opt), "body"), "instructions").arr()? else {
+        return None;
+    };
+    let op = field(args(cast), "operation");
+    if kind(cast) != Some("Effect") || kind(op) != Some("PlayCards") {
+        return None;
+    }
+    let cards = field(args(op), "cards");
+    if kind(cards) != Some("Earlier")
+        || !null(args(cards).get("by"))
+        || field(args(cards), "what").str() != Some("CopiedSpell")
+    {
+        return None;
+    }
+    let raw = field(copy, "objects");
+    let linked = if kind(raw) == Some("One")
+        && kind(args(raw)) == Some("Query")
+        && args(args(raw)).get("index").and_then(Value::int) == Some(0)
+    {
+        field(args(args(raw)), "objects")
+    } else {
+        raw
+    };
+    if !super::filter::is_linked(linked) {
+        return None;
+    }
+    let mut pa = with(args(op), "cards", linked.clone());
+    // Wrong lowering (scenario mutant, CR 707.12): casts the exiled card itself instead of a copy.
+    if !crate::toggle::on("copy-exiled-card-casts-original") {
+        pa = with(&pa, COPIES, field(copy, "times").clone());
+    }
+    let new_cast = with(
+        cast,
+        "args",
+        with(args(cast), "operation", with(op, "args", pa)),
+    );
+    let new_body = with(
+        field(args(opt), "body"),
+        "instructions",
+        Value::Arr(vec![new_cast]),
+    );
+    let new_opt = with(opt, "args", with(args(opt), "body", new_body));
+    let mut out = ins.to_vec();
+    out.remove(j);
+    *out.get_mut(j)? = new_opt;
+    Some(out)
 }
 
 /// The instructions `ins` without `ins[j]`, which has the spell that the cast before it casts exiled instead of
@@ -380,7 +502,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     {
         return Err(shape("play cards count"));
     }
-    let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
+    let set = cards_set(a.get("cards").unwrap_or(&Value::Null))?;
     let copies = times(a)?;
     // "You may play one of them": one of the cards exiled with the source, for nothing (CR 607.2a, 305.2).
     let one = !any && up_to.is_none_or(|n| n == 1) && by == gx_ir::filter::PlayerRef::You;
@@ -424,4 +546,26 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     } else {
         eff
     })
+}
+
+/// The set of cards a `PlayCards` acts on: the shared set lowering, or a single
+/// discarded card still in a graveyard (`One(Query(InZone(One(Discarded), Graveyard)))`,
+/// CR 701.9a, 701.9c).
+fn cards_set(cards: &Value) -> Result<ObjSet, Refusal> {
+    match super::filter::set(cards) {
+        Ok(s) => Ok(s),
+        Err(e) => match super::filter::one_still_in(cards) {
+            Some((one, "Graveyard"))
+                if matches!(
+                    super::filter::obj_ref(args(one)),
+                    Ok(gx_ir::filter::ObjRef::EventSubject)
+                ) =>
+            {
+                Ok(ObjSet::EventGroupWhere(Box::new(Filter::Zone(
+                    Zone::Graveyard,
+                ))))
+            }
+            _ => Err(e),
+        },
+    }
 }

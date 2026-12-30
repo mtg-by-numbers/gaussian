@@ -25,6 +25,12 @@ group! {
     TurnUncounterableTakesACopy,
     /// Of two "next spell" rules about the type chosen, each reads the type of the first (wrong, CR 607.2d).
     NextSpellTypeOfTheFirstRule,
+    /// The +1/+1 counter a "next spell" rule puts on the creature as it enters is dropped (wrong, CR 614.1c).
+    NextSpellPlusOneDropped,
+    /// The resolve-to-hand replacement a "next spell" rule gives a spell is dropped (wrong, CR 608.2n, 614.1a).
+    NextSpellToHandDropped,
+    /// A "next spell from hand" rule is used up by a spell cast from another zone too (wrong, CR 611.2a).
+    NextHandIgnoresFromHand,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -45,6 +51,9 @@ pub const POINTS: &[(M, &str)] = &[
         M::NextSpellTypeOfTheFirstRule,
         "next-spell-type-of-the-first-rule",
     ),
+    (M::NextSpellPlusOneDropped, "next-spell-plus-one-dropped"),
+    (M::NextSpellToHandDropped, "next-spell-to-hand-dropped"),
+    (M::NextHandIgnoresFromHand, "next-hand-ignores-from-hand"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -75,6 +84,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TurnUncounterableTakesACopy, &["707.10"], &[COPY]),
     (M::NextUncounterableNotUsedUp, &["601.3e"], &[SORCERY, NORMAL, CHANGELING]),
     (M::NextSpellTypeOfTheFirstRule, &["607.2d"], &[TYPES]),
+    (
+        M::NextSpellPlusOneDropped,
+        &["614.1c"],
+        &[
+            "a-real-next-creature-spell-has-flash-cannot-be-countered-and-enters-with-a-counter",
+            "two-real-next-creature-spells-stack-two-counters-on-the-next-creature",
+        ],
+    ),
+    (
+        M::NextSpellToHandDropped,
+        &["608.2n"],
+        &["a-real-next-instant-from-hand-returns-to-hand-as-it-resolves"],
+    ),
+    (
+        M::NextHandIgnoresFromHand,
+        &["608.2n"],
+        &["a-real-next-instant-from-hand-is-used-up-if-countered-and-spares-flashback"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -89,4 +116,16 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::until_cast",
     ),
     (M::NextSpellTypeOfTheFirstRule, "gx-core::marks"),
+    (
+        M::NextSpellPlusOneDropped,
+        "gx-core::control::cast::until_cast",
+    ),
+    (
+        M::NextSpellToHandDropped,
+        "gx-core::control::cast::until_cast",
+    ),
+    (
+        M::NextHandIgnoresFromHand,
+        "gx-core::control::cast::until_cast",
+    ),
 ];

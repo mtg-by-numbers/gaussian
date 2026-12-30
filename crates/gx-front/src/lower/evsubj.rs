@@ -36,6 +36,8 @@ std::thread_local! {
     static IN_CAST_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether it is that of "whenever a player discards a card" ([`in_discard_body`]).
     static IN_DISCARD_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether it is that of a trigger on a card being put into a graveyard ([`in_graveyard_body`]).
+    static IN_GRAVEYARD_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether it is that of a trigger on an object that leaves the battlefield ([`subject_left`]).
     static LEFT: Cell<bool> = const { Cell::new(false) };
     /// Whether that spell is the source ("when you cast this spell"; [`own_cast`]).
@@ -241,6 +243,14 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let own_cast = OWN_CAST.with(|c| c.replace(own_cast));
     let thrown = matches!(ev, TriggerEvent::Discarded { .. });
     let thrown = IN_DISCARD_BODY.with(|c| c.replace(thrown));
+    let gy = matches!(
+        ev,
+        TriggerEvent::ZoneChange {
+            to: Zone::Graveyard,
+            ..
+        }
+    );
+    let gy = IN_GRAVEYARD_BODY.with(|c| c.replace(gy));
     let gone = matches!(
         ev,
         TriggerEvent::ZoneChange {
@@ -252,6 +262,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let gone = LEFT.with(|c| c.replace(gone));
     let out = object_scope(ev, held, f);
     LEFT.with(|c| c.set(gone));
+    IN_GRAVEYARD_BODY.with(|c| c.set(gy));
     IN_DISCARD_BODY.with(|c| c.set(thrown));
     OWN_CAST.with(|c| c.set(own_cast));
     IN_CAST_BODY.with(|c| c.set(cast));
@@ -493,6 +504,11 @@ pub fn in_cast_body() -> bool {
 /// is that card where the discard put it (CR 603.10, 701.9a): the trigger does not look back.
 pub fn in_discard_body() -> bool {
     IN_DISCARD_BODY.with(Cell::get)
+}
+
+/// Whether the body being lowered belongs to a trigger on a card being put into a graveyard.
+pub fn in_graveyard_body() -> bool {
+    IN_GRAVEYARD_BODY.with(Cell::get)
 }
 
 /// Whether the body being lowered is that of a trigger of the source's own cast (CR 601.2i).

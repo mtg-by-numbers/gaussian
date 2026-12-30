@@ -40,6 +40,7 @@ const ENTER_CHANGED: &[&str] = &[
     "4ef583ab-e0a0-4e4b-bd65-af766038b1fd",
     "5924cbb0-19b5-449c-a7c5-722e744a54f8",
     "6665bfe2-942c-4b3d-a976-776fe00c99f4",
+    "6c87c261-00a8-46f2-92c8-42009a0a2faf",
     "7022ae9a-2589-493b-a050-a230fd02f80b",
     "71ac4d8c-5b58-4ea8-996b-f0289717c4bb",
     "77216636-f76d-4c5e-b1ac-ab1844753f05",

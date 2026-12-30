@@ -663,14 +663,14 @@ fn build_look_out(
 /// library: what a later instruction reads of it is read as of any move (`result_set::kept`).
 pub(in crate::lower) const MOVE: &str = "move";
 
-/// The members that name the move of a take onto the battlefield, the last instruction of `body` that
+/// The members that name the move of a take onto the battlefield or into exile, the last instruction of `body` that
 /// the take used, its objects the top cards of the library that `looked` names, as many as it takes at most.
 fn put_there(
     take: &Take<'_>,
     body: &[Value],
     looked: &Value,
 ) -> Option<[(&'static str, Value); 2]> {
-    if take.to.0 != "Battlefield" || take.counters.is_some() {
+    if !matches!(take.to.0, "Battlefield" | "Exile") || take.counters.is_some() {
         return None;
     }
     let (_, "Move", m) = effect_op(body.get(take.used.checked_sub(1)?)?)? else {

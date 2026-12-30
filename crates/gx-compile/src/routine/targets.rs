@@ -833,7 +833,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttackedThisCombat(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
             Expr::CastSpellX => (seen.outer, seen.event_x) = (true, true), // CR 603.12
-            Expr::SubjectCountersLki(_) => seen.outer = true,              // CR 603.12
+            Expr::CastInstantsBefore { .. } | Expr::SubjectCountersLki(_) => seen.outer = true,
             Expr::EventAmount => seen.event_amount = true,
             Expr::WereAttached(f) => attached(f, seen),
             Expr::IdentityColours(_)
@@ -861,7 +861,8 @@ fn parts(v: &Value, seen: &mut Seen) {
             StartingLife(p) | OpponentsAttacked(p) | Speed(p) => player_ref(*p, seen),
             Expr::Secret(Answer::Of(p) | Answer::ForPlayer(p))
             | Expr::Unspent(p)
-            | Expr::StickerTotal(_, p) => {
+            | Expr::StickerTotal(_, p)
+            | Expr::AtTurnStart(_, p) => {
                 player_ref(*p, seen);
             }
             Expr::DealtTo { to, by, .. } => dealt_to(*to, by.as_ref(), seen),

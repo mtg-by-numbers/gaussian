@@ -1,0 +1,80 @@
+# CR 702.154a, 702.154c, 608.2g: four seats; a real 2/3 enlist shaman (Oracle id
+# 0efedec3-b57c-4395-ad72-19d79560c99f) attacks and enlists a 2/2, ordering the enlist trigger
+# first so its power rises to 4. Its attack trigger then looks at the top 4 cards, exiles a
+# 3-MV sorcery (ignoring a 5-MV sorcery above it), puts the rest on the bottom in a random order,
+# and casts the exiled sorcery during resolution without paying its mana cost.
+scenario a-real-enlist-shaman-looks-exiles-and-casts-free-sorcery
+cites 702.154a 702.154c 608.2g
+source cr-rule 702.154c
+seats 4
+format commander
+tag combat trigger keyword look exile cast oracle multiplayer
+def "Ember Shaman" oracle 0efedec3-b57c-4395-ad72-19d79560c99f
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Draw" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Big Draw" oracle d83e1a42-11d1-412a-b66c-850c7a528777
+
+[setup]
+tape pick 3 0
+tape pick 2 0
+card p1 battlefield "Ember Shaman" as @shaman
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" as @f1
+card p1 library "Big Draw" as @big
+card p1 library "Filler Card" as @f2
+card p1 library "Small Draw" as @small
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @shaman p2
+p1 attack done
+p1 choose @hound
+
+[expect]
+tapped @hound
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @shaman 4
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @small
+p1 choose @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @small graveyard
+zone @big library
+zone @f1 library
+zone @f2 library
+count p1 hand 2

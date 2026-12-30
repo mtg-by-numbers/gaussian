@@ -18,6 +18,8 @@ group! {
     UnmarkedPickNarrowed,
     /// A creature that can't have counters put on it is still offered for a counter pick (wrong, CR 608.2d, 101.2, 614.17b).
     CantHaveCountersOffered,
+    /// A counter-pick scan ignores other uses of the chosen object and prunes candidates even with a second effect (wrong, CR 608.2c, 608.2d, 614.17b).
+    CountersScanIgnoresOtherUses,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +30,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BarredPutOffered, "barred-put-offered"),
     (M::UnmarkedPickNarrowed, "unmarked-pick-narrowed"),
     (M::CantHaveCountersOffered, "cant-have-counters-offered"),
+    (
+        M::CountersScanIgnoresOtherUses,
+        "counters-scan-ignores-other-uses",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -83,7 +89,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CantHaveCountersOffered,
         &["614.17b"],
-        &["a-real-upkeep-counters-offer-skips-creature-that-cant-have-counters"],
+        &[
+            "a-real-upkeep-counters-offer-skips-creature-that-cant-have-counters",
+            "a-real-menace-counter-pick-excludes-creature-that-cant-have-counters",
+            "a-real-blight-pick-excludes-creature-that-cant-have-counters",
+            "a-counter-pick-followed-by-a-reused-set-register-still-prunes",
+        ],
+    ),
+    (
+        M::CountersScanIgnoresOtherUses,
+        &["614.17b"],
+        &["a-counter-pick-with-a-second-effect-still-offers-barred-creatures"],
     ),
 ];
 
@@ -95,4 +111,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BarredPutOffered, "gx-core::exec::library"),
     (M::UnmarkedPickNarrowed, "gx-core::exec::choice"),
     (M::CantHaveCountersOffered, "gx-core::control::choose"),
+    (M::CountersScanIgnoresOtherUses, "gx-core::exec::choice"),
 ];

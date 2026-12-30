@@ -15,13 +15,16 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::library::look::{ONE_ROOT, each_in, reveal_mask};
-use super::{Compiled, Text, amount, filter_ref, player, sacrifice};
+use super::{
+    Compiled, Text, amount, emit_choose_hand_word, filter_ref, mill_this_way, player, sacrifice,
+};
 use crate::filter::Refusal;
 use crate::toggle::on;
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::value::Value;
 use gx_prog::filter::seats;
+use gx_prog::op::choose_hand;
 
 /// Compiles the three reveals above; any other instruction is refused.
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -32,7 +35,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             count,
         } => matching(player, filter, count, c, t),
         Library::RevealTops { players, n } => tops(players, n, c, t),
-        Library::RevealAtRandom { player } => at_random(player, c, t),
+        Library::RevealAtRandom { player, n, random } => at_random(player, n, *random, c, t),
         _ => Err("compile:reveal set".into()),
     }
 }
@@ -97,6 +100,12 @@ fn matching(
 ) -> Result<(), Refusal> {
     let set = open(c, t)?;
     let one = sacrifice::free_set(t, "reveal")?;
+    let found = (*count == Value::Fixed(1) && t.this_way.reads_copy())
+        .then(|| t.reg())
+        .transpose()?;
+    if let Some(freg) = found {
+        t.lines.push(format!("LOAD r{freg}, #0"));
+    }
     let mark = t.next;
     // Wrong compile (scenario mutant, CR 701.20a): the controller's library.
     let seat = if on("shown-until-your-library") {
@@ -125,12 +134,23 @@ fn matching(
     t.lines.push(format!("REVEAL r{card}, #{}", reveal_mask()));
     t.lines.push(format!("SET_ADD s{set}, r{card}, #0"));
     t.lines.push(format!("TEST r{yes}, {f}, r{card}"));
+    if let Some(freg) = found {
+        let skip = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("LOAD r{freg}, r{card}"));
+        let after = t.pc();
+        t.lines[skip] = format!("JUMP_IF_NOT r{yes}, #{after}");
+    }
     t.lines.push(format!("SUB r{left}, r{left}, r{yes}"));
     t.lines.push(format!("JUMP #{again}"));
     let end = t.pc();
     t.lines[again] = format!("JUMP_IF_NOT r{left}, #{end}");
     t.lines[head] = format!("FOR_EACH_IN r{card}, s{one}, #{end}");
-    close(set, mark, c, t)
+    close(set, mark, c, t)?;
+    if let Some(freg) = found {
+        super::results::leave(t, t.this_way.at, super::results::Place::Card(freg));
+    }
+    Ok(())
 }
 
 /// `ForEachPlayer` over kept seats revealing the top `n` cards of each kept seat's library
@@ -225,6 +245,12 @@ fn tops_of_one(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let set = room(c, t)?;
+    let found = (*n == Value::Fixed(1) && t.this_way.reads_copy())
+        .then(|| t.reg())
+        .transpose()?;
+    if let Some(freg) = found {
+        t.lines.push(format!("LOAD r{freg}, #0"));
+    }
     // Wrong compile (scenario mutant, CR 701.20a, 400.3): the controller's library.
     let seat = if on("reveal-top-of-the-controller") {
         "ctx.controller".to_owned()
@@ -244,14 +270,34 @@ fn tops_of_one(
         t.lines.push(format!("TAKE_TOP s{set}, {seat}, {cards}"));
     }
     let r = t.reg()?;
-    each_in(set, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    if let Some(freg) = found {
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("REVEAL r{r}, #{}", reveal_mask()));
+        t.lines.push(format!("LOAD r{freg}, r{r}"));
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        t.lines[head] = format!("FOR_EACH_IN r{r}, s{set}, #{end}");
+    } else {
+        each_in(set, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    }
     sacrifice::capture(set, *n != Value::Fixed(1), t)?;
     sacrifice::record_this_way_reg(t, set);
+    if let Some(freg) = found {
+        super::results::leave(t, t.this_way.at, super::results::Place::Card(freg));
+    }
     Ok(())
 }
 
-/// `RevealAtRandom` (module docs).
-fn at_random(who: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// `RevealAtRandom` (module docs): 1 random card via `CHOOSE_RANDOM`, or `n` random/chosen
+/// cards from `who`'s hand via `CHOOSE_RANDOM`/`CHOOSE_HAND` in `AMONG` mode (CR 701.20a, 701.9b).
+fn at_random(
+    who: &PlayerRef,
+    n: &Value,
+    random: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let set = open(c, t)?;
     let mark = t.next;
     // Wrong compile (scenario mutant, CR 701.20a): a card of the controller's hand.
@@ -260,10 +306,43 @@ fn at_random(who: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     } else {
         player(who, t)?
     };
-    let any = filter_ref(c, &Filter::Any, t)?;
+    if random && *n == Value::Fixed(1) {
+        let any = filter_ref(c, &Filter::Any, t)?;
+        let r = t.reg()?;
+        t.lines.push(format!("CHOOSE_RANDOM r{r}, {any}, {seat}"));
+        t.lines.push(format!("SET_ADD s{set}, r{r}, #0"));
+        t.lines.push(format!("REVEAL r{r}, #{}", reveal_mask()));
+        return close(set, mark, c, t);
+    }
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(*who)),
+        filter: Filter::Any,
+    };
+    mill_this_way::collect_into(&hand, set, c, t)?;
+    let k = match n {
+        Value::Fixed(v) => {
+            let v = u8::try_from(*v)
+                .ok()
+                .filter(|&v| v < u8::MAX)
+                .ok_or("engine:reveal count")?;
+            let k = t.reg()?;
+            emit_choose_hand_word(k, &seat, v, v, choose_hand::AMONG, c, t);
+            k
+        }
+        v => super::discard::picked::counted((v, false), who, choose_hand::AMONG, c, t)?,
+    };
+    let op = if random {
+        "CHOOSE_RANDOM"
+    } else {
+        "CHOOSE_HAND"
+    };
+    t.lines.push(format!("{op} r{set}, #0, r{k}"));
+    // Wrong compile (scenario mutant, CR 701.20a): drops the revealed hand cards from the kept set.
+    if on("shown-hand-reveal-dropped") {
+        t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    }
     let r = t.reg()?;
-    t.lines.push(format!("CHOOSE_RANDOM r{r}, {any}, {seat}"));
-    t.lines.push(format!("SET_ADD s{set}, r{r}, #0"));
-    t.lines.push(format!("REVEAL r{r}, #{}", reveal_mask()));
+    each_in(set, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     close(set, mark, c, t)
 }

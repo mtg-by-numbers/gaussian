@@ -58,7 +58,12 @@ fn heard<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     };
     let gives = |e: &TrigEntry| {
         let row = prog.trigger_by_routine(e.ability & !ABILITY_RECORD);
-        row.is_some_and(|t| t.on == On::Cast && t.this & this::GIVES_CASCADE != 0)
+        row.is_some_and(|t| {
+            t.on == On::Cast
+                && t.this & this::GIVES_CASCADE != 0
+                && (t.this & this::SPELL_SOURCE != 0
+                    || t.this & this::RELATION_MASK == this::SOURCE)
+        })
     };
     crate::trigger::bits(&set).any(|i| {
         let e = idx.entry(i);
