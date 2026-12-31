@@ -10,7 +10,7 @@ use gx_prog::part::of as row;
 use gx_prog::spell::{Leg, leg, tally};
 use gx_prog::spell_legs;
 use gx_prog::static_cond::{self as cond, Compound, Leaf, When, gate, zone_bit};
-use gx_prog::touch::{SIZE, Touch};
+use gx_prog::touch::{OTHERS_LIFE, SIZE, Touch};
 
 const TAPS: Touch = Touch::of(facet::TAPPED | facet::POOL | facet::ACT_LOG);
 
@@ -102,6 +102,55 @@ fn a_tree_looks_at_what_each_of_its_conditions_looks_at() {
         leaves: &leaves[1..],
     };
     assert!(c.touch(true).meets(cast));
+}
+
+/// CR 119.4, 400.3: what one player pays with is that player's life, hand and graveyard.
+#[test]
+fn a_tree_that_asks_opponents_does_not_look_at_its_own_player() {
+    let leaves = [cond::LIFE_AT_LEAST, cond::HAND_AT_LEAST].map(|code| Leaf {
+        code,
+        arg: (0, 1),
+        filter: None,
+    });
+    let group = [
+        Node::All(2),
+        Node::SomePlayer(Group::Opponents),
+        Node::Leaf(0),
+        Node::Leaf(1),
+    ];
+    let tree = Tree::new(&group).unwrap();
+    let asked: Vec<_> = tree.asked().collect();
+    assert_eq!(asked, [(0, Some(Group::Opponents)), (1, None)]);
+    let c = Compound {
+        tree: &tree,
+        leaves: &leaves,
+    };
+    let (mine, others) = (Touch::of(facet::LIFE), Touch::of(OTHERS_LIFE));
+    assert!(!c.touch(false).meets(mine) && c.touch(false).meets(others));
+    assert!(c.touch(true).meets(mine) && c.touch(true).meets(others));
+    assert!(c.touch(false).meets(Touch::at(zone_bit::HAND)));
+}
+
+/// CR 611.3a: whose turn it is stays while a cost is paid, so beside it a test of the source is one of it alone.
+#[test]
+fn whose_turn_it_is_makes_no_condition_one_of_others() {
+    let leaf = |code, filter| Leaf {
+        code,
+        arg: (0, 0),
+        filter,
+    };
+    let tree = Tree::new(&[Node::All(2), Node::Leaf(0), Node::Leaf(1)]).unwrap();
+    let alone = |other| {
+        let mine = leaf(cond::SOURCE_MATCHES, Some(one(atom::SUBTYPE, 3)));
+        let leaves = [mine, leaf(other, None)];
+        Compound {
+            tree: &tree,
+            leaves: &leaves,
+        }
+        .of_itself()
+    };
+    assert!(alone(cond::DURING_YOUR_TURN));
+    assert!(!alone(cond::LIFE_AT_LEAST));
 }
 
 /// CR 604.3, 613.4: a size can hang on whatever an effect counts for it; what an object is does not.

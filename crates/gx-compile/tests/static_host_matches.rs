@@ -121,9 +121,7 @@ fn a_turn_history_of_some_opponent_is_one_row() {
     };
     let r = some(StaticCond::TurnHistory(History::DamageTaken, 1)).expect("compiles");
     assert_eq!((r.cond, r.arg.1), (cond::TURN_HISTORY, 1 | cond::NOT));
-    // A tree the walk could decide, which a payment can change beside a cost that reads a size (#7780).
-    assert_eq!(
-        some(StaticCond::LifeAtLeast(10)).err().as_deref(),
-        Some("engine:static tree changed by a payment (#7780)")
-    );
+    // No payment takes the life of another player than the one who pays (CR 119.4).
+    let r = some(StaticCond::LifeAtLeast(10)).expect("compiles");
+    assert!(r.cond == cond::COMPOUND && r.cond_tree.is_some());
 }

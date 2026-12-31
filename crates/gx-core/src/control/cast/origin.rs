@@ -1221,8 +1221,15 @@ pub(super) fn untargeted_reduction<
         *r = r.saturating_add(p);
     }
     let recs = cx.env.derive.prog.casting(card, face);
+    let (mut cheaper, mut harmonize) = (None, false);
+    for c in recs {
+        if c.cheaper() {
+            cheaper = cheaper.or(Some(c));
+        }
+        harmonize |= c.harmonize();
+    }
     // CR 601.2f: the optional cost that was announced makes the spell cost less.
-    if let Some(c) = recs.iter().find(|c| c.cheaper())
+    if let Some(c) = cheaper
         // Engine point (CR 601.2f): wrong, the optional cost is paid and the price stays.
         && !gx_state::mutant::on("paid-option-cuts-nothing")
     {
@@ -1231,7 +1238,7 @@ pub(super) fn untargeted_reduction<
         let bits = asked.map_or_else(|| super::kick::said(cx.g, slot), |o| o.1);
         super::required_cost::add(&mut red, &c.taken_off(bits));
     }
-    if recs.iter().any(gx_prog::casting::Casting::harmonize) || harmonize::given(cx, slot) {
+    if harmonize || harmonize::given(cx, slot) {
         harmonize::reduction(cx, slot, &mut red)?;
     }
     Ok(red)

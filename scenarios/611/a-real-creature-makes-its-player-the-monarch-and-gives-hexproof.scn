@@ -1,0 +1,41 @@
+# Its controller is the monarch as its trigger resolves. Then it and their other permanents have hexproof, another player's don't.
+scenario a-real-creature-makes-its-player-the-monarch-and-gives-hexproof
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag continuous oracle multiplayer
+def "Stand-in One" oracle bb1c6266-5e25-4a5b-b15a-faeda3ce04dc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 hand "Stand-in One" as @me
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @b hexproof
+
+[actions]
+p1 cast @me
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p1
+has-keyword @me hexproof
+has-keyword @b hexproof
+not-keyword @t hexproof

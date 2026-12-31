@@ -1561,7 +1561,7 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.pull(ViewId::ReplIndex)?;
-    if a.conditions.1 || steady::conditional(cx) {
+    if a.conditions.1 || steady::conditional(cx, seat) {
         *still = steady::stays(cx, seat, a);
         if !*still {
             return Ok(true);
@@ -1580,11 +1580,11 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if goes == [0; SLOT_WORDS] {
         return Ok(false);
     }
-    let holding = holding(cx, a.tells())?;
+    let holding = holding(cx, seat, a.tells())?;
     Ok(goes.iter().zip(&holding).any(|(g, h)| g & h != 0))
 }
 
-/// The objects with which an effect or a prohibition ends or changes when they leave (CR 611.3b,
+/// The objects with which an effect or a prohibition that `seat` could feel ends or changes when they leave (CR 611.3b,
 /// 614.17): its source, what its condition looks at ([`steady::anew`]), or any object for one that is
 /// worked out from others. Not the source of one about that source alone: nothing that is left feels it
 /// end. With `told` not for an effect that does no more than give what [`Use::needs`] tells the judge ([`given::told`]):
@@ -1592,27 +1592,30 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 #[inline(never)]
 pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     told: given::Told,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
     if told.gifts {
-        return holding_untold(cx, told);
+        return holding_untold(cx, seat, told);
     }
-    holding_of(cx, |_, _| false)
+    holding_of(cx, seat, |_, _| false)
 }
 
 #[cold]
 #[inline(never)]
 fn holding_untold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     told: given::Told,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
-    holding_of(cx, |cx, e| given::told(cx, e, told))
+    holding_of(cx, seat, |cx, e| given::told(cx, e, told))
 }
 
 /// [`holding`] but for the effects `told`.
 #[inline(always)]
 fn holding_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     told: impl Fn(&Ctx<'_, '_, J, L, G, C>, &CeEntry) -> bool,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
     cx.pull(ViewId::ReplIndex)?;
@@ -1620,7 +1623,7 @@ fn holding_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut read = Touch::NONE;
     for e in ce::entries(&cx.d.view()) {
         if e.flags & ce::flag::FULL_WALK != 0 {
-            let Some(t) = steady::anew((&*cx.g, prog), &e) else {
+            let Some(t) = steady::anew((&*cx.g, prog, seat), &e) else {
                 return Ok([u32::MAX; SLOT_WORDS]);
             };
             read = read.and(t);
@@ -1666,7 +1669,7 @@ pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let mut me = [0; SLOT_WORDS];
     hand::mark(&mut me, slot);
     steady::turns(cx, seat, a)
-        || holding(cx, told).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
+        || holding(cx, seat, told).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
 }
 
 impl Asked {

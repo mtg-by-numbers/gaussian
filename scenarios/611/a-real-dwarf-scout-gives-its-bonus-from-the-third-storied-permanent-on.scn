@@ -1,0 +1,59 @@
+# The dwarf is legendary and counts as one. With one artifact there is no story, with the second there is, and it stays when both artifacts are gone. Other players' creatures get nothing.
+scenario a-real-dwarf-scout-gives-its-bonus-from-the-third-storied-permanent-on
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag continuous oracle multiplayer
+def "Stand-in One" oracle c91c7d6b-a502-4b66-9509-3c1eda00e763
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 battlefield "Stand-in One" as @me
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Relic" as @c
+card p1 hand "Stand-in Relic" as @d
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @b 2
+toughness @b 2
+power @t 2
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+designated p1 enduring-story
+power @b 3
+toughness @b 3
+power @t 2
+
+[actions]
+p1 op MOVE @d exile
+p1 op MOVE @c exile
+
+[expect]
+designated p1 enduring-story
+power @b 3
+toughness @b 3
+power @t 2
+
+[actions]
+p1 op MOVE @me exile
+
+[expect]
+power @b 2
+toughness @b 2
+power @t 2

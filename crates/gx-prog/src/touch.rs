@@ -11,11 +11,11 @@
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use crate::filter::{Filter, atom, cmp};
-use crate::op::Opcode;
 use crate::op::d02_ir_program_filters::Op;
 use crate::op::spec::WRITES;
 use crate::op::spec::chars_field::{self as cf, FieldMask};
 use crate::op::spec::facet::{self as f, FacetSet};
+use crate::op::{Arg, Ctx, Instr, Opcode};
 use crate::part::{Does, Part, from};
 use crate::spell::{Ability, Cond, Leg, cond, leg, tally};
 use crate::spell_legs as legs;
@@ -37,6 +37,9 @@ pub const PRODUCES: FacetSet = 1 << 63;
 
 /// No store facet: a size that an effect works out from what there is in some zone (CR 604.3, 613.4).
 pub const SIZE: FacetSet = 1 << 62;
+
+/// No store facet: the life of another player than the one who pays. [`f::LIFE`] is that of the one who pays.
+pub const OTHERS_LIFE: FacetSet = 1 << 61;
 
 impl Touch {
     /// Nothing.
@@ -270,9 +273,14 @@ impl Op {
     /// ([`OpInfo::emits`](crate::op::OpInfo)): mana, life, counters. `None`: more than a payment holds, an
     /// object that moves or an effect that begins, say.
     pub fn changes(&self) -> Option<Touch> {
+        let whose = if self.is_own() {
+            Touch::NONE
+        } else {
+            Touch::of(OTHERS_LIFE)
+        };
         // No mana ability has a target (CR 605.1a): its damage is to a player.
         if self.is(Opcode::DealDamage) {
-            return Some(Touch::HURTS);
+            return Some(Touch::HURTS.and(whose));
         }
         let op = u8::try_from(self.code()).ok().and_then(Opcode::from_u8)?;
         let (mut left, mut writes) = (op.info().emits, 0);
@@ -285,7 +293,18 @@ impl Op {
         } else {
             Touch::NONE
         };
-        (writes & !HELD == 0).then_some(lands.and(Touch::of(writes & !f::CONTROL)))
+        let life = if writes & f::LIFE != 0 {
+            whose
+        } else {
+            Touch::NONE
+        };
+        (writes & !HELD == 0).then_some(lands.and(life).and(Touch::of(writes & !f::CONTROL)))
+    }
+
+    /// Whether it names the player of the ability as the one whom it gives something or takes something from.
+    fn is_own(&self) -> bool {
+        let to = usize::from(self.is(Opcode::DealDamage));
+        Instr::decode(*self).is_ok_and(|i| i.args.get(to) == Some(&Arg::Ctx(Ctx::Controller)))
     }
 }
 

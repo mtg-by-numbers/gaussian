@@ -109,11 +109,15 @@ pub fn stands_down() -> bool {
         "mana-spending-locked-with-the-total",
         "mana-pick-asks-the-records-alone",
         "pay-window-step-taken-after-the-lands",
+        "pay-window-count-ends-unseen",
         "mana-abilities-begun-in-any-order",
         "delve-before-the-other-costs",
         "search-buries-what-is-exiled",
         "steps-that-an-open-row-sees-are-open",
         "open-row-sees-no-difference",
+        "judge-any-life-in-doubt",
+        "judge-others-own-size-in-doubt",
+        "judge-life-of-others-unfelt",
     ];
     gx_state::mutant::any() && !gx_state::mutant::one_of(&own)
 }

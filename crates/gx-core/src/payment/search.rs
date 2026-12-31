@@ -530,7 +530,7 @@ impl Search<'_, '_> {
         let order = [blank, first, !(blank | first)];
         for i in order.into_iter().flat_map(|of| bits(rows & of)) {
             let r = at(&self.seat.row, i);
-            if self.can_be_next(p, i, &r)
+            if self.can_be_next(p, (i, depth), &r)
                 && self.may(&r, &p.s) != May::No
                 && !self.like.later(self.seat, &p.s, r.obj)
                 && self.pick(p, i, (self.seat.can_pick(&r, &p.s), r.n), 0, depth)
@@ -542,6 +542,18 @@ impl Search<'_, '_> {
             }
         }
         false
+    }
+
+    /// Whether `r`, `depth` steps on, was tried before all steps of the way, and need not be after one: only its own tap uses it, and
+    /// all that it does besides its mana is to the life of others. What is used before it can be used after it, or
+    /// [`Self::go_on`] has said that it can't.
+    fn was_first(&self, r: &Row, depth: u8) -> bool {
+        depth != 0
+            && self.run.is_some()
+            && self.guess.is_none()
+            && self.next.none()
+            && r.far()
+            && r.only_taps()
     }
 
     /// Whether `r` can be used in `s`, but for its mana cost.

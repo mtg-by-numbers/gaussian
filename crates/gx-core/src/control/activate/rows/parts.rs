@@ -5,11 +5,12 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
 use gx_prog::filter::Filter;
+use gx_prog::op::Opcode;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::part::{Does, Part, Takes, To, flag as part_flag, from};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
-use gx_prog::touch::Touch;
+use gx_prog::touch::{OTHERS_LIFE, Touch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
@@ -20,7 +21,7 @@ use gx_view::sba_cand::counter;
 use super::super::super::question::any_card;
 use super::super::super::question::hand::mark;
 use super::super::costs::{self, event, pick};
-use super::super::question::{Ends, buries, ends};
+use super::super::question::{Ends, buries, ends, exact, lost};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::{self, Board, Can};
 use super::{Built, flag, reads};
@@ -86,6 +87,47 @@ pub(super) fn can<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         .iter()
         .filter(|&&op| !(stays && buries(ab, op)));
     can.does = held.filter_map(Op::changes).fold(can.does, Touch::and);
+}
+
+/// What one use of `ab` does to the life of each other player ([`flag::far`]), 0 for nothing; `None` where that is
+/// more than a row says.
+pub(super) fn far(ab: &Ability<'_>) -> Option<u8> {
+    // Engine point (CR 611.3a, wrong): no condition feels the life that mana gives others or takes from them.
+    if gx_state::mutant::on("judge-life-of-others-unfelt") {
+        return Some(0);
+    }
+    match others_life(ab) {
+        (0, 0) => Some(0),
+        (1, 0) => Some(flag::far::GETS),
+        (0, 1) => Some(flag::far::LOSES),
+        _ => None,
+    }
+}
+
+/// The most life that one use of `ab` gives each other player, and the most it takes from each;
+/// `u32::MAX` where that is not told.
+fn others_life(ab: &Ability<'_>) -> (u32, u32) {
+    const ANY: (u32, u32) = (u32::MAX, u32::MAX);
+    let far = ab.effect.ops.iter().filter_map(Op::changes);
+    if !far
+        .fold(Touch::NONE, Touch::and)
+        .meets(Touch::of(OTHERS_LIFE))
+    {
+        return (0, 0);
+    }
+    // What is done for each object is done any number of times.
+    if ab.effect.ops.iter().any(|o| o.is(Opcode::ForEachObj)) {
+        return ANY;
+    }
+    ab.effect.ops.iter().fold((0u32, 0u32), |(up, down), &op| {
+        (
+            up.saturating_add(exact::given(op, ab.effect.consts)),
+            down.saturating_add(lost(op, ab.effect.consts).map_or(0, |n| match n {
+                u16::MAX => u32::MAX,
+                n => n.into(),
+            })),
+        )
+    })
 }
 
 /// Notes in `row` that the source is sacrificed as the ability of the object at `at` resolves, as a part of its cost

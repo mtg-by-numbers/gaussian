@@ -605,7 +605,11 @@ impl Filter {
     pub fn with_reads(mut self) -> Self {
         let (mut chars, mut own, mut ctx) = self.clause_reads();
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
-            let (ch, o, c) = atom::row(a.kind).reads;
+            let (ch, mut o, c) = atom::row(a.kind).reads;
+            // CR 700.9: a counter makes an object modified, and neither equipped nor enchanted.
+            if a.kind == atom::WORN && a.value & i16::from(atom::worn::MODIFIED) == 0 {
+                o &= !f::COUNTERS;
+            }
             (chars, own, ctx) = (chars | ch, own | o, ctx | c);
         }
         // CR 113.10, 613.1f: a keyword word is one the object has now, printed or given.

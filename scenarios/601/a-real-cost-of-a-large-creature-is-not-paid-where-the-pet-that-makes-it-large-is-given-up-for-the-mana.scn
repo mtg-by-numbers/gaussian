@@ -1,0 +1,29 @@
+# The spell needs one mana more than the lands make, and only a creature given up makes it. The creature has power 4 only while its player has a pet of one type. With one pet, what is given up is the pet or the large creature itself.
+scenario a-real-cost-of-a-large-creature-is-not-paid-where-the-pet-that-makes-it-large-is-given-up-for-the-mana
+cites 601.2h 611.3a
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost mana oracle multiplayer
+def "Card Spell" oracle 8dd5b7d5-3d92-40e2-9572-bf70ae591bed
+def "Card Pyre" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in One" oracle 40e52554-74e9-4d15-9a38-fc945f7d7ab8
+def "Card Pet" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Card Pyre"
+card p1 battlefield "Stand-in One" as @me
+card p1 battlefield "Card Pet" x 1
+card p1 battlefield "Green Land" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @me 4
+not-castable @s

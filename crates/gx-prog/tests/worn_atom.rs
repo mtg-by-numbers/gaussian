@@ -60,3 +60,11 @@ fn codec_roundtrip() {
     assert!(dec.reads_worn());
     assert_eq!((dec.needs, dec.atoms[0]), (f.needs, f.atoms[0]));
 }
+
+/// CR 700.9: a counter makes an object modified, not equipped or enchanted.
+#[test]
+fn only_the_test_for_modified_reads_counters() {
+    let reads = |mask| worn_filter(cmp::EQ, mask).self_reads & facet::COUNTERS != 0;
+    assert!(reads(worn::MODIFIED) && reads(worn::MODIFIED | worn::EQUIPPED));
+    assert!(!reads(worn::EQUIPPED) && !reads(worn::ENCHANTED));
+}

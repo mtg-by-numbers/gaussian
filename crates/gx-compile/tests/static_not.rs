@@ -182,32 +182,35 @@ fn a_tree_that_one_row_can_say_is_that_row() {
 }
 
 /// One count would say something else: two that may be of two opponents or of two kinds, both conditions at
-/// once, and a number for which no count of permanents stands. It is a tree. A payment can change what each of
-/// these reads, so it refuses by name where a cost could read what the static gives (#7780), as a size
-/// (CR 601.2g, 611.3a), and stands where none does, as a ban on attacking (CR 506.1).
+/// once, and a number for which no count of permanents stands. It is a tree, and stands where a payment changes
+/// it only by what leaves the battlefield or by the life, the hand or the graveyard of an opponent (CR 601.2g,
+/// 611.3a). Where it reads those of its own player it refuses by name if a cost could read what the static gives
+/// (#7780), as a size, and stands if none does, as a ban on attacking (CR 506.1).
 #[test]
-fn a_tree_that_a_payment_changes_refuses_where_a_cost_could_read_it() {
+fn a_tree_of_its_players_life_or_hand_refuses_where_a_cost_could_read_it() {
     let two = || StaticCond::ControlsAtLeast(CardType::Creature, 2);
     let one = || StaticCond::ControlsAtLeast(CardType::Artifact, 1);
     let pump = || Change::Pump { power: Amount::Fixed(1), toughness: Amount::Fixed(1) };
-    for c in [
-        some_opponent(two()),
-        some_opponent(StaticCond::HandAtLeast(1)),
-        StaticCond::Any(vec![one(), two()]),
-        StaticCond::All(vec![one(), StaticCond::LifeAtLeast(5)]),
+    for (c, stands) in [
+        (some_opponent(two()), true),
+        (some_opponent(StaticCond::HandAtLeast(1)), true),
+        (some_opponent(StaticCond::LifeAtLeast(5)), true),
+        (StaticCond::Any(vec![one(), two()]), true),
+        (StaticCond::All(vec![one(), StaticCond::LifeAtLeast(5)]), false),
+        (StaticCond::Any(vec![two(), StaticCond::HandAtLeast(1)]), false),
     ] {
         let r = says(pump(), c.clone(), false).err();
         let name = "engine:static tree changed by a payment (#7780)";
-        assert_eq!(r.as_deref(), Some(name), "{c:?}");
+        assert_eq!(r.as_deref(), (!stands).then_some(name), "{c:?}");
+        // What it gives another object ends as its source is given up too (CR 611.3b).
+        assert!(says(pump(), c.clone(), true).is_err(), "{c:?}");
         let r = whole(c.clone(), false).expect("compiles");
         assert!(r.cond == cond::COMPOUND && r.cond_tree.is_some(), "{c:?}");
     }
     // No payment changes a player's designation (CR 726.1).
     for c in [StaticCond::EnduringStory, StaticCond::YouAreMonarch] {
-        assert!(says(pump(), c.clone(), false).is_ok(), "{c:?}");
-        // What it gives another object ends as its source is given up (CR 611.3b), which the search does
-        // not tell from a change that a cost could feel (#7780).
-        let r = says(pump(), c.clone(), true).err();
-        assert_eq!(r.as_deref(), Some("engine:static for others ends in a payment (#7780)"), "{c:?}");
+        for others in [false, true] {
+            assert!(says(pump(), c.clone(), others).is_ok(), "{c:?}");
+        }
     }
 }

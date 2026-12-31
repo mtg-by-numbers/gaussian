@@ -1504,7 +1504,9 @@ permanent with a conditional static ability or prohibition (CR 611.3a), an effec
 is tapped, an untap cost, a counter put on as a cost. When something can leave its zone for mana:
 an effect or a prohibition whose source is among it (CR 611.3b, 614.17; "can't be activated", a
 loss of abilities, a change of types), or one that is worked out anew from other objects. Of one that is
-worked out anew for its condition alone, only what that condition looks at counts (`steady::anew`). It asks
+worked out anew for its condition alone, only what that condition looks at counts (`steady::anew`). What another
+player's object gives itself alone (size, keywords, what it may do in combat) matters to no payment
+(`steady::apart_from`; CR 118.3). It asks
 what could change, not whether that helps, so some colours stay listed for nothing.
 
 Some conditions stay as they are while a player only taps permanents, gains or loses life, spends
@@ -1524,7 +1526,7 @@ state`).
 |---|---|
 | every mana ability | what is tapped; the uses of abilities this turn; the mana pool, and what the stack keeps of it |
 | the payer's own spell as it goes to the stack (CR 601.2a) | the cards in the hand and on the stack: once it is there, or where the listing asks again with it there, nothing |
-| life paid, lost or gained | the life total, life gained or lost this turn |
+| life paid, lost or gained | the payer's life total, life gained or lost this turn; another player's life total only where a mana ability gives life (`touch::OTHERS_LIFE`) |
 | damage to a player (CR 120.3a, 120.3b) | the same, damage dealt this turn, and the counters of a player |
 | a counter put on something or removed | the counters of permanents and what a land could produce (CR 106.7); only of the source, where a condition reads that source alone (`steady::apart`) |
 | energy paid (CR 107.14) | the counters of a player |
@@ -1928,12 +1930,18 @@ ability) and `payment::table::State` (124 bytes, the position).
   another step or the play itself takes after it. Such a source keeps a row of its own and is no plain
   mana, so automatic payment sees what it does. A gain that is replaced, prevented, or hangs on the order of
   what it is changed by makes the row open.
+- Life that an ability gives each other player or takes from them, 1 for each, is a mark on its row where a
+  condition looks at another player's life (`Row::far`; CR 119.3, 611.3a). The step is open, but all else that the
+  row says holds, so of sources that are alike only the first is tried. Nor is it tried again after a closed
+  step: the same way with it first was tried, and where a row is not the same after it the answer is "not known"
+  (`Search::was_first`, `deep::turned`). Another amount makes the row open.
 - A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
   something reads what is tapped or replaces a tap. A leaving is open while something reads what is
-  in the zones, and for an object that gives anything to others (a static ability, a replacement,
+  in the zones (where each such condition counts the permanents of a player that pass a filter, only for
+  one that passes it: `steady::missed`, CR 611.3a), and for an object that gives anything to others (a static ability, a replacement,
   a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1). A static ability that
-  only sets or changes its own source's power and toughness gives nothing to others
-  (`closed::own_size`; CR 604.3, 613.4). A condition or an amount that reads such a size makes its own row
+  only changes its own source's power, toughness and keywords, or what that may do in combat, gives nothing
+  to others (`steady::of_itself`; CR 604.3, 613.1f, 613.4). A condition or an amount that reads such a size makes its own row
   open (`rows::total`, `rows::reads`).
 - A condition leaves the steps open that change what its row says it looks at, and no others
   (`gx_prog::touch`).

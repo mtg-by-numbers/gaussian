@@ -1,0 +1,52 @@
+# A creature of player 2 deals combat damage to the monarch, and player 2 is the monarch from then on. The hexproof ends and player 2's creatures get none.
+scenario a-real-monarch-loses-the-hexproof-of-permanents-with-the-crown
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag continuous oracle multiplayer
+def "Stand-in One" oracle bb1c6266-5e25-4a5b-b15a-faeda3ce04dc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+monarch p1
+card p1 battlefield "Stand-in One" as @me
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[expect]
+has-keyword @me hexproof
+has-keyword @b hexproof
+not-keyword @t hexproof
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @t p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+monarch p2
+not-keyword @me hexproof
+not-keyword @b hexproof
+not-keyword @t hexproof

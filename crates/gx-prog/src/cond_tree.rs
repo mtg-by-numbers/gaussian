@@ -59,6 +59,30 @@ impl Tree {
         self.nodes.get(..usize::from(self.n)).unwrap_or(&[])
     }
 
+    /// The number of each condition, and the group it is asked of, if any: a group inside a group is taken for
+    /// everyone.
+    pub fn asked(&self) -> impl Iterator<Item = (u8, Option<Group>)> {
+        let (mut end, mut group) = (0, None);
+        self.nodes().iter().enumerate().filter_map(move |(at, n)| {
+            if at >= end {
+                group = None;
+            }
+            match *n {
+                Node::SomePlayer(g) if group.is_none() => {
+                    end = self.end(at, 0).unwrap_or(usize::MAX);
+                    group = Some(g);
+                    None
+                }
+                Node::SomePlayer(_) => {
+                    group = Some(Group::Everyone);
+                    None
+                }
+                Node::Leaf(k) => Some((k, group)),
+                _ => None,
+            }
+        })
+    }
+
     /// Where the subtree at `at`, `depth` levels down, ends.
     fn end(&self, at: usize, depth: u8) -> Option<usize> {
         if depth >= MAX_DEPTH {

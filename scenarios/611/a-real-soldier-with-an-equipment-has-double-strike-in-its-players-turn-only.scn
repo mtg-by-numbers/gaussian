@@ -1,0 +1,65 @@
+# Equipped, it has both keywords in its controller's turn and neither without the equipment nor in another player's turn. An equip for {3} costs {1} for it.
+scenario a-real-soldier-with-an-equipment-has-double-strike-in-its-players-turn-only
+cites 611.3a 601.2f
+source cr-rule 611.3a
+seats 4
+format commander
+tag continuous oracle multiplayer
+def "Stand-in One" oracle 8512bd08-ecba-4e0e-b65c-8209764a65e5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plate" oracle 05004b4a-2e2c-4a88-a994-8576684fb64a
+
+[setup]
+card p1 battlefield "Stand-in One" as @me
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Plate" as @e
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @me double-strike
+not-keyword @me indestructible
+offered activate @e 0
+
+[actions]
+p1 activate @e ability 0
+
+[expect]
+offered target @me
+not-offered target @b
+
+[actions]
+p1 choose target @me
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @e @me
+pool p1 0
+has-keyword @me double-strike
+has-keyword @me indestructible
+not-keyword @b double-strike
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+attached @e @me
+not-keyword @me double-strike
+not-keyword @me indestructible

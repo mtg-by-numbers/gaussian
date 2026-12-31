@@ -142,7 +142,8 @@ where
     let holding = if taps || !hand.read() {
         [0; SLOT_WORDS]
     } else {
-        holding(cx, a.tells()).ok()?
+        let seat = crate::control::pay::payer(cx, f);
+        holding(cx, seat, a.tells()).ok()?
     };
     let all: u32 = of.iter().map(|w| w.count_ones()).sum();
     let mut left = a.bits(|s| hand::has(of, s) && !hand::has(&holding, s));

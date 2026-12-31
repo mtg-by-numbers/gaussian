@@ -29,13 +29,13 @@ use super::super::super::activate::{self, SLOT_WORDS, ability_of, mana_mask};
 use super::super::super::{Ctx, GameStore, StepError};
 use super::super::Asked;
 use super::super::hand::{has, mark};
-use super::{idle, leaves};
+use super::{apart_from, leaves};
 
 /// What decides about the effect of entry `e` where it is worked out anew for the condition of its static
 /// ability alone (CR 611.3a): what that condition looks at, nothing where that is its source and no other
-/// object, or where no cost reads what the static says ([`idle`]). `None` where the effect is worked out from more than that.
+/// object, or where no payment of `seat` reads what the static says ([`apart_from`]). `None` where the effect is worked out from more than that.
 pub(in crate::control) fn anew<G: GameStore>(
-    (g, prog): (&G, &dyn Program),
+    (g, prog, seat): (&G, &dyn Program, u8),
     e: &CeEntry,
 ) -> Option<Touch> {
     let row = e.flags & ce::flag::GRANTED == 0 && e.record == ce::NO_RECORD;
@@ -44,14 +44,15 @@ pub(in crate::control) fn anew<G: GameStore>(
         return None;
     }
     let f = g.facts();
-    let at = ce::entry_static(&f, prog, f.slots.get(usize::from(e.src as u16))?, e);
+    let s = f.slots.get(usize::from(e.src as u16))?;
+    let (at, theirs) = (ce::entry_static(&f, prog, s, e), s.controller() != seat);
     let own = prog.static_cond(at.0, at.1, at.2) == e.reserve as u8;
     let of = prog.statics(at.0, at.1).get(usize::from(at.2));
     own.then(|| {
-        if ce::cond_of_itself(prog, at) || of.is_some_and(|s| idle(prog, s)) {
+        if ce::cond_of_itself(prog, at) || of.is_some_and(|s| apart_from(prog, s, theirs)) {
             Touch::NONE
         } else {
-            ce::cond_touch(prog, at, false)
+            ce::cond_touch(prog, at, theirs)
         }
     })
 }

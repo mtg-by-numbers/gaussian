@@ -54,9 +54,9 @@ pub(super) struct Gate {
 }
 
 /// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`. A tree that
-/// a payment can change refuses ([`PAID`]), and so does a tree or a designation beside a part about other
-/// objects than its source: the search holds the end of that part for a change that a cost could feel, and
-/// offers a creature for a sacrifice that loses the payment (CR 601.2g, 611.3b).
+/// a payment can change refuses ([`PAID`]), beside a counted size too, and so does a tree beside a part about
+/// other objects than its source: the search holds the end of that part for a change that a cost could feel,
+/// and offers a creature for a sacrifice that loses the payment (CR 601.2g, 611.3b).
 pub(super) fn gate_of(
     c: Option<&StaticCond>,
     parts: &[PartRow],
@@ -64,12 +64,11 @@ pub(super) fn gate_of(
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
     let gate = any_gate(c, parts, flags, st)?;
-    let paid = |t: &CondTree| t.compound().touch(false).meets(PAID);
+    let paid = |t: &CondTree| t.compound().touch(false).meets(PAID) || parts.iter().any(sized);
     if !parts.iter().all(unpaid) && gate.tree.as_deref().is_some_and(paid) {
         return Err("engine:static tree changed by a payment (#7780)".to_owned());
     }
-    let others = parts.iter().any(|p| !p.scope.self_only);
-    if others && matches!(gate.cond, cond::COMPOUND | cond::HAS_DESIGNATION) {
+    if gate.cond == cond::COMPOUND && parts.iter().any(|p| !p.scope.self_only) {
         return Err("engine:static for others ends in a payment (#7780)".to_owned());
     }
     // CR 614.12: what a permanent is as it enters asks its own statics of layers 2 to 5.
@@ -259,11 +258,18 @@ fn tree(
     }))
 }
 
-/// What a payment gives up or takes (CR 601.2g, 601.2h). A tree that reads any of it is refused where a cost
-/// could read what the tree gives: the search makes real steps for it and has too few of them, and it is not
-/// told whose life a tree reads (#7638, #7780).
-const PAID: Touch = Touch::leaves(zone_bit::HAND | zone_bit::BATTLEFIELD | zone_bit::GRAVEYARD)
-    .and(Touch::of(facet::LIFE));
+/// What a payment changes that a tree may not read where a cost could read what the tree gives: the hand, the
+/// graveyard and the life of the player who controls it. The search makes real steps for it and has too few of
+/// them (#7638, #7780). What it reads of an opponent, and which permanents it counts, the payment is told.
+const PAID: Touch = Touch::at(zone_bit::HAND | zone_bit::GRAVEYARD).and(Touch::of(facet::LIFE));
+
+/// Whether `p` gives a size that is counted (CR 604.3, 613.4c).
+fn sized(p: &PartRow) -> bool {
+    matches!(
+        p.op,
+        Op::SetPtCount(_) | Op::ModPtCount(_) | Op::ModPtCountBy { .. } | Op::SetBasePtCount(..)
+    )
+}
 
 /// Whether `p` says only how its object attacks, blocks or untaps, which no cost reads (CR 502.3, 506.1).
 fn unpaid(p: &PartRow) -> bool {

@@ -128,6 +128,13 @@ group! {
     /// Of what a mana ability sacrifices only its cost is read, not its source that goes with the last counter: it is
     /// sacrificed for mana once more, and is no card to come into the graveyard (wrong, CR 605.3b, 701.21a).
     SourceThatEndsIsKept,
+    /// The life that the one who pays loses could be any player's, so a condition on the life of an opponent is in
+    /// doubt (wrong, CR 119.4, 611.3a).
+    JudgeAnyLifeInDoubt,
+    /// What a creature of another player gives itself could matter to any payment (wrong, CR 118.3, 611.3a).
+    JudgeOthersOwnSizeInDoubt,
+    /// The life that mana gives other players or takes from them changes no condition (wrong, CR 601.2g, 611.3a).
+    JudgeLifeOfOthersUnfelt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -171,6 +178,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SourceGoneWithItsManaUnsaid, "source-gone-with-its-mana-unsaid"),
     (M::CountersToSpareEndTheSource, "counters-to-spare-end-the-source"),
     (M::SourceThatEndsIsKept, "source-that-ends-is-kept"),
+    (M::JudgeAnyLifeInDoubt, "judge-any-life-in-doubt"),
+    (M::JudgeOthersOwnSizeInDoubt, "judge-others-own-size-in-doubt"),
+    (M::JudgeLifeOfOthersUnfelt, "judge-life-of-others-unfelt"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -427,6 +437,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3b"],
         &["a-real-land-at-its-last-counter-is-not-sacrificed-for-more-mana", "a-real-land-at-its-last-counter-is-a-card-to-escape-with", "a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile", "a-real-land-at-its-last-counter-is-its-own-mana-or-an-altars", "a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice", "five-real-lands-at-their-last-counter-are-no-mana-and-a-sacrifice-besides", "a-real-land-at-its-last-counter-is-gone-wherever-it-goes"],
     ),
+    (
+        M::JudgeAnyLifeInDoubt,
+        &["118.3"],
+        &["a-real-spell-in-life-is-not-offered-for-less-than-the-sum-where-its-player-has-a-creature-that-looks-at-the-life-of-opponents"],
+    ),
+    (
+        M::JudgeOthersOwnSizeInDoubt,
+        &["118.3"],
+        &["a-real-spell-in-life-is-not-offered-for-less-than-the-sum-where-an-opponent-has-a-creature-that-looks-at-the-payers-life"],
+    ),
+    (
+        M::JudgeLifeOfOthersUnfelt,
+        &["601.2h"],
+        &["a-real-cost-of-a-large-creature-is-not-paid-where-each-of-three-lands-for-its-mana-gives-an-opponent-the-life-that-ends-its-size", "a-real-cost-of-a-large-creature-is-not-paid-where-two-lands-together-give-an-opponent-the-life-that-ends-its-size"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -470,4 +495,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourceGoneWithItsManaUnsaid, "gx-core::control::activate::potential::slot::scan"),
     (M::CountersToSpareEndTheSource, "gx-core::control::activate::question::after"),
     (M::SourceThatEndsIsKept, "gx-core::control::activate::question::after"),
+    (M::JudgeAnyLifeInDoubt, "gx-core::control::question::steady"),
+    (M::JudgeOthersOwnSizeInDoubt, "gx-core::control::question::steady"),
+    (M::JudgeLifeOfOthersUnfelt, "gx-core::control::activate::rows"),
 ];

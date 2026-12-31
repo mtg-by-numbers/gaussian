@@ -1,0 +1,40 @@
+# The spell needs one mana more than the lands make, and only a creature given up makes it. A dwarf gives +1/+1 to the creatures of its player, who has an enduring story: a creature of power 3 has 4. What can be given up is the dwarf, and then no creature is large enough, or the only large creature itself.
+scenario a-real-cost-of-a-large-creature-is-not-paid-where-the-giver-of-its-size-is-given-up-for-the-mana
+cites 601.2h 611.3b
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost mana oracle multiplayer
+def "Card Spell" oracle 8dd5b7d5-3d92-40e2-9572-bf70ae591bed
+def "Card Pyre" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in One" oracle c91c7d6b-a502-4b66-9509-3c1eda00e763
+def "Card Pet" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Small Pet" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Card Pyre"
+card p1 battlefield "Stand-in One" as @d
+card p1 battlefield "Card Pet" as @me
+card p1 hand "Stand-in Relic" as @r
+card p1 battlefield "Green Land" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+designated p1 enduring-story
+power @me 4
+not-castable @s

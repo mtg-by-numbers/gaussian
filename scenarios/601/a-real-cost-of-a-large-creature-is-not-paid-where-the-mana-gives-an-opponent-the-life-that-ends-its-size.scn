@@ -1,0 +1,30 @@
+# The spell needs the land that gives each opponent 1 life. The creature has power 4 only while an opponent has 10 life or less, so at 10 it is too small once the mana is made.
+scenario a-real-cost-of-a-large-creature-is-not-paid-where-the-mana-gives-an-opponent-the-life-that-ends-its-size
+cites 601.2h 611.3a
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost mana life oracle multiplayer
+def "Card Spell" oracle 8dd5b7d5-3d92-40e2-9572-bf70ae591bed
+def "Card Grove" oracle d33c3fbb-8306-4c2d-b0dd-88f12639da94
+def "Stand-in One" oracle b7748ad6-a8cd-45e7-a4d6-4ee747722657
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+life p2 10
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Card Grove" as @g
+card p1 battlefield "Stand-in One" as @me
+card p1 battlefield "Green Land"
+card p1 battlefield "Red Land" x 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @me 4
+not-castable @s
