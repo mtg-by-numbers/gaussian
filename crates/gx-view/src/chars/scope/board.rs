@@ -68,6 +68,7 @@ pub(in crate::chars) trait Board: Sized {
             }
             // CR 102.1, 500.1: the controller is the active player.
             static_cond::DURING_YOUR_TURN => ctl == f.active,
+            static_cond::DURING_STEP => step_holds(f, mask, ctl),
             static_cond::DUNGEONS_DONE => {
                 // Engine point (wrong, CR 309.7): a dungeon that any player completed counts.
                 let any = gx_state::mutant::on("static-dungeon-of-any-player");
@@ -810,4 +811,15 @@ impl Board for Walk<'_, '_> {
             chosen: &self.chosen_memo,
         }
     }
+}
+
+/// Whether the step and the active player are those of the packed `mask` (`static_cond::DURING_STEP`; CR 500.1).
+fn step_holds(f: &Facts<'_>, mask: u16, ctl: u8) -> bool {
+    let active = match mask >> 8 {
+        0 => true,
+        1 => ctl == f.active,
+        2 => ctl != f.active,
+        _ => false,
+    };
+    active && u16::from(f.step) == mask & 0xff
 }

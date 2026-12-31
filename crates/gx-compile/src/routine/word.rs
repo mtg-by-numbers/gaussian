@@ -74,7 +74,7 @@ fn run_of(b: &Body) -> Option<(u8, u8)> {
 /// The entry of `b`'s targets run where its run word's picks start, plus one (`Program::run_word`);
 /// 0 when no effect of `b` reads a run word.
 pub fn run_index(b: &Body) -> u8 {
-    let has = plan(b).is_some_and(|p| p.run.is_some() && p.words.iter().any(|w| w.len() == 1));
+    let has = plan(b).is_some_and(|p| p.words.iter().any(|w| is_run(w, p.run)));
     run_of(b).filter(|_| has).map_or(0, |(_, at)| at + 1)
 }
 
@@ -87,6 +87,14 @@ pub fn ability_run_index(b: &Body) -> Result<u8, Refusal> {
 fn word_of(s: &ObjSet, run: Option<(u8, u8)>) -> Option<Vec<u8>> {
     match (s, run) {
         (ObjSet::RunWord, Some((place, _))) => Some(vec![place]),
+        // The run word's picks and other targets: the run first, then each target.
+        (ObjSet::Union(v), Some((place, _))) if v.first() == Some(&ObjSet::RunWord) => {
+            let others = v[1..].iter().map(|a| match a {
+                ObjSet::One(ObjRef::Target(i)) if *i != place && *i < 8 => Some(*i),
+                _ => None,
+            });
+            std::iter::once(Some(place)).chain(others).collect()
+        }
         _ => union_of(s),
     }
 }
@@ -216,14 +224,23 @@ fn union_of(s: &ObjSet) -> Option<Vec<u8>> {
     (out.len() > 1).then_some(out)
 }
 
+/// Whether `word` is the run word's, its place first.
+fn is_run(word: &[u8], run: Option<(u8, u8)>) -> bool {
+    run.is_some_and(|(place, _)| word.first() == Some(&place))
+}
+
 /// The text of `word` as a set in the body's debug form.
-fn needle(word: &[u8]) -> String {
+fn needle(word: &[u8], run: bool) -> String {
     if word.len() == 1 {
         return format!("{:?}", ObjSet::RunWord);
     }
     let arms = word
         .iter()
-        .map(|&i| ObjSet::One(ObjRef::Target(i)))
+        .enumerate()
+        .map(|(k, &i)| match k {
+            0 if run => ObjSet::RunWord,
+            _ => ObjSet::One(ObjRef::Target(i)),
+        })
         .collect();
     format!("{:?}", ObjSet::Union(arms))
 }
@@ -418,7 +435,7 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
     }
     let text = format!("{:?}", b.effects);
     let only_here = words.iter().all(|w| {
-        let hits = text.matches(&needle(w)).count()
+        let hits = text.matches(&needle(w, is_run(w, run))).count()
             + if w.len() > 1 {
                 text.matches(&shield_needle(w)).count()
             } else {
@@ -448,15 +465,20 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
 pub(super) fn gather(t: &mut Text<'_>) {
     let words = t.words().to_vec();
     for (k, w) in words.iter().enumerate() {
-        if let [_] = w.as_slice()
-            && let Some((_, at)) = t.word.as_ref().and_then(|p| p.run)
-        {
+        let run = t.word.as_ref().and_then(|p| p.run);
+        let rest = if let Some((_, at)) = run.filter(|_| is_run(w, run)) {
             // CR 601.2c, 608.2b: the live picks among the X entries from `at`.
             t.lines.push(format!("RUN_WORD s@W{k}@, #{at}"));
-            continue;
-        }
-        t.lines.push(format!("SET_OP s@W{k}@, s@W{k}@, #0"));
-        for i in w {
+            // Wrong compile (CR 608.2c): the other targets of the set are left out of it.
+            if crate::toggle::on("run-union-drops-others") {
+                continue;
+            }
+            &w[1..]
+        } else {
+            t.lines.push(format!("SET_OP s@W{k}@, s@W{k}@, #0"));
+            &w[..]
+        };
+        for i in rest {
             t.lines.push(format!("SET_ADD s@W{k}@, r{i}, #0"));
         }
     }
@@ -716,7 +738,10 @@ fn each_of_word(
 ) -> Result<(), Refusal> {
     // CR 608.2f: a word read inside a batch that is already open (the counters
     // of one instruction placed on two words) joins that batch, never nests one.
-    let own = !t.batched;
+    // CR 121.2: cards drawn for the picks are drawn one at a time, so no batch is opened for them.
+    let draws =
+        matches!(arm, Effect::ForEachObject(x) if x.body.iter().all(super::each_object::draws_if));
+    let own = !t.batched && !draws;
     if shuffle.is_some() && !own {
         return Err("compile:registers".into());
     }

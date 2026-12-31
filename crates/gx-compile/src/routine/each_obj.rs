@@ -204,7 +204,11 @@ fn gathered(
     {
         return Ok(Some((*reg, Some(f.clone()).filter(|f| *f != Filter::Any))));
     }
-    if t.batched || t.found_live {
+    // CR 101.4: "all the others" of what was picked reads nothing the open batch has yet to
+    // write, so it is gathered inside the batch too.
+    let others = matches!(s, ObjSet::Without(all, those)
+        if results::any(all).is_none() && results::any(those).is_some_and(|r| pick::kept(r.k)));
+    if t.batched && !others || t.found_live {
         return Err("engine:gathered set in a batch".into());
     }
     if matches!(s, ObjSet::Without(_, those) if matches!(**those, ObjSet::Created(_))) {

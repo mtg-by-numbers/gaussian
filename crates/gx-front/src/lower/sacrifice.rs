@@ -216,14 +216,7 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
         });
     }
     objects = target_union(objects);
-    if !matches!(
-        objects,
-        ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            ..
-        }
-    ) {
+    if !held_battlefield(&objects) {
         return Err(shape("sacrifice set"));
     }
     // CR 701.21a, 608.2d: "any number of" the permanents, chosen on resolution.
@@ -262,9 +255,66 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
         });
     }
     let one = n == 1;
+    // CR 701.21a: with nothing to choose, "each player sacrifices all" is of what that player
+    // controls, which the set must say; a choice is offered among the player's own already.
+    objects = bound_controlled_if(objects, players, n == 0);
     Ok(Effect::Sacrifice {
         players,
         set: objects,
         one,
     })
+}
+
+/// CR 608.2c: the battlefield set a sacrifice names, or the one a set is taken from.
+fn held_battlefield(set: &ObjSet) -> bool {
+    let battlefield = |s: &ObjSet| {
+        matches!(
+            s,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            }
+        )
+    };
+    match set {
+        ObjSet::Without(all, _) => battlefield(all),
+        other => battlefield(other),
+    }
+}
+
+/// [`bound_controlled`] for the loop's player's sacrifice of the whole set, else `set`.
+fn bound_controlled_if(set: ObjSet, players: PlayerSet, whole: bool) -> ObjSet {
+    // Wrong lowering (scenario mutant, CR 701.21a): whoever controls them.
+    if let PlayerSet::One(PlayerRef::Bound(_)) = players
+        && whole
+        && !crate::toggle::on("each-player-sacrifices-others-too")
+    {
+        return bound_controlled(set, players);
+    }
+    set
+}
+
+/// CR 701.21a: only what the loop's player controls can be sacrificed.
+fn bound_controlled(set: ObjSet, players: PlayerSet) -> ObjSet {
+    let rel = super::filter::relation_of(players).unwrap();
+    fn controlled(set: ObjSet, rel: gx_ir::filter::Relation) -> ObjSet {
+        match set {
+            ObjSet::Zone {
+                zone,
+                players,
+                filter,
+            } => ObjSet::Zone {
+                zone,
+                players,
+                filter: gx_ir::filter::Filter::AllOf(vec![
+                    gx_ir::filter::Filter::Controller(rel),
+                    filter,
+                ]),
+            },
+            ObjSet::Without(all, those) => ObjSet::Without(Box::new(controlled(*all, rel)), those),
+            other => other,
+        }
+    }
+    controlled(set, rel)
 }

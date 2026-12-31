@@ -418,3 +418,33 @@ pub(super) fn yard_cond(filter: &Filter, n: u8, st: &Subtypes) -> Result<(u8, (u
     };
     Ok((super::cond::YARD_AT_LEAST, (mask, n)))
 }
+
+/// The code and argument of "during <a step> of <whose turn>" (CR 500.1, 611.3a).
+pub(super) fn step_window(
+    step: gx_ir::ability::Step,
+    turns: gx_ir::casting::Turns,
+) -> (u8, (u16, u8)) {
+    let whose = match turns {
+        gx_ir::casting::Turns::Any => 0u16,
+        gx_ir::casting::Turns::Yours => 1,
+        gx_ir::casting::Turns::Opponents => 2,
+    };
+    let step = u16::from(crate::layout::parts::step_id(step));
+    (cond::DURING_STEP, (step | (whose << 8), 0))
+}
+
+/// The code and argument of a count over permanents, whose filter rides beside the row (CR 109.4, 611.3a).
+pub(super) fn among(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
+    Ok(match *c {
+        StaticCond::ControlsWhere { n, .. } => (cond::CONTROLS_AT_LEAST, (0, n)),
+        // CR 122.1: the counters on them, by the same row and filter.
+        StaticCond::CountersAmong { n, .. } => {
+            (cond::CONTROLS_AT_LEAST, (cond::COUNTERS_ON_THEM, n))
+        }
+        // CR 122.1: the kinds of counters among them, in their own row and filter.
+        StaticCond::CounterKindsAmong { n, .. } => (cond::COUNTER_KINDS_AMONG, (0, n)),
+        // CR 709.5: the unlocked doors of them, the same way.
+        StaticCond::DoorsAmong { n, .. } => (cond::CONTROLS_AT_LEAST, (cond::DOORS_ON_THEM, n)),
+        _ => return Err("engine:static condition".into()),
+    })
+}

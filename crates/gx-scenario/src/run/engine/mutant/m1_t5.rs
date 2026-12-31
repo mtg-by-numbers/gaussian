@@ -51,6 +51,13 @@ group! {
     /// Players who make tokens, put counters or are dealt damage at the same time do so in an
     /// event each (wrong, CR 101.4). Compile toggle `each-player-acts-in-turn` in `gx-compile::routine::players`.
     EachPlayerActsInTurn,
+    /// "Each player sacrifices all the others" takes what other players control too (wrong, CR
+    /// 701.21a). Lowering toggle `each-player-sacrifices-others-too` in `gx-front::lower::sacrifice`.
+    EachPlayerSacrificesOthersToo,
+    /// Each player's creatures are compared with the last object picked, whoever controls it, not
+    /// with the one picked for that player (wrong, CR 608.2c). Compile toggle `pick-of-any-seat` in
+    /// `gx-compile::routine::sacrifice`.
+    PickOfAnySeat,
     /// Each of several coin flips has its effect before the next coin is flipped (wrong, CR 705.2, 608.2c).
     /// Lowering toggle `each-flip-acts-before-the-next` in `gx-front::lower::players`.
     EachFlipActsBeforeTheNext,
@@ -68,6 +75,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::DividedSharesApart => Some("divided-shares-apart"),
         M::EachPlayerActsInTurn => Some("each-player-acts-in-turn"),
         M::EachFlipActsBeforeTheNext => Some("each-flip-acts-before-the-next"),
+        M::EachPlayerSacrificesOthersToo => Some("each-player-sacrifices-others-too"),
+        M::PickOfAnySeat => Some("pick-of-any-seat"),
         _ => None,
     }
 }
@@ -91,6 +100,19 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EachPlayerSacrificesOthersToo,
+        &["101.4"],
+        &["a-second-copy-picks-again-among-what-the-first-left"],
+    ),
+    (
+        M::PickOfAnySeat,
+        &["101.4"],
+        &[
+            "a-caster-picks-for-every-seat-and-each-keeps-what-shares-a-type-with-that-seats-own",
+            "a-second-copy-picks-again-among-what-the-first-left",
+        ],
+    ),
     (
         M::EachFlipActsBeforeTheNext,
         &["705.2"],
@@ -200,6 +222,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-damage-of-half-the-life-to-each-player-is-doubled-and-prevented-for-one-each",
             "a-real-damage-by-the-islands-of-each-opponent-spares-one-with-none",
             "a-real-damage-to-each-opponent-by-a-source-with-lifelink-gains-life-once",
+            "each-players-sacrifices-are-one-event-that-a-watcher-among-them-sees-whole",
         ],
     ),
 ];
@@ -224,6 +247,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DividedSharesApart, "gx-compile::routine::divided"),
     (M::EachPlayerActsInTurn, "gx-compile::routine::players"),
     (M::EachFlipActsBeforeTheNext, "gx-front::lower::players"),
+    (M::EachPlayerSacrificesOthersToo, "gx-front::lower::sacrifice"),
+    (M::PickOfAnySeat, "gx-compile::routine::sacrifice"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -103,6 +103,10 @@ macro_rules! layout {
             fn active_seat(&self) -> u8 {
                 self.header.seat_fields[ACTIVE_AT]
             }
+            #[inline]
+            fn step(&self) -> u8 {
+                self.turn_plan.cursor
+            }
             fn facts(&self) -> Facts<'_> {
                 Facts {
                     n: gx_state::store::$m::N,
@@ -116,6 +120,7 @@ macro_rules! layout {
                     cmd_damage: self.cmd_damage.as_flattened(),
                     left: self.header.seat_fields[LEFT_AT],
                     active: self.header.seat_fields[ACTIVE_AT],
+                    step: self.turn_plan.cursor,
                     format: self.header.seat_fields[FORMAT_AT],
                     slots: &self.slots,
                     slot_high: usize::from(self.header.slot_high).min(gx_state::store::$m::S),

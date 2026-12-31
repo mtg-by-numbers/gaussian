@@ -437,7 +437,9 @@ mod table_tests {
             cond::CONTROLS_AT_LEAST | cond::COUNTER_KINDS_AMONG | cond::HOST_MATCHES => {
                 (true, 0, 0, 2)
             }
-            cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN => (false, 0, 0, 0),
+            cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN | cond::DURING_STEP => {
+                (false, 0, 0, 0)
+            }
             cond::SOURCE_MATCHES => (true, 0, 0, 1),
             cond::CONTROLS_COMMANDER
             | cond::LIFE_AT_LEAST

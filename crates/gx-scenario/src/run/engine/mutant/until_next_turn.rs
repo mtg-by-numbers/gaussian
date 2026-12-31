@@ -137,6 +137,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-theft-until-the-end-of-your-next-turn-lasts-through-that-turn",
             "a-real-roll-of-twenty-takes-a-creature-until-the-end-of-your-next-turn",
             "a-real-order-to-attack-a-player-lasts-until-the-end-of-your-next-turn",
+            "a-real-granted-can-t-be-sacrificed-ends-at-the-end-of-the-next-turn",
         ],
     ),
     (
@@ -145,6 +146,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-theft-until-the-end-of-your-next-turn-lasts-through-that-turn",
             "a-real-theft-until-the-end-of-your-next-turn-ends-with-an-extra-turn",
+            "a-real-granted-can-t-be-sacrificed-ends-at-the-end-of-the-next-turn",
         ],
     ),
     (

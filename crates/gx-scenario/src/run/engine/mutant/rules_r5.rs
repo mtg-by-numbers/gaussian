@@ -131,6 +131,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-that-cant-be-sacrificed-does-not-stand-for-one-that-can",
             "a-real-artifact-that-cant-be-sacrificed-leaves-the-artifact-land-to-give-up",
             "a-real-creature-that-cant-be-sacrificed-spares-no-other-in-a-loop-over-opponents",
+            "a-real-trigger-grants-can-t-be-sacrificed-and-the-new-controller-is-not-offered-it",
         ],
     ),
     (
@@ -169,6 +170,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-treasure-its-controller-cant-sacrifice-makes-no-mana",
             "a-real-cost-in-artifacts-takes-no-treasure-its-controller-cant-sacrifice",
             "a-real-creature-its-only-opponent-owns-stays-home-and-pays-for-nothing",
+            "a-real-trigger-grants-can-t-be-sacrificed-and-the-new-controller-is-not-offered-it",
         ],
     ),
     (

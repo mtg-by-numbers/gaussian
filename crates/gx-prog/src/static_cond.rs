@@ -90,6 +90,10 @@ pub const COMPOUND: u8 = 26;
 pub const HAS_DESIGNATION: u8 = 27;
 /// The static's controller has completed at least `n` dungeons (CR 309.7, 611.3a).
 pub const DUNGEONS_DONE: u8 = 28;
+/// The static applies only during a named step of a turn (CR 500.1, 611.3a):
+/// `Program::static_cond_arg`.0 is the step id in its low byte and who is
+/// active in bits 8 and 9 (0 any player, 1 the controller, 2 an opponent).
+pub const DURING_STEP: u8 = 29;
 /// At least `n` cards are in exile, whoever owns them (CR 611.3a, 406.1); of those that pass
 /// `Program::static_cond_filter`, if it has one.
 pub const EXILE_AT_LEAST: u8 = 31;
@@ -284,6 +288,8 @@ pub mod wake {
     pub const SOURCE_ATTACKING: u16 = 1 << 5;
     /// Active seat, compared with `ce::head::ACTIVE_SHIFT`.
     pub const DURING_YOUR_TURN: u16 = 1 << 6;
+    /// Active seat and step, compared with `ce::head::ACTIVE_SHIFT`.
+    pub const DURING_STEP: u16 = 1 << 13;
     /// Unclassified dynamic code (`>= DYNAMIC`): forces rebuild at every pull.
     pub const OTHER: u16 = 1 << 7;
     /// Host link and monarch seat mask (`ce::head::MONARCH_SEATS_SHIFT`).
@@ -551,6 +557,7 @@ pub const fn gate(code: u8) -> Gate {
         UNLESS_OTHER_POWER => row(PERMANENTS.at(z::ALL), 0, Elsewhere, None, 0),
         SOURCE_ATTACKING => row(FIGHTS, w::SOURCE_ATTACKING, Build, None, DYN),
         DURING_YOUR_TURN => row(ACTIVE, w::DURING_YOUR_TURN, Walk, None, ARG | NEG | ENT),
+        DURING_STEP => row(ACTIVE, w::DURING_STEP, Walk, None, ARG | NEG | ENT),
         HOST_CONTROLLER_MONARCH | HOST_CONTROLLER_NOT_MONARCH => {
             row(HOST.and(MARK), w::HOST_MONARCH, Walk, None, DYN)
         }

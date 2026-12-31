@@ -16,8 +16,8 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_view::ce::part::case_gate;
 use gx_view::derive::Program;
 
-const ABILITIES: u16 = 0x2800;
-const TRIGGERS: u16 = 0x4800;
+const ABILITIES: u16 = 0x2C00;
+const TRIGGERS: u16 = 0x4C00;
 
 /// Every answer the program gives for card id 1 must be what `want` recorded.
 fn assert_serves(l: &Lowered, want: &CaseRows) {

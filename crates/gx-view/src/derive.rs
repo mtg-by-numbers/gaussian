@@ -241,6 +241,8 @@ pub struct Facts<'a> {
     pub left: u8,
     /// The active seat (13-seat-header byte 2).
     pub active: u8,
+    /// The current step id of the turn plan (CR 500.1).
+    pub step: u8,
     /// The format row (13-seat-header byte 6, `gx-prog::format`), set by
     /// `GameSetup` before any check reads it.
     pub format: u8,
@@ -327,6 +329,12 @@ pub trait Source {
     #[inline]
     fn active_seat(&self) -> u8 {
         self.facts().active
+    }
+
+    /// The step of the turn (the plan's cursor, CR 500.1), without building [`Facts`].
+    #[inline]
+    fn step(&self) -> u8 {
+        self.facts().step
     }
 }
 

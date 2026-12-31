@@ -263,6 +263,19 @@ fn line_fixed(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if let Some((new_set, id, seat)) = bound_share(set) {
+        return bound_fixed(&new_set, id, seat, c, t);
+    }
+    line_fixed_at(players, set, c, t)
+}
+
+/// [`line_fixed`] with no per-seat pick to bind first.
+fn line_fixed_at(
+    players: &PlayerSet,
+    set: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
@@ -304,17 +317,7 @@ fn line_fixed(
             _ => {}
         }
     }
-    if matches!(
-        (set, players),
-        (
-            ObjSet::One(ObjRef::AttachedToSourceLki),
-            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki))
-        ) | (
-            ObjSet::One(ObjRef::AttachedToSource),
-            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))
-        )
-    ) {
-        let host = super::host_lki(t)?;
+    if let Some(host) = attached_host(set, players, t)? {
         t.lines.push(format!("MOVE {host}, #3, #2"));
         return Ok(());
     }
@@ -326,20 +329,7 @@ fn line_fixed(
         PlayerSet::All if matches!(set, ObjSet::Moved(gx_ir::effect::KEPT..)) && !t.batched => {
             sacrifice_all_this_way(set, c, t)
         }
-        PlayerSet::All | PlayerSet::One(PlayerRef::You) => {
-            let ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                ..
-            } = set
-            else {
-                return Err("engine:sacrifice set".into());
-            };
-            if t.this_way.read() && !t.batched {
-                return sacrifice_all_this_way(set, c, t);
-            }
-            each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
-        }
+        PlayerSet::All | PlayerSet::One(PlayerRef::You) => fixed_all(set, c, t),
         _ => Err("engine:sacrifice players".into()),
     }
 }
@@ -907,4 +897,161 @@ pub(super) fn cant_regenerate(o: &str) -> String {
 /// regeneration shield replaces it (CR 701.8, 701.19c).
 pub(super) fn destroy_no_regen(o: &str) -> String {
     format!("DESTROY_NO_REGEN {o}")
+}
+
+/// CR 608.2c, 101.4: inside a loop over players, "the chosen object of that player" is the one
+/// member of the pick's kept set (effect `id`) whose controller is the loop's seat register
+/// (`Relation::TargetPlayer(s)` after binding). Rewrites such a shared-type test to the one
+/// picked object, and returns the set, effect id and seat register of the first one found.
+fn bound_share(set: &ObjSet) -> Option<(ObjSet, u8, u8)> {
+    fn filter(f: &Filter, found: &mut Option<(u8, u8)>) -> Filter {
+        match f {
+            Filter::AllOf(v) => Filter::AllOf(v.iter().map(|x| filter(x, found)).collect()),
+            Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(|x| filter(x, found)).collect()),
+            Filter::Not(x) => Filter::Not(Box::new(filter(x, found))),
+            Filter::SharesWithSet(p, s) => {
+                if let ObjSet::MovedWhere(id, inner) = &**s
+                    && let Filter::Controller(Relation::TargetPlayer(seat)) = &**inner
+                    && let Some(p) = match p {
+                        gx_ir::filter::SetProp::Colours => Some(gx_ir::filter::SharedProp::Colours),
+                        gx_ir::filter::SetProp::CardTypes => {
+                            Some(gx_ir::filter::SharedProp::CardTypes)
+                        }
+                        gx_ir::filter::SetProp::CreatureTypes => {
+                            Some(gx_ir::filter::SharedProp::CreatureTypes)
+                        }
+                        _ => None,
+                    }
+                {
+                    if found.is_some_and(|(i, r)| (i, r) != (*id, *seat)) {
+                        return f.clone();
+                    }
+                    *found = Some((*id, *seat));
+                    return Filter::SharesWith(p, ObjRef::Picked(u8::MAX));
+                }
+                f.clone()
+            }
+            other => other.clone(),
+        }
+    }
+    fn objset(s: &ObjSet, found: &mut Option<(u8, u8)>) -> ObjSet {
+        match s {
+            ObjSet::Zone {
+                zone,
+                players,
+                filter: f,
+            } => ObjSet::Zone {
+                zone: *zone,
+                players: *players,
+                filter: filter(f, found),
+            },
+            ObjSet::Without(all, those) => {
+                ObjSet::Without(Box::new(objset(all, found)), Box::new(objset(those, found)))
+            }
+            ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| objset(x, found)).collect()),
+            other => other.clone(),
+        }
+    }
+    let mut found = None;
+    let new = objset(set, &mut found);
+    found.map(|(id, seat)| (new, id, seat))
+}
+
+/// Emits the loop over the kept set of `id` that leaves the register holding its one member
+/// controlled by `seat`.
+fn chosen_seat_pick(id: u8, seat: u8, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let set = super::results::moved_reg(id, t)?;
+    let (r, m, k) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{r}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!(
+        "GET r{k}, r{m}, #{}",
+        gx_prog::filter::prop::CONTROLLER
+    ));
+    t.lines.push(format!("EQ r{k}, r{k}, r{seat}"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("LOAD r{r}, r{m}"));
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines[head] = format!("FOR_EACH_IN r{m}, s{set}, #{end}");
+    // Wrong compile (scenario mutant, CR 608.2c): every pick passes, so the last one stays.
+    let pass = if crate::toggle::on("pick-of-any-seat") {
+        skip + 1
+    } else {
+        next
+    };
+    t.lines[skip] = format!("JUMP_IF_NOT r{k}, #{pass}");
+    Ok(r)
+}
+
+/// Whether `set` is a battlefield set (or all of one without some).
+fn holds_ground(set: &ObjSet) -> bool {
+    let ground = |s: &ObjSet| {
+        matches!(
+            s,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            }
+        )
+    };
+    match set {
+        ObjSet::Without(all, _) => ground(all),
+        other => ground(other),
+    }
+}
+
+/// A fixed sacrifice of the set `new_set` with the per-seat pick register of `id` in place.
+fn bound_fixed(
+    new_set: &ObjSet,
+    id: u8,
+    seat: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let chosen = chosen_seat_pick(id, seat, t)?;
+    t.picked.push(chosen);
+    let out = line_fixed_at(&PlayerSet::All, new_set, c, t);
+    t.picked.pop();
+    out
+}
+
+/// The host of a sacrificed Aura that leaves with its host (CR 704.5m), else `None`.
+fn attached_host(
+    set: &ObjSet,
+    players: &PlayerSet,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    const HOST_SET: [ObjRef; 2] = [ObjRef::AttachedToSourceLki, ObjRef::AttachedToSource];
+    let mut host = None;
+    for r in HOST_SET {
+        if matches!(
+            (set, players),
+            (
+                ObjSet::One(s),
+                PlayerSet::One(PlayerRef::ControllerOf(c))
+            ) if *s == r && *c == r
+        ) {
+            host = Some(r);
+        }
+    }
+    match host {
+        Some(_) => super::host_lki(t).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// A fixed sacrifice of a battlefield set by its controller.
+fn fixed_all(set: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !holds_ground(set) {
+        return Err("engine:sacrifice set".into());
+    }
+    if t.this_way.read() && !t.batched {
+        return sacrifice_all_this_way(set, c, t);
+    }
+    each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
 }

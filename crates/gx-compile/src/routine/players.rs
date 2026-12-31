@@ -545,6 +545,7 @@ fn makes_or_moves(e: &Effect) -> bool {
             | Effect::PutAttached { .. }
             | Effect::Move(..)
             | Effect::PutOntoBattlefieldWithCounters { .. }
+            | Effect::Sacrifice { one: false, .. }
             | Effect::SetLife(..)
     )
 }
@@ -817,6 +818,15 @@ fn bind_dice(x: &gx_ir::effect::Dice, k: u8, r: u8) -> Effect {
     }))
 }
 
+/// [`bind`] for a whole-set sacrifice whose set names the loop's player (CR 608.2c).
+fn sacrifice_bound(e: &Effect, k: u8, r: u8) -> Effect {
+    let mut out = e.clone();
+    if let Effect::Sacrifice { set: s, .. } = &mut out {
+        *s = super::bound_count::set(s, k, r);
+    }
+    out
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -842,6 +852,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::LosePlayerCounters(..) | Effect::PutPlayerCounters { .. } => {
             counters_bound(e, k, r)
         }
+        Effect::Sacrifice { .. } => sacrifice_bound(e, k, r),
         Effect::PreventToPlayers {
             players,
             sources,

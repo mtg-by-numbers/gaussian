@@ -455,6 +455,7 @@ mod table_tests {
                 true,
                 true,
             ),
+            sc::DURING_STEP => (0, d::DURING_STEP, true, false, 2, false, true, true, true),
             sc::HOST_CONTROLLER_MONARCH | sc::HOST_CONTROLLER_NOT_MONARCH => {
                 (0, d::HOST_MONARCH, true, false, 1, false, true, true, true)
             }

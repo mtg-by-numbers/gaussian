@@ -196,9 +196,14 @@ pub const fn reach_src_at(s: usize) -> usize {
 }
 
 /// The active player `chars` last walked with, plus one; 0 for none
-/// ([`ACTIVE_SHIFT`]).
+/// ([`ACTIVE_SHIFT`]): the low nibble of that byte, the step in the high nibble.
 pub(crate) fn walked_active(orders: &[u8]) -> u8 {
-    (u32_at(orders, DYN_CODES) >> ACTIVE_SHIFT) as u8
+    ((u32_at(orders, DYN_CODES) >> ACTIVE_SHIFT) as u8) & 0x0f
+}
+
+/// The step `chars` last walked with, plus one; 0 for none.
+pub(crate) fn walked_step(orders: &[u8]) -> u8 {
+    (((u32_at(orders, DYN_CODES) >> ACTIVE_SHIFT) as u8) >> 4) & 0x0f
 }
 
 /// The departed seats `chars` last walked with ([`LEFT_SHIFT`]).
@@ -214,7 +219,14 @@ pub(crate) fn set_walked_left(orders: &mut [u8], left: u8) {
 
 /// Records that `chars` walked with active player `seat` ([`walked_active`]).
 pub(crate) fn set_walked_active(orders: &mut [u8], seat: u8) {
-    let word = u32_at(orders, DYN_CODES) & !(0xff << ACTIVE_SHIFT);
+    let word = u32_at(orders, DYN_CODES) & !(0x0f << ACTIVE_SHIFT);
     let seat = u32::from(seat) + 1;
     set_u32(orders, DYN_CODES, word | (seat << ACTIVE_SHIFT));
+}
+
+/// Records that `chars` walked with step `step` ([`walked_step`]).
+pub(crate) fn set_walked_step(orders: &mut [u8], step: u8) {
+    let word = u32_at(orders, DYN_CODES) & !(0xf0 << ACTIVE_SHIFT);
+    let step = u32::from(step) + 1;
+    set_u32(orders, DYN_CODES, word | (step << (ACTIVE_SHIFT + 4)));
 }

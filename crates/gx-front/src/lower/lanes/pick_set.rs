@@ -297,7 +297,25 @@ impl Reads<'_> {
     fn mark(&self, v: &Value) -> Option<Value> {
         let a = args(v);
         let whose = |x: &Value| args(x).clone();
+        let bound = |x: &Value| {
+            kind(x) == Some("Bound")
+                && args(x).int().is_some_and(|b| {
+                    self.each.is_some_and(|(_, k)| i64::from(k) == b)
+                })
+        };
+        let picked_by_player = |x: &Value| {
+            !self.prepared
+                && self.each.is_some()
+                && field(args(x), "what").str() == Some("Selected")
+                && bound(field(args(x), "by"))
+        };
         let new = match kind(v) {
+            // CR 608.2c, 101.4: the one object this player of the loop chose, as it is now.
+            Some("Earlier") if picked_by_player(v) => Some(with(
+                &with(v, super::m1_thisway::EFFECT, Value::Int(self.id)),
+                crate::lower::results::HOW,
+                Value::Str("picked".into()),
+            )),
             Some("Matching") => self.names(field(a, "objects")).map(|k| {
                 kept_where(whose(&k), field(a, "filter"))
             }),
@@ -443,6 +461,12 @@ fn holds(v: &Value, id: i64) -> bool {
     match kind(v) {
         Some(KEPT_SET | KEPT_ONE) => a.int() == Some(id),
         Some(KEPT_WHERE) => field(a, "id").int() == Some(id),
+        Some(_)
+            if v.get(crate::lower::results::HOW).is_some()
+                && v.get(super::m1_thisway::EFFECT).and_then(Value::int) == Some(id) =>
+        {
+            true
+        }
         _ => match v {
             Value::Obj(m) => m.iter().any(|(_, x)| holds(x, id)),
             Value::Arr(xs) => xs.iter().any(|x| holds(x, id)),
@@ -891,6 +915,16 @@ fn binds(v: &Value) -> bool {
         }
 }
 
+/// A pick whose result the parser left unset is read only as "what this player chose"
+/// (`Earlier Selected` by the loop's `Bound`), never by a result number.
+fn pick_result(r: Option<i64>, each: bool) -> Result<i64, Refusal> {
+    match r {
+        Some(r) if (0..STEPS).contains(&r) => Ok(r),
+        None | Some(4_294_967_295) if each => Ok(GIVEN_UP),
+        _ => Err(shape("pick read")),
+    }
+}
+
 /// A `ChooseObjects` with result `r`, then `rest`; `shown`: whose hand was revealed right before;
 /// `each`: the loop it stands in alone; `votes`: each pick is a vote.
 fn chosen(
@@ -900,7 +934,7 @@ fn chosen(
     (base, shown, each): (usize, Option<PlayerSet>, Option<(Seats, u8)>),
     votes: bool,
 ) -> Result<Vec<Effect>, Refusal> {
-    let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
+    let r = pick_result(r, each.is_some())?;
     let (mut at_random, mut enters, mut kinds, mut rule) = (false, false, None, None);
     for c in field(x, "constraints").arr().unwrap_or(&[]) {
         match (c.str(), c.get("CanMoveTo")) {

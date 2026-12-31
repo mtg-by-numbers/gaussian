@@ -7,8 +7,9 @@
 //! `routine::word` gathers on it: lowered to one `UpTo(base, 0)` place, a `TargetCount` and
 //! `ObjSet::RunWord` for each `Targets(p)`, `p` the word's slot. Each spec before it is one
 //! fixed target ("target player", "target creature you control") and keeps its own place, so
-//! the word's place is the last and its picks follow it (CR 115.1, 601.2c). Any other shape
-//! keeps the eight-place spread.
+//! the word's place is the last and its picks follow it (CR 115.1, 601.2c). A word printed
+//! before those specs is lowered as if it stood last ([`moved`]), so its picks are chosen
+//! after them. Any other shape keeps the eight-place spread.
 //!
 //! The effects on the word: destroy, tap, untap, skip the next untap, counters, doubling the
 //! counters of each, damage to each from another place or the source, a move to another zone
@@ -48,7 +49,7 @@ use gx_ir::effect::{
     Body, Destination, Effect, KeywordAct, Recipient, Target, TargetBase, TargetCount, TargetForm,
     TargetKind, TargetTotal, TotalCap, TotalProp,
 };
-use gx_ir::filter::{Filter, ObjSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value as Num;
 
@@ -347,7 +348,12 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
         Effect::Continuous(c) => c.on == Recipient::Objects(ObjSet::RunWord),
         Effect::CreateTokenCopiesEach(k) => w(&k.of),
         // CR 608.2c, 608.2f: "for each of them, ...", the body once per pick.
-        Effect::ForEachObject(x) => w(&x.set) && !names_word(&format!("{:?}", x.body), p),
+        Effect::ForEachObject(x) => {
+            // The word's picks, or those and other targets of the body.
+            let with_others = matches!(&x.set, ObjSet::Union(v) if v.first() == Some(&ObjSet::RunWord)
+                && v[1..].iter().all(|s| matches!(s, ObjSet::One(ObjRef::Target(i)) if *i < p)));
+            (w(&x.set) || with_others) && !names_word(&format!("{:?}", x.body), p)
+        }
         Effect::KeywordAct(a) => {
             matches!(&**a, KeywordAct::PhaseOut(s) | KeywordAct::AirbendEach(s) | KeywordAct::BecomeBlocked(s) if w(s))
         }
@@ -439,7 +445,286 @@ pub(in crate::lower) fn gathers(effects: &[Effect], t: Option<&Target>, p: u8) -
 /// The ability `a` lowered with its variable word as one place and a run word,
 /// or `None` when `a` is not that shape (it keeps the spread).
 pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
-    lone(a, None).or_else(|| one_or_more(a))
+    lone(a, None)
+        .or_else(|| moved(a))
+        .or_else(|| one_or_more(a))
+}
+
+/// A word printed before other targets (CR 115.1, 601.2c): lowered as if it stood last, where its picks are
+/// kept and chosen after the other places. `None` for any other shape.
+fn moved(a: &Value) -> Option<Ability> {
+    let since = crate::fields::mark();
+    let (out, q) = word_last(a)?;
+    let lowered = lone(&out, None)?;
+    crate::fields::read_rewritten(since, a, &out);
+    // The specs changed places, so each is credited against where it went.
+    let (old, new) = (specs_of(a)?, specs_of(&out)?);
+    for (i, t) in old.iter().enumerate() {
+        let j = match i.cmp(&q) {
+            core::cmp::Ordering::Less => i,
+            core::cmp::Ordering::Equal => new.len() - 1,
+            core::cmp::Ordering::Greater => i - 1,
+        };
+        crate::fields::read_rewritten(since, t, new.get(j)?);
+        // CR 115.3: "other" than the word is written on the word, which is chosen after it.
+        if i != q
+            && let Some(f) = t.get("filter")
+        {
+            consume_word_apart(f, i64::try_from(q).ok()?);
+        }
+    }
+    Some(lowered)
+}
+
+/// The target specs of `a`, an ability with no modes.
+fn specs_of(a: &Value) -> Option<&[Value]> {
+    let mut x = a;
+    while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        x = x.get("args")?.get("ability")?;
+    }
+    x.get("args")?.get("announcement")?.get("targets")?.arr()
+}
+
+/// Whether `f` is "not one of the targets of word `q`".
+fn apart_from(f: &Value, q: i64) -> bool {
+    total_word::not_in_set_targets(f) == Some(q)
+}
+
+/// Marks the "not one of the word" atom of the filter `f` of another spec as read.
+fn consume_word_apart(f: &Value, q: i64) {
+    let atoms = match f.get("kind").and_then(Value::str) {
+        Some("AllOf") => f.get("args").and_then(Value::arr).unwrap_or(&[]),
+        _ => core::slice::from_ref(f),
+    };
+    for x in atoms.iter().filter(|x| apart_from(x, q)) {
+        crate::fields::consume(x, "CR 115.3: kept on the word's own filter");
+    }
+}
+
+/// `a` with its one variable word moved behind the other specs, and the slot it had; each later reference to
+/// a target moves with it, and "other than the word" of another spec becomes "not that target" of the word.
+fn word_last(a: &Value) -> Option<(Value, usize)> {
+    let mut out = a.clone();
+    let args = field_mut(inner(&mut out)?, "args")?;
+    let specs = args.get("announcement")?.get("targets")?.arr()?;
+    let n = specs.len();
+    let mut words = (0..n).filter(|&i| variable(&specs[i]).is_some());
+    let (q, more) = (words.next()?, words.next());
+    // Each spec stands at its own slot, as every lane asks.
+    let placed =
+        |(i, t): (usize, &Value)| t.get("slot").and_then(Value::int) == i64::try_from(i).ok();
+    if !specs.iter().enumerate().all(placed) {
+        return None;
+    }
+    // A word with a total keeps the places of the spread, which hold it (CR 601.2c).
+    if more.is_some() || q + 1 == n || summed(&specs[q], false).is_some() {
+        return None;
+    }
+    let map = total_word::Map::moved(i64::try_from(q).ok()?, i64::try_from(n).ok()?);
+    let Value::Obj(fields) = args else {
+        return None;
+    };
+    for (key, v) in fields.iter_mut() {
+        if key == "announcement" {
+            let Value::Arr(list) = field_mut(v, "targets")? else {
+                return None;
+            };
+            let word = list.remove(q);
+            list.push(word);
+            for (j, t) in list.iter_mut().enumerate() {
+                *field_mut(t, "slot")? = Value::Int(i64::try_from(j).ok()?);
+                total_word::rewrite(field_mut(t, "filter")?, &map);
+            }
+            keep_apart(list)?;
+        } else {
+            total_word::rewrite(v, &map);
+        }
+    }
+    Some((out, q))
+}
+
+/// Moves "other than the word" from each spec before the word, `list`'s last, to the word's filter as "not that
+/// target": the word is chosen after them (CR 115.3).
+fn keep_apart(list: &mut [Value]) -> Option<()> {
+    let (word, others) = list.split_last_mut()?;
+    let last = i64::try_from(others.len()).ok()?;
+    for (j, o) in others.iter_mut().enumerate() {
+        // Wrong lowering (CR 115.3): the word may take the "other" target again.
+        if !take_apart(field_mut(o, "filter")?, last)
+            || crate::toggle::on("moved-word-repeats-the-other")
+        {
+            continue;
+        }
+        let other = object(vec![
+            ("slot", Value::Int(i64::try_from(j).ok()?)),
+            ("index", Value::Int(0)),
+        ]);
+        let not = node("Not", node("SameObject", node("Target", other)));
+        let f = field_mut(word, "filter")?;
+        let was = core::mem::replace(f, Value::Null);
+        *f = node("AllOf", Value::Arr(vec![was, not]));
+    }
+    Some(())
+}
+
+/// Takes "not one of the targets of the word (slot `q`)" out of the filter `f`; whether it was there.
+fn take_apart(f: &mut Value, q: i64) -> bool {
+    if apart_from(f, q) {
+        *f = object(vec![("kind", Value::Str("Any".into()))]);
+        return true;
+    }
+    if f.get("kind").and_then(Value::str) != Some("AllOf") {
+        return false;
+    }
+    let Some(Value::Arr(atoms)) = field_mut(f, "args") else {
+        return false;
+    };
+    let n = atoms.len();
+    atoms.retain(|x| !apart_from(x, q));
+    atoms.len() < n
+}
+
+/// Permanents of the word (slot `p`) given to a player, and cards drawn for those that changed hands: the player of an earlier place gains each pick in turn
+/// (CR 613.1b, 611.2a), and the draw is one card for each pick that player then controls (CR 608.2c, 121.2).
+/// The instructions it rewrote go to `rewrote`.
+fn of_given(x: &mut Value, p: i64, rewrote: &mut Vec<usize>) -> Option<()> {
+    let Value::Arr(list) = field_mut(field_mut(x, "body")?, "instructions")? else {
+        return None;
+    };
+    let kind = |v: &Value| v.get("kind").and_then(Value::str).map(str::to_owned);
+    let only = |v: &Value, keys: &[&str]| crate::lower::statics::check_keys(v, keys).is_ok();
+    let (mut to, mut result) = (None, None);
+    for (k, i) in list.iter_mut().enumerate() {
+        let Some(op) = i.get("args").and_then(|a| a.get("operation")) else {
+            continue;
+        };
+        let (what, a) = (kind(op), op.get("args"));
+        let Some(a) = a else {
+            continue;
+        };
+        if let (None, Some("CreateContinuousEffect")) = (&to, what.as_deref()) {
+            let set = a.get("affected").and_then(|x| x.get("Objects"));
+            let word = set.is_some_and(|s| {
+                kind(s).as_deref() == Some("Targets")
+                    && s.get("args").and_then(Value::int) == Some(p)
+            });
+            let [change] = a.get("changes").and_then(Value::arr)? else {
+                continue;
+            };
+            let given = change
+                .get("args")
+                .filter(|_| kind(change).as_deref() == Some("SetController"));
+            let Some(given) = given.filter(|g| kind(g).as_deref() == Some("Target")) else {
+                continue;
+            };
+            let keys = ["affected", "changes", "duration", "evaluation", "source"];
+            if !word || !only(a, &keys) {
+                continue;
+            }
+            to = Some(given.clone());
+            result = i.get("args")?.get("result").and_then(Value::int);
+            let one = node("One", node("Bound", Value::Int(0)));
+            let mut act = i.clone();
+            let op = field_mut(field_mut(&mut act, "args")?, "operation")?;
+            *field_mut(field_mut(op, "args")?, "affected")? = object(vec![("Objects", one)]);
+            *i = for_each(p, act);
+            rewrote.push(k);
+        } else if let (Some(to), Some("Draw")) = (&to, what.as_deref()) {
+            let n = a.get("amount")?;
+            let of = n
+                .get("args")
+                .filter(|_| kind(n).as_deref() == Some("CountObjects"));
+            let these = of.is_some_and(|s| {
+                kind(s).as_deref() == Some("Affected")
+                    && s.get("args").and_then(Value::int) == result
+            });
+            if !these || !only(a, &["amount", "players"]) {
+                continue;
+            }
+            let mut act = i.clone();
+            let op = field_mut(field_mut(&mut act, "args")?, "operation")?;
+            *field_mut(field_mut(op, "args")?, "amount")? = object(vec![
+                ("kind", Value::Str("Constant".into())),
+                ("args", Value::Int(1)),
+            ]);
+            let theirs = node("ControlledBy", node("One", to.clone()));
+            // Wrong lowering (CR 608.2c): a card for each pick, gained or not.
+            let filter = if crate::toggle::on("draws-for-what-was-not-gained") {
+                object(vec![("kind", Value::Str("Any".into()))])
+            } else {
+                theirs
+            };
+            let test = object(vec![
+                ("object", node("Bound", Value::Int(0))),
+                ("filter", filter),
+            ]);
+            let branch = object(vec![
+                ("condition", node("ObjectMatches", test)),
+                ("then", steps(vec![act])),
+                ("otherwise", steps(Vec::new())),
+            ]);
+            *i = for_each(p, node("If", branch));
+            rewrote.push(k);
+        }
+    }
+    Some(())
+}
+
+/// "Those creatures and that creature each deal damage" over the word (slot `p`): the battlefield's permanents
+/// that are the word's or another target (CR 608.2b), as the set of those, one damage each (CR 120.3).
+/// The place of each instruction it rewrote goes to `rewrote`.
+fn of_sources(x: &mut Value, p: i64, rewrote: &mut Vec<usize>) -> Option<()> {
+    let Value::Arr(list) = field_mut(field_mut(x, "body")?, "instructions")? else {
+        return None;
+    };
+    for (k, i) in list.iter_mut().enumerate() {
+        let op = field_mut(i, "args").and_then(|a| field_mut(a, "operation"));
+        let Some(op) =
+            op.filter(|o| o.get("kind").and_then(Value::str) == Some("DealDamageFromEach"))
+        else {
+            continue;
+        };
+        let sources = field_mut(field_mut(op, "args")?, "sources")?;
+        if let Some(set) = word_and_targets(sources, p) {
+            *sources = set;
+            rewrote.push(k);
+        }
+    }
+    Some(())
+}
+
+/// The union that the battlefield zone `v` of "is one of the word's (slot `p`) or is that target" means.
+fn word_and_targets(v: &Value, p: i64) -> Option<Value> {
+    let zone = v
+        .get("args")
+        .filter(|_| v.get("kind").and_then(Value::str) == Some("Zone"))?;
+    let filter = zone.get("filter")?;
+    if zone.get("kind")?.str() != Some("Permanent")
+        || zone.get("scope")?.get("Shared")?.str() != Some("Battlefield")
+        || filter.get("kind")?.str() != Some("AnyOf")
+    {
+        return None;
+    }
+    let mut word = None;
+    let mut others = Vec::new();
+    for arm in filter.get("args")?.arr()? {
+        let args = arm.get("args")?;
+        match arm.get("kind")?.str()? {
+            "InSet"
+                if args.get("kind")?.str() == Some("Targets")
+                    && args.get("args").and_then(Value::int) == Some(p) =>
+            {
+                word = Some(args.clone());
+            }
+            "SameObject" if args.get("kind")?.str() == Some("Target") => {
+                others.push(node("One", args.clone()));
+            }
+            _ => return None,
+        }
+    }
+    let mut arms = vec![word?];
+    arms.extend(others);
+    Some(node("Union", Value::Arr(arms)))
 }
 
 /// "One or more target creatures become red until end of turn" (CR 601.2c, 115.3): one target, and
@@ -673,9 +958,7 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
         return None;
     }
     *field_mut(&mut spec, "count")? = Value::Null;
-    let mut rewrote = Vec::new();
-    of_tapped(args, p, &mut rewrote);
-    of_prevented(args, p, &mut rewrote);
+    let looped = Looped::over(args, p);
     let Value::Obj(fields) = args else {
         return None;
     };
@@ -714,8 +997,59 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     // #3536: the rewritten copy lowered in `a`'s place, so the members the rewrite
     // changed (the word's count, each reference to it in the body) were read.
     crate::fields::read_rewritten(since, a, &out);
-    credit_looped(since, a, &out, &rewrote);
+    looped.credit(since, a, &out)?;
     Some(lowered)
+}
+
+/// The instructions of a body that were rewritten so that they read the word one pick at a time, or as a set
+/// with other targets.
+struct Looped {
+    rewrote: Rewrote,
+    sourced: Vec<usize>,
+    given: Vec<usize>,
+}
+
+impl Looped {
+    /// Rewrites the instructions of ability arguments `args` that name the word (slot `p`).
+    fn over(args: &mut Value, p: i64) -> Self {
+        let mut out = Self {
+            rewrote: Vec::new(),
+            sourced: Vec::new(),
+            given: Vec::new(),
+        };
+        of_tapped(args, p, &mut out.rewrote);
+        of_prevented(args, p, &mut out.rewrote);
+        of_sources(args, p, &mut out.sourced);
+        of_given(args, p, &mut out.given);
+        out
+    }
+
+    /// Credits to the instructions of `a` what lowering `out` read of the rewritten ones (#3536).
+    fn credit(&self, since: crate::fields::Mark, a: &Value, out: &Value) -> Option<()> {
+        credit_looped(since, a, out, &self.rewrote);
+        for k in &self.sourced {
+            let k = k.to_string();
+            let at = [
+                "args",
+                "body",
+                "instructions",
+                &k,
+                "args",
+                "operation",
+                "args",
+                "sources",
+            ];
+            crate::fields::consume(member(a, &at)?, "CR 608.2c: lowered as the set it filters");
+        }
+        for k in &self.given {
+            let at = ["args", "body", "instructions", &k.to_string(), "args"];
+            crate::fields::consume(
+                member(a, &at)?,
+                "CR 608.2f: lowered as one instruction for each pick",
+            );
+        }
+        Some(())
+    }
 }
 
 /// The word `t` at slot `p` of a `triggered` ability or another: its spec without a total or comparison of the picks (CR

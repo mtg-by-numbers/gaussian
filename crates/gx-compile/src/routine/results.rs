@@ -888,7 +888,9 @@ pub(super) fn record_this_way_reg(t: &mut Text<'_>, reg: u8) {
 
 /// The set register effect `k` left, when nothing since has changed it.
 pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
-    set_at(usize::from(k), false, t)
+    // A pick's kept set is written by the choice itself, so an open batch holds back nothing of it
+    // (CR 101.4).
+    set_at(usize::from(k), super::pick::kept(k), t)
 }
 
 /// `Count(Moved(k))`: the size of the set effect `k`'s move left.

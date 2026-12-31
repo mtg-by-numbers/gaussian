@@ -26,6 +26,9 @@ pub(super) fn filter(f: &Filter, k: u8, to: Relation) -> Filter {
         Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(|x| filter(x, k, to)).collect()),
         Filter::Not(x) => Filter::Not(Box::new(filter(x, k, to))),
         Filter::Controller(x) => Filter::Controller(rel(x)),
+        // CR 608.2c: what this player's chosen object shares a type with.
+        Filter::SharesWithSet(p, s) => Filter::SharesWithSet(*p, Box::new(within(s, k, to))),
+        Filter::SharesWithOther(p, s) => Filter::SharesWithOther(*p, Box::new(within(s, k, to))),
         Filter::Owner(x) => Filter::Owner(rel(x)),
         Filter::AttackingPlayer(x) => Filter::AttackingPlayer(rel(x)),
         // CR 608.2d: "the greatest power among creatures that player controls".
@@ -60,6 +63,10 @@ pub(super) fn within(s: &ObjSet, k: u8, to: Relation) -> ObjSet {
             filter: filter(f, k, to),
         },
         ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to))),
+        ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(*i, Box::new(filter(f, k, to))),
+        ObjSet::Without(all, those) => {
+            ObjSet::Without(Box::new(within(all, k, to)), Box::new(within(those, k, to)))
+        }
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| within(x, k, to)).collect()),
         other => other.clone(),
     }
@@ -148,6 +155,9 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
         ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to(r)))),
         // CR 108.3, 608.2c: "the cards they discarded this way" are those they own.
         ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(*i, Box::new(filter(f, k, to(r)))),
+        ObjSet::Without(all, those) => {
+            ObjSet::Without(Box::new(set(all, k, r)), Box::new(set(those, k, r)))
+        }
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| set(x, k, r)).collect()),
         other => other.clone(),
     }

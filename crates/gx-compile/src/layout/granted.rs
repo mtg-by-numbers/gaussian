@@ -768,6 +768,9 @@ fn grant_static(
         && !s.changes.iter().any(
             |c| matches!(c, Change::Rule(x) if matches!(&**x, gx_ir::rule::Rule::MaxBlockers(_))),
         )
+        && !s.changes.iter().any(
+            |c| matches!(c, Change::Rule(x) if matches!(&**x, gx_ir::rule::Rule::CantHappen(_))),
+        )
     {
         return granted_rules(s);
     }
@@ -828,6 +831,31 @@ fn blocker_limit_row(
     }))
 }
 
+/// The row of a granted static about objects: what can't happen to them as rows of the can't class
+/// (CR 614.17b), the rest as a printed one has it.
+fn object_row(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    combat: &mut Vec<gx_prog::combat::Check>,
+    list: &mut Vec<Granted>,
+) -> Result<crate::statics::StaticRow, Refusal> {
+    let (mut filters, mut conds) = (Vec::new(), Vec::new());
+    let mut row = crate::statics::StaticRow::default();
+    let mut pf =
+        crate::replace::ProgFilters::with_conds(st, &mut filters, &mut conds, &mut row.repl_bodies);
+    let rest = crate::replace::cant::object_events(s, &mut pf, &mut row.repl)?;
+    if !filters.is_empty() || !conds.is_empty() {
+        return Err("engine:granted static condition".into());
+    }
+    let Some(rest) = rest else { return Ok(row) };
+    let made = crate::statics::row_with(&rest, st, combat, list)?;
+    Ok(crate::statics::StaticRow {
+        repl: row.repl,
+        repl_bodies: row.repl_bodies,
+        ..made
+    })
+}
+
 /// Compiles a granted static ability onto `list` and returns `Op::GrantStatic(k)`.
 fn compile_static(
     s: &gx_ir::statics::StaticAbility,
@@ -865,12 +893,16 @@ fn compile_static(
         }
     } else {
         let (mut combat, was) = (Vec::new(), list.len());
-        let row = crate::statics::row_with(s, st, &mut combat, list)?;
+        let row = object_row(s, st, &mut combat, list)?;
         no_giver(list, was)?;
         if !combat.is_empty() {
             return Err("engine:granted static combat".into());
         }
-        if row.parts.is_empty() || row.parts.len() > 8 || row.ascend || row.yard {
+        if (row.parts.is_empty() && row.repl.is_empty())
+            || row.parts.len() > 8
+            || row.ascend
+            || row.yard
+        {
             return Err("engine:granted ability kind".into());
         }
         if row.cond_tree.is_some() {
