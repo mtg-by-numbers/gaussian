@@ -319,17 +319,39 @@ fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         (face == action::PLAY_LAND || !back_kept()) && exile_permit::land_permitted(cx, seat, slot);
     let prog = cx.env.derive.prog;
     let n = cx.g.regions().n;
+    let discarded = discarded_at(cx.g, slot);
     cx.g.regions()
         .slots
         .get(usize::from(slot))
         .filter(|s| {
             permitted
+                || (face == action::PLAY_LAND && mayhem(prog, s, seat, discarded))
                 || s.zone == zone::hand(usize::from(seat))
                 || (face == action::PLAY_LAND && on_adventure(s, seat, n))
         })
         .is_some_and(|s| {
             face < 2 && land_faces(prog, prog.features().faces, s.card) & (1 << face) != 0
         })
+}
+
+/// Whether the card now in `slot` arrived where it is by being discarded this turn.
+pub(super) fn discarded_at<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    let incarnation = (g.regions().slots.get(usize::from(slot))).map_or(0, |s| s.incarnation);
+    crate::marks::discarded(g, ObjRef { slot, incarnation }.to_u32())
+}
+
+/// Whether the card in `s` has mayhem without a cost and lies in `seat`'s graveyard, `discarded` there this turn:
+/// then they may play it (CR 702.187c).
+pub(super) fn mayhem(
+    prog: &dyn gx_view::derive::Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    seat: u8,
+    discarded: bool,
+) -> bool {
+    // Engine point (CR 702.187c): wrong, a card that was milled may be played too.
+    let was = discarded || gx_state::mutant::on("mayhem-land-of-any-card");
+    was && s.zone == zone::graveyard(usize::from(seat))
+        && prog.casting(s.card, 0).iter().any(|c| c.mayhem())
 }
 
 /// The bit of a land play's action byte that says which use of a permission it takes, when it can be

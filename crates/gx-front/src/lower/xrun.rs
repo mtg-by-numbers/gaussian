@@ -73,6 +73,9 @@ pub(in crate::lower) fn word(t: &Value, p: i64) -> Option<(bool, bool)> {
 /// Whether the spec `t` names objects, or objects and players ("any target", CR 115.4).
 fn names_objects(t: &Value) -> bool {
     let kind = t.get("kind");
+    if let Some(specs) = kind.and_then(|k| k.get("Union")).and_then(Value::arr) {
+        return !specs.is_empty() && specs.iter().all(names_objects);
+    }
     kind.is_some_and(|k| k.get("Object").is_some() || k.str() == Some("DamageRecipient"))
 }
 

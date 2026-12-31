@@ -1,0 +1,94 @@
+# Four seats. A real creature (Oracle id 66630640-9605-44da-afdf-eb9d458d056f) enters: return up
+# to one other target permanent you control; if you do, a +1/+1 counter on it (CR 118.12, 608.2c,
+# 115.6). With no target nothing is returned and no counter comes. A returned token counts, and so
+# does a commander that goes to the command zone instead (CR 903.9b). A target destroyed in answer
+# stops the ability (CR 608.2b).
+scenario a-real-return-of-up-to-one-gives-a-counter-only-when-something-was-returned
+cites 118.12 115.6
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger zone counters oracle multiplayer commander
+def "Grove Keeper" oracle 66630640-9605-44da-afdf-eb9d458d056f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Moss Bear" battlefield as @boss
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Moss Bear" as @tok token
+card p1 battlefield "Moss Bear" as @tok2 token
+card p2 battlefield "Moss Bear" as @theirs
+card p1 hand "Grove Keeper" as @n1
+card p1 hand "Grove Keeper" as @n2
+card p1 hand "Grove Keeper" as @n3
+card p1 hand "Grove Keeper" as @n4
+card p1 hand "Grove Keeper" as @n5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @n1 battlefield
+[expect]
+offered target @bear
+offered target @tok
+offered choose done
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @bear hand
+counter @n1 +1/+1 1
+count p1 stack 0
+[actions]
+p1 op MOVE @n2 battlefield
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @n2 +1/+1 0
+counter @n1 +1/+1 1
+zone @tok battlefield
+count p1 stack 0
+[actions]
+p1 op MOVE @n3 battlefield
+p1 choose target @tok
+p1 op DESTROY @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @n3 +1/+1 0
+count p1 stack 0
+[actions]
+p1 op MOVE @n4 battlefield
+p1 choose target @tok2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @n4 +1/+1 1
+[actions]
+p1 op MOVE @n5 battlefield
+p1 choose target @boss
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+[expect]
+counter @n5 +1/+1 1
+counter @n2 +1/+1 0
+zone @boss command
+zone @theirs battlefield
+life p1 40

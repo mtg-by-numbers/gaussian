@@ -250,7 +250,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LinkedFirstOnly,
         &["607.3"],
-        &["a-reader-of-the-exiled-card-acts-on-each-card-exiled"],
+        &[
+            "a-reader-of-the-exiled-card-acts-on-each-card-exiled",
+            "a-real-imprint-of-two-artifacts-of-mana-value-zero-costs-nothing-and-copies-both",
+        ],
     ),
     (
         M::SourceQualityIgnored,

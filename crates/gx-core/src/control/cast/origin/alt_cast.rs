@@ -715,6 +715,12 @@ pub(super) fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let (card, face) = face_of(cx.g, o).ok_or(StepError::OutOfRange)?;
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         ruled::take(cx, f, (seat, o.slot, card, face), way)?;
+        // CR 702.185a: a given cost of a keyword is that keyword's cost.
+        let keyword = ruled::paid(cx, f, o).map_or(0, |c| c.given_keyword());
+        // Engine point: wrong, nothing says which cost was paid.
+        if keyword != 0 && !gx_state::mutant::on("given-keyword-cost-not-marked") {
+            super::designate_alt(cx, o, Some(keyword))?;
+        }
     } else if ruled::asked(cx, f) != 0 {
         ruled::keep(cx, f, 0)?;
     }

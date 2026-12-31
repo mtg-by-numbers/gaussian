@@ -167,6 +167,22 @@ pub(super) fn yard_cost(
     )
 }
 
+/// Mayhem without a cost (CR 702.187c): the permission to play the card, a mayhem record with nothing to pay.
+pub(super) fn mayhem_land(rows: &mut Rows) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant, CR 702.187c): the card has no mayhem.
+    if crate::toggle::on("mayhem-land-dropped") {
+        return Ok(());
+    }
+    push_unique(
+        rows,
+        prog::Casting {
+            flags: flag::YARD_COST,
+            subtype: prog::Casting::MAYHEM,
+            ..Default::default()
+        },
+    )
+}
+
 /// CR 702.162a: More Than Meets the Eye — mana-only alternative cost to cast the card converted
 /// (back face up). Stored with `flags: 0, subtype: CONVERTED` so it is never mistaken for a
 /// graveyard cast or a front-face alternative cost.

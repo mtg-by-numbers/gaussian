@@ -1,0 +1,45 @@
+# p1's creature (Oracle id 1d8c8c71) has all activated abilities of the legendary creatures p1 controls. It
+# uses the one of p1's legendary creature (Oracle id 3186fddd) on p2, tapping itself, and that creature leaves
+# before the ability resolves. p1's creature that is not legendary (Oracle id 29b3cb3e) and p2's legendary one
+# (Oracle id 7085d5c6) give it nothing.
+scenario a-real-creature-has-the-abilities-of-your-legendary-creatures
+cites 205.4a 608.2h
+source cr-rule 205.4a
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Hired Band" oracle 1d8c8c71-d569-450d-adc1-1a1b9aea0123
+def "Axe Woman" oracle 3186fddd-23fd-440c-ad61-b4130e00f765
+def "Spark Adept" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Old Seer" oracle 7085d5c6-da96-465e-90cf-8469fcacb474
+
+[setup]
+card p1 battlefield "Hired Band" as @m
+card p1 battlefield "Axe Woman" as @j
+card p1 battlefield "Spark Adept" as @q
+card p2 battlefield "Old Seer" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @m 0
+not-offered activate @m 1
+
+[actions]
+p1 activate @m ability 0 target p2
+p1 op DESTROY @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+tapped @m
+untapped @q
+zone @j graveyard
+not-offered activate @m 0

@@ -99,7 +99,7 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// (#3536).
 pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability, Refusal> {
     let since = crate::fields::mark();
-    let lowered = lower_ability(copy);
+    let lowered = lower_ability(changed(a, copy)?);
     if lowered.is_ok() {
         crate::fields::read_rewritten(since, a, copy);
         let (ins, new) = (own_ins(a), own_ins(copy));
@@ -107,6 +107,16 @@ pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability,
         credit_steps(since, ins, new);
     }
     lowered
+}
+
+/// `copy`, when the rewrite of `a` changed something. A rewrite that names a reference it cannot
+/// resolve answers with the tree it was given: lowering that would meet the same hook again, for
+/// ever, so it is refused (CR 608.2c: the reference has no earlier instruction to read).
+fn changed<'a>(a: &Value, copy: &'a Value) -> Result<&'a Value, Refusal> {
+    if a == copy {
+        return Err(shape("this way source"));
+    }
+    Ok(copy)
 }
 
 /// Credits the steps after one that became two (`took::who_drew`) or two that became one
@@ -144,7 +154,7 @@ pub(in crate::lower) fn lowered_trigger_copy(
     ev: &Value,
 ) -> Result<Ability, Refusal> {
     let since = crate::fields::mark();
-    let lowered = crate::lower::ability::triggered(copy, ev);
+    let lowered = crate::lower::ability::triggered(changed(x, copy)?, ev);
     if lowered.is_ok() {
         crate::fields::read_rewritten(since, x, copy);
     }

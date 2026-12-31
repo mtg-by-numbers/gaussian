@@ -15,7 +15,7 @@
 use super::{cascade, own_cast, trig};
 use crate::json::Value;
 use crate::lower::cast_filter::with_caster_is_you;
-use crate::lower::{Refusal, args, filter::filter, kind, null};
+use crate::lower::{Refusal, args, filter::filter, kind, null, shape};
 use crate::toggle;
 use gx_ir::ability::{Ability, DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
@@ -25,10 +25,14 @@ use gx_ir::rule::Rule;
 
 /// Whether `f` is the zoneless "you cast it" (`Cast { by: you, from: null }`).
 fn is_cast_by_you(f: &Value) -> bool {
-    let a = args(f);
+    null(args(f).get("from")) && is_your_cast(f)
+}
+
+/// Whether `f` is a cast of yours (`Cast { by: you }`), from whatever zone.
+fn is_your_cast(f: &Value) -> bool {
     kind(f) == Some("Cast")
-        && null(a.get("from"))
-        && a.get("by")
+        && args(f)
+            .get("by")
             .is_some_and(|w| kind(w) == Some("One") && kind(args(w)) == Some("AbilityController"))
 }
 
@@ -222,6 +226,16 @@ fn keyword_body(c: &Value, of: ObjRef) -> Option<Body> {
 /// Cascade of every spell `each` names that you cast this turn (CR 702.85a, 611.2c): a delayed trigger
 /// that hears each such cast. The zone it is cast from is a condition of the trigger (CR 603.4).
 pub fn cascade_this_turn(each: &Value) -> Result<Effect, Refusal> {
+    // The trigger hears your casts alone (CR 702.85a: "you cast"): a filter that names another caster,
+    // says something this can't.
+    let terms = if kind(each) == Some("AllOf") {
+        args(each).arr().unwrap_or(&[])
+    } else {
+        core::slice::from_ref(each)
+    };
+    if !(terms.iter().filter(|t| kind(t) == Some("Cast"))).all(is_your_cast) {
+        return Err(shape("cascade caster"));
+    }
     let mut parts = match filter(each)? {
         Filter::AllOf(parts) => parts,
         one => vec![one],

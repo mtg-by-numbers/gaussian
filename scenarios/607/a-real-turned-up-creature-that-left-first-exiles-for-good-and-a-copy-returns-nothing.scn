@@ -1,0 +1,82 @@
+# Four seats. A creature (4f452ce7-1166-4810-afed-ea5e156a6f52) is destroyed with its "turned face up"
+# ability on the stack: its leaving ability finds nothing and the card exiled after it stays (its ruling,
+# CR 607.2a). A second one is turned up by an effect, so X is 0 and nothing is chosen (CR 702.168e). A
+# clone (42226b87-0746-4ebf-9fd0-108d508462af) of the face-up one was never turned up and returns nothing.
+scenario a-real-turned-up-creature-that-left-first-exiles-for-good-and-a-copy-returns-nothing
+cites 607.2a 702.168e
+source cr-rule 607.2a
+seats 4
+format commander
+tag trigger target exile linked copy oracle
+def "Stand-in Angel" oracle 4f452ce7-1166-4810-afed-ea5e156a6f52
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @v1 face-down
+card p1 battlefield "Stand-in Angel" as @v2 face-down
+card p1 hand "Stand-in Mimic" as @m
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @b3
+mana p1 {W}{C}{C}{C}{C}{U}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v1 up
+p1 choose 1
+p1 choose @b2
+p1 op DESTROY @v1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v1 graveyard
+zone @b2 exile
+stack 0
+
+[actions]
+p1 op TURN_FACE_UP @v2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @v2
+zone @b3 battlefield
+zone @b2 exile
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @v2
+
+[expect]
+stack 0
+zone @m battlefield
+stats @m 4 2
+
+[actions]
+p1 op DESTROY @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @b2 exile

@@ -115,7 +115,8 @@ fn reads(e: &Effect) -> bool {
 /// Whether `c` compares the number of objects an earlier instruction created.
 fn counts(c: &gx_ir::flow::Cond) -> bool {
     use gx_ir::{flow::Cond, value::Value};
-    matches!(c, Cond::Compare(Value::Count(s), ..) if matches!(**s, ObjSet::Created(_)))
+    // CR 608.2c: "if the token is an Aura" counts those of them that pass.
+    matches!(c, Cond::Compare(Value::Count(s), ..) if matches!(**s, ObjSet::Created(_) | ObjSet::CreatedWhere(..)))
 }
 
 /// Whether the arm `list` reads what was created before it, ahead of a creation of its own.

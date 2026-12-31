@@ -10,7 +10,9 @@
 //! what is there of the second, so its routine narrows each set itself, by `SET_OP` with `set_op::GIVES` ([`sift`]),
 //! right before the pick from it, and [`leave_out`] leaves such a pick alone. Both ask [`object::cant_move`].
 //!
-//! Cost: one load for each such choice in a program without a card that forbids a move (`Program::has_cant_move`).
+//! Cost: one load for each such choice in a program without a card that forbids a move (`Program::has_cant_move`),
+//! and, for a pick the compiler marked as a battlefield put (or a "may" whose body is one), one face read for each
+//! card: only an Aura card, or a program with a card that keeps one out, is asked further (CR 303.4g).
 
 use gx_prog::enter::DESIGNATE_EXPLOITED;
 use gx_prog::op::{
@@ -28,7 +30,7 @@ use gx_view::derive::ViewId;
 
 use super::super::effect::{LIVE_SCOPE, SET_SHIFT};
 use super::super::sets::{cast_flag, set_op};
-use super::super::{Exec, Regs};
+use super::super::{Exec, Onto, Regs};
 use super::library::{posed_filter, posed_instr};
 use crate::control::choose::object;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -50,9 +52,7 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if prog.has_cant_move() {
         leave_out_move(cx, f, frame, pc, reg)?;
     }
-    if prog.has_cant_enter() {
-        leave_out_enter(cx, f, frame, (last, pc), regs)?;
-    }
+    leave_out_enter(cx, f, frame, (last, pc), regs)?;
     leave_out_counters(cx, f, frame, pc, reg)
 }
 
@@ -623,8 +623,8 @@ fn resolve_put_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
 }
 
-/// Narrowing for a compiler-marked single-instruction battlefield pick when `Program::has_cant_enter`
-/// holds (CR 608.2d, 101.2, 614.17).
+/// Narrowing for a compiler-marked single-instruction battlefield pick: a card that can't enter
+/// (CR 608.2d, 101.2, 614.17) and an Aura with no host there (CR 303.4g, 303.4i) are no choice.
 fn leave_out_enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -635,14 +635,46 @@ fn leave_out_enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(keep_if_empty) = enter_mark(cx, f, last, regs) else {
         return Ok(());
     };
-    let Some((seat_arg, flags)) = (pc..)
-        .map_while(|at| posed_instr(cx, f, at))
-        .find_map(|ins| crate::exec::library::put_enter_spec(&ins))
+    let Some((at, put, (seat_arg, flags))) = (pc..)
+        .map_while(|at| Some((at, posed_instr(cx, f, at)?)))
+        .find_map(|(at, ins)| Some((at, ins, crate::exec::library::put_enter_spec(&ins)?)))
     else {
         return Ok(());
     };
     let seat = resolve_put_seat(cx, f, seat_arg, regs);
-    object::leave_out_cant_enter(cx, frame, seat, flags, keep_if_empty)
+    let onto = match put.op {
+        Opcode::PutAttached => host_of(cx, f, (pc, at), put.args[2], regs),
+        _ => Onto::Any,
+    };
+    object::leave_out_cant_enter(cx, frame, seat, flags, (keep_if_empty, onto))
+}
+
+/// The host operand of the `PUT_ATTACHED` at `at`, as the pick before `pc` can read it: the source, or a
+/// register that no op from `pc` to the put writes.
+fn host_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (pc, at): (u16, u16),
+    host: Arg,
+    regs: &Regs,
+) -> Onto {
+    match host {
+        Arg::Ctx(Slot::Source) => {
+            let at = usize::from(f.at) + core::mem::offset_of!(FrameResolve, obj);
+            let o = ObjRef::from_u32(cx.read(at, 4) as u32);
+            let slots = cx.g.regions().slots;
+            let source = resolve(slots, o).and_then(|si| slots.get(usize::from(si)));
+            Onto::Host(source.map(|s| s.stack_source))
+        }
+        Arg::Reg(r)
+            if !(pc..at)
+                .filter_map(|q| posed_instr(cx, f, q))
+                .any(|i| i.args[0] == host) =>
+        {
+            Onto::Host(regs.r.get(usize::from(r)).copied())
+        }
+        _ => Onto::Unknown,
+    }
 }
 
 /// Narrowing for a pick whose picked objects only receive counters (`ADD_COUNTERS`), directly or
@@ -682,11 +714,20 @@ fn counters_only_kind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         obj_regs: 0,
         found: None,
         cleared_at: None,
+        counted: false,
     };
+    // Engine point (CR 118.3, 701.68b): wrong, what a blight's later words read of the creature puts
+    // the creatures that can't have the counters back on offer.
+    let on_past = gx_state::mutant::on("counted-pick-scans-past-its-counters");
     for at in pc.. {
         let Some(ins) = posed_instr(cx, f, at) else {
             break;
         };
+        // CR 118.3, 701.68a, 701.68b: a pick counted before counters go on it is paid by those
+        // counters, so they alone say who may be picked, whatever reads the pick after them.
+        if state.counted && state.found.is_some() && ins.op == Opcode::BatchClose && !on_past {
+            break;
+        }
         let next = posed_instr(cx, f, at + 1);
         if !state.step(&ins, next, at) {
             return None;
@@ -700,6 +741,8 @@ struct CounterScan {
     obj_regs: u64,
     found: Option<u8>,
     cleared_at: Option<u16>,
+    /// Whether the pick was counted before any counter went on it (`routine::pay_chosen`).
+    counted: bool,
 }
 
 /// Target pc of a backward jump (`target <= at`), if `ins` is one.
@@ -753,6 +796,9 @@ impl CounterScan {
             Opcode::SetOp => return self.step_set_op(ins, at),
             Opcode::ForEachIn => return self.step_for_each_in(ins),
             Opcode::CountSet => {
+                if let [_, Arg::Imm(s), _] = ins.args {
+                    self.counted |= self.has_set(s) && self.found.is_none();
+                }
                 self.clear_dst(ins);
                 return true;
             }
@@ -1247,6 +1293,7 @@ mod counter_scan_tests {
             obj_regs: 0,
             found: None,
             cleared_at: None,
+            counted: false,
         };
         for (i, ins) in ops.iter().enumerate() {
             if !s.step(ins, ops.get(i + 1).copied(), i as u16) {

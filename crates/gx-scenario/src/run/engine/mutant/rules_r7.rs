@@ -179,6 +179,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-aura-put-onto-the-battlefield-enchants-the-opponent-chosen",
             "a-real-aura-put-onto-the-battlefield-enchants-its-own-controller",
+            "a-real-mill-put-offers-a-curse-and-a-bestow-creature-on-an-empty-battlefield",
         ],
     ),
     (
@@ -189,6 +190,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-aura-that-enchants-a-creature-is-offered-no-player",
             "an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is",
             "a-real-aura-exiled-by-a-creature-that-mutated-enters-on-a-creature-there",
+            "a-real-may-put-of-an-aura-with-a-creature-to-enchant-is-asked",
+            "a-real-mill-put-offers-an-aura-for-a-creature-with-shroud",
+            "a-real-mill-put-offers-an-aura-once-its-player-has-a-creature-for-it",
         ],
     ),
     (

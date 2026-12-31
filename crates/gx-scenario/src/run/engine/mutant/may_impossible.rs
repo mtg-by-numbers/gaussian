@@ -22,6 +22,15 @@ group! {
     CantHaveCountersOffered,
     /// A counter-pick scan ignores other uses of the chosen object and prunes candidates even with a second effect (wrong, CR 608.2c, 608.2d, 614.17b).
     CountersScanIgnoresOtherUses,
+    /// A put onto the battlefield offers an Aura with nothing to enchant (wrong, CR 303.4g, 608.2d).
+    AuraWithNoHostOffered,
+    /// A put attached to a named host offers an Aura that could enchant something else (wrong, CR 303.4i, 608.2d).
+    AuraForAHostAsksForAny,
+    /// A blight whose creature is read afterwards offers the creatures that can't have the counters (wrong, CR 701.68b).
+    CountedPickScansPast,
+    /// Neither the card's own question nor the put asks whether the Aura can be attached to its host (wrong, CR
+    /// 303.4i, 608.2d): each of the two alone keeps the player from being asked.
+    AuraReturnNeverChecked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,7 +46,22 @@ pub const POINTS: &[(M, &str)] = &[
         M::CountersScanIgnoresOtherUses,
         "counters-scan-ignores-other-uses",
     ),
+    (M::AuraWithNoHostOffered, "aura-with-no-host-offered"),
+    (M::AuraForAHostAsksForAny, "aura-for-a-host-asks-for-any"),
+    (
+        M::CountedPickScansPast,
+        "counted-pick-scans-past-its-counters",
+    ),
+    (M::AuraReturnNeverChecked, "aura-return-never-checked"),
 ];
+
+/// The wrong compile that goes with an engine point: the program's own check of the same thing left out.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::AuraReturnNeverChecked => Some("impossible-option-offered"),
+        _ => None,
+    }
+}
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -112,6 +136,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-counter-and-effect-pick-still-offers-creature-when-counters-forbidden",
         ],
     ),
+    (
+        M::AuraWithNoHostOffered,
+        &["303.4g"],
+        &[
+            "a-real-mill-put-offers-no-aura-that-only-another-players-creature-could-wear",
+            "a-real-mill-put-offers-no-aura-when-the-only-creature-has-protection-from-it",
+            "a-real-mill-put-of-only-an-aura-with-nothing-to-enchant-asks-nothing",
+            "a-real-put-of-any-number-offers-no-aura-whose-only-host-would-enter-beside-it",
+            "a-real-may-put-of-an-aura-with-nothing-to-enchant-is-not-asked",
+        ],
+    ),
+    (
+        M::AuraForAHostAsksForAny,
+        &["303.4i"],
+        &[
+            "a-real-put-attached-offers-only-an-aura-that-can-enchant-that-creature",
+            "a-real-put-attached-with-no-aura-that-fits-asks-nothing",
+        ],
+    ),
+    (
+        M::CountedPickScansPast,
+        &["701.68b"],
+        &[
+            "a-real-blight-is-not-offered-where-no-creature-can-have-the-counters",
+            "a-real-blight-that-cannot-be-made-makes-no-copy",
+        ],
+    ),
+    (
+        M::AuraReturnNeverChecked,
+        &["303.4i"],
+        &[
+            "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-3535",
+            "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-8527",
+            "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-c970",
+            "a-real-aura-is-not-asked-to-return-when-its-creature-has-left",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -123,4 +184,19 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnmarkedPickNarrowed, "gx-core::exec::choice"),
     (M::CantHaveCountersOffered, "gx-core::control::choose"),
     (M::CountersScanIgnoresOtherUses, "gx-core::exec::choice"),
+    (
+        M::AuraWithNoHostOffered,
+        "gx-core::exec::library::put_attached",
+    ),
+    // The row of 303.4g names the question that the offer asks beforehand.
+    (M::AuraWithNoHostOffered, "gx-core::act::entering::aura"),
+    (
+        M::AuraForAHostAsksForAny,
+        "gx-core::exec::library::put_attached",
+    ),
+    (M::CountedPickScansPast, "gx-core::exec::choice"),
+    (
+        M::AuraReturnNeverChecked,
+        "gx-core::exec::library::put_attached",
+    ),
 ];

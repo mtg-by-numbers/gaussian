@@ -95,8 +95,7 @@ impl Exec<'_> {
         if live_only && super::super::each::left(g, seat) {
             return Ok(());
         }
-        let prog = self.work.derive.prog;
-        let barred = if multi || (!prog.has_cant_move() && !prog.has_cant_enter()) {
+        let barred = if multi {
             barred
         } else {
             barred | self.barred_options(g, d, routine, (pc, n))

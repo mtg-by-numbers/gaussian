@@ -457,7 +457,7 @@ fn plays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn paid(mode: u8, how: u16, free: bool) -> Option<u8> {
     use super::super::price as frame;
     use super::exile_permit::{HELD_CAST_AS, HELD_CAST_AS_COLOUR, HELD_CAST_AS_TWO};
-    match (mode, how & 0xFF) {
+    match (mode, frame::alone(how)) {
         _ if free => Some(price::FREE),
         (gx_state::event::emit::cast_as::FACE_DOWN, _) => None,
         (HELD_CAST_AS, _) | (_, frame::ANY_TYPE) => Some(price::ANY_TYPE),

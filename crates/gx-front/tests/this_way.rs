@@ -512,3 +512,18 @@ fn if_they_put_it_on_top_counts_what_got_there() {
     let bottom = |s| Effect::Move(s, Destination::LibraryBottom);
     assert_eq!(otherwise[..], [bottom(it()), bottom(ObjSet::Moved(0))]);
 }
+
+/// CR 608.2c: a reference the rewrite can't resolve (who performed an instruction that no one
+/// performs, here) is refused. It used to be lowered again from the same tree, for ever.
+#[test]
+fn a_reference_the_rewrite_cannot_resolve_refuses() {
+    let a = json::parse(
+        r#"{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choice":{"OnePerColor":{"PowerToughness":[1,1]}},"objects":{"args":{"filter":{"args":[{"args":"Dragon","kind":"Subtype"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"kind":"PutChosenCounters"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"left":{"args":{"args":0,"kind":"Affected","effect":0,"earlier":"all"},"kind":"CountObjects"},"test":{"args":{"comparison":"Equal","value":{"args":5,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"action":"WinGame","actor":{"args":{"args":{"index":0,"phase":"Before","result":0},"kind":"Result"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"}]},"event":{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null},"resolution_exception":null},"kind":"Triggered"}"#
+        .as_bytes(),
+    )
+    .expect("json");
+    assert_eq!(
+        lower::ability::ability(&a).err(),
+        Some("shape:this way source".into())
+    );
+}

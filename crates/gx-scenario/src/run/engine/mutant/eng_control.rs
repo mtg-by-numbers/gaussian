@@ -73,6 +73,7 @@ group! {
     /// An airbent card exiled in a batch of several gets no permission
     /// (CR 701.65a: every card exiled this way may be cast for {2}).
     AirbendBatchNoPermit,
+    AirbendSparesSpells,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -108,6 +109,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlottedPaysManaCost, "plotted-pays-mana-cost"),
     (M::AirbentPaysManaCost, "airbent-pays-mana-cost"),
     (M::AirbendBatchNoPermit, "airbend-batch-no-permit"),
+    (M::AirbendSparesSpells, "airbend-spares-spells"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -246,6 +248,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-airbend-any-number-of-targets-each-castable-for-two",
         ],
     ),
+    (
+        M::AirbendSparesSpells,
+        &["701.65a"],
+        &["a-real-airbent-spell-leaves-the-stack-and-its-owner-may-cast-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -284,4 +291,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlottedPaysManaCost, "gx-core::control::cast::origin::plot"),
     (M::AirbentPaysManaCost, "gx-core::control::cast::origin::exile_permit"),
     (M::AirbendBatchNoPermit, "gx-core::exec::airbend"),
+    (M::AirbendSparesSpells, "gx-core::exec::airbend"),
 ];

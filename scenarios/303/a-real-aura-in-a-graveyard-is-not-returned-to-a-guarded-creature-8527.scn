@@ -2,8 +2,8 @@
 # creature, which no other Aura can enchant then: the card can't enter attached to it (CR 303.4i), so
 # nobody is asked (CR 608.2d).
 scenario a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-8527
-cites 608.2d
-source cr-rule 608.2d
+cites 303.4i
+source cr-rule 303.4i
 seats 4
 format commander
 tag attach oracle multiplayer

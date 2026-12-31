@@ -527,6 +527,10 @@ fn blight_one(n: u8, must: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
     }
+    // CR 118.12, 608.2c: a later step speaks of "the blighted creature". After the counters: the
+    // engine leaves out who can't have them as long as nothing else reads the pick before they go on.
+    results::capture(set, false, t)?;
+    results::record_this_way_reg(t, set);
     t.next = mark;
     t.chosen_pays.push((ord, paid));
     Ok(())

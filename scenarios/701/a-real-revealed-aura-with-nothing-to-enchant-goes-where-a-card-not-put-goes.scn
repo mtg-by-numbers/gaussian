@@ -1,8 +1,8 @@
 # Four seats. A real creature (Oracle id 38538aff-b6f9-4c30-992e-7fd78da3c44a) dies
 # and reveals its controller's top card, an Aura that enchants creatures (Oracle id
-# 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330). Its controller picks it, but no creature is left, so the
-# Aura stays in the library as it is about to enter (CR 303.4g): it was not put onto the
-# battlefield, and goes to the hand as a card not picked does (CR 608.2c). A second one dies while
+# 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330). No creature is left, so the
+# Aura could not enter (CR 303.4g) and is no choice (CR 608.2d): it goes to the hand as a card not
+# picked does (CR 608.2c). A second one dies while
 # another player has a creature: the Aura picked then enters attached to it, and not to the hand.
 scenario a-real-revealed-aura-with-nothing-to-enchant-goes-where-a-card-not-put-goes
 cites 701.20a
@@ -43,15 +43,8 @@ p3 pass
 p4 pass
 
 [expect]
-decision p1 choose
-known @a p3
-offered choose @a
-
-[actions]
-p1 choose @a
-
-[expect]
 decision p1 priority
+known @a p3
 zone @a hand
 zone @c library
 events Reveal 1
@@ -72,6 +65,7 @@ p1 choose @c
 
 [expect]
 decision p1 choose
+known @c p3
 offered choose @b
 
 [actions]

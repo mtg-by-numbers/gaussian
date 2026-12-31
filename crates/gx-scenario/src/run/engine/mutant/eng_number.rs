@@ -311,7 +311,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CreatedTestIgnored,
         &["608.2h"],
-        &["a-real-token-copy-that-is-a-creature-stays-as-it-is"],
+        &[
+            "a-real-token-copy-that-is-a-creature-stays-as-it-is",
+            "a-real-copy-of-an-enchantment-untaps-and-scries-only-for-an-aura",
+        ],
     ),
     (
         M::HeldHostEmpty,

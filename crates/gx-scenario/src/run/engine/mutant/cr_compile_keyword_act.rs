@@ -38,6 +38,9 @@ group! {
     /// Airbending several targets exiles only the first (wrong, CR 701.65a,
     /// 608.2f).
     AirbendFirstTargetOnly,
+    UpToOneOfTwoKindsIsOne,
+    WordExileLinkedInBatch,
+    FaceUpXIsOne,
     /// A fight emits no fight event, so fight triggers never fire (wrong,
     /// CR 701.14a).
     FightNotAnAct,
@@ -142,6 +145,34 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-airbend-up-to-two-targets-are-both-castable-for-two"],
     ),
     (
+        M::UpToOneOfTwoKindsIsOne,
+        &["115.6"],
+        &["a-real-airbend-of-up-to-one-creature-or-spell-may-choose-none"],
+    ),
+    (
+        M::WordExileLinkedInBatch,
+        &["607.2a"],
+        &[
+            "a-real-turned-up-creature-exiles-x-of-two-zones-and-returns-them-as-it-leaves",
+            "a-real-two-turned-up-creatures-each-return-their-own-cards-and-a-dead-target-is-not-exiled",
+            "a-real-turned-up-creature-exiles-ten-of-two-zones-and-returns-all-ten",
+        ],
+    ),
+    (
+        M::FaceUpXIsOne,
+        &["702.168e"],
+        &[
+            "a-real-turned-up-creature-exiles-x-of-two-zones-and-returns-them-as-it-leaves",
+            "a-real-turned-up-creature-exiles-ten-of-two-zones-and-returns-all-ten",
+            "a-real-turned-up-creature-with-x-of-zero-exiles-nothing-and-returns-nothing",
+        ],
+    ),
+    (
+        M::FaceUpXIsOne,
+        &["702.37e"],
+        &["a-real-morph-cost-with-x-gives-its-x-to-the-turned-face-up-ability"],
+    ),
+    (
         M::FightNotAnAct,
         &["701.14a"],
         &["a-real-fight-trigger-counters-the-fighter-at-the-next-end-step"],
@@ -233,6 +264,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BecomeNightIsDay, "gx-compile::routine::keyword_act"),
     (M::NightReadsAsDay, "gx-compile::routine::keyword_act"),
     (
+        M::UpToOneOfTwoKindsIsOne,
+        "gx-front::lower::lanes::m1p_implied",
+    ),
+    (M::WordExileLinkedInBatch, "gx-compile::routine::word"),
+    (M::FaceUpXIsOne, "gx-front::lower::lanes::m1_t4_read"),
+    (
         M::BecomesMonstrousDropped,
         "gx-core::trigger::program::keyword",
     ),
@@ -285,6 +322,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::BecomesMonstrousDropped | M::ConniveTriggerNeedsLivePermanent | M::FightNotAnAct => None,
         M::AirbendOnlyExiles => Some("airbend-only-exiles"),
         M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
+        M::UpToOneOfTwoKindsIsOne => Some("up-to-one-of-two-kinds-is-one"),
+        M::WordExileLinkedInBatch => Some("word-exile-linked-in-batch"),
+        M::FaceUpXIsOne => Some("face-up-x-is-one"),
         M::ClashEveryPlayer => Some("clash-every-player"),
         M::ClashNoCardIsZero => Some("clash-no-card-is-zero"),
         M::ClashOtherwiseIsAlso => Some("clash-otherwise-is-also"),

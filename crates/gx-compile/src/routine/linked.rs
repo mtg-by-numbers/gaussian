@@ -24,7 +24,7 @@ use gx_ir::ability::{Ability, ActCond, Repl};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Destination, Effect, ExiledGain};
+use gx_ir::effect::{Body, Counter, Destination, Effect, ExiledGain};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::statics::StaticCond;
@@ -35,10 +35,11 @@ use super::{Compiled, Text};
 use crate::count::amount::link_of;
 use crate::filter::{Lit, Refusal, Subtypes};
 use gx_ir::casting::Casting;
-use gx_ir::value::Value;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::count::{
-    COUNT_YARD, REL_HOST, SET_BATTLEFIELD, SET_LOYALTY, SET_NON_LINKED, SET_OTHER, SET_SOURCE,
-    SET_TOP_LIBRARY, amount_linked, amount_of, set_arg, set_link,
+    COUNT_YARD, EXT_SUPERTYPES, REL_HOST, SET_BATTLEFIELD, SET_LOYALTY, SET_NON_LINKED, SET_OTHER,
+    SET_OTHER_NAME, SET_P1P1, SET_SOURCE, SET_SUPERS_SHIFT, SET_TOP_LIBRARY, amount_linked,
+    amount_of, set_arg, set_link,
 };
 use gx_prog::filter::{atom, cmp};
 use gx_prog::keyword_set::{COUNTER_SHIFT, LINKED};
@@ -442,6 +443,14 @@ pub(crate) fn set_word(of: &ObjSet, loyalty: bool, st: &Subtypes) -> Result<u64,
             _ => no(),
         };
     }
+    if let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = of
+    {
+        return battlefield_set_word(filter, st).map(|w| w | SET_BATTLEFIELD);
+    }
     if let ObjSet::Top(t) = of {
         let one = t.n == Value::Fixed(1) && t.player == gx_ir::filter::PlayerRef::You;
         return if one { Ok(SET_TOP_LIBRARY) } else { no() };
@@ -475,7 +484,12 @@ fn battlefield_set_word(filter: &Filter, st: &Subtypes) -> Result<u64, Refusal> 
     let mut kept = Vec::new();
     for f in asks {
         if matches!(f, Filter::Not(inner) if **inner == Filter::SameObject(ObjRef::Source)) {
-            other = SET_OTHER;
+            other |= SET_OTHER;
+        } else if matches!(f, Filter::Not(inner) if **inner == Filter::SharesNameWith(ObjRef::Source))
+        {
+            other |= SET_OTHER_NAME;
+        } else if with_p1p1(f) {
+            other |= SET_P1P1;
         } else if !matches!(f, Filter::Permanent) {
             kept.push(f.clone());
         }
@@ -491,10 +505,26 @@ fn battlefield_set_word(filter: &Filter, st: &Subtypes) -> Result<u64, Refusal> 
         filter: rest,
     };
     const BF_MASK: u64 = 0xFFFF | 3 << 16 | 0xFFFF << 32;
-    match crate::count::arg(&Value::Count(Box::new(set)), st) {
-        Some(w) if w & !BF_MASK == 0 && w & REL_HOST != REL_HOST => Ok(w | other),
+    match crate::count::packed(&Value::Count(Box::new(set)), st) {
+        Some((w, ext))
+            if w & !BF_MASK == 0 && w & REL_HOST != REL_HOST && ext & !EXT_SUPERTYPES == 0 =>
+        {
+            Ok(w | other | u64::from(ext) << SET_SUPERS_SHIFT)
+        }
         _ => Err("engine:activated abilities of this set".to_owned()),
     }
+}
+
+/// Whether `f` is "with a +1/+1 counter on it" (CR 122.1).
+fn with_p1p1(f: &Filter) -> bool {
+    matches!(
+        f,
+        Filter::Counters {
+            kind: Counter::PlusOne,
+            cmp: Cmp::Gt,
+            value: Value::Fixed(0),
+        }
+    )
 }
 
 /// The link of a set that is exactly the cards in exile linked to the source.

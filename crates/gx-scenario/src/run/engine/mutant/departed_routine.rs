@@ -149,7 +149,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DepartedExileLastsThroughTheCast,
         &["800.4g", "610.3"],
-        &["a-card-exiled-until-the-leavers-permanent-leaves-is-back-before-the-next-question"],
+        &[
+            "a-card-exiled-until-the-leavers-permanent-leaves-is-back-before-the-next-question",
+            "a-conceders-until-exile-is-back-as-part-of-the-concession",
+            "a-conceders-two-hand-exiles-give-both-cards-back-to-their-owners",
+            "a-conceders-own-card-leaves-with-them-and-the-others-come-back",
+            "a-taken-permanent-leaving-with-its-owner-gives-its-exiled-card-back",
+            "a-conceders-permanent-owned-by-another-is-exiled-and-gives-its-card-back",
+            "a-card-exiled-by-a-conceders-permanent-is-back-for-the-choice-being-made",
+        ],
     ),
     (
         M::DepartedTargetTakesTheCastBack,

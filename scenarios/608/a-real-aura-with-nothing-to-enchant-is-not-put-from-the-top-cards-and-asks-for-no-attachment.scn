@@ -1,5 +1,5 @@
-# CR 303.4g, 608.2h: a real creature (Oracle id b4dbbf56) attacks and the Aura picked among the top six
-# cards enchants a planeswalker, and there is none. It does not enter, so it is one of the rest: all
+# CR 303.4g, 608.2h: a real creature (Oracle id b4dbbf56) attacks and an Aura among the top six
+# cards enchants a planeswalker, and there is none. It is no choice (CR 608.2d), so it is one of the rest: all
 # six cards go under the library, and nothing is asked about an attachment.
 scenario a-real-aura-with-nothing-to-enchant-is-not-put-from-the-top-cards-and-asks-for-no-attachment
 cites 608.2h
@@ -53,9 +53,10 @@ offered choose @a
 not-offered choose @c
 not-offered choose @seventh
 offered choose done
+not-offered choose @w
 
 [actions]
-p1 choose @w
+p1 choose done
 
 [expect]
 zone @w library

@@ -1,0 +1,80 @@
+# Four seats. "Airbend" exiles the object, a spell too, and its owner may cast it for {2} while it stays
+# exiled (CR 701.65a). The flash creature (cbf09050-39d0-463b-96db-9e22011ae0d8) airbends a counter
+# that says it can't be countered (33d6a17a-0112-4d4f-a24a-0769360408a8): that is no countering, so it
+# leaves the stack. The spell it was aimed at resolves. Its owner, not the airbender, may cast it later.
+scenario a-real-airbent-spell-leaves-the-stack-and-its-owner-may-cast-it
+cites 701.65a
+source cr-rule 701.65a
+seats 4
+format commander
+tag trigger target exile oracle
+def "Stand-in Monk" oracle cbf09050-39d0-463b-96db-9e22011ae0d8
+def "Stand-in Ward" oracle 33d6a17a-0112-4d4f-a24a-0769360408a8
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+card p1 hand "Stand-in Monk" as @a
+card p1 hand "Stand-in Study" as @s
+card p2 hand "Stand-in Ward" as @w
+mana p1 {C}{C}{U}{C}{W}{U}
+mana p2 {C}{C}{U}{U}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 cast @w target @s
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @w
+offered choose @s
+not-offered choose @a
+
+[actions]
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w exile
+zone @s stack
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+castable-as @w airbent
+
+[actions]
+p2 cast @w face 6 as impulse target @s
+
+[expect]
+zone @w stack
+pool p2 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w graveyard
+zone @s graveyard
+count p1 hand 0

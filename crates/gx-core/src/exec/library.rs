@@ -193,6 +193,17 @@ fn other_library(consts: &[u32], f: Arg) -> bool {
     w & 0xff == PAIR_HEAD && w & zones_head::OTHER != 0
 }
 
+/// What a put that is asked about says of the host (CR 303.4f, 303.4i).
+#[derive(Clone, Copy)]
+pub(crate) enum Onto {
+    /// Nothing: an Aura's controller chooses as it enters.
+    Any,
+    /// It enters attached to this object or player, `None` when that one is undefined.
+    Host(Option<u32>),
+    /// The host isn't known before the pick.
+    Unknown,
+}
+
 /// Builds the `ZoneMove` row putting `o` (card `card`) onto battlefield `bf` under `seat` with
 /// `flags` (CR 400.6, 614.1d, 712.11a, 710.2). Shared by [`entering_barred`] and
 /// [`Exec::put_onto_battlefield`].
@@ -255,13 +266,15 @@ pub(in crate::exec) fn put_enter_spec(ins: &Instr) -> Option<(Arg, u16)> {
 
 /// Whether `PUT_ONTO_BATTLEFIELD` / `PUT_ATTACHED` of the object in slot `si` under `seat` with
 /// `flags` is forbidden by a `class::CANT` replacement (CR 608.2d, 101.2, 614.17), reusing
-/// [`crate::replace::barred`]. Callers check `Program::has_cant_enter` first so games without such
-/// a card pay nothing.
-pub(crate) fn entering_barred<G: EmitStore + Source + ?Sized>(
+/// [`crate::replace::barred`], or whether that card is an Aura that would stay where it is, with
+/// nothing to enchant there ([`put_attached::no_host`], CR 303.4g, 303.4i). A card that is no Aura
+/// in a program without such a replacement costs one face read.
+pub(crate) fn entering_barred<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut gx_view::derive::PullCx<'_>,
     (si, seat, flags): (usize, u8, u16),
+    onto: Onto,
 ) -> Result<bool, crate::replace::ReplError>
 where
     G::Derived: Buffer,
@@ -294,7 +307,10 @@ where
     } else {
         &[]
     };
-    crate::replace::barred(g, d, pcx, (&ev, staged))
+    if pcx.prog.has_cant_enter() && crate::replace::barred(g, d, pcx, (&ev, staged))? {
+        return Ok(true);
+    }
+    put_attached::no_host(g, d, pcx, (&ev, staged), (si, sl.card, seat, flags), onto)
 }
 
 impl Exec<'_> {

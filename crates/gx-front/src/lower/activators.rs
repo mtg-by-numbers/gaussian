@@ -30,7 +30,7 @@ use gx_ir::ability::{AbilitySort, ActCond, Limits};
 use gx_ir::arith::Expr;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Mana;
-use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, Relation};
 use gx_ir::value::Value as Num;
 
 /// The value of a field, or null.
@@ -199,10 +199,10 @@ fn fixed_x(mods: &Value) -> Result<Option<(Num, bool)>, Refusal> {
         return Err(bad());
     }
     let val = field(args(x_is), "value");
-    if let Some(mv) = exiled_mana_value(val) {
-        return Ok(Some((mv, true)));
-    }
-    number(val).map(|n| Some((n, false))).map_err(|_| bad())
+    // CR 607.2a, 607.3: a number of "the exiled card" says nothing while no card is exiled with the source.
+    let object = field(args(val), "object");
+    let exiled = kind(val) == Some("ObjectProperty") && super::filter::linked_one(object).is_some();
+    number(val).map(|n| Some((n, exiled))).map_err(|_| bad())
 }
 
 /// The one part of the one modifier of `mods`, "for each mana in the cost, you may do this rather than pay that mana".
@@ -246,44 +246,6 @@ fn creatures_help(cost: Option<&mut Cost>, part: &Value) -> Result<(), Refusal> 
         *p = CostPart::Helped { mana, by };
     }
     Ok(())
-}
-
-/// `ObjectProperty(ManaValue, Query(0, Zone(Exile, Card, ExiledWith(Source))))`:
-/// the mana value of the card exiled with the source (CR 607.2a, 107.3b).
-fn exiled_mana_value(v: &Value) -> Option<Num> {
-    if kind(v) != Some("ObjectProperty")
-        || args(v).get("property").and_then(Value::str) != Some("ManaValue")
-        || args(v).get("information").and_then(Value::str) != Some("CurrentOrLastKnown")
-    {
-        return None;
-    }
-    let obj = field(args(v), "object");
-    if kind(obj) != Some("Query") || args(obj).get("index").and_then(Value::int) != Some(0) {
-        return None;
-    }
-    let objs = field(args(obj), "objects");
-    if kind(objs) != Some("Zone")
-        || args(objs).get("kind").and_then(Value::str) != Some("Card")
-        || args(objs)
-            .get("scope")
-            .and_then(|s| s.get("Shared"))
-            .and_then(Value::str)
-            != Some("Exile")
-    {
-        return None;
-    }
-    let f = field(args(objs), "filter");
-    if kind(f) != Some("ExiledWith") || kind(args(f)) != Some("Source") {
-        return None;
-    }
-    Some(Num::Expr(Box::new(Expr::Most(
-        Prop::ManaValue,
-        ObjSet::Zone {
-            zone: Zone::Exile,
-            players: None,
-            filter: Filter::ExiledWith { link: 0 },
-        },
-    ))))
 }
 
 /// Replaces `{X}` in `cost` with a dynamic generic-mana increase equal to `mult * x_val`

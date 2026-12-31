@@ -773,6 +773,16 @@ impl Casting {
         self.flags & flag::ALTERNATIVE != 0
     }
 
+    /// The keyword ([`alt`]) of a [`Self::given`] cost: a spell cast for it was cast for that keyword's cost, with its
+    /// riders (CR 702.185a). 0 for a given cost that no keyword names.
+    pub const fn given_keyword(&self) -> u8 {
+        if self.given() && !self.flashback() {
+            self.beyond
+        } else {
+            0
+        }
+    }
+
     /// Whether this record is a cost the face gives to other spells ([`flag::GIVEN`], CR 118.9).
     pub const fn given(&self) -> bool {
         self.flags & flag::GIVEN != 0

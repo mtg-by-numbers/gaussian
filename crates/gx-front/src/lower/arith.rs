@@ -431,7 +431,27 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
         "Sum" => Expr::Sum,
         _ => return None,
     };
-    Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| of(p, s)))
+    let summed = a.get("aggregation").and_then(Value::str) == Some("Sum");
+    Some(
+        set(a.get("objects").unwrap_or(&Value::Null))
+            .map(|s| if summed { sum(p, s) } else { of(p, s) }),
+    )
+}
+
+/// `p` of each object of `set`, added up: of the cards exiled with the source too (CR 607.3).
+fn sum(p: Prop, set: ObjSet) -> Expr {
+    let exiled = matches!(
+        set,
+        ObjSet::Zone {
+            filter: Filter::ExiledWith { .. },
+            ..
+        }
+    );
+    // Wrong lowering (scenario mutant, CR 607.3): one card's mana value, the greatest, not the sum.
+    if exiled && p == Prop::ManaValue && crate::toggle::on("linked-exile-mana-value-of-one") {
+        return Expr::Most(p, set);
+    }
+    Expr::Sum(p, set)
 }
 
 /// `Maximum` of two `Aggregate(Maximum, P, set)` expressions of the same
@@ -611,7 +631,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         if crate::toggle::on("linked-exile-property-zero") {
             return Some(Expr::Add(Num::Fixed(0), Num::Fixed(0)));
         }
-        return Some(Expr::Sum(p, set));
+        return Some(sum(p, set));
     }
     // CR 608.2c, 608.2h: "that creature", the one an earlier instruction of
     // the body moved (`m1_thisway` marks the `Transition`), as it last existed.

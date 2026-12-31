@@ -167,7 +167,8 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (face, cast_as, how) = super::origin::given::costed::begin(cx, (slot, face, cast_as))?;
     let price = price | how;
     // CR 609.4b, 702.162a: keep a held permission's any-type/any-colour spend on a mode of its own.
-    let price = if price & 0xFF == super::price::OWN && flags & super::flag::FREE == 0 {
+    let price = if super::price::alone(price) == super::price::OWN && flags & super::flag::FREE == 0
+    {
         price | super::origin::exile_permit::held_price(cx, seat, (slot, face, cast_as))
     } else {
         price
@@ -250,6 +251,11 @@ fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && !gx_state::mutant::on("named-cost-is-the-mana-cost")
     {
         super::origin::exile_permit::take_at(cx, at)?;
+    }
+    // CR 601.2b, 702.34a: the written cost of a flashback the card was given.
+    if super::price::how_in(cx.g, r.obj.slot) == Some(super::origin::given::costed::How::Flashback)
+    {
+        super::origin::given::costed::taken(cx, r.obj.slot)?;
     }
     // CR 601.3: the allowance a graveyard permission spends, under the cast's mark.
     super::origin::top_permit::burn(cx, r.seat, r.obj, r.burn)?;

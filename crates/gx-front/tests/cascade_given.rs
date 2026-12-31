@@ -333,3 +333,20 @@ fn counters_given_to_a_spell_are_an_effect_on_that_spell() {
     assert_eq!(o, ObjRef::EventSubject);
     assert!(format!("{n:?}").contains("ManaSpentColours"), "{n:?}");
 }
+
+/// CR 702.85a: "spells you cast this turn have cascade" hears your casts; another caster refuses.
+#[test]
+fn cascade_given_this_turn_is_of_your_casts_alone() {
+    let cast = |who: &str| {
+        v(&format!(
+            r#"{{"kind":"Cast","args":{{"by":{{"kind":"{who}","args":{{"kind":"AbilityController"}}}},"from":{{"Players":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"zone":"Hand"}}}}}}}}"#
+        ))
+    };
+    let give = gx_front::lower::mech::kw3::cast_grant::cascade_this_turn;
+    let got = give(&cast("One"));
+    assert!(matches!(got, Ok(Effect::DelayedTrigger(_))), "{got:?}");
+    assert_eq!(
+        give(&cast("OpponentsOf")).err().map(|e| e.to_string()),
+        Some("shape:cascade caster".into())
+    );
+}

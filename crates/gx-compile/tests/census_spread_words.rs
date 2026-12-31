@@ -194,6 +194,13 @@ fn names_players(v: &Value) -> bool {
     member(v, "kind").and_then(Value::str) == Some("Player")
 }
 
+/// Whether a target spec takes its number from another spec's limit: "up to X creatures and/or
+/// creature cards" is one word, printed as two specs (CR 115.1, 601.2c).
+fn shares_a_limit(v: &Value) -> bool {
+    matches!(member(v, "constraints"), Some(Value::Arr(a))
+        if a.iter().any(|c| member(c, "SharesLimitWith").is_some()))
+}
+
 /// The target words in `v` whose number can pass eight.
 fn words(v: &Value) -> usize {
     match v {
@@ -201,6 +208,7 @@ fn words(v: &Value) -> usize {
             let own = usize::from(
                 is_spec(v)
                     && !names_players(v)
+                    && !shares_a_limit(v)
                     && member(v, "count").is_some_and(can_pass_eight),
             );
             own + m.iter().map(|(_, x)| words(x)).sum::<usize>()
@@ -541,4 +549,19 @@ fn a_word_can_pass_eight_by_its_count() {
     assert!(!can_pass_eight(&p(r#"{"PerPlayer":null}"#)));
     let players = r#"{"UpTo":{"kind":"CountPlayers","args":null}}"#;
     assert!(!can_pass_eight(&p(players)));
+}
+
+#[test]
+fn two_specs_of_one_limit_are_one_word() {
+    let spec = |constraints: &str| {
+        format!(
+            r#"{{"count":{{"UpTo":{{"kind":"AnnouncedX"}}}},"slot":0,"filter":null,"kind":null,"constraints":[{constraints}]}}"#
+        )
+    };
+    let two = |second: &str| {
+        let text = format!("[{},{}]", spec(""), spec(second));
+        words(&gx_front::json::parse(text.as_bytes()).expect("json"))
+    };
+    assert_eq!(two(r#"{"SharesLimitWith":0}"#), 1);
+    assert_eq!(two(""), 2);
 }

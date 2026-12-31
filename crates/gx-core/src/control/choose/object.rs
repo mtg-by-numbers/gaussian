@@ -416,7 +416,8 @@ pub(crate) fn leave_out_forbidden<
 }
 
 /// Takes the mark off each candidate of the frame at `at` that an effect forbids to enter the
-/// battlefield under `seat` with `flags` (CR 608.2d, 101.2, 614.17). When `keep_if_empty` is
+/// battlefield under `seat` with `flags` (CR 608.2d, 101.2, 614.17), and each Aura that could enchant
+/// nothing there, or not the host `onto` names (CR 303.4g, 303.4i). When `keep_if_empty` is
 /// true and the choice has a minimum above 0, leaving no candidate would divert cards meant for
 /// the battlefield into "the rest", so the list is kept as it was.
 pub(crate) fn leave_out_cant_enter<
@@ -429,18 +430,11 @@ pub(crate) fn leave_out_cant_enter<
     at: u16,
     seat: u8,
     flags: u16,
-    keep_if_empty: bool,
+    (keep_if_empty, onto): (bool, crate::exec::Onto),
 ) -> Result<(), StepError> {
-    cx.pull(ViewId::ReplIndex)?;
-    let has_cant = gx_view::repl_index::read(&*cx.d)
-        .map_err(|_| StepError::Derive)?
-        .has_cant(gx_state::event::EventKind::ZoneMove);
-    if !has_cant {
-        return Ok(());
-    }
     let keep_if_empty = keep_if_empty && byte(cx.g, usize::from(at) + super::MIN) > 0;
     prune_candidates(cx, at, keep_if_empty, |cx, i| {
-        crate::exec::entering_barred(cx.g, cx.d, &mut cx.env.derive, (i, seat, flags))
+        crate::exec::entering_barred(cx.g, cx.d, &mut cx.env.derive, (i, seat, flags), onto)
             .map_err(|e| crate::control::act_error(e.into(), StepError::Derive))
     })
 }

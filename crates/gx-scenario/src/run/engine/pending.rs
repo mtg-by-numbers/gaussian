@@ -1027,30 +1027,6 @@ impl<G: Layout> Game<G> {
         Some((source, offer))
     }
 
-    /// The number of cards in exile that the object in `slot` exiled with one of its
-    /// abilities, the most under any one of them (CR 607.2a).
-    fn exiled_with(&mut self, slot: u16) -> usize {
-        use gx_view::ce::linked::{Asker, cards};
-        let r = self.g.regions();
-        let Some(s) = r.slots.get(usize::from(slot)) else {
-            return 0;
-        };
-        let source = gx_state::store::ObjRef {
-            slot,
-            incarnation: s.incarnation,
-        }
-        .to_u32();
-        let under = |link| {
-            let by = Asker {
-                source,
-                link,
-                origin: 0,
-            };
-            cards((r.slots, r.links, r.links_free, r.n), by).count()
-        };
-        (0..=u16::from(u8::MAX)).map(under).max().unwrap_or(0)
-    }
-
     fn announces_x(&mut self, handle: &str, index: u8) -> bool {
         self.ability_is(handle, index, gx_core::control::activate::announces_x)
     }
@@ -1085,11 +1061,6 @@ impl<G: Layout> Game<G> {
         let slot = self.live_slot(handle)?;
         let at = self.ability_face(slot)?;
         let slot = u16::try_from(slot).ok()?;
-        // CR 607.3: with several cards exiled X is the sum over them, which the engine
-        // does not take, so no number a case names is known to be right.
-        if self.exiled_with(slot) > 1 {
-            return None;
-        }
         self.control(|g, d, log, env| {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             cx.pull(gx_view::derive::ViewId::Chars)?;

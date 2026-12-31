@@ -70,7 +70,7 @@ fn a_new_controller_of_nothing_is_not_asked_for_after_an_undo_or_a_load() {
 fn an_optional_step_that_cannot_be_done_is_undone_saved_and_loaded() {
     for name in [
         "608/a-real-equipment-that-has-left-gives-the-creature-nothing",
-        "608/a-real-aura-is-not-asked-to-return-when-its-creature-has-left",
+        "303/a-real-aura-is-not-asked-to-return-when-its-creature-has-left",
         "608/a-real-counter-for-a-creature-that-entered-is-not-asked-when-it-has-left",
         "608/a-real-copy-of-a-creature-that-has-left-is-still-asked-for",
         "608/a-real-division-of-counters-is-asked-for-while-one-target-is-left",
@@ -86,7 +86,7 @@ fn an_aura_that_cannot_return_is_undone_forked_and_saved() {
     for board in [
         "608/a-real-aura-is-not-returned-with-no-creature-of-the-type-that-died",
         "608/a-real-aura-is-not-returned-to-a-creature-it-cannot-enchant",
-        "608/a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-3535",
+        "303/a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-3535",
     ] {
         each_action_undone_and_forked(board);
     }

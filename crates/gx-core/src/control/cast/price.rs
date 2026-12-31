@@ -46,16 +46,42 @@ const ENTERS: u16 = 9;
 /// Beside the price: the spell is cast with retrace, so a land card is discarded for it (CR 702.81a). The
 /// face cast keeps its own cast-as mode, which the spell has on the stack.
 pub(super) const RETRACED: u16 = 0x8000;
-/// Beside the price, three bits from here up: what the spell is cast for by an ability its card was given and
-/// has no more (`given::costed::How`).
-pub(super) const HOW: u16 = 12;
-/// The bits of [`HOW`].
-const HOWS: u16 = 7;
+/// Beside the price: what the spell is cast for by an ability its card was given and has no more
+/// (`given::costed::How`), a number: its low three bits from here up, the fourth in [`HOW_HIGH`]. [`how_bits`]
+/// writes it, [`how_number`] reads it.
+const HOW_LOW: u16 = 12;
+/// The low bits of the number.
+const HOW_LOWS: u16 = 7 << HOW_LOW;
+/// The fourth bit of the number.
+const HOW_HIGH: u16 = 0x80;
+
+/// The number `n` of a way, as it stands in the word.
+pub(super) const fn how_bits(n: u16) -> u16 {
+    (n & 7) << HOW_LOW | if n & 8 != 0 { HOW_HIGH } else { 0 }
+}
+
+/// The number of a way that `word` holds, 0 for none.
+const fn how_number(word: u16) -> u16 {
+    (word & HOW_LOWS) >> HOW_LOW | if word & HOW_HIGH != 0 { 8 } else { 0 }
+}
 /// The bits of the price itself.
-const PRICE: u16 = 0xFF;
-// No two of them share a bit, and each way has a number that fits in its own.
-const _: () = assert!((HOWS << HOW) & (RETRACED | GAINS_HASTE | PRICE | 3 << ENTERS) == 0);
-const _: () = assert!(enters::TAPPED | enters::FINALITY == 3 && How::LAST <= HOWS);
+const PRICE: u16 = 0x7F;
+
+/// The price in `word`, without what stands beside it.
+pub(super) const fn alone(word: u16) -> u16 {
+    word & PRICE
+}
+// No two of them share a bit, and each way has a number that is read as it was written.
+const _: () = assert!((HOW_LOWS | HOW_HIGH) & (RETRACED | GAINS_HASTE | PRICE | 7 << ENTERS) == 0);
+const _: () = {
+    let mut n = 0;
+    while n <= How::LAST {
+        assert!(how_number(how_bits(n)) == n && how_bits(n) & PRICE == 0);
+        n += 1;
+    }
+};
+const _: () =
+    assert!(enters::TAPPED | enters::FINALITY | enters::INTO_EXILE == 7 && How::LAST < 16);
 
 const AT: usize = offset_of!(CastFrame, ability);
 
@@ -114,13 +140,13 @@ pub(super) fn of<G: GameStore>(g: &mut G, slot: u16) -> u16 {
     if gx_state::mutant::on("cast-price-forgotten") {
         return OWN;
     }
-    word(g, slot).map_or(OWN, |w| w & PRICE)
+    word(g, slot).map_or(OWN, alone)
 }
 
 /// Whether a cast at `price` is for the cost that its permission names ([`COST`]).
 #[inline]
 pub(super) const fn for_cost(price: u16) -> bool {
-    price & PRICE == COST
+    alone(price) == COST
 }
 
 /// The word of the open cast frame of the spell in `slot`.
@@ -155,7 +181,7 @@ pub(super) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> bool {
-    cx.read(at + AT, 2) as u16 & (RETRACED | HOWS << HOW) != 0
+    cx.read(at + AT, 2) as u16 & (RETRACED | HOW_LOWS | HOW_HIGH) != 0
 }
 
 /// What the spell of the frame at `at` is cast for by an escape, harmonize or mayhem its card was given.
@@ -163,12 +189,12 @@ pub(super) fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> Option<How> {
-    How::of(cx.read(at + AT, 2) as u16 >> HOW & HOWS)
+    How::of(how_number(cx.read(at + AT, 2) as u16))
 }
 
 /// [`how`] of the spell being cast in `slot`, if a frame is open for it.
 pub(super) fn how_in<G: GameStore>(g: &mut G, slot: u16) -> Option<How> {
-    How::of(word(g, slot)? >> HOW & HOWS)
+    How::of(how_number(word(g, slot)?))
 }
 
 /// Whether the permission the spell of the frame at `at` is cast by gives it haste.

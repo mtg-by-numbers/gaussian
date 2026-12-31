@@ -174,7 +174,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ProtectionLetsAurasStay,
         &["702.16c"],
-        &["protection-from-a-colour"],
+        &[
+            "protection-from-a-colour",
+            "a-real-mill-put-offers-no-aura-when-the-only-creature-has-protection-from-it",
+        ],
     ),
     (
         M::ProtectionPreventsItsOwnDamage,
@@ -227,6 +230,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TrampleLethalLaterChoiceZero, "gx-core::control::combat"),
     (M::ProtectionSpellsOnly, "gx-core::target"),
     (M::ProtectionLetsAurasStay, "gx-view::sba_cand"),
+    // The row of 702.16c names the check that acts on what this one finds.
+    (M::ProtectionLetsAurasStay, "gx-core::control::sba"),
     (M::ProtectionPreventsItsOwnDamage, "gx-core::replace"),
     (M::ProtectionBlockColourOnly, "gx-core::control::combat"),
     (M::MenaceCannotBlock, "gx-core::control::combat"),

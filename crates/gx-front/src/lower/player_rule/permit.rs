@@ -1141,6 +1141,65 @@ pub(super) fn first_each(affected: &Value, changes: &[Value]) -> Option<Result<A
     }))
 }
 
+/// "Cards in your hand have warp [cost]" (CR 702.185a, 113.10): the cost is one that their owner may pay rather than
+/// the mana cost of the spells they cast from their hand, and a spell cast for it is cast for its warp cost. `None`
+/// for any other static.
+pub(super) fn warp_in_hand(x: &Value, changes: &[Value]) -> Option<Result<Ability, Refusal>> {
+    let ([change], affected) = (changes, x.get("affected")?) else {
+        return None;
+    };
+    let ability = of(change, "GrantAbility")?;
+    if kind(ability) != Some("Mechanic")
+        || args(ability).get("mechanic").and_then(Value::str) != Some("Warp")
+    {
+        return None;
+    }
+    let set = of(affected.get("Objects")?, "Zone")?;
+    let scope = set.get("scope")?.get("Players")?;
+    let cards = set.get("filter")?;
+    let mine = scope.get("zone").and_then(Value::str) == Some("Hand")
+        && scope
+            .get("players")
+            .and_then(|p| of(p, "One"))
+            .and_then(kind)
+            == Some("AbilityController")
+        && set.get("kind").and_then(Value::str) == Some("Card");
+    mine.then(|| {
+        let keys = crate::lower::statics::check_keys;
+        keys(x, &["kind", "affected", "changes"])?;
+        warp(args(ability), cards)
+    })
+}
+
+/// [`warp_in_hand`] of the keyword `x` over the cards that `cards` describes.
+fn warp(x: &Value, cards: &Value) -> Result<Ability, Refusal> {
+    let refused = || "engine:mechanic Warp".to_owned();
+    if !null(x.get("amount")) || !null(x.get("filter")) {
+        return Err(refused());
+    }
+    let cost = x.get("cost").filter(|c| !c.is_null()).ok_or_else(refused)?;
+    let Casting::AlternativeCost(cost) = crate::lower::casting::alternative(cost)? else {
+        return Err(refused());
+    };
+    Ok(Ability::Static(StaticAbility {
+        scope: Scope::Players(PlayerSet::One(gx_ir::filter::PlayerRef::You)),
+        changes: vec![Change::CostInstead {
+            cost: GivenCost::Warp(cost),
+            // Wrong lowering (scenario mutant, CR 113.10): every card of the hand has it.
+            spells: Box::new(from_hand(
+                match crate::toggle::on("granted-warp-of-any-card") {
+                    true => Filter::Any,
+                    false => filter(cards)?,
+                },
+            )),
+            once: false,
+            your_turn: false,
+            first: false,
+        }],
+        cond: None,
+    }))
+}
+
 /// The arguments of `v`, a term of kind `k`.
 fn of<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
     (kind(v) == Some(k)).then(|| args(v))

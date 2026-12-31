@@ -1362,4 +1362,7 @@ fn the_mana_value_of_one_of_two_exiled_cards_is_not_x() {
         let (code, out) = play(turn, "colorless: 12", cards, &more);
         assert_eq!(code, Code::Illegal, "x={x}: {out}");
     }
+    let sum = format!("{act} A activate $card ability printed 2 choosing {{ variable x = 6; }};");
+    let (code, out) = play(turn, "colorless: 12", cards, &sum);
+    assert_eq!(code, Code::Legal, "{out}");
 }
