@@ -257,6 +257,25 @@ fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     pf::test(f, &c, &cx)
 }
 
+/// Controller of the permanent `attached` if it is live, phased in, face up, and still has its
+/// abilities (CR 603.2d, 613.1f).
+fn attached_controller<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    attached: u32,
+) -> Option<u8> {
+    let v = d.view();
+    let att_si = slot_of(g, attached)?;
+    let att_slot = g.regions().slots.get(att_si)?;
+    let att_ch = chars::get(&v, att_si)?;
+    if att_slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0
+        || att_ch.flags & ch_flag::LOST_ALL != 0
+    {
+        return None;
+    }
+    Some(att_ch.controller())
+}
+
 /// Whether extra-trigger row `a` of the permanent `who` (its controller, its
 /// object) applies to entry `e`, whose source's characteristics and slot are
 /// `src` (`None`: it is gone), for the event at `at`.
@@ -283,10 +302,17 @@ fn row_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let src = &src;
     let r = g.regions();
     let slot_src = r.slots.get(src_si);
-    // CR 110.1, 109.2: the abilities of permanents, so of no card in another zone. What leaves the
-    // battlefield is still there while a trigger looks back (CR 603.10a). CR 603.2d: a delayed
-    // trigger is no ability that the permanent has.
-    let there = slot_src.is_some_and(|s| s.zone == zone::battlefield(r.n));
+    // CR 110.1, 109.2: the abilities of permanents, so of no card in another zone, save an emblem
+    // in the command zone when the row names one (CR 114.2, 603.2d). What leaves the battlefield
+    // is still there while a trigger looks back (CR 603.10a). CR 603.2d: a delayed trigger is no
+    // ability that the permanent has.
+    let there = slot_src.is_some_and(|s| {
+        s.zone == zone::battlefield(r.n)
+            || a.sources.reads_zone()
+                && s.zone == zone::command(r.n)
+                && gx_view::emblem::functions(s, prog, r.n)
+                && !gx_state::mutant::on("extra-trigger-skips-emblems")
+    });
     if !(there || gx_state::mutant::on("trigger-rows-reach-every-zone"))
         || a.never && e.flags & flags::DELAYED != 0
     {
@@ -294,11 +320,21 @@ fn row_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let c = chars::candidate(prog, src, e.source, &a.sources, slot_src);
     // "Another creature", "a creature of the chosen type": the filter reads
-    // the extra-trigger permanent as its source (CR 113.7).
-    let attached = if a.sources.reads_attached() {
+    // the extra-trigger permanent as its source (CR 113.7). A row granted to
+    // the attached permanent (CR 603.2d, 613.1f) reads that permanent's
+    // controller as "you" and stops when it loses abilities or phases out.
+    let attached = if a.granted || a.sources.reads_attached() {
         super::attached_of(g.regions().slots, obj)
     } else {
         0
+    };
+    let you = if a.granted {
+        let Some(ctl) = attached_controller(g, d, attached) else {
+            return false;
+        };
+        ctl
+    } else {
+        you
     };
     let mut cx = FilterCx {
         controller: you,

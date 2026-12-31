@@ -624,7 +624,10 @@ fn delirium_lowers_to_the_yard_type_count() {
     let yard = card_types(YOU, "Graveyard", ANY);
     assert_eq!(
         limits(&compare(&yard, "GreaterOrEqual", 4)).cond,
-        Some(ActCond::YardTypes(4))
+        Some(ActCond::YardTypes {
+            prop: gx_ir::arith::DistinctProp::CardTypes,
+            n: 4,
+        })
     );
     let theirs = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
     let creature = r#"{"args":"Creature","kind":"CardType"}"#;

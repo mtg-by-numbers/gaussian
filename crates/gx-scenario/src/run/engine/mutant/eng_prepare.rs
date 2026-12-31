@@ -34,6 +34,8 @@ group! {
     /// A permanent that enters as a copy of a card that enters prepared is asked for the
     /// prepare spell of its own card, so it isn't prepared (wrong, CR 614.12, 723.2b).
     EntryCopyPreparesItsOwnCard,
+    /// A cast prepared spell is not recognized as prepared by a cast trigger (wrong, CR 723.3d).
+    PreparedSpellUnheard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +58,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::EntryCopyPreparesItsOwnCard,
         "entry-copy-prepares-its-own-card",
     ),
+    (M::PreparedSpellUnheard, "prepared-spell-unheard"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -119,6 +122,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["723.3a", "723.2b"],
         &["a-real-creature-that-enters-as-a-copy-of-a-prepare-card-enters-prepared"],
     ),
+    (
+        M::PreparedSpellUnheard,
+        &["723.3d"],
+        &["a-real-prepared-spell-cast-from-exile-is-copied-once"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -147,4 +155,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::PrepareSpellTimingIgnored,
         "gx-core::control::cast::origin::prepared",
     ),
+    (M::PreparedSpellUnheard, "gx-core::trigger::program"),
 ];

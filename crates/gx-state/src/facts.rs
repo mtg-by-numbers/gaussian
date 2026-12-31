@@ -219,7 +219,7 @@ pub const ZONE: Field = field(5, 3, true);
 pub const OPT: Field = field(8, 8, true);
 /// Bits 16-21: colours of mana spent (W U B R G) and one adamant bit.
 pub const SPENT: Field = field(16, 6, true);
-/// Bits 22-23: [`OWN_FLASH`] and a reserve bit, carried with the spell's bits.
+/// Bits 22-23: [`OWN_FLASH`] and [`CAST_BY_OTHER`], carried with the spell's bits.
 pub const SPENT_RESERVE: Field = field(22, 2, true);
 /// Bits 24-27: seat + 1.
 pub const REF_SEAT: Field = field(24, 4, true);
@@ -385,6 +385,27 @@ pub const INTO_EXILE: Field = field(14, 1, true);
 /// Cast by its own permission to be cast as though it had flash, when nothing else allowed it (bit 22; CR 601.3, 702.8a):
 /// in [`SPENT_RESERVE`], so carried with the spell's bits and in no copy, which isn't cast (CR 707.10).
 pub const OWN_FLASH: Field = field(22, 1, true);
+/// Bit 23: this permanent was cast by a player other than the controller it entered the
+/// battlefield under (CR 601.2a, 603.4, 112.2); carried in [`SPENT_RESERVE`], not in `COPY_MASK`.
+pub const CAST_BY_OTHER: Field = field(23, 1, true);
+
+/// Encoded `Candidate::was_cast` byte from facts word `w`:
+/// `0` = not cast, `1` = cast by another player, `2` = cast by the controller it entered under.
+#[inline]
+pub fn was_cast_code(w: u64) -> u8 {
+    if get(w, ZONE) == 0 {
+        0
+    } else if get(w, CAST_BY_OTHER) != 0 {
+        // Engine point (CR 601.2a, 603.4): wrong, cast by another reads as not cast.
+        if crate::mutant::on("cast-by-other-reads-uncast") {
+            0
+        } else {
+            1
+        }
+    } else {
+        2
+    }
+}
 /// Monstrous (bit 32).
 pub const MONSTROUS: Field = field(32, 1, false);
 /// Renowned (bit 33).

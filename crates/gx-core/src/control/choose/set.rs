@@ -68,9 +68,59 @@ pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
     }
     let r = g.regions();
     let n = r.n;
-    r.slots
+    if r.slots
         .get(i)
         .is_some_and(|sl| !matches!(zone::kind(sl.zone, n), zone::ZoneKind::None))
+    {
+        return true;
+    }
+    // CR 608.2h: a departed member of a trigger's event group (including a token that ceased to
+    // exist) stays pickable while the trigger resolves.
+    let Some(dest) = r
+        .frames
+        .get(at + DEST..at + DEST + 2)
+        .and_then(|b| b.try_into().ok())
+        .map(u16::from_le_bytes)
+        .map(usize::from)
+    else {
+        return false;
+    };
+    let obj = r
+        .frames
+        .get(dest + super::super::resolve::OBJ..dest + super::super::resolve::OBJ + 4)
+        .and_then(|b| b.try_into().ok())
+        .map(u32::from_le_bytes)
+        .unwrap_or(0);
+    if obj < crate::exec::SEAT_LIMIT {
+        return false;
+    }
+    let ab = usize::from(ObjRef::from_u32(obj).slot);
+    let Some((group_at, _)) = gx_state::event::emit::ability_group(r.slots, r.choices, ab) else {
+        return false;
+    };
+    let Some((first, count)) = gx_state::event::stack_word::run(group_at) else {
+        return false;
+    };
+    r.targets.get(first..first + count).is_some_and(|run| {
+        run.iter().any(|&t| {
+            let slot = if t.incarnation != 0 {
+                t.slot
+            } else {
+                let row = usize::from(t.slot);
+                let free = r
+                    .lki_free
+                    .get(row / 32)
+                    .is_none_or(|w| w & (1 << (row % 32)) != 0);
+                if free {
+                    return false;
+                }
+                r.lki
+                    .get(row)
+                    .map_or(u16::MAX, |l| ObjRef::from_u32(l.old).slot)
+            };
+            usize::from(slot) == i
+        })
+    })
 }
 
 /// The row an object pick of `seat` becomes at a destination of kind

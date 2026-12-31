@@ -8,7 +8,7 @@
 
 use gx_ir::effect::Counter;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::filter::{atom, atom::MAX_COUNTER_THRESHOLD, needs};
+use gx_prog::filter::{atom, atom::MAX_COUNTER_THRESHOLD, cmp, needs};
 
 use super::{Lit, Refusal, Subtypes, cmp_code, invert};
 
@@ -89,4 +89,13 @@ pub(super) fn compile(
         cmp_code(c),
         (n << 8) | i16::from(id(kind, st)?),
     ))
+}
+
+/// The counters atom that asks whether the object holds an odd (`odd`) or even number of counters
+/// of every kind together (CR 122.1, 107.1): zero is even, and the comparison ignores the threshold.
+pub(super) fn parity(odd: bool) -> Lit {
+    // Wrong on purpose (test-only): odd and even change places.
+    let odd = odd != crate::toggle::on("odd-and-even-swapped");
+    let op = if odd { cmp::ODD } else { cmp::EVEN };
+    Lit::Atom(atom::COUNTERS, op, i16::from(atom::ANY_COUNTER))
 }

@@ -45,6 +45,8 @@ pub(in crate::control) const GRANTED_FACE: u8 = u8::MAX;
 pub(crate) struct Found {
     /// The slot of the permanent, or of the source of the effect that gives the rules.
     pub(crate) slot: u16,
+    /// The full `ObjRef` word of the permanent, or of the effect's source (`CeRecord::src`).
+    pub(crate) obj: u32,
     /// Whether the seat controls that permanent, or is the player whom the effect gave the rules.
     own: bool,
     /// The card and face whose rules count ([`rules_of`]).
@@ -384,6 +386,11 @@ fn walk_of<G: EmitStore + ?Sized>(
         }
         let found = |at| Found {
             slot: si,
+            obj: ObjRef {
+                slot: si,
+                incarnation: s.incarnation,
+            }
+            .to_u32(),
             own,
             at,
             since: s.timestamp,
@@ -431,6 +438,7 @@ fn walk_effects<G: EmitStore + ?Sized>(
             .for_each(|(c, routine, g)| {
                 let at = Found {
                     slot: ObjRef::from_u32(c.src).slot,
+                    obj: c.src,
                     own: s == seat,
                     at: (routine, GRANTED_FACE),
                     since: c.ts,
@@ -461,6 +469,11 @@ fn walk_merged(
         for (at, list) in lower_lists(prog, (copies, patches), s, v, idx) {
             let found = Found {
                 slot: si,
+                obj: ObjRef {
+                    slot: si,
+                    incarnation: s.incarnation,
+                }
+                .to_u32(),
                 own,
                 at,
                 since: s.timestamp,
@@ -1398,9 +1411,13 @@ fn names_walk<G: EmitStore + ?Sized>(
         let cx = names_cx(g, r, you, source);
         let mut c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
         // CR 601.2a, 707.10: a spell its controller cast, no copy. Engine point: wrong, a copy counts.
-        c.was_cast = r.filter.reads_was_cast()
-            && (gx_state::mutant::on("copied-spell-counts-as-cast")
-                || gx_state::facts::get(cast, gx_state::facts::ZONE) != 0);
+        c.was_cast = if !r.filter.reads_was_cast() {
+            0
+        } else if gx_state::mutant::on("copied-spell-counts-as-cast") {
+            2
+        } else {
+            gx_state::facts::was_cast_code(cast)
+        };
         hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
     };
     // No seat's own rules: the walk is of every permanent.

@@ -62,7 +62,11 @@ impl Choices {
         ];
         let marks = (asks.iter().rev()).fold(0, |m, &a| m << 1 | u8::from(a));
         Self {
-            kinds: e.choose,
+            kinds: if gx_state::mutant::on("second-enter-choice-dropped") {
+                [e.choose[0], 0]
+            } else {
+                e.choose
+            },
             marks,
             price: (e.price.life(), e.price.earns()),
             either: e.either,

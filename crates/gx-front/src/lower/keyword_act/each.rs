@@ -40,18 +40,25 @@ fn act(a: KeywordAct) -> Effect {
     Effect::KeywordAct(Box::new(a))
 }
 
-/// The effects of an action of [`TABLE`] in the arguments `a` of a `Keyword` or `KeywordEach`;
-/// `None` for another action.
-pub(in crate::lower) fn lower(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+/// The effects of an action of [`TABLE`] in the arguments `a` of a `Keyword` (`is_each == false`)
+/// or `KeywordEach` (`is_each == true`); `None` for another action.
+pub(in crate::lower) fn lower(a: &Value, is_each: bool) -> Option<Result<Vec<Effect>, Refusal>> {
     let action = field(a, "action");
     // CR 702.99a: more than one instruction, and only of the spell itself.
-    if action.str() == Some("Cipher") {
+    if is_each && action.str() == Some("Cipher") {
         return Some(sets(a, None).and_then(|s| super::cipher::lower(&s)));
     }
-    let (name, make) = TABLE
-        .iter()
-        .find(|(name, _)| action.str() == Some(*name) || action.get(name).is_some())?;
-    Some(sets(a, action.get(name)).map(|v| v.into_iter().map(make).collect()))
+    let (name, make) = TABLE.iter().find(|(name, _)| {
+        if is_each {
+            action.str() == Some(*name)
+        } else {
+            action.get(name).is_some()
+        }
+    })?;
+    Some(
+        sets(a, if is_each { None } else { action.get(name) })
+            .map(|v| v.into_iter().map(make).collect()),
+    )
 }
 
 /// The objects acted on: `one`'s object, or the sets of `objects`.

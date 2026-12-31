@@ -112,15 +112,18 @@ pub const COND: u16 = needs::DEFENDER
 /// (`trigger::cond::tally`), taken before the permanent is there.
 pub const ENTRY_COND: u16 = counters::AT_COUNT;
 /// The permanents an "as long as you control" gate counts in the layer walk
-/// (CR 611.3a, `gx-view::chars::scope::count`).
-pub const GATE: u16 = counters::AT_SCOPE;
+/// (CR 611.3a, `gx-view::chars::scope::count`), with what the static's own source has chosen (CR 607.2d;
+/// nothing, when nothing was chosen).
+pub const GATE: u16 = COUNTERS_THERE | needs::CHOSEN;
+/// The host, or the permanents whose colours a gate counts: their counters alone, and no choice.
+pub const COUNTERS_THERE: u16 = counters::AT_SCOPE;
 /// The cards in exile such a gate counts: the keywords and the Adventure of the face each has (CR 406.1,
 /// 702.51a, 716.1), and nothing else of its abilities
 /// ([`Filter::reads_abilities_printed`](gx_prog::filter::Filter::reads_abilities_printed)).
 pub const EXILE_GATE: u16 = family::AT_COUNT;
 /// The permanents a static's size counts, in the same walk ([`GATE`]), with what is attached to
 /// its source (CR 301.5, 303.4) and the choice the source made as it entered (CR 105.3, 607.2d).
-pub const SIZE: u16 = GATE | needs::ATTACHED | needs::CHOSEN;
+pub const SIZE: u16 = GATE | needs::ATTACHED;
 /// The cards in exile a permission names (CR 601.3): their counters (CR 122.1).
 pub const EXILED: u16 = counters::AT_COUNT;
 /// The facts every site fills, so no `fills` word names them: the

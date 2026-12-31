@@ -1,0 +1,106 @@
+# A real enchantment (Oracle id ff321c13-03ae-4cb9-b371-1242290f8433) says its controller cannot
+# play lands (CR 101.2, 109.5, 305.2). Two copies owned by one seat and controlled by others bind
+# only their controllers; destroying one frees its controller while the other still binds, and
+# destroying the last frees the rest (CR 400.7).
+scenario a-real-own-land-ban-follows-its-controller-and-ends-with-its-last-copy
+cites 305.2 101.2
+source cr-rule 305.2
+seats 4
+format commander
+tag static land multiplayer control oracle
+def "Stand-in Curse" oracle ff321c13-03ae-4cb9-b371-1242290f8433
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Curse" as @c1 controller p2
+card p2 battlefield "Stand-in Curse" as @c2 controller p3
+card p1 hand "Stand-in Wood" as @a
+card p2 hand "Stand-in Wood" as @b
+card p3 hand "Stand-in Wood" as @c
+card p4 hand "Stand-in Wood" as @d
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+playable @a
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-playable @b
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+not-playable @c
+
+[actions]
+p3 pass-to p4 main1
+
+[expect]
+playable @d
+
+[actions]
+p4 pass-to p1 main1
+p1 op DESTROY @c1
+
+[expect]
+playable @a
+
+[actions]
+p1 play @a
+
+[expect]
+zone @a battlefield
+lands-played p1 1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+playable @b
+
+[actions]
+p2 play @b
+
+[expect]
+zone @b battlefield
+lands-played p2 1
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+not-playable @c
+
+[actions]
+p3 op DESTROY @c2
+
+[expect]
+playable @c
+
+[actions]
+p3 play @c
+
+[expect]
+zone @c battlefield
+lands-played p3 1
+
+[actions]
+p3 pass-to p4 main1
+
+[expect]
+playable @d
+
+[actions]
+p4 play @d
+
+[expect]
+zone @d battlefield
+lands-played p4 1

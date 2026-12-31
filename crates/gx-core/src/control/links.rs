@@ -56,6 +56,13 @@ fn named<B: ?Sized>(r: &Regions<'_, B>, by: u16) -> bool {
         || used_rows(r.links_free, r.links.len())
             .filter_map(|i| r.links.get(i))
             .any(|l| l.link == link::PLAY_PERMIT && is(l.owner))
+        // A live seat-ability record (CR 607.2a, 611.2a) that reads cards exiled with its source.
+        || used_rows(r.ce_free, r.ce.len())
+            .filter_map(|i| r.ce.get(i))
+            .any(|c| {
+                gx_state::event::emit::record_layer(c) == gx_view::ce::part::layer::PLAYER
+                    && is(c.src)
+            })
         // A spell that left the stack, as something that waits last knew it: a copy of it refers to the
         // cards that paid for it (CR 608.2h, 707.10).
         || !gx_state::mutant::on("paid-cards-of-a-gone-spell-are-freed")

@@ -14,10 +14,9 @@ gx_alloc::install!();
 use gx_compile::layout::Row;
 use gx_compile::routine::fit;
 use gx_front::{lower, ogram};
-use gx_prog::delayed;
-use gx_prog::filter::{Filter, atom, values};
+use gx_prog::filter::{Filter, atom};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{Arg, Instr, Opcode, Slot, choose_hand};
+use gx_prog::op::{Arg, Instr, Opcode, choose_hand};
 use std::collections::BTreeSet;
 
 /// A routine: its ops, how many constants stand before its filter words, those words, its targets.
@@ -78,16 +77,9 @@ impl<'a> Routine<'a> {
     /// Whether op `pc` writes set `set`.
     fn fills(&self, pc: usize, set: u16) -> bool {
         let i = &self.ops[pc];
-        match (i.op, i.args[0]) {
-            (Opcode::ChooseObj | Opcode::ChooseHand, Arg::Reg(r)) => u16::from(r) == set,
-            (Opcode::ChooseObjs | Opcode::Search | Opcode::Manifest, _) => true,
-            (Opcode::ForEachIn | Opcode::MoveSet, _) => false,
-            (Opcode::CollectNext, Arg::Imm(n)) => {
-                n & 0x07 == set || n & 0x40 != 0 && (n & 0x07) + 1 == set
-            }
-            (op, Arg::Imm(n)) => op.info().slots[0] == Slot::Set && n == set,
-            _ => false,
-        }
+        let mask = 1u8.checked_shl(u32::from(set)).unwrap_or(0);
+        !matches!(i.op, Opcode::MoveSet | Opcode::CopyCard | Opcode::SetAdd)
+            && gx_prog::op::set_regs(i).writes & mask != 0
     }
 
     /// Whether the pick at `pc` takes one object at most, from one player.
@@ -191,35 +183,9 @@ impl<'a> Routine<'a> {
     /// Whether op `pc` may read set `set`.
     fn reads_set(&self, pc: usize, set: u16) -> bool {
         let i = &self.ops[pc];
-        let [a, b, c] = i.args.map(|a| match a {
-            Arg::Imm(n) => Some(n),
-            _ => None,
-        });
-        let is = |x: Option<u16>| x == Some(set);
-        match i.op {
-            Opcode::SetOp => is(b) && c != Some(0) || is(a) && !matches!(c, Some(0 | 1)),
-            // Written, not read.
-            Opcode::SetAdd | Opcode::TakeTop | Opcode::LinkedSet | Opcode::CollectNext => false,
-            Opcode::AddEffect => {
-                a.is_some_and(|a| a & gx_compile::effects::LIVE_SCOPE == 0 && a >> 8 & 0xF == set + 1)
-            }
-            // CR 603.7c: the objects a delayed trigger keeps, named in the key of a card's or of an
-            // engine routine's (`gx-core` `exec::effect::delay::HELD_ENGINE`).
-            Opcode::Delay if is_program(b) => c.is_some_and(|k| {
-                let held = k & (delayed::HELD | delayed::NAMED) == delayed::HELD;
-                held && k >> delayed::HELD_SHIFT & 7 == set
-            }),
-            Opcode::Delay => c.is_some_and(|k| k >> 15 != 0 && k >> 12 & 7 == set),
-            Opcode::CountDistinct => c
-                .and_then(values::read)
-                .is_some_and(|v| v.set.map(u16::from) == Some(set)),
-            // A pick among a set's objects.
-            Opcode::ChooseHand => i.args[0] == Arg::Reg(set as u8),
-            op => {
-                let slots = op.info().slots;
-                [a, b, c].iter().zip(slots).any(|(x, s)| s == Slot::Set && is(*x))
-            }
-        }
+        let mask = 1u8.checked_shl(u32::from(set)).unwrap_or(0);
+        // `SET_ADD` adds to a set without reading the previous batch.
+        i.op != Opcode::SetAdd && gx_prog::op::set_regs(i).reads & mask != 0
     }
 
     /// The first op that may read a set with the wrong objects in it, the op that armed it, and why.
@@ -380,10 +346,6 @@ fn rows_of(l: &lower::Lowered, st: &gx_compile::filter::Subtypes) -> Result<Vec<
 }
 
 /// Whether `DELAY`'s filter operand says that the row is the card's own.
-fn is_program(filter: Option<u16>) -> bool {
-    filter.is_some_and(delayed::is_program)
-}
-
 /// Every routine of a compiled face, with its name in it.
 fn routines(row: &Row) -> Vec<(String, Routine<'_>)> {
     let mut all = vec![(

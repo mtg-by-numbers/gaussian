@@ -837,6 +837,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, ctl), (e.source, by));
+        fill_prepared_spell(&mut c, t, prog, slot);
         (c.worn, c.sig) = (c.worn | aims, c.sig | given);
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
@@ -994,7 +995,8 @@ pub(super) fn entered_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>
     let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
         return false;
     };
-    let from = gx_state::facts::get(crate::facts::of(g, None, at.subject), gx_state::facts::ZONE);
+    let facts = crate::facts::of(g, None, at.subject);
+    let from = gx_state::facts::get(facts, gx_state::facts::ZONE);
     // Engine points (CR 601.2h, 601.2a): wrong, no mana was spent, or nothing says where it was cast from.
     let spent = f.asks_mana_spent()
         && !gx_state::mutant::on("group-mana-unread")
@@ -1002,7 +1004,7 @@ pub(super) fn entered_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>
     let cast_read = !gx_state::mutant::on("group-cast-from-unread");
     let r = g.regions();
     let mut c = chars::candidate(prog, &ch, at.subject, f, si.and_then(|si| r.slots.get(si)));
-    c.was_cast = from != 0;
+    c.was_cast = gx_state::facts::was_cast_code(facts);
     if let Some(z) = from.checked_sub(1).filter(|_| cast_read) {
         c.sig |= 1u128 << (pf::sig::CAST_FROM + z as u32);
     }
@@ -1312,6 +1314,25 @@ fn fill_subject<B: ?Sized>(
             chars::fill_counters(c, f, r.counter_spill, r.slots.get(si));
         }
         chars::fill_worn(c, f, view, (r.slots, r.counter_spill), (si, you));
+    }
+}
+
+/// CR 723.3d: a cast copy of a preparation card's prepare spell (face 1) is a prepared spell.
+fn fill_prepared_spell(
+    c: &mut pf::Candidate,
+    t: &gx_prog::spell::Trigger<'_>,
+    prog: &dyn Program,
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+) {
+    if t.on == On::Cast
+        && t.filter.reads_defender()
+        && let Some(s) = slot
+        && s.stack_source == 0
+        && s.face == 1
+        && prog.layout(s.card) == gx_view::ce::part::layout::PREPARE
+        && !gx_state::mutant::on("prepared-spell-unheard")
+    {
+        c.desig |= 1 << gx_prog::filter::atom::fact::PREPARED;
     }
 }
 

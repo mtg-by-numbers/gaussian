@@ -774,10 +774,67 @@ fn grant_static(
         && !s.changes.is_empty()
         && !crate::player_rule::untap_others(s)
         && s.changes.iter().all(|c| matches!(c, Change::Rule(_)))
+        && !s.changes.iter().any(
+            |c| matches!(c, Change::Rule(x) if matches!(&**x, gx_ir::rule::Rule::MaxBlockers(_))),
+        )
     {
         return granted_rules(s);
     }
+    if let Some(row) = blocker_limit_row(s, st)? {
+        return Ok(vec![Op::GrantStatic(push_static(row, list)?)]);
+    }
     compile_static(s, st, list)
+}
+
+/// A granted static whose changes are rule bits and a blocker limit (CR 509.1b,
+/// 613.1f): its marker parts live in layer 6 and are read by `gx-core` while the
+/// grant stands in the chain. The limit is a marker, not a rule bit: no lane gets
+/// a new bit (SLOTS).
+fn blocker_limit_row(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+) -> Result<Option<crate::statics::StaticRow>, Refusal> {
+    if s.cond.is_some()
+        || s.scope != gx_ir::statics::Scope::This
+        || s.changes.is_empty()
+        || !s.changes.iter().all(|c| matches!(c, Change::Rule(_)))
+        || !s.changes.iter().any(
+            |c| matches!(c, Change::Rule(x) if matches!(&**x, gx_ir::rule::Rule::MaxBlockers(_))),
+        )
+    {
+        return Ok(None);
+    }
+    let sc = crate::statics::scope(&gx_ir::statics::Scope::This, st, false)?;
+    let mut parts = Vec::new();
+    for c in &s.changes {
+        let Change::Rule(x) = c else {
+            return Ok(None);
+        };
+        match &**x {
+            gx_ir::rule::Rule::MaxBlockers(n) if *n >= 1 => parts.push(crate::statics::PartRow {
+                op: Op::Rule(crate::rule::GRANTED),
+                ext: gx_prog::combat::GRANTED_MAX_BLOCKERS | u16::from(*n),
+                scope: sc,
+            }),
+            _ => match crate::rule::op(x) {
+                Some(Op::Rule(b)) if b & !crate::rule::FLAG_BITS == 0 => {
+                    parts.push(crate::statics::PartRow {
+                        op: Op::Rule(b | crate::rule::GRANTED),
+                        ext: 0,
+                        scope: sc,
+                    });
+                }
+                _ => return Err("engine:granted ability kind".into()),
+            },
+        }
+    }
+    if parts.is_empty() || parts.len() > 8 {
+        return Err("engine:granted ability kind".into());
+    }
+    Ok(Some(crate::statics::StaticRow {
+        parts,
+        ..Default::default()
+    }))
 }
 
 /// Compiles a granted static ability onto `list` and returns `Op::GrantStatic(k)`.

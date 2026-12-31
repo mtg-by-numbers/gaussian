@@ -131,6 +131,9 @@ pub enum Choose {
     /// One of the creature types that this list of [`Choose::TYPE_LISTS`] names (CR 205.3m), kept like
     /// any creature type.
     TypeAmong(u8),
+    /// One of the colours in this 5-bit WUBRG mask (CR 105.1: e.g. "choose black or red"),
+    /// kept like [`Choose::Colour`].
+    ColourMask(u8),
 }
 
 impl Choose {
@@ -338,6 +341,9 @@ pub struct Entry {
     /// The choice it makes as it enters; `None` when it makes none
     /// (CR 614.1c, 614.12).
     pub choose: Option<Choose>,
+    /// A second choice of a distinct kind made as it enters (CR 614.1c, 614.12),
+    /// e.g. a colour and a creature type or a colour and an opponent.
+    pub choose_also: Option<Choose>,
     /// What its controller may pay as it enters.
     pub price: Option<Price>,
     /// It may enter as a copy of a permanent on the battlefield (CR 614.1c, 707.2); `None` when

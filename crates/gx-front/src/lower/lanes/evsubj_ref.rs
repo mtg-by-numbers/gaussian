@@ -206,7 +206,11 @@ fn tested(
 ) -> Result<Ability, crate::lower::Refusal> {
     // "If you cast it": the fact has no caster, so it stands only beside "your object" below.
     let by_you = crate::lower::cast_filter::cast_by_you(f);
-    let f = if by_you { Filter::WasCast } else { lower_filter(f)? };
+    let f = if by_you {
+        Filter::WasCastByYou
+    } else {
+        lower_filter(f)?
+    };
     let again = match at {
         Moment::Here => Some(retest(&f)?),
         Moment::Left => left_retest(&f)?,
@@ -348,6 +352,7 @@ fn own(f: &Filter) -> bool {
         Filter::Not(x) => own(x),
         Filter::Compare(_, _, Num::Fixed(_))
         | Filter::WasCast
+        | Filter::WasCastByYou
         | Filter::Type(_)
         | Filter::Supertype(_)
         | Filter::Subtype(_)

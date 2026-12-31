@@ -40,6 +40,9 @@ const PUT: &str = "put";
 /// The collect line a `CreateTokens` read by its next instruction gets.
 const COLLECT: &str = "COLLECT_NEXT s0";
 
+/// The clear line a `Manifest` read by its next instruction gets (each `MANIFEST` adds its result to `s0`).
+const CLEAR_S0: &str = "SET_OP s0, s0, #0";
+
 /// Whether any instruction of `list` reads a `Created` set.
 pub(super) fn any_reads(list: &[Effect]) -> bool {
     list.iter().any(reads)
@@ -151,7 +154,39 @@ fn is_creation(e: &Effect) -> bool {
             ) || super::results::read(s).is_some_and(|r| r.filter.is_some())
         );
     }
+    if is_manifest(e) {
+        return true;
+    }
     makes_tokens(e)
+}
+
+/// Whether `e` manifests, cloaks or manifests dread (CR 701.40a, 701.58a, 701.62a).
+pub(super) fn is_manifest(e: &Effect) -> bool {
+    matches!(e, Effect::KeywordAct(k) if matches!(**k, KeywordAct::Manifest { .. }))
+}
+
+/// Emits the collection opener for top-level effect `i` (either `SET_OP s0, s0, #0` for a
+/// collected manifest or `COLLECT_NEXT s0` for any other collected creation) and returns whether
+/// `t.collect_manifest` should be armed while compiling `i`.
+pub(super) fn open_top(effects: &[Effect], i: usize, e: &Effect, t: &mut Text<'_>) -> bool {
+    let manifest = collects(effects, i) && is_manifest(e);
+    if super::fight::collects(effects, i) || collects(effects, i) {
+        let line = if manifest { CLEAR_S0 } else { COLLECT };
+        t.lines.push(line.into());
+    }
+    manifest
+}
+
+/// Runs `f` with `t.collect_manifest` set to `arm`, restoring it on exit.
+pub(super) fn with_manifest<R>(
+    t: &mut Text<'_>,
+    arm: bool,
+    f: impl FnOnce(&mut Text<'_>) -> R,
+) -> R {
+    let prev = core::mem::replace(&mut t.collect_manifest, arm);
+    let out = f(t);
+    t.collect_manifest = prev;
+    out
 }
 
 /// Whether `e` is one creation of tokens (CR 111.1).
@@ -338,11 +373,16 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
         if indexed {
             t.this_way.begin(i, t.lines.len());
         }
+        let manifest_collect = collects(list, i) && is_manifest(&list[i]);
         if collects(list, i) {
-            t.lines.push(COLLECT.into());
+            let line = if manifest_collect { CLEAR_S0 } else { COLLECT };
+            t.lines.push(line.into());
         }
         super::affected::gather(kept.as_ref(), i, c, t)?;
-        step(list, i, indexed, measured, c, t)?;
+        let prev_manifest = core::mem::replace(&mut t.collect_manifest, manifest_collect);
+        let res = step(list, i, indexed, measured, c, t);
+        t.collect_manifest = prev_manifest;
+        res?;
         link(list, i, t)?;
         t.release(mark, c);
         if indexed {
@@ -433,17 +473,28 @@ pub(super) fn prologue(
 /// a `COLLECT_NEXT s0` was emitted, outside a union batch, no later line
 /// overwrites `s0`, and at least one creation of one slot came after it.
 pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
-    let at = t.lines.iter().rposition(|l| l == COLLECT).ok_or(AS_SET)?;
+    let at = t
+        .lines
+        .iter()
+        .rposition(|l| l == COLLECT || l == CLEAR_S0)
+        .ok_or(AS_SET)?;
+    let from_manifest = t.lines[at] == CLEAR_S0;
     let touched = t.lines[at + 1..].iter().any(|l| {
         !l.starts_with("FOR_EACH_IN ")
             && !l.starts_with("COUNT_SET ")
             && !(l.starts_with("SET_ADD s0,") && l.ends_with(", #1"))
+            && !(from_manifest
+                && ((l.starts_with("SET_ADD s0,") && l.ends_with(", #0"))
+                    || (l.starts_with("SET_OP s0, s") && l.ends_with(", #1"))))
             && (l.starts_with("CHOOSE_OBJ r0,")
                 || l.starts_with("CHOOSE_OBJS ")
                 || l.starts_with("SEARCH ")
                 || l.split([' ', ',']).any(|w| w == "s0"))
     });
     let mut keys = t.lines[at + 1..].iter().filter_map(|l| {
+        if from_manifest {
+            return l.starts_with("MANIFEST ").then_some((false, "manifest"));
+        }
         l.strip_prefix("CREATE_TOKEN ")
             .or_else(|| l.strip_prefix("CREATE_TOKEN_SIZED "))
             .and_then(|r| key(r).map(|k| (false, k)))

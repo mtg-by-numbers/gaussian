@@ -65,6 +65,8 @@ group! {
     ManaSpentAgainstTheSourcesValue,
     /// "A spell that targets an opponent" is tested without the targets of the spell (wrong, CR 115.1).
     CastTargetsUnread,
+    /// An extra-trigger ability that names emblems you own skips emblems in the command zone (wrong, CR 114.2, 603.2d).
+    ExtraTriggerSkipsEmblems,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -89,6 +91,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MoveCauseOfEveryKind, "move-cause-of-every-kind"),
     (M::TriggerRowsReachEveryZone, "trigger-rows-reach-every-zone"),
     (M::OwnGraveyardTriggerIsDying, "own-graveyard-trigger-is-dying"),
+    (M::ExtraTriggerSkipsEmblems, "extra-trigger-skips-emblems"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -185,6 +188,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-with-both-triggers-keeps-only-the-graveyard-one",
         ],
     ),
+    (
+        M::ExtraTriggerSkipsEmblems,
+        &["603.2d"],
+        &["a-real-equipment-doubles-death-triggers-of-the-equipped-creature-and-your-emblem"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -209,4 +217,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MoveCauseOfEveryKind, "gx-core::trigger::again"),
     (M::TriggerRowsReachEveryZone, "gx-core::trigger::again"),
     (M::OwnGraveyardTriggerIsDying, "gx-core::trigger::again"),
+    (M::ExtraTriggerSkipsEmblems, "gx-core::trigger::again"),
 ];

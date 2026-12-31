@@ -113,6 +113,31 @@ fn the_one_use_of_a_graveyard_permission_is_undone_and_forked() {
     }
 }
 
+/// A graveyard permission from a death is only for the player it names; each of its boards is undone,
+/// forked, saved and loaded at every action (CR 109.5, 400.3, 716.3).
+#[test]
+fn a_graveyard_permission_after_a_death_is_undone_and_forked() {
+    for name in [
+        "716/a-real-adventure-trigger-controller-cannot-cast-in-anothers-graveyard",
+        "716/a-real-adventure-detective-in-anothers-graveyard-is-not-castable",
+        "716/a-real-adventure-knight-in-anothers-graveyard-is-not-castable",
+        "716/a-real-adventure-permission-works-for-both-cards-under-their-owner",
+        "716/a-real-adventure-permission-returns-when-control-returns-before-the-death",
+        "716/a-real-adventure-token-copy-is-not-a-card-in-the-graveyard",
+        "716/a-real-adventure-commander-in-anothers-graveyard-is-not-castable",
+        "716/a-real-two-seats-cast-their-own-adventures-and-not-each-others",
+        "716/a-real-adventure-permission-of-a-card-ends-after-the-next-turn",
+        "400/a-real-adventure-card-that-left-the-graveyard-has-a-new-object",
+        "611/a-real-old-landfall-creature-in-anothers-graveyard-is-not-castable",
+        "611/a-real-old-creature-is-cast-from-its-owners-graveyard-only",
+        "611/a-real-old-grant-of-instants-casts-only-from-its-controllers-graveyard",
+        "702/a-real-old-graveyard-cast-from-blitz-is-for-the-card-owner",
+        "702/a-real-old-graveyard-cast-from-disturb-is-for-the-card-owner",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
 /// Exert, event-group, and paid-cost exile permissions plus three-zone same-name search after a
 /// hand pick: undone, forked, saved, and loaded at every action.
 #[test]

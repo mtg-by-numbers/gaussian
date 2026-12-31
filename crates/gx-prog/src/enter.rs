@@ -459,6 +459,8 @@ pub struct Entry {
     /// in W U B R G order plus 1; 0 for a choice of any colour. The other colours keep their
     /// option numbers, so a recorded choice means the same colour either way.
     pub except: u8,
+    /// Choice restriction or option count for `choose[1]` (`0` for none).
+    pub except_also: u8,
     /// It enters prepared (CR 723.3a, 614.1c): the move that puts it onto the
     /// battlefield also designates it prepared and makes the copy of its
     /// prepare spell (`gx_core::exec::prepare`'s rows), so there is no moment
@@ -514,6 +516,7 @@ impl Entry {
         either: Either::NONE,
         price: Price::NONE,
         except: 0,
+        except_also: 0,
         prepared: false,
         made_tapped: false,
         copy: Cond::NONE,

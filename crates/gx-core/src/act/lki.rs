@@ -383,6 +383,8 @@ pub(super) struct Snaps<'a> {
     pub(super) target_obj: u32,
     pub(super) targets: &'a [TargetSnap],
     pub(super) set: &'a [SetSnap],
+    /// `(spell_obj, x_word)` updates for stack spells linked to a leaving hand card (CR 608.2h).
+    pub(super) paid_hand: &'a [(u32, u16)],
 }
 
 impl Snaps<'_> {
@@ -396,14 +398,16 @@ impl Snaps<'_> {
         target_obj: 0,
         targets: &[],
         set: &[],
+        paid_hand: &[],
     };
 
-    pub(super) fn is_empty(self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         self.stack.is_empty()
             && self.pending.rows.is_empty()
             && self.groups.is_empty()
             && self.targets.is_empty()
             && self.set.is_empty()
+            && self.paid_hand.is_empty()
     }
 }
 
@@ -567,11 +571,13 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     }
     let mut stack_has_ability = false;
     let mut stack_has_group = false;
+    let mut stack_has_spell = false;
     for &slot in stack {
         let Some(s) = r.slots.get(usize::from(slot)) else {
             continue;
         };
         if s.stack_source == 0 {
+            stack_has_spell = true;
             if s.choice_at != 0 {
                 stack_has_ability = true;
             }
@@ -581,6 +587,9 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
         if s.choice_at != 0 {
             stack_has_group = true;
         }
+    }
+    if stack_has_spell && paid_hand_watching(&r, rows) {
+        return true;
     }
     if (stack_has_ability || pending_any)
         && rows.iter().any(|ev| {
@@ -741,6 +750,7 @@ where
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
     let (mut more, mut more_sources) = (false, false);
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
+    let (mut paid_hand, mut phn) = ([(0u32, 0u16); MAX_PAID_HAND], 0usize);
     let mut set = SetStage::<N>::new();
     let tail = target::target_tail(g);
     {
@@ -751,6 +761,7 @@ where
         let group_any = group::has_any_group(&r, stack, pending_any);
         let capture_ctl = pending_any || tail.is_some() || group_any || !stack.is_empty() || set.on;
         for ev in rows {
+            record_paid_hand(&r, (&v, pcx.prog), ev, &mut paid_hand, &mut phn);
             let leaves = departs(ev);
             let member = group_any && group::departs(ev);
             if !leaves && !member && !(tail.is_some() && is_target_departure(ev)) {
@@ -804,8 +815,96 @@ where
         target_obj: tail.as_ref().map_or(0, |t| t.obj()),
         targets: target_snaps.get(..tn).unwrap_or(&[]),
         set: set.view(),
+        paid_hand: paid_hand.get(..phn).unwrap_or(&[]),
     };
     f(g, d, pcx, collected)
+}
+
+/// Maximum stack spells linked to leaving hand cards updated in one batch.
+const MAX_PAID_HAND: usize = 16;
+
+/// Whether any moving or cast hand card in `rows` is linked to a live stack spell via `PAID_OBJECT`
+/// (CR 608.2h: its power must be captured immediately before it leaves the hand).
+fn paid_hand_watching<B: ?Sized>(r: &emit::Regions<'_, B>, rows: &[Event]) -> bool {
+    let stack = zone::stack(r.n);
+    rows.iter().any(|ev| {
+        if !(is_object_move(ev) || group::casts(ev)) {
+            return false;
+        }
+        let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
+            return false;
+        };
+        if r.slots
+            .get(usize::from(si))
+            .is_none_or(|s| zone::kind(s.zone, r.n) != zone::ZoneKind::Hand)
+        {
+            return false;
+        }
+        let t = crate::marks::link::tag(ev.a);
+        crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+            r.links.get(i).is_some_and(|l| {
+                l.link == crate::marks::link::PAID_OBJECT
+                    && l.value == t
+                    && gx_state::store::resolve(r.slots, ObjRef::from_u32(l.owner))
+                        .and_then(|oi| r.slots.get(usize::from(oi)))
+                        .is_some_and(|s| s.zone == stack && s.stack_source == 0)
+            })
+        })
+    })
+}
+
+/// Records `(spell_obj, x_word(power))` for every live stack spell whose `REVEAL` + `POWER`
+/// `RECORD_PAID` record is linked to the hand card `ev.a` about to leave the hand (CR 608.2h).
+fn record_paid_hand<B: ?Sized>(
+    r: &emit::Regions<'_, B>,
+    (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
+    ev: &Event,
+    out: &mut [(u32, u16); MAX_PAID_HAND],
+    n: &mut usize,
+) {
+    if !(is_object_move(ev) || group::casts(ev)) {
+        return;
+    }
+    let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
+        return;
+    };
+    let si = usize::from(si);
+    if r.slots
+        .get(si)
+        .is_none_or(|s| zone::kind(s.zone, r.n) != zone::ZoneKind::Hand)
+    {
+        return;
+    }
+    let stack = zone::stack(r.n);
+    let t = crate::marks::link::tag(ev.a);
+    let want = u16::from(gx_prog::part::REVEAL) << 8 | u16::from(gx_prog::filter::prop::POWER);
+    let mut power_x = None;
+    for i in crate::marks::used_rows(r.links_free, r.links.len()) {
+        let Some(l) = r.links.get(i) else { continue };
+        if l.link != crate::marks::link::PAID_OBJECT || l.value != t {
+            continue;
+        }
+        let Some(sp) = gx_state::store::resolve(r.slots, ObjRef::from_u32(l.owner))
+            .and_then(|oi| r.slots.get(usize::from(oi)))
+            .filter(|s| s.zone == stack && s.stack_source == 0)
+        else {
+            continue;
+        };
+        let needs = prog.casting(sp.card, sp.face).iter().any(|c| {
+            c.flags == 0 && c.alt.kind == gx_prog::spell_legs::RECORD_PAID && c.alt.n == want
+        });
+        if !needs {
+            continue;
+        }
+        let x = *power_x.get_or_insert_with(|| {
+            let p = chars::power(v, si).unwrap_or(0);
+            crate::control::cast::paid_cost::x_word(p)
+        });
+        if let Some(dst) = out.get_mut(*n) {
+            *dst = (l.owner, x);
+            *n += 1;
+        }
+    }
 }
 
 fn stack_awaits<B: ?Sized>(
@@ -830,7 +929,7 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    snaps: Snaps<'_>,
+    snaps: &Snaps<'_>,
     (rows, prog, batch): (&[Event], &dyn gx_view::ce::part::Program, u16),
 ) -> Result<(), ActError>
 where
@@ -848,5 +947,22 @@ where
         group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, (batch, None))?;
     }
     target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)?;
-    emit_set_snaps::<J, L, G>(g, d, log, snaps.set, batch)
+    emit_set_snaps::<J, L, G>(g, d, log, snaps.set, batch)?;
+    // Engine point (CR 608.2h): wrong, a revealed card that leaves the hand after its power
+    // changed keeps the cast-time power instead of the power it had immediately before leaving.
+    if !gx_state::mutant::on("shown-card-lki-uses-cast-power") {
+        for &(spell, x) in snaps.paid_hand {
+            let ev = Event::new(K::StackWord, batch)
+                .with_a(spell)
+                .with_b(u32::from(x))
+                .with_c(gx_state::event::stack_word::c(
+                    gx_state::event::stack_word::X,
+                    0,
+                    1,
+                ));
+            emit::emit::<J, L, G>(g, d, log, &ev, &[])
+                .map_err(|err| ActError::Emit { row: 0, err })?;
+        }
+    }
+    Ok(())
 }

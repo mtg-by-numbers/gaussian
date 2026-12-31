@@ -113,6 +113,7 @@ const fn expected_negatable(code: u8) -> bool {
         code,
         sc::CITYS_BLESSING
             | sc::CONTROLS_AT_LEAST
+            | sc::COUNTER_KINDS_AMONG
             | sc::LIFE_AT_LEAST
             | sc::HAS_DESIGNATION
             | sc::DUNGEONS_DONE

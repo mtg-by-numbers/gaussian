@@ -200,6 +200,103 @@ fn seen_cards_still_in_their_zone_have_same_meaning() {
 }
 
 #[test]
+fn up_to_targets_match_any_number_only_against_the_distributed_amount() {
+    let parse = |s: &str| gx_front::json::parse(s.as_bytes()).expect("json");
+    let build = |count: &str, amount: &str| {
+        parse(&format!(
+            r#"{{"targets":[{{"count":{{"UpTo":{{"args":{count},"kind":"Constant"}}}},"distribute":{{"args":{{"args":{amount},"kind":"Constant"}},"kind":"DistributionUpTo"}}}}]}}"#
+        ))
+    };
+    let way = [Step::Member(0), Step::Item(0), Step::Member(0)];
+    let count_at = |tree: &Value| {
+        tree.get("targets").unwrap().arr().unwrap()[0]
+            .get("count")
+            .unwrap()
+            .clone()
+    };
+    let any = Value::Str("AnyNumber".into());
+    let same = build("5", "5");
+    let count = count_at(&same);
+    assert!(same_meaning(&same, &way, &count, &any));
+    assert!(same_meaning(&same, &way, &any, &count));
+    let different = build("2", "5");
+    let count = count_at(&different);
+    assert!(!same_meaning(&different, &way, &count, &any));
+    assert!(!same_meaning(&different, &way, &any, &count));
+    let unreadable = parse(
+        r#"{"targets":[{"count":{"UpTo":{"args":5,"kind":"Constant"}},"distribute":{"kind":"DistributionUpTo"}}]}"#,
+    );
+    let count = count_at(&unreadable);
+    assert!(!same_meaning(&unreadable, &way, &count, &any));
+}
+
+#[test]
+fn life_gain_measure_is_the_same_only_for_existence_and_zero() {
+    let parse = |s: &str| gx_front::json::parse(s.as_bytes()).expect("json");
+    let build = |comparison: &str, n: i32| {
+        let json = r#"{"condition":{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"Player":{"event":"GainsLife"}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"@C@","value":{"kind":"Constant","args":@N@}}}}}}"#
+            .replace("@C@", comparison)
+            .replace("@N@", &n.to_string());
+        parse(&json)
+    };
+    let way = [
+        Step::Member(0),
+        Step::Member(1),
+        Step::Member(0),
+        Step::Member(1),
+        Step::Member(1),
+    ];
+    let measure = |tree: &Value| {
+        let left = tree
+            .get("condition")
+            .unwrap()
+            .get("args")
+            .unwrap()
+            .get("left")
+            .unwrap();
+        left.get("args").unwrap().get("measure").unwrap().clone()
+    };
+    let total = Value::Str("TotalAmount".into());
+    for (comparison, n) in [
+        ("GreaterOrEqual", 1),
+        ("Less", 1),
+        ("Greater", 0),
+        ("LessOrEqual", 0),
+        ("Equal", 0),
+    ] {
+        let tree = build(comparison, n);
+        let m = measure(&tree);
+        assert!(
+            same_meaning(&tree, &way, &m, &total),
+            "accepted {comparison} {n}"
+        );
+        assert!(
+            same_meaning(&tree, &way, &total, &m),
+            "accepted reversed {comparison} {n}"
+        );
+    }
+    for (comparison, n) in [
+        ("GreaterOrEqual", 2),
+        ("Less", 2),
+        ("Greater", 1),
+        ("LessOrEqual", 1),
+        ("Equal", 1),
+        ("NotEqual", 0),
+    ] {
+        let tree = build(comparison, n);
+        let m = measure(&tree);
+        assert!(
+            !same_meaning(&tree, &way, &m, &total),
+            "rejected {comparison} {n}"
+        );
+        assert!(
+            !same_meaning(&tree, &way, &total, &m),
+            "rejected reversed {comparison} {n}"
+        );
+    }
+}
+
+#[test]
 fn skips_member_consumed_with_reason() {
     let rec = synthetic_rec(
         "11111111-1111-1111-1111-111111111111",

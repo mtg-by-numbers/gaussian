@@ -227,6 +227,7 @@ fn samples() -> Vec<Filter> {
         F::ChosenName,
         F::ChosenQuality(gx_ir::filter::ChosenQuality::Parity),
         F::Parity(Prop::ManaValue, true),
+        F::CounterParity(false),
         F::AttackingPlayer(r),
         F::Counters {
             kind: gx_ir::effect::Counter::PlusOne,
@@ -302,6 +303,7 @@ fn samples() -> Vec<Filter> {
         F::Alone,
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
+        F::CounterParity(true),
         F::TotalSize(Cmp::Le, 5),
         F::BaseSize(Prop::Power, Cmp::Eq, Some(2)),
         F::HasAttached(Box::new(F::Subtype("Aura".into()))),
@@ -344,6 +346,7 @@ fn listed(f: &Filter) {
         | F::ChosenName
         | F::ChosenQuality(_)
         | F::Parity(..)
+        | F::CounterParity(_)
         | F::AttackingPlayer(_)
         | F::Counters { .. }
         | F::DealtDamageToControllerBySource
@@ -369,6 +372,7 @@ fn listed(f: &Filter) {
         | F::ManaWasSpent
         | F::IsAttached
         | F::WasCast
+        | F::WasCastByYou
         | F::HadToAttack
         | F::Blocked
         | F::Goaded

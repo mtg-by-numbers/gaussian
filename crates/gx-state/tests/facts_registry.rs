@@ -64,6 +64,7 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::OFFSPRING,
         facts::BUYBACK,
         facts::OWN_FLASH,
+        facts::CAST_BY_OTHER,
         facts::MONSTROUS,
         facts::RENOWNED,
         facts::SUSPECTED,

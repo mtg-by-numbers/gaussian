@@ -414,6 +414,9 @@ pub enum Filter {
     Compare(Prop, Cmp, Value),
     /// The property is an odd number (`true`) or an even one; zero is even (CR 107.1).
     Parity(Prop, bool),
+    /// The object has an odd (`true`) or even number of counters of every kind on it; zero is even
+    /// (CR 122.1, 107.1).
+    CounterParity(bool),
     /// Tapped (CR 110.5).
     Tapped,
     /// Attacking (CR 506.4).
@@ -749,6 +752,9 @@ pub enum Filter {
     },
     /// The creature's power and toughness added up compare with the number as stated (CR 208.1).
     TotalSize(Cmp, i32),
+    /// The object was cast by its controller (CR 601.2a, 603.4, 112.2): `WAS_CAST` and not cast
+    /// by another player (`CAST_BY_OTHER == 0`).
+    WasCastByYou,
 }
 
 /// What a player has been given, and keeps until a rule takes it (`flow::Cond::Holds`). The number is

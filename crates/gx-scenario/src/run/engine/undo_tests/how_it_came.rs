@@ -24,3 +24,18 @@ fn a_count_of_what_was_attached_is_undone_saved_and_loaded() {
         "608/a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died",
     );
 }
+
+/// What was cast by another and enters under your control is saved with the permanent the spell
+/// becomes and taken back with it, forked, saved and loaded alike (CR 601.2a, 603.4).
+#[test]
+fn a_spell_cast_by_another_entering_under_your_control_is_undone_saved_and_loaded() {
+    for board in [
+        "601/a-spell-cast-by-another-that-enters-under-your-control-gives-no-counter",
+        "601/a-spell-cast-by-another-that-enters-under-your-control-makes-no-copy",
+        "611/a-spell-cast-by-another-that-enters-under-your-control-keeps-haste",
+        "601/a-spell-cast-by-another-that-enters-under-your-control-returns-a-creature",
+        "608/a-spell-cast-by-another-that-enters-under-your-control-returns-a-creature-after-it-dies",
+    ] {
+        each_action_undone_and_forked(board);
+    }
+}

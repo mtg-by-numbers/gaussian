@@ -226,7 +226,7 @@ fn given_cond_served(book: &RealBook, id: u16, i: usize) -> bool {
 }
 
 /// `of` with each subtype a filter asks for left open: its number is the place in the table of the release or of
-/// the few cards of a [`RealBook`], so one word has two.
+/// the few cards of a [`RealBook`], so one word has two ([`same_subtypes`] compares the words).
 fn legs(of: &[gx_prog::spell::Leg]) -> Vec<gx_prog::spell::Leg> {
     let mut of = of.to_vec();
     let atoms = of.iter_mut().flat_map(|l| &mut l.filter.atoms);
@@ -236,7 +236,29 @@ fn legs(of: &[gx_prog::spell::Leg]) -> Vec<gx_prog::spell::Leg> {
     of
 }
 
-fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {
+/// Whether the subtypes that card `id`'s morph cost asks for are the same words in `book` as in `row`, whose
+/// numbers `names` tells.
+fn same_subtypes(book: &RealBook, id: u16, row: &Row, names: &[(String, u16)]) -> bool {
+    let of = |legs: &[gx_prog::spell::Leg]| -> Vec<u16> {
+        let atoms = legs.iter().flat_map(|l| l.filter.atoms);
+        atoms
+            .filter(|a| a.kind == atom::SUBTYPE)
+            .map(|a| a.value.cast_unsigned())
+            .collect()
+    };
+    let (got, want) = (of(book.morph_flex(id)), of(&row.morph_legs));
+    got.len() == want.len()
+        && got.iter().zip(&want).all(|(g, w)| {
+            let word = names.iter().find(|(_, n)| n == w).map(|(s, _)| s.as_str());
+            word.is_some() && book.subtype_name(*g) == word
+        })
+}
+
+fn check_class(
+    class: &Class,
+    pool: &[(&Lowered, Row)],
+    names: &[(String, u16)],
+) -> Option<String> {
     let sample: Vec<(&Lowered, &Row)> = pool
         .iter()
         .filter(|(_, row)| (class.has)(row))
@@ -268,7 +290,7 @@ fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {
             "real_wiring: {}: card id {id} matches compiled row",
             class.name
         );
-        if !(class.served)(&book, id, row) {
+        if !(class.served)(&book, id, row) || !same_subtypes(&book, id, row, names) {
             unserved += 1;
         }
     }
@@ -309,9 +331,10 @@ fn compiled_card_data_reaches_the_real_program() {
         .filter(|l| !another_face_refuses(l, &st))
         .filter_map(|l| compile_row(l, &st).ok().map(|r| (l, r)))
         .collect();
+    let names = st.names();
     let failures: Vec<String> = CLASSES
         .iter()
-        .filter_map(|c| check_class(c, &pool))
+        .filter_map(|c| check_class(c, &pool, &names))
         .collect();
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }

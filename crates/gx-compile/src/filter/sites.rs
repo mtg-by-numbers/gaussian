@@ -387,7 +387,7 @@ pub const SITES: &[Row] = &[
         name: "gate",
         site: Site::Static,
         fills: fills::GATE,
-        facts: &[Counters],
+        facts: &[Counters, Chosen],
     },
     // The cards in exile that a permanent lets its player play (`cast::origin::exile_rule`).
     Row {

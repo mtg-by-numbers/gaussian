@@ -55,9 +55,16 @@ fn gain_abilities_of_are_undone_saved_and_loaded() {
         "606/a-real-loyalty-sharing-walker-grants-loyalty-abilities-to-other-walkers",
     );
     each_action_undone_and_forked(
+        "613/a-real-opponent-keyword-copier-gains-flying-and-colour-protection-only",
+    );
+    each_action_undone_and_forked(
         "401/a-real-top-library-goblin-grants-activated-abilities-from-top",
     );
     each_action_undone_and_forked(
         "401/a-real-top-library-artifact-creature-grants-activated-and-mana-abilities",
     );
+    each_action_undone_and_forked(
+        "613/a-real-opponent-keyword-copier-depends-on-layer6-ability-removal",
+    );
+    each_action_undone_and_forked("613/a-keyword-dependency-loop-falls-back-to-timestamp-order");
 }

@@ -229,10 +229,20 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let Some(ask) = asked(cx, at) else { return };
     let skip = excluded(cx, at);
-    for i in offers(prog, ask).filter(|&i| Some(i) != skip) {
+    for i in offers(prog, ask).filter(|&i| !skip.is_some_and(|x| bars(x, i))) {
         if !sink.push(code(class::CHOOSE, u32::from(i))) {
             return;
         }
+    }
+}
+
+/// Whether `skip` bars option `v`: for `0x20 | mask`, only colours with bit `v` in `mask` are
+/// allowed (CR 105.1: "choose black or red"); otherwise `skip` is the single excluded value.
+fn bars(skip: u16, v: u16) -> bool {
+    if skip >= 0x20 && v < 5 {
+        !gx_state::mutant::on("enter-colour-list-offers-all") && ((skip & 0x1F) >> v) & 1 == 0
+    } else {
+        skip == v
     }
 }
 
@@ -464,7 +474,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let ask = asked(cx, at);
     if class_of(action) != class::CHOOSE
         || !ask.is_some_and(|a| offers(prog, a).any(|i| u32::from(i) == arg_of(action)))
-        || excluded(cx, at).is_some_and(|x| u32::from(x) == arg_of(action))
+        || excluded(cx, at).is_some_and(|x| bars(x, arg_of(action) as u16))
     {
         return Err(StepError::OutOfRange);
     }

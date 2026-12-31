@@ -947,16 +947,17 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
         // CR 102.2, 402.3, 800.4a: one living opponent's count of a filter.
         C::OpponentCount(f, op, n) => super::players::opponent_count(f, *op, n, c, t)?,
-        C::EchoDue | C::AltCostPaid(_) | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
+        C::EchoDue | C::AltCostPaid(_) | C::Renowned | C::SourceCast(_) | C::SourceCastByYou(_) => {
+            row::source_test(k, t)?
+        }
         // CR 603.2: a condition of the event, the row's alone.
         C::SpellCastFrom(_)
         | C::SpellCastFromCaster(_)
         | C::DefenderCount(..)
         | C::Caused(..)
         | C::FirstStepDraw
-        | C::Crafting => {
-            return cmps::not_built();
-        }
+        | C::Crafting
+        | C::PlayerAttackedYou { .. } => return cmps::not_built(),
     })
 }
 

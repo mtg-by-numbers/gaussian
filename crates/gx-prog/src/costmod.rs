@@ -67,13 +67,15 @@ pub mod flag {
     pub const ABILITIES: u16 = 16384;
 }
 
-/// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
-/// spells (CR 702.51a, 613.1f).
+/// Bits of [`CostMod::grant`]: a casting payment ability granted to matching
+/// spells (CR 702.51a, 702.66a, 613.1f).
 pub mod grant {
     /// Granted convoke (CR 702.51a): tap creatures for WUBRG or generic.
     pub const CONVOKE: u8 = 1;
     /// Granted improvise (CR 702.126a): tap artifacts for generic.
     pub const IMPROVISE: u8 = 2;
+    /// Granted delve (CR 702.66a): exile graveyard cards for generic.
+    pub const DELVE: u8 = 4;
 }
 
 /// Most cost modifiers one face has.

@@ -19,6 +19,12 @@ group! {
     RunSharesSwapped,
     /// A trigger that needs exactly the number read is not removed with fewer targets to choose (CR 603.3d).
     ExactNumberShort,
+    /// An X-target divided spell with a fixed total offers X past that total (CR 601.2d).
+    DividedXIgnoresTotalCap,
+    /// A variable-total divided spell with a fixed target cap ignores that cap (CR 601.2d).
+    DividedCapIgnored,
+    /// A "distribute up to N" division forces the last target to take all remaining counters (CR 601.2d).
+    DivideAtMostForcesAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +33,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DividedRunHeldToSeven, "divided-run-held-to-seven"),
     (M::RunSharesSwapped, "run-shares-swapped"),
     (M::ExactNumberShort, "trigger-exact-number-short"),
+    (M::DividedXIgnoresTotalCap, "divided-x-ignores-total-cap"),
+    (M::DividedCapIgnored, "divided-cap-ignored"),
+    (M::DivideAtMostForcesAll, "divide-at-most-forces-all"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -65,6 +74,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.3d"],
         &["a-real-entry-trigger-with-fewer-creatures-than-targets-is-removed"],
     ),
+    (
+        M::DividedXIgnoresTotalCap,
+        &["601.2d"],
+        &["a-real-x-target-divided-damage-caps-x-at-eight-and-keeps-shares"],
+    ),
+    (
+        M::DividedCapIgnored,
+        &["601.2d"],
+        &[
+            "a-real-conditional-divided-damage-doubles-at-six-and-caps-at-two-targets",
+            "a-real-copy-of-a-divided-spell-gives-new-targets-its-shares",
+        ],
+    ),
+    (
+        M::DivideAtMostForcesAll,
+        &["601.2d"],
+        &["a-real-end-step-trigger-distributes-up-to-life-gained-counters"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -73,4 +100,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DividedRunHeldToSeven, "gx-core::control::cast::divide"),
     (M::RunSharesSwapped, "gx-core::exec::run_word"),
     (M::ExactNumberShort, "gx-core::control::trigger::run"),
+    (M::DividedXIgnoresTotalCap, "gx-core::control::cast::count"),
+    (M::DividedCapIgnored, "gx-core::control::cast::divide"),
+    (M::DivideAtMostForcesAll, "gx-core::control::cast::announce"),
 ];

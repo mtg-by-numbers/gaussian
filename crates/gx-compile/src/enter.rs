@@ -78,6 +78,8 @@ pub struct Rows {
     /// as it enters (CR 614.1c, 614.12, 614.12b; [`kept_kind`]); at most one
     /// choice per face.
     pub choose: Option<Choose>,
+    /// A second choice of a distinct kind made as it enters.
+    pub choose_also: Option<Choose>,
     /// Counter pair 1 is added only when this test holds as it enters
     /// ([`gx_prog::enter::Entry::pair1_if`]; CR 608.2c, 614.1c, 614.12).
     pub pair1_if: Option<Cond>,
@@ -234,7 +236,10 @@ impl Rows {
         }
         gx_prog::enter::Entry {
             flags: f,
-            choose: [self.choose.map_or(kind::NONE, kept_kind), kind::NONE],
+            choose: [
+                self.choose.map_or(kind::NONE, kept_kind),
+                self.choose_also.map_or(kind::NONE, kept_kind),
+            ],
             counters: [(i0, n0), (i1, n1)],
             conds,
             // CR 208.2b: no gx_ir entry carries a size choice yet.
@@ -256,19 +261,22 @@ impl Rows {
             becomes: self.becomes_ids,
             becomes_coin: self.becomes_coin,
             either: self.either.unwrap_or(gx_prog::enter::Either::NONE),
-            except: self.except_code(),
+            except: Self::except_code_of(self.choose, self.becomes_ids[2] != 0),
+            except_also: Self::except_code_of(self.choose_also, false),
         }
     }
 
-    /// Encodes the entry's choice restriction or option count for `Entry::except`.
-    fn except_code(&self) -> u8 {
-        match self.choose {
+    /// Encodes an entry choice's restriction or option count for `Entry::except` / `except_also`.
+    fn except_code_of(choose: Option<Choose>, has_third_becomes: bool) -> u8 {
+        match choose {
             // CR 105.1: the colour it may not choose, as its index plus 1.
             Some(Choose::ColourExcept(c))
                 if !crate::toggle::on("enter-excluded-colour-offered") =>
             {
                 c as u8 + 1
             }
+            // CR 105.1: a restricted list of colours as a 5-bit mask with bit 0x20 set (+1 for encoding).
+            Some(Choose::ColourMask(m)) => (0x20 | (m & 0x1F)) + 1,
             // CR 102.3: the chooser is no opponent of themselves.
             Some(Choose::Opponent) => 1,
             // CR 201.4a: its rule's number plus 1 ([`row`] refuses one with none).
@@ -285,7 +293,7 @@ impl Rows {
             }
             // CR 205.2a: its list's number plus 1 ([`choice`] refuses one with none).
             Some(Choose::CardType(of)) => type_list(of).map_or(0, |at| at + 1),
-            None if self.becomes_ids[2] != 0 => 4,
+            None if has_third_becomes => 4,
             _ => 0,
         }
     }
@@ -317,7 +325,7 @@ const fn kept_kind(c: Choose) -> u8 {
         Choose::CreatureType | Choose::TypeAmong(_) | Choose::LandType(_) => kind::TYPE,
         Choose::CardType(_) => kind::CARD_TYPE,
         Choose::Parity => kind::PARITY,
-        Choose::Colour | Choose::ColourExcept(_) => kind::COLOUR,
+        Choose::Colour | Choose::ColourExcept(_) | Choose::ColourMask(_) => kind::COLOUR,
         Choose::Word(_) => kind::WORD,
         Choose::Player | Choose::Opponent => kind::PLAYER,
         Choose::CardName(_) => kind::NAME,
@@ -463,6 +471,9 @@ pub fn row_with_filters(
     if let Some(c) = e.choose {
         choice(c, e, st, rows)?;
     }
+    if let Some(c) = e.choose_also {
+        choice(c, e, st, rows)?;
+    }
     if let Some(c) = &e.copy {
         copy_row(c, st, rows)?;
     }
@@ -520,7 +531,10 @@ pub fn row_with_filters(
 /// in its first count alone.
 fn counted_by_choice(rows: &Rows) -> Result<(), Refusal> {
     let chosen = |c: &Option<Cond>| c.as_ref().is_some_and(|c| c.filter.reads_chosen());
-    let asked = matches!(rows.choose.map(kept_kind), Some(kind::TYPE | kind::PLAYER));
+    let asked = [rows.choose, rows.choose_also]
+        .into_iter()
+        .flatten()
+        .any(|c| matches!(kept_kind(c), kind::TYPE | kind::PLAYER));
     let turned = rows.turned_up.as_ref().is_some_and(|r| chosen(&r.counted));
     if chosen(&rows.counted) && !asked || chosen(&rows.counted_too) || turned {
         return Err("engine:enter counted filter".into());
@@ -615,9 +629,20 @@ fn choice(c: Choose, e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Re
     }
     // CR 702.38b: one list holds one instance, so a second refuses.
     let pick = pick_counters(Some(c)) != (0, 0, 0);
-    if rows.choose.is_some_and(|x| x != c || pick) {
-        return Err("engine:enter choices".into());
-    }
+    let second = match rows.choose {
+        Some(first) if first == c && !pick => return Ok(()),
+        Some(first)
+            if !pick
+                && rows.choose_also.is_none()
+                && kept_kind(first) != kind::NONE
+                && kept_kind(c) != kind::NONE
+                && kept_kind(first) != kept_kind(c) =>
+        {
+            true
+        }
+        Some(_) => return Err("engine:enter choices".into()),
+        None => false,
+    };
     // CR 201.4a: the engine has a number for each rule a text gives.
     if let Choose::CardName(of) = c
         && crate::routine::choose_type::name_rule(of).is_none()
@@ -635,7 +660,11 @@ fn choice(c: Choose, e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Re
     {
         return Err("engine:range of a chosen number".into());
     }
-    rows.choose = Some(c);
+    if second {
+        rows.choose_also = Some(c);
+    } else {
+        rows.choose = Some(c);
+    }
     Ok(())
 }
 

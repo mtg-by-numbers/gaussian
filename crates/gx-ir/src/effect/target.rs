@@ -120,4 +120,15 @@ pub enum TargetForm {
         /// The amount divided among them, locked at announcement (CR 601.2d).
         total: Value,
     },
+    /// Up to `up_to` targets passing `spec` among which **up to** `total` is divided as the
+    /// spell or ability is put on the stack (each target takes at least 1, sum at most `total`,
+    /// CR 601.2d, 603.3d).
+    DividedUpTo {
+        /// What each target may be.
+        spec: Target,
+        /// The most targets.
+        up_to: Value,
+        /// The upper bound on the sum of shares, locked at announcement (CR 601.2d).
+        total: Value,
+    },
 }

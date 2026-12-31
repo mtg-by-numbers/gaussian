@@ -31,12 +31,14 @@ use crate::json::Value;
 use crate::lower::filter::player_set;
 use crate::lower::lanes::m1_thisway::with;
 use crate::lower::{Refusal, args, kind};
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, Repl};
+use gx_ir::change::Change;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, SeatAbility};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::library::{Library, PlayUntil};
 use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility};
 
 /// Whether `affected` is the ability's controller alone (CR 109.5).
 fn controller(affected: &Value) -> bool {
@@ -72,6 +74,9 @@ fn lasts(d: &Value) -> Option<Duration> {
         Some("EndOfCombat") => Duration::EndOfCombat,
         Some("Indefinite") => Duration::Indefinite,
         None if your_next_turn(d) => Duration::UntilYourNextTurn,
+        None if d.get("UntilEndOfNextTurn").and_then(kind) == Some("AbilityController") => {
+            Duration::EndOfYourNextTurn
+        }
         None if while_you_control_source(d) => Duration::WhileYouControlSource,
         None if d.get("ExtraTurn").is_some() => Duration::DuringExtraTurn,
         None => Duration::DuringNextTurnOf(next_turn_of(d)?),
@@ -250,10 +255,24 @@ pub(in crate::lower) fn apart(op: &Value) -> Option<Result<Vec<Effect>, Refusal>
     fn banned(c: &Value) -> Option<Option<(&str, &Value)>> {
         super::prohibited(c).map(super::only)
     }
-    if kind(op) != Some("CreateContinuousEffect") || !changes.iter().all(|c| banned(c).is_some()) {
+    if kind(op) != Some("CreateContinuousEffect") {
         return None;
     }
-    let attacks = |c: &Value| matches!(banned(c), Some(Some(("AttackInto" | "AttackWith", _))));
+    if changes
+        .iter()
+        .any(|c| matches!(banned(c), Some(Some(("PlayCard", _)))))
+    {
+        return play_card_apart(a, players, changes);
+    }
+    if !changes.iter().all(|c| banned(c).is_some()) {
+        return None;
+    }
+    let attacks = |c: &Value| {
+        matches!(
+            banned(c),
+            Some(Some(("AttackInto" | "AttackWith" | "AttackDefender", _)))
+        )
+    };
     if changes.len() < 2 && !changes.iter().any(attacks) {
         return None;
     }
@@ -261,11 +280,13 @@ pub(in crate::lower) fn apart(op: &Value) -> Option<Result<Vec<Effect>, Refusal>
         let (c, x) = match banned(c)? {
             Some(("AttackInto", to)) => (to, None),
             Some(("AttackWith", of)) => (of, Some(of)),
+            Some(("AttackDefender", to)) => (to, None),
             _ => return Some(with(a, "changes", Value::Arr(vec![c.clone()]))),
         };
         let action = match x {
             Some(_) => Value::Str("Any".into()),
-            None => keyed(kind(c)?, args(c).clone()),
+            None if kind(c).is_some() => keyed(kind(c)?, args(c).clone()),
+            None => c.clone(),
         };
         let attack = keyed("Prohibit", keyed("Attack", action));
         let rule = node("Rule", attack);
@@ -309,6 +330,148 @@ pub(in crate::lower) fn apart(op: &Value) -> Option<Result<Vec<Effect>, Refusal>
         false => changes.len(),
     };
     changes.iter().take(n).map(lower).collect()
+}
+
+/// The two `SeatAbility` effects for `Prohibit(PlayCard(InZone(Hand, One(Affected))))`.
+fn hand_ban_effects(seat: PlayerRef, until: Duration) -> [Effect; 2] {
+    [
+        Effect::SeatAbility(Box::new(SeatAbility {
+            seat,
+            ability: Ability::Replacement(Repl::CantCast {
+                who: PlayerSet::One(PlayerRef::You),
+                spells: Filter::CastFrom(Zone::Hand),
+            }),
+            until,
+            next_spell: false,
+        })),
+        Effect::SeatAbility(Box::new(SeatAbility {
+            seat,
+            ability: Ability::Static(StaticAbility {
+                scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+                changes: vec![Change::Rule(Box::new(Rule::CantPlayLandsFromHand))],
+                cond: None,
+            }),
+            until,
+            next_spell: false,
+        })),
+    ]
+}
+
+/// The `SeatAbility` effect for `PlayPermission(Exile, Earlier(Exiled, by: One(seat)))`.
+fn earlier_exiled_effect(seat: PlayerRef, until: Duration) -> Effect {
+    let cards = ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::ExiledWith { link: 0 },
+            Filter::Owner(Relation::You),
+        ]),
+    };
+    Effect::SeatAbility(Box::new(SeatAbility {
+        seat,
+        ability: Ability::Static(StaticAbility {
+            scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![Change::PlayFromExile {
+                cards: Box::new(cards),
+                lands: true,
+                casts: true,
+                any_mana_type: false,
+                flash: false,
+            }],
+            cond: None,
+        }),
+        until,
+        next_spell: false,
+    }))
+}
+
+/// Lowers a `CreateContinuousEffect` over one player whose changes include
+/// `Prohibit(PlayCard(InZone(Hand, One(Affected))))` (and optionally a `PlayPermission` over
+/// cards `Earlier(Exiled, by: One(Bound(b)))` in exile) into `SeatAbility` effects (CR 305.1,
+/// 601.3, 607.2a, 611.2a).
+fn play_card_apart(
+    a: &Value,
+    players: &Value,
+    changes: &[Value],
+) -> Option<Result<Vec<Effect>, Refusal>> {
+    if kind(a.get("source")?) != Some("Source")
+        || a.get("evaluation").and_then(Value::str) != Some("LiveObjects")
+        || kind(players) != Some("One")
+    {
+        return None;
+    }
+    let until = lasts(a.get("duration")?)?;
+    let seat_node = args(players);
+    let seat = crate::lower::filter::player_ref(seat_node).ok()?;
+    let mut out = Vec::new();
+    for c in changes {
+        if let Some(("PlayCard", place)) = super::prohibited(c).and_then(super::only) {
+            let pz = (kind(place) == Some("InZone"))
+                .then(|| args(place).get("Players"))
+                .flatten()?;
+            let p_who = pz.get("players")?;
+            let hand = pz.get("zone").and_then(Value::str) == Some("Hand")
+                && kind(p_who) == Some("One")
+                && kind(args(p_who)) == Some("Affected");
+            if !hand {
+                return None;
+            }
+            out.extend(hand_ban_effects(seat, until));
+        } else if kind(c) == Some("PlayerRule")
+            && let Some(("PlayPermission", p)) = super::only(args(c))
+            && earlier_exiled_by_bound(p, seat_node)
+        {
+            out.push(earlier_exiled_effect(seat, until));
+        } else {
+            return None;
+        }
+    }
+    crate::fields::consume(
+        a,
+        "CR 305.1, 601.3, 607.2a: play-from-hand ban and earlier-exiled play permission lowered to SeatAbility",
+    );
+    Some(Ok(out))
+}
+
+/// Whether `p` is a plain `Either` permission over `Zone(Exile, Card, InSet(Earlier(Exiled, by: One(seat))))`.
+fn earlier_exiled_by_bound(p: &Value, seat: &Value) -> bool {
+    let ok = || -> Option<bool> {
+        let origins = p.get("origins")?.arr()?;
+        if !matches!(origins, [Value::Str(z)] if z == "Exile")
+            || p.get("action")?.str() != Some("Either")
+            || kind(p.get("filter")?) != Some("Any")
+            || !p.get("terms").is_none_or(Value::is_null)
+            || !p.get("cast_effects").is_none_or(Value::is_null)
+            || !p.get("counter_payment").is_none_or(Value::is_null)
+        {
+            return Some(false);
+        }
+        let cards = p.get("cards")?;
+        if kind(cards) != Some("Zone") {
+            return Some(false);
+        }
+        let za = args(cards);
+        if za.get("kind")?.str() != Some("Card")
+            || za.get("scope")?.get("Shared")?.str() != Some("Exile")
+        {
+            return Some(false);
+        }
+        let f = za.get("filter")?;
+        if kind(f) != Some("InSet") {
+            return Some(false);
+        }
+        let e = args(f);
+        if kind(e) != Some("Earlier") {
+            return Some(false);
+        }
+        let ea = args(e);
+        if ea.get("what")?.str() != Some("Exiled") {
+            return Some(false);
+        }
+        let by = ea.get("by")?;
+        Some(kind(by) == Some("One") && args(by) == seat)
+    };
+    ok() == Some(true)
 }
 
 /// One `Operation` by kind: `CreateContinuousEffect` over the controller with

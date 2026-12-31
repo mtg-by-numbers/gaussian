@@ -14,6 +14,7 @@ mod amount;
 pub mod choose;
 mod code;
 mod enc;
+mod sets;
 mod text;
 
 pub use amount::{AMOUNTS, NOT_AMOUNTS, amount_operand};
@@ -25,6 +26,7 @@ pub use enc::{
     Arg, CTX_SLOTS, Ctx, DecodeError, EncodeError, FOLLOW_SOURCE_EXILE, FOLLOW_SOURCE_GRAVE,
     FOLLOW_SUBJECT, Instr, REGS, key_operand, next_attack, zone_operand,
 };
+pub use sets::{SetAccess, set_regs};
 pub use text::{AsmError, AsmErrorKind, DisError, assemble, disassemble, parse_line};
 
 /// The spec tables from `docs/hld/spec/` (tools/gen/events.py): store facets,

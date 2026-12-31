@@ -1,0 +1,38 @@
+# Four seats. A permanent spell cast by another player enters under p1's control; it was cast, so
+# the entry replacement that exiles what was not cast does not exile it.
+scenario a-spell-cast-by-another-that-enters-under-your-control-is-not-exiled
+source cr-rule 614.6
+cites 601.2a
+seats 4
+format commander
+def "Stand-in Priest" oracle 8a76a9b9-3127-45fe-b20f-a8f643276281
+def "Stand-in Sleeper" oracle 0f0f3712-8d13-41a5-b332-2ab34e48d79d
+
+[setup]
+card p1 battlefield "Stand-in Priest" as @p
+card p2 hand "Stand-in Sleeper" as @s
+mana p2 {B}{R}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s battlefield
+controller @s p1
+zone @p battlefield
+count p1 hand 0

@@ -90,6 +90,15 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
         Expr::Distinct(_, DistinctProp::ManaValues) => return Err(shape("static mana values")),
         // CR 122.1: "two or more counters among creatures you control", of every kind.
         Expr::CountersIn(None, set) => return counters_among(set, n),
+        // CR 122.1: "three or more different kinds of counters among creatures you control".
+        Expr::Distinct(
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            },
+            DistinctProp::CounterKinds,
+        ) => return counter_kinds_among(filter, n),
         // CR 500.4: the seat's own tally of this turn.
         Expr::TurnHistory(who, h)
             if *who == you || crate::toggle::on("sacrifice-history-every-seat") =>
@@ -268,6 +277,21 @@ fn counters_among(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
     }
 }
 
+/// At least `n` different kinds of counters among permanents of a kind (CR 122.1, 611.3a). The
+/// filter asks for a counter, as [`counters_among`] does, so the walk reads counters and the gate
+/// filter says what is counted.
+fn counter_kinds_among(filter: &Filter, n: u8) -> Result<StaticCond, Refusal> {
+    let one = Filter::Counters {
+        kind: gx_ir::effect::Counter::EachKind,
+        cmp: Cmp::Ge,
+        value: Num::Fixed(1),
+    };
+    match permanents(&and(filter.clone(), one), n)? {
+        StaticCond::ControlsWhere { filter, n } => Ok(StaticCond::CounterKindsAmong { filter, n }),
+        _ => Err(shape("static counter kinds")),
+    }
+}
+
 /// At least `n` permanents that pass `f`: the ones the controller controls when `f` names them
 /// (CR 109.4), else whoever controls them (CR 109.2).
 fn permanents(f: &Filter, n: u8) -> Result<StaticCond, Refusal> {
@@ -279,6 +303,12 @@ fn permanents(f: &Filter, n: u8) -> Result<StaticCond, Refusal> {
     let yours = leaves.len() < all;
     leaves.retain(|x| !matches!(x, Filter::Permanent | Filter::Any));
     if !yours {
+        if leaves.contains(&Filter::Controller(Relation::ChosenPlayer)) {
+            return Ok(StaticCond::ControlsWhere {
+                filter: Box::new(and(Filter::Permanent, f.clone())),
+                n,
+            });
+        }
         return anyones(f.clone(), n).ok_or_else(|| shape("static count"));
     }
     if let Some(t) = one_type(&leaves) {

@@ -61,7 +61,11 @@ macro_rules! items {
                     ruled(rule::guards) || self.effects_bar_targets(),
                     r::TARGET_BAN,
                 )
-                | flag(ruled(rule::plays_exile), r::PLAY_EXILE)
+                | flag(
+                    ruled(rule::plays_exile)
+                        || self.side_flags() & gx_prog::side::flag(gx_prog::side::GIVEN_RULES) != 0,
+                    r::PLAY_EXILE,
+                )
                 | flag(ruled(rule::gives_cost), r::COST_INSTEAD)
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
                 | flag(self.reads_counters_put(), r::COUNTERS_PUT)

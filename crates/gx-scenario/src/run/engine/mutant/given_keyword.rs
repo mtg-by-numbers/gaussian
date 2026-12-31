@@ -72,6 +72,12 @@ group! {
     GrantSourceLoyaltyUnread,
     /// `SET_TOP_LIBRARY` reads the bottom card of the library instead of the top (wrong, CR 401.5).
     GrantTopLibraryReadsBottom,
+    /// `EXCLUDE_OWN_NAME` still copies keywords from opponents' creatures sharing the source's name.
+    KeywordsOfOppIncludesOwnName,
+    /// `PROT_COLOUR_ONLY` also copies protection from everything (wrong, CR 702.16a).
+    ProtColourOnlyTakesEverything,
+    /// `GrantKeywordsOf` ignores layer-6 dependencies on the objects it reads (wrong, CR 613.8a).
+    KeywordsOfDepIgnored,
 }
 
 const OF_ITS_OWN: &str =
@@ -161,6 +167,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetBanIsItsObjects, "target-ban-of-an-effect-is-its-objects"),
     (M::GrantSourceLoyaltyUnread, "grant-source-loyalty-unread"),
     (M::GrantTopLibraryReadsBottom, "grant-top-library-reads-bottom"),
+    (M::KeywordsOfOppIncludesOwnName, "keywords-of-opp-includes-own-name"),
+    (M::ProtColourOnlyTakesEverything, "prot-colour-only-takes-everything"),
+    (M::KeywordsOfDepIgnored, "keywords-of-dep-ignored"),
 ];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
@@ -277,6 +286,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-top-library-artifact-creature-grants-activated-and-mana-abilities",
         ],
     ),
+    (
+        M::KeywordsOfOppIncludesOwnName,
+        &["613.1f"],
+        &["a-real-opponent-keyword-copier-gains-flying-and-colour-protection-only"],
+    ),
+    (
+        M::ProtColourOnlyTakesEverything,
+        &["613.1f"],
+        &["a-real-opponent-keyword-copier-gains-flying-and-colour-protection-only"],
+    ),
+    (
+        M::KeywordsOfDepIgnored,
+        &["613.8a", "613.1f"],
+        &["a-real-opponent-keyword-copier-depends-on-layer6-ability-removal"],
+    ),
     (M::KeywordsOfOnePermanent, &["608.2h"], &[ATTACKER]),
     (M::KeywordsFoundAsPrinted, &["613.1f"], &[GIVEN]),
     (M::KeywordsOfAnyExiledCard, &["607.2a"], &["a-real-creature-has-the-keywords-of-each-card-exiled-with-it-while-it-is-that-object"]),
@@ -325,6 +349,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetBanIsItsObjects, "gx-core::target::ban"),
     (M::GrantSourceLoyaltyUnread, "gx-view::chars::granted::of_set"),
     (M::GrantTopLibraryReadsBottom, "gx-view::chars::granted::of_set"),
+    (M::KeywordsOfOppIncludesOwnName, "gx-view::chars::granted::keywords_of"),
+    (M::ProtColourOnlyTakesEverything, "gx-view::chars::granted::keywords_of"),
+    (M::KeywordsOfDepIgnored, "gx-view::chars::dep::keywords"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -352,7 +379,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::TargetBanOfAnEffectUnread
         | M::TargetBanIsItsObjects
         | M::GrantSourceLoyaltyUnread
-        | M::GrantTopLibraryReadsBottom => None,
+        | M::GrantTopLibraryReadsBottom
+        | M::KeywordsOfOppIncludesOwnName
+        | M::ProtColourOnlyTakesEverything
+        | M::KeywordsOfDepIgnored => None,
         M::SourceColourIsWhite => Some("source-colour-is-white"),
         M::LeavesExiledAsItDies => Some("leaves-exiled-as-it-dies"),
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),

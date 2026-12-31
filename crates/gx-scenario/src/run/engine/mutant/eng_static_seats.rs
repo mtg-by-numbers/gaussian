@@ -17,6 +17,8 @@ group! {
     CountersCountPermanents,
     /// The counters of the one permanent with the most count, not all of them together.
     CountersOfOnePermanent,
+    /// Every counter counts, not every kind of them.
+    CounterKindsCountCounters,
     /// What happened to an opponent this turn is asked of the static's controller.
     OpponentIsController,
     /// An opponent who left the game was dealt no damage this turn.
@@ -41,6 +43,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::CountersOfOnePermanent,
         "static-counters-of-one-permanent",
+    ),
+    (
+        M::CounterKindsCountCounters,
+        "static-counter-kinds-count-counters",
     ),
     (
         M::OpponentIsController,
@@ -76,6 +82,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::MoreThanOneOpponent, &["611.3a"], &[HANDS]),
     (M::CountersCountPermanents, &["611.3a"], &[KINDS]),
     (M::CountersOfOnePermanent, &["611.3a"], &[EACH]),
+    (
+        M::CounterKindsCountCounters,
+        &["611.3a"],
+        &["a-real-static-counts-kinds-of-counters-among-creatures"],
+    ),
     (M::OpponentIsController, &["611.3a"], &[FLIES, LEFT]),
     (M::LeaverForgotten, &["800.4i"], &[FLIES, LEFT]),
     (M::ColourOfController, &["611.3a"], &[COLOURS]),
@@ -90,6 +101,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MoreThanOneOpponent, "gx-view::chars::scope::board"),
     (M::CountersCountPermanents, "gx-view::chars::scope::board"),
     (M::CountersOfOnePermanent, "gx-view::chars::scope::board"),
+    (
+        M::CounterKindsCountCounters,
+        "gx-view::chars::scope::board",
+    ),
     (M::OpponentIsController, "gx-view::chars::scope::board"),
     (M::LeaverForgotten, "gx-view::chars::scope::board"),
     (M::ColourOfController, "gx-view::chars::scope::board"),

@@ -255,6 +255,17 @@ impl<'w> Pre<'w> {
         }
     }
 
+    /// Sets `bit` in bitmask watch `k` for `by` when neither `stored` nor this batch holds it.
+    fn watched_bit(&mut self, by: u8, k: usize, stored: u16, bit: u16) {
+        let table = self.watch_died.get_or_insert(NO_WATCH_DIED);
+        if let Some(c) = table.get_mut(usize::from(by)).and_then(|r| r.get_mut(k))
+            && (stored | *c) & bit == 0
+        {
+            *c = c.saturating_add(bit);
+            self.any = true;
+        }
+    }
+
     /// Whether the batch writes a tally row (or may: an entering permanent
     /// whose types are read after the write).
     pub(super) const fn any(&self) -> bool {

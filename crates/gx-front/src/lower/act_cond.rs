@@ -78,7 +78,7 @@ pub(super) fn activators_own(c: &ActCond) -> bool {
                 | ActCond::TotalPower { .. }
                 | ActCond::DifferentPowers { .. }
                 | ActCond::YardWhere { .. }
-                | ActCond::YardTypes(_)
+                | ActCond::YardTypes { .. }
                 | ActCond::Opponent(_)
                 | ActCond::DifferentAmong { .. }
                 | ActCond::YardAndBoard { .. }
@@ -266,11 +266,9 @@ fn compare(left: Num, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
             n: n()?,
             filter: yours(set)?,
         },
-        // CR 205.2a, 404.1: the card types among every card of the activator's graveyard.
-        Expr::Distinct(set, DistinctProp::CardTypes) => match own_cards(set)? {
-            (Zone::Graveyard, Filter::Any) => ActCond::YardTypes(n()?),
-            _ => return Err(refuse()),
-        },
+        Expr::Distinct(set, prop @ (DistinctProp::CardTypes | DistinctProp::PermanentTypes)) => {
+            yard_types(set, prop, n()?)?
+        }
         // CR 201.2: the largest group of one name.
         Expr::LargestGroup(set, DistinctProp::Names) => ActCond::SharedName {
             n: n()?,
@@ -672,5 +670,14 @@ fn only_testable(f: &Filter, extra: fn(&Filter) -> bool) -> Result<(), Refusal> 
         }
         x if leaf(x) || extra(x) => Ok(()),
         _ => Err(shape("activation limits")),
+    }
+}
+
+/// The activated condition on the card or permanent types among every card of the activator's
+/// graveyard (CR 205.2a, 110.4, 404.1).
+fn yard_types(set: ObjSet, prop: DistinctProp, n: u8) -> Result<ActCond, Refusal> {
+    match own_cards(set)? {
+        (Zone::Graveyard, Filter::Any) => Ok(ActCond::YardTypes { prop, n }),
+        _ => Err(refuse()),
     }
 }

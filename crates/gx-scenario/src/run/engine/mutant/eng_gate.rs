@@ -81,6 +81,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-pair-of-equipment-is-stronger-while-both-are-worn",
             "a-real-equipment-asks-its-own-controller-for-the-creature-that-wears-the-other",
             "a-real-vehicle-is-a-creature-with-eight-of-its-name",
+            "a-real-bonus-asks-what-its-own-source-chose-and-nothing-when-it-chose-nothing",
         ],
     ),
     (

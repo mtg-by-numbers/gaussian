@@ -18,6 +18,11 @@ use crate::spell::Pips;
 /// Most combat checks one face holds.
 pub const MAX_PER_FACE: usize = 4;
 
+/// In a granted static part's `ext` (`Op::Rule` with no rule bit): the creature
+/// can't be blocked by more than the low byte's count, a limit that stands or
+/// falls with the granted ability (CR 509.1b, 613.1f, 613.7, 611.2c).
+pub const GRANTED_MAX_BLOCKERS: u16 = 0x8000;
+
 /// What a combat check requires or taxes (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f).
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

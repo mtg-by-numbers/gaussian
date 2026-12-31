@@ -117,6 +117,7 @@ impl Side {
                 ),
                 (side::WORN_KEPT, !rows.iter().any(Row::tests_worn)),
                 (side::ACTS_ON, !rows.iter().any(Row::hears_acts_on)),
+                (side::PAY_GRANT, !rows.iter().any(Row::gives_a_way_to_pay)),
             ]);
         s.flags = empty.fold(0, |w, (t, none)| if none { w } else { w | side::flag(t) });
         Ok(s)

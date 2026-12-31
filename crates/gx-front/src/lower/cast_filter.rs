@@ -16,7 +16,7 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::filter::{Designation, Filter, Relation, Zone};
+use gx_ir::filter::{Filter, Relation, Zone};
 use gx_ir::flow::Cond;
 use std::cell::Cell;
 
@@ -24,23 +24,11 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// The filter `spells` of a cast trigger's spell, refused where it asks for a "prepared spell", one
-/// cast as a prepare spell (CR 723.3d). The filter of that state is the designation of a permanent
-/// (CR 723.3a), which no spell has, so it would never pass.
+/// The filter `spells` of a cast trigger's spell (CR 601.2a, 723.3d).
+/// `Filter::Designated(Designation::Prepared)` on a cast trigger tests whether the cast spell is a
+/// prepared spell (a cast copy of a preparation card's prepare spell, face 1, CR 723.3d).
 pub(super) fn cast(spells: &Value) -> Result<Filter, Refusal> {
-    fn asks(f: &Filter) -> bool {
-        match f {
-            Filter::Designated(d) => *d == Designation::Prepared,
-            Filter::Not(x) => asks(x),
-            Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(asks),
-            _ => false,
-        }
-    }
-    let spells = super::filter::filter(spells)?;
-    match asks(&spells) {
-        true => Err(shape("prepared spell")),
-        false => Ok(spells),
-    }
+    super::filter::filter(spells)
 }
 
 /// The zone a `Cast` filter's `from` member names (CR 601.2a): none for null,
@@ -67,15 +55,18 @@ pub(super) fn cast_zone_with(from: &Value, caster_is_you: bool) -> Result<Option
     }
 }
 
-/// The zone a `Cast` object filter's arguments `a` name (CR 601.2a): `by` is
-/// absent or the ability's controller, and `from` is [`cast_zone_with`].
-pub(super) fn cast_from_of_with(a: &Value, caster_is_you: bool) -> Result<Option<Zone>, Refusal> {
-    match field(a, "by") {
-        Value::Null => {}
-        by if is_you_players(by) => {}
+/// The zone and `by_you` flag of a `Cast` object filter's arguments `a` (CR 601.2a, 603.4):
+/// `by` is absent (`false`) or the ability's controller (`true`), and `from` is [`cast_zone_with`].
+pub(super) fn cast_from_of_with(
+    a: &Value,
+    caster_is_you: bool,
+) -> Result<(Option<Zone>, bool), Refusal> {
+    let by_you = match field(a, "by") {
+        Value::Null => false,
+        by if is_you_players(by) => true,
         _ => return Err(shape("cast by another player")),
-    }
-    cast_zone_with(field(a, "from"), caster_is_you)
+    };
+    Ok((cast_zone_with(field(a, "from"), caster_is_you)?, by_you))
 }
 
 std::thread_local! {
@@ -125,17 +116,24 @@ pub(super) fn cast_by_you(f: &Value) -> bool {
 /// uncast copy or permanent put onto the battlefield fails.
 pub(super) fn source_not_cast(inner: &Value) -> Result<Cond, Refusal> {
     let a = args(inner);
-    let z = cast_from_of_with(a, true)?;
+    let (z, by_you) = cast_from_of_with(a, true)?;
+    let cast = |z| {
+        if by_you {
+            Cond::SourceCastByYou(z)
+        } else {
+            Cond::SourceCast(z)
+        }
+    };
     if let Some(z) = z
         && cast_has_caster_of(a)
         && !crate::toggle::on("not-cast-from-hand-accepts-copy")
     {
         return Ok(Cond::All(vec![
-            Cond::SourceCast(None),
-            Cond::Not(Box::new(Cond::SourceCast(Some(z)))),
+            cast(None),
+            Cond::Not(Box::new(cast(Some(z)))),
         ]));
     }
-    Ok(Cond::Not(Box::new(Cond::SourceCast(z))))
+    Ok(Cond::Not(Box::new(cast(z))))
 }
 
 /// Whether a `Cast` filter's arguments `a` name `One(CasterOf(Candidate))` as
@@ -150,9 +148,9 @@ fn cast_has_caster_of(a: &Value) -> bool {
 /// The filter of a `Cast` object filter whose arguments are `a`.
 pub fn filter(a: &Value) -> Result<Filter, Refusal> {
     let caster_is_you = CASTER_IS_YOU.with(Cell::get);
-    let Some(zone) = cast_from_of_with(a, caster_is_you)? else {
-        // CR 601.2a: the fact does not say who cast it, so "you cast" is read only where the
-        // trigger's event already names your object (`lanes::evsubj_ref`).
+    let (Some(zone), _) = cast_from_of_with(a, caster_is_you)? else {
+        // CR 601.2a: the fact does not say who cast it outside the entering-controller case
+        // (`lanes::evsubj_ref` lowers `by: You` to `Filter::WasCastByYou`).
         return match field(a, "by") {
             Value::Null => Ok(Filter::WasCast),
             _ => Err(shape("cast filter without a zone")),

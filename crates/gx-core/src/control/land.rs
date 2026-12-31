@@ -100,30 +100,49 @@ pub fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<u8, StepError> {
+    Ok(left_open(cx, seat)?.0)
+}
+
+/// [`limit`], and whether a rule bars `seat`'s lands from the hand alone (CR 101.2, 305.1): one walk finds both.
+fn left_open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(u8, bool), StepError> {
     if !cx.env.derive.prog.has_player_rules() {
         // A rule an effect gave for the turn needs no card with a player rule;
         // a program with no such effect reads no row.
-        return Ok(if cx.env.derive.prog.has_turn_rules() {
+        let n = if cx.env.derive.prog.has_turn_rules() {
             turn_limit(cx.g, seat)
         } else {
             1
-        });
+        };
+        return Ok((n, false));
     }
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    Ok(limit_of(cx.env.derive.prog, cx.g, &cx.d.view(), seat))
+    Ok(rules_of(cx.env.derive.prog, cx.g, &cx.d.view(), seat))
 }
 
-/// [`limit`] from an already pulled `chars` view and a store: a resolution
-/// reads the limit through [`crate::exec`], where no [`Ctx`] is in scope.
+/// The plain part of a `CANT_PLAY_LANDS` rule's `n`: 0 bars every zone, [`cant_play_lands::FROM_HAND`](gx_prog::player_rule::cant_play_lands) bars only the hand.
+#[inline]
+fn plain(n: u8) -> u8 {
+    // Engine point (CR 305.2, 611.3a): wrong, the condition bits are read as the number.
+    if gx_state::mutant::on("land-ban-reads-raw-number") {
+        n
+    } else {
+        gate::plain(n)
+    }
+}
+
+/// [`left_open`] from an already pulled `chars` view.
 /// Only a program with a player rule reaches this walk (CR 305.2).
 #[cold]
 #[inline(never)]
-pub(crate) fn limit_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
+fn rules_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
     prog: &dyn gx_view::derive::Program,
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     seat: u8,
-) -> u8 {
+) -> (u8, bool) {
     let mut n = if prog.has_turn_rules() {
         u16::from(turn_limit(g, seat))
     } else {
@@ -131,17 +150,23 @@ pub(crate) fn limit_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
     };
     // CR 101.2: "can't play lands" wins over every permission to, so no play is left, however many the
     // seat has made.
-    let mut banned = false;
+    let (mut banned, mut hand) = (false, false);
     let want = |k| matches!(k, kind::EXTRA_LANDS | kind::CANT_PLAY_LANDS);
     player_rules::each_where(prog, g, v, seat, want, |r| match r.what() {
-        kind::EXTRA_LANDS => n = n.saturating_add(u16::from(gate::plain(r.n))),
-        _ => banned = true,
+        kind::EXTRA_LANDS => n = n.saturating_add(u16::from(plain(r.n))),
+        _ => match plain(r.n) {
+            0 => banned = true,
+            gx_prog::player_rule::cant_play_lands::FROM_HAND => hand = true,
+            _ => {}
+        },
     });
+    // Engine point (CR 101.2): wrong, a ban on lands from the hand is not read.
+    let hand = hand && !gx_state::mutant::on("play-from-hand-ban-allows-lands");
     // Engine point (CR 305.2): wrong, the ban is not read.
     if banned && !gx_state::mutant::on("land-play-ban-unread") {
-        return 0;
+        return (0, hand);
     }
-    n.min(u16::from(u8::MAX)) as u8
+    (n.min(u16::from(u8::MAX)) as u8, hand)
 }
 
 /// One land play, plus the plays the effects that resolved this turn gave
@@ -180,12 +205,23 @@ pub(super) fn play_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(active == Some(seat) && played(cx.g, seat) < limit(cx, seat)?)
 }
 
+/// Which land plays are open to a seat, cards aside (CR 305.1, 305.2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Open {
+    /// None.
+    Shut,
+    /// Any but one from the hand, which a rule bars (CR 101.2).
+    BeyondHand,
+    /// Any.
+    All,
+}
+
 /// Whether `seat` may play a land now assuming the stack is empty (CR 305.1
-/// to 305.3, 116.2a): active seat, main phase, a land play left.
+/// to 305.3, 116.2a): active seat, main phase, a land play left; and from where.
 pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> Result<bool, StepError> {
+) -> Result<Open, StepError> {
     use core::mem::offset_of;
     use gx_state::store::d13_multiplayer::SeatHeader;
     let (active, cursor) = {
@@ -205,20 +241,25 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     // Engine point (CR 505.6b): a seat that is not the active seat may play a land.
     let other_seat = active != Some(seat) && !gx_state::mutant::on("land-play-any-seat");
     if other_seat || !main {
-        return Ok(false);
+        return Ok(Open::Shut);
     }
     let played = played(cx.g, seat);
     // CR 305.2: the base land-play limit is at least 1 unless a rule says that the seat can't play
     // lands, so in a program without one, zero lands played leaves a play open without a walk of the battlefield.
     if played == 0 && !player_rules::may_ban_lands(cx.env.derive.prog) {
-        return Ok(true);
+        return Ok(Open::All);
     }
-    let limit = limit(cx, seat)?;
+    let (limit, hand_barred) = left_open(cx, seat)?;
     // Engine point `land-play-allows-equal` (CR 305.2a): wrong, a land play is
     // legal while the lands played do not exceed the limit.
-    Ok(played < limit
+    let open = played < limit
         || (played == limit && gx_state::mutant::on("land-play-allows-equal"))
-        || (gx_state::mutant::on("land-permission-ignores-limit") && permission_land(cx, seat)))
+        || (gx_state::mutant::on("land-permission-ignores-limit") && permission_land(cx, seat));
+    Ok(match (open, hand_barred) {
+        (false, _) => Open::Shut,
+        (true, true) => Open::BeyondHand,
+        (true, false) => Open::All,
+    })
 }
 
 /// Engine point `land-permission-ignores-limit` (CR 305.2b), cold: whether a
@@ -238,13 +279,13 @@ fn permission_land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 fn may_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> Result<bool, StepError> {
+) -> Result<Open, StepError> {
     let empty = {
         let r = cx.g.regions();
         zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
     };
     if !empty {
-        return Ok(false);
+        return Ok(Open::Shut);
     }
     may_play_empty(cx, seat)
 }
@@ -441,11 +482,12 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if !may_play_empty(cx, seat)? {
-        return Ok(());
-    }
+    let mut walk = match may_play_empty(cx, seat)? {
+        Open::Shut => return Ok(()),
+        Open::BeyondHand => super::cast::SlotWalk::empty(),
+        Open::All => super::cast::SlotWalk::hand(cx.g, seat),
+    };
     let faced = cx.env.derive.prog.features().faces;
-    let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
     beyond_hand(cx, seat, &mut walk)?;
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, (seat, faced), slot, sink)? {
@@ -489,7 +531,12 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let face = u32::from(face);
     let permitted =
         face < 2 && !land_playable(cx, seat, slot, face) && top_permit::land_ok(cx, seat, at)?;
-    if !may_play(cx, seat)?
+    let open = may_play(cx, seat)?;
+    let hand = zone::hand(usize::from(seat));
+    let slots = cx.g.regions().slots;
+    let in_hand = slots.get(usize::from(slot)).is_some_and(|s| s.zone == hand);
+    if open == Open::Shut
+        || open == Open::BeyondHand && in_hand
         || !(permitted || land_playable(cx, seat, slot, face))
         || kept_out(cx, seat, at)?
         || with != 0 && !permitted

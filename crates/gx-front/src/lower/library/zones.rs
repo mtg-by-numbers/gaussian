@@ -148,7 +148,20 @@ fn with_number(v: &Value, res: i64, n: &Value) -> Value {
 
 /// A body that counts the cards its search's move took from the hand it searched (module docs);
 /// `None` for every other body.
-pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
+pub(in crate::lower) fn body(ins: &[Value], places: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    if let Some((copy, pairs)) = rewrite_list(ins) {
+        return Some(lowered(ins, &copy, &pairs, places));
+    }
+    // The same count in the arm of an `If` or `Optional` (CR 608.2c, 608.2d).
+    let (copy, pairs) = inner_list(ins)?;
+    Some(lowered(ins, &copy, &pairs, places))
+}
+
+/// A rewritten instruction list and the old/new pairs of the nodes it copied.
+type Rewritten = Option<(Vec<Value>, Vec<(Value, Value)>)>;
+
+/// The instruction list `ins` with one hand count rewritten, and the old/new pairs of nodes it copied.
+fn rewrite_list(ins: &[Value]) -> Rewritten {
     let at = ins.iter().position(|x| searched_hand(x).is_some())?;
     let (owner, found) = searched_hand(ins.get(at)?)?;
     let (before, rest) = ins.split_at_checked(at + 1)?;
@@ -180,14 +193,104 @@ pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusa
     let mut copy = before.to_vec();
     copy.push(bind_as(0, cards_in_hand(owner)));
     copy.push(moved.clone());
-    copy.extend(new);
+    copy.extend(new.iter().cloned());
+    let mut pairs: Vec<_> = before
+        .iter()
+        .cloned()
+        .zip(copy.iter().take(before.len()).cloned())
+        .collect();
+    pairs.push((moved.clone(), copy[before.len() + 1].clone()));
+    pairs.extend(after.iter().cloned().zip(new));
+    Some((copy, pairs))
+}
+
+/// A nested instruction list under `v` ([`rewrite_list`]), and the old/new pairs it copied.
+fn inner(v: &Value) -> Option<(Value, Vec<(Value, Value)>)> {
+    let mut pairs = Vec::new();
+    let changed = match v {
+        Value::Obj(m) => {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
+                let new = if k == "instructions" {
+                    x.arr()
+                        .and_then(inner_list)
+                        .map(|(xs, p)| {
+                            pairs.extend(p);
+                            Value::Arr(xs)
+                        })
+                        .or_else(|| {
+                            inner(x).map(|(n, p)| {
+                                pairs.extend(p);
+                                n
+                            })
+                        })
+                } else {
+                    inner(x).map(|(n, p)| {
+                        pairs.extend(p);
+                        n
+                    })
+                };
+                if let Some(new) = new {
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
+                }
+            }
+            out.map(Value::Obj)
+        }
+        Value::Arr(xs) => {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
+                if let Some((n, p)) = inner(x) {
+                    pairs.extend(p);
+                    out.get_or_insert_with(|| xs.clone())[i] = n;
+                }
+            }
+            out.map(Value::Arr)
+        }
+        _ => None,
+    }?;
+    Some((changed, pairs))
+}
+
+/// A nested list `ins`: [`rewrite_list`] when it matches, else its rewritten elements.
+fn inner_list(ins: &[Value]) -> Rewritten {
+    if let Some((copy, pairs)) = rewrite_list(ins) {
+        return Some((copy, pairs));
+    }
+    let mut pairs = Vec::new();
+    let mut out: Option<Vec<Value>> = None;
+    for (i, x) in ins.iter().enumerate() {
+        if let Some((n, p)) = inner(x) {
+            pairs.extend(p);
+            out.get_or_insert_with(|| ins.to_vec())[i] = n;
+        }
+    }
+    Some((out?, pairs))
+}
+
+/// Lower `copy`, crediting the members of `orig` whose copies were read.
+fn lowered(
+    orig: &[Value],
+    copy: &[Value],
+    pairs: &[(Value, Value)],
+    places: usize,
+) -> Result<Vec<Effect>, Refusal> {
     let since = crate::fields::mark();
-    let lowered = instructions(&copy);
-    if lowered.is_ok() {
-        let old = before.iter().zip(&copy);
-        for (x, y) in old.chain(rest.iter().rev().zip(copy.iter().rev())) {
+    let mut result = instructions(copy);
+    if result
+        .as_ref()
+        .err()
+        .is_some_and(|e| e == "shape:result after")
+        && let Some(r) = crate::lower::result_set::kept::results(copy, places)
+    {
+        result = r;
+    }
+    if result.is_ok() {
+        let a = Value::Arr(orig.to_vec());
+        let b = Value::Arr(copy.to_vec());
+        crate::fields::read_rewritten(since, &a, &b);
+        for (x, y) in pairs {
             crate::fields::read_rewritten(since, x, y);
         }
     }
-    Some(lowered)
+    result
 }

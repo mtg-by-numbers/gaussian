@@ -10,6 +10,10 @@ group! {
     OnlyTheseAttackOfAnyEffect,
     /// `MaxAttackersOnPermanent` (combat check 27) is not read when declaring attackers (wrong, CR 508.1c).
     MaxAttackersOnPermUnread,
+    /// Effect-made `MaxBlockers` checks are ignored when declaring blockers (wrong, CR 509.1b, 611.2c).
+    MaxBlockersEffectIgnored,
+    /// A granted static's `MaxBlockers` marker is ignored when declaring blockers (wrong, CR 509.1b, 613.1f).
+    GrantedBlockLimitIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -20,6 +24,8 @@ pub const POINTS: &[(M, &str)] = &[
         "only-these-attack-of-any-effect",
     ),
     (M::MaxAttackersOnPermUnread, "max-attackers-on-perm-unread"),
+    (M::MaxBlockersEffectIgnored, "max-blockers-effect-ignored"),
+    (M::GrantedBlockLimitIgnored, "granted-block-limit-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -43,7 +49,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MaxAttackersOnPermUnread,
         &["508.5"],
-        &["a-real-creature-caps-attackers-on-each-planeswalker-you-control-at-one"],
+        &[
+            "a-real-creature-caps-attackers-on-each-planeswalker-you-control-at-one",
+            "a-real-attached-planeswalker-cannot-be-attacked",
+        ],
+    ),
+    (
+        M::MaxBlockersEffectIgnored,
+        &["509.1b"],
+        &["a-real-scry-trigger-lets-no-second-creature-block-its-creature"],
+    ),
+    (
+        M::GrantedBlockLimitIgnored,
+        &["509.1b"],
+        &[
+            "a-real-effect-caps-blockers-at-one-and-locks-its-creatures",
+            "a-real-granted-limit-falls-with-its-ability",
+            "a-real-granted-limit-keeps-through-control-and-ends",
+        ],
     ),
 ];
 
@@ -52,4 +75,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OnlyTheseAttackUnread, "gx-core::control::combat"),
     (M::OnlyTheseAttackOfAnyEffect, "gx-core::control::combat"),
     (M::MaxAttackersOnPermUnread, "gx-core::control::combat"),
+    (M::MaxBlockersEffectIgnored, "gx-core::control::combat"),
+    (M::GrantedBlockLimitIgnored, "gx-core::control::combat"),
 ];

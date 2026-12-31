@@ -194,6 +194,12 @@ pub const DIVIDE_READ: u16 = 0x8000;
 /// 601.2c, 601.2d): the announced X, or the number the word reads from the game. "X damage
 /// divided as you choose among any number of targets" takes no more targets than X.
 pub const DIVIDE_WORD: u16 = DIVIDE_READ | 2;
+/// With [`DIVIDE_READ`]: the run word is also capped at `divide & 0xFF` targets (e.g. "up to two
+/// target creatures" dividing an announced X-dependent total, CR 601.2d).
+pub const DIVIDE_CAP: u16 = 0x0100;
+/// With [`DIVIDE_READ`]: the shares need not sum to all of the total ("distribute up to that
+/// many", CR 601.2d, 603.3d).
+pub const DIVIDE_AT_MOST: u16 = 0x0200;
 
 /// Whether the text `ops` of an ability names the object that gave it (CR 113.10, 201.5a): only
 /// for such an ability is the giver kept as it goes on the stack.

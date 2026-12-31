@@ -81,6 +81,8 @@ pub(super) fn line(
 #[derive(Clone, Copy)]
 pub(super) struct Pass {
     head: usize,
+    /// First line of the pass body, after the register/set clears emitted by [`open`].
+    pub(super) body: usize,
     left: Option<(u8, u8)>,
 }
 
@@ -150,19 +152,24 @@ pub(super) fn open(
         exit = Some((flow::hole(t), done));
         left = Some((l, done));
     }
-    t.again = Some(Pass { head: t.pc(), left });
+    let head = t.pc();
     // An instruction a pass skips leaves nothing behind: not what the pass before it had (CR 608.2c).
     let k = regs & 15;
     t.lines
         .extend((t.next..k).map(|k| format!("LOAD r{k}, #0")));
     t.lines
         .extend((0..regs >> 4).map(|k| format!("SET_OP s{k}, s{k}, #0")));
+    t.again = Some(Pass {
+        head,
+        body: t.lines.len(),
+        left,
+    });
     Ok(exit)
 }
 
 /// Compiles `Effect::Again`.
 pub(super) fn again(t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Some(Pass { head, left }) = t.again.filter(|_| !t.batched && t.bound.is_empty()) else {
+    let Some(Pass { head, left, .. }) = t.again.filter(|_| !t.batched && t.bound.is_empty()) else {
         return Err("engine:repeat process inside".into());
     };
     // Wrong compile (scenario mutant, CR 608.2c): the process is done once.

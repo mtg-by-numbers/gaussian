@@ -69,6 +69,8 @@ pub enum Scale {
     // #2733 granted improvise (D-LABEL append)
     /// Grants improvise to matching spells (CR 702.126a, 613.1f); `pips` is empty.
     GrantImprovise,
+    /// Grants delve to matching spells (CR 702.66a, 613.1f); `pips` is empty.
+    GrantDelve,
     // #4367 static cost reduction counted by permanents (D-LABEL append)
     /// Multiplied by the battlefield objects that match this set, with the
     /// ability's controller as "you" (CR 601.2f, 118.7a: "spells you cast cost

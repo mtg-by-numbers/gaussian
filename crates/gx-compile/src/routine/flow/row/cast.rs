@@ -24,13 +24,17 @@ fn want(z: Option<Zone>) -> i16 {
 }
 
 /// The trigger row's test (CR 603.4): `cond::CAST_FROM`, negated for "if you didn't".
-pub(in crate::routine) fn row(z: Option<Zone>, negated: bool) -> Cond {
+pub(in crate::routine) fn row(z: Option<Zone>, by_you: bool, negated: bool) -> Cond {
     // Wrong compile (scenario mutant): "if you didn't" is read as "if you did".
     let negated = negated && !crate::toggle::on("not-cast-from-is-cast-from");
+    let mut value = want(z);
+    if by_you {
+        value |= cond::CAST_FROM_BY_YOU;
+    }
     Cond {
         kind: cond::CAST_FROM,
         cmp: if negated { cmp::NE } else { cmp::EQ },
-        value: want(z),
+        value,
         ..Cond::NONE
     }
 }
@@ -90,14 +94,20 @@ pub(in crate::routine) fn prologue(
 }
 
 /// The resolution re-test (CR 603.4): 1 when the source's spell was cast (from
-/// `z`), else 0.
-pub(in crate::routine) fn test(z: Option<Zone>, t: &mut Text<'_>) -> Result<String, Refusal> {
+/// `z`, and by its controller when `by_you`), else 0.
+pub(in crate::routine) fn test(
+    z: Option<Zone>,
+    by_you: bool,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     let d = t.reg()?;
-    let from = t.cast_from.unwrap_or(d);
-    if t.cast_from.is_none() {
-        t.lines
-            .push(format!("GET r{d}, ctx.self, #{}", prop::CAST_FROM));
-    }
+    let from = if !by_you && let Some(r) = t.cast_from {
+        r
+    } else {
+        let p = u16::from(prop::CAST_FROM) | (u16::from(by_you) << 8);
+        t.lines.push(format!("GET r{d}, ctx.self, #{p}"));
+        d
+    };
     match want(z) {
         0 => t.lines.push(format!("NE r{d}, r{from}, #0")),
         n => t.lines.push(format!("EQ r{d}, r{from}, #{n}")),

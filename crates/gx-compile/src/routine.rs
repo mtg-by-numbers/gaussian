@@ -299,9 +299,9 @@ pub(crate) struct Text<'s> {
     /// The second property the body reads of the paid object: the engine
     /// wrote it into choice word 0, read as `ctx.event_a` (CR 400.7j, 602.2b).
     paid_second: Option<gx_ir::filter::Prop>,
-    /// The paid object itself rode in choice word 0 (`ctx.event_a`): its
-    /// property is read as the routine runs (CR 608.2h, 400.7j).
-    paid_object: bool,
+    /// The paid object itself rode in `ctx.event_a`, still live in this zone:
+    /// its property is read as the routine runs (CR 608.2h, 400.7j).
+    paid_object: Option<Zone>,
     /// The body is a spell's own, so its source is the spell that resolves (CR 608.2).
     spell: bool,
     /// An activated ability's own body: it may ask how often it was activated ([`resolved::activated`]).
@@ -317,6 +317,8 @@ pub(crate) struct Text<'s> {
     pub(crate) copies_given: usize,
     /// This is the copy for a permanent that left as two cards ([`follow::for_both`]).
     pub(super) both: bool,
+    /// True while compiling a `KeywordAct::Manifest` whose manifested permanents are collected into `s0`.
+    pub(super) collect_manifest: bool,
     /// True while a `BATCH_OPEN` is open (inner loops omit nested `BATCH_OPEN`/`BATCH_CLOSE`).
     batched: bool,
     /// True only inside a CR 608.2f union batch (`flow::batch_if`), where each
@@ -741,8 +743,9 @@ pub(crate) struct Kind<'a> {
     held: bool,
     /// The face index of its ability's once-each-turn action ([`flow::once`]).
     once: Option<u8>,
-    /// The tapped object of the cost is in choice word 0 ([`compile_paid_object`]).
-    paid_object: bool,
+    /// The paid object of the cost is in `ctx.event_a`, still live in this zone
+    /// ([`compile_paid_object`], [`compile_spell`]).
+    paid_object: Option<Zone>,
     /// A spell's own ([`compile_spell`]).
     spell: bool,
     /// An activated ability's own, whose uses its cost can count ([`compile_activated`]).
@@ -764,10 +767,12 @@ pub(crate) struct Kind<'a> {
 pub(crate) fn compile_spell(
     b: &Body,
     numbers: &[gx_ir::value::Value],
+    paid_object: Option<Zone>,
     st: &Subtypes,
 ) -> Result<Compiled, Refusal> {
     let kind = Kind {
         spell: true,
+        paid_object,
         numbers,
         ..Kind::default()
     };
@@ -836,7 +841,7 @@ pub fn compile_paid_object(
         false,
         Zone::Graveyard,
         Kind {
-            paid_object: true,
+            paid_object: Some(Zone::Battlefield),
             activated: true,
             numbers: &numbers,
             ..Kind::default()
@@ -955,6 +960,7 @@ fn new_text<'s>(
         mana_to: None,
         copies_given: 0,
         both: kind.both,
+        collect_manifest: false,
         batched: false,
         dedup_seats: false,
         lone: false,
@@ -1064,13 +1070,13 @@ fn compile_pass(
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.begin(i, t.lines.len());
-        if fight::collects(&b.effects, i) || created::collects(&b.effects, i) {
-            t.lines.push("COLLECT_NEXT s0".into());
-        }
+        let manifest_collect = created::open_top(&b.effects, i, e, &mut t);
         affected::gather(kept.as_ref(), i, &mut c, &mut t)?;
         excess::before(i, &mut t)?;
         let open = arith::performed_before(e, i, &mut c, &mut t)?;
-        reflexive::step(list, i, &mut c, &mut t)?;
+        created::with_manifest(&mut t, manifest_collect, |t| {
+            reflexive::step(list, i, &mut c, t)
+        })?;
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }

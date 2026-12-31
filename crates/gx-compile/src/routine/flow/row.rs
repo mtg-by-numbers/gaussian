@@ -86,13 +86,30 @@ pub(super) enum Fold {
     Over(u8, ObjSet, Cmp, i32),
 }
 
+/// Whether `k` folds straight to `Fold::Versus(k.clone())`.
+fn is_versus_cond(k: &C) -> bool {
+    matches!(
+        k,
+        C::ActivePlayerIs(_)
+            | C::OpponentHistory(..)
+            | C::OpponentCount(..)
+            | C::DefenderCount(..)
+            | C::EchoDue
+            | C::AltCostPaid(_)
+            | C::SourceCast(_)
+            | C::SourceCastByYou(_)
+            | C::TributeNotPaid
+    )
+}
+
 /// The resolution re-test of a source-state condition: echo due (CR 702.30a),
 /// the alternative cost paid (702.74a) or renowned (702.112b); 1 when it holds.
 pub(in crate::routine) fn source_test(k: &C, t: &mut Text<'_>) -> Result<String, Refusal> {
     match k {
         C::EchoDue => echo::test(t),
         C::AltCostPaid(k) => alt::test(*k, t),
-        C::SourceCast(z) => cast::test(*z, t),
+        C::SourceCast(z) => cast::test(*z, false, t),
+        C::SourceCastByYou(z) => cast::test(*z, true, t),
         _ => renowned::test(t),
     }
 }
@@ -103,8 +120,10 @@ pub(in crate::routine) fn source_test(k: &C, t: &mut Text<'_>) -> Result<String,
 fn source_row(k: &C) -> Option<Cond> {
     Some(match k {
         C::EchoDue => echo::row(),
-        C::SourceCast(z) => cast::row(*z, false),
-        C::Not(x) if let C::SourceCast(z) = &**x => cast::row(*z, true),
+        C::SourceCast(z) => cast::row(*z, false, false),
+        C::SourceCastByYou(z) => cast::row(*z, true, false),
+        C::Not(x) if let C::SourceCast(z) = &**x => cast::row(*z, false, true),
+        C::Not(x) if let C::SourceCastByYou(z) = &**x => cast::row(*z, true, true),
         C::AltCostPaid(k) => alt::row(*k),
         C::TributeNotPaid => tribute::row(),
         _ => return None,
@@ -228,6 +247,7 @@ fn distinct_kind(p: DistinctProp) -> Option<u8> {
         | DistinctProp::CounterKinds
         | DistinctProp::PlaneswalkerTypes
         | DistinctProp::DoorNames
+        | DistinctProp::PermanentTypes
         | DistinctProp::CardTypeSets => {
             return None;
         }
@@ -257,7 +277,10 @@ fn max_speed_seat(p: &PlayerRef) -> Result<u8, Refusal> {
 /// Negates a folded condition for `C::Not(x)`.
 fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
     // CR 601.2a: "if you didn't cast it from your hand" holds of what was never cast, too.
-    if matches!(x, C::ActivePlayerIs(_) | C::SourceCast(_)) {
+    if matches!(
+        x,
+        C::ActivePlayerIs(_) | C::SourceCast(_) | C::SourceCastByYou(_)
+    ) {
         return Ok(Fold::Versus(k.clone()));
     }
     Ok(match fold(x).or_else(|_| refuse(k))? {
@@ -328,16 +351,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Life(cond::OPP_POISON, *op, *n)
         }
         C::SubjectHadCounters => Fold::HadCounters,
-        // CR 102.1, 102.2, 508.3a, 603.4: whose turn, an opponent's tally, or defender count.
-        C::ActivePlayerIs(_)
-        | C::OpponentHistory(..)
-        | C::OpponentCount(..)
-        | C::DefenderCount(..) => Fold::Versus(k.clone()),
-        // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
-        // alternative cost paid (`alt::row`).
-        C::EchoDue | C::AltCostPaid(_) | C::SourceCast(_) | C::TributeNotPaid => {
-            Fold::Versus(k.clone())
-        }
+        k if is_versus_cond(k) => Fold::Versus(k.clone()),
         // CR 702.112a, 702.112b: the source's renowned designation.
         C::Renowned => Fold::Renowned(true),
         C::DeclaredAttacker => Fold::Declared(true),

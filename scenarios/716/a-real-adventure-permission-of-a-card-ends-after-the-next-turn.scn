@@ -1,0 +1,56 @@
+# A real adventurer card (Oracle id 5783facf-d26e-4aae-a753-b9dc553361c1) dies under its
+# owner's control: the trigger grants permission to cast it as an Adventure until the end
+# of that player's next turn (CR 716.3, 611.2a). Still castable in that next main phase,
+# gone once that turn has ended, the card still in the graveyard.
+scenario a-real-adventure-permission-of-a-card-ends-after-the-next-turn
+cites 716.1 611.1
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard trigger duration multiplayer
+def "Stand-in Rider" oracle 5783facf-d26e-4aae-a753-b9dc553361c1
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Rider" as @knight
+card p1 battlefield "Black Swamp" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight graveyard
+castable-face @knight 1 inset
+not-castable-impulse @knight
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+castable-face @knight 1 inset
+not-castable-face @knight 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+zone @knight graveyard
+not-castable-face @knight 1 inset
+not-castable-face @knight 0
+not-castable-impulse @knight

@@ -390,14 +390,15 @@ impl Program for ScenarioProgram {
             true => 0,
             false => side::flag(side::CAST_EXTRA),
         };
-        // A def's Aura, its permission to be cast from exile, a zone its scope names and its tests of what is
-        // worn aren't looked at: the flags only save the question.
+        // A def's Aura, its permission to be cast from exile, a zone its scope names, its tests of what is
+        // worn and the ways to pay it gives aren't looked at: the flags only save the question.
         part | extra
             | side::flag(side::PLAYER_AURA)
             | side::flag(side::EXILE_OWN)
             | side::flag(side::ZONE_SCOPE)
             | side::flag(side::WORN_KEPT)
             | side::flag(side::ACTS_ON)
+            | side::flag(side::PAY_GRANT)
     }
     fn cast_extra(&self, card: u16, face: u8, record: u8) -> Option<&side::CastExtra> {
         let row = u16::try_from(self.face_row(card, face)?).ok()?;

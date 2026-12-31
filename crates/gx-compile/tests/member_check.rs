@@ -124,7 +124,7 @@ const HARMLESS: [(&str, &str); 6] = [
 
 /// Values that are what their member means when it is not written, by the end of the path and the
 /// start of the value, each with why.
-const DEFAULTS: [(&str, &str, &str); 10] = [
+const DEFAULTS: [(&str, &str, &str); 11] = [
     (".Mana[]", "{Generic:0,", "{0} is no mana (CR 107.4b)"),
     (
         "targets[].count",
@@ -170,6 +170,11 @@ const DEFAULTS: [(&str, &str, &str); 10] = [
         ".RemoveCounters.removals[].player",
         "{kind:\"AbilityController\",}",
         "the player who activates an ability pays its costs (CR 602.2b, 601.2h)",
+    ),
+    (
+        "PlayPermission.terms.cost",
+        "\"Normal\"",
+        "a permission to cast for its normal cost adds nothing to the cast (CR 601.3)",
     ),
 ];
 
@@ -245,6 +250,29 @@ fn one_target(v: &Value, slot: i64) -> bool {
         }
 }
 
+/// Whether some target slot numbered `slot` under `v` takes targets, whatever their count
+/// (CR 601.2c).
+fn target_slot(v: &Value, slot: i64) -> bool {
+    (v.get("count").is_some() && v.get("slot").and_then(Value::int) == Some(slot))
+        || match v {
+            Value::Obj(ms) => ms.iter().any(|m| target_slot(&m.1, slot)),
+            Value::Arr(a) => a.iter().any(|x| target_slot(x, slot)),
+            _ => false,
+        }
+}
+
+/// The target slot when `v` names the objects of a target word and `other` names its targets bare
+/// (CR 115.4, 601.2c).
+fn object_targets(v: &Value, other: &Value) -> Option<i64> {
+    let objs = v.get("args")?;
+    let slot = objs.get("args").and_then(Value::int)?;
+    (v.get("kind").and_then(Value::str) == Some("Objects")
+        && objs.get("kind").and_then(Value::str) == Some("Targets")
+        && other.get("kind").and_then(Value::str) == Some("Targets")
+        && other.get("args").and_then(Value::int) == Some(slot))
+    .then_some(slot)
+}
+
 /// Whether `other` in the place of `v`, at `way` of `tree`, says the same thing. Each arm has
 /// its reason. A swap one way only is one-way here: "all of" that any value satisfies is a fault.
 fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
@@ -270,6 +298,67 @@ fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
             }
         }
         _ => {}
+    }
+    // A divided total given as "up to" makes "any number" of targets and "up to" that total
+    // the same count only while the UpTo names that distributed amount: each target takes at
+    // least one (CR 601.2d). Another number is another cap, and an unreadable pair is a finding.
+    if matches!(
+        (a.as_str(), b.as_str()),
+        ("UpTo", "AnyNumber") | ("AnyNumber", "UpTo")
+    ) {
+        let count = if a.as_str() == "UpTo" { v } else { other };
+        let amount = up(1)
+            .get("distribute")
+            .filter(|d| d.get("kind").and_then(Value::str) == Some("DistributionUpTo"))
+            .and_then(|d| d.get("args"));
+        if amount.is_some_and(|a| !a.is_null() && count.get("UpTo") == Some(a)) {
+            return true;
+        }
+    }
+    // A life-gain event has a positive amount (CR 119.9): one or more such events are the same
+    // question as their total amount being one or more (CR 603.4).
+    if matches!(
+        (a.as_str(), b.as_str()),
+        ("Occurrences", "TotalAmount") | ("TotalAmount", "Occurrences")
+    ) && up(2).get("kind").and_then(Value::str) == Some("EventHistory")
+        && up(1)
+            .get("event")
+            .and_then(|e| e.get("Player"))
+            .and_then(|p| p.get("event"))
+            .and_then(Value::str)
+            == Some("GainsLife")
+    {
+        let test = up(3).get("test").and_then(|t| t.get("args"));
+        let n = test.and_then(|t| {
+            let v = t.get("value")?;
+            v.int().or_else(|| v.get("args").and_then(Value::int))
+        });
+        if matches!(
+            (test.and_then(|t| t.get("comparison")).and_then(Value::str), n),
+            (Some("GreaterOrEqual" | "Less"), Some(1))
+                | (Some("Greater" | "LessOrEqual" | "Equal"), Some(0))
+        ) {
+            return true;
+        }
+    }
+    // The targets of one word, named as their objects or bare (CR 115.4, 601.2c).
+    if object_targets(v, other)
+        .or_else(|| object_targets(other, v))
+        .is_some_and(|slot| target_slot(tree, slot))
+    {
+        return true;
+    }
+    // Any odd number and any even number are the two parities a count can have (CR 122.1, 107.1).
+    if up(3).get("kind").and_then(Value::str) == Some("Counters")
+        && up(3)
+            .get("args")
+            .and_then(|a| a.get("comparison"))
+            .and_then(Value::str)
+            == Some("SameParity")
+        && let (Some(x), Some(y)) = (v.int(), other.int())
+        && x & 1 == y & 1
+    {
+        return true;
     }
     // The one target of a slot, named singly or as the slot's targets (CR 601.2c).
     let (targets, text) = match (a.as_str(), b.as_str()) {

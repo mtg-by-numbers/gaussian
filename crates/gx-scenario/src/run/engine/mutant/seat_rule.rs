@@ -19,6 +19,10 @@ group! {
     ObjectRuleIsItsObjects,
     /// "Can't play lands" is not read (CR 101.2, 305.2).
     LandPlayBanUnread,
+    /// A land-play ban reads its raw byte, so a rule under a condition or only for the hand is missed (CR 305.2, 611.3a).
+    LandBanReadsRawNumber,
+    /// A ban on playing cards from hand still allows playing lands from hand (wrong, CR 305.1).
+    PlayFromHandBanAllowsLands,
     /// A land that can't enter the battlefield is offered as a land play (CR 101.2).
     LandThatCantEnterOffered,
     /// "Creature cards in graveyards can't enter" reads the permanent the card would be, not the card (CR 712.6a).
@@ -125,6 +129,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ObjectRuleUnread, "object-rule-unread"),
     (M::ObjectRuleIsItsObjects, "object-rule-is-its-objects"),
     (M::LandPlayBanUnread, "land-play-ban-unread"),
+    (M::LandBanReadsRawNumber, "land-ban-reads-raw-number"),
+    (M::PlayFromHandBanAllowsLands, "play-from-hand-ban-allows-lands"),
     (M::LandThatCantEnterOffered, "land-that-cant-enter-offered"),
     (M::ZoneBanReadsThePermanent, "zone-ban-reads-the-permanent"),
     (M::FaceDownZoneBanSkipsCard, "face-down-zone-ban-skips-card"),
@@ -307,6 +313,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[SPELL, LEGENDS, LOYALTY],
     ),
     (M::LandPlayBanUnread, &["101.2", "305.2"], &[LANDS, TURN]),
+    (
+        M::LandBanReadsRawNumber,
+        &["611.3a"],
+        &[
+            "a-real-enchantment-stops-land-plays-while-ten-lands-are-on-the-battlefield",
+            "a-real-conditional-land-ban-binds-all-seats-across-two-copies-and-a-control-change",
+        ],
+    ),
+    (
+        M::PlayFromHandBanAllowsLands,
+        &["607.2a"],
+        &["a-real-vessel-exiles-seven-each-and-bars-playing-from-hand-until-your-next-turn"],
+    ),
     (
         M::LandThatCantEnterOffered,
         &["101.2"],
@@ -533,6 +552,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ObjectRuleUnread, "gx-core::control::player_rules"),
     (M::ObjectRuleIsItsObjects, "gx-core::control::player_rules"),
     (M::LandPlayBanUnread, "gx-core::control::land"),
+    (M::LandBanReadsRawNumber, "gx-core::control::land"),
     (M::LandThatCantEnterOffered, "gx-core::control::land"),
     (
         M::ZoneBanReadsThePermanent,
@@ -588,4 +608,5 @@ pub const HOMES: &[(M, &str)] = &[
 (M::RadiationAlwaysTakesLife, "gx-core::control::rad"),
 (M::SurveilBonusUnread, "gx-core::exec::library::scry"),
 (M::SurveilBonusCountsOnce, "gx-core::exec::library::scry"),
+(M::PlayFromHandBanAllowsLands, "gx-core::control::land"),
 ];

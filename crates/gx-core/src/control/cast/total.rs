@@ -201,7 +201,8 @@ fn as_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut t: WidePips,
 ) -> Result<WidePips, StepError> {
     if (gx_state::mutant::on("convoke-as-reduction") && super::convoke::tap_pays(cx, f)?)
-        || (gx_state::mutant::on("delve-as-reduction") && super::delve::delve_face(cx, f).is_some())
+        || (gx_state::mutant::on("delve-as-reduction")
+            && super::delve::delve_face(cx, f)?.is_some())
     {
         t.generic = 0;
     }

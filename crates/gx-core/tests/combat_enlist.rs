@@ -81,6 +81,7 @@ impl Program for Book {
             seat: None,
             word: None,
             never: false,
+            granted: false,
         })
     }
 

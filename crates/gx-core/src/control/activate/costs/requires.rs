@@ -602,7 +602,8 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// - `REQUIRES_POWERS`: they show `l.n` or more different powers.
 /// - `REQUIRES_YARD`: there are `l.n` or more of them; with
 ///   [`spell_legs::YARD_TYPES`], they show `l.n & 0xFF` or more different card
-///   types (delirium, CR 205.2a); with [`spell_legs::YARD_AND_BOARD`], the
+///   types (delirium, CR 205.2a), or with [`spell_legs::YARD_PERMANENT_TYPES`]
+///   permanent types only (CR 110.4); with [`spell_legs::YARD_AND_BOARD`], the
 ///   activator's permanents that pass count with the graveyard's cards,
 ///   `l.n & 0xFF` or more together (CR 404.1).
 /// - `REQUIRES_POWERS` with [`spell_legs::DIFF_NAMES`] or
@@ -653,22 +654,7 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             super::members(&set, 0).filter(|&a| first(a)).count() >= usize::from(l.n)
         }
         _ if l.n & spell_legs::YARD_TYPES != 0 => {
-            // CR 205.2a: each card's types, folded as a static's delirium
-            // folds them; one type counts once however many cards have it.
-            // Engine point: counts the cards, not the types among them.
-            let have = if gx_state::mutant::on("act-yard-types-counts-cards") {
-                super::members(&set, 0).count()
-            } else {
-                let types = |si: usize| {
-                    gx_view::chars::get(&v, si).map_or(0, |e| {
-                        gx_view::chars::sig::type_bits(u128::from_le_bytes(e.signature))
-                    })
-                };
-                super::members(&set, 0)
-                    .fold(0u32, |m, si| m | types(si))
-                    .count_ones() as usize
-            };
-            have >= usize::from(l.n & 0xFF)
+            yard_types(cx, l, &set) >= usize::from(l.n & 0xFF)
         }
         _ if l.n & spell_legs::YARD_AND_BOARD != 0 => {
             // CR 404.1: the graveyard's cards, then the permanents. Engine
@@ -706,6 +692,36 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             have >= usize::from(l.n)
         }
     }
+}
+
+/// The tips of `YARD_TYPES` (CR 205.2a, 110.4): the different card or permanent
+/// types among the cards of `set`, each counted once.
+fn yard_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    set: &super::super::super::combat::SlotSet,
+) -> usize {
+    // Engine point: counts the cards, not the types among them.
+    if gx_state::mutant::on("act-yard-types-counts-cards") {
+        return super::members(set, 0).count();
+    }
+    let v = cx.d.view();
+    let permanent = l.n & spell_legs::YARD_PERMANENT_TYPES != 0;
+    // Engine point (wrong): permanent types are read as every card type.
+    let all = gx_state::mutant::on("permanent-types-count-card-types");
+    let mask = if permanent && !all {
+        gx_prog::filter::atom::PERMANENT_TYPES
+    } else {
+        u32::MAX
+    };
+    let types = |si: usize| {
+        gx_view::chars::get(&v, si).map_or(0, |e| {
+            gx_view::chars::sig::type_bits(u128::from_le_bytes(e.signature)) & mask
+        })
+    };
+    super::members(set, 0)
+        .fold(0u32, |m, si| m | types(si))
+        .count_ones() as usize
 }
 
 /// Whether the slots of `set` show `n & 0xFF` or more different names (CR

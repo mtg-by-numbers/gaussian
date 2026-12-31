@@ -90,7 +90,9 @@ pub(super) fn permission(a: &Value) -> Option<&Value> {
                 || paid_card(cards)
                 || among_exiled(cards)
         }
-        "Graveyard" => target(cards) || own_card(cards) || exiles(p) && one_set(cards),
+        "Graveyard" => {
+            target(cards) || own_card(cards) || event_dest(cards) || exiles(p) && one_set(cards)
+        }
         _ => false,
     };
     named.then_some(p)
@@ -111,6 +113,11 @@ fn exiles(p: &Value) -> bool {
 /// Whether `cards` is one target of the ability.
 fn target(cards: &Value) -> bool {
     kind(cards) == Some("One") && kind(args(cards)) == Some("Target")
+}
+
+/// Whether `cards` is the card an event put into a graveyard (CR 400.7e, 603.10a).
+fn event_dest(cards: &Value) -> bool {
+    kind(cards) == Some("One") && matches!(kind(args(cards)), Some("Query" | "EventDestination"))
 }
 
 /// Whether `cards` is the source: the card where it is, or the one its ability's cost put into exile
@@ -624,7 +631,8 @@ fn terms(p: &Value) -> Option<(GrantPrice, bool, bool)> {
     let Some(t) = p.get("terms").filter(|t| !t.is_null()) else {
         return Some((GrantPrice::Own, false, false));
     };
-    let (mut free, mut spend, mut into_exile, mut look) = (false, None, false, false);
+    let (mut free, mut adventure, mut spend, mut into_exile, mut look) =
+        (false, false, None, false, false);
     for (k, _) in t.obj()? {
         let v = t.get(k)?;
         let inert =
@@ -637,15 +645,19 @@ fn terms(p: &Value) -> Option<(GrantPrice, bool, bool)> {
             ("into_exile", _) if v == &Value::Bool(true) => into_exile = true,
             ("may_look", _) if v == &Value::Bool(true) => look = true,
             ("cost", Some("Free")) => free = true,
+            ("cost", None) if v.get("Using").and_then(Value::str) == Some("Adventure") => {
+                adventure = true;
+            }
             ("spend_as", Some("AnyColor")) => spend = Some(GrantPrice::AnyColour),
             ("spend_as", Some("AnyType")) => spend = Some(GrantPrice::AnyType),
             _ => return None,
         }
     }
-    let price = match (free, spend) {
-        (true, None) => GrantPrice::Free,
-        (false, s) => s.unwrap_or(GrantPrice::Own),
-        (true, Some(_)) => return None,
+    let price = match (free, adventure, spend) {
+        (true, false, None) => GrantPrice::Free,
+        (false, true, None) => GrantPrice::Adventure,
+        (false, false, s) => s.unwrap_or(GrantPrice::Own),
+        _ => return None,
     };
     Some((price, into_exile, look))
 }
@@ -657,7 +669,12 @@ pub(super) fn effect(a: &Value) -> Option<Result<Effect, Refusal>> {
     }
     let p = permission(a).filter(|p| {
         p.get("cards").is_some_and(|c| {
-            one_set(c) || own_card(c) || paid_card(c) || target(c) || c.get(AS_IT_IS).is_some()
+            one_set(c)
+                || own_card(c)
+                || paid_card(c)
+                || target(c)
+                || event_dest(c)
+                || c.get(AS_IT_IS).is_some()
         })
     })?;
     Some(grant(a, p))
@@ -741,7 +758,13 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
         s @ (ObjSet::MovedWhere(..)
         | ObjSet::Moved(_)
         | ObjSet::EventGroup
-        | ObjSet::One(ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_))) => s,
+        | ObjSet::One(
+            ObjRef::Source
+            | ObjRef::SourceBecame
+            | ObjRef::EventDestination
+            | ObjRef::Target(_)
+            | ObjRef::Paid(_),
+        )) => s,
         _ => return Err(deny()),
     };
     // Wrong lowering (scenario mutant `EventGroupPermitThisTurnOnly`, CR 611.2a).

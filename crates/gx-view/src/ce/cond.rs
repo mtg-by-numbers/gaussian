@@ -408,7 +408,7 @@ mod table_tests {
                 false,
                 true,
             ),
-            sc::CONTROLS_AT_LEAST => (
+            sc::CONTROLS_AT_LEAST | sc::COUNTER_KINDS_AMONG => (
                 0,
                 d::CONTROLS_AT_LEAST,
                 true,

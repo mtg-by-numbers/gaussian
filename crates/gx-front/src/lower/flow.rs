@@ -350,6 +350,10 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
         let first = Cond::OnEvent(Box::new(Cond::FirstStepDraw));
         return Some(Ok((Cow::Borrowed(draw), Effect::Intervening(first))));
     }
+    if let Some(cast) = opponent_casts_on_own_turn(f) {
+        let active = Cond::OnEvent(Box::new(Cond::ActivePlayerIs(PlayerRef::EventSubject)));
+        return Some(Ok((Cow::Owned(cast), Effect::Intervening(active))));
+    }
     let read = || condition(field(f, "condition"));
     Some(
         super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
@@ -359,6 +363,40 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
             )
         }),
     )
+}
+
+/// An opponent casting a spell on their own turn (CR 601.2, 603.2): the grammar spells it
+/// as `Filtered { condition: ExistsPlayer(OpponentsOf(AbilityController), PlayerIsActive(Bound)),
+/// event: Spell(Cast, players: One(Active)) }`. Lowers to an opponent's cast gated on
+/// `ActivePlayerIs(EventSubject)`.
+fn opponent_casts_on_own_turn(f: &Value) -> Option<Value> {
+    let cond = field(f, "condition");
+    let ex = (kind(cond) == Some("ExistsPlayer")).then(|| args(cond))?;
+    let opp = field(ex, "players");
+    let b = ex.get("binding")?.int()?;
+    let inner = field(ex, "condition");
+    let is_opp = kind(opp) == Some("OpponentsOf") && kind(args(opp)) == Some("AbilityController");
+    let is_act = kind(inner) == Some("PlayerIsActive")
+        && kind(args(inner)) == Some("Bound")
+        && args(args(inner)).int() == Some(b);
+    let spell = field(f, "event").get("Spell")?;
+    let p = field(spell, "players");
+    let active_cast = spell.get("event").and_then(Value::str) == Some("Cast")
+        && kind(p) == Some("One")
+        && kind(args(p)) == Some("Active");
+    if !(is_opp && is_act && active_cast) {
+        return None;
+    }
+    crate::fields::consume(
+        cond,
+        "CR 603.2: opponent casting during their turn is lowered to opponent cast + ActivePlayerIs(EventSubject)",
+    );
+    crate::fields::consume(
+        p,
+        "CR 603.2: active-player cast of an opponent is lowered to OpponentsOf(AbilityController)",
+    );
+    let spell = crate::lower::anyof::with(spell, "players", opp);
+    Some(Value::Obj(vec![("Spell".into(), spell)]))
 }
 
 /// The event `w` of a trigger that hears it only "while you're activating a craft ability" (CR 602.2, 603.2).
@@ -702,11 +740,13 @@ fn tests_source(c: &Cond) -> bool {
         | Cond::GiftPromised
         | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
+        | Cond::SourceCastByYou(_)
         | Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_)
         | Cond::Caused(..)
         | Cond::FirstStepDraw
-        | Cond::Crafting => false,
+        | Cond::Crafting
+        | Cond::PlayerAttackedYou { .. } => false,
         // Tested only when the event occurs, while the source exists.
         Cond::OnEvent(_) => false,
         Cond::Paid(_) => false,
@@ -1166,32 +1206,14 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         }
         // CR 601.2, 603.4: "if you cast it (from your hand)".
         if kind(f) == Some("Cast") {
-            return Ok(Cond::SourceCast(cast_from_with(f, true)?));
+            return cast_cond_with(f, true);
         }
         // "If you cast it during your main phase" with the cast spelled out:
         // an `AllOf` of the two source tests.
-        if kind(f) == Some("AllOf") {
-            let part = |x: &Value| match kind(x) {
-                Some("Cast") => Some(cast_from_with(x, true).map(Cond::SourceCast)),
-                Some("State") if args(x).str() == Some("CastDuringOwnMainPhase") => {
-                    Some(Ok(cast_in_own_main()))
-                }
-                _ => None,
-            };
-            let parts: Option<Vec<_>> = args(f).arr().unwrap_or(&[]).iter().map(part).collect();
-            if let Some(v) = parts.filter(|v| !v.is_empty()) {
-                let mut v = v.into_iter().collect::<Result<Vec<_>, _>>()?;
-                // The main-phase test holds the cast test already.
-                let main = cast_in_own_main();
-                if v.contains(&main) {
-                    v.retain(|c| *c != Cond::SourceCast(None));
-                }
-                return Ok(if let [one] = v.as_slice() {
-                    one.clone()
-                } else {
-                    Cond::All(v)
-                });
-            }
+        if kind(f) == Some("AllOf")
+            && let Some(c) = cast_and_main_cond(f)
+        {
+            return c;
         }
         if kind(f) == Some("Not") {
             let inner = args(f);
@@ -1283,6 +1305,36 @@ fn cast_in_own_main() -> Cond {
 }
 
 /// The zone a `Cast` object filter `f` names (CR 601.2a).
-fn cast_from_with(f: &Value, caster_is_you: bool) -> Result<Option<Zone>, Refusal> {
-    super::cast_filter::cast_from_of_with(args(f), caster_is_you)
+fn cast_and_main_cond(f: &Value) -> Option<Result<Cond, Refusal>> {
+    let part = |x: &Value| match kind(x) {
+        Some("Cast") => Some(cast_cond_with(x, true)),
+        Some("State") if args(x).str() == Some("CastDuringOwnMainPhase") => {
+            Some(Ok(cast_in_own_main()))
+        }
+        _ => None,
+    };
+    let parts: Option<Vec<_>> = args(f).arr().unwrap_or(&[]).iter().map(part).collect();
+    let v = parts.filter(|v| !v.is_empty())?;
+    let mut v = match v.into_iter().collect::<Result<Vec<_>, _>>() {
+        Ok(v) => v,
+        Err(e) => return Some(Err(e)),
+    };
+    let main = cast_in_own_main();
+    if v.contains(&main) {
+        v.retain(|c| !matches!(c, Cond::SourceCast(None) | Cond::SourceCastByYou(None)));
+    }
+    Some(Ok(if let [one] = v.as_slice() {
+        one.clone()
+    } else {
+        Cond::All(v)
+    }))
+}
+
+fn cast_cond_with(f: &Value, caster_is_you: bool) -> Result<Cond, Refusal> {
+    let (z, by_you) = super::cast_filter::cast_from_of_with(args(f), caster_is_you)?;
+    Ok(if by_you {
+        Cond::SourceCastByYou(z)
+    } else {
+        Cond::SourceCast(z)
+    })
 }

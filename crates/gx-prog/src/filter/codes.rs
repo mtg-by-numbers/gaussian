@@ -327,6 +327,8 @@ pub mod values {
     pub const ONE_CARD_TYPE: u8 = 13;
     /// The size of the largest group whose sets of card types are equal (CR 205.2a).
     pub const ONE_TYPE_SET: u8 = 14;
+    /// The permanent types among the objects (CR 110.4): the six, one object can have several.
+    pub const PERMANENT_TYPES: u8 = 15;
     /// Set beside a code: the routine's own source is left out ("other").
     pub const OTHER: u8 = 0x80;
     /// Set beside a code: the members of a set register are counted, not the objects a filter
@@ -361,7 +363,7 @@ pub mod values {
             false => None,
         };
         let most = if set.is_some() { REGISTERS } else { 1 };
-        if prop > ONE_TYPE_SET || reg >= most {
+        if prop > PERMANENT_TYPES || reg >= most {
             return None;
         }
         Some(Asked {

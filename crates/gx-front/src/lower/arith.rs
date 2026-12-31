@@ -31,7 +31,7 @@
 //! | `TimesActivatedThisTurn` | `Expr::TimesActivated` (this ability's activations this turn) | 602.2, 602.5b |
 //! | `ConvokeCount` of `Source` | `Expr::ConvokeCount` (an entry's counter amount) | 702.51c |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
-//! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
+//! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes`, `PermanentTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 110.4, 105.2 |
 //! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
 //! | the same over a zone's objects or the object the trigger fired for | `Expr::CountersIn` | 122.1, 603.10a, 608.2h |
 //! | `EventHistory` of the `DistinctSources` that crewed one object this turn | `Expr::CrewedBy` | 702.122b |
@@ -487,21 +487,24 @@ fn among_players(a: &Value) -> Result<Expr, Refusal> {
 /// `Conditional` of two constants: the smaller, and the difference while the
 /// condition holds (or, when `then` is the smaller, while it does not).
 fn conditional(a: &Value) -> Result<Expr, Refusal> {
-    let side = |k: &str| match operand(a.get(k).unwrap_or(&Value::Null))? {
-        Num::Fixed(n) => Ok(n),
-        _ => Err(shape("conditional number")),
-    };
-    let (then, otherwise) = (side("then")?, side("otherwise")?);
     let holds = super::flow::condition(a.get("condition").unwrap_or(&Value::Null))?;
-    let holds = if then < otherwise {
-        Cond::Not(Box::new(holds))
-    } else {
-        holds
-    };
-    let more = Num::Fixed((then - otherwise).abs());
+    let then = operand(a.get("then").unwrap_or(&Value::Null))?;
+    let otherwise = operand(a.get("otherwise").unwrap_or(&Value::Null))?;
+    if let (Num::Fixed(t), Num::Fixed(o)) = (&then, &otherwise) {
+        let holds = if t < o {
+            Cond::Not(Box::new(holds))
+        } else {
+            holds
+        };
+        let more = Num::Fixed((t - o).abs());
+        return Ok(Expr::Add(
+            Num::Fixed((*t).min(*o)),
+            Num::When(Box::new(holds), Box::new(more)),
+        ));
+    }
     Ok(Expr::Add(
-        Num::Fixed(then.min(otherwise)),
-        Num::When(Box::new(holds), Box::new(more)),
+        Num::When(Box::new(holds.clone()), Box::new(then)),
+        Num::When(Box::new(Cond::Not(Box::new(holds))), Box::new(otherwise)),
     ))
 }
 
@@ -772,6 +775,7 @@ fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
         "Powers" => DistinctProp::Powers,
         "BasicLandTypes" => DistinctProp::BasicLandTypes,
         "CardTypes" => DistinctProp::CardTypes,
+        "PermanentTypes" => DistinctProp::PermanentTypes,
         "Colors" | "Colours" => DistinctProp::Colours,
         "Names" => DistinctProp::Names,
         "ManaValues" => DistinctProp::ManaValues,

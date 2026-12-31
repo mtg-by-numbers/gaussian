@@ -220,7 +220,8 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
     let changes = s.get("changes")?.arr()?;
     if !allow_any
         && let [change] = changes
-        && let Some(r) = already_cast_ban(players, change)
+        && let Some(r) =
+            already_cast_ban(players, change).or_else(|| attacked_you_ban(players, change))
     {
         return Some(r);
     }
@@ -275,6 +276,80 @@ fn already_cast_ban(players: &Value, change: &Value) -> Option<Repl> {
             who: PlayerSet::All,
             spells: Filter::AllOf(vec![ban_f, first]),
         })
+    })
+}
+
+/// First arm of [`attacked_you_ban`]: `Matching(b, EventHistory(Attack(by: One(Bound(b)),
+/// attackers: Any, defenders: Players(One(AbilityController))), Occurrences, ThisTurn) >= 1)`.
+fn attacked_you_arm(v: &Value) -> Option<()> {
+    let m = tagged(v, 2, "Matching")?;
+    let b = m.get("binding")?.int()?;
+    let cmp = tagged(m.get("condition")?, 2, "Compare")?;
+    let hist = tagged(cmp.get("left")?, 2, "EventHistory")?;
+    let test = tagged(cmp.get("test")?, 2, "Compare")?;
+    let ge = test.get("comparison")?.str() == Some("GreaterOrEqual")
+        && tagged(test.get("value")?, 2, "Constant")?.int() == Some(1);
+    let atk = (ge
+        && hist.get("measure")?.str() == Some("Occurrences")
+        && hist.get("window")?.str() == Some("ThisTurn"))
+    .then(|| only(hist.get("event")?))
+    .flatten()
+    .filter(|(k, _)| *k == "Attack")?
+    .1;
+    let by = tagged(atk.get("by")?, 2, "One")
+        .and_then(|p| tagged(p, 2, "Bound"))
+        .and_then(Value::int);
+    let any_atk = atk.get("attackers").and_then(kind) == Some("Any");
+    let def_you = only(atk.get("defenders")?)
+        .filter(|(k, _)| *k == "Players")
+        .and_then(|(_, p)| tagged(p, 2, "One"))
+        .and_then(|p| tagged(p, 1, "AbilityController"))
+        .is_some();
+    (by == Some(b) && any_atk && def_you).then_some(())
+}
+
+/// Second arm of [`attacked_you_ban`]: `Matching(b, PlayerDid(Bound(b),
+/// AttackedDefender(Planeswalker & ControlledBy(AbilityController)), ThisTurn))`.
+fn attacked_walker_arm(v: &Value) -> Option<()> {
+    let m = tagged(v, 2, "Matching")?;
+    let b = m.get("binding")?.int()?;
+    let did = tagged(m.get("condition")?, 2, "PlayerDid")?;
+    let by = tagged(did.get("player")?, 2, "Bound").and_then(Value::int);
+    if by != Some(b) || did.get("window")?.str() != Some("ThisTurn") {
+        return None;
+    }
+    let ("AttackedDefender", def_f) = only(did.get("event")?)? else {
+        return None;
+    };
+    let want_pw = Filter::AllOf(vec![
+        Filter::Type(CardType::Planeswalker),
+        Filter::Controller(gx_ir::filter::Relation::You),
+    ]);
+    (filter::filter(def_f).ok()? == want_pw).then_some(())
+}
+
+/// Cast ban binding opponents who attacked the controller or a planeswalker they control this turn
+/// (CR 101.2, 508.1, 601.3): `Intersection([OpponentsOf(AbilityController), Union([attacked you,
+/// attacked a planeswalker you control])])` with `Prohibit(CastSpell)`.
+fn attacked_you_ban(players: &Value, change: &Value) -> Option<Repl> {
+    crate::fields::attempt(|| {
+        let [opp, union] = tagged(players, 2, "Intersection")?.arr()? else {
+            return None;
+        };
+        tagged(tagged(opp, 2, "OpponentsOf")?, 1, "AbilityController")?;
+        let [by_player, by_walker] = tagged(union, 2, "Union")?.arr()? else {
+            return None;
+        };
+        attacked_you_arm(by_player)?;
+        attacked_walker_arm(by_walker)?;
+        let spells = prohibit_cast(change, true)?;
+        Some(when(
+            Cond::PlayerAttackedYou { walkers: true },
+            Repl::CantCast {
+                who: PlayerSet::Opponents(PlayerRef::You),
+                spells,
+            },
+        ))
     })
 }
 

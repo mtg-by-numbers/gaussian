@@ -726,7 +726,7 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     if ins.is_empty() {
         return Err(shape("empty body"));
     }
-    let counted = super::library::zones::body(ins);
+    let counted = super::library::zones::body(ins, targets.len());
     let whole = counted.or_else(|| super::players::took::body(ins));
     let mut effects = match whole.or_else(|| super::choose_value::kept(ins)) {
         Some(r) => r?,

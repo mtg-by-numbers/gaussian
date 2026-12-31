@@ -30,6 +30,8 @@ group! {
     /// A static granting convoke or improvise reaches every player's spells, not only its
     /// controller's (wrong, CR 702.51a, 613.1f).
     GrantedTapPayAnyController,
+    /// A static granting delve is ignored (wrong, CR 702.66a).
+    GrantedDelveIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -49,6 +51,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GrantedTapPayIgnored, "granted-tap-pay-ignored"),
     (M::GrantedTapPayAnySpell, "granted-tap-pay-any-spell"),
     (M::GrantedTapPayAnyController, "granted-tap-pay-any-controller"),
+    (M::GrantedDelveIgnored, "granted-delve-ignored"),
 ];
 
 /// No mutation here is rule-wide: it applies to its scoped scenarios.
@@ -56,6 +59,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 const TAP_PAY_STEMS: &[&str] = &[
     "artifact-spells-you-cast-have-convoke-taps-creatures-for-artifacts-only",
+    "a-real-creature-grants-convoke-to-noncreature-spells-cast-from-exile",
 ];
 
 const IMPROVISE_STEMS: &[&str] = &[
@@ -144,6 +148,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::GrantedTapPayIgnored, &["702.126c"], IMPROVISE_STEMS),
     (M::GrantedTapPayAnySpell, &["702.126c"], IMPROVISE_STEMS),
     (M::GrantedTapPayAnyController, &["702.126c"], IMPROVISE_OPPONENT_STEM),
+    (
+        M::GrantedDelveIgnored,
+        &["702.66a"],
+        &["a-real-dragon-grants-delve-to-your-spells-and-drains-mana-value"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -172,6 +181,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::GrantedTapPayAnyController,
         "gx-core::control::cast::convoke::grant",
     ),
+    (M::GrantedDelveIgnored, "gx-core::control::cast::costmods"),
 ];
 
 /// The wrong-lowering toggle of a variant (none: an engine point).

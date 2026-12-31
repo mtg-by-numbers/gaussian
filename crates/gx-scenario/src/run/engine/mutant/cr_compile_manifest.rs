@@ -20,6 +20,16 @@ group! {
     /// A number of cards to manifest is ignored: one card is taken (wrong,
     /// CR 701.40e).
     ManifestCountIgnored,
+    /// Only the last creature manifested in a counted manifest loop is collected
+    /// into the following set (wrong, CR 608.2c, 701.62a).
+    ManifestCollectLastOnly,
+    /// Picking one object of a trigger's event group skips members that left the
+    /// battlefield before resolution (wrong, CR 608.2h, 707.2).
+    EventGroupPickLiveOnly,
+    /// Picking one object of a trigger's event group keeps members that left the
+    /// battlefield before resolution even when the body moves or changes it (wrong,
+    /// CR 608.2b, 608.2d, 400.7).
+    EventGroupPickKeptWhenActed,
     /// "That creature", read after a manifest, is the ability's own source, so
     /// the counter lands on it and not on the face-down creature (wrong, CR
     /// 701.62a, 608.2c).
@@ -122,7 +132,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.58b"],
         &["a-real-shaper-cloaks-a-card-of-the-hand-or-grows-the-colorless", "a-real-cover-cloaks-two-of-the-five-cards-looked-at", "a-real-cover-with-one-card-left-in-the-library-cloaks-it", "a-real-trick-cloaks-a-creature-and-the-top-two-cards-tapped"],
     ),
-    (M::ManifestCountIgnored, &["701.40e"], &[TWO]),
+    (
+        M::ManifestCountIgnored,
+        &["701.40e"],
+        &[
+            TWO,
+            "a-real-manifest-dread-x-times-puts-x-counters-on-each-manifested-creature",
+        ],
+    ),
+    (
+        M::ManifestCollectLastOnly,
+        &["701.62a"],
+        &["a-real-manifest-dread-x-times-puts-x-counters-on-each-manifested-creature"],
+    ),
+    (
+        M::EventGroupPickLiveOnly,
+        &["608.2h"],
+        &["a-real-graveyard-entry-trigger-copies-a-creature-that-left-before-resolution"],
+    ),
+    (
+        M::EventGroupPickKeptWhenActed,
+        &["608.2h"],
+        &["a-real-trigger-put-of-a-milled-card-offers-only-one-still-in-the-graveyard"],
+    ),
     (M::ManifestedObjectIsTheSource, &["701.62a", "701.40a"], &[ROOM, SURGE]),
     (
         M::ExiledObjectIsTheSource,
@@ -169,6 +201,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenManifestIsPlain, "gx-compile::routine::library"),
     (M::ChosenCloakIsManifest, "gx-front::lower::keyword_act"),
     (M::ManifestCountIgnored, "gx-compile::routine::keyword_act"),
+    (M::ManifestCollectLastOnly, "gx-compile::routine::keyword_act"),
+    (M::EventGroupPickLiveOnly, "gx-compile::routine::pick"),
+    (M::EventGroupPickKeptWhenActed, "gx-compile::routine::pick"),
     (M::ManifestedObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledPlayCardsNotFree, "gx-compile::routine::play_shown"),
@@ -191,6 +226,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenManifestIsPlain => "chosen-manifest-is-plain",
         M::ChosenCloakIsManifest => "cloaked-cards-are-manifested",
         M::ManifestCountIgnored => "manifest-count-ignored",
+        M::ManifestCollectLastOnly => "manifest-collect-last-only",
+        M::EventGroupPickLiveOnly => "event-group-pick-live-only",
+        M::EventGroupPickKeptWhenActed => "event-group-pick-kept-when-acted",
         M::ManifestedObjectIsTheSource => "manifested-object-is-the-source",
         M::ExiledObjectIsTheSource => "exiled-object-is-the-source",
         M::ExiledPlayCardsNotFree => "exiled-play-cards-not-free",

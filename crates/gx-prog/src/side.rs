@@ -69,6 +69,9 @@ pub const ATTACKED_PLAYERS: u8 = 19;
 /// No table: some filter asks which creature blocked which, or what one did this combat
 /// ([`crate::filter::atom::COMBAT_HISTORY`]), so each declared attacker, blocker and pair is marked (CR 508.1, 509.1g).
 pub const COMBAT_HISTORY: u8 = 20;
+/// No table: some cost modifier gives a spell a way to pay ([`crate::costmod::grant`]: convoke, improvise or delve;
+/// CR 702.51a, 702.66a). Without it no payment looks through the battlefield for one.
+pub const PAY_GRANT: u8 = 21;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;
@@ -207,4 +210,6 @@ pub mod price {
     pub const FREE: u8 = 3;
     /// "{2} rather than its mana cost" (CR 118.9, 701.65a).
     pub const TWO: u8 = 4;
+    /// Its Adventure face's own mana cost, and as an Adventure alone (CR 716.3).
+    pub const ADVENTURE: u8 = 5;
 }

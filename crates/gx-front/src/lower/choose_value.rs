@@ -93,9 +93,10 @@ fn value(a: &Value) -> Result<(Choose, Option<&str>), Refusal> {
         (Some("Direction"), []) => Ok(Choose::Word(2)),
         (Some("Color"), []) => Ok(Choose::Colour),
         (Some("Color"), [o]) if any_colour(o) => Ok(Choose::Colour),
-        // CR 105.1, 614.1c: "choose a colour other than black".
+        // CR 105.1, 614.1c: "choose a colour other than black", or "choose black or red".
         (Some("Color"), [o]) => super::enter::other_colour(o)
             .map(Choose::ColourExcept)
+            .or_else(|| super::enter::colour_list(o).map(Choose::ColourMask))
             .ok_or_else(refuse),
         (Some("Player"), _) => super::enter::player_choice(options).ok_or_else(refuse),
         (Some("CardName"), [o]) => names(o).map(Choose::CardName),

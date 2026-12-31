@@ -53,14 +53,14 @@ fn in_turn(r: &PlayerRule, seat: u8, active: u8) -> bool {
     r.n & bit::YOUR_TURN == 0 || active == seat || gx_state::mutant::on("exile-rule-any-turn")
 }
 
-/// The `nth` of these rules that `seat` has now, with the slot of its permanent.
+/// The `nth` of these rules that `seat` has now, with the `ObjRef` word of its source.
 #[cold]
 #[inline(never)]
 fn rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     nth: usize,
-) -> Option<(PlayerRule, u16)> {
+) -> Option<(PlayerRule, u32)> {
     // Views that can't be made now hold back the offer, as every permission's listing does.
     cx.pull(ViewId::Chars).ok()?;
     // What is listed depends on whose turn it is, and a rule's condition on more than that.
@@ -70,14 +70,14 @@ fn rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     nth_rule(cx, seat, nth, is)
 }
 
-/// The `nth` rule that `seat` has now and `is` takes, with the slot of its permanent; the caller pulled the
+/// The `nth` rule that `seat` has now and `is` takes, with the `ObjRef` word of its source; the caller pulled the
 /// views. A walk holds the store, so the cards are tested between two walks and no list of rules can be full.
 pub(super) fn nth_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     nth: usize,
     is: impl Fn(&PlayerRule) -> bool,
-) -> Option<(PlayerRule, u16)> {
+) -> Option<(PlayerRule, u32)> {
     let (mut seen, mut hit) = (0, None);
     let of = |k| matches!(k, kind::PLAY_FROM_EXILE | kind::SHOWN);
     each_from(
@@ -89,7 +89,7 @@ pub(super) fn nth_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         |r, src| {
             if is(r) {
                 if seen == nth {
-                    hit = Some((*r, src.slot));
+                    hit = Some((*r, src.obj));
                 }
                 seen += 1;
             }
@@ -98,12 +98,12 @@ pub(super) fn nth_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     hit
 }
 
-/// Whether rule `r` of the permanent in slot `src` names the card in `slot`, which `seat` would play or
+/// Whether rule `r` of source `src` names the card in `slot`, which `seat` would play or
 /// look at.
 pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (r, src): (&PlayerRule, u16),
+    (r, src): (&PlayerRule, u32),
     slot: u16,
 ) -> bool {
     let (prog, v, w) = (cx.env.derive.prog, cx.d.view(), cx.g.regions_ref());
@@ -112,14 +112,20 @@ pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return false;
     };
     let is_exiled_by = |link: u16| {
-        let source = (w.slots.get(usize::from(src))).map_or(0, |s| {
-            let incarnation = s.incarnation;
-            ObjRef {
-                slot: src,
-                incarnation,
-            }
-            .to_u32()
-        });
+        // Engine point (CR 607.2a): wrong, reads the source slot's live incarnation instead of
+        // the recorded source object (breaks once the source left the battlefield, e.g. exiled as cost).
+        let source = if gx_state::mutant::on("exile-rule-seat-uses-live-incarnation") {
+            let si = ObjRef::from_u32(src).slot;
+            (w.slots.get(usize::from(si))).map_or(0, |s| {
+                ObjRef {
+                    slot: si,
+                    incarnation: s.incarnation,
+                }
+                .to_u32()
+            })
+        } else {
+            src
+        };
         let by = gx_view::ce::linked::Asker {
             source,
             link,
@@ -293,7 +299,7 @@ pub(in crate::control::cast) fn finality<
                 seat,
                 |k| k == kind::PLAY_LIMITED_ENTERS,
                 |p, at| {
-                    if at.slot == src && p.n & gx_prog::player_rule::enters::FINALITY != 0 {
+                    if at.obj == src && p.n & gx_prog::player_rule::enters::FINALITY != 0 {
                         has = true;
                     }
                 },

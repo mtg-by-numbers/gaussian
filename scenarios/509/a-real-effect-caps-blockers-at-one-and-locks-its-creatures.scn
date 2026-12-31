@@ -1,0 +1,91 @@
+# Effect-made max-blockers limit (Oracle id 65e64c50): caps blockers at one for each creature
+# controlled as the spell resolves (CR 509.1b, 611.2c); a creature with menace becomes unblockable,
+# while a creature entering later in the turn is not in the locked set and can be double-blocked.
+scenario a-real-effect-caps-blockers-at-one-and-locks-its-creatures
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat block oracle multiplayer
+def "Steam Surge" oracle 65e64c50-4757-4e8e-8043-bc61a5f21750
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Menace Brute" oracle 880793a2-84b0-4ae1-9bb8-6e942e3dc723
+def "Hasty Goblin" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+
+[setup]
+card p1 battlefield "Small Bear" as @bear
+card p1 battlefield "Menace Brute" as @menace
+card p1 hand "Steam Surge" as @surge
+card p1 hand "Hasty Goblin" as @late
+card p2 battlefield "Small Bear" as @blk1
+card p2 battlefield "Small Bear" as @blk2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{G}{G}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# Resolve Steam Surge while p1 controls @bear and @menace
+p1 cast @surge
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Cast @late afterwards: not in the locked set of @surge
+p1 cast @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Advance to declare attackers
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 attack @menace p2
+p1 attack @late p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Menace + max 1 blocker => unblockable; @bear can be blocked by @blk1 but not then by @blk2;
+# @late was not in the locked set so @blk1 and @blk2 can both block it.
+[expect]
+not-offered block @blk1 @menace
+offered block @blk1 @bear
+offered block @blk1 @late
+
+[actions]
+p2 block @blk1 @bear
+[expect]
+not-offered block @blk2 @bear
+not-offered block @blk2 @menace
+offered block @blk2 @late
+
+[actions]
+p2 block @blk2 @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 33
+zone @blk1 graveyard
+zone @late graveyard

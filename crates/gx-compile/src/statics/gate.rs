@@ -286,10 +286,10 @@ pub(super) fn filter(
     let counted = matches!(what, "controls where" | "exile where" | "colours of");
     let fills = match what {
         "controls where" => crate::filter::fills::GATE | sticker_mark(filter),
-        "colours of" => crate::filter::fills::GATE,
         "exile where" => crate::filter::fills::EXILE_GATE,
+        "colours of" => crate::filter::fills::COUNTERS_THERE,
         // CR 122.1: the walk counts the counters of the host as they stand.
-        _ => gx_prog::filter::needs::MARK | crate::filter::fills::GATE,
+        _ => gx_prog::filter::needs::MARK | crate::filter::fills::COUNTERS_THERE,
     };
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
     // A host is asked in layer 6 or later alone: which one it is can hang on its types (CR 301.5, 303.4).
@@ -316,7 +316,6 @@ pub(super) fn filter(
         && !pf.reads_defending()
         && pf.ctx_reads & !(f::ZONE | f::CONTROLLER | moves & f::ATTACH) == 0
         && !unread_mark(&pf, counted)
-        && !pf.reads_chosen()
         && !(pf.reads_counters() && !counted && (pf.reads_host() || pf.reads_worn()));
     if !reads_ok {
         let kind = if counted { "" } else { read_kind(&pf) };
@@ -373,8 +372,14 @@ pub(super) fn source_filter(
     no_common_colour(filter, what)?;
     let fills = crate::filter::fills::SCOPE | gx_prog::filter::needs::MARK;
     let pf = crate::filter::compile_with(filter, Site::Other, st, fills)?;
-    let status =
-        link_reads(&pf) | f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
+    let host_phase = if pf.reads_host() { f::PHASING } else { 0 };
+    let status = link_reads(&pf)
+        | f::TAPPED
+        | f::COMBAT
+        | f::COUNTERS
+        | f::ATTACH
+        | host_phase
+        | history_reads(&pf);
     if crate::filter::sites::unwalked(&pf).is_some()
         || pf.chars_reads & !(CHARS | last(parts)) != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER | status) != 0

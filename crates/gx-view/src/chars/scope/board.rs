@@ -59,6 +59,7 @@ pub(in crate::chars) trait Board: Sized {
                 };
                 have >= i32::from(n)
             }
+            static_cond::COUNTER_KINDS_AMONG => self.counter_kinds_hold(q, ctl),
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
             static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(q.e) == Some(true),
             static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(q.e) == Some(false),
@@ -145,6 +146,7 @@ pub(in crate::chars) trait Board: Sized {
             if matches!(
                 code,
                 static_cond::CONTROLS_AT_LEAST
+                    | static_cond::COUNTER_KINDS_AMONG
                     | static_cond::HOST_MATCHES
                     | static_cond::SOURCE_MATCHES
                     | static_cond::EXILE_AT_LEAST
@@ -297,6 +299,49 @@ pub(in crate::chars) trait Board: Sized {
             true
         });
         i32::try_from(sum.get()).unwrap_or(i32::MAX)
+    }
+
+    /// Whether the `COUNTER_KINDS_AMONG` condition `q` holds: the permanents that pass its filter
+    /// for `ctl` hold at least `n` different kinds of counters among them (CR 122.1, 611.3a).
+    #[cold]
+    #[inline(never)]
+    fn counter_kinds_hold(&self, q: &Ask<'_>, ctl: u8) -> bool {
+        let Some(gate) = q.filter else {
+            return q.arg.1 == 0;
+        };
+        self.counter_kinds_among(q.e, ctl, gate) >= i32::from(q.arg.1)
+    }
+
+    /// The different kinds of counters held among the permanents that pass `gate` for `ctl`, over
+    /// all of them together (CR 122.1).
+    fn counter_kinds_among(&self, e: &CeEntry, ctl: u8, gate: &Filter) -> i32 {
+        let f = self.facts();
+        // Engine point (wrong, CR 122.1): every counter counts, not every kind of them.
+        let counters = gx_state::mutant::on("static-counter-kinds-count-counters");
+        let kinds = Cell::new([0u64; 4]);
+        let total = Cell::new(0u32);
+        self.gated(e, 0, ctl, Some(gate), |_, si| {
+            let Some(slot) = f.slots.get(si) else {
+                return true;
+            };
+            crate::sba_cand::counter::each_kind(f.counter_spill, slot, |id, held| {
+                if counters {
+                    total.set(total.get().saturating_add(held));
+                } else {
+                    let mut k = kinds.get();
+                    if let Some(word) = k.get_mut(usize::from(id) >> 6) {
+                        *word |= 1u64 << (id & 63);
+                    }
+                    kinds.set(k);
+                }
+            });
+            true
+        });
+        if counters {
+            return i32::try_from(total.get()).unwrap_or(i32::MAX);
+        }
+        let n: u32 = kinds.get().iter().map(|k| k.count_ones()).sum();
+        i32::try_from(n).unwrap_or(i32::MAX)
     }
 
     /// The unlocked doors of the Rooms that pass `gate` for `ctl`, together: a permanent has a door for

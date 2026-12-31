@@ -201,6 +201,9 @@ pub const MAX_SPEED: u8 = 37;
 /// 603.4): `value` 0 holds when the `facts` word's cast-from zone is not 0,
 /// else when it is `value` (the zone code + 1). `cmp == cmp::NE` negates the test.
 pub const CAST_FROM: u8 = 38;
+/// Flag bit on [`CAST_FROM`]'s `value` requiring the source to have been cast by
+/// its controller (`facts::CAST_BY_OTHER == 0`, CR 601.2a, 603.4).
+pub const CAST_FROM_BY_YOU: i16 = 0x100;
 /// The attackers of the event's player: the creatures passing the filter that
 /// were declared as attacking the player the `DeclareAttacker` event names
 /// (CR 508.1b, 508.3b; never a planeswalker or a battle, never one that

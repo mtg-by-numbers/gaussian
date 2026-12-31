@@ -10,6 +10,10 @@ group! {
     EvidenceCountsCards,
     /// A spell knows nothing of the card its cost showed (wrong, CR 608.2h).
     ShownCardUnread,
+    /// A spell reading a shown card's power uses its cast-time power instead of its live power in hand (wrong, CR 604.3, 608.2h).
+    ShownCardLivePowerUnread,
+    /// A spell reading a shown card's power that left the hand after its power changed uses its cast-time power instead of its power immediately before leaving (wrong, CR 608.2h).
+    ShownCardLkiUsesCastPower,
     /// No trigger hears that a player collected evidence (wrong, CR 701.59a, 603.2).
     EvidenceCollectedUnheard,
     /// No trigger hears that a player foraged to pay a cost (wrong, CR 701.61a, 603.2).
@@ -20,6 +24,8 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::EvidenceCountsCards, "evidence-counts-cards"),
     (M::ShownCardUnread, "shown-card-unread"),
+    (M::ShownCardLivePowerUnread, "shown-card-live-power-unread"),
+    (M::ShownCardLkiUsesCastPower, "shown-card-lki-uses-cast-power"),
     (M::EvidenceCollectedUnheard, "evidence-collected-unheard"),
     (M::ForageUnheard, "forage-unheard"),
 ];
@@ -88,6 +94,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-sorcery-reads-the-shown-card-after-it-has-left-the-hand",
         ],
     ),
+    (
+        M::ShownCardLivePowerUnread,
+        &["608.2h"],
+        &[
+            "a-real-reveal-power-sorcery-reads-live-cda-power-and-lki-when-discarded",
+        ],
+    ),
+    (
+        M::ShownCardLkiUsesCastPower,
+        &["608.2h"],
+        &[
+            "a-real-reveal-power-sorcery-reads-pre-leave-cda-power-after-discard",
+            "two-real-reveal-power-spells-linked-to-one-card-both-read-pre-leave-power",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -97,6 +118,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::evidence",
     ),
     (M::ShownCardUnread, "gx-core::control::cast::costs"),
+    (M::ShownCardLivePowerUnread, "gx-core::control::resolve"),
+    (M::ShownCardLkiUsesCastPower, "gx-core::act::lki"),
     (
         M::ForageUnheard,
         "gx-core::control::activate::costs::evidence",

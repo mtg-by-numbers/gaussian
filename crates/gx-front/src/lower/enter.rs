@@ -840,10 +840,13 @@ fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
         "shape:choice of a value" => shape("enter choice"),
         _ => r,
     })?;
-    if e.choose.is_some() {
+    if e.choose.is_none() {
+        e.choose = Some(chosen);
+    } else if e.choose_also.is_none() {
+        e.choose_also = Some(chosen);
+    } else {
         return Err(shape("enter choice"));
     }
-    e.choose = Some(chosen);
     Ok(())
 }
 
@@ -877,6 +880,26 @@ pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
         return None;
     };
     colour_word(w)
+}
+
+/// The 5-bit WUBRG mask of a `ChoosableColor::ColorList` option (e.g. "choose black or red",
+/// CR 105.1); `None` for any other option or an empty list.
+pub(crate) fn colour_list(o: &Value) -> Option<u8> {
+    if kind(o) != Some("Term") {
+        return None;
+    }
+    let x = args(o);
+    if x.get("family").and_then(Value::str) != Some("ChoosableColor")
+        || x.get("form").and_then(Value::str) != Some("ColorList")
+    {
+        return None;
+    }
+    let ops = x.get("operands").and_then(Value::arr)?;
+    let mut mask = 0u8;
+    for w in ops {
+        mask |= 1 << (colour_word(w)? as u8);
+    }
+    (mask != 0).then_some(mask)
 }
 
 /// Lowers an entry/turn-up size choice (CR 614.1c, 613.2a, 707.2, 708.11).

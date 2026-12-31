@@ -38,4 +38,8 @@ pub struct Again {
     pub word: Option<u8>,
     /// The abilities do not trigger for that event (CR 603.2, 101.2) instead of once more.
     pub never: bool,
+    /// Granted to the permanent this permanent is attached to (CR 603.2d, 613.1f): reads the
+    /// attached permanent's controller as `you` and stops when it loses abilities, is face down, or
+    /// is phased out.
+    pub granted: bool,
 }

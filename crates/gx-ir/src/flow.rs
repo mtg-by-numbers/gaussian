@@ -238,6 +238,15 @@ pub enum Cond {
     // Standard rest, appended
     /// You are activating a craft ability (CR 602.2, 702.167a): asked as the event occurs, in [`Cond::OnEvent`].
     Crafting,
+    /// The source spell (or permanent it became) was cast by its controller, from `z` if named
+    /// (CR 601.2a, 603.4, 112.2): false when cast by another player (`CAST_BY_OTHER`).
+    SourceCastByYou(Option<Zone>),
+    /// The player (`EventSubject`) declared an attacker against `You` (or a planeswalker `You`
+    /// controlled, when `walkers`) this turn (CR 508.1, 508.4).
+    PlayerAttackedYou {
+        /// Whether attacking a planeswalker `You` control counts beside attacking `You`.
+        walkers: bool,
+    },
 }
 
 /// Who controls the spell or ability of a [`Cond::Caused`].

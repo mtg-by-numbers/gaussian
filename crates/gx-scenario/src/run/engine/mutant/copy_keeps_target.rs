@@ -89,6 +89,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-copy-of-a-divided-spell-keeps-the-division-it-was-cast-with",
             "new-targets-for-a-divided-spell-keep-its-division",
+            "a-real-copy-of-a-divided-spell-gives-new-targets-its-shares",
         ],
     ),
     (

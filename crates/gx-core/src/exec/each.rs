@@ -883,7 +883,7 @@ impl Exec<'_> {
             });
         }
         let me = self.ctx_of(Ctx::Controller) as u8;
-        if let Some(w) = crate::facts::get_prop(g, self.group, v, p, me) {
+        if let Some(w) = crate::facts::get_prop(g, self.group, v, (p, arg), me) {
             return Ok(Some(w));
         }
         let Some(si) = self.here(g, v) else {

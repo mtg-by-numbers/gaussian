@@ -298,6 +298,18 @@ pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refu
     let total = match &b.divided {
         None if crate::routine::targets::share_mask(&b.effects) == 0 => return Ok(0),
         None => return Err("compile:share without division".into()),
+        Some(TargetForm::DividedUpTo { up_to, total, .. })
+            if up_to == total && word_reads(b, total) =>
+        {
+            return Ok(gx_prog::spell::DIVIDE_WORD | gx_prog::spell::DIVIDE_AT_MOST);
+        }
+        Some(TargetForm::Divided {
+            up_to: Value::Fixed(k),
+            total,
+            ..
+        }) if (1..=8).contains(k) && word_reads(b, total) => {
+            return Ok(gx_prog::spell::DIVIDE_READ | gx_prog::spell::DIVIDE_CAP | (*k as u16));
+        }
         Some(TargetForm::Divided { up_to, total, .. })
             if up_to == total && word_reads(b, total) =>
         {

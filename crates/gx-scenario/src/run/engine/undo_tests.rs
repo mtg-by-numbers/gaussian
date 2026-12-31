@@ -62,6 +62,7 @@ mod given_ban;
 mod given_keyword;
 mod given_suspend;
 mod giver_cost;
+mod granted_limit;
 mod harmonize;
 mod held_while_out;
 mod how_it_came;
@@ -776,6 +777,20 @@ fn arrival_and_delayed_sacrifice_undo_and_fork() {
         "303/a-real-transforming-rogue-returns-as-an-aura-attached-to-target-creature",
         "603/a-real-combat-steal-instant-sacrifices-at-end-step-and-gains-toughness-life",
         "603/a-real-golem-blocker-sacrifices-at-end-of-combat-and-creates-a-wall-token",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// CR 608.2h, 604.3, 707.10: spells linked to a revealed hand card undo, save, load, and fork
+/// identically across live CDA changes, pre-leave LKI updates, and copied spells.
+#[test]
+fn shown_card_live_and_pre_leave_lki_undo_and_fork() {
+    for name in [
+        "608/a-real-reveal-power-sorcery-reads-live-cda-power-and-lki-when-discarded",
+        "608/a-real-reveal-colorless-instant-exiles-if-power-at-most-revealed",
+        "608/a-real-reveal-power-sorcery-reads-pre-leave-cda-power-after-discard",
+        "608/two-real-reveal-power-spells-linked-to-one-card-both-read-pre-leave-power",
     ] {
         each_action_undone_and_forked(name);
     }

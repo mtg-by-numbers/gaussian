@@ -95,6 +95,9 @@ struct Row {
     /// The source permanent's status at this declaration step: a tax that is
     /// "as long as this is untapped" reads it (CR 110.5, 611.3a).
     tapped: bool,
+    /// The check comes from a granted static part still in the object's chain
+    /// (CR 509.1b, 613.1f): the marker names all its data.
+    granted: bool,
 }
 
 /// Active combat checks collected from the battlefield for one declaration step.
@@ -138,6 +141,7 @@ impl Active {
             face: 0,
             chk: 0,
             tapped: false,
+            granted: false,
         }; MAX_ACTIVE],
         n: 0,
         attack_costs: false,
@@ -167,7 +171,7 @@ impl Active {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
     ) -> Self {
         let prog = cx.env.derive.prog;
-        if !prog.has_combat_checks() {
+        if !prog.has_combat_checks() && chars::granted_high_water(cx.d.view().chars_spill) == 0 {
             return Self::EMPTY;
         }
         let mut out = Self::EMPTY;
@@ -211,6 +215,80 @@ impl Active {
     ) {
         if let Some(own) = source_row(prog, v, copies, slots, si) {
             self.push_list(own);
+        }
+        self.push_granted_limits(prog, v, slots, si);
+    }
+
+    /// Adds the blocker limits a granted static ability carrying a marker part
+    /// gives the permanent in slot `si` (CR 509.1b, 613.1f): they stand or fall
+    /// with the grant in its chain, which "loses all abilities" before or after
+    /// them keeps apart (CR 613.7).
+    #[cold]
+    #[inline(never)]
+    fn push_granted_limits(
+        &mut self,
+        prog: &dyn Program,
+        v: &gx_view::derive::View<'_>,
+        slots: &[gx_state::store::d01_store_identity_zones::Slot],
+        si: u16,
+    ) {
+        if gx_state::mutant::on("granted-block-limit-ignored") {
+            return;
+        }
+        if chars::granted_high_water(v.chars_spill) == 0 {
+            return;
+        }
+        let Some(s) = slots.get(usize::from(si)) else {
+            return;
+        };
+        if s.status & status::PHASED_OUT != 0 {
+            return;
+        }
+        let Some(e) = chars::get(v, usize::from(si)) else {
+            return;
+        };
+        if e.granted == 0 {
+            return;
+        }
+        let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
+        for r in chars::granted_routines(v.chars_spill, e.spill, e.granted) {
+            let Some(gs) = prog.granted_static(r) else {
+                continue;
+            };
+            for j in 0..gs.parts {
+                let Some(p) = prog.part(r, j) else {
+                    continue;
+                };
+                if p.op != gx_view::ce::part::Op::Rule
+                    || p.ext & gx_prog::combat::GRANTED_MAX_BLOCKERS == 0
+                {
+                    continue;
+                }
+                let n = (p.ext & 0xff) as u8;
+                if n == 0 {
+                    continue;
+                }
+                let mut pips = [0u8; 8];
+                pips[0] = n;
+                self.push_row(Row {
+                    slot: si,
+                    attached,
+                    ctl: e.controller(),
+                    host_ctl: u8::MAX,
+                    check: Summary {
+                        kind: Kind::MaxBlockers,
+                        scope: Scope::SelfOnly,
+                        flags: 0,
+                        pips,
+                        asks: false,
+                    },
+                    card: 0,
+                    face: 0,
+                    chk: 0,
+                    tapped: s.status & status::TAPPED != 0,
+                    granted: true,
+                });
+            }
         }
     }
 
@@ -357,17 +435,27 @@ impl Active {
     ) -> u16 {
         let mut max = u16::MAX;
         for r in self.rows.iter().take(self.n) {
-            if r.check.kind != Kind::MaxBlockers
-                || !matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+            if r.check.kind != Kind::MaxBlockers {
+                continue;
+            }
+            let from_effect = r.face == effect_block::EFFECT_FACE;
+            let hits = if from_effect
+                && r.slot == effect_block::NOBODY
+                && r.attached != effect_block::NOBODY
             {
+                effect_block::in_locked(cx, r.attached, a.obj.slot)
+            } else {
+                matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+            };
+            if !hits || (from_effect && gx_state::mutant::on("max-blockers-effect-ignored")) {
+                continue;
+            }
+            if r.granted {
+                max = max.min(u16::from(r.check.pips[0]));
                 continue;
             }
             let prog = cx.env.derive.prog;
-            let Some(c) = prog
-                .combat_checks(r.card, r.face)
-                .get(usize::from(r.chk))
-                .copied()
-            else {
+            let Some(c) = effect_block::check_of(prog, r) else {
                 continue;
             };
             if passes(cx, &c.who, a, (r.ctl, r.slot)) {
@@ -762,6 +850,7 @@ fn row_at<'p>(
         face,
         chk: 0,
         tapped: s.status & status::TAPPED != 0,
+        granted: false,
     };
     Some((row, list))
 }

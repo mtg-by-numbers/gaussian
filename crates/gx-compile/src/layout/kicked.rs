@@ -28,7 +28,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::SpellCastFromCaster(_)
         | Cond::Caused(..)
         | Cond::FirstStepDraw
-        | Cond::Crafting => false,
+        | Cond::Crafting
+        | Cond::PlayerAttackedYou { .. } => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
         | Cond::Leads(..)
@@ -61,6 +62,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::EchoDue
         | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
+        | Cond::SourceCastByYou(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
         | Cond::DeclaredAttacker
