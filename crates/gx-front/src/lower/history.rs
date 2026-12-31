@@ -140,14 +140,22 @@ fn commander_casts(h: &Value, filtered: &Value) -> Result<Expr, Refusal> {
     is(args(from), "zone", "Command", "history cast zone")?;
     let cast = at(at(filtered, "event"), "Spell");
     is(cast, "event", "Cast", "history event")?;
-    if player_set(at(cast, "players")) != Ok(YOU) {
-        return Err(shape("history players"));
-    }
     let spells = at(cast, "spells");
+    let players = player_set(at(cast, "players"))?;
+    // "it's been cast from the command zone this game": the card itself, whose slot keeps the marker.
+    if players == PlayerSet::All
+        && kind(spells) == Some("SameCard")
+        && kind(args(spells)) == Some("EventSubject")
+    {
+        return Ok(Expr::CommanderCastsOf(ObjRef::EventSubject));
+    }
+    let PlayerSet::One(who) = players else {
+        return Err(shape("history players"));
+    };
     if kind(spells) != Some("State") || args(spells).str() != Some("Commander") {
         return Err(shape("history spell filter"));
     }
-    Ok(Expr::CommanderCasts(PlayerRef::You))
+    Ok(Expr::CommanderCasts(who))
 }
 
 /// The history `h` measures a tally as it is kept: points by their total, events by their number.
@@ -490,7 +498,7 @@ fn count(edge: WatchEdge, who: PlayerSet, of: Filter) -> Result<Expr, Refusal> {
     };
     let filter = Box::new(of);
     Ok(match (kept, who) {
-        (Some(_), PlayerSet::Opponents(_)) => return Err(shape("history players")),
+        (Some(_), PlayerSet::Opponents(_)) => Expr::WatchedBy { who, edge, filter },
         (Some(h), who) => Expr::TurnHistory(who, h),
         (None, YOU) => Expr::Watched { edge, filter },
         (None, who) => Expr::WatchedBy { who, edge, filter },
@@ -915,7 +923,90 @@ pub(super) fn crossing(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
         }
         edge => edge,
     };
-    count(edge, who, all(&of)?)
+    let mut edge = edge;
+    let mut fs = Vec::with_capacity(of.len());
+    for p in &of {
+        if let Some(another) = this_or_another(p) {
+            let parts: Vec<&Value> = args(another)
+                .arr()
+                .unwrap_or(&[])
+                .iter()
+                .filter(|x| !not_source(x))
+                .collect();
+            // Wrong lowering (CR 400.7): "this artifact or another artifact" leaves out the source.
+            if crate::toggle::on("this-or-another-leaves-out-the-source")
+                && edge == WatchEdge::Entered
+            {
+                edge = WatchEdge::AnotherEntered;
+            }
+            fs.push(all(&parts)?);
+            continue;
+        }
+        fs.push(filter(p)?);
+    }
+    let f = match fs.len() {
+        0 => Filter::Any,
+        1 => fs.remove(0),
+        _ => Filter::AllOf(fs),
+    };
+    count(edge, who, f)
+}
+
+/// Whether `v` says "this object or another one" as the data writes it:
+/// `AnyOf[AllOf[<what>, Not(SameObject(Source))], SameObject(Source)]`. Returns the
+/// `AllOf` of the "another" branch (CR 700.11: the source itself, or another such permanent).
+fn this_or_another(v: &Value) -> Option<&Value> {
+    if kind(v) != Some("AnyOf") {
+        return None;
+    }
+    let [a, b] = args(v).arr()? else {
+        return None;
+    };
+    let is_source = |x: &Value| {
+        kind(x) == Some("SameObject") && args(x).get("kind").and_then(Value::str) == Some("Source")
+    };
+    let branch = if is_source(b) {
+        a
+    } else if is_source(a) {
+        b
+    } else {
+        return None;
+    };
+    let branch = another_branch(branch)?;
+    // CR 400.7, 205.2: dropping the source branch is only right when its printed types make the
+    // source the same kind of object the "another" branch asks for ("this artifact or another
+    // artifact"); "this enchantment or another creature" keeps its refusal.
+    source_is_named(branch).then_some(branch)
+}
+
+/// The `AllOf` of "another one" in a `this or another` union, when the rest is what [`what`] reads.
+fn another_branch(x: &Value) -> Option<&Value> {
+    if kind(x) != Some("AllOf") {
+        return None;
+    }
+    let parts = args(x).arr()?;
+    let ok = parts.iter().any(not_source) && parts.iter().filter(|p| !not_source(p)).all(what);
+    ok.then_some(x)
+}
+
+/// Whether every condition in the "another" branch that the source itself would be held to is a
+/// card type the face being lowered prints (CR 205.2). Any other kind of condition is not proved
+/// from the text alone, so the union refuses.
+fn source_is_named(x: &Value) -> bool {
+    let Some(parts) = args(x).arr() else {
+        return false;
+    };
+    let mut asked = parts.iter().filter(|p| !not_source(p)).peekable();
+    if asked.peek().is_none() {
+        return false;
+    }
+    asked.all(|p| {
+        kind(p) == Some("CardType")
+            && args(p)
+                .str()
+                .and_then(|n| super::filter::card_type(n).ok())
+                .is_some_and(super::statics::self_is_type)
+    })
 }
 
 /// `v` says "not the source".
@@ -933,6 +1024,9 @@ fn face_down(v: &Value) -> bool {
 
 /// `v` says what an object is: a card type, a subtype, a colour, a token, not one of these, or any of them.
 fn what(v: &Value) -> bool {
+    if this_or_another(v).is_some() {
+        return true;
+    }
     // CR 700.9: what it was as it died; a watch of another edge that can't tell refuses (`gx-compile`).
     let leaf = |v: &Value| {
         matches!(

@@ -48,6 +48,9 @@ group! {
     /// The object a routine chose or moved before is not read, so nothing shares a name, a colour or a
     /// card type with it (wrong, CR 201.2a, 105.2).
     HeldObjectUnread,
+    /// The object a routine moved before is not the same object, so it is never excluded as the
+    /// one already handled (wrong, CR 400.7, 608.2c).
+    HeldIdentityUnread,
     /// The objects of the filter's set are not read, so a candidate has nothing in common with any of
     /// them (wrong, CR 109.3, 201.2a, 205.3).
     SharedSetUnread,
@@ -107,6 +110,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SourceTypesUnread, "source-ref-types-unread"),
     (M::SourceHeldUnread, "source-ref-held-unread"),
     (M::HeldObjectUnread, "held-object-unread"),
+    (M::HeldIdentityUnread, "held-identity-unread"),
     (M::SharedSetUnread, "shared-set-unread"),
     (M::SharedSetCountsItself, "shared-set-counts-itself"),
     (M::LinkedSetIsAllExile, "linked-set-is-all-exile"),
@@ -264,6 +268,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ability-prevents-damage-only-if-the-target-shares-a-colour-with-the-chosen-permanent"],
     ),
     (
+        M::HeldIdentityUnread,
+        &["603.6c"],
+        &[
+            "a-real-artifact-imprints-exiles-and-copies-6ebdc9f3",
+            "a-real-artifact-two-copies-each-may-exile-its-own-6ebdc9f3",
+        ],
+    ),
+    (
         M::EventTypesUnread,
         &["105.2", "205.2a"],
         &[
@@ -373,6 +385,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SharedSetCountsItself, "gx-core::filter_cx::shared::ask"),
     (M::LinkedSetIsAllExile, "gx-view::chars::shared::with_linked"),
     (M::HeldObjectUnread, "gx-core::filter_cx::event_ref::fill_held"),
+    (M::HeldIdentityUnread, "gx-core::filter_cx::event_ref::fill_held"),
     (M::CommonColourUnread, "gx-core::filter_cx::common_colour::fill"),
     (M::CommonColourTieFirst, "gx-view::chars::colour"),
     (M::CommonColourAnyController, "gx-core::filter_cx::common_colour::fill"),

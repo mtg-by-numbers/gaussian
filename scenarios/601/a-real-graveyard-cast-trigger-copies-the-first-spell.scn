@@ -1,0 +1,233 @@
+# Four seats. A real permanent (Oracle id 869c9bc4) copies its controller's
+# first qualifying graveyard cast in a turn (CR 601.2a, 603.2, 603.2h,
+# 707.10), only for that controller's own first such cast and only for the
+# named card types. A cast from hand does not trigger it; a later graveyard
+# cast in the turn is not copied. With the source gone no copy is made. Two
+# copies under different players each hear only their own controller. A
+# second copy under one player dies to the legend rule (CR 704.5j) and leaves
+# one. After control changes, the new controller's graveyard cast is copied
+# and the old controller's is not.
+scenario a-real-graveyard-cast-trigger-copies-the-first-spell
+cites 601.2a 603.2h 608.2h 707.10 704.5j
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger cast copy graveyard flashback oracle multiplayer
+def "Grave Echo Mage" oracle 869c9bc4-2b21-40c3-8b1c-c83269c856d0
+def "Brisk Notes" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Swap Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave Echo Mage" as @mage
+card p1 hand "Grave Echo Mage" as @twin1
+card p1 hand "Grave Echo Mage" as @twin2
+card p1 hand "Brisk Notes" as @hand_spell
+card p1 graveyard "Brisk Notes" as @yard1
+card p1 graveyard "Brisk Notes" as @yard2
+card p1 graveyard "Brisk Notes" as @yard3
+card p1 graveyard "Brisk Notes" as @yard4
+card p2 battlefield "Grave Echo Mage" as @ally
+card p2 battlefield "Swap Bear" as @bear
+card p2 graveyard "Brisk Notes" as @p2yard
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+mana p2 {U}{U}{U}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Casting the same spell from hand does not trigger either copy's ability.
+[actions]
+p1 cast @hand_spell
+
+[expect]
+zone @hand_spell stack
+count p1 stack 1
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hand_spell graveyard
+count p1 hand 3
+
+# With two copies of the source, one under each player, only p1's own copy
+# triggers for p1's first graveyard cast: the spell and its one copy each
+# draw a card, so two cards are drawn and p2's copy does nothing.
+[actions]
+p1 cast @yard1 as flashback
+
+[expect]
+zone @yard1 stack
+count p1 stack 2
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard1 exile
+count p1 hand 5
+
+# A second instant cast from the graveyard that turn is not copied: only one
+# card is drawn.
+[actions]
+p1 cast @yard2 as flashback
+
+[expect]
+zone @yard2 stack
+count p1 stack 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard2 exile
+count p1 hand 6
+
+# The object gone: with the source destroyed nothing copies the graveyard
+# spell, and only the spell itself draws.
+[actions]
+p1 op DESTROY @mage
+
+[expect]
+zone @mage graveyard
+
+[actions]
+p1 cast @yard3 as flashback
+
+[expect]
+count p1 stack 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard3 exile
+count p1 hand 7
+
+# A second copy under one player dies to the legend rule and leaves one; no
+# extra trigger is made by the creature cast itself.
+[actions]
+p1 cast @twin1
+
+[expect]
+zone @twin1 stack
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @twin1 battlefield
+count p1 hand 6
+
+[actions]
+p1 cast @twin2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @twin1
+
+[expect]
+zone @twin1 battlefield
+zone @twin2 graveyard
+count p1 hand 5
+events TriggerPend 1
+
+# Controller changed: p2 now controls the remaining source (the other copy is
+# destroyed first so no legend rule is involved). p1's graveyard cast is not
+# copied (p1 controls no source), while p2's own first graveyard cast is
+# copied and draws p2 two cards.
+[actions]
+p1 op DESTROY @ally
+
+[expect]
+zone @ally graveyard
+
+[actions]
+p1 op EXCHANGE_CONTROL @twin1 @bear
+p1 pass-to p1 main1
+
+[expect]
+controller @twin1 p2
+controller @bear p1
+
+[actions]
+p1 cast @yard4 as flashback
+
+[expect]
+zone @yard4 stack
+count p1 stack 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard4 exile
+count p1 hand 6
+
+[actions]
+p1 pass
+p2 cast @p2yard as flashback
+
+[expect]
+zone @p2yard stack
+count p2 stack 2
+events TriggerPend 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2yard exile
+count p2 hand 2

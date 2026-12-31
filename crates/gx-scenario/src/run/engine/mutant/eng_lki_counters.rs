@@ -146,6 +146,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "doubling-each-kind-of-counter-on-a-target",
             "doubling-each-kind-on-two-targets-reads-each-number-first",
             "removing-all-counters-takes-every-kind-off-the-target",
+            "a-real-choice-doubles-every-kind-on-a-permanent-and-on-its-controller",
         ],
     ),
     (

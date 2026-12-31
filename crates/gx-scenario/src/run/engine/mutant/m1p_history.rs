@@ -55,6 +55,9 @@ group! {
     /// "Attacks a player who controls N or more of X" counts the controller's
     /// objects instead of the attacked player's (wrong, CR 508.3a, 506.2).
     DefenderCountReadsController,
+    /// A number of times the card was cast from the command zone reads zero,
+    /// not its slot's marker (wrong, CR 903.8, 601.2i).
+    CommanderCastsOfUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -85,6 +88,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::DefenderCountReadsController,
         "defender-count-reads-controller",
     ),
+    (M::CommanderCastsOfUnread, "commander-casts-of-unread"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -176,6 +180,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-attackers-at-two-players-trigger-only-for-eight-lands",
         ],
     ),
+    (
+        M::CommanderCastsOfUnread,
+        &["903.8"],
+        &["a-real-land-scries-for-each-time-its-commander-was-cast-eb735501"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -203,6 +212,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::DefenderCountReadsController,
         "gx-core::trigger::cond::compare",
     ),
+    (M::CommanderCastsOfUnread, "gx-core::exec::each"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

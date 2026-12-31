@@ -123,7 +123,7 @@ pub(super) fn times(n: i32) -> u8 {
 
 /// The tally `id` of this turn of `seat`, or with `ANY_OPPONENT` that of all the other players, one who
 /// left the game included (CR 800.4i).
-fn tally_of<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
+pub(in crate::control::cast) fn tally_of<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
     let one = id & !ANY_OPPONENT;
     // Engine point (CR 102.3): wrong, "your opponents" are the player.
     let n = if id == one || gx_state::mutant::on("cost-tally-reads-its-controller") {

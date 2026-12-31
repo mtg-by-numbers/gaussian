@@ -613,6 +613,7 @@ impl Row {
         };
         let cond_cf = |c: &spell::Cond| c.kind == spell::cond::CAST_FROM;
         has_get(&self.ops)
+            || self.triggers.iter().any(|t| t.filter.reads_cast_from())
             || self.abilities.iter().any(|a| has_get(&a.ops))
             || self
                 .triggers

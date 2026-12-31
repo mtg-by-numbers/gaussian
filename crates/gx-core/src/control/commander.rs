@@ -51,7 +51,7 @@ pub fn from_command<G: EmitStore>(g: &mut G, seat: u8, slot: u16) -> bool {
 
 /// How often its owner cast the commander in `slot` from the command zone this game (CR 903.8, 601.2i); 0 for any
 /// other slot.
-pub fn casts_of<G: EmitStore>(g: &mut G, slot: u16) -> u16 {
+pub fn casts_of<G: EmitStore + ?Sized>(g: &mut G, slot: u16) -> u16 {
     let r = g.regions();
     let of = r.slots.get(usize::from(slot));
     of.and_then(|s| {

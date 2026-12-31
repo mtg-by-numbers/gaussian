@@ -1,0 +1,144 @@
+# A real artifact (Oracle id 6ebdc9f3): when a nontoken creature dies its
+# controller may exile that card; if they do, each other card exiled with the
+# artifact returns to its owner's graveyard (CR 603.6c, 607.2a, 608.2c). Its
+# activated ability makes a token copy of a card exiled with it, grants haste,
+# and a delayed trigger exiles the token at the beginning of the next end
+# step (CR 111.1, 603.7c, 707.2). Four seats.
+scenario a-real-artifact-imprints-exiles-and-copies-6ebdc9f3
+cites 603.6c 607.2a 603.7c
+source cr-rule 603.6c
+seats 4
+format commander
+tag oracle trigger copy token delayed
+def "Stand-in Vat" oracle 6ebdc9f3-6b23-4716-8011-48f00d7e30c8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Vat" as @vat
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @c
+card p2 battlefield "Moss Bear" as @d
+card p2 battlefield "Moss Bear" as @x
+mana p1 {3}
+mana p2 {3}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+# Case 1 (plain): a nontoken creature dies; its controller may exile it.
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @a exile
+
+# Case 2: another nontoken creature dies; exiling it returns the first card.
+[actions]
+p1 op DESTROY @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @b exile
+zone @a graveyard
+
+# Case 3 (zero, declined): the controller says no; the card stays in the graveyard.
+[actions]
+p1 op DESTROY @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @d graveyard
+zone @b exile
+
+# Case 4 (the object gone): the card leaves the graveyard before the trigger
+# resolves, so it cannot be exiled and the other exiled card stays in exile.
+[actions]
+p1 op DESTROY @c
+p1 op EXILE @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+zone @a graveyard
+zone @b exile
+stack 0
+
+# Case 5 (controller changed): exchange control of the artifact; its new
+# controller may activate it and makes the token for themself.
+[actions]
+p1 op EXCHANGE_CONTROL @vat @x
+p1 pass
+
+[expect]
+controller @vat p2
+
+[actions]
+p2 activate @vat ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b
+
+[expect]
+token @tok "2/2 Bear"
+controller @tok p2
+has-keyword @tok haste
+tapped @vat
+
+# Case 6 (copy, end step): the token is exiled at the beginning of the next end step.
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p2 0
+count p2 battlefield 1

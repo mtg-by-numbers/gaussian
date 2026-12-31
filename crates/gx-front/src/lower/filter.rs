@@ -1250,7 +1250,73 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         Some("InZone") => still_exiled(a)
             .or_else(|| others_exiled(a))
             .map_or_else(|| refuse("ObjectSet", v), set),
+        // CR 903.3, 903.3e: "your commanders", in the command zone or on the
+        // battlefield; the compiler reads the commander wherever it is.
+        Some("AnyZone") => any_zone_set(a, v),
         _ => refuse("ObjectSet", v),
+    }
+}
+
+/// The object set of an `AnyZone` filter: a union of its zone arms, else a
+/// refusal.
+fn any_zone_set(a: &Value, v: &Value) -> Result<ObjSet, Refusal> {
+    match any_zone_arms(a) {
+        Some(arms) => Ok(ObjSet::Union(arms)),
+        None => refuse("ObjectSet", v),
+    }
+}
+
+/// "Your commanders" in every zone: `AnyZone` of "a commander you own"
+/// lowers to one arm for every zone, so the compiler and a routine read the
+/// commanders wherever they are (CR 903.3, 903.3e). Any other filter is `None`.
+pub(super) fn any_zone_arms(f: &Value) -> Option<Vec<ObjSet>> {
+    let filter = filter(f).ok()?;
+    let mut has = (false, false);
+    if !commander_filter(&filter, &mut has) || has != (true, true) {
+        return None;
+    }
+    let zones: &[Zone] = if crate::toggle::on("any-zone-command-zone-dropped") {
+        &[Zone::Battlefield]
+    } else {
+        &[
+            Zone::Library,
+            Zone::Hand,
+            Zone::Battlefield,
+            Zone::Graveyard,
+            Zone::Stack,
+            Zone::Exile,
+            Zone::Command,
+        ]
+    };
+    Some(
+        zones
+            .iter()
+            .copied()
+            .map(|zone| ObjSet::Zone {
+                zone,
+                players: None,
+                filter: filter.clone(),
+            })
+            .collect(),
+    )
+}
+
+/// Folds one conjunction of a commander set's filter into "is a commander"
+/// and "is owned by the ability's controller"; `Card` and `Permanent` name
+/// the zone's object kind and carry no further test.
+fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
+    match f {
+        Filter::AllOf(v) => v.iter().all(|x| commander_filter(x, has)),
+        Filter::Commander => {
+            has.0 = true;
+            true
+        }
+        Filter::Owner(Relation::You) => {
+            has.1 = true;
+            true
+        }
+        Filter::Card | Filter::Permanent => true,
+        _ => false,
     }
 }
 

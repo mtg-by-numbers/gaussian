@@ -16,7 +16,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, ObjSet, Prop, Relation, Zone};
+use gx_ir::filter::{ObjSet, Prop};
 use gx_ir::statics::StaticAbility;
 use gx_ir::value::Value as Num;
 
@@ -82,49 +82,10 @@ fn commander_mv(v: &Value) -> Option<Num> {
         return None;
     }
     let of = a.get("objects").filter(|o| super::super::kind(o) == Some("AnyZone"))?;
-    let arms = any_zone_arms(super::super::args(of))?;
+    let arms = super::super::filter::any_zone_arms(super::super::args(of))?;
     Some(Num::Expr(Box::new(Expr::Most(
         Prop::ManaValue,
         ObjSet::Union(arms),
     ))))
 }
 
-/// "Your commanders" in every zone, (`AnyZone` of "a commander you own"): two arms, which
-/// `gx-compile`'s count reads as the commanders wherever they are (CR 903.3,
-/// 903.3e). Any other filter is `None`.
-fn any_zone_arms(f: &Value) -> Option<Vec<ObjSet>> {
-    let filter = super::super::filter::filter(f).ok()?;
-    let mut has = (false, false);
-    if !commander_filter(&filter, &mut has) || has != (true, true) {
-        return None;
-    }
-    Some(
-        [Zone::Command, Zone::Battlefield]
-            .into_iter()
-            .map(|zone| ObjSet::Zone {
-                zone,
-                players: None,
-                filter: filter.clone(),
-            })
-            .collect(),
-    )
-}
-
-/// Folds one conjunction of a commander set's filter into "is a commander"
-/// and "is owned by the ability's controller"; `Card` and `Permanent` name
-/// the zone's object kind and carry no further test.
-fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
-    match f {
-        Filter::AllOf(v) => v.iter().all(|x| commander_filter(x, has)),
-        Filter::Commander => {
-            has.0 = true;
-            true
-        }
-        Filter::Owner(Relation::You) => {
-            has.1 = true;
-            true
-        }
-        Filter::Card | Filter::Permanent => true,
-        _ => false,
-    }
-}

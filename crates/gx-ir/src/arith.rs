@@ -408,6 +408,9 @@ pub enum Expr {
         /// Whether every player's casts count; `false` for the trigger controller's alone.
         all_players: bool,
     },
+    /// The times the card this object is has been cast from the command zone
+    /// this game, read from its slot's commander marker (CR 903.8, 601.2i).
+    CommanderCastsOf(ObjRef),
 }
 
 /// What [`Expr::AtTurnStart`] records for each seat as the turn begins.

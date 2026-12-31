@@ -50,6 +50,8 @@ pub mod share {
     pub const LAND_TYPE: u8 = 4;
     /// A permanent type (CR 110.4).
     pub const PERMANENT_TYPE: u8 = 5;
+    /// Is the very same object (CR 400.7, 608.2c).
+    pub const IDENTITY: u8 = 6;
 }
 
 /// The object a value of [`shares`] compares with, as [`FilterCx::event_ref`] holds it.
@@ -142,6 +144,7 @@ impl HostRef {
             share::PERMANENT_TYPE => masks(sig::TYPES, atom::PERMANENT_TYPES),
             share::NAME => crate::table::name::shares(c.name, self.name),
             share::CREATURE_TYPE => share_type(&c.subtypes, &self.creature_types),
+            share::IDENTITY => c.obj == self.obj,
             _ => false,
         }
     }

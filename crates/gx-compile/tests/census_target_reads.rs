@@ -403,6 +403,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Of(_, o)
             | Expr::CountersOn(_, o)
             | Expr::CrewedBy(o) | Expr::Devoured(o) | Expr::NameStickers(_, o)
+            | Expr::CommanderCastsOf(o)
             | Expr::ManaSpent(o, _)
             | Expr::ManaSpentFrom(o, _)
             | Expr::ManaSpentColours(o)

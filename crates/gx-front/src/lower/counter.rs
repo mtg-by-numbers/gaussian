@@ -36,7 +36,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `MoveCounters { actor: you, amount, from: One(a), kind, to: One(b) }` | `Effect::MoveCounters { from: a, to: b, counter, count }`; `amount` `One` is 1, `All` is every one of the kind, `Exactly(n)` is `n` | 122.5 |
-//! | `DuplicateCounters { copies: All, from: On(One(a)), kind, to }` | `Effect::AddCounters { on: to, counter, count: CountersOn(Some(kind), a) }` | 122.8, 608.2h |
+//! | `DuplicateCounters { copies: All, from: On(One(a)), kind, to }` | `Effect::AddCounters { on: to, counter, count: CountersOn(Some(kind), a) }`; from a player, `Effect::PutPlayerCounters` of `PlayerCounters` (CR 122.1f, 122.8, 701.10e) | 122.8, 608.2h |
 //! | either with `kind: null` and every counter ("all counters", "its counters") | the same with `EachKind` and `CountersOn(None, a)`: each kind by its own number | 122.5, 122.8 |
 //!
 //! A move is one removal and one placement, and neither happens when one cannot
@@ -155,6 +155,7 @@ fn chosen(a: &Value) -> Result<Effect, Refusal> {
 /// `DoubleCounters`: as many again (CR 701.10e) of one kind, or of each kind an
 /// object holds by its own number, on one object or on each of a set.
 fn double(a: &Value) -> Result<Effect, Refusal> {
+    super::statics::check_keys(a, &["kind", "objects"]).map_err(|_| shape("doubled counters"))?;
     let k = match field(a, "kind") {
         Value::Null => Counter::EachKind,
         k => object_kind(k)?,
@@ -587,6 +588,13 @@ fn copied(a: &Value) -> Result<Effect, Refusal> {
     }
     let k = one_kind(a, true)?;
     let named = (k != Counter::EachKind).then_some(k);
+    let from_on = a
+        .get("from")
+        .and_then(|f| f.get("On"))
+        .unwrap_or(&Value::Null);
+    if node_kind(from_on) == Some("Players") {
+        return copied_player(a, k);
+    }
     let from = one_object(objects(a.get("from").and_then(|f| f.get("On"))))?;
     let on = set(objects(a.get("to")).unwrap_or(&Value::Null))?;
     let count = if toggle::on("copied-counters-are-one") {
@@ -599,6 +607,33 @@ fn copied(a: &Value) -> Result<Effect, Refusal> {
         on,
         counter: k,
         count,
+    })
+}
+
+/// `DuplicateCounters` of counters on a player (CR 122.1f, 122.8, 701.10e): as many as `from`
+/// has of the named kind, or of each kind it has onto itself.
+fn copied_player(a: &Value, k: Counter) -> Result<Effect, Refusal> {
+    let refuse = || shape("counter copies elsewhere");
+    if k != Counter::EachKind && !k.on_player() {
+        return Err(refuse());
+    }
+    let from_on = a
+        .get("from")
+        .and_then(|f| f.get("On"))
+        .unwrap_or(&Value::Null);
+    let from = filter::player_set(args(from_on))?;
+    let to_val = a.get("to").unwrap_or(&Value::Null);
+    if node_kind(to_val) != Some("Players") {
+        return Err(refuse());
+    }
+    let to = filter::player_set(args(to_val))?;
+    if k == Counter::EachKind && from != to {
+        return Err(refuse());
+    }
+    Ok(Effect::PutPlayerCounters {
+        players: to,
+        counter: k,
+        count: Num::Expr(Box::new(Expr::PlayerCounters(k, from))),
     })
 }
 

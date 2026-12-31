@@ -925,7 +925,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::CountersOn(k, o) => counters_on(*k, *o, seen),
             Expr::ManaSpent(o, _) | ManaSpentFrom(o, _) | Devoured(o) => obj_info(*o, seen),
             ManaSpentColours(o) | ManaSpentMaxColour(o) | Expr::CrewedBy(o) => obj_info(*o, seen),
-            Expr::NameStickers(_, o) => obj_info(*o, seen),
+            Expr::CommanderCastsOf(o) | Expr::NameStickers(_, o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }

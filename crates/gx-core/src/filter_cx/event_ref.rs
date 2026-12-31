@@ -93,5 +93,9 @@ pub(crate) fn fill_held<G: gx_state::event::EmitStore + ?Sized>(
     let live = crate::act::lki::here(g, held, obj).and_then(|si| chars::get(v, si));
     if let Some(e) = live.or_else(|| crate::act::lki::held_lki(g, held, obj)) {
         fx.event_ref = of(prog, obj, &e);
+        // Engine point (CR 400.7, 608.2c): wrong, the held object is not the same object.
+        if gx_state::mutant::on("held-identity-unread") {
+            fx.event_ref.obj = 0;
+        }
     }
 }
