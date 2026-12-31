@@ -29,7 +29,7 @@ use gx_view::repl_index;
 use super::super::super::activate::question::{lasting, life_replaced};
 use super::super::super::{Ctx, GameStore, StepError, activate};
 use super::super::{Asked, condition, how, left, passive};
-use super::does;
+use super::{apart_from, does};
 use crate::judge::How;
 
 /// Whether no mana ability of `seat` that is off can come on while it pays what `a` asks, and none
@@ -167,9 +167,12 @@ fn starts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || chars::field_faces(&cx.g.facts(), &v, prog).any(|(_, s, id)| {
             let theirs = s.controller() != seat;
             let leaves = !theirs && does.zones & zone_bit::BATTLEFIELD != 0;
-            let mut statics = 0..prog.statics(id.0, id.1).len() as u8;
+            let mut statics = (0u8..).zip(prog.statics(id.0, id.1));
             let mut defs = prog.repl_defs(id.0, id.1).iter();
-            statics.any(|i| {
+            statics.any(|(i, st)| {
+                if apart_from(prog, st, theirs) {
+                    return false;
+                }
                 let could = ce::cond_touch(prog, (id.0, id.1, i), theirs).both(does);
                 let any = could != Touch::NONE;
                 any && !ends(prog, id, i, could) || (any || leaves) && !gives(prog, id, i)

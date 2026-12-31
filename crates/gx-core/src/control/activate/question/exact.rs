@@ -147,6 +147,14 @@ fn each_seat(ops: &[Op], consts: &[u32], pc: usize) -> Option<(Gives, usize)> {
     plain.then_some((Gives { own, others }, end))
 }
 
+/// The life that `op` gives a player, `u32::MAX` where that is worked out.
+pub(in crate::control::activate) fn given(op: Op, consts: &[u32]) -> u32 {
+    match Instr::decode(op).map(|i| (i.op, i.args)) {
+        Ok((Opcode::GainLife, [_, n, _])) => number(n, consts).unwrap_or(u32::MAX),
+        _ => 0,
+    }
+}
+
 /// The number `n` of an instruction, none below 0 (CR 107.1b); `None` for one that is worked out.
 fn number(n: Arg, consts: &[u32]) -> Option<u32> {
     match n {

@@ -1,0 +1,40 @@
+# Its controller's own ten life doesn't count, nor an opponent's eleven. An opponent's ten does, once player 2 has dealt 1 damage to them.
+scenario a-real-vampire-with-intimidate-has-its-bonus-while-one-opponent-has-ten-life
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag continuous oracle multiplayer
+def "Stand-in One" oracle 00d3fcdf-6959-4437-9bad-93a8625510a1
+def "Card Sting" oracle 25edeff3-7727-4b80-9459-2bb6b8587fb9
+
+[setup]
+life p1 10
+life p3 11
+mana p2 {G}
+card p2 hand "Card Sting" as @x
+card p1 battlefield "Stand-in One" as @me
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @me 1
+toughness @me 1
+not-keyword @me intimidate
+
+[actions]
+p1 pass
+p2 cast @x target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @me 3
+toughness @me 2
+has-keyword @me intimidate

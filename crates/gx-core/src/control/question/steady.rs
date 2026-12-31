@@ -12,7 +12,7 @@ use gx_prog::op::spec::facet;
 use gx_prog::player_rule::gate;
 use gx_prog::spell::ability_sort;
 use gx_prog::static_cond::zone_bit;
-use gx_prog::touch::{PRODUCES, SIZE, Touch};
+use gx_prog::touch::{OTHERS_LIFE, PRODUCES, SIZE, Touch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -36,7 +36,7 @@ pub(super) mod on;
 #[cfg(test)]
 mod tests;
 pub(in crate::control) use apart::{anew, holders, lands_count, marks, of_own_leg};
-pub(in crate::control) use felt::felt;
+pub(in crate::control) use felt::{felt, missed};
 pub(in crate::control) use off::stays_off;
 
 /// What every payment with a mana ability changes: a permanent is tapped and has been used, the pool
@@ -56,6 +56,7 @@ pub(in crate::control) const CASTS: Touch = casts(zone_bit::HAND);
 pub(in crate::control) const ANYTHING: Touch = Touch::leaves(zone_bit::ALL)
     .and(PAYS)
     .and(Touch::HURTS)
+    .and(Touch::of(OTHERS_LIFE))
     .and(Touch::COUNTS);
 
 /// What `seat` could change while it pays `a`: the ways to pay tap permanents, take or give life, add
@@ -79,6 +80,12 @@ fn does<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if a.due != 0 || uses().any(|u| u.life != 0 || u.gives != 0) {
         does = does.and(Touch::of(facet::LIFE));
+    }
+    // What gives the one who pays life can give it to others too.
+    // Engine point (CR 119.3, wrong): what the one who pays loses could be any player's.
+    let any = gx_state::mutant::on("judge-any-life-in-doubt") && does.meets(Touch::of(facet::LIFE));
+    if any || uses().any(|u| u.gives != 0) {
+        does = does.and(Touch::of(OTHERS_LIFE));
     }
     if uses().any(|u| u.hurts != 0) {
         does = does.and(Touch::HURTS);
@@ -153,7 +160,7 @@ pub(in crate::control) fn turns<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     changes(cx, seat, does, Some(a))
 }
 
-/// Whether a permanent has a static ability or a prohibition with a condition that some payment could
+/// Whether a permanent has a static ability or a prohibition with a condition that some payment of `seat` could
 /// change, met or not (CR 611.3a), or an effect reads what is tapped or fights: with none nothing has to
 /// be asked. What this payment changes, [`stays`] and [`turns`] say.
 pub(in crate::control) fn conditional<
@@ -163,8 +170,9 @@ pub(in crate::control) fn conditional<
     C: ChanceSource,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
 ) -> bool {
-    changes(cx, u8::MAX, ANYTHING, None)
+    changes(cx, seat, ANYTHING, None)
 }
 
 /// Whether how large a permanent is could change with what a payment gives up (CR 601.2g, 604.3, 611.3a).
@@ -175,10 +183,11 @@ pub(in crate::control) fn resizes<
     C: ChanceSource,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
 ) -> Result<bool, StepError> {
     // Both read the effects there are, which a loaded game has not worked out yet.
     cx.pull(ViewId::Chars)?;
-    Ok(!sizes_of_now() && (rows::total::counted(cx) || conditional(cx)))
+    Ok(!sizes_of_now() && (rows::total::counted(cx) || conditional(cx, seat)))
 }
 
 /// Engine point (CR 601.2h, wrong): a cost takes what is large enough before its mana is made.
@@ -200,6 +209,30 @@ fn prices(prog: &dyn Program, (card, face): (u16, u8)) -> Touch {
         .fold(Touch::NONE, |t, m| {
             t.and(when(m.when)).and(m.filter.touch(0).but(facet::ZONE))
         })
+}
+
+/// Whether part `p` of an effect says how large its own source is, which keywords it has or what it may do in
+/// combat, and nothing else (CR 604.3, 613.1f, 613.4): that ends with its source, and what is left has what
+/// it had.
+pub(in crate::control) fn of_itself(p: Option<Part>) -> bool {
+    p.is_some_and(|p| {
+        let alone = matches!(p.op, Op::AddKeywords | Op::RemoveKeywords | Op::Rule);
+        p.op.is_pt_op() && (p.filter.self_only || p.cda) || alone && p.filter.self_only
+    })
+}
+
+/// Whether every part of static ability `s` is [`of_itself`].
+pub(in crate::control) fn all_of_itself(prog: &dyn Program, s: &Static) -> bool {
+    s.parts != 0 && (0..s.parts).all(|k| of_itself(prog.part(s.routine, k)))
+}
+
+/// Whether nothing that a player pays with reads what static ability `s` of another player gives: only what its
+/// own source is. A cost takes what its payer has (CR 118.3), and a count that tests a size is worked out anew
+/// with every step ([`Filter::touch`]).
+fn apart_from(prog: &dyn Program, s: &Static, theirs: bool) -> bool {
+    // Engine point (CR 611.3a, wrong): what another player's creature gives itself could matter to any payment.
+    let all = gx_state::mutant::on("judge-others-own-size-in-doubt");
+    idle(prog, s) || theirs && !all && all_of_itself(prog, s)
 }
 
 /// Whether static ability `s` says only that something does not untap in an untap step, where no
@@ -236,7 +269,7 @@ pub(in crate::control) fn reads_counters<
     let anew = ce::entries(&v).any(|e| {
         let untaps = || prog.part(e.routine, e.part).is_some_and(stays_tapped);
         // What changes its condition is asked below.
-        let more = || anew((&*cx.g, prog), &e).is_none();
+        let more = || anew((&*cx.g, prog, seat), &e).is_none();
         let anew = e.flags & ce::flag::FULL_WALK != 0 && more()
             || prog.part_filter(e.routine, e.part).is_some_and(reads);
         anew && !untaps()
@@ -245,7 +278,7 @@ pub(in crate::control) fn reads_counters<
 }
 
 /// [`conditional`] for `seat`, where paying `a` changes no more than `does`, and only of the objects that
-/// this question names; without `a`, whoever pays.
+/// this question names; without `a`, whatever it is.
 pub(in crate::control) fn changes<
     J: Journal,
     L: FullLog + ?Sized,
@@ -277,7 +310,9 @@ pub(in crate::control) fn changes<
             let could = ce::cond_touch(prog, at, theirs).both(does);
             if could == Touch::NONE
                 || none
-                || rows.get(usize::from(i)).is_some_and(|s| idle(prog, s))
+                || rows
+                    .get(usize::from(i))
+                    .is_some_and(|s| apart_from(prog, s, theirs))
             {
                 return false;
             }

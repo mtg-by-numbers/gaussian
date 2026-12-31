@@ -243,9 +243,8 @@ pub(super) fn taxed_total<G: GameStore>(
     if gx_state::mutant::on("command-tax-past-the-reduction") {
         return total::with_generic(locked_total(spell, red), tax);
     }
-    let mut taxed = *spell;
-    taxed.cost = total::with_generic(spell.cost, tax);
-    locked_total(&taxed, red)
+    let more = total::with_generic([0; 8], tax);
+    crate::cost::total(&spell.cost, &[spell.additional], &more, red)
 }
 
 /// Whether the listing pays a commander's cast from the command zone, `cost` with its tax in it (CR 903.8).

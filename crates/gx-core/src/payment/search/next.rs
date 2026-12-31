@@ -136,10 +136,10 @@ pub(super) fn alone(ask: &Ask, next: Next, plan: &mut Plan) -> Told {
 }
 
 impl Search<'_, '_> {
-    /// Whether row `i`, which is `r`, is worth a use in `p` and can have one, as far as the abilities under
+    /// Whether row `i`, which is `r`, is worth a use in `p`, `depth` steps on, and can have one, as far as the abilities under
     /// way go. Of those only the last one is, whatever it adds, and it is neither begun again nor paid for
     /// before that. Any other whose source has left was begun before it did, inside the last one under way.
-    pub(super) fn can_be_next(&self, p: &Pos, i: usize, r: &Row) -> bool {
+    pub(super) fn can_be_next(&self, p: &Pos, (i, depth): (usize, u8), r: &Row) -> bool {
         match self.next.place(p.owe, i) {
             Some(k) => k + 1 == usize::from(p.owe),
             None => {
@@ -147,6 +147,7 @@ impl Search<'_, '_> {
                     && p.left & bit(r.obj) == 0
                     && self.next.last >> i & 1 == 0
                     && !self.next.same_under_way(p.owe, i)
+                    && !self.was_first(r, depth)
             }
         }
     }

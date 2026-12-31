@@ -4,9 +4,10 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md) ("Static conditions").
 
+use crate::cond_tree::Group;
 use crate::filter::Filter;
 use crate::op::spec::facet::{self as f, FacetSet};
-use crate::touch::Touch;
+use crate::touch::{OTHERS_LIFE, Touch};
 
 /// Unconditional static ability.
 pub const NONE: u8 = 0;
@@ -158,11 +159,35 @@ pub struct Compound<'a> {
     pub leaves: &'a [Leaf],
 }
 
+/// Of whom a condition of a [`COMPOUND`] tree is asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Asked {
+    /// The player who controls the static.
+    Controller,
+    /// Each opponent of that player.
+    Opponents,
+    /// Each player, and whoever a group inside a group names.
+    Everyone,
+}
+
+impl Asked {
+    /// Whether the player who pays is asked, and whether another one is. `theirs`: another player than the one
+    /// who pays controls the static.
+    pub const fn who(self, theirs: bool) -> (bool, bool) {
+        match self {
+            Self::Controller => (!theirs, theirs),
+            Self::Opponents => (theirs, true),
+            Self::Everyone => (true, true),
+        }
+    }
+}
+
 /// What a payment could change of a condition of code `code` with argument `arg` and filter `filter`
 /// (CR 601.2g, 611.3a): what its row reads, of a count of this turn the one it names, and what its
 /// filter tests. A condition that another rule asks is not asked while a cost is paid. `theirs`:
 /// another player than the one who pays controls the static. No cost taps its source (CR 118.3), and
-/// of that player's hand and graveyard it can change only what a permanent brings there (CR 400.3).
+/// of that player's hand and graveyard it can change only what a permanent brings there (CR 400.3), and
+/// their life is another's ([`OTHERS_LIFE`]).
 pub fn touch(code: u8, arg: u16, filter: Option<&Filter>, theirs: bool) -> Touch {
     let g = gate(code);
     let r = g.reads;
@@ -186,6 +211,9 @@ pub fn touch(code: u8, arg: u16, filter: Option<&Filter>, theirs: bool) -> Touch
     if theirs && r.own != 0 {
         t = t.but(f::TAPPED);
     }
+    if theirs && t.facets & f::LIFE != 0 {
+        t = t.but(f::LIFE).and(Touch::of(OTHERS_LIFE));
+    }
     let own = zone_bit::HAND | zone_bit::GRAVEYARD;
     if theirs && t.zones & own != 0 {
         t.zones = t.zones & !own | zone_bit::BATTLEFIELD;
@@ -198,6 +226,21 @@ pub fn touch(code: u8, arg: u16, filter: Option<&Filter>, theirs: bool) -> Touch
 pub fn of_itself(code: u8, filter: Option<&Filter>) -> bool {
     let r = gate(code).reads;
     r.own != 0 && r.slot | r.seat == 0 && filter.is_none_or(Filter::of_itself)
+}
+
+impl<'a> Compound<'a> {
+    /// Its conditions, each with the group of players it is asked of.
+    pub fn asked(self) -> impl Iterator<Item = (&'a Leaf, Asked)> {
+        let leaves = self.leaves;
+        self.tree.asked().filter_map(move |(k, group)| {
+            let of = match group {
+                None => Asked::Controller,
+                Some(Group::Opponents) => Asked::Opponents,
+                Some(Group::Everyone) => Asked::Everyone,
+            };
+            Some((leaves.get(usize::from(k))?, of))
+        })
+    }
 }
 
 impl Compound<'_> {
@@ -223,18 +266,24 @@ impl Compound<'_> {
         self.leaves.iter().fold(0, |z, l| z | zones(l.code))
     }
 
-    /// [`touch`] of all its conditions. No player leaves the game while a cost is paid (CR 704.3).
+    /// [`touch`] of all its conditions, each for the players it is asked of. No player leaves the game while a
+    /// cost is paid (CR 704.3).
     pub fn touch(&self, theirs: bool) -> Touch {
-        let theirs = theirs && !self.asks_players();
-        let of = |t: Touch, l: &Leaf| t.and(touch(l.code, l.arg.0, l.filter.as_ref(), theirs));
-        self.leaves.iter().fold(Touch::NONE, of)
+        self.asked().fold(Touch::NONE, |t, (l, of)| {
+            let one = |theirs| touch(l.code, l.arg.0, l.filter.as_ref(), theirs);
+            let (payer, others) = of.who(theirs);
+            let own = if payer { one(false) } else { Touch::NONE };
+            t.and(own).and(if others { one(true) } else { Touch::NONE })
+        })
     }
 
-    /// [`of_itself`] for all its conditions.
+    /// [`of_itself`] for all its conditions but those that no payment changes, as whose turn it is.
     pub fn of_itself(&self) -> bool {
-        self.leaves
-            .iter()
-            .all(|l| of_itself(l.code, l.filter.as_ref()))
+        self.asked().all(|(l, of)| {
+            let f = l.filter.as_ref();
+            let kept = |theirs| touch(l.code, l.arg.0, f, theirs) == Touch::NONE;
+            of == Asked::Controller && of_itself(l.code, f) || kept(false) && kept(true)
+        })
     }
 }
 

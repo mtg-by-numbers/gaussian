@@ -414,7 +414,7 @@ pub(in crate::control) fn sources<
         return Ok(());
     }
     // A condition that no payment changes changes no count.
-    let some = conditional(cx);
+    let some = conditional(cx, seat);
     let board = !a.moves && (!some || steady::stays(cx, seat, a));
     // First with every amount that is what it is now ([`exact`]), where nothing in the question
     // could change one; where something could, once more without those.
@@ -464,7 +464,7 @@ fn counting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // Engine point (wrong): what leaves is taken to change every count.
             let doubt = b.varies || gx_state::mutant::on("judge-count-in-doubt");
             // Mana of different colours counts nothing: whatever leaves, it is what it is.
-            if whole || !reads.any || least(cx, &reads, &b)? {
+            if whole || !reads.any || least(cx, seat, &reads, &b)? {
                 // A count that is the same without all that could leave is whole too.
                 let stays = stays || board && reads.stay(false) && !doubt;
                 let whole = stays && b.left == 0;
@@ -504,6 +504,7 @@ fn read_as(b: &mut Asked, stays: bool, whole: bool) {
 /// count is all that a payment can take away, and nothing else changes with that (CR 611.3b).
 fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     reads: &counted::Reads,
     a: &Asked,
 ) -> Result<bool, Skip> {
@@ -514,7 +515,7 @@ fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !reads.board || gone == [0; SLOT_WORDS] {
         return Ok(true);
     }
-    let holding = holding(cx, given::Told::default())?;
+    let holding = holding(cx, seat, given::Told::default())?;
     Ok(gone.iter().zip(&holding).all(|(g, h)| g & h == 0))
 }
 
@@ -1409,7 +1410,7 @@ pub(in crate::control) fn life_taken(ab: &Ability<'_>) -> u32 {
 
 /// The life that `op`, damage or a loss of life, takes from a player at most: any amount where it
 /// is no constant. `None` for another op.
-fn lost(op: Op, consts: &[u32]) -> Option<u16> {
+pub(super) fn lost(op: Op, consts: &[u32]) -> Option<u16> {
     let at = match () {
         () if op.is(Opcode::LoseLife) => 1,
         () if op.is(Opcode::DealDamage) => 2,

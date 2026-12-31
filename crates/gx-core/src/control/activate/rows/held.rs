@@ -512,8 +512,9 @@ fn lacks((t, s): (&Seat, &State), (u, v): (&Seat, &State), open: bool) -> Option
     };
     let alike = |r: &Row, q: &Row| {
         slot(t, r.obj) == slot(u, q.obj)
-            && (r.ability, r.n, r.life, r.uses, r.flags)
-                == (q.ability, q.n, q.life, q.uses, q.flags)
+            && (r.ability, r.n, r.life, r.uses, r.near_flags())
+                == (q.ability, q.n, q.life, q.uses, q.near_flags())
+            && (r.far() || !q.far())
             && t.adds(r).copied().unwrap_or(Yield::default())
                 == u.adds(q).copied().unwrap_or(Yield::default())
             && t.costs(r).copied() == u.costs(q).copied()

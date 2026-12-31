@@ -190,9 +190,12 @@ fn there<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// paid the `way`-th way.
 fn of_face(prog: &dyn Program, card: u16, face: u8, way: u8) -> Option<Leg> {
     let recs = prog.casting(card, face);
-    let always = recs.iter().filter(|c| c.flags & flag::ADDITIONAL != 0);
-    let mut legs = always.copied().chain(nth_way(recs, way)).map(|c| c.alt);
-    legs.find(|l| l.kind != 0)
+    let mut always = recs.iter().filter(|c| c.flags & flag::ADDITIONAL != 0);
+    // A record is large and asked for with every listing: none is copied but for a choice.
+    match always.find(|c| c.alt.kind != 0) {
+        Some(c) => Some(c.alt),
+        None => nth_way(recs, way).map(|c| c.alt).filter(|l| l.kind != 0),
+    }
 }
 
 /// The leg of the required additional cost of the spell in `slot` (CR 601.2h),
@@ -331,9 +334,9 @@ pub(super) fn together<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(said.ok().flatten().unwrap_or(there))
 }
 
-/// Whether the leg `l`, which cannot be paid now, takes cards of the graveyard, or a permanent by its
-/// size, where the cost of a mana ability puts one there: mana abilities are used first (CR 601.2g, 601.2h). Whether that is enough, the
-/// search says.
+/// Whether the leg `l`, which cannot be paid now, takes cards of the graveyard where the cost of a mana ability
+/// puts one there, or a permanent by a size that a payment could change: mana abilities are used first (CR
+/// 601.2g, 601.2h). Whether that is enough, the search says.
 #[cold]
 #[inline(never)]
 pub(super) fn refilled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -341,9 +344,9 @@ pub(super) fn refilled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     l: &Leg,
 ) -> Result<bool, StepError> {
-    // CR 208.1: or another one is large enough once a permanent is given up.
-    let grows = steady::off::by_part(l) != 0 && steady::resizes(cx)?;
-    Ok((digs(l) || grows) && buries(cx, seat)?)
+    // CR 208.1: or one is large enough once a permanent is given up, or a player's life is another.
+    let grows = steady::off::by_part(l) != 0 && steady::resizes(cx, seat)?;
+    Ok(grows || digs(l) && buries(cx, seat)?)
 }
 
 /// The casting records of spell `o` in frame `f`, if it has a cost choice that is not announced yet.
@@ -511,7 +514,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// when a [`leg::TAP_UNTAPPED`] leg or one that [`uses_up`] permanents still needs [`tap_ok`]'s check against the mana it
 /// leaves; where that way of a choice costs mana, `own` takes `spell` with it added. Where only cards of the
 /// graveyard are wanting and a mana ability can
-/// put one there, the search says whether the leg can be paid ([`refilled`]).
+/// put one there, the search says whether the leg can be paid ([`refilled`]), and so it does where the leg asks for a
+/// size that a payment could change ([`steady::resizes`]).
 ///
 /// A mana ability can give the life that is wanting first, if the cast costs mana (CR 119.4, 601.2g):
 /// whether one does, the search says later (`twice::counted`, `twice::elsewhere`). `ask` is `None` for the
@@ -551,11 +555,15 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let spell = own.as_ref().unwrap_or(spell);
     let mut short = false;
-    if refuses(cx, seat, slot, &l, &mut short)? {
-        // Whether the search says that the cast is paid, though its leg cannot be yet.
-        if !refilled(cx, seat, &l)? {
-            return Ok(false);
-        }
+    let there = !refuses(cx, seat, slot, &l, &mut short)?;
+    // Whether the search says that the cast is paid, though its leg cannot be yet, or though what is large
+    // enough now can be too small once the mana is made (CR 208.1, 601.2g, 601.2h).
+    let asked = if there {
+        steady::off::by_part(&l) != 0 && steady::resizes(cx, seat)?
+    } else {
+        refilled(cx, seat, &l)?
+    };
+    if asked {
         let said = match ask {
             None => offered::cast(cx, seat, (slot, face, 0), offered::With::default()),
             // CR 118.9d: a cast for another cost, or from another zone, pays it too.
@@ -563,7 +571,11 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 offered::spell(cx, seat, (slot, card, face), (spell, symbols, way, false))
             }
         };
-        return Ok(said == Some(true));
+        if !there || said == Some(false) {
+            return Ok(said == Some(true));
+        }
+    } else if !there {
+        return Ok(false);
     }
     // A mana ability gives life first only if there is mana to pay.
     let free = |s: &Spell<'_>| s.cost == [0; 8] && prog.flex_pips(card, face).is_empty();

@@ -16,6 +16,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
 
 use super::super::pay::can_pay_life;
+use super::super::question::hand::has;
 use super::super::question::steady::{self, CASTS, PAYS};
 use super::potential::each::{different, one_of_each};
 use super::question::comes::gained;
@@ -374,6 +375,13 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(None);
     }
     *more = gives != Gives::default();
+    if board.others {
+        let far = parts::far(ab).filter(|&bits| bits == 0 || row.pick == 0);
+        let Some(bits) = far else {
+            return Ok(None);
+        };
+        row.flags |= bits;
+    }
     if hurts != 0 || *more {
         let told = row.life == 0 && !board.life;
         let told = told && (hurts == 0 || gains(cx, (seat, slot), ab) == Some(0));
@@ -543,6 +551,7 @@ impl Built {
             let y = w.add;
             let bare = w.row.only_taps()
                 && w.row.life == 0
+                && !w.row.far()
                 && !w.row.has(flag::OPEN)
                 && !w.more
                 && !w.said;
@@ -727,12 +736,11 @@ fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut goes = 0;
     for i in 0..b.t.objs {
         let slot = b.t.slots.get(usize::from(i)).copied().unwrap_or(0);
-        let word = board.gone.get(usize::from(slot) / 32).copied().unwrap_or(0);
-        if word >> (slot % 32) & 1 == 0 {
+        if !has(&board.gone, slot) {
             continue;
         }
         goes |= bit(i);
-        if board.there
+        if has(&board.there, slot)
             || b.t.go_open & bit(i) == 0 && {
                 board.triggers.hears(slot) || !closed::inert(cx, slot)
             }

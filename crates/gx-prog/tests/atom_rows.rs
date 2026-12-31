@@ -165,11 +165,12 @@ const PINNED: &[Pinned] = &[
         0,
         p::TARGETS,
     ),
+    // At the value 0: only "modified" reads counters (CR 700.9; `worn_atom.rs`).
     (
         "WORN",
         n::COUNTERS,
         cf::CHARS_CONTROLLER | cf::CHARS_SUBTYPES,
-        f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER,
+        f::ATTACH | f::CHARS_BASE | f::CONTROLLER,
         0,
         p::CELLS,
     ),

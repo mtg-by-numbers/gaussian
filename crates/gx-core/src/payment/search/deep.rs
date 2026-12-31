@@ -185,6 +185,16 @@ fn lost_row((from, could): (&Ask, Set), s: &State, to: (&Board, Set)) -> bool {
     })
 }
 
+/// Whether a row that can be used at the position `s` of `from`, where a step was made, is not the same in `to`: then
+/// a way that uses it before that step is another one than the same way with the step first.
+fn turned((from, s): (&Ask, &State), to: (&Board, Set)) -> bool {
+    let mut rows = from.seat.rows().iter();
+    rows.any(|r| {
+        let mut now = to.0.seat.rows().iter();
+        from.seat.can(r, s) && !now.any(|q| like((from, s, r), (to, q), true))
+    })
+}
+
 /// Whether `to` has a fee that `from` has not: the types of the mana made so far were chosen without it
 /// ([`Search::worse`]).
 fn new_fee(from: &Ask, to: &Board) -> bool {
@@ -219,6 +229,11 @@ fn like(
         fee: r.fee,
         pick: r.pick,
         cell: r.cell,
+        flags: if r.near_flags() == q.near_flags() {
+            r.flags
+        } else {
+            q.flags
+        },
         ..*q
     };
     let admits = |of: &[u128], r: &Row| at(of, usize::from(r.fee).wrapping_sub(1));
@@ -385,13 +400,16 @@ impl Search<'_, '_> {
             return false;
         };
         (run.positions, run.ways) = (self.positions, self.ways);
-        let after = (q.owe, self.end.first & !q.left);
+        let far = at(&self.seat.row, t.row.into()).far();
+        let after = (q.owe, self.end.first & !q.left, far);
         for way in 0.. {
             let mut there = None;
             let mut came = self.go_on(&way_to, way, (false, &mut there), after);
             // The step may have taken plain sources away, or put others in their place: their mana was
             // to be made before it. Nothing is made before a step that is taken now.
             let now = self.next.first.is_some() && t.depth == 0 && !later_first();
+            // Nor does what is only done to others look at the mana there is.
+            let now = now || far && there.is_some_and(|b| self.same_plain(&way_to, &b));
             if let (Came::Not, Some(_), false) = (&came, &there, now) {
                 match way_to.floats(self.ask) {
                     Some(all) if all.m != way_to.m => {
@@ -415,16 +433,27 @@ impl Search<'_, '_> {
         false
     }
 
+    /// Whether `path` makes no plain mana, all of which is still there on the board `to`, and nothing looks at
+    /// what is tapped.
+    fn same_plain(&self, path: &Plan, to: &Board) -> bool {
+        let left = to.plain.get(..usize::from(to.plains)).unwrap_or(&[]);
+        path.uses().iter().all(|u| u.from == 0)
+            && left == self.ask.play.plain
+            && to.state.spent == self.ask.state.spent
+            && self.seat.tap_open | to.seat.tap_open == 0
+    }
+
     /// Makes the way `path` to an open step and the step in its `way`-th way, and searches on from
     /// there. `there`: the board that is there then. `again`: that is known of the step without the plain
     /// mana that `path` makes before it. `owe`: how many of the abilities under way are so after it;
-    /// `could`: the objects with abilities that can have been begun before it.
+    /// `could`: the objects with abilities that can have been begun before it. `far`: whether the step is of a row
+    /// that does more to others alone ([`Row::far`]).
     fn go_on(
         &mut self,
         path: &Plan,
         way: u16,
         (again, there): (bool, &mut Option<Board>),
-        (owe, could): (u8, Set),
+        (owe, could, far): (u8, Set, bool),
     ) -> Came {
         let (Some(run), Some(out)) = (self.run.as_deref_mut(), self.out.as_deref_mut()) else {
             return Came::Stops;
@@ -497,7 +526,9 @@ impl Search<'_, '_> {
                 return Came::Paid;
             }
             Answer::No
-                if lost_row((self.ask, could), from.1, (&to, gone)) || new_fee(self.ask, &to) =>
+                if lost_row((self.ask, could), from.1, (&to, gone))
+                    || far && turned(from, (&to, gone))
+                    || new_fee(self.ask, &to) =>
             {
                 self.why = self.why.or(Some(Why::Open))
             }

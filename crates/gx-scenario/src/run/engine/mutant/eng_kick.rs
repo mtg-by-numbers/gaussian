@@ -67,6 +67,9 @@ group! {
     /// The window takes the mana of the plain sources for made before the ability it lists, which can turn one of them
     /// off (CR 601.2g). Engine point `pay-window-step-taken-after-the-lands` in `gx-core::payment::search`.
     StepTakenAfterTheLands,
+    /// No count of the permanents a player controls misses what is given up for mana (CR 601.2g, 611.3a). Engine
+    /// point `pay-window-count-ends-unseen` in `gx-core::control::question::steady`.
+    CountEndsUnseen,
     /// A card that another part of the same cost puts into the graveyard never pays for delve (CR 601.2h, 702.66a).
     /// Engine point `delve-before-the-other-costs` in `gx-core::payment::table`.
     DelveBeforeTheOtherCosts,
@@ -120,6 +123,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SpendingLocked, "mana-spending-locked-with-the-total"),
     (M::ManaPickOfRecords, "mana-pick-asks-the-records-alone"),
     (M::StepTakenAfterTheLands, "pay-window-step-taken-after-the-lands"),
+    (M::CountEndsUnseen, "pay-window-count-ends-unseen"),
     (M::DelveBeforeTheOtherCosts, "delve-before-the-other-costs"),
     (M::SearchBuriesWhatIsExiled, "search-buries-what-is-exiled"),
     (M::TeamworkCountsPowerOfNow, "teamwork-counts-power-of-now"),
@@ -157,7 +161,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CostMeasuresSizesOfNow,
         &["601.2h"],
-        &["a-real-cost-of-a-large-creature-is-not-paid-with-one-that-the-mana-makes-smaller"],
+        &[
+            "a-real-cost-of-a-large-creature-is-not-paid-with-one-that-the-mana-makes-smaller",
+            "a-real-cost-of-a-large-creature-is-not-paid-where-the-mana-gives-an-opponent-the-life-that-ends-its-size",
+        ],
     ),
     (
         M::SpendingLocked,
@@ -201,6 +208,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::OpenRowSeesNoDifference,
         &["605.3a"],
         &["a-cast-is-offered-where-the-small-creature-is-given-up-first-for-the-total-power-of-a-mana-ability"],
+    ),
+    (
+        M::CountEndsUnseen,
+        &["601.2g"],
+        &[
+            "a-real-artifact-that-gives-haste-is-offered-for-mana-only-after-the-haste-is-used",
+            "a-real-creature-is-given-up-for-mana-only-after-the-haste-that-it-gives-by-its-colours-is-used",
+        ],
     ),
     (
         M::StepTakenAfterTheLands,
@@ -403,6 +418,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SpendingLocked, "gx-core::control::cast"),
     (M::ManaPickOfRecords, "gx-core::control::question"),
     (M::StepTakenAfterTheLands, "gx-core::payment::search"),
+    (M::CountEndsUnseen, "gx-core::control::question"),
     (M::DelveBeforeTheOtherCosts, "gx-core::payment::table"),
     (M::SearchBuriesWhatIsExiled, "gx-core::control::question::packed"),
     (M::TeamworkCountsPowerOfNow, "gx-core::control::cast::required_cost"),

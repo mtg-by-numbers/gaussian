@@ -180,13 +180,14 @@ impl Seat {
             && self.can_pick(r, s).count_ones() >= u32::from(r.n)
     }
 
-    /// Whether the rules code has to make this step: its row is open, or a tap or a leaving in it is.
+    /// Whether the rules code has to make this step: its row is open, or a tap or a leaving in it is, or what it
+    /// does to others.
     pub fn open(&self, r: &Row, picks: Set) -> bool {
         let own = bit(r.obj);
         let stays = |g: Goes| matches!(g, Goes::Stays);
         let taps = r.taps(picks);
         let goes = when(!stays(r.own()), own) | when(!stays(r.picked()), picks);
-        r.has(flag::OPEN) || self.tap_open & taps != 0 || self.go_open & goes != 0
+        r.has(flag::OPEN) || r.far() || self.tap_open & taps != 0 || self.go_open & goes != 0
     }
 
     /// Makes the step in `s`, but for its mana: one that [`Self::may`] allows, with `picks` of

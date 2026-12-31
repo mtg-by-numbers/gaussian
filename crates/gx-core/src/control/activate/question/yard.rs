@@ -87,10 +87,14 @@ pub(super) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let gone = leaving(a);
     let held = gone != [0; SLOT_WORDS]
-        && holding(cx, super::super::super::question::given::Told::default())?
-            .iter()
-            .zip(&gone)
-            .any(|(h, g)| h & g != 0);
+        && holding(
+            cx,
+            seat,
+            super::super::super::question::given::Told::default(),
+        )?
+        .iter()
+        .zip(&gone)
+        .any(|(h, g)| h & g != 0);
     Ok((!held).then_some(gone))
 }
 

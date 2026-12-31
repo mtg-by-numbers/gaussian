@@ -386,7 +386,7 @@ fn awaits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         _ => {}
     }
-    let digs = digs || grows && steady::resizes(cx)?;
+    let digs = digs || grows && steady::resizes(cx, seat)?;
     // Another part of the cost can put the card there too, as a discard does: the search says it.
     Ok(digs && !rest::payable(cx, f, seat)? && packed::payable(cx, f) == Some(false))
 }

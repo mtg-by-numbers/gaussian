@@ -61,8 +61,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AnyConditionInDoubt,
         &["601.2f", "611.3a"],
         &[
-            "a-real-spell-is-not-castable-when-only-a-taxed-creature-with-a-condition-on-permanents-is-there",
-            "a-real-spell-is-not-castable-when-only-a-taxed-creature-with-a-condition-on-a-graveyard-is-there",
+            "a-real-spell-is-not-castable-when-only-taxed-creatures-are-there-and-one-gives-the-others-size-by-a-condition-on-permanents",
+            "a-real-spell-is-not-castable-when-only-taxed-creatures-are-there-and-one-gives-the-others-size-by-a-condition-on-a-graveyard",
         ],
     ),
     (M::OffAbilityInDoubt, &["601.2f", "106.7"], &["a-real-spell-is-not-castable-beside-mana-abilities-that-stay-off"]),
@@ -80,7 +80,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MoveFeltInAnyZone,
         &["601.2f", "611.3a"],
-        &["a-real-spell-is-not-castable-when-a-card-exiled-for-mana-is-not-what-a-condition-on-permanents-reads"],
+        &["a-real-spell-is-not-castable-when-a-card-exiled-for-mana-is-not-what-gives-the-creatures-of-an-opponent-size"],
     ),
 ];
 

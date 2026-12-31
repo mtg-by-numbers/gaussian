@@ -101,8 +101,19 @@ pub mod flag {
     pub const ENERGY: u8 = 1 << 3;
     /// Two bits from here: where the cost puts the source ([`super::Goes`]).
     pub const OWN: u32 = 4;
-    /// Two bits from here: where the cost puts what is picked ([`super::Goes`]).
+    /// Two bits from here: where the cost puts what is picked ([`super::Goes`]); where it picks nothing, one of
+    /// [`far`].
     pub const PICKED: u32 = 6;
+    /// What the effect does to the life of each other player, where a condition looks at that: the rules code
+    /// makes the step ([`super::Row::far`]).
+    pub mod far {
+        /// Each gets 1.
+        pub const GETS: u8 = 1 << super::PICKED;
+        /// Each loses 1.
+        pub const LOSES: u8 = 2 << super::PICKED;
+        /// The bits.
+        pub const BITS: u8 = 3 << super::PICKED;
+    }
 }
 
 /// One way to use one mana ability of one object. An ability has more than one row where its uses
@@ -151,6 +162,21 @@ impl Row {
             self.life as i8 as i32
         } else {
             self.life as i32
+        }
+    }
+
+    /// Whether it changes one thing that a [`State`] does not hold, the life of others ([`flag::far`]). All else
+    /// that the row says holds.
+    pub const fn far(&self) -> bool {
+        self.pick == 0 && self.flags & flag::far::BITS != 0
+    }
+
+    /// [`Self::flags`] without that.
+    pub const fn near_flags(&self) -> u8 {
+        if self.far() {
+            self.flags & !flag::far::BITS
+        } else {
+            self.flags
         }
     }
 
