@@ -12,6 +12,26 @@ group! {
     CostNumberTakenOnce,
     /// A cost change counts its controller's tally for the one of their opponents (CR 102.3).
     CostTallyReadsItsController,
+    /// A cost change counted by speed reads it as 0 (CR 702.179f).
+    CostSpeedNumberUnread,
+    /// A cost change counted by the power of the host reads it as 0 (CR 208.1, 301.5).
+    CostHostPowerUnread,
+    /// A static size counted by speed reads it as 0 (CR 702.179f).
+    SpeedStaticNumberUnread,
+    /// A face-down spell fails a face-down cost filter (CR 708.2a, 708.4).
+    FaceDownCostFilterUnread,
+    /// A cost filter reading a keyword family reads none (CR 702.170, 601.2f).
+    CostFilterFamilyUnread,
+    /// A reduction with a floor takes the cost below it (CR 601.2f).
+    AbilityCostFloorUnread,
+    /// A floor raises a cost that is already zero (CR 601.2f, 118.5).
+    AbilityCostFloorRaisesZero,
+    /// A floored reduction is lost instead of taking its mana off first (CR 601.2f).
+    AbilityCostFloorReductionLost,
+    /// A power that counts an ability's cost is taken once (CR 601.2f, 208.1).
+    AbilityCostNumberOnce,
+    /// A {X} ability loses the reduction with a floor instead of carrying it to X (CR 601.2f, 107.3a).
+    AbilityCostFloorXLost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,13 +42,35 @@ pub const POINTS: &[(M, &str)] = &[
         M::CostTallyReadsItsController,
         "cost-tally-reads-its-controller",
     ),
+    (M::CostSpeedNumberUnread, "cost-speed-number-unread"),
+    (M::CostHostPowerUnread, "cost-host-power-unread"),
+    (M::SpeedStaticNumberUnread, "speed-static-number-unread"),
+    (M::FaceDownCostFilterUnread, "face-down-cost-filter-unread"),
+    (M::CostFilterFamilyUnread, "cost-filter-family-unread"),
+    (M::AbilityCostFloorUnread, "ability-cost-floor-unread"),
+    (M::AbilityCostFloorRaisesZero, "ability-cost-floor-raises-zero"),
+    (M::AbilityCostFloorReductionLost, "ability-cost-floor-reduction-lost"),
+    (M::AbilityCostNumberOnce, "ability-cost-number-once"),
+    (M::AbilityCostFloorXLost, "ability-cost-floor-x-lost"),
 ];
 
 /// The wrong lowering each variant turns on.
 pub(super) const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::KeptNamesFirstOnly => Some("ban-of-names-keeps-the-first"),
-        M::KeptManaValueUnread | M::CostNumberTakenOnce | M::CostTallyReadsItsController => None,
+        M::KeptManaValueUnread
+        | M::CostNumberTakenOnce
+        | M::CostTallyReadsItsController
+        | M::CostSpeedNumberUnread
+        | M::CostHostPowerUnread
+        | M::SpeedStaticNumberUnread
+        | M::FaceDownCostFilterUnread
+        | M::CostFilterFamilyUnread
+        | M::AbilityCostFloorUnread
+        | M::AbilityCostFloorRaisesZero
+        | M::AbilityCostFloorReductionLost
+        | M::AbilityCostNumberOnce
+        | M::AbilityCostFloorXLost => None,
     }
 }
 
@@ -71,6 +113,56 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-fiend-counts-the-life-all-opponents-lost"],
     ),
+    (
+        M::CostSpeedNumberUnread,
+        &["702.179f", "601.2f"],
+        &["a-real-cost-less-by-speed-plain-ee89c719"],
+    ),
+    (
+        M::CostHostPowerUnread,
+        &["601.2f"],
+        &["a-real-cost-less-by-equipped-power-plain-2802069f"],
+    ),
+    (
+        M::SpeedStaticNumberUnread,
+        &["702.179f"],
+        &["a-real-cost-less-by-speed-plain-ee89c719"],
+    ),
+    (
+        M::FaceDownCostFilterUnread,
+        &["601.2f"],
+        &["a-real-face-down-spell-costs-less-plain-ff4b9723"],
+    ),
+    (
+        M::CostFilterFamilyUnread,
+        &["601.2f"],
+        &["a-real-adventure-permanent-costs-less-plain-06374e6d"],
+    ),
+    (
+        M::AbilityCostFloorUnread,
+        &["601.2f"],
+        &["a-real-ability-cost-floor-plain-9d5917d5"],
+    ),
+    (
+        M::AbilityCostFloorRaisesZero,
+        &["601.2f", "602.2b"],
+        &["a-real-ability-cost-floor-zero-not-raised-9d5917d5"],
+    ),
+    (
+        M::AbilityCostFloorReductionLost,
+        &["601.2f", "602.2b"],
+        &["a-real-ability-cost-floor-orders-the-reductions-f398d222"],
+    ),
+    (
+        M::AbilityCostNumberOnce,
+        &["601.2f"],
+        &["a-real-ability-cost-power-scale-f398d222"],
+    ),
+    (
+        M::AbilityCostFloorXLost,
+        &["601.2f", "602.2b"],
+        &["a-real-ability-cost-floor-x-plain-9d5917d5"],
+    ),
 ];
 
 /// The module each breaks.
@@ -81,5 +173,45 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::CostTallyReadsItsController,
         "gx-core::control::cast::costmods",
+    ),
+    (
+        M::CostSpeedNumberUnread,
+        "gx-core::control::cast::costmods::typed",
+    ),
+    (
+        M::CostHostPowerUnread,
+        "gx-core::control::cast::costmods::typed",
+    ),
+    (
+        M::SpeedStaticNumberUnread,
+        "gx-view::chars::scope::count::amount",
+    ),
+    (
+        M::FaceDownCostFilterUnread,
+        "gx-core::control::cast::costmods",
+    ),
+    (
+        M::CostFilterFamilyUnread,
+        "gx-core::control::cast::costmods",
+    ),
+    (
+        M::AbilityCostFloorUnread,
+        "gx-core::control::cast::costmods::abilities",
+    ),
+    (
+        M::AbilityCostFloorRaisesZero,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (
+        M::AbilityCostFloorReductionLost,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (
+        M::AbilityCostNumberOnce,
+        "gx-core::control::cast::costmods::abilities",
+    ),
+    (
+        M::AbilityCostFloorXLost,
+        "gx-core::control::activate::xcost",
     ),
 ];

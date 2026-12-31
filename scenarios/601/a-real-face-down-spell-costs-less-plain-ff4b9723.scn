@@ -1,0 +1,57 @@
+# CR 708.4, 601.2f, 603.2: after the attack trigger resolves, a face-down spell
+# costs {1} less this turn, so {2} pays the {3} face-down cast and the printed
+# face-up cost is not paid.
+scenario a-real-face-down-spell-costs-less-plain-ff4b9723
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle cost reduce face-down trigger multiplayer
+def "Stand-in ff4b9723" oracle ff4b9723-d5f1-40d2-aa35-fa3d2a6f4b5c
+def "Stand-in Fang" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+
+[setup]
+card p1 battlefield "Stand-in ff4b9723" as @mask
+card p1 hand "Stand-in Fang" as @fang
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mask p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+not-offered cast @fang
+not-offered cast @fang as face-down
+
+[actions]
+p1 op ADD_MANA p1 140544
+
+[expect]
+offered cast @fang as face-down
+not-offered cast @fang
+
+[actions]
+p1 cast @fang as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fang battlefield
+face-down @fang
+pool p1 0

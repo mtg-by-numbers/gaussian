@@ -198,6 +198,7 @@ impl Row {
         m: &gx_prog::costmod::CostMod,
         c: &Candidate,
         entry: Option<&ChEntry>,
+        family_face: Option<(u16, u8)>,
     ) -> bool {
         let mut fx = FilterCx {
             controller: self.ctl,
@@ -214,12 +215,22 @@ impl Row {
             None => c.sig & (u128::from(chars::kw::CHANGELING) << sig::KEYWORDS) != 0,
         };
         let expanded;
+        let family;
         let cand = if m.filter.reads_subtypes() && all_creature {
             expanded = Candidate {
                 subtypes: chars::filter_subtypes(prog, c.subtypes, true, &m.filter),
                 ..*c
             };
             &expanded
+        } else if m.filter.reads_family()
+            && let Some((card, face)) = family_face
+            && !gx_state::mutant::on("cost-filter-family-unread")
+        {
+            family = Candidate {
+                family: chars::face_family(prog, &m.filter, card, face),
+                ..*c
+            };
+            &family
         } else {
             c
         };
@@ -609,7 +620,7 @@ impl Active {
             };
             a.keep(row, m)?;
             let (c, e) = a.object_candidate(cx, o)?;
-            if row.covers(prog, m, &c, e.as_ref()) {
+            if row.covers(prog, m, &c, e.as_ref(), None) {
                 return Ok(Some(k));
             }
             from = k + 1;
@@ -624,6 +635,7 @@ impl Active {
         c: &Candidate,
         entry: Option<&gx_state::store::d06_layers::ChEntry>,
         grants: Option<&mut u8>,
+        family_face: Option<(u16, u8)>,
     ) -> (Pips, Pips, Pips) {
         let mut grants = grants;
         let (mut inc, mut red, mut only): (Pips, Pips, Pips) = ([0; 8], [0; 8], [0; 8]);
@@ -638,7 +650,7 @@ impl Active {
             let times = if m.flags & flag::TARGETING != 0 {
                 self.hits.get(i).copied().unwrap_or(0)
             } else {
-                u8::from(any_spell || r.covers(prog, m, c, entry))
+                u8::from(any_spell || r.covers(prog, m, c, entry, family_face))
             };
             if times == 0 {
                 continue;
@@ -766,7 +778,14 @@ pub(in crate::control) fn face_candidate(
         | at(seat, sig::CTL)
         | at(seat, sig::OWNER)
         | at(u64::from(gx_view::ce::part::zone_bit::STACK), sig::ZONE)
-        | at(SPELL_CARD, sig::STATUS)
+        | at(
+            if face_down.is_some() && !gx_state::mutant::on("face-down-cost-filter-unread") {
+                SPELL_CARD | u64::from(status::FACE_DOWN)
+            } else {
+                SPELL_CARD
+            },
+            sig::STATUS,
+        )
         | at(f.keywords, sig::KEYWORDS);
     // CR 202.3b: the back face of a transforming double-faced card uses its front face's mana value.
     let mana_value = if face_down.is_none()
@@ -925,6 +944,10 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         Some(hits) => hits,
         None => active.target_hits(cx, o)?,
     };
+    let family_face = {
+        let r = cx.g.regions();
+        r.slots.get(usize::from(o.slot)).map(|s| (s.card, s.face))
+    };
     let (mut c, e) = active.object_candidate(cx, o)?;
     // CR 202.3e: with the X asked about, not announced yet.
     c.mana_value = c.mana_value.saturating_add(cx.x_value);
@@ -933,7 +956,7 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         let from = cx.read(f.at as usize + super::FROM, 1) as u8;
         c.sig = with_origin(c.sig, from, None);
     }
-    Ok(active.apply(prog, &c, e.as_ref(), None))
+    Ok(active.apply(prog, &c, e.as_ref(), None, family_face))
 }
 
 /// Options describing the candidate cast [`pays`] evaluates.
@@ -1039,7 +1062,13 @@ fn apply_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 202.3e: with the X asked about.
     c.mana_value = c.mana_value.saturating_add(cx.x_value);
     let mut grants = 0u8;
-    let (inc, mut red, only) = active.apply(prog, &c, would.as_ref(), Some(&mut grants));
+    let (inc, mut red, only) = active.apply(
+        prog,
+        &c,
+        would.as_ref(),
+        Some(&mut grants),
+        Some((card, face)),
+    );
     for (r, p) in red.iter_mut().zip(own) {
         *r = r.saturating_add(p);
     }

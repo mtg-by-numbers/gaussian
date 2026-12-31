@@ -1,0 +1,31 @@
+# CR 601.2f, 118.5: a {0} mana ability of a creature is not raised by the
+# floor; the Elf's mana ability is offered with no mana.
+scenario a-real-ability-cost-power-zero-not-raised-f398d222
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce power floor creature mana multiplayer
+def "Stand-in f398d222" oracle f398d222-f8e7-4983-9a77-267adef7f551
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Stand-in f398d222" as @agatha
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+offered activate @elf 0
+
+[actions]
+p1 activate @elf ability 0
+
+[expect]
+pool p1 1
+tapped @elf

@@ -116,6 +116,9 @@ pub struct CostMod {
     pub when: u8,
     /// With [`flag::ABILITIES`], which abilities: the word of `gx_prog::spell::ability_sort`.
     pub which: u8,
+    /// A reduction that cannot reduce the whole mana cost below this many mana while the cost
+    /// is not zero (CR 601.2f): 0 for none.
+    pub floor: u8,
 }
 
 impl CostMod {
@@ -132,5 +135,6 @@ impl CostMod {
         tally: 0,
         when: 0,
         which: 0,
+        floor: 0,
     };
 }

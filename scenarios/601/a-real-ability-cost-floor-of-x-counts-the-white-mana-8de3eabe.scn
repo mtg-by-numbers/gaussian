@@ -1,0 +1,37 @@
+# CR 601.2f, 107.3a: X and one white, less two but not under one: the white one is the floor.
+scenario a-real-ability-cost-floor-of-x-counts-the-white-mana-8de3eabe
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce floor
+def "Stand-in Reducer" oracle 8de3eabe-9a8f-4865-beef-a4888c081d39
+def "Stand-in Archer" oracle 5973725c-6e1f-4d7e-bcef-3d867ea4c244
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Reducer" as @r
+card p1 battlefield "Stand-in Archer" as @archer
+card p1 battlefield "Stand-in Archer" as @other
+card p1 battlefield "Stand-in Plains" x 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @other p2
+p1 activate @archer
+
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4

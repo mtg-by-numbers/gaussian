@@ -29,9 +29,16 @@ pub(super) fn row(
         .iter()
         .enumerate()
         .any(|(i, n)| i != GENERIC && *n != 0);
-    if command || m.scale != Scale::Fixed || m.coloured_only || coloured {
+    let (scale, floor) = m.scale.bare();
+    if command || !matches!(scale, Scale::Fixed | Scale::Number(_)) || m.coloured_only || coloured {
         return Err("engine:ability cost change".into());
     }
+    let (by_number, tally) = match scale {
+        Scale::Fixed => (0, 0),
+        Scale::Number(_) if m.increase => return Err("engine:ability cost change".into()),
+        Scale::Number(_) => super::number_of(m)?,
+        _ => return Err("engine:ability cost change".into()),
+    };
     let (of, targeting) = match &m.spells {
         Filter::HasTargetMatching(_) if sort != Some(AbilitySort::Equip) => {
             return Err("engine:ability cost by target".into());
@@ -43,12 +50,15 @@ pub(super) fn row(
         flags: who_of(m.who)
             | flag::ABILITIES
             | targeting
+            | by_number
             | if m.increase { flag::INCREASE } else { 0 },
         pips,
         // The reader fills what the filter asks of the permanent (CR 607.2d, 109.5).
         filter: crate::filter::compile_with(of, Site::Other, st, fills::UNUSABLE)?,
         which: sort.map_or(0, crate::layout::ability_sort)
             | if mana { ability_sort::MANA } else { 0 },
+        tally,
+        floor,
         ..costmod::CostMod::NONE
     });
     Ok(())

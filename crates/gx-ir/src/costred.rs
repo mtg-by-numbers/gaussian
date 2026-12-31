@@ -80,6 +80,23 @@ pub enum Scale {
     /// time a cost is set for a static ability of a permanent, and once, as the effect is made, for
     /// an ability that an effect gives a player (CR 608.2h). Reductions of `Who::You` only.
     Number(crate::value::Value),
+    /// A reduction that cannot reduce the whole mana cost below `floor` while there is a cost to
+    /// reduce (CR 601.2f): the scale it multiplies, and the floor in mana.
+    Floored(Box<Scale>, u8),
+}
+
+impl Scale {
+    /// The scale itself and its floor, 0 for none (CR 601.2f).
+    #[must_use]
+    pub fn bare(&self) -> (&Scale, u8) {
+        match self {
+            Scale::Floored(inner, floor) => {
+                let (bare, inner_floor) = inner.bare();
+                (bare, (*floor).max(inner_floor))
+            }
+            s => (s, 0),
+        }
+    }
 }
 
 /// A static ability's change to the cost of spells or of activated abilities (CR 601.2f, 602.2b, 118.7).

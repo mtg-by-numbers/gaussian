@@ -1,0 +1,59 @@
+# CR 611.2b. An Aura that enchants a creature of its caster exiles a creature of another player
+# and makes the enchanted creature a copy of it until the Aura leaves the battlefield. When the Aura leaves,
+# the exiled card returns and the copy ends.
+scenario a-copy-until-the-aura-leaves-ends-with-it
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag oracle aura copy duration leave
+def "Stand-in Invasion" oracle 25443ea4-3177-4e29-a2b1-f3fee60b3205
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Beast" oracle df7f697e-6886-4897-a024-61ae225c1b34
+
+[setup]
+card p1 hand "Stand-in Invasion" as @inv
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Beast" as @theirs
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @inv target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @theirs exile
+zone @inv battlefield
+stats @mine 3 3
+subtype @mine Beast
+not-subtype @mine Bear
+
+[actions]
+p1 op DESTROY @inv
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @inv graveyard
+zone @theirs battlefield
+stats @mine 2 2
+subtype @mine Bear
+not-subtype @mine Beast
+

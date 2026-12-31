@@ -375,7 +375,8 @@ fn activation(abilities: &str, change: &str, floor: &str) -> String {
 }
 
 /// What activated abilities cost is a cost modifier too (CR 602.2b, 118.7): its sort, whether a mana ability is among
-/// them, and the source or the target that a filter reads. A floor and a source beside a target are refused.
+/// them, and the source or the target that a filter reads. A floor lowers to a floored scale; a source beside a
+/// target is refused.
 #[test]
 fn a_change_of_what_abilities_cost_lowers_to_a_cost_modifier() {
     use gx_ir::ability::AbilitySort;
@@ -398,8 +399,9 @@ fn a_change_of_what_abilities_cost_lowers_to_a_cost_modifier() {
     let m = lowered(&activation(&all(&[equip, source]), less, "null"));
     assert!(matches!(m.spells, Filter::HasTargetMatching(_)));
 
+    let m = lowered(&activation(equip, less, "1"));
+    assert_eq!(m.scale, Scale::Floored(Box::new(Scale::Fixed), 1));
     let refused = |x: &str| refusal(costred::ability(&json(x)).unwrap());
-    assert_ne!(refused(&activation(equip, less, "1")), "");
     let both = all(&[creature, source]);
     assert_eq!(refused(&activation(&both, less, "null")), "shape:ability cost source and target");
 }

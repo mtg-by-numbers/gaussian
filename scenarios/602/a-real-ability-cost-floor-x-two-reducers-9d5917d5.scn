@@ -1,0 +1,32 @@
+# CR 601.2f: two reducers each take {1} off but the floor of one keeps X = 1, 2 and 3 at {1}; one mana offers modes 0 to 3, not 4.
+scenario a-real-ability-cost-floor-x-two-reducers-9d5917d5
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activate cost reduce floor x
+def "Stand-in Reducer" oracle 9d5917d5-4fb3-4f37-9278-e08c1f73aae5
+def "Stand-in Staff" oracle 771f5e29-b4d1-4466-8510-ce3f89ad7173
+
+[setup]
+card p1 battlefield "Stand-in Reducer" as @r1
+card p1 battlefield "Stand-in Reducer" as @r2
+card p1 battlefield "Stand-in Staff" as @staff
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @staff
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode 3
+not-offered mode 4

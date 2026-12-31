@@ -110,12 +110,14 @@ fn scale(n: Num) -> Result<Scale, Refusal> {
                 Ok(Scale::PerPlayerCounter(k))
             }
             Expr::CommanderCasts(PlayerRef::You) => Ok(Scale::PerCommanderCast),
-            // CR 208.1, 500.4: the power of the source, or a count of this turn.
-            e @ (Expr::Of(Prop::Power, ObjRef::Source) | Expr::TurnHistory(..) | Expr::Sub(..)) => {
-                Ok(Scale::Number(super::enter::sums::opponents(Num::Expr(
-                    Box::new(e),
-                ))))
-            }
+            // CR 208.1, 500.4, 702.179f: the power of the source or its host, the seat's
+            // speed, or a count of this turn.
+            e @ (Expr::Of(Prop::Power, ObjRef::Source | ObjRef::AttachedToSource)
+            | Expr::Speed(PlayerRef::You)
+            | Expr::TurnHistory(..)
+            | Expr::Sub(..)) => Ok(Scale::Number(super::enter::sums::opponents(Num::Expr(
+                Box::new(e),
+            )))),
             _ => Err(shape("cost amount")),
         },
         _ => Err(shape("cost amount")),
@@ -179,6 +181,12 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
 }
 
 fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, Refusal> {
+    if rule
+        .get("floor")
+        .is_some_and(|v| !super::statics::is_inert(v))
+    {
+        return Err(shape("cost floor"));
+    }
     let m = rule.get("modifier").unwrap_or(&Value::Null);
     let (mk, body) = only(m).ok_or_else(|| shape("cost modifier"))?;
     let increase = mk == "Increase";

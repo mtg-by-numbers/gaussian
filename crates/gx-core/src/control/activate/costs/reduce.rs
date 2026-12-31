@@ -86,18 +86,31 @@ pub(in super::super) fn price<'p, G: GameStore>(
     let had = ab.cost != [0; 8];
     // Engine point (CR 118.5, 601.2f): wrong, what cost no mana costs none.
     let free = !had && gx_state::mutant::on("free-ability-stays-free");
-    let mut left = 0;
-    if let Some(n) = ab.cost.get_mut(GENERIC).filter(|_| !free) {
+    let mut carried = (0u8, 0u8, 0u8, 0usize);
+    if !free {
+        let mut out = ab.cost;
+        let defer = has_generic_x(&ab);
+        carried = settle(
+            &mut out,
+            ab.cost[GENERIC],
+            c.more,
+            c.less,
+            c.floored,
+            (c.floor, ab.hybrids()),
+            defer,
+        );
         // Engine point (CR 601.2f): wrong, what the printed cost has no more of is lost to the mana of X.
-        if !gx_state::mutant::on("ability-cost-cut-spares-x") {
-            left = after(0, (c.less, usize::from(*n).saturating_add(c.more)));
+        if gx_state::mutant::on("ability-cost-cut-spares-x") {
+            carried.0 = 0;
         }
-        *n = after(*n, (c.more, c.less));
+        ab.cost = out;
     }
     let by_target = c.by_target && !ab.effect.targets.is_empty();
     let bits = if by_target { priced::BY_TARGET } else { 0 };
     ab.with_priced(bits | if had { priced::HAD_MANA } else { 0 })
-        .with_cut_left(left)
+        .with_cut_left(carried.0)
+        .with_floor_cut(carried.1)
+        .with_floor(carried.2)
 }
 
 /// [`price`] of `ab`, `None` where nothing is left to count in its cost: one byte test for most programs.
@@ -120,10 +133,73 @@ pub(in super::super) fn known<
     Ok(Some(price(cx.g, &cx.d.view(), cx.env.derive.prog, at, *ab)))
 }
 
-/// `n` generic mana with `more` and then `less`: never less than none (CR 601.2f, 118.7).
-fn after(n: u8, (more, less): (usize, usize)) -> u8 {
+/// Whether `ab` has a `{X}` that any mana pays (CR 107.3a): its reductions wait for the X to be added.
+fn has_generic_x(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| {
+        l.kind == leg::X_MANA
+            && gx_prog::spell::x_colour(l.n).is_none()
+            && gx_prog::spell::x_symbols(l.n) > 0
+    })
+}
+
+/// Applies `more` and then the reductions `floored` (with `floor`) and `less` to `out`, with `n` its generic
+/// count before them (CR 601.2f): the increases first, then the floored reduction (the whole mana cost stays at
+/// least `floor` when it is not zero, and never above what it has; `hybrids` symbols of it are not in `out`), then the
+/// others. With `defer`, for a `{X}` cost, the increases apply and the reductions are handed back to the X instead. Returns what is left to the
+/// mana that is added later: the ordinary excess, the floored excess, and the floor.
+fn settle(
+    out: &mut Pips,
+    n: u8,
+    more: usize,
+    less: usize,
+    floored: usize,
+    (floor, hybrids): (u8, usize),
+    defer: bool,
+) -> (u8, u8, u8, usize) {
     let all = usize::from(n).saturating_add(more);
-    u8::try_from(all.saturating_sub(less)).unwrap_or(u8::MAX)
+    if defer {
+        out[GENERIC] = u8::try_from(all).unwrap_or(u8::MAX);
+        let cut = u8::try_from(less).unwrap_or(u8::MAX);
+        let fc = u8::try_from(floored).unwrap_or(u8::MAX);
+        return (cut, fc, floor, 0);
+    }
+    let typed = gx_prog::spell::typed_mana(out) + hybrids;
+    let mut left = all;
+    let mut floor_cut = 0usize;
+    if floored != 0 && !gx_state::mutant::on("ability-cost-floor-reduction-lost") {
+        let after = all.saturating_sub(floored);
+        let need = usize::from(floor).saturating_sub(typed);
+        let cap = if gx_state::mutant::on("ability-cost-floor-raises-zero") {
+            need
+        } else {
+            need.min(all)
+        };
+        left = after.max(cap);
+        let used = all.saturating_sub(left).min(floored);
+        floor_cut = floored - used;
+    }
+    let newg = left.saturating_sub(less);
+    let excess = less.saturating_sub(left);
+    out[GENERIC] = u8::try_from(newg).unwrap_or(u8::MAX);
+    let cut = u8::try_from(excess).unwrap_or(u8::MAX);
+    let fc = u8::try_from(floor_cut).unwrap_or(u8::MAX);
+    (cut, fc, floor, excess)
+}
+
+/// The generic mana that `added` more by X leaves in the cost of `ab`: the reductions its price carried come off
+/// the whole, the floor met (CR 107.3a, 601.2f).
+pub(in super::super) fn with_added(ab: &Ability<'_>, added: u8) -> u8 {
+    let mut out = ab.cost;
+    settle(
+        &mut out,
+        ab.cost[GENERIC],
+        usize::from(added),
+        usize::from(ab.cut_left()),
+        usize::from(ab.floor_cut()),
+        (ab.floor(), ab.hybrids()),
+        false,
+    );
+    out[GENERIC]
 }
 
 /// The total mana cost of `ab` of the object in `slot`, activated by `seat` (CR 601.2f, 602.2b). Before its
@@ -180,6 +256,7 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ab = now.as_ref().unwrap_or(ab);
     let mut out = ab.cost;
     let (mut more, mut less) = (0usize, 0usize);
+    let (mut floored, mut floor) = (0usize, 0u8);
     if target != 0 && ab.priced() & priced::BY_TARGET != 0 {
         let asked = Asked {
             seat,
@@ -196,7 +273,7 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             asked,
             Some(ObjRef::from_u32(target)),
         );
-        (more, less) = (c.more, c.less);
+        (more, less, floored, floor) = (c.more, c.less, c.floored, c.floor);
     }
     // Engine point: what costs more costs less.
     let more_bit = if gx_state::mutant::on("activation-cost-more-is-less") {
@@ -222,13 +299,22 @@ fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // What other objects take off beyond the printed cost comes off what is added here (CR 601.2f).
     more = usize::from(ab.after_cut(u8::try_from(more).unwrap_or(u8::MAX)));
-    if let Some(g) = out.get_mut(GENERIC) {
-        let all = usize::from(*g).saturating_add(more);
-        *g = after(*g, (more, less));
-        // Engine point: what the generic part has no more of takes coloured mana.
-        if less > all && gx_state::mutant::on("activation-cost-less-takes-colours") {
-            out = [0; 8];
-        }
+    let defer = has_generic_x(ab);
+    let (m, l, f, fl) = if defer {
+        (
+            more,
+            less.saturating_add(usize::from(ab.cut_left())),
+            floored.saturating_add(usize::from(ab.floor_cut())),
+            floor.max(ab.floor()),
+        )
+    } else {
+        (more, less, floored, floor)
+    };
+    let n = out[GENERIC];
+    let (_, _, _, excess) = settle(&mut out, n, m, l, f, (fl, ab.hybrids()), defer);
+    // Engine point: what the generic part has no more of takes coloured mana.
+    if excess > 0 && gx_state::mutant::on("activation-cost-less-takes-colours") {
+        out = [0; 8];
     }
     Ok(out)
 }
