@@ -924,6 +924,17 @@ was before it in the batch is done first). `control::replace::ran` does the rest
 - A draw that no routine makes pays one look at the kind of the top frame (`ran::resolves`), and only
   when some effect could replace it.
 
+"One or more cards" and "two or more cards" are about all the cards of one instruction (CR 121.2a), which such an
+effect meets before any of the single draws is looked at (CR 616.1g):
+
+- Where such an effect applies, `DRAW`, the draw step and the monarch's draw stage one row in place of their draws:
+  an `Act` with cause `act_kind::ABOUT_TO`, as for a scry, with the qualifier `DRAWS` and the number of cards in c
+  (`replace::whole_draw`). Its text runs as above, for the player who would draw, and "that many" is the number.
+- Two cards that an effect puts in place of one draw are such an instruction again (`drawn::again`). When no effect
+  is on it, it is its single draws again (`drawn::expands`).
+- An instruction of which that player can't draw even the first card is left alone: nothing takes the place of what
+  can't happen (CR 614.17c). One who may draw one of two cards "would draw two" (CR 121.2b).
+
 The same row and frame run what follows damage that was prevented, when a step of the static rewrite can't say
 it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::drawn::behind`):
 

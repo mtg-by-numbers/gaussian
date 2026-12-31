@@ -667,6 +667,7 @@ impl Program for OracleBook {
         fn name_count(&self) -> u32;
         fn named_face(&self, id: u32) -> Option<Face>;
         fn numbered_name(&self, number: u32) -> u32;
+        fn has_whole_draws(&self) -> bool;
         fn has_repl_defs(&self) -> bool;
         fn repl_token(&self, card: u16, rider: u16) -> u16;
         fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;

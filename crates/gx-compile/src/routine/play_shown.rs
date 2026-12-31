@@ -88,6 +88,7 @@ pub(super) fn may_cast(
         | ObjRef::Target(_)
         | ObjRef::TargetBecame(_)
         | ObjRef::Source
+        | ObjRef::SourceBecame
         | ObjRef::GrantingObject),
     ) = x.set
     {
@@ -112,7 +113,14 @@ fn cast_object(
     if (!x.free && (!may || any)) || !(x.count == 1 || any) || t.batched || !c.adds.is_empty() {
         return Err("engine:play cards set".into());
     }
-    let card = super::guards::resolve_obj(o, t)?;
+    // CR 400.7e: the source's own card after its move in this body, found by FOLLOW.
+    let card = match o {
+        ObjRef::SourceBecame if crate::toggle::on("source-became-cast-as-old-source") => {
+            super::guards::resolve_obj(ObjRef::Source, t)?
+        }
+        ObjRef::SourceBecame => super::follow::source_destination(t)?,
+        o => super::guards::resolve_obj(o, t)?,
+    };
     if x.spell_filter.is_some() || crate::effects::exiles_some(x).is_some() {
         let f = x.spell_filter.as_ref().unwrap_or(&Filter::Any);
         return crate::effects::cast_among(x, may && !any, f, c, t, |_, pick, _, t| {

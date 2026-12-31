@@ -6,12 +6,15 @@
 //! an effect that asks how many cards are in a hand or a library asks it anew for
 //! each: [`counted`].
 
-use super::{Event, K, Phase1, Rows, owner_of, result, slot_of};
+use super::{Event, K, Phase1, ReplError, Rows, owner_of, result, slot_of};
+use gx_prog::repl::qual;
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::act_kind;
 use gx_state::zone::{self, ZoneKind};
+use gx_view::ce::part::Program;
 use gx_view::ce::part::zone_bit;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex, drawn};
 
 /// The rows a candidate for `ev` at `cursor` is asked with: every row of the batch,
@@ -36,7 +39,7 @@ pub(crate) fn waits(rows: &Rows<'_>, cursor: usize) -> bool {
         && rows
             .rows()
             .get(cursor)
-            .is_some_and(|e| e.kind == K::Draw as u8 || (is_routine(e) && amount(e) == 0))
+            .is_some_and(|e| e.kind == K::Draw as u8 || in_its_place(e) || is_about_to(e))
         && apart(rows, cursor)
 }
 
@@ -51,8 +54,110 @@ pub(crate) fn runs(rows: &[Event], cursor: usize) -> bool {
 /// too, when that damage is gone and the row is the next one: it waits behind the others ([`behind`]).
 #[inline(always)]
 pub(super) fn in_place(rows: &[Event], cursor: usize) -> bool {
-    rows.get(cursor)
-        .is_some_and(|e| is_routine(e) && amount(e) == 0)
+    rows.get(cursor).is_some_and(in_its_place)
+}
+
+/// Whether `e` is a routine that stands where one draw stood, or all the draws of one instruction.
+#[inline(always)]
+fn in_its_place(e: &Event) -> bool {
+    is_routine(e) && (amount(e) == 0 || e.c() == WHOLE)
+}
+
+/// The third operand of a routine in place of all the draws of one instruction: no object has this number.
+pub(crate) const WHOLE: u32 = u32::MAX;
+
+/// The row of `seat` about to draw `n` cards, one instruction (CR 121.2a).
+pub(crate) fn about_to_draw(seat: u8, n: u32) -> Event {
+    let what = u32::from(qual::DRAWS) | n.min(u32::from(u16::MAX)) << 8;
+    Event::new(K::Act, 0)
+        .with_cause(act_kind::ABOUT_TO)
+        .with_c(what)
+        .with_seat(seat)
+}
+
+/// Whether `ev` is a player about to draw, by one instruction.
+#[inline(always)]
+pub(super) fn is_about_to_draw(ev: &Event) -> bool {
+    is_about_to(ev) && ev.c() & 0xFF == u32::from(qual::DRAWS)
+}
+
+/// The draws that an effect made at row `at` of the draw that was there, in a batch of `had` rows, are one
+/// instruction: where some effect is on such a one, they become one row that is about to draw them all, which it
+/// meets before any of them is looked at (CR 121.2a, 616.1f, 616.1g).
+#[inline(always)]
+pub(super) fn again<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ic: (&ReplIndex<'_>, &View<'_>),
+    rows: &mut Rows<'_>,
+    (at, was, had): (usize, &Event, usize),
+) {
+    if was.kind == K::Draw as u8 && ic.0.kinds() & K::Act.mask() != 0 {
+        regroup(g, prog, ic, rows, (at, was, had));
+    }
+}
+
+/// The rest of [`again`].
+#[cold]
+#[inline(never)]
+fn regroup<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    rows: &mut Rows<'_>,
+    (at, was, had): (usize, &Event, usize),
+) {
+    // Engine point (CR 121.2a, 616.1f, wrong): only what a spell or ability says is an instruction.
+    let Some(more) = (rows.n.checked_sub(had))
+        .filter(|_| !gx_state::mutant::on("doubled-draw-is-no-instruction"))
+    else {
+        return;
+    };
+    let made = rows.ev.get(at..=at + more).unwrap_or(&[]);
+    let is_draw = |e: &&Event| e.kind == K::Draw as u8;
+    let Some((k, first)) = made.iter().enumerate().find(|(_, e)| is_draw(e)) else {
+        return;
+    };
+    let (at, first) = (at + k, *first);
+    let same = |e: &&Event| is_draw(e) && e.seat() == first.seat();
+    let n = made.iter().skip(k).take_while(same).count();
+    if n == 1 && first.seat() == was.seat() && more == 0 {
+        return;
+    }
+    let row = about_to_draw(first.seat(), n as u32);
+    let row = Event {
+        batch: first.batch,
+        ..row
+    };
+    let had = rows.applied_of(at);
+    let stopped = super::probe(g, prog, idx, ch, &first, &had, &[]);
+    // CR 614.17c: nothing else happens in place of a draw that can't happen.
+    if !repl_index::is_empty(&stopped) && super::narrow(idx, &stopped).1
+        || repl_index::is_empty(&super::probe(g, prog, idx, ch, &row, &had, &[]))
+    {
+        return;
+    }
+    for _ in 1..n {
+        rows.remove(at + 1);
+    }
+    if let Some(e) = rows.ev.get_mut(at) {
+        *e = row;
+    }
+}
+
+/// Row `at`, a player about to draw, that no effect is on after all: its draws take its place, looked at one by
+/// one (CR 121.2). Whether it was such a row.
+#[inline(always)]
+pub(super) fn expands(rows: &mut Rows<'_>, at: usize, ev: &Event) -> Result<bool, ReplError> {
+    if !is_about_to_draw(ev) {
+        return Ok(false);
+    }
+    let one = Event::draw(ev.batch, ev.seat(), 0);
+    *rows.ev.get_mut(at).ok_or(ReplError::Staging)? = one;
+    for _ in 1..ev.c() >> 8 {
+        rows.insert_child(at, one)?;
+    }
+    Ok(true)
 }
 
 /// Whether `ev` is a routine, run in place of a draw or after damage.

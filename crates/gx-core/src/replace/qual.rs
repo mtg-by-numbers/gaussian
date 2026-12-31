@@ -119,7 +119,7 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
         None if e.qualifier == qual::LATER_DRAW => {
             ev.event_kind() == Some(K::Draw) && super::drawn::later(g, ev)
         }
-        None if (qual::EXPLORES..=qual::SCRIES).contains(&e.qualifier) => {
+        None if is_about(e.qualifier) => {
             // Engine point (CR 614.1a): wrong, whichever action it is.
             let any = gx_state::mutant::on("keyword-action-of-any-kind");
             super::drawn::is_about_to(ev) && (any || ev.c() & 0xFF == u32::from(e.qualifier))
@@ -135,6 +135,12 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
         }
         None => super::chance::qual_ok(e.qualifier, ev),
     }
+}
+
+/// Whether the qualifier `q` is of what is about to be done.
+#[inline]
+fn is_about(q: u8) -> bool {
+    (qual::EXPLORES..=qual::SCRIES).contains(&q) || q == qual::DRAWS
 }
 
 /// Whether `ev` is a permanent becoming suspected (CR 701.60a).

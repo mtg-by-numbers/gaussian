@@ -231,6 +231,15 @@ fn exile_many(
 ) -> Option<Result<(), Refusal>> {
     Some(match s {
         ObjSet::ChosenUpTo(x) if d == Destination::Exile && !end => exile_chosen(x, c, t),
+        // CR 610.3, 610.3b: the card a pick chose is exiled until the source leaves; a card
+        // from a hand returns to its owner's hand, a permanent to the battlefield.
+        ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) if d == Destination::Exile && !end => {
+            let f = match s {
+                ObjSet::MovedWhere(_, f) => f.as_ref(),
+                _ => &Filter::Any,
+            };
+            exile_picked(*k, f, c, t)
+        }
         _ if is_group(s, d, end, t) => exile_group(c, t),
         _ if is_zone(s, d, t) && end => exile_zone(s, c, t),
         _ if is_zone(s, d, t) => exile_all(s, c, t),
@@ -352,6 +361,58 @@ fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         hold(0, ROUTINE, t);
     }
     super::linked::moved(0, 5, t)?;
+    let after = t.pc();
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{after}");
+    }
+    t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// Compiles `Move(Moved(k), Exile)` after a pick (`Selected(r)`), a later `ReturnAfter`
+/// reading it (CR 610.3, 610.3b): when the source has left nothing is exiled; else the picked
+/// cards that are still in a hand go to exile with a return to hand, and the others with a
+/// return to the battlefield.
+fn exile_picked(k: u8, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() || t.batched {
+        return Err(REFUSED.into());
+    }
+    let a = t.reg()?;
+    let left = guard(a, t);
+    let hand = super::sacrifice::free_set(t, "until")?;
+    t.lines.push(format!("SET_OP s{hand}, s{hand}, #0"));
+    let only = |extra: Filter| match f {
+        Filter::Any => extra,
+        f => Filter::AllOf(vec![f.clone(), extra]),
+    };
+    super::mill_this_way::each_moved(k, &only(Filter::Zone(Zone::Hand)), false, c, t, |o| {
+        format!("SET_ADD s{hand}, {o}, #0")
+    })?;
+    let rest = super::sacrifice::free_set(t, "until")?;
+    t.lines.push(format!("SET_OP s{rest}, s{rest}, #0"));
+    super::mill_this_way::each_moved(
+        k,
+        &only(Filter::Not(Box::new(Filter::Zone(Zone::Hand)))),
+        false,
+        c,
+        t,
+        |o| format!("SET_ADD s{rest}, {o}, #0"),
+    )?;
+    t.lines.push(format!("MOVE_SET s{hand}, #5, #3"));
+    super::linked::moved(hand, super::linked::EXILE, t)?;
+    if !crate::toggle::on("until-return-dropped") {
+        let to = if crate::toggle::on("until-picked-returns-battlefield") {
+            ROUTINE
+        } else {
+            ROUTINE_HAND
+        };
+        hold(hand, to, t);
+    }
+    t.lines.push(format!("MOVE_SET s{rest}, #5, #3"));
+    super::linked::moved(rest, super::linked::EXILE, t)?;
+    if !crate::toggle::on("until-return-dropped") {
+        hold(rest, ROUTINE, t);
+    }
     let after = t.pc();
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");

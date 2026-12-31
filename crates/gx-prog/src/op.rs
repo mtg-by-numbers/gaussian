@@ -218,6 +218,8 @@ pub mod life_for {
 /// naming the destination register (1 if it would turn, 0 otherwise; no event is staged).
 pub mod face_can {
     const PROBE: u16 = 0x10;
+    const TURN_UP: u16 = 0x20;
+    const CARD: u16 = 0x40;
 
     /// Packs destination register `dst` into a `SET_FACE` probe operand.
     pub const fn pack(dst: u8) -> u16 {
@@ -227,6 +229,41 @@ pub mod face_can {
     /// The destination register if `c` is a probe operand, else `None`.
     pub const fn unpack(c: u16) -> Option<u8> {
         if c & PROBE != 0 {
+            Some((c & 15) as u8)
+        } else {
+            None
+        }
+    }
+
+    /// Packs destination register `dst` into a `SET_FACE` probe operand asking whether the
+    /// permanent can be turned face up (CR 701.40g, 701.58g, 708.8): one that is face down and
+    /// not an instant or sorcery card; a spell card is revealed by the probe.
+    pub const fn pack_turn_up(dst: u8) -> u16 {
+        TURN_UP | (dst as u16 & 15)
+    }
+
+    /// Packs destination register `dst` into a `SET_FACE` probe operand asking whether the card
+    /// that represents the face-down permanent is a creature card (CR 701.20a, 708.2a).
+    pub const fn pack_creature_card(dst: u8) -> u16 {
+        pack_turn_up(dst) | CARD
+    }
+
+    /// Whether the turn-up probe operand `c` is the creature-card test.
+    pub const fn asks_card(c: u16) -> bool {
+        c & CARD != 0
+    }
+
+    /// The destination register of the probe operand `c` of either kind, else `None`.
+    pub const fn dest(c: u16) -> Option<u8> {
+        match unpack(c) {
+            None => unpack_turn_up(c),
+            d => d,
+        }
+    }
+
+    /// The destination register if `c` is a turn-up probe operand, else `None`.
+    pub const fn unpack_turn_up(c: u16) -> Option<u8> {
+        if c & TURN_UP != 0 {
             Some((c & 15) as u8)
         } else {
             None

@@ -250,6 +250,33 @@ pub(in super::super) fn by_target(ab: &Ability<'_>) -> bool {
         || ab.priced() & priced::BY_TARGET != 0
 }
 
+/// The number X a text-defined activation cost of `ab` counts for `slot`, when it has one: the count
+/// of its "costs more" leg(s) that name no target (CR 107.3c, 602.2b), else `None`.
+pub(in crate::control::activate) fn text_x<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<Option<u32>, StepError> {
+    let mut found = None;
+    for l in ab.costs {
+        if l.kind == leg::MANA_CHANGE && l.n & leg::MORE != 0 && l.n & leg::CHANGE_BY_TARGET == 0 {
+            let n = counted(cx, (seat, slot, 0), (ab, l))?;
+            found = Some(
+                found
+                    .unwrap_or(0u32)
+                    .saturating_add(u32::try_from(n).unwrap_or(u32::MAX)),
+            );
+        }
+    }
+    Ok(found)
+}
+
 /// [`total`] with `target` as the ability's first target, 0 for none.
 #[inline]
 pub(in super::super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

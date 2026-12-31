@@ -1,0 +1,38 @@
+# p1's creature (Oracle id 58582fac) adds a card to each instruction to draw while p1 has one card or none
+# in hand. p1 casts a creature (Oracle id c7530ecd) with X = 0: it enters and p1 is instructed to draw no
+# cards. No card is drawn, so there is nothing to add to.
+scenario a-real-sphinx-adds-nothing-to-a-draw-of-no-cards
+cites 614.7
+source cr-rule 614.7
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Deep Sphinx" oracle 58582fac-4c42-4a1c-9ab1-4a892b500da4
+def "Stand-in Archmage" oracle c7530ecd-e22f-41e7-a76b-de32809901c8
+
+[setup]
+card p1 battlefield "Deep Sphinx" as @s
+card p1 hand "Stand-in Archmage" as @mage
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mage x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mage battlefield
+count p1 hand 0
+count p1 library 6

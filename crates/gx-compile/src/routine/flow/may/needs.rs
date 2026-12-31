@@ -27,6 +27,11 @@ enum Need {
     Found(ObjSet),
     /// The object can make the `SET_FACE` change `code` (CR 701.27, 701.28, 710.4).
     Face(ObjRef, u8),
+    /// The object can be turned face up: it is face down and its card is not an instant or
+    /// sorcery (CR 701.40g, 701.58g, 708.8).
+    TurnUp(ObjRef),
+    /// Register `r` says so: the source was still there for this body to exile it (CR 400.7).
+    Was(u8),
 }
 
 /// The one object `s` is, by a name [`Need::There`] can ask about.
@@ -118,8 +123,11 @@ fn needs(e: &Effect, t: &Text<'_>) -> Vec<Need> {
             let host = hosts.map(|among| Need::AuraHost(*card, among));
             host.into_iter().chain([Need::Found(set.clone())]).collect()
         }
+        // The card the source became by this body's exile: there to be cast only if the source
+        // was still there, and where the exile put it.
+        Effect::PlayCards(x) if x.set == ObjSet::One(ObjRef::SourceBecame) => became(&x.set, t),
         Effect::KeywordAct(k) => match &**k {
-            KeywordAct::TurnFaceUp(s) => state(s, Filter::FaceDown),
+            KeywordAct::TurnFaceUp(s) => turn_up(s).unwrap_or_else(|| state(s, Filter::FaceDown)),
             KeywordAct::Suspect(s) => there(one(s).as_slice()),
             _ => Vec::new(),
         },
@@ -138,6 +146,28 @@ fn needs(e: &Effect, t: &Text<'_>) -> Vec<Need> {
     }
 }
 
+/// What a cast of `set`, the card the source became, needs, when this body exiled it.
+fn became(set: &ObjSet, t: &Text<'_>) -> Vec<Need> {
+    let found = |r| vec![Need::Was(r), Need::Found(set.clone())];
+    t.was_there.map(found).unwrap_or_default()
+}
+
+/// What "turn it face up" needs of one object; `None` for a set, and for the event's object,
+/// which is asked about as a set of one (`evmember`), as for any state.
+fn turn_up(s: &ObjSet) -> Option<Vec<Need>> {
+    one(s)
+        .filter(|o| *o != ObjRef::EventSubject)
+        .map(|o| vec![Need::TurnUp(o)])
+}
+
+/// Whether `s` is a union of targets and of sets that are none.
+pub(super) fn beside_target(s: &ObjSet) -> bool {
+    let target = |p: &ObjSet| matches!(p, ObjSet::One(ObjRef::Target(_)));
+    // Test-only wrong compile (CR 608.2b): the pick is asked only while the target is there.
+    matches!(s, ObjSet::Union(v) if v.iter().any(target) && !v.iter().all(target))
+        && !crate::toggle::on("pick-beside-target-waits-for-target")
+}
+
 /// Whether [`can`] has a test for `e`: an action the state of the objects it names can make impossible
 /// ([`needs`]).
 pub(in crate::routine) fn can_be_impossible(e: &Effect, t: &Text<'_>) -> bool {
@@ -145,7 +175,7 @@ pub(in crate::routine) fn can_be_impossible(e: &Effect, t: &Text<'_>) -> bool {
 }
 
 /// "The source is on the battlefield" still (CR 400.7).
-pub(super) fn source_there() -> C {
+pub(in crate::routine) fn source_there() -> C {
     C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield))
 }
 
@@ -210,6 +240,7 @@ fn met(need: Need, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal
             Ok(format!("r{n}"))
         }
         Need::Found(set) => found(&set, c, t),
+        Need::Was(r) => Ok(format!("r{r}")),
         Need::Face(ObjRef::EventSubject, code) => {
             let some = t.reg()?;
             t.lines.push(format!("LOAD r{some}, #0"));
@@ -227,6 +258,13 @@ fn met(need: Need, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal
             let d = t.reg()?;
             let probe = gx_prog::op::face_can::pack(d);
             t.lines.push(format!("SET_FACE {obj}, #{code}, #{probe}"));
+            Ok(format!("r{d}"))
+        }
+        Need::TurnUp(o) => {
+            let obj = crate::routine::resolve_obj(o, t)?;
+            let d = t.reg()?;
+            let probe = gx_prog::op::face_can::pack_turn_up(d);
+            t.lines.push(format!("SET_FACE {obj}, #0, #{probe}"));
             Ok(format!("r{d}"))
         }
     }
@@ -276,7 +314,7 @@ pub(super) fn no_target(e: &Effect, t: &Text<'_>) -> bool {
     let needs = needs(e, t);
     let known = |n: &Need| {
         let on = [ObjRef::Source, ObjRef::EventSubject];
-        matches!(n, Need::There(o, _) | Need::Face(o, _) if on.contains(o))
+        matches!(n, Need::There(o, _) | Need::Face(o, _) | Need::TurnUp(o) if on.contains(o))
     };
     !needs.is_empty() && needs.iter().all(known)
 }

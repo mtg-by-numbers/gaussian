@@ -1,0 +1,39 @@
+# p1's creature (Oracle id 58582fac) adds a card to each instruction to draw while p1 has one card or none
+# in hand. p1 has two more cards in hand as the spell (Oracle id 8f32ceb2) resolves, and draws the two
+# cards it says.
+scenario a-real-sphinx-adds-nothing-with-two-cards-in-hand
+cites 121.2a
+source cr-rule 121.2a
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Deep Sphinx" oracle 58582fac-4c42-4a1c-9ab1-4a892b500da4
+def "Two Pages" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Deep Sphinx" as @s
+card p1 hand "Two Pages" as @w
+card p1 hand "Moss Bear" as @a
+card p1 hand "Moss Bear" as @b
+mana p1 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 hand 4
+count p2 hand 0
+count p3 hand 0
+count p4 hand 0

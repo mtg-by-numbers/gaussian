@@ -25,6 +25,7 @@ impl Driver<'_> {
             costs,
             producing,
             hold,
+            x,
             ..
         } = a
         else {
@@ -46,7 +47,7 @@ impl Driver<'_> {
         // action are its answers (CR 603.3c, 603.3d, 708.8).
         let asks = kind == Special::TurnUp && *hold;
         let driven = self.drive_special(
-            (at, *by, kind, *hold),
+            (at, *by, kind, *hold, *x),
             (source, &h, creating.as_deref()),
             (
                 targets.is_empty() || asks,
@@ -86,7 +87,7 @@ impl Driver<'_> {
         };
         let hold = self.next_pays_or_cancels(at, by);
         self.drive_special(
-            (at, by, Special::EndEffect, hold),
+            (at, by, Special::EndEffect, hold, None),
             ("", &h, None),
             (true, true, false),
         )
@@ -94,7 +95,7 @@ impl Driver<'_> {
 
     fn drive_special(
         &mut self,
-        (at, by, kind, hold): (usize, usize, Special, bool),
+        (at, by, kind, hold, x): (usize, usize, Special, bool, Option<u32>),
         (source, h, creating): (&str, &str, Option<&str>),
         (no_targets, no_costs, has_producing): (bool, bool, bool),
     ) -> Result<(), Refusal> {
@@ -110,6 +111,9 @@ impl Driver<'_> {
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, by);
         let (verb, mut args) = special_verb(kind, h);
+        if let Some(x) = x {
+            args.extend([Arg::Word("x".into()), Arg::Int(i64::from(x))]);
+        }
         if hm {
             args.push(Arg::Word("hold-mana".into()));
         }
@@ -118,6 +122,9 @@ impl Driver<'_> {
             self.eng.set_autopay(false);
         }
         let res = self.apply(by, verb, args).and_then(|()| {
+            if let Some(x) = x {
+                self.answer_named_x(by, x)?;
+            }
             if manual && self.mana_window_for(by)? {
                 self.pay_auto(at, by)?;
             }
@@ -139,6 +146,18 @@ impl Driver<'_> {
             self.settle_combat_after_cast(at)?;
         }
         Ok(())
+    }
+}
+
+impl Driver<'_> {
+    /// The X a special action names answers the question the action asks for it
+    /// (CR 107.3a, 702.37e); an action that asks for none has no X to name, and one
+    /// that cannot be paid stays refused.
+    fn answer_named_x(&mut self, by: usize, x: u32) -> Result<(), Refusal> {
+        if self.pending_choice()?.is_none_or(|p| p.topic != "announce") {
+            return Err(Refusal::illegal("no X is asked for"));
+        }
+        self.choose_x(by, i64::from(x))
     }
 }
 

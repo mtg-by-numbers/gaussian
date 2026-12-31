@@ -718,6 +718,64 @@ pub(in crate::run::engine) struct Asks {
     pub(in crate::run::engine) forages: bool,
 }
 
+/// The "may" bits of a face's rules text, reminder text left out (CR 207.2, 608.2d).
+pub(in crate::run::engine) mod may {
+    /// Somebody may do something, or "you" may stop it ("unless you").
+    pub(in crate::run::engine) const ANY: u8 = 1;
+    /// Somebody other than "you" may.
+    pub(in crate::run::engine) const OTHER: u8 = 2;
+    /// "Learn" (CR 701.48a).
+    pub(in crate::run::engine) const LEARN: u8 = 4;
+    /// Every "may" is said of the player a target names: the one it is, or its
+    /// controller. No "you may" and no "each" or "any" player's.
+    pub(in crate::run::engine) const TOLD: u8 = 8;
+
+    /// Who a "may" is said of when the spell's target tells who that is.
+    const NAMED: [&str; 3] = ["controller ", "that player ", "that opponent "];
+    /// A further "may" of the same player.
+    const AGAIN: [&str; 2] = ["they ", "and "];
+
+    /// Reads the bits from `text`.
+    pub(in crate::run::engine) fn bits(text: &str) -> u8 {
+        let mut plain = String::new();
+        let mut depth = 0u32;
+        for c in text.chars() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ if depth == 0 => plain.extend(c.to_lowercase()),
+                _ => {}
+            }
+        }
+        let mut out = 0;
+        let word = |w: &str| w == "learn";
+        if plain.split(|c: char| !c.is_alphabetic()).any(word) {
+            out |= LEARN;
+        }
+        if plain.contains("unless you ") {
+            out |= ANY;
+        }
+        let (mut named, mut rest) = (false, false);
+        for (at, _) in plain.match_indices("may ") {
+            out |= ANY;
+            let before = &plain[..at];
+            if !before.ends_with("you ") {
+                out |= OTHER;
+            }
+            let said_of = |who: &&str| before.ends_with(*who);
+            if NAMED.iter().any(said_of) {
+                named = true;
+            } else if !AGAIN.iter().any(said_of) {
+                rest = true;
+            }
+        }
+        if named && !rest {
+            out |= TOLD;
+        }
+        out
+    }
+}
+
 /// Reads [`Asks`] from `text`.
 pub(super) fn asks(text: &str) -> Asks {
     Asks {

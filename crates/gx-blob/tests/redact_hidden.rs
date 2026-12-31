@@ -634,3 +634,50 @@ fn blanked_hidden_owner_link_zero_stays_blank_and_public_slot0_inc16_rewrites() 
         assert_eq!(seat_blob(&dec, 0), b, "slot0_hidden={slot0_hidden}: idempotent");
     }
 }
+
+/// CR 800.4a, 406.3 (#7825): a card of p2's library lies face down, nobody is shown which, and then p2 leaves. The
+/// rows that named it stay. p1, who saw the slots of both cards while they were on the battlefield, gets the same
+/// copy whichever of the two it was.
+#[test]
+fn rows_about_a_departed_players_cards_name_no_slot_of_theirs() {
+    use gx_blob::canon::link_tag;
+
+    let build = |which: usize| {
+        let (mut g, mut d, [a, b, _c]) = known_library_board();
+        let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+        let lib = pack_dest(zone::library(1), Pos::Bottom);
+        let exile = pack_dest(zone::exile(N), Pos::Bottom);
+        let pub_obj = em(&mut g, &mut d, Event::zone_move(0, 20, bf, Cause::Create).with_b(500), &[]);
+        // Both are seen on the battlefield and go back into the library.
+        for si in [a, b] {
+            let o = g.obj(si).unwrap().to_u32();
+            let o = em(&mut g, &mut d, Event::zone_move(1, o, bf, Cause::Effect), &[]);
+            em(&mut g, &mut d, Event::zone_move(2, o, lib, Cause::Effect), &[]);
+        }
+        let o = g.obj([a, b][which]).unwrap().to_u32();
+        let down = em(&mut g, &mut d, Event::zone_move(3, o, exile, Cause::Effect), &[]);
+        em(&mut g, &mut d, Event::new(K::Conceal, 3).with_a(down).with_b(0xF), &[]);
+        zone::set_bit(&mut g.links_free, 0, false);
+        (g.links[0].owner, g.links[0].link, g.links[0].value) = (pub_obj, 0x0001, link_tag(down));
+        zone::set_bit(&mut g.delayed_free, 0, false);
+        (g.delayed[0].source, g.delayed[0].named) = (pub_obj, down);
+        (g, d, down)
+    };
+    let ((mut ga, mut da, _), (mut gb, mut db, _)) = (build(0), build(1));
+    assert_eq!(seat_blob(&ga, 0), seat_blob(&gb, 0), "while p2 is in the game");
+    for (g, d) in [(&mut ga, &mut da), (&mut gb, &mut db)] {
+        em(g, d, Event::new(K::SeatLeaves, 4).with_b(1 << 1), &[]);
+        let theirs: Vec<u16> = (0..20).filter(|&s| g.slots[s].zone != zone::NONE).map(|s| s as u16).collect();
+        for si in theirs {
+            let o = g.obj(si).unwrap().to_u32();
+            let gone = pack_dest(zone::NONE, Pos::Top);
+            em(g, d, Event::zone_move(4, o, gone, Cause::Cease), &[]);
+        }
+    }
+    let (ba, bb) = (seat_blob(&ga, 0), seat_blob(&gb, 0));
+    assert_eq!(ba, bb, "after p2 has left");
+    let mut back = Box::new(St::EMPTY);
+    back.decode(&ba).unwrap();
+    assert_eq!(back.delayed[0].named, back.links[0].value as u32 & 0x0FFF | 1 << 16, "one name in both rows");
+    assert_eq!(seat_blob(&back, 0), ba, "a copy of a copy");
+}

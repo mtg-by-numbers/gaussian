@@ -14,6 +14,8 @@ pub(super) fn amount(ev: &Event) -> u32 {
         Some(K::MarkDamage | K::DamageDealt) => ev.c(),
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::AddCounters | K::RemoveCounters) => ev.c() >> 8,
+        // How many cards a player is about to scry or to draw.
+        Some(K::Act) if super::drawn::is_about_to(ev) => ev.c() >> 8,
         _ => 0,
     }
 }

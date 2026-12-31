@@ -279,6 +279,28 @@ macro_rules! canon_layout {
                 }
             }
 
+            /// For the leak check: copies `src` into `out` with the library and hand cards it hides from
+            /// `seat` renumbered among themselves (each owner's in reverse order if `reverse`; `canon::hidden`). `false` when
+            /// there is nothing to renumber, or a frame or an open undo mark names objects by their numbers.
+            #[doc(hidden)]
+            pub fn exchange_hidden(
+                src: &Store,
+                (seat, reverse): (u8, bool),
+                work: &mut Work,
+                out: &mut Store,
+            ) -> bool {
+                *out = *src;
+                if src.mark_buffer.is_open()
+                    || hidden::withhold(&mut out.frames, &mut out.control, &src.slots, (seat, N, true))
+                {
+                    return false;
+                }
+                *out = *src;
+                let mut w = buffers(work);
+                w.was = &mut [];
+                hidden::exchange(&parts(src), &mut w, &mut parts_mut(out), (seat, reverse))
+            }
+
             /// Copies `src` into `out` with every reference rewritten to CIx
             /// and every timestamp to its rank; returns the order to encode
             /// `out` with. `src` is never written.

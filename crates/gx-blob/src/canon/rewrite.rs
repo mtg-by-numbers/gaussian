@@ -315,7 +315,7 @@ impl To<'_> {
     }
 
     /// An ObjRef-form value; one of incarnation 0 (none, a seat, a set id) stays.
-    fn obj(self, v: u32) -> u32 {
+    pub(super) fn obj(self, v: u32) -> u32 {
         let r = ObjRef::from_u32(v);
         if r.incarnation == 0 || usize::from(r.slot) >= self.inv.len() {
             return v;
@@ -331,7 +331,7 @@ impl To<'_> {
     }
 
     /// A 16-bit link tag; blanked rows, non-tag rows, and out-of-range slots stay.
-    fn tag(self, link: u16, owner: u32, v: u16, owner_hidden: bool) -> u16 {
+    pub(super) fn tag(self, link: u16, owner: u32, v: u16, owner_hidden: bool) -> u16 {
         let LinkValue::Tag(slot, inc) = link_value(link, owner, v, owner_hidden) else {
             return v;
         };

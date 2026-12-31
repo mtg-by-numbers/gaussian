@@ -324,6 +324,7 @@ impl Text<'_> {
             }
         }
         floor = self.kept_players.map_or(floor, |r| floor.max(r + 1));
+        floor = self.was_there.map_or(floor, |r| floor.max(r + 1));
         floor = floor.max(self.this_way.live_floor());
         floor = floor.max(self.performed.live_floor());
         floor = self.excess.held.iter().fold(floor, |f, h| f.max(h.1 + 1));

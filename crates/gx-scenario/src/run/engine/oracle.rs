@@ -13,6 +13,7 @@ mod dropped;
 mod facts;
 mod lines;
 pub(super) use lines::Asks;
+pub(super) use lines::may;
 pub(super) mod printed;
 mod program;
 
@@ -77,6 +78,8 @@ pub struct OracleBook {
     quotes: Vec<Vec<usize>>,
     /// Per def row, whether something may be paid as it enters (CR 614.1c, 614.12a).
     priced: Vec<bool>,
+    /// Per def row and face, what its text says a player may do ([`may::bits`]).
+    mays: Vec<Vec<u8>>,
     /// Per def row, what its text says of the choices it asks for.
     asks: Vec<Asks>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
@@ -131,6 +134,16 @@ impl OracleBook {
     pub(super) fn priced(&self, card: u16) -> bool {
         let row = usize::from(card).checked_sub(1);
         row.and_then(|r| self.priced.get(r)) == Some(&true)
+    }
+
+    /// What the text of `face` of `card` says a player may do ([`may::bits`]).
+    pub(super) fn may_bits(&self, card: u16, face: u8) -> u8 {
+        let row = usize::from(card).checked_sub(1);
+        let faces = row.and_then(|r| self.mays.get(r));
+        faces
+            .and_then(|f| f.get(usize::from(face)))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Whether `card` offers to forage.
@@ -484,6 +497,18 @@ impl Opened {
         cards.iter().map(of).collect()
     }
 
+    /// The [`may::bits`] of each face of each of `cards`.
+    fn mays(&self, cards: &[Lowered]) -> Vec<Vec<u8>> {
+        cards
+            .iter()
+            .map(|l| {
+                (0..=l.faces.len())
+                    .map(|fi| self.face_text(l, fi).map_or(0, may::bits))
+                    .collect()
+            })
+            .collect()
+    }
+
     /// How many abilities the text of each face of each of `cards` quotes.
     fn quotes(&self, cards: &[Lowered]) -> Vec<Vec<usize>> {
         let faces = |l: &Lowered| {
@@ -684,6 +709,7 @@ pub(super) fn build(
             shown: opened.shown(&cards),
             quotes: opened.quotes(&cards),
             priced: cards.iter().map(|l| lines::priced(&l.card)).collect(),
+            mays: opened.mays(&cards),
             asks: (cards.iter())
                 .map(|l| (opened.face_text(l, 0)).map_or_else(Asks::default, lines::asks))
                 .collect(),

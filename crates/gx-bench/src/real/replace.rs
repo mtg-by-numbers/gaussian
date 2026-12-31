@@ -61,6 +61,8 @@ pub struct Replaces {
     cant_enter: bool,
     /// Some definition replaces coin flips or die rolls (`Program::has_chance_rows`).
     chance: bool,
+    /// Some definition is of a whole instruction to draw (`Program::has_whole_draws`).
+    whole_draws: bool,
 }
 
 impl Replaces {
@@ -106,6 +108,7 @@ impl Replaces {
             cant_move: rows.iter().any(Row::cant_move),
             cant_enter: rows.iter().any(Row::cant_enter),
             chance,
+            whole_draws: rows.iter().any(Row::whole_draws),
             by_card,
             created,
             ability_created,
@@ -179,6 +182,11 @@ impl Replaces {
     /// Whether some definition says that a move can't happen (`Program::has_cant_move`, CR 614.17).
     pub fn cant_move(&self) -> bool {
         self.cant_move
+    }
+
+    /// Whether some definition is of a whole instruction to draw (`Program::has_whole_draws`, CR 121.2a).
+    pub fn whole_draws(&self) -> bool {
+        self.whole_draws
     }
 
     /// Whether some definition says that an object can't enter (`Program::has_cant_enter`, CR 614.17d).

@@ -144,7 +144,7 @@ fn tested_arm(
 
 /// Emits `emit` for the one card of an earlier instruction in register `reg`, when there is one and
 /// it passes `f` (CR 608.2c), in a batch of its own when `wrap`.
-fn one_card(
+pub(super) fn one_card(
     reg: u8,
     f: Option<&Filter>,
     wrap: bool,

@@ -254,7 +254,7 @@ impl Driver<'_> {
                 return self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))]);
             }
         }
-        if self.counter_for_no_target(of)? || self.forages_not(of, n)? {
+        if self.counter_for_no_target(of)? || self.forages_not(by, of, n)? {
             return Ok(());
         }
         self.choose_number(by, n)
@@ -593,8 +593,11 @@ impl Driver<'_> {
         {
             return Ok(());
         }
-        if self.declines_no_offer(word)? || self.names_an_unasked_counter_kind(word)? {
+        if self.declines_no_offer(by, of, word)? || self.names_an_unasked_counter_kind(word)? {
             return Ok(());
+        }
+        if boolean && self.pending_choice()?.is_none() {
+            return Err(Refusal::illegal("no decision is open for that answer"));
         }
         self.apply(by, Verb::Choose, vec![word_arg(word)])
     }
@@ -700,6 +703,41 @@ impl Driver<'_> {
             self.say(by, Arg::Word("done".into()))?;
         }
         Ok(true)
+    }
+
+    /// The code an unscripted answer takes: the first option, or at a list of
+    /// replacements the resolving spell's own (CR 616.1).
+    fn unscripted_code(&mut self, p: &PendingChoice) -> Result<i64, Refusal> {
+        let first = p.choices.first().map_or(0, |&c| i64::from(c));
+        if p.topic == "replacement"
+            && p.choices.len() > 1
+            && let Some(c) = self.stack_own_replacement(p)?
+        {
+            return Ok(c);
+        }
+        Ok(first)
+    }
+
+    /// The replacement effect on offer whose source is the spell on top of the stack: its own
+    /// effect is taken before another's when the case does not say (CR 616.1).
+    fn stack_own_replacement(&mut self, p: &PendingChoice) -> Result<Option<i64>, Refusal> {
+        let top = super::choice::top_of_stack(&self.read()?);
+        let handles: Vec<String> = self
+            .read()?
+            .zones
+            .iter()
+            .flat_map(|z| &z.2)
+            .filter(|o| Some(o.slot) == top)
+            .flat_map(|o| o.handles.clone())
+            .collect();
+        for h in handles {
+            if let Some(c) = self.eng.replacement_of(&h).and_then(Result::ok).flatten()
+                && p.choices.contains(&c)
+            {
+                return Ok(Some(i64::from(c)));
+            }
+        }
+        Ok(None)
     }
 
     /// The number of the replacement effect on offer whose source is `of` (CR 616.1); `None` unless several are.
@@ -1307,8 +1345,8 @@ impl Driver<'_> {
                     self.apply(seat, Verb::Choose, vec![Arg::Int(i64::from(c))])?;
                 }
             } else {
-                let first = p.choices.first().map_or(0, |&c| i64::from(c));
-                self.apply(seat, Verb::Choose, vec![Arg::Int(first)])?;
+                let code = self.unscripted_code(&p)?;
+                self.apply(seat, Verb::Choose, vec![Arg::Int(code)])?;
             }
         }
         Ok(())

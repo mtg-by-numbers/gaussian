@@ -115,6 +115,7 @@ mod untap_skip;
 mod until;
 mod until_cast;
 mod while_over;
+mod whole_draw;
 mod wide_departure;
 
 /// Two "one of each instead" effects, one that adds a token of the second kind and one that adds

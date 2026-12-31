@@ -62,6 +62,8 @@ pub mod pile;
 mod random;
 mod regions;
 pub use regions::RegionsRef;
+/// The header byte with a bit for each seat that has left the game (CR 800.4a), for a reader of a copy.
+pub const LEFT_AT: usize = header_at::LEFT;
 pub(crate) mod replace_patches;
 mod resolves;
 mod save;

@@ -798,6 +798,9 @@ pub enum Replaced {
     Explores(Filter),
     /// One of these permanents connives (CR 701.50a), named as a destroyed one is.
     Connives(Filter),
+    /// One of these players draws this many cards or more by one instruction (CR 121.2a, 616.1g). The text is that
+    /// player's: "that many" is how many cards, and the permanent's controller is named through it.
+    Draws(PlayerSet, u8),
 }
 
 /// What replaces one draw of a player ([`Repl::DrawInstead`]).

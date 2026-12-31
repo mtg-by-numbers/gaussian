@@ -1,0 +1,39 @@
+# CR 708.8, 113.7a: the permanent that grants the ability leaves in response; the ability still turns the creature face up.
+scenario a-granted-turn-up-turns-a-face-down-creature-face-up
+cites 708.8
+source cr-rule 708.8
+seats 4
+format commander
+tag oracle faces multiplayer
+def "Stand-in 87957d09" oracle 87957d09-7e22-40fe-8770-ff66d1934a38
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in 87957d09" as @ill
+card p1 battlefield "Stand-in 14c8f55d" as @bear face-down
+hide @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{U}{B}
+turn p1 main1
+priority p1
+
+[expect]
+face-down @bear
+stats @bear 2 2
+
+[actions]
+p1 activate @bear ability 0
+p1 op DESTROY @ill
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @bear
+zone @ill graveyard
+stats @bear 2 2
+zone @bear battlefield

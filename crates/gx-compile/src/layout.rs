@@ -536,6 +536,12 @@ impl Row {
                 && self.some_replacement(crate::replace::ReplDef::gives_rebound)
     }
 
+    /// Whether some replacement of this face is of all the cards of one instruction to draw
+    /// (`Program::has_whole_draws`, CR 121.2a), counted like [`Self::cant_move`].
+    pub fn whole_draws(&self) -> bool {
+        self.some_replacement(|d| d.qualifier == gx_prog::repl::qual::DRAWS)
+    }
+
     fn some_replacement(&self, is: fn(&crate::replace::ReplDef) -> bool) -> bool {
         let abilities = self.abilities.iter().map(|a| &a.created);
         [&self.repl, &self.created]

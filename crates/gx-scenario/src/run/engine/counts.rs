@@ -36,6 +36,16 @@ struct ManaRow {
     seat: u8,
     key: u16,
     n: u16,
+    /// Floating mana a caller took out and put back, which no ability made.
+    returned: bool,
+}
+
+impl ManaRow {
+    /// Whether the row is one of `seat`'s for a count from row `since`. Mana put back is no
+    /// ability's, so a count of what one made since a row leaves it out.
+    fn counts(&self, seat: usize, since: u64) -> bool {
+        usize::from(self.seat) == seat && (since == 0 || !self.returned)
+    }
 }
 
 /// What a row did to a library's order ([`Counts::epoch_of`]).
@@ -255,11 +265,12 @@ impl Counts {
     }
 
     /// The mana of [`Self::mana_made`], one group for each ability, and whether an answer chose any of it.
-    fn mana_groups(&self, seat: usize) -> Vec<(Vec<(u16, u32)>, bool)> {
+    fn mana_groups(&self, seat: usize, since: u64) -> Vec<(Vec<(u16, u32)>, bool)> {
         let mut made: Vec<(Vec<(u16, u32)>, bool)> = Vec::new();
         let mut last: Option<&ManaRow> = None;
-        let of_seat = |r: &&ManaRow| usize::from(r.seat) == seat;
-        for r in self.mana_rows.iter().filter(of_seat) {
+        let from = self.mana_rows.partition_point(|r| r.at < since);
+        let of_seat = |r: &&ManaRow| r.counts(seat, since);
+        for r in self.mana_rows.iter().skip(from).filter(of_seat) {
             let (key, n) = (r.key, u32::from(r.n));
             // One ability adds its mana one row right after the other, or asks in between.
             let next = last.is_some_and(|l| l.at + 1 == r.at);
@@ -283,11 +294,31 @@ impl Counts {
         made
     }
 
+    /// The log row the next event gets.
+    pub fn next_row(&self) -> u64 {
+        self.tail
+    }
+
+    /// Marks the mana added at or after row `since` as put back, not made.
+    pub fn returned_since(&mut self, since: u64) {
+        let new = self.mana_rows.iter_mut().rev();
+        new.take_while(|r| r.at >= since)
+            .for_each(|r| r.returned = true);
+    }
+
+    /// What the last ability or effect to add to `seat`'s pool at or after `since` made,
+    /// `(key, units)`; empty when nothing was added since (CR 106.4).
+    pub fn last_made(&self, seat: usize, since: u64) -> Vec<(u16, u32)> {
+        self.mana_groups(seat, since)
+            .pop()
+            .map_or_else(Vec::new, |g| g.0)
+    }
+
     /// What was added to `seat`'s pool, `(key, units)`, oldest first: one entry for what one
     /// ability or effect made of one key (CR 106.4).
     pub fn mana_made(&self, seat: usize) -> Vec<(u16, u32)> {
         let mut out = Vec::new();
-        for (mut group, chosen) in self.mana_groups(seat) {
+        for (mut group, chosen) in self.mana_groups(seat, 0) {
             let several = group.iter().any(|m| m.0 != group[0].0);
             if !chosen && several {
                 in_card_order(&mut group);
@@ -328,6 +359,7 @@ impl Counts {
                 seat: ev.seat(),
                 key: mana::key_of(ev.c()),
                 n: mana::count(ev.c()) & 0xff,
+                returned: false,
             });
         }
     }
@@ -436,6 +468,19 @@ impl Counts {
     /// Completed spell or ability resolutions kept since the first action.
     pub fn resolutions(&self) -> u32 {
         self.resolutions
+    }
+
+    /// The slots the spells and abilities that resolved at or after `since` had on the stack (CR 608.2).
+    pub fn resolved_since(&self, since: u64) -> Vec<u16> {
+        let start = since.max(self.tail.saturating_sub(RING as u64));
+        (start..self.tail)
+            .filter_map(|t| self.at(t).and_then(|i| self.rows.get(i)))
+            .filter(|r| {
+                (r.0 == EventKind::PopStack as u8 || r.0 == EventKind::ZoneMove as u8)
+                    && r.1 == Cause::Resolve as u8
+            })
+            .map(|r| r.3)
+            .collect()
     }
 
     /// The batch id of the most recent `ZoneMove` row for `slot` still in the ring.
@@ -553,6 +598,7 @@ impl FullLog for Counts {
             extra = ev.cause;
             if ev.cause == Cause::Resolve as u8 {
                 self.resolutions = self.resolutions.saturating_add(1);
+                slot = ObjRef::from_u32(ev.a).slot;
             } else if k == EventKind::ZoneMove as u8 && ev.cause == Cause::Discard as u8 {
                 slot = ObjRef::from_u32(ev.a).slot;
             } else if k == EventKind::ZoneMove as u8 {

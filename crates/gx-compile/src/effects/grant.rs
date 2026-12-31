@@ -102,7 +102,11 @@ pub(super) fn with_more(
     mut more: Vec<EffectPart>,
 ) -> Result<Vec<EffectPart>, Refusal> {
     out.append(&mut more);
-    if out.len() >= SLOT {
+    // Wrong compile (scenario mutant): an effect that fills its places loses its last part.
+    if out.len() == SLOT && crate::toggle::on("effect-last-part-dropped") {
+        out.pop();
+    }
+    if out.len() > SLOT {
         return Err("engine:effect parts".into());
     }
     Ok(out)

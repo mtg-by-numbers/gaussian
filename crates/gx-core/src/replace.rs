@@ -460,6 +460,46 @@ where
     Ok(!repl_index::is_empty(&cand))
 }
 
+/// `seat` about to draw `n` cards by one instruction, where an effect has something else done in place of all of it
+/// (CR 121.2a, 614.1a), unless that player can't draw even the first of them (CR 614.17c).
+#[inline(always)]
+pub(crate) fn whole_draw<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    of: (u8, u32),
+) -> Result<Option<Event>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    match pcx.prog.has_whole_draws() {
+        true => whole_draw_taken(g, d, pcx, of),
+        false => Ok(None),
+    }
+}
+
+/// [`whole_draw`] in a program that has such an effect.
+#[cold]
+#[inline(never)]
+fn whole_draw_taken<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (seat, n): (u8, u32),
+) -> Result<Option<Event>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let ev = drawn::about_to_draw(seat, n);
+    // Engine point (CR 614.7, wrong): an instruction of no card is one to draw.
+    let taken = (n != 0 || gx_state::mutant::on("draw-of-no-card-replaced"))
+        && takes_place(g, d, pcx, &ev)?
+        // Engine point (CR 614.17c, wrong): a draw that can't happen is replaced.
+        && (gx_state::mutant::on("barred-draw-replaced-whole")
+            || !barred(g, d, pcx, (&Event::draw(0, seat, 0), &[]))?);
+    Ok(taken.then_some(ev))
+}
+
 /// Whether an engine point drops candidate `e` for `ev` (never in release).
 #[inline(always)]
 fn point_drops(kind: K, ev: &Event, e: &ReplEntry) -> bool {
@@ -805,15 +845,18 @@ fn advance_plain<G: EmitStore + Source + ?Sized>(
     rows: &mut Rows<'_>,
     cursor: usize,
     ev: &Event,
-) -> usize {
+) -> Result<usize, ReplError> {
     if crate::act::entering::names_moved(ev) && !entering::holds(g, read, rows, cursor, ev) {
         rows.remove(cursor);
-        return cursor;
+        return Ok(cursor);
+    }
+    if drawn::expands(rows, cursor, ev)? {
+        return Ok(cursor);
     }
     if ev.kind == K::GameOver as u8 {
         drawn::ends(rows, cursor);
     }
-    cursor + 1
+    Ok(cursor + 1)
 }
 
 /// The cursor past final row `cursor`. A final `DamageDealt` row first

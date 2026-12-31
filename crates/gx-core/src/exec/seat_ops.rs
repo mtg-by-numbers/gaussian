@@ -93,6 +93,9 @@ impl Exec<'_> {
         if count > 0 {
             self.need_flush(pc)?;
         }
+        if self.drew_otherwise(g, d, (s, count), pc)? {
+            return Ok(());
+        }
         // One batch per draw, so `iter` counts the draws done; a restart
         // continues from there (W4-7).
         // A restart past the last draw keeps the card that draw left (`Exec::aux`).
@@ -162,6 +165,33 @@ impl Exec<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether something else is done in place of all the `count` cards that `s` is about to draw by this
+    /// instruction (CR 121.2a, 616.1g): it is staged then, before any of them is looked at.
+    #[inline(always)]
+    fn drew_otherwise<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        of: (u8, u32),
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if self.iter != 0 || self.aux != 0 {
+            return Ok(false);
+        }
+        let Some(ev) = crate::replace::whole_draw(g, d, &mut self.work.derive, of)
+            .map_err(|e| ExecError::Act { pc, err: e.into() })?
+        else {
+            return Ok(false);
+        };
+        self.drawn = None;
+        // Its one batch is all of them: the restart behind it draws no more.
+        self.iter = u16::MAX - 1;
+        self.stage(ev, pc).map(|()| true)
     }
 
     /// Writes one draw of `top` by seat `s`. When it waits on a question, `aux` keeps the card for

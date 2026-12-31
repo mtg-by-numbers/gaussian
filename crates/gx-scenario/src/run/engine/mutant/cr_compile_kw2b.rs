@@ -191,6 +191,8 @@ group! {
     /// The embalm and eternalize token keeps the card's mana cost (wrong,
     /// CR 702.128a, 702.129a, 707.9b).
     EmbalmCostKept,
+    /// The embalm that an effect gives a graveyard card, at its own mana cost, costs no mana (wrong, CR 702.128a).
+    GrantedEmbalmCostFree,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -417,8 +419,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EmbalmAnyTime,
-        &["702.129a"],
-        &["an-eternalize-ability-is-not-offered-at-instant-speed"],
+        &["702.129a", "702.128a"],
+        &[
+            "an-eternalize-ability-is-not-offered-at-instant-speed",
+            "a-real-wrapping-gives-embalm-only-as-a-sorcery-until-the-turn-ends",
+        ],
     ),
     (
         M::EmbalmNoExile,
@@ -434,6 +439,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EternalizeSizeKept,
         &["702.129a", "707.9b"],
         &["a-real-eternalized-card-makes-a-black-four-four-zombie-copy"],
+    ),
+    (
+        M::GrantedEmbalmCostFree,
+        &["702.128a"],
+        &[
+            "a-real-wrapping-gives-a-dead-creature-embalm-at-its-own-cost",
+            "a-real-wrapping-gives-embalm-that-no-one-can-answer-once-paid-and-that-goes-with-the-card",
+        ],
     ),
     (
         M::EmbalmCostKept,
@@ -645,6 +658,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EmbalmColourKept, "gx-front::lower::mech::kw3::embalm"),
     (M::EternalizeSizeKept, "gx-front::lower::mech::kw3::embalm"),
     (M::EmbalmCostKept, "gx-front::lower::mech::kw3::embalm"),
+    (M::GrantedEmbalmCostFree, "gx-compile::cycling"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -713,5 +727,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EmbalmColourKept => "embalm-colour-kept",
         M::EternalizeSizeKept => "eternalize-size-kept",
         M::EmbalmCostKept => "embalm-cost-kept",
+        M::GrantedEmbalmCostFree => "granted-embalm-cost-free",
     }
 }

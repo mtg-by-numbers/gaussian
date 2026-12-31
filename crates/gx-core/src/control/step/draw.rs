@@ -33,7 +33,14 @@ pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if gx_state::mutant::on("draw-step-lost") {
         return Ok(());
     }
-    propose_one(cx, f, Event::draw(0, a as u8, 0))?;
+    // Engine point (CR 121.2a, wrong): the draw of the step is no instruction to draw a card.
+    let whole = if gx_state::mutant::on("step-draw-is-no-instruction") {
+        None
+    } else {
+        crate::replace::whole_draw(cx.g, cx.d, &mut cx.env.derive, (a as u8, 1))
+            .map_err(|e| super::act_error(e.into(), f))?
+    };
+    propose_one(cx, f, whole.unwrap_or(Event::draw(0, a as u8, 0)))?;
     Ok(())
 }
 

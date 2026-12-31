@@ -1203,3 +1203,163 @@ fn casting_a_spell_restores_manual_autopay_state() {
         &["$b1.zone = battlefield", "$b2.zone = battlefield"],
     )]);
 }
+
+/// CR 107.3c, 602.2b: a text-defined X is the number that text counts, and 0 only where the
+/// cost asks a life or counter leg and it is 0, or the text itself counts 0.
+#[test]
+fn a_text_defined_x_takes_only_the_number_its_text_counts() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // Pay half your life: 10 at 20 life; 9 and 0 are not what it counts.
+    let evil = &[(F, "81d6b42e-9c41-4d1e-bd28-4662e1fde572", "evil", "")][..];
+    let (code, out) = play(
+        "",
+        "black: 3",
+        evil,
+        "A activate $evil ability printed 1 choosing { variable x = 10; };",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    for wrong in [9, 0] {
+        let act = format!("A activate $evil ability printed 1 choosing {{ variable x = {wrong}; }};");
+        let (code, out) = play("", "black: 3", evil, &act);
+        assert_eq!(code, Code::Illegal, "x={wrong}: {out}");
+    }
+    // An imprinted card's mana value: 3 for the exiled card; 2 and 0 are not it.
+    let portal = &[
+        (H, "7f3b6c25-b855-4ea5-a8ad-d954a6cdffb7", "card", ""),
+        (H, "7d592d5b-95cf-4416-9ade-1c23a8ba01d1", "good", ""),
+    ][..];
+    let act = |x: u32| {
+        format!(
+            "A cast $card; A choose for $card choice 0 = true; A choose for $card choice 0 = $good; \
+             A activate $card ability printed 2 choosing {{ variable x = {x}; }};"
+        )
+    };
+    let (code, out) = play("", "colorless: 8", portal, &act(3));
+    assert_eq!(code, Code::Legal, "{out}");
+    for wrong in [0, 2] {
+        let (code, out) = play("", "colorless: 8", portal, &act(wrong));
+        assert_eq!(code, Code::Illegal, "x={wrong}: {out}");
+    }
+}
+
+/// CR 106.1b: the colours a case names are what the ability makes: one name for
+/// mana all of that colour, several names for exactly those.
+#[test]
+fn the_colours_named_for_mana_are_the_ones_made() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let cases = [
+        // {1}, {T}: Add {G}{W}.
+        ("1436dd81-496e-42a5-b210-fb5b9cdf073f", "colorless: 1", 1, &["green white"][..], &["green", "white", "green colorless", "red"][..]),
+        // {T}: Add {W} or {U}.
+        ("ad1712d8-809f-410c-8b91-ffe6fb8a69a1", "", 2, &["blue"], &["blue blue", "blue red", "red"]),
+        // {T}: Add {G}.
+        ("5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d", "", 1, &["green"], &["green green", "green red", "red"]),
+        // {T}: Add two mana in any combination of colors.
+        ("d82618e7-494a-46d0-a19e-9cc647f96cfe", "", 1, &["red", "red blue"], &["red blue green"]),
+    ];
+    for (id, mana, line, right, wrong) in cases {
+        for (names, want) in right
+            .iter()
+            .map(|n| (n, Code::Legal))
+            .chain(wrong.iter().map(|n| (n, Code::Illegal)))
+        {
+            let act = format!("A activate $src ability printed {line} producing {names};");
+            let (code, out) = play("", mana, &[(F, id, "src", "")], &act);
+            assert_eq!(code, want, "{id} {names}: {out}");
+        }
+    }
+}
+
+/// CR 107.3a, 702.37e: the X of a creature turned face up is the number named for
+/// it, and a case whose X cannot be paid names no game.
+#[test]
+fn the_x_of_a_face_up_morph_is_the_one_named() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let morph = &[(H, "40e5c7fe-4d7a-41c0-8b90-ea0b46a01c9d", "m", "")][..];
+    let act = |x: u32| {
+        format!(
+            "A activate $m ability printed 1;\nA activate $m ability printed 1 choosing {{ variable x = {x}; }};"
+        )
+    };
+    let (code, out) = play("", "red: 3, colorless: 3", morph, &act(0));
+    assert_eq!(code, Code::Legal, "{out}");
+    let (code, out) = play("", "red: 3, colorless: 3", morph, &act(2));
+    assert_ne!(code, Code::Legal, "{out}");
+    let (code, out) = play("", "red: 1, colorless: 7", morph, &act(2));
+    assert_eq!(code, Code::Legal, "{out}");
+}
+
+/// CR 106.1b, 605.3b: a land whose one colour the text fixes needs none named,
+/// however many counters are removed.
+#[test]
+fn a_fixed_colour_needs_no_name_with_an_x() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // {T}, Remove any number of storage counters: Add {B} for each one.
+    let vault = &[(
+        F,
+        "e43413e4-be17-49af-978a-26210d05f52a",
+        "vault",
+        "controlled_since = before_current_turn; counters = {\"storage\": 3}; ",
+    )][..];
+    let act = "A activate $vault ability printed 4 choosing { variable x = 2; };";
+    let (code, out) = play("", "", vault, act);
+    assert_eq!(code, Code::Legal, "{out}");
+}
+
+/// CR 106.1b, 601.2h: floating mana the payment leaves unspent is no part of what
+/// the ability made.
+#[test]
+fn mana_left_floating_is_not_what_the_ability_made() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // {1}, {T}: Add one mana of any color.
+    let grotto = &[(F, "382d18a2-438e-4ae7-a83f-1658ef1f9b07", "land", "")][..];
+    let act = "A activate $land ability printed 3 producing blue;\n\
+               A payment spend colorless;\nA payment commit;";
+    let (code, out) = play("", "colorless: 5", grotto, act);
+    assert_eq!(code, Code::Legal, "{out}");
+    // {1}, {T}: Add {G}{W}.
+    let signet = &[(F, "1436dd81-496e-42a5-b210-fb5b9cdf073f", "land", "")][..];
+    let act = "A activate $land ability printed 1 producing green;\n\
+               A payment spend colorless;\nA payment commit;";
+    let (code, out) = play("", "colorless: 5", signet, act);
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+/// CR 107.3c, 607.3: with two cards exiled X is the sum of their mana values,
+/// so the mana value of one of them is not it.
+#[test]
+fn the_mana_value_of_one_of_two_exiled_cards_is_not_x() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let cards = &[
+        (H, "47068c31-d07d-473c-aa89-6de8625f74df", "card", ""),
+        (F, "cf751552-156f-4f81-ac94-9814dce099f9", "res", "controlled_since = before_current_turn; "),
+        (H, "14c8f55d-d177-4c25-a931-ebeb9e6062a0", "bear", ""),
+        (H, "342199e0-15b6-4824-83da-25caef2592b3", "giant", ""),
+    ][..];
+    let act = "A cast $card hold; A pass priority; B pass priority; \
+               A activate $res ability printed 1 hold targeting $created_ability_1; \
+               A pass priority; B pass priority; A pass priority; B pass priority; \
+               A choose for $card choice 0 = true; A choose for $card choice 0 = $bear; \
+               A pass priority; B pass priority; \
+               A choose for $card choice 0 = true; A choose for $card choice 0 = $giant;";
+    let turn = "turn { number = 2; active = A; phase = precombat_main; step = none; upcoming = [B, A]; }\n";
+    let (code, out) = play(turn, "colorless: 12", cards, act);
+    assert_eq!(code, Code::Legal, "{out}");
+    for x in [2, 4] {
+        let more = format!("{act} A activate $card ability printed 2 choosing {{ variable x = {x}; }};");
+        let (code, out) = play(turn, "colorless: 12", cards, &more);
+        assert_eq!(code, Code::Illegal, "x={x}: {out}");
+    }
+}

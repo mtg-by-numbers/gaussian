@@ -402,11 +402,17 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
 
   - **Numbers.** The cards hidden from the seat share, by owner, the slot numbers they have among them: the
     library from the top, the hand, then what lies face down elsewhere.
-  - **Order.** The last are ordered by zone, by place in an ordered zone, and by what the copy shows of them
+  - **Order.** The last are ordered by zone, by place in an ordered zone, by when they came as far as all saw,
+    and by what the copy shows of them
     (the canonical key, taken once every name of a card is gone; what is not hidden counts under its own number, a
-    row of a pool with its place). When they came is no part of it, as cards
-    that come together are stamped by their slots.
-  - **Timestamps.** Those of one zone are dealt out in the same order. This changes no play: a face-down card
+    row of a pool with its place). Their own timestamps are no part of it,
+    as cards that come together are stamped by their slots.
+  - **When they came** (CR 708.6). Their timestamps fall into runs: a card put face down is stamped as it moves
+    and as it is turned, so stamps at most two apart may be of one batch, and anything further apart had
+    something else stamped between, which all saw. Runs keep their order. Two cards that came one after the
+    other with nothing between are one run, and their order in the copy need not be the one they came in; two of
+    one batch with a third stamp between them (a counter as they enter) are two runs, in the order of their slots.
+  - **Timestamps.** Those of one zone and run are dealt out in the same order. This changes no play: a face-down card
     has no ability that a timestamp orders, and turned up it gets a new one (CR 613.7f).
   - **Names.** What names the card, or the spell it was, follows it. A name of another object that is gone
     stays as it is. The row that says what the card was in a hand or a library loses its names.
@@ -441,6 +447,11 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
     or hand and has moved on names no successor in the copy (`redact::hidden`), so what a hidden
     zone alone names ties nothing. The freed entries of the last-known spill pool are cleared; and the game's own store and full-state
     saved format are unchanged.
+
+  - **A player who left** (CR 800.4a; #7825). Their cards are gone, a free slot says nothing of whose it was,
+    and a row may still name a card that lay face down or in a library. Once a player has left, every stored name
+    of what is in a free slot gets a stand-in number, as a name of a card of a hidden library or hand does
+    (`canon::hidden_refs`).
 
   A copy with none of these is byte for byte what `cover` wrote. No copy holds the state of the
   game's random generator: it would tell every later shuffle (CR 701.24a).
@@ -495,6 +506,12 @@ differential runs, so it never touches the play budget.
   where the right side is built from `gx-view::seat_view`. The generator
   is no part of a view: `cover` alone blanks it. Under `verify` this
   runs after every transition in scenario runs.
+- **Hidden numbers**: after every action of every scenario, a seat gets the same copy of the game
+  and of the same game with the library and hand cards it does not know numbered in the reverse order,
+  every record that names one following (`canon::exchange_hidden`, the corpus twins; CR 401.2). So
+  nothing in a later copy ties such a card to a number an earlier copy showed. Face-down cards are not
+  exchanged: a record may name what such a card was before by a number all saw, and rows written in slot
+  order keep their places; the twins that swap the cards themselves hold those.
 - **Replay determinism**: a replay (blob plus actions plus random results)
   run twice gives equal blobs at every sync point.
 - **The record's staged stream is framed** (#439): its first word is the

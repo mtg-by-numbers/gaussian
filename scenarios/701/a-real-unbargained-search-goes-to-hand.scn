@@ -1,0 +1,42 @@
+scenario a-real-unbargained-search-goes-to-hand
+cites 701.23d
+source cr-rule 701.23a
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in cbbe535b" oracle cbbe535b-12d6-4e6c-8b26-9220f06a1604
+def "Stand-in 00e35322" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in cbbe535b" as @wish
+card p1 battlefield "Stand-in 00e35322" as @relic
+card p1 library "Stand-in 14c8f55d" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape shuffle p1 5 4 3 2 1
+mana p1 {1}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wish kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+not-offered choose done
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear hand
+zone @wish graveyard
+zone @relic battlefield

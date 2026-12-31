@@ -608,6 +608,8 @@ impl Program for NonDefault {
     fn has_start_engines(&self) -> bool {
         true
     }
+    #[rustfmt::skip]
+    fn has_whole_draws(&self) -> bool { true }
     fn has_yard_grants(&self) -> bool {
         true
     }
@@ -783,6 +785,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
         p.has_static_conds()
             && p.has_start_engines()
             && p.has_yard_grants()
+            && p.has_whole_draws()
             && p.has_dynamic_static_conds()
             && p.has_ascend()
             && p.gives_designations() == 4

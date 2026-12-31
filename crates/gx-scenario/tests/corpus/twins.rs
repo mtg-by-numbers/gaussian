@@ -110,23 +110,27 @@ fn hidden_cards(part: u64) {
             return None;
         }
         let game = |t: &str| dsl::parse(t).unwrap_or_else(|e| panic!("{path}: {e:?}"));
-        match texts(&text, *zone) {
-            Some((a, b)) => Some(twin::compare_with_reorders(
-                &game(&a),
-                &game(&b),
-                *zone == Zone::Library,
-            )),
-            // A library-only scenario whose library cards are all named still gets the
-            // two-copy hidden reorder check.
-            None if *zone == Zone::Library => Some(twin::compare_reorders(&game(&text))),
-            None => None,
+        let other = texts(&text, *zone).map(|(a, b)| twin::compare(&game(&a), &game(&b)));
+        // The scenario as it is, against itself with its hidden cards reordered and numbered
+        // otherwise: once for each scenario.
+        let own = (*zone == Zone::Library).then(|| twin::compare_reorders(&game(&text)));
+        match (other, own) {
+            (Some(mut c), Some(o)) => {
+                (c.reorders, c.renumbers) = (o.reorders, o.renumbers);
+                c.blobs += o.blobs;
+                c.leak = c.leak.or(o.leak);
+                Some(c)
+            }
+            (c, o) => c.or(o),
         }
     });
     let (mut games, mut hidden, mut reorders, mut parted, mut leaks) = (0, 0, 0, 0, Vec::new());
+    let mut renumbers = 0;
     for ((path, zone), c) in jobs.iter().zip(done) {
         let Some(Compared {
             hidden: h,
             reorders: r,
+            renumbers: n,
             parted: p,
             leak,
             ..
@@ -137,21 +141,24 @@ fn hidden_cards(part: u64) {
         games += usize::from(h > 0 || r > 0);
         hidden += h;
         reorders += r;
+        renumbers += n;
         parted += usize::from(p);
         if let Some((line, seat, what)) = leak {
             leaks.push(format!(
-                "{path}: other cards or reorder in {zone:?}, line {line}, p{}: {what}",
+                "{path}: other cards, order or numbers in {zone:?}, line {line}, p{}: {what}",
                 seat + 1
             ));
         }
     }
     println!(
         "twins: {} comparisons, {games} games, {hidden} seat blobs with a hidden card that differs, \
-         {reorders} seat blob pairs across hidden reorders, {parted} games parted",
+         {reorders} seat blob pairs across hidden reorders, {renumbers} across other numbers, \
+         {parted} games parted",
         jobs.len()
     );
     assert!(games > 0, "no game had a hidden card that differs");
     assert!(reorders > 0, "no game compared seat blobs across hidden reorders");
+    assert!(renumbers > 0, "no game compared seat blobs across other numbers");
     assert!(
         leaks.is_empty(),
         "{} game(s) show a seat something of a card it may not look at:\n{}",
@@ -808,6 +815,16 @@ fn check_hidden_ref_class(
             "{name}: wrong engine {wrong} must leak on every seat: {leaked:?}"
         );
     }
+    // The same board against itself, numbered otherwise: the check that runs over the corpus.
+    let one = dsl::parse(split_text).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    let c = twin::compare_reorders(&one);
+    assert!(c.leak.is_none() && c.renumbers > 0, "{name}: {c:?}");
+    if gx_state::mutant::LIVE {
+        let c = twin::compare_reorders_with_mutant(wrong, &one);
+        let by_numbers = c.leak.is_some() && c.renumbers > 0;
+        println!("{name}: {by_numbers} {:?}", c.leak);
+        assert!(by_numbers, "{name}: {wrong} is not seen: {c:?}");
+    }
     let full = dsl::parse(full_text).unwrap_or_else(|e| panic!("{name} full: {e:?}"));
     twin::play_on_from_seat_copy(&full, split_actions, 1)
         .unwrap_or_else(|e| panic!("{name}: play-on from p2's seat copy failed: {e}"));
@@ -1052,4 +1069,81 @@ stats @body 5 4
         13,
         "seat-copy-skips-hidden-ce",
     );
+}
+
+/// CR 400.7, 607.2a, 708.5 (#7825): a card goes face down, and a row still names what it was before by the number all
+/// saw. The row says no more than an earlier copy of the seat did, and the number is of the old object alone.
+#[test]
+fn a_name_of_what_a_face_down_card_was_is_one_the_seat_saw() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+    for board in [
+        "101/a-noncreature-card-in-a-graveyard-returns-face-down-as-a-land-under-a-creature-ban",
+        "608/no-question-to-return-face-down-land-when-permanents-cannot-enter",
+        "701/a-real-monk-and-the-top-card-come-back-as-two-unseen-creatures",
+        "702/a-real-borrowed-creature-that-deals-damage-is-foretold-for-its-owner",
+        "702/a-real-creature-that-deals-damage-becomes-foretold",
+    ] {
+        let text = std::fs::read_to_string(root.join(format!("scenarios/{board}.scn"))).expect("a scenario");
+        let held = twin::past_names(&dsl::parse(&text).expect("parses"));
+        assert!(matches!(held, Ok(n) if n > 0), "{board}: {held:?}");
+    }
+}
+
+/// CR 406.3, 708.5 (#7825): cards that are put face down together are named by rows written in the order of their
+/// slots. A seat that saw both cards gets the same copy whichever of the two had the lower slot, so neither their
+/// numbers nor the order of the rows says which is which.
+#[test]
+fn rows_of_cards_put_face_down_together_do_not_say_which_is_which() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+    let path = "scenarios/406/a-hand-exiled-face-down-for-a-turn-comes-back-with-a-card-at-the-end-step.scn";
+    let text = std::fs::read_to_string(root.join(path)).expect("a scenario");
+    let text = text.split("\n[expect]").next().expect("the actions until the hand is gone");
+    let (bear, other) = ("card p1 hand \"Bear\" as @b\n", "card p1 hand \"Filler Card\" as @c\n");
+    let was = "card p1 hand \"Bear\" as @b\ncard p1 hand \"Bear\" as @c\n";
+    assert!(text.contains(was), "the board has changed");
+    let play = |first: &str, second: &str| {
+        let text = text.replace(was, &format!("{first}{second}"));
+        twin::seats(&dsl::parse(&text).expect("parses")).expect("plays")
+    };
+    let (a, b) = (play(bear, other), play(other, bear));
+    for (seat, (a, b)) in a.iter().zip(&b).enumerate() {
+        assert!(a == b, "p{} can tell the two apart", seat + 1);
+    }
+}
+
+/// CR 111.7, 701.24c (#7825): creatures and a token are shuffled into a library, and the token is no more. A card is in
+/// the slot of the place it came to, so the slot that is free then says where in the library the token fell. The copies
+/// say nothing else: two shuffles that put the token in one place give every seat one copy, whichever way the cards
+/// went. The places of the others do not depend on the token's.
+#[test]
+fn a_token_shuffled_away_leaves_a_free_slot_that_tells_of_no_card() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let root = ledger::root().expect("repo root");
+    let path = "scenarios/701/a-real-angel-shuffles-the-creature-it-fights-into-its-owners-library.scn";
+    let text = std::fs::read_to_string(root.join(path)).expect("a scenario");
+    let was = "tape shuffle p2 12 11 10 9 8 7 6 5 4 3 2 1";
+    assert!(text.contains(was), "the board has changed");
+    let base: Vec<u8> = (1..=12).rev().collect();
+    let play = |tape: &[u8]| {
+        let line = tape.iter().fold(String::from("tape shuffle p2"), |line, n| format!("{line} {n}"));
+        twin::seats(&dsl::parse(&text.replace(was, &line)).expect("parses")).expect("plays")
+    };
+    let one = play(&base);
+    // The entry of the tape that is the token's.
+    let token = 10;
+    for i in 0..base.len() {
+        for j in i + 1..base.len() {
+            let mut tape = base.clone();
+            tape.swap(i, j);
+            assert_eq!(play(&tape) == one, i != token && j != token, "entries {i} and {j}");
+        }
+    }
 }

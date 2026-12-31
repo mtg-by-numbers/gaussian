@@ -10,8 +10,8 @@
 //! frame names is withheld.
 
 use super::rewrite::{
-    HIDDEN_NAMED, HIDDEN_SPELL, WAS_SPELL, is_tag_valued_link, rewrite_pools, rewrite_rest,
-    rewrite_slots,
+    HIDDEN_NAMED, HIDDEN_SPELL, WAS_SPELL, is_tag_valued_link, link_owner_hidden, rewrite_pools,
+    rewrite_rest, rewrite_slots, visit_pool_refs,
 };
 use super::{CanonError, Parts, PartsMut, W, order, pairs, used};
 use crate::redact::hidden_from;
@@ -132,13 +132,43 @@ fn piles(p: &Parts<'_>, w: &mut W<'_>, seat: u8, owner: usize) -> usize {
     n
 }
 
+/// Stamps this far apart at most may have come in one batch: a card that is put face down is stamped as it
+/// moves and again as it is turned (CR 613.7d, 613.7f), with nothing of another between.
+const CAME_TOGETHER: u32 = 2;
+
+/// Lists in `w.edges`, ascending, the first timestamp of each run of the face-down cards hidden from `seat`;
+/// returns how many. A run is stamps with no more than [`CAME_TOGETHER`] from one to the next. Something else
+/// was stamped between two runs, so all saw which came first (CR 708.6); within one, nobody need have.
+fn runs(p: &Parts<'_>, w: &mut W<'_>, seat: u8) -> usize {
+    let mut n = 0;
+    for s in p.slots.iter().filter(|s| face_down(s, seat, p.n)) {
+        if let Some(x) = w.edges.get_mut(n) {
+            (*x, n) = (u64::from(s.timestamp), n + 1);
+        }
+    }
+    let all = w.edges.get_mut(..n).unwrap_or(&mut []);
+    all.sort_unstable();
+    let (mut starts, mut last) = (0, 0);
+    for i in 0..all.len() {
+        let t = all.get(i).copied().unwrap_or(0);
+        if (i == 0 || t > last + u64::from(CAME_TOGETHER))
+            && let Some(x) = all.get_mut(starts)
+        {
+            (*x, starts) = (t, starts + 1);
+        }
+        last = t;
+    }
+    starts
+}
+
 /// Lists after the first `from` entries of `w.sk` what else `owner` has that is hidden from `seat`,
-/// ordered by zone, place in an ordered one, and what the copy shows of it (the key of the canonical
-/// form). When it came is no part of the order: cards that come together are stamped by their slots. So
-/// those of one zone get the timestamps they have among them in this order too, which changes no play: a
-/// face-down card has no ability that a timestamp orders, and turned up it gets a new one (CR 613.7f).
-/// Returns the length of the whole list.
+/// ordered by zone, place in an ordered one, run of timestamps ([`runs`], so the order all saw stays), and
+/// what the copy shows of it (the key of the canonical form). Its own timestamp is no part of the order:
+/// cards that come together are stamped by their slots. So those of one zone and run get the timestamps
+/// they have among them in this order too, which changes no play: a face-down card has no ability that a
+/// timestamp orders, and turned up it gets a new one (CR 613.7f). Returns the length of the whole list.
 fn lying(p: &Parts<'_>, w: &mut W<'_>, (seat, owner): (u8, usize), from: usize) -> usize {
+    let starts = runs(p, w, seat);
     let mut n = from;
     for (i, s) in p.slots.iter().enumerate() {
         if usize::from(s.owner()) == owner
@@ -147,7 +177,13 @@ fn lying(p: &Parts<'_>, w: &mut W<'_>, (seat, owner): (u8, usize), from: usize) 
         {
             let pos = w.pos.get(i).copied().unwrap_or(END);
             let key = w.key.get(i).copied().unwrap_or(0);
-            *x = u128::from(place(s.zone, pos)) << 80 | u128::from(key) << 16 | i as u128;
+            let came = w.edges.get(..starts).unwrap_or(&[]);
+            let run = came.partition_point(|&t| t <= u64::from(s.timestamp));
+            // The place has 24 bits, the run 12: there are no more runs than slots.
+            *x = u128::from(place(s.zone, pos)) << 92
+                | (run as u128) << 80
+                | u128::from(key) << 16
+                | i as u128;
             n += 1;
         }
     }
@@ -196,6 +232,61 @@ pub(super) fn rewrite(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>, seat: u8) 
             (r.old, r.new_ref) = (0, 0);
         }
     }
+}
+
+/// Writes into `o`, a copy of the store of `p`, the same game with other numbers for the cards of each
+/// library and hand that are hidden from `seat`: each owner's in reverse order, if `reverse`, and every
+/// record that names one following. Records keep their places in their pools, and unordered zones are
+/// sorted by number. `seat` must get the same copy of both (12 "Redact"); the check compares the two with
+/// `reverse` and without. Returns whether an owner has two such cards.
+///
+/// Face-down cards keep theirs: a record may name, by a number that all saw, an object that such a card was
+/// before, and renumbering that changes what was public.
+pub(super) fn exchange(
+    p: &Parts<'_>,
+    w: &mut W<'_>,
+    o: &mut PartsMut<'_>,
+    (seat, reverse): (u8, bool),
+) -> bool {
+    stay(p, w);
+    let mut moved = false;
+    for owner in 0..p.n {
+        let mut n = 0;
+        for (i, s) in p.slots.iter().enumerate() {
+            if usize::from(s.owner()) == owner
+                && hidden_from(s.zone, s.known, seat, p.n)
+                && in_pile(s, p.n)
+                && let Some(x) = w.sk.get_mut(n)
+            {
+                (*x, n) = (i as u128, n + 1);
+            }
+        }
+        moved |= n > 1;
+        let list = w.sk.get(..n).unwrap_or(&[]);
+        for (a, b) in list.iter().zip(list.iter().rev()).filter(|_| reverse) {
+            let (a, b) = (usize::from(*a as u16), *b as u16);
+            if let Some(x) = w.inv.get_mut(a) {
+                *x = b;
+            }
+            if let Some(x) = w.perm.get_mut(a) {
+                *x = b;
+            }
+        }
+    }
+    let to = w.to();
+    rewrite_slots(p, w, o);
+    visit_pool_refs(o, &mut |v| to.obj(v), &mut |link, owner, t| {
+        to.tag(link, owner, t, link_owner_hidden(owner, p.slots, None))
+    });
+    rewrite_rest(p, w, o);
+    for (a, &b) in w.perm.iter().enumerate() {
+        let b = usize::from(b);
+        if a < b && b < o.slots.len() {
+            o.slots.swap(a, b);
+            o.facts.swap(a, b);
+        }
+    }
+    moved
 }
 
 /// Puts the places `0..n` of `t` that have a key in its order, equal ones as they are; `swap` exchanges two.

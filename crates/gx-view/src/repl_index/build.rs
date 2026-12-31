@@ -618,6 +618,8 @@ fn add_slot(
 fn known(prog: &dyn Program, def: &ReplDef) {
     debug_assert!(!def.cant_move() || prog.has_cant_move(), "{def:?}");
     debug_assert!(!def.cant_enter() || prog.has_cant_enter(), "{def:?}");
+    let whole = def.qualifier == gx_prog::repl::qual::DRAWS;
+    debug_assert!(!whole || prog.has_whole_draws(), "{def:?}");
 }
 
 /// The replacement definition for one live shield row, or `None` when inert.

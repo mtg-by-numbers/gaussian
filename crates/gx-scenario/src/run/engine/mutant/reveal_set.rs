@@ -83,7 +83,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ShownTopsOfOpponentsOnly, &["701.20b"], &["a-real-top-card-of-each-library-makes-a-token-for-each-nonland"]),
     (M::ShownTestIgnored, &["701.20b"], &["a-real-attack-pumps-attackers-for-each-nonland-top-card", "a-real-reveal-with-one-land-in-the-library-puts-that-one"]),
     (M::ShownAtRandomFromYourHand, &["701.20a"], &["a-real-random-card-of-a-hand-deals-its-mana-value"]),
-    (M::ShownHandFilterIgnored, &["701.20a"], &["a-real-revealed-hand-draws-for-its-lands-of-a-type-and-cards-of-a-colour"]),
+    (M::ShownHandFilterIgnored, &["701.20a"], &["a-real-revealed-hand-draws-for-its-lands-of-a-type-and-cards-of-a-colour", "a-real-hand-is-still-revealed-when-the-chosen-creature-left"]),
     (M::LookedAtCardsStay, &["701.20e"], &["a-real-look-orders-another-players-top-cards-then-may-shuffle"]),
     (M::ExiledUntilUncastStays, &["401.4"], &["a-real-exile-until-an-instant-casts-it-or-puts-all-under-the-library"]),
     (M::TwoKindsMoveOne, &["608.2h"], &["a-real-hit-puts-the-last-two-cards-of-a-library-down-together"]),

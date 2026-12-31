@@ -28,6 +28,7 @@ use crate::layout::{AbilityRow, MAX_ABILITIES, Row};
 use crate::tokens;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::cost::CostPart;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::library::{Chosen, Library};
@@ -91,15 +92,20 @@ pub fn row(
     Ok((tok, eff))
 }
 
-/// A cycling ability that a static gives to cards of a hand (CR 702.29a, 113.10, 613.1f): the printed row, its zone
-/// marked [`GRANTED`], so that the giver has none itself.
+/// A scoped ability that is given: cycling, that a static gives to cards of a hand (CR 702.29a, 113.10, 613.1f), and
+/// one of a graveyard card whose cost is the card's own mana cost ([`own_cost`]): the printed row, its zone marked
+/// [`GRANTED`], so that the giver has none itself.
 pub(crate) fn given(
     x: &Scoped,
     st: &Subtypes,
 ) -> Result<(AbilityRow, Vec<tokens::Face>, effects::Table), Refusal> {
     let mut more = Vec::new();
-    let (mut a, tok, eff) = ability(x, st, &mut more)?;
-    if !x.cycling || !more.is_empty() {
+    let own = own_cost(x);
+    let (mut a, tok, eff) = ability(own.as_ref().unwrap_or(x), st, &mut more)?;
+    if own.is_some() {
+        pay_own_cost(&mut a);
+    }
+    if !(x.cycling || own.is_some()) || !more.is_empty() {
         return Err("engine:granted ability kind".into());
     }
     if !crate::toggle::on("given-cycling-is-the-givers-too") {
@@ -109,6 +115,41 @@ pub(crate) fn given(
         a.zone &= !CYCLING;
     }
     Ok((a, tok, eff))
+}
+
+/// A graveyard card's activated ability `x` whose cost starts with the card's own mana cost (CR 118.6, 702.128a),
+/// without that part: [`pay_own_cost`] puts it back on the row. `None` for any other ability.
+fn own_cost(x: &Scoped) -> Option<Scoped> {
+    let mut x = x.clone();
+    let Ability::Activated { cost, .. } = &mut x.ability else {
+        return None;
+    };
+    let own = matches!(
+        cost.parts.first(),
+        Some(CostPart::ManaCostOf(ObjRef::Source))
+    );
+    if x.zone != ScopeZone::Graveyard || !own {
+        return None;
+    }
+    cost.parts.remove(0);
+    Some(x)
+}
+
+/// Adds the leg that is the source's mana cost, ahead of the legs that move the card: it is read while the card is
+/// still in the graveyard (CR 601.2f, 602.2b).
+fn pay_own_cost(a: &mut AbilityRow) {
+    // Wrong compile (scenario mutant, CR 702.128a): the given embalm costs nothing.
+    if crate::toggle::on("granted-embalm-cost-free") {
+        return;
+    }
+    a.legs.insert(
+        0,
+        gx_prog::spell::Leg {
+            kind: gx_prog::spell_legs::MANA_COST_OF_SOURCE,
+            n: 0,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+    );
 }
 
 /// The row of the scoped activated ability `x` ([`row`]).

@@ -111,7 +111,7 @@ pub(super) fn entry_ok<G: EmitStore + Source + ?Sized>(
     e: &ReplEntry,
     ev: &Event,
 ) -> bool {
-    if ev.kind != K::DamageDealt as u8 {
+    if ev.kind != K::DamageDealt as u8 && ev.kind != K::Act as u8 {
         return true;
     }
     if permanent::is_damage_to(e.routine) {

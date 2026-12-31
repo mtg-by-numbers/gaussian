@@ -117,6 +117,8 @@ pub mod qual {
     pub const FROM_EXILE: u8 = 42;
     /// Any move but the discard that pays for the card's own cycling (CR 702.29a).
     pub const UNCYCLED: u8 = 43;
+    /// A player is about to draw: once for all the cards of one instruction, before each draw (CR 121.2a, 616.1g).
+    pub const DRAWS: u8 = 44;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).

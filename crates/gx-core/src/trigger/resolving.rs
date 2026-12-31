@@ -157,6 +157,12 @@ where
         } else {
             let mut ev = [Event::ZERO; 8];
             let n = allowed(g, &*d, pcx.prog, si, &mut ev);
+            // CR 121.2a, 616.1g: a draw is one instruction, whose place an effect may take.
+            if let Some(e) = ev.iter_mut().take(n).find(|e| e.kind == K::Draw as u8)
+                && let Some(whole) = crate::replace::whole_draw(g, d, pcx, (e.seat(), 1))?
+            {
+                *e = whole;
+            }
             let rows = ev.get(..n).unwrap_or(&[]);
             if !rows.is_empty()
                 && let crate::act::Acted::Suspended { .. } =

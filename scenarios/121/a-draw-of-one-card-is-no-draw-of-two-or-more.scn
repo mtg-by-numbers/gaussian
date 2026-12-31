@@ -1,0 +1,52 @@
+# p1's creature (Oracle id 278e51fe) has p1 and an opponent draw a card each in place of that opponent's
+# draw of two or more cards. The one card of p2's spell (Oracle id c81ca8ff) and later the one card of p2's
+# draw step are two instructions of one card each: p1 draws nothing.
+scenario a-draw-of-one-card-is-no-draw-of-two-or-more
+cites 121.2a
+source cr-rule 121.2a
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Toll Cat" oracle 278e51fe-3cd9-4c82-bd81-2164771f8611
+def "One Page" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Toll Cat" as @c
+card p2 hand "One Page" as @w
+mana p2 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w graveyard
+count p1 hand 0
+count p2 hand 1
+count p3 hand 0
+count p4 hand 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+count p1 hand 0
+count p2 hand 2
+count p3 hand 0
+count p4 hand 0

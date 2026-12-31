@@ -671,6 +671,9 @@ impl Program for RealBook {
     fn has_chance_rows(&self) -> bool {
         self.replace.chance()
     }
+    fn has_whole_draws(&self) -> bool {
+        self.replace.whole_draws()
+    }
     fn repl_token(&self, card: u16, rider: u16) -> u16 {
         self.replace.token(card, rider)
     }

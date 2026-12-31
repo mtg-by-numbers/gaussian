@@ -68,6 +68,8 @@ const AT: &str = "shown";
 const TESTS: &str = "tests";
 /// The private test "still in the library".
 const IN_LIBRARY: &str = "ShownInLibrary";
+/// The private test "still in the hand a reveal showed" (CR 400.7, 701.20a).
+const IN_HAND: &str = "ShownInHand";
 /// The lane-private operations: the sources, and the rest to the bottom.
 const MATCHING: &str = "ShownMatching";
 const TOPS: &str = "ShownTops";
@@ -78,6 +80,10 @@ const BOTTOM_CHOSEN: &str = "ShownBottomChosen";
 /// The lane-private operation of a look, and the name of one left to this lane ([`to_mark`]).
 const LOOK: &str = "ShownLook";
 const LOOK_AT: &str = "ShownLookAt";
+/// The lane-private operation of a reveal of an ordinary set (CR 701.20a).
+const DIRECT: &str = "ShownDirect";
+/// The lane-private operation of a whole-hand reveal (CR 701.20a).
+const HAND: &str = "ShownHand";
 
 /// A member of `v`, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -224,6 +230,48 @@ fn reads(v: &Value, r: i64) -> bool {
     }
 }
 
+/// Whether `v` has a `ChooseObjects` among whose objects is the hand of `who`; `picking`:
+/// `v` is inside one.
+fn picks_from(v: &Value, who: &Value, picking: bool) -> bool {
+    if picking && kind(v) == Some("Zone") {
+        let players = field(field(args(v), "scope"), "Players");
+        return field(players, "zone").str() == Some("Hand")
+            && one(field(players, "players")).as_ref() == Some(who);
+    }
+    let picking = picking || kind(v) == Some("ChooseObjects");
+    match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| picks_from(x, who, picking)),
+        Value::Arr(xs) => xs.iter().any(|x| picks_from(x, who, picking)),
+        _ => false,
+    }
+}
+
+/// Whether `v` has a union of the hand of `who` with another zone.
+fn beside_a_zone(v: &Value, who: &Value) -> bool {
+    let union = kind(v) == Some("Union")
+        && args(v).arr().is_some_and(|xs| {
+            let hand = |x: &Value| picks_from(x, who, true);
+            let other = |x: &Value| kind(x) == Some("Zone") && !hand(x);
+            xs.iter().any(hand) && xs.iter().any(other)
+        });
+    union
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| beside_a_zone(x, who)),
+            Value::Arr(xs) => xs.iter().any(|x| beside_a_zone(x, who)),
+            _ => false,
+        }
+}
+
+/// Whether `v` has a `ChooseOne` one of whose ways picks from the hand of `who`.
+fn one_of_picks_from(v: &Value, who: &Value) -> bool {
+    match v {
+        _ if kind(v) == Some("ChooseOne") => picks_from(v, who, false),
+        Value::Obj(m) => m.iter().any(|(_, x)| one_of_picks_from(x, who)),
+        Value::Arr(xs) => xs.iter().any(|x| one_of_picks_from(x, who)),
+        _ => false,
+    }
+}
+
 /// One source: its result, its private operation and the one player who reveals, if one does.
 struct Source {
     result: i64,
@@ -234,6 +282,10 @@ struct Source {
     /// An unchosen opponent (`OneOf(OpponentsOf(You))`) who looks and then separates the cards:
     /// lifted into a single `ChooseValue(Player)` before the look (CR 608.2c, 701.20e).
     choose_looker: Option<Value>,
+    /// The set an ordinary `Reveal` of a known set shows (CR 701.20a).
+    direct: Option<Value>,
+    /// The player whose whole hand a reveal shows (CR 701.20a).
+    hand: Option<Value>,
 }
 
 /// The one player of `v`, a player set.
@@ -271,6 +323,8 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
             player: Some(library),
             top_of: None,
             choose_looker: None,
+            direct: None,
+            hand: None,
         });
     }
     if let Some((result, a)) = operation(v, "RevealFromHand") {
@@ -292,6 +346,8 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
             player: Some(player),
             top_of: None,
             choose_looker: None,
+            direct: None,
+            hand: None,
         });
     }
     // A look that a chain reader reads whole keeps its fold.
@@ -301,13 +357,49 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
         return look_source(ins, j, result, a);
     }
     let (result, a) = operation(v, "Reveal")?;
-    let set = field(a, "objects");
+    reveal_source(ins, j, result, field(a, "objects"))
+}
+
+/// The source of a `Reveal`: a whole hand, the tops of libraries, or a known set (CR 701.20a).
+fn reveal_source(ins: &[Value], j: usize, result: i64, set: &Value) -> Option<Source> {
+    // CR 701.20a: a reveal of one player's whole hand shows that hand; its cards are the
+    // set later instructions choose from.
+    // Only a later pick needs the shown cards as a set; every other reader takes the hand
+    // itself.
+    if whole_hand(set) {
+        let players = field(field(args(set), "scope"), "Players");
+        let who = one(field(players, "players"))?;
+        if !ins[j + 1..].iter().any(|v| picks_from(v, &who, false)) {
+            return None;
+        }
+        // CR 608.2d: a pick from the hand as one of two instructions ("from it or a card from
+        // their graveyard") would offer a way that has nothing to take; it keeps its refusal.
+        if ins[j + 1..].iter().any(|v| one_of_picks_from(v, &who)) {
+            return None;
+        }
+        // CR 608.2c: a pick from the hand or another zone ("from that player's graveyard or
+        // hand") reads both zones themselves.
+        if ins[j + 1..].iter().any(|v| beside_a_zone(v, &who)) {
+            return None;
+        }
+        return Some(Source {
+            result,
+            operation: node(HAND, obj(&[("objects", set.clone())])),
+            player: Some(who.clone()),
+            top_of: None,
+            choose_looker: None,
+            direct: None,
+            hand: Some(who),
+        });
+    }
     let tops = |players: &Value, n: Value| Source {
         result,
         top_of: (kind(&n) == Some("Constant") && args(&n).int() == Some(1)).then(|| players.clone()),
         operation: node(TOPS, obj(&[("players", players.clone()), ("count", n)])),
         player: one(players),
         choose_looker: None,
+        direct: None,
+        hand: None,
     };
     match kind(set)? {
         "LibraryTops" => Some(tops(args(set), node("Constant", Value::Int(1)))),
@@ -319,6 +411,17 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
             (field(t, "from").str() == Some("Top") && zone == "Library" && !folded)
                 .then(|| tops(players, field(t, "count").clone()))
         }
+        // CR 701.20a: a reveal of a known set (a target, a face-down permanent) shows those
+        // objects themselves; "it" is the one revealed.
+        _ if kind(set) != Some("Zone") && reads(&Value::Arr(ins[j + 1..].to_vec()), result) => Some(Source {
+            result,
+            operation: node(DIRECT, obj(&[("objects", set.clone())])),
+            player: None,
+            top_of: None,
+            choose_looker: None,
+            direct: Some(set.clone()),
+            hand: None,
+        }),
         _ => None,
     }
 }
@@ -356,6 +459,8 @@ fn look_source(ins: &[Value], j: usize, result: i64, a: &Value) -> Option<Source
         player: Some(whose),
         top_of: None,
         choose_looker: one_opp.then(|| looker.clone()),
+        direct: None,
+        hand: None,
     })
 }
 
@@ -1159,6 +1264,69 @@ fn prop_observed(v: &Value, r: i64) -> Option<&Value> {
     .then(|| field(a, "property"))
 }
 
+/// `Compare(CountObjects(Matching(filter, Observed(r))), GreaterOrEqual, 1)` of a direct reveal
+/// of one object, as `ObjectMatches` of that object (CR 608.2c, 701.20a).
+fn direct_compare(v: &Value, r: i64, set: &Value) -> Option<Value> {
+    if kind(v) != Some("Compare") {
+        return None;
+    }
+    let a = args(v);
+    let left = field(a, "left");
+    let test = field(a, "test");
+    if kind(left) != Some("CountObjects") {
+        return None;
+    }
+    let m = args(left);
+    if kind(m) != Some("Matching") || !names(field(args(m), "objects"), r) {
+        return None;
+    }
+    if kind(test) != Some("Compare") {
+        return None;
+    }
+    let cmp = field(args(test), "comparison").str()?;
+    let n = field(args(test), "value");
+    let one = kind(n) == Some("Constant") && args(n).int() == Some(1);
+    if !matches!(cmp, "GreaterOrEqual" | "Equal") || !one {
+        return None;
+    }
+    if kind(set) != Some("One") {
+        return None;
+    }
+    Some(node(
+        "ObjectMatches",
+        obj(&[
+            ("object", args(set).clone()),
+            ("filter", field(args(m), "filter").clone()),
+        ]),
+    ))
+}
+
+/// The tests of `v`, `Zone { Hand, players: One(who), filter: F }`, as the cards the reveal
+/// showed that are still in that hand and pass F (CR 701.20a, 608.2c).
+fn hand_use(v: &Value, who: &Value) -> Option<Vec<Value>> {
+    if kind(v) != Some("Zone") {
+        return None;
+    }
+    let a = args(v);
+    let scope = field(a, "scope");
+    let players = field(scope, "Players");
+    let hand = field(a, "kind").str() == Some("Card")
+        && field(players, "zone").str() == Some("Hand")
+        && kind(field(players, "players")) == Some("One")
+        && one(field(players, "players")).as_ref() == Some(who);
+    if !hand {
+        return None;
+    }
+    let f = field(a, "filter");
+    let mut tests = Vec::new();
+    // Wrong lowering (scenario mutant, CR 608.2c): every card of the zone passes.
+    if kind(f) != Some("Any") && !crate::toggle::on("shown-hand-filter-ignored") {
+        tests.push(f.clone());
+    }
+    tests.push(node(IN_HAND, Value::Null));
+    Some(tests)
+}
+
 /// A single node `v` rewritten directly by this lane's leaf forms.
 fn mark_leaf(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     if let Some(new) = copy_found(v, c)
@@ -1203,11 +1371,38 @@ fn mark_leaf(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     None
 }
 
+/// The uses of a hand or a known set a reveal showed (CR 701.20a, 608.2c): a zone of the
+/// hand it showed is those shown cards still in that hand; a compare of one revealed object
+/// is a test of that object; naming the revealed object alone refuses.
+fn mark_special(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
+    if let Some(who) = &c.src.hand
+        && let Some(tests) = hand_use(v, who)
+    {
+        consume(v, "CR 608.2c: the hand a reveal showed, chosen from");
+        return Ok(Some(marked(c, tests)));
+    }
+    if let Some(direct) = &c.src.direct {
+        if let Some(new) = direct_compare(v, c.src.result, direct) {
+            consume(v, "CR 608.2c: the revealed object's filter");
+            return Ok(Some(new));
+        }
+        if matches!(kind(v), Some("Observed" | "Recorded"))
+            && args(v).int() == Some(c.src.result)
+        {
+            return Err(());
+        }
+    }
+    Ok(None)
+}
+
 /// `v` with every set expression over the source's cards marked; `Err` when one is named in a
 /// way this lane does not read.
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
     match v {
         Value::Obj(m) => {
+            if let Some(new) = mark_special(v, c)? {
+                return Ok(Some(new));
+            }
             if let Some(new) = mark_leaf(v, c) {
                 return Ok(Some(new));
             }
@@ -1259,6 +1454,8 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         "Reveal" if whole_hand(field(a, "objects")) => {
             lower_set(field(a, "objects")).map(Effect::Reveal)
         }
+        DIRECT => lower_set(field(a, "objects")).map(Effect::Reveal),
+        HAND => lower_set(field(a, "objects")).map(Effect::Reveal),
         BOTTOM => in_library(a).map(|s| {
             // Wrong lowering (scenario mutant, CR 401.4): the rest stay on top.
             let on_top = crate::toggle::on("shown-rest-stays-on-top");
@@ -1356,6 +1553,8 @@ fn marked_set(at: i64, tests: &Value) -> Result<ObjSet, Refusal> {
     for f in tests.arr().unwrap_or(&[]) {
         all.push(if kind(f) == Some(IN_LIBRARY) {
             Filter::Zone(Zone::Library)
+        } else if kind(f) == Some(IN_HAND) {
+            Filter::Zone(Zone::Hand)
         } else if crate::toggle::on("shown-test-ignored") {
             // Wrong lowering (scenario mutant, CR 608.2c): every card revealed is meant.
             Filter::Any
