@@ -338,7 +338,10 @@ fn nth_spell(
     let Filter::NthCast(kind, n) = spells else {
         return Ok((spells, 0, 0));
     };
-    let grants = matches!(m.scale, Scale::GrantConvoke | Scale::GrantImprovise);
+    let grants = matches!(
+        m.scale,
+        Scale::GrantConvoke | Scale::GrantImprovise | Scale::GrantDelve
+    );
     if m.who != Who::You || n == 0 || grants {
         return Err("engine:nth spell cast".into());
     }
@@ -388,6 +391,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         | Scale::PerCommanderCast
         | Scale::GrantConvoke
         | Scale::GrantImprovise
+        | Scale::GrantDelve
         | Scale::PerCounted(_)
         | Scale::Number(_) => 0,
     };
@@ -403,6 +407,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     let grant = match m.scale {
         Scale::GrantConvoke => costmod::grant::CONVOKE,
         Scale::GrantImprovise => costmod::grant::IMPROVISE,
+        Scale::GrantDelve => costmod::grant::DELVE,
         _ => 0,
     };
     if grant != 0 && (m.increase || m.coloured_only || pips != [0; 8]) {

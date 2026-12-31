@@ -143,13 +143,14 @@ pub(super) fn expand(
             }]);
         }
         let rules = inner_rules(inner, one)?;
-        // A rule bit stays the grant itself, an ability that a later "loses
-        // all abilities" removes (CR 613.1f, 613.7): `gx-compile` puts it in
-        // layer 6. Any other rule (a combat check) holds as the granter's own.
-        if rules
-            .iter()
-            .all(|r| matches!(r, Change::Rule(x) if !super::rule::is_blocker_check(x)))
-        {
+        // A rule bit or a blocker limit stays the grant itself, an ability that a
+        // later "loses all abilities" removes (CR 613.1f, 613.7): `gx-compile`
+        // puts it in layer 6. Any other rule (a combat check) holds as the
+        // granter's own.
+        if rules.iter().all(|r| {
+            matches!(r, Change::Rule(x)
+                if !super::rule::is_blocker_check(x) || matches!(&**x, Rule::MaxBlockers(_)))
+        }) {
             return Ok(vec![Change::GrantAbility(Box::new(Ability::Static(
                 gx_ir::statics::StaticAbility {
                     scope: gx_ir::statics::Scope::This,

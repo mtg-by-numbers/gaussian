@@ -80,8 +80,9 @@
 //! `7ead01b9` and `cc18e782` may be cast converted. The offer is not made for a card that may be cast from
 //! another zone by its type (CR 702.162a). Off until it is asked in every zone the card may be cast from.
 //!
-//! `17f2342b` has the keywords of creatures of other players. An effect that takes those away is one it depends on
-//! (CR 613.8), and it is read before that one when it is the older. Off until it waits for it.
+//! `fcd54631` destroys every creature that was not chosen. The set is read as the creatures that could have been
+//! chosen and were not, so one of greater power than the choice allows stays (CR 608.2c). Off until the set beside
+//! a choice is every other creature.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -156,9 +157,8 @@ const PASSED_OVER: &str = "rules:a target for each opponent where one has none (
 /// The refusal of a card that may be cast converted from a hand only.
 const CONVERTED_FROM_HAND: &str = "engine:a card cast converted from another zone (CR 702.162a)";
 
-/// The refusal of a card whose gained keywords do not wait for the effect that takes them away.
-const KEYWORDS_DEPEND: &str =
-    "engine:keywords gained from others that another effect takes away (CR 613.8)";
+/// The refusal of a card that destroys all but the chosen, where not every one could be chosen.
+const NOT_CHOOSABLE: &str = "shape:the rest beside a choice with a narrower question (CR 608.2c)";
 
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
@@ -197,7 +197,7 @@ const HELD: &[(&str, &str)] = &[
     ("0ad48edf-49e2-4f3a-b50e-11231a616752", ANY_PHASE),
     ("7ead01b9-def3-4f9d-a860-af64e94cb45e", CONVERTED_FROM_HAND),
     ("cc18e782-a965-404f-96f1-348f3ed799fd", CONVERTED_FROM_HAND),
-    ("17f2342b-4dd8-445a-a7c1-4a15a5688294", KEYWORDS_DEPEND),
+    ("fcd54631-ea47-49a7-ad5f-9a9a51a815ba", NOT_CHOOSABLE),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

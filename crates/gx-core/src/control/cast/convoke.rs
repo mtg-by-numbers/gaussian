@@ -58,7 +58,9 @@ pub(crate) use grant::TapPay;
 pub(in crate::control) use grant::helped;
 pub use grant::spell_records;
 pub(crate) use grant::{PatchPool, has_granted_convoke};
-pub(super) use grant::{due, grant_any_controller, grant_any_spell, grant_ignored, helps};
+pub(super) use grant::{
+    any_given, due, grant_any_controller, grant_any_spell, grant_ignored, helps,
+};
 
 /// The window's one convoke/improvise action, `CHOOSE | OPEN` (before `delve::OPEN`).
 pub const OPEN: u32 = 0x00ff_fffe;

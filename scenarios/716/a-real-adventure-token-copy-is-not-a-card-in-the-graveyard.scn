@@ -1,0 +1,47 @@
+# A token copy of a real adventurer card (Oracle id 5783facf-d26e-4aae-a753-b9dc553361c1)
+# dies: a token ceases to exist as a state-based action instead of going to a graveyard
+# (CR 111.7, 704.5d, 400.3), so there is no card in any graveyard to cast as an Adventure.
+scenario a-real-adventure-token-copy-is-not-a-card-in-the-graveyard
+cites 716.1 111.7
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard token
+def "Stand-in Rider" oracle 5783facf-d26e-4aae-a753-b9dc553361c1
+def "Stand-in End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @knight
+await-copy @tok @knight
+mana p1 {1}{B}{B}{B}{G}{2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+card p1 hand "Stand-in End" as @end
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @knight p1
+
+[expect]
+tokens p1 1
+
+[actions]
+p1 cast @end target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+zone @end graveyard
+count p1 graveyard 1
+count p1 battlefield 1
+zone @knight battlefield

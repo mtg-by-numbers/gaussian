@@ -1,0 +1,87 @@
+# Four seats. One creature lets p1 play, with mana of any type, the cards their effects exile from an opponent's library.
+# An enchantment lets p1 play a card at its own cost that was a face-down permanent p1 exiled to pay. The first says
+# nothing of that card: green mana casts it, red mana does not, while red mana casts the green card from a library
+# (Oracle ids 60f3857d-2dcd-427e-aa0f-e2028bbc5acc, afc9e1d3-b012-49e9-8d22-89abbee03c22; CR 406.1, 601.3, 611.2a).
+scenario a-real-permission-for-cards-from-libraries-is-not-for-a-face-down-permanent-exiled-to-pay
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag trigger exile play-permission face-down oracle multiplayer
+def "Stand-in Jester" oracle 60f3857d-2dcd-427e-aa0f-e2028bbc5acc
+def "Stand-in Mist" oracle afc9e1d3-b012-49e9-8d22-89abbee03c22
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Jester" as @jes
+card p1 battlefield "Stand-in Mist" as @mist
+card p1 battlefield "Stand-in Bear" as @own face-down
+card p1 battlefield "Stand-in Ridge" as @r1
+card p1 battlefield "Stand-in Ridge" as @r2
+card p1 battlefield "Stand-in Ridge" as @r3
+card p1 hand "Stand-in Glade" as @g
+card p2 library "Stand-in Bear" as @top
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @jes p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+p1 activate @mist ability 0
+p1 choose @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own exile
+zone @top exile
+castable-as @top held-any
+not-castable-as @own held-any
+not-castable-impulse @own
+
+[actions]
+p1 activate @r1
+p1 activate @r2
+p1 cast @top as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @g
+
+[expect]
+castable-impulse @own
+
+[actions]
+p1 activate @g
+p1 activate @r3
+p1 cast @own as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+zone @own battlefield

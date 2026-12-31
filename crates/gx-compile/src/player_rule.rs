@@ -165,6 +165,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 filter: crate::filter::compile(f, Site::Other, st)?,
             },
             Rule::CantPlayLands => of_kind(kind::CANT_PLAY_LANDS, 0),
+            Rule::CantPlayLandsFromHand => of_kind(kind::CANT_PLAY_LANDS, 1),
             // CR 509.1a: over the attacking player alone ([`row`]).
             Rule::DecidesBlocks => of_kind(kind::DECIDES_BLOCKS, 0),
             Rule::CantActivateSome(which, of) => unusable_rule(*which, of, st)?,
@@ -666,6 +667,7 @@ fn takes_condition(c: &Change) -> bool {
                 | Rule::LoyaltyMay(..)
                 | Rule::HandSizeIs(_)
                 | Rule::CantPlayLands
+                | Rule::CantPlayLandsFromHand
         ),
         Change::FlashFor(_) => true,
         c => crate::routine::m1p::permit::is_permit(c),
@@ -1178,6 +1180,9 @@ pub fn ban(
         }
         None => None,
         Some(_) if later => return Err("engine:cast limit under a condition".to_owned()),
+        Some(gx_ir::flow::Cond::PlayerAttackedYou { walkers: true }) => {
+            Some(attacked_defenders_cond(&mut face.cost_mods.watches)?)
+        }
         Some(c) => Some(crate::replace::turn::repl_cond(c, st, true)?),
     };
     let n = match cond {
@@ -1197,6 +1202,33 @@ pub fn ban(
         filter,
     });
     Ok(())
+}
+
+/// Registers the `edge::ATTACKED_DEFENDERS` watch on `watches` and returns the event-seat condition.
+fn attacked_defenders_cond(
+    watches: &mut Vec<gx_prog::spell::tally::Watch>,
+) -> Result<gx_prog::spell::Cond, Refusal> {
+    use gx_prog::spell::tally::{self, MAX_WATCHES, WATCH_FROM, Watch, edge};
+    let w = Watch {
+        edge: edge::ATTACKED_DEFENDERS,
+        filter: gx_prog::filter::Filter::ANY,
+        batches: false,
+        span: 0,
+    };
+    let idx = match watches.iter().position(|x| x == &w) {
+        Some(i) => i,
+        None if watches.len() < MAX_WATCHES => {
+            watches.push(w);
+            watches.len() - 1
+        }
+        None => return Err("engine:history watches".to_owned()),
+    };
+    let id = (WATCH_FROM + idx as u16) | tally::EVENT_SEAT;
+    Ok(gx_prog::spell::turn_history(
+        id,
+        gx_prog::filter::cmp::GE,
+        1,
+    ))
 }
 
 /// Compiles "`who` skips their `step` step" (CR 614.10), optionally gated on a

@@ -1,0 +1,45 @@
+# Four seats. A creature spell cast by another player enters under your control: it was cast, so
+# "if it wasn't cast" is false and the watcher gets no counter.
+scenario a-spell-cast-by-another-that-enters-under-your-control-gives-no-counter
+source cr-rule 601.2a
+cites 601.2a
+seats 4
+format commander
+def "Stand-in Watcher" oracle 098a43e3-341d-4b27-8c17-ef5990e21b0a
+def "Stand-in Sleeper" oracle 0f0f3712-8d13-41a5-b332-2ab34e48d79d
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @aug
+card p2 hand "Stand-in Sleeper" as @s
+mana p2 {B}{R}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose p1
+
+[expect]
+zone @s battlefield
+controller @s p1
+count p1 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s battlefield
+controller @s p1
+counter @aug +1/+1 0
+stack 0

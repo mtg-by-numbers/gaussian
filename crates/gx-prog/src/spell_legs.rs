@@ -130,6 +130,8 @@ pub use crate::part::TAP_UNTAPPED_X;
 /// types among the activator's graveyard cards passing the filter, at least
 /// `n & 0xFF` of them, not the cards (delirium; CR 602.5b, 205.2a).
 pub const YARD_TYPES: u16 = 0x8000;
+/// Set in a [`YARD_TYPES`] leg: only permanent types count (CR 110.4).
+pub const YARD_PERMANENT_TYPES: u16 = 0x1000;
 /// The bit of a [`REQUIRES_YARD`] leg's `n` that counts the activator's
 /// phased-in permanents passing the filter with their graveyard's cards that
 /// do, at least `n & 0xFF` together (CR 602.5b, 404.1).

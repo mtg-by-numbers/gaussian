@@ -67,21 +67,30 @@ fn a_player_choice_says_whether_the_chooser_is_offered() {
     }
 }
 
-/// A face that chooses a type and a colour as it enters is refused by name.
+/// CR 614.12, 607.2: a face keeps two choices of two kinds as it enters. It has one place for each kind, so
+/// a second choice of a kind it has already, with another meaning, is refused, and so is a third kind.
 #[test]
-fn two_different_entry_choices_are_refused() {
-    let mut rows = Rows::default();
+fn two_entry_choices_are_of_two_kinds_and_there_is_no_third() {
     let st = Subtypes::default();
-    let one = |c| Entry {
-        choose: Some(c),
-        ..Entry::default()
+    let asks = |list: &[Choose]| {
+        let mut rows = Rows::default();
+        for &c in list {
+            let e = Entry {
+                choose: Some(c),
+                ..Entry::default()
+            };
+            row(&e, &st, &mut rows)?;
+        }
+        Ok::<_, String>(rows.entry().choose)
     };
-    row(&one(Choose::CreatureType), &st, &mut rows).expect("the first");
-    row(&one(Choose::CreatureType), &st, &mut rows).expect("the same twice");
-    assert_eq!(
-        row(&one(Choose::Colour), &st, &mut rows).unwrap_err(),
-        "engine:enter choices"
-    );
+    let (kin, colour) = (Choose::CreatureType, Choose::Colour);
+    assert_eq!(asks(&[kin, kin]), Ok([kind::TYPE, kind::NONE]), "the same twice");
+    assert_eq!(asks(&[kin, colour]), Ok([kind::TYPE, kind::COLOUR]));
+    assert_eq!(asks(&[colour, Choose::Opponent]), Ok([kind::COLOUR, kind::PLAYER]));
+    let refused = Err("engine:enter choices".to_owned());
+    assert_eq!(asks(&[colour, Choose::Opponent, kin]), refused, "three kinds");
+    assert_eq!(asks(&[Choose::Player, Choose::Opponent]), refused);
+    assert_eq!(asks(&[colour, Choose::ColourExcept(Colour::W)]), refused);
 }
 
 fn atoms_of(f: &pf::Filter) -> Vec<(u8, u8, i16)> {

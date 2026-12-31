@@ -179,6 +179,17 @@ fn attached_to_event_player(c: &Candidate, cx: &FilterCx) -> bool {
 }
 
 #[inline]
+/// The bit a worn, stack, pair or attached-permanent atom reads (CR 700.9, 301.5, 303.4):
+/// the attachment descriptor's atom is one bit, the others name the mask in `value`.
+fn worn_bit(a: &Atom, c: &Candidate) -> bool {
+    let mask = if a.kind == atom::HAS_ATTACHED {
+        super::atom::worn::HAS_ATTACHED
+    } else {
+        a.value as u8
+    };
+    c.worn & mask != 0
+}
+
 fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     match a.kind {
         // CR 301.5, 303.4, 608.2c: candidate is attached to the ability's source.
@@ -239,8 +250,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         atom::FAMILY => Some((i16::from(super::family::holds(c.family, a.value)), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
         // CR 113.7, 702.95b: a fact of an object on the stack or of a pair, in the same byte.
-        atom::WORN | atom::STACK_FACT | atom::PAIRED => {
-            Some((i16::from(c.worn & a.value as u8 != 0), 1))
+        atom::WORN | atom::STACK_FACT | atom::PAIRED | atom::HAS_ATTACHED => {
+            Some((i16::from(worn_bit(a, c)), 1))
         }
         // CR 607.2a: the source exiled it.
         // CR 607.2a, 508.1, 120.2a: one bit, since no permanent is a card in exile and no filter asks
@@ -253,7 +264,7 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         | atom::STICKERED => Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1)),
         atom::CHOSEN_QUALITY => Some((i16::from(has_chosen(a, c, cx)), 1)),
         // CR 601.2a, 707.10: the cast-from fact of the facts word.
-        atom::WAS_CAST => Some((i16::from(c.was_cast), 1)),
+        atom::WAS_CAST => Some((i16::from(c.was_cast), a.value)),
         // CR 508.1b, 506.4c: the player, or a planeswalker that player controls.
         atom::ATTACKING_SEAT_OR_WALKER if a.value == i16::from(defender::OTHER) => {
             Some((defender::other_or_walker(c.defender), 1))

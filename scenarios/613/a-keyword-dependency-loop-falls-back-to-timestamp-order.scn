@@ -1,0 +1,39 @@
+# CR 613.8b: two layer-6 effects that mutually depend on each other form a dependency loop and
+# fall back to timestamp order. Static A gives creatures with flying trample (depends on B when B
+# gives flying to creatures with trample); Static B gives creatures with trample flying (depends on
+# A when A gives trample to creatures with flying). Starting from a creature with only flying,
+# timestamp order A-then-B grants trample then flying (both), while B-then-A sees no trample first
+# so B does nothing and A grants trample alone.
+scenario a-keyword-dependency-loop-falls-back-to-timestamp-order
+cites 613.8b
+source cr-rule 613.8b
+seats 4
+format commander
+tag layer keyword multiplayer
+def "Fly To Trample" enchantment static grant trample all where with flying
+def "Trample To Fly" enchantment static grant flying all where with trample
+def "Sky Bird" creature 2/2 keywords flying
+def "Ground Ox" creature 2/2 keywords trample
+
+[setup]
+# B enters before A (ts B < ts A): @bird has flying (not trample), @ox has trample (not flying).
+# Loop: A depends on B (B gives @ox flying -> moves @ox into A's scope), and B depends on A
+# (A gives @bird trample -> moves @bird into B's scope). CR 613.8b applies B first, then A.
+card p1 battlefield "Trample To Fly" as @b
+card p1 battlefield "Fly To Trample" as @a
+card p2 battlefield "Sky Bird" as @bird
+card p3 battlefield "Ground Ox" as @ox
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+# B ran first: @ox gained flying (from trample); @bird did not have trample yet.
+# A ran second: both @bird and @ox have flying, so both gain trample.
+has-keyword @ox flying
+has-keyword @ox trample
+has-keyword @bird flying
+has-keyword @bird trample

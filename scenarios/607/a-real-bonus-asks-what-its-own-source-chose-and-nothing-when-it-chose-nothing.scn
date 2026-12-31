@@ -1,0 +1,78 @@
+# Four seats. White creatures get +2/+1 while a player its source chose controls a nontoken permanent of the colour
+# it chose (Oracle id b18b9869-8490-4875-a5bb-484c3299f2c5; CR 607.2d, 611.3a). One that was there from the start
+# chose nothing: no player and no colour, not the first seat and not the colourless. The one that is cast chooses
+# p2 and red, and keeps both under another player, even under p2.
+scenario a-real-bonus-asks-what-its-own-source-chose-and-nothing-when-it-chose-nothing
+cites 607.2d 611.3a
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle entry choice static multiplayer owner
+def "White Crusade" oracle b18b9869-8490-4875-a5bb-484c3299f2c5
+def "Ivory Guard" oracle 1adc4691-20cf-4f55-af85-3132fe1ff2a8
+def "Cinder Mite" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+def "Dark Field" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "White Crusade" as @none
+card p1 hand "White Crusade" as @e1
+card p1 battlefield "Ivory Guard" as @w
+card p1 battlefield "Dark Field" as @land
+card p2 battlefield "Cinder Mite" as @red
+card p2 battlefield "Dark Field" as @land2
+card p3 battlefield "Dark Field" as @land3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {W}{W}{W}
+turn p1 main1 number 5
+priority p1
+
+[expect]
+power @w 2
+toughness @w 2
+
+[actions]
+p1 cast @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose R
+p1 choose p2
+
+[expect]
+chosen-colour @e1 R
+chosen-player @e1 p2
+power @w 4
+toughness @w 3
+
+[actions]
+p1 op EXCHANGE_CONTROL @e1 @land3
+p1 pass
+
+[expect]
+controller @e1 p3
+power @w 4
+toughness @w 3
+
+[actions]
+p2 op EXCHANGE_CONTROL @e1 @land2
+p2 pass
+
+[expect]
+controller @e1 p2
+chosen-player @e1 p2
+power @w 4
+toughness @w 3
+
+[actions]
+p3 op EXCHANGE_CONTROL @red @land
+p3 pass
+
+[expect]
+controller @red p1
+power @w 2
+toughness @w 2

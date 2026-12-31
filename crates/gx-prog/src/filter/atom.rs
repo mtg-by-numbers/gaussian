@@ -424,6 +424,11 @@ pub const CONTROLLER_HAS: u8 = 85;
 pub const ATTACHED_TO_PLAYER: u8 = 86;
 /// The candidate's power and toughness added up, compared with `value` (CR 208.1).
 pub const POWER_PLUS_TOUGHNESS: u8 = 87;
+/// The candidate has an attached permanent that passes the filter stored in the subtype run
+/// `value` (CR 301.5, 303.4): `EQ` it has one, `NE` it has none. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::HAS_ATTACHED`]; the compiler gives a
+/// filter one such atom at most.
+pub const HAS_ATTACHED: u8 = 88;
 
 /// Values of an [`ATTACKED_LAST_TURN`] atom.
 pub mod last_turn {
@@ -654,6 +659,8 @@ pub const ROWS: &[Row] = &[
     // CR 303.4, 603.2: attached to the player the event names.
     row!(ATTACHED_TO_PLAYER, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_PLAYER, own: f::ATTACH),
     row!(POWER_PLUS_TOUGHNESS, chars: cf::CHARS_PT),
+    // CR 301.5, 303.4: an attached permanent that passes the descriptor run.
+    row!(HAS_ATTACHED, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_CONTROLLER | cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COLORS, own: f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -944,9 +951,10 @@ pub mod worn {
     /// A counter of any kind, an Equipment, or an Aura its controller
     /// controls (CR 700.9).
     pub const MODIFIED: u8 = 4;
-    /// An Aura the filter's "you" controls is attached (CR 303.4, 109.5). On the stack the
-    /// bit is `stack_fact::AIMS_AT_OTHER`'s, which no permanent has.
-    pub const YOUR_AURA: u8 = 8;
+    /// An attached permanent passes the filter a [`HAS_ATTACHED`](super::HAS_ATTACHED) atom
+    /// stores (CR 301.5, 303.4). On the stack the bit is `stack_fact::AIMS_AT_OTHER`'s, which no
+    /// permanent has.
+    pub const HAS_ATTACHED: u8 = 8;
     /// The object has something in common with the filter's set
     /// ([`host_ref::SHARES_SET`](super::super::host_ref::SHARES_SET)); no mask of a `WORN` atom holds it.
     pub const SHARES_SET: u8 = 16;

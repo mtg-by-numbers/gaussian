@@ -146,6 +146,7 @@ fn a_manifest_dread_is_one_card() {
 }
 
 #[test]
-fn a_manifest_dread_with_a_count_refuses() {
-    assert!(effects_of(&dread(ONE)).is_err());
+fn a_manifest_dread_with_a_count_lowers() {
+    let want = act(PlayerRef::You, ManifestKind::Dread, 1);
+    assert_eq!(effects_of(&dread(ONE)), Ok(vec![want]));
 }

@@ -292,16 +292,23 @@ pub(crate) fn copy_one(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
 /// The id of the card [`one_exiled`] picks.
 const PICKED: u8 = KEPT + 62;
 
-/// "A card exiled with this": `who` picks one of them as the ability resolves (CR 608.2d, 607.2a). The
-/// objects of an event refuse, as one that left is read as it last was and is in no set (CR 608.2h).
+/// "A card exiled with this", or "one of them" from a trigger's event group: `who` picks one of
+/// them as the ability resolves (CR 608.2d, 607.2a, 603.2c).
 fn one_exiled(who: PlayerRef, from: ObjSet) -> Result<Effect, Refusal> {
     let mut from = from;
-    let ObjSet::Zone { zone: Zone::Exile, filter, .. } = &mut from else {
-        return Err("engine:token copy chosen elsewhere".into());
-    };
-    // Wrong lowering (scenario mutant): any card in exile may be copied.
-    if crate::toggle::on("copy-of-any-exiled-card") {
-        *filter = gx_ir::filter::Filter::Any;
+    match &mut from {
+        ObjSet::Zone {
+            zone: Zone::Exile,
+            filter,
+            ..
+        } => {
+            // Wrong lowering (scenario mutant): any card in exile may be copied.
+            if crate::toggle::on("copy-of-any-exiled-card") {
+                *filter = gx_ir::filter::Filter::Any;
+            }
+        }
+        ObjSet::EventGroup => {}
+        _ => return Err("engine:token copy chosen elsewhere".into()),
     }
     Ok(Effect::Pick(Box::new(Pick {
         by: who,

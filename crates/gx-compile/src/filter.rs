@@ -136,6 +136,15 @@ pub(crate) struct Scratch<'a> {
     spell: bool,
 }
 
+impl Scratch<'_> {
+    /// Stores a set of ids or a descriptor for an atom's value to name and returns its index.
+    pub(crate) fn set(&self, words: Vec<u16>) -> usize {
+        let mut sets = self.sets.borrow_mut();
+        sets.push(words);
+        sets.len() - 1
+    }
+}
+
 /// The literal of a card or token name: in a meld set (`partner`, CR 701.42b) the engine's meld
 /// partner, else (CR 201.4, 111.4) the `NAME_IS` atom of the id the program's name table gives (allocating a
 /// fresh non-card id when the table is active so absent cards match nothing and
@@ -698,8 +707,9 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
         Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
-        // CR 601.2a, 707.10: the cast-from fact of the facts word.
-        Filter::WasCast => eq(atom::WAS_CAST, 1),
+        // CR 601.2a, 707.10: the cast-from fact of the facts word (`1` cast by another, `2` by controller).
+        Filter::WasCast => Lit::Atom(atom::WAS_CAST, [cmp::GE, cmp::LT][usize::from(neg)], 1),
+        Filter::WasCastByYou => eq(atom::WAS_CAST, 2),
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
         Filter::HasFamily(f) => {
@@ -860,6 +870,7 @@ pub(super) fn literal(
         | Filter::Controller(_)
         | Filter::Owner(_)
         | Filter::Parity(..)
+        | Filter::CounterParity(..)
         | Filter::Compare(..)
         | Filter::Subtype(_) => basic_lit(f, neg, site, table, sx)?,
         Filter::SameObject(_)
@@ -873,7 +884,7 @@ pub(super) fn literal(
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
-            host::worn(f, neg)?
+            host::worn(f, neg, table, sx)?
         }
         Filter::SharesNameWith(_)
         | Filter::SharesWith(..)
@@ -908,6 +919,7 @@ fn basic_lit(
         Filter::Keyword(k) => Ok(sig_lit(keyword_at(k.clone())?, neg)),
         Filter::Controller(r) | Filter::Owner(r) => relation_lit(owned(f), *r, neg),
         Filter::Parity(p, odd) => parity(*p, *odd != neg),
+        Filter::CounterParity(odd) => Ok(counters::parity(*odd != neg)),
         Filter::Compare(p, c, v) => compare_lit((*p, turned(*c, neg)), v, site, table, sx),
         Filter::Subtype(s) => subtype_lit(table.id(s)?, neg),
         _ => Err("compile:filter literal".into()),
@@ -1345,6 +1357,14 @@ fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::
         *slot = *o;
     }
     out.ops_n = ops.len() as u8;
+    if atoms
+        .iter()
+        .filter(|a| a.kind == atom::HAS_ATTACHED)
+        .count()
+        > 1
+    {
+        return Err("engine:attached permanent filter".into());
+    }
     out.n = n as u8;
     out.atoms_n = atoms.len() as u8;
     Ok(out.with_reads())
@@ -1367,6 +1387,29 @@ fn place_subs(
         return out
             .push_subs(&ids)
             .ok_or_else(|| "compile:filter subtypes".to_owned());
+    }
+    if kind == atom::HAS_ATTACHED {
+        let words = sx
+            .sets
+            .borrow()
+            .get(value as usize)
+            .cloned()
+            .ok_or_else(|| "engine:attached permanent filter".to_owned())?;
+        let used = usize::from(out.subs_n);
+        if let Some(start) = out
+            .subs
+            .get(..used)
+            .and_then(|u| u.windows(words.len()).position(|w| w == words.as_slice()))
+        {
+            return Ok((start | words.len() << 8) as i16);
+        }
+        let dest = out
+            .subs
+            .get_mut(used..used + words.len())
+            .ok_or_else(|| "compile:filter subtypes".to_owned())?;
+        dest.copy_from_slice(&words);
+        out.subs_n = (used + words.len()) as u8;
+        return Ok((used | words.len() << 8) as i16);
     }
     if kind == atom::CONTROLLER_HAS && value & 0x80 != 0 {
         let idx = ((value as u16) >> 8) as usize;

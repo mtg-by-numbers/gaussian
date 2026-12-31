@@ -254,6 +254,8 @@ fn known_rule(r: &gx_prog::player_rule::PlayerRule) -> bool {
         // CR 606.3, 611.2a: a temporary loyalty-ability timing grant, under no condition.
         kind::LOYALTY_GRANT => gx_prog::player_rule::gate::index(r.n).is_none(),
         kind::EXTRA_LANDS | kind::PLAY_FROM_TOP | kind::PLAY_LANDS_FROM_GRAVE => true,
+        // CR 601.3, 607.2a, 611.2a: a temporary permission to play cards exiled with the source.
+        kind::PLAY_FROM_EXILE => gx_prog::player_rule::gate::index(r.n).is_none(),
         // CR 708.5, 611.2a: a temporary permission to look at others' face-down creatures.
         kind::SHOWN => r.n & gx_prog::player_rule::shown::FACE_DOWN != 0,
         kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,

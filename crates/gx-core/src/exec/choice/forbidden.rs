@@ -702,37 +702,6 @@ struct CounterScan {
     cleared_at: Option<u16>,
 }
 
-/// Set register read by `ADD_EFFECT` via its high-nibble set scope (`(a >> 8) & 0xF`, 1-based),
-/// when not a live scope (`1 << 12`).
-fn effect_set(ins: &Instr) -> Option<u16> {
-    if ins.op != Opcode::AddEffect {
-        return None;
-    }
-    let a = Exec::imm(ins.args[0]);
-    if a & (1 << 12) != 0 {
-        return None;
-    }
-    ((a >> 8) & 0xF).checked_sub(1)
-}
-
-/// Set register overwritten (without reading its prior contents) by `ins`, if any.
-fn overwritten_set(ins: &Instr) -> Option<u16> {
-    match ins.op {
-        Opcode::ChooseObjs => Some(u16::from(crate::control::choose::mixed::SET_REG)),
-        Opcode::ChooseObj | Opcode::ChooseHand | Opcode::Search => match ins.args[0] {
-            Arg::Reg(r) => Some(u16::from(r)),
-            _ => None,
-        },
-        Opcode::TakeTop | Opcode::CollectNext | Opcode::LinkedSet | Opcode::RunWord => {
-            match ins.args[0] {
-                Arg::Imm(s) => Some(s),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
-}
-
 /// Target pc of a backward jump (`target <= at`), if `ins` is one.
 fn backward_jump_target(ins: &Instr, at: u16) -> Option<u16> {
     let target = match ins.op {
@@ -792,34 +761,23 @@ impl CounterScan {
         // Engine point (CR 608.2c, 608.2d, 614.17b): wrong, ignores non-counter uses of the
         // picked set or object and prunes candidates even when another effect uses them.
         let ignore_other = gx_state::mutant::on("counters-scan-ignores-other-uses");
-        let slots = ins.op.info().slots;
-        if let Some(written) = overwritten_set(ins) {
-            let uses_obj = slots
-                .iter()
-                .zip(ins.args)
-                .any(|(s, a)| *s != OpSlot::Dst && matches!(a, Arg::Reg(r) if self.has_obj(r)));
-            if uses_obj && !ignore_other {
-                return false;
-            }
-            self.drop_set(written, at);
-            self.clear_dst(ins);
-            return true;
-        }
-        if !ignore_other
-            && (slots
-                .iter()
-                .zip(ins.args)
-                .any(|(s, a)| *s == OpSlot::Set && matches!(a, Arg::Imm(i) if self.has_set(i)))
-                || effect_set(ins).is_some_and(|s| self.has_set(s)))
-        {
+        let access = gx_prog::op::set_regs(ins);
+        if !ignore_other && access.reads & self.sets != 0 {
             return false;
         }
+        let slots = ins.op.info().slots;
         let uses_obj = slots
             .iter()
             .zip(ins.args)
             .any(|(s, a)| *s != OpSlot::Dst && matches!(a, Arg::Reg(r) if self.has_obj(r)));
         if uses_obj && !self.step_obj_use(ins, next) && !ignore_other {
             return false;
+        }
+        let mut written = access.writes & self.sets;
+        while written != 0 {
+            let s = written.trailing_zeros() as u16;
+            written &= written - 1;
+            self.drop_set(s, at);
         }
         self.clear_dst(ins);
         true
@@ -1273,5 +1231,96 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod counter_scan_tests {
+    use super::*;
+    use gx_prog::delayed;
+    use gx_prog::filter::values;
+    use gx_prog::spell::impulse_bits::window;
+
+    fn run(ops: &[Instr], reg: u8) -> Option<u8> {
+        let mut s = CounterScan {
+            sets: 1u8 << reg,
+            obj_regs: 0,
+            found: None,
+            cleared_at: None,
+        };
+        for (i, ins) in ops.iter().enumerate() {
+            if !s.step(ins, ops.get(i + 1).copied(), i as u16) {
+                return None;
+            }
+        }
+        s.found
+    }
+
+    fn ins(op: Opcode, args: [Arg; 3]) -> Instr {
+        Instr { op, args }
+    }
+
+    #[test]
+    fn indirect_set_readers_fail_toward_offer_all() {
+        let add = [
+            ins(Opcode::ForEachIn, [Arg::Reg(1), Arg::Imm(0), Arg::Imm(3)]),
+            ins(Opcode::AddCounters, [Arg::Reg(1), Arg::Imm(1), Arg::Imm(1)]),
+            ins(Opcode::Next, [Arg::Imm(0), Arg::None, Arg::None]),
+        ];
+        // Pure counter loop narrows to counter kind 1.
+        assert_eq!(run(&add, 0), Some(1));
+
+        // DELAY (delayed::HELD on s0) reads s0 -> must offer all (None).
+        let delay_held = ins(
+            Opcode::Delay,
+            [
+                Arg::Imm(0),
+                Arg::Imm(delayed::PROGRAM),
+                Arg::Imm(delayed::HELD),
+            ],
+        );
+        assert_eq!(run(&[add[0], add[1], add[2], delay_held], 0), None);
+
+        // CHOOSE_RANDOM (AMONG on s0) reads s0 -> must offer all (None).
+        let rand_among = ins(
+            Opcode::ChooseRandom,
+            [Arg::Reg(0), Arg::Imm(0), Arg::Reg(2)],
+        );
+        assert_eq!(run(&[add[0], add[1], add[2], rand_among], 0), None);
+
+        // IMPULSE_EXILE (CHOOSE reads s0) -> must offer all (None).
+        let impulse = ins(
+            Opcode::ImpulseExile,
+            [Arg::Reg(0), Arg::Imm(2), Arg::Imm(window::CHOOSE.put(1))],
+        );
+        assert_eq!(run(&[add[0], add[1], add[2], impulse], 0), None);
+
+        // COUNT_DISTINCT over s0 -> must offer all (None).
+        let count_d = ins(
+            Opcode::CountDistinct,
+            [
+                Arg::Reg(2),
+                Arg::Imm(0),
+                Arg::Imm(values::over(values::CARD_TYPES, 0)),
+            ],
+        );
+        assert_eq!(run(&[add[0], add[1], add[2], count_d], 0), None);
+
+        // COLLECT_NEXT with COLLECT_SPLIT_EXTRA on s0 overwrites s0 and s1 (drops s1).
+        let collect_split = ins(Opcode::CollectNext, [Arg::Imm(0x40), Arg::None, Arg::None]);
+        let add_s1 = [
+            ins(Opcode::ForEachIn, [Arg::Reg(1), Arg::Imm(1), Arg::Imm(3)]),
+            ins(Opcode::AddCounters, [Arg::Reg(1), Arg::Imm(1), Arg::Imm(1)]),
+            ins(Opcode::Next, [Arg::Imm(0), Arg::None, Arg::None]),
+        ];
+        // After COLLECT_NEXT #0x40 overwrites s1, a later MOVE_SET s1 is on the new set, not the pick.
+        let move_s1 = ins(Opcode::MoveSet, [Arg::Imm(1), Arg::Imm(2), Arg::Imm(1)]);
+        assert_eq!(
+            run(
+                &[add_s1[0], add_s1[1], add_s1[2], collect_split, move_s1],
+                1
+            ),
+            Some(1)
+        );
     }
 }

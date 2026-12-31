@@ -632,7 +632,9 @@ pub(in crate::control) fn share_bounds<G: EmitStore>(
         )
     });
     let left = total.saturating_sub(given);
-    if rem == 0 {
+    let exact = spell.divide & gx_prog::spell::DIVIDE_AT_MOST == 0
+        || gx_state::mutant::on("divide-at-most-forces-all");
+    if rem == 0 && exact {
         (left, left)
     } else {
         (1, left.saturating_sub(rem))

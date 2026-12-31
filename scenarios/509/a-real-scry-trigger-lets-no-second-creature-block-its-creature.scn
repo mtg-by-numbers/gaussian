@@ -1,0 +1,72 @@
+# Four seats. A creature triggers whenever its controller scries, and one of two modes is chosen. This one lets no more
+# than one creature block it this turn: once one blocks, no second is offered it, only the other attacker (Oracle id
+# 93842030-2017-4233-a7ac-7112361c019f; CR 509.1b).
+scenario a-real-scry-trigger-lets-no-second-creature-block-its-creature
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat block trigger modal oracle multiplayer
+def "Stand-in Lord" oracle 93842030-2017-4233-a7ac-7112361c019f
+def "Stand-in Glance" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Lord" as @lord
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Island" as @i1
+card p1 hand "Stand-in Glance" as @o1
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 library "Filler Card" as @k1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+autopay
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lord p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @b1 @lord
+offered block @b2 @lord
+
+[actions]
+p2 block @b1 @lord
+
+[expect]
+not-offered block @b2 @lord
+offered block @b2 @bear
+
+[actions]
+p2 block @b2 @bear
+
+[expect]
+blocking @b1
+blocking @b2

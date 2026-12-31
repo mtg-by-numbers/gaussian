@@ -582,6 +582,9 @@ pub enum DistinctProp {
     /// The card types among the objects (CR 205.2a), as printed for a card
     /// in a graveyard.
     CardTypes,
+    /// The permanent types among the objects (CR 110.4, 205.2a): the six, one
+    /// object can have several and the rest count for none.
+    PermanentTypes,
     /// The colours among the objects, 0 to 5 (CR 105.2): colourless is none.
     Colours,
     // #4251 (D-LABEL append)

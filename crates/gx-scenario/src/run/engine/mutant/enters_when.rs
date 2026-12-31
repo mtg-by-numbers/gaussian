@@ -38,6 +38,12 @@ group! {
     EntersCountsTheObjects,
     /// A creature whose spell gained bloodthirst has the counters whatever was dealt damage (wrong, CR 702.54a).
     GivenBloodthirstAlways,
+    /// The second entry choice on an `Entry::choose: [u8; 2]` permanent is dropped (wrong, CR 614.1c, 614.12).
+    SecondEnterChoiceDropped,
+    /// The second entry choice's `except_also` restriction is ignored and `except` is read instead (wrong, CR 102.3, 614.12).
+    SecondEnterExceptIgnored,
+    /// A restricted colour-list entry choice ("choose black or red") offers all five colours (wrong, CR 105.1, 614.1c).
+    EnterColourListOffersAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +63,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EntersUnderAnyone, "enters-under-anyone"),
     (M::EntersCountsTheObjects, "enter-counted-counters-is-count"),
     (M::GivenBloodthirstAlways, "given-bloodthirst-unconditional"),
+    (M::SecondEnterChoiceDropped, "second-enter-choice-dropped"),
+    (M::SecondEnterExceptIgnored, "second-enter-except-ignored"),
+    (M::EnterColourListOffersAll, "enter-colour-list-offers-all"),
 ];
 
 /// No engine point here is rule-wide: each is claim-scoped to its scenarios.
@@ -186,6 +195,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.6"],
         &["a-creature-enters-with-a-counter-for-each-counter-on-its-controllers-others"],
     ),
+    (
+        M::SecondEnterChoiceDropped,
+        &["614.12"],
+        &["a-real-dual-enter-choice-pumps-white-and-sacrifices-when-chosen-player-leaves"],
+    ),
+    (
+        M::SecondEnterExceptIgnored,
+        &["614.12"],
+        &["a-real-dual-enter-choice-pumps-white-and-sacrifices-when-chosen-player-leaves"],
+    ),
+    (
+        M::EnterColourListOffersAll,
+        &["614.1c"],
+        &["a-real-colour-list-enter-choice-offers-only-black-or-red-and-retaliates"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -205,4 +229,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EntersUnderAnyone, "gx-core::act::entering::under"),
     (M::EntersCountsTheObjects, "gx-core::act::entering"),
     (M::GivenBloodthirstAlways, "gx-core::act::entering::spell_fact"),
+    (M::SecondEnterChoiceDropped, "gx-core::act::entering::asks"),
+    (M::SecondEnterExceptIgnored, "gx-core::control::replace::entry"),
+    (M::EnterColourListOffersAll, "gx-core::control::choose::chosen"),
 ];

@@ -473,7 +473,7 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
             },
         });
     }
-    if let Some(r) = super::keyword_act::each::lower(a) {
+    if let Some(r) = super::keyword_act::each::lower(a, false) {
         return r;
     }
     if let Some(x) = act.get("Explore") {

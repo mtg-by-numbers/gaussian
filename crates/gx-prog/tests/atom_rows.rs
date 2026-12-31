@@ -453,6 +453,14 @@ const PINNED: &[Pinned] = &[
         p::EVENT_PLAYER,
     ),
     ("POWER_PLUS_TOUGHNESS", 0, cf::CHARS_PT, 0, 0, 0),
+    (
+        "HAS_ATTACHED",
+        n::COUNTERS,
+        cf::CHARS_CONTROLLER | cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COLORS,
+        f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER,
+        0,
+        p::CELLS,
+    ),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

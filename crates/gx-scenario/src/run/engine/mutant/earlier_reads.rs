@@ -200,6 +200,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-die-that-comes-up-high-is-rolled-again",
             "a-real-reveal-repeated-by-choice-costs-the-life-of-each-card-alone",
             "a-real-trade-done-again-stops-when-nothing-is-left-to-sacrifice",
+            "a-real-repeatable-flicker-exiles-and-returns-under-owners-control-across-passes",
         ],
     ),
     (
@@ -208,6 +209,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-punisher-is-done-twice-and-no-more",
             "a-real-draw-is-done-once-again-with-eight-lands",
+            "a-real-repeatable-flicker-exiles-and-returns-under-owners-control-across-passes",
         ],
     ),
     (

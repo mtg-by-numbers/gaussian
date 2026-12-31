@@ -152,7 +152,8 @@ pub mod kind {
     /// read with the rule's controller as "you". A rule of the board, so it binds [`super::whom::EACH`].
     pub const CANT_BE_COUNTERED: u8 = 21;
 
-    /// The seat can't play lands (CR 305.2, 101.2).
+    /// The seat can't play lands (CR 305.2, 101.2). `n == 0` bars every zone; `n == 1`
+    /// ([`cant_play_lands::FROM_HAND`](super::cant_play_lands::FROM_HAND)) bars only the hand.
     pub const CANT_PLAY_LANDS: u8 = 22;
 
     /// The "legend rule" doesn't apply to the permanents [`PlayerRule::filter`] passes (CR 704.5j),
@@ -431,6 +432,12 @@ pub mod taps_as {
             _ => 0,
         }
     }
+}
+
+/// The value of [`kind::CANT_PLAY_LANDS`]'s `n`.
+pub mod cant_play_lands {
+    /// Only lands from the player's hand are barred (CR 305.1, 101.2); `0` bars every zone.
+    pub const FROM_HAND: u8 = 1;
 }
 
 /// The bits of a [`kind::CANT_BE_ATTACHED`] rule's `n`.

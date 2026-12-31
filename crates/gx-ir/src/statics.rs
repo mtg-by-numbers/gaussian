@@ -282,6 +282,14 @@ pub enum StaticCond {
         /// The types there must be.
         n: u8,
     },
+    /// Applies only while the permanents the filter accepts have at least `n` different kinds of
+    /// counters among them, counted once for each kind (CR 122.1, 611.3a): read in the layer walk.
+    CounterKindsAmong {
+        /// The permanents whose counters' kinds count.
+        filter: Box<Filter>,
+        /// The least number of kinds.
+        n: u8,
+    },
     /// Applies only while the permanents the filter accepts have at least `n` unlocked doors among
     /// them: a Room with both doors unlocked has two (CR 709.5, 611.3a).
     DoorsAmong {

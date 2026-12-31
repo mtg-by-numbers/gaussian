@@ -99,16 +99,23 @@ impl TapPay {
     }
 
     pub(crate) fn has(self, prog: &dyn Program, delve: bool) -> bool {
-        self.grants != 0
+        // Delve given counts only where delve is asked for (CR 702.66a).
+        let given = if delve {
+            self.grants
+        } else {
+            self.grants & !grant::DELVE
+        };
+        given != 0
             || self.help != 0
             || (self.printed
                 && chars::casting_active(prog, self.face.0, self.face.1)
                     .any(|c| printed_tap_pay(c) || (delve && c.delve())))
     }
 
-    /// Whether the spell's own delve helps too (CR 702.66a).
+    /// Whether the spell's own or granted delve helps too (CR 702.66a).
     pub(crate) fn delves(self, prog: &dyn Program) -> bool {
-        self.printed && super::super::delve::has_delve(prog, self.face.0, self.face.1)
+        self.grants & grant::DELVE != 0
+            || (self.printed && super::super::delve::has_delve(prog, self.face.0, self.face.1))
     }
 
     /// The spell's card and face.
@@ -305,6 +312,12 @@ fn granting<'p>(
         .flatten()
 }
 
+/// Whether some card of the program gives spells a way to pay at all ([`gx_prog::side::PAY_GRANT`]).
+#[inline]
+pub(in crate::control::cast) fn any_given(prog: &dyn Program) -> bool {
+    prog.side_flags() & gx_prog::side::flag(gx_prog::side::PAY_GRANT) != 0
+}
+
 fn grants_on_stack<B: ?Sized>(
     r: &Regions<'_, B>,
     (v, (patches, patches_free)): (&View<'_>, PatchPool<'_>),
@@ -312,7 +325,7 @@ fn grants_on_stack<B: ?Sized>(
     o: ObjRef,
     from: Option<u8>,
 ) -> u8 {
-    if !prog.has_cost_mods() {
+    if !any_given(prog) {
         return 0;
     }
     let (copies, mut grants) = (chars::copies(v.ce_orders), 0u8);

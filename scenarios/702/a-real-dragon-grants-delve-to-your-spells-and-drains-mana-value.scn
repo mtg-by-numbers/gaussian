@@ -1,0 +1,101 @@
+# f6cf359a (CR 702.66a, 702.66b, 702.66c): spells you cast have delve, and
+# whenever you cast a spell, you lose life equal to its mana value.
+# Tests granted delve on an ordinary spell (castable with only {G} and one
+# graveyard card, draining full MV 2), redundant delve on a spell that also has
+# printed delve (exiling 4 for {4}, draining full MV 5), and that destroying the
+# dragon while the spell is on the stack leaves the cast spell resolving.
+scenario a-real-dragon-grants-delve-to-your-spells-and-drains-mana-value
+cites 702.66a
+source cr-rule 702.66a
+seats 4
+format commander
+tag cast delve oracle multiplayer
+def "Stand-in Dragon" oracle f6cf359a-91cb-4b3c-8837-be53e4ed9c93
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cut" oracle c0ce7d5a-68fd-41f3-b5ba-a1a178cee9ec
+def "Stand-in Sentry" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @dragon
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Cut" as @cut
+card p1 hand "Stand-in Swamp" as @swamp
+card p1 graveyard "Stand-in Sentry" as @g1
+card p1 graveyard "Stand-in Sentry" as @g2
+card p1 graveyard "Stand-in Sentry" as @g3
+card p1 graveyard "Stand-in Sentry" as @g4
+card p1 graveyard "Stand-in Sentry" as @g5
+card p2 battlefield "Stand-in Sentry" as @victim
+mana p1 {G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+# Only {G} in pool: @bear ({1}{G}) is castable only via granted delve.
+castable @bear
+
+[actions]
+p1 cast @bear
+
+[expect]
+decision p1 choose
+offered delve
+
+[actions]
+p1 delve
+p1 choose @g1
+# @dragon's cast trigger goes on stack above @bear; resolve both.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 exile
+zone @bear battlefield
+# Mana value of @bear is 2, not reduced by delve (CR 702.66b).
+life p1 38
+decision p1 priority
+
+[actions]
+# Play Swamp and tap for {B}, then cast @cut ({4}{B}, printed delve + granted delve = redundant, CR 702.66c)
+# with {B} and 4 graveyard cards, targeting @dragon itself so @dragon leaves after triggering.
+p1 play @swamp
+p1 activate @swamp
+p1 cast @cut target @dragon
+
+[expect]
+decision p1 choose
+offered delve
+
+[actions]
+p1 delve
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g2 exile
+zone @g5 exile
+zone @dragon graveyard
+# Trigger resolved for full MV 5 (38 - 5 = 33).
+life p1 33
+decision p1 priority

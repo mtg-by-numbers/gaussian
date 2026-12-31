@@ -140,6 +140,9 @@ group! {
     LandHidesItsAdventure,
     /// "You may play cards exiled with this" lets its player play every card in exile (CR 607.2a broken).
     ExileRuleIgnoresLink,
+    /// A temporary exile play rule reads the source slot's live incarnation instead of the
+    /// recorded source object (wrong, CR 607.2a).
+    ExileRuleSeatUsesLiveIncarnation,
     /// A permission over the cards in exile with a counter covers those without one (CR 611.3a broken).
     ExileRuleIgnoresFilter,
     /// "During your turn" holds in every turn (CR 611.3a broken).
@@ -201,6 +204,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AftermathHidesTheFirstHalf, "aftermath-hides-the-first-half"),
     (M::LandHidesItsAdventure, "land-hides-its-adventure"),
     (M::ExileRuleIgnoresLink, "exile-rule-ignores-link"),
+    (
+        M::ExileRuleSeatUsesLiveIncarnation,
+        "exile-rule-seat-uses-live-incarnation",
+    ),
     (M::ExileRuleIgnoresFilter, "exile-rule-ignores-filter"),
     (M::ExileRuleAnyTurn, "exile-rule-any-turn"),
     (M::ExileRuleCastsLands, "exile-rule-casts-lands"),
@@ -251,6 +258,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PermitCountReadsZero,
         &["611.3a"],
         &["a-real-pass-casts-for-nothing-what-its-creatures-reach"],
+    ),
+    (
+        M::ExileRuleSeatUsesLiveIncarnation,
+        &["607.2a"],
+        &["a-real-vessel-exiles-seven-each-and-bars-playing-from-hand-until-your-next-turn"],
     ),
     (
         M::PermitEntersForgotten,
@@ -573,6 +585,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AftermathHidesTheFirstHalf, "gx-core::control::cast::faces"),
     (M::LandHidesItsAdventure, "gx-core::control::cast::origin::faced"),
     (M::ExileRuleIgnoresLink, "gx-core::control::cast::origin::exile_rule"),
+    (
+        M::ExileRuleSeatUsesLiveIncarnation,
+        "gx-core::control::cast::origin::exile_rule",
+    ),
     (M::ExileRuleIgnoresFilter, "gx-core::control::cast::origin::exile_rule"),
     (M::ExileRuleAnyTurn, "gx-core::control::cast::origin::exile_rule"),
     (M::ExileRuleCastsLands, "gx-core::control::cast::origin::exile_rule"),

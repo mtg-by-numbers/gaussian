@@ -153,7 +153,7 @@ pub mod needs;
 pub mod operand;
 pub mod parts;
 mod subs;
-mod worn;
+pub mod worn;
 mod zone;
 pub use codec::MAX_WORDS;
 pub use codes::{mana_spent, prop, seats, secret, values};
@@ -650,8 +650,9 @@ pub struct Candidate {
     /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
     /// only for a filter that [reads it](Filter::reads_commander).
     pub commander: bool,
-    /// Whether it was cast ([`atom::WAS_CAST`]), filled beside `turn_history`, else false.
-    pub was_cast: bool,
+    /// Whether it was cast ([`atom::WAS_CAST`]): `0` not cast, `1` cast by another player,
+    /// `2` cast by the controller it entered under. Filled beside `turn_history`, else `0`.
+    pub was_cast: u8,
     /// The seat it attacks, as a [`defender`] code (CR 508.1b) in the low
     /// nibble, and the seat it was declared against plus 1 (CR 508.7a) in the
     /// high one ([`defender::declared`]), and the [`defender::HAD_TO`] bit (CR

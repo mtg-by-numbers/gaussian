@@ -92,7 +92,7 @@ pub(in crate::control) fn number<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 }
 
 /// `n` as word X of a stack object holds it, which is 16 bits wide.
-pub(in crate::control) const fn x_word(n: i16) -> u16 {
+pub(crate) const fn x_word(n: i16) -> u16 {
     n.cast_unsigned()
 }
 

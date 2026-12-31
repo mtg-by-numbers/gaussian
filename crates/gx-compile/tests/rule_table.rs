@@ -266,7 +266,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(FlashSpells(Filter::Any), "combat tax", tp),
         rr(CastFromGraveyard(Filter::Any), "combat tax", tp),
         bs(bb, "CantBeBlockedBy/0", "blocked by effect"),
-        br(MaxBlockers(1), "max blockers not built", "MaxBlockers/1"),
+        bs(MaxBlockers(1), "MaxBlockers/1", "max blockers effect"),
         br(cb, "cant block by effect", "CantBeBlockedBy/0"),
         br(MinBlockers(2), "min blockers not built", "MinBlockers/2"),
         br(BlockedOnlyByAll, "min blockers not built", "MinBlockers/255"),
@@ -373,7 +373,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | MaxAttackersOnSelf(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockedOnlyByAll | BlockExtra(_) | BlockExtraEach(_) | NoCombatDamage | OnlyTheseAttack => {}
             AssignAsUnblocked { .. } | Company { .. } | BlocksDespite(_) => {}
-            MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
+            MustBlock | MustBlockObject(_) | MustAttackPlayer(_) | CantPlayLandsFromHand => {}
         }
         assert_eq!(eff(r, one.clone()), *e1, "eff_one {r:?}");
         assert_eq!(eff(r, locked.clone()), *es, "eff_set {r:?}");

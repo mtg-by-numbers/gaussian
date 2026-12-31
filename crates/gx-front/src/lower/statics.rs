@@ -460,6 +460,11 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         },
     };
     let listed = x.get("changes").and_then(Value::arr).unwrap_or(&[]);
+    if scope == Scope::Attached
+        && let Some(a) = super::again::granted_to_attached(listed)
+    {
+        return a;
+    }
     let changes = match lose::barred(listed) {
         Some(c) => vec![c?],
         None => listed

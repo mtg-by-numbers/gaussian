@@ -148,6 +148,7 @@ impl<B: MarkOps> Regions<'_, B> {
         &mut self,
         si: usize,
         ft: (u8, u8),
+        ev_c: u32,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
         // CR 403.4: an entry once a turn is under way sets `ENTERED_THIS_TURN`.
@@ -155,7 +156,15 @@ impl<B: MarkOps> Regions<'_, B> {
         let entered = ft.1 == bf && ft.0 != bf && self.turn_plan.turn_no != 0;
         let enter = u64::from(entered) << reg::ENTERED_THIS_TURN.shift;
         match self.facts.get(si) {
-            Some(&old) if old | enter != 0 => self.facts_move_cold(si, old, ft, enter, ev),
+            Some(&old) if old | enter != 0 => {
+                let other = ft.0 == zone::stack(self.n)
+                    && ft.1 == bf
+                    && zone::under(ev_c).is_some_and(|seat| {
+                        usize::from(seat) < self.n
+                            && self.slots.get(si).is_some_and(|s| s.controller() != seat)
+                    });
+                self.facts_move_cold(si, old, ft, enter, other, ev)
+            }
             _ => Ok(None),
         }
     }
@@ -168,6 +177,7 @@ impl<B: MarkOps> Regions<'_, B> {
         old: u64,
         (from, to): (u8, u8),
         enter: u64,
+        cast_by_other: bool,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
         let carries = from == zone::stack(self.n) && to == zone::battlefield(self.n);
@@ -181,7 +191,18 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         // CR 400.7, 608.3: what happens to the spell is not said of the permanent it becomes.
         let keep = keep & !reg::INTO_EXILE.mask();
-        let new = (if carries { old & keep } else { 0 }) | enter | door | monstrous_kept(old);
+        // Engine point (CR 601.2a, 603.4): wrong, a spell cast by another player reads as cast by its controller.
+        let other = if carries
+            && old & reg::ZONE.mask() != 0
+            && cast_by_other
+            && !crate::mutant::on("cast-by-other-ignored")
+        {
+            reg::CAST_BY_OTHER.mask()
+        } else {
+            0
+        };
+        let new =
+            (if carries { old & keep } else { 0 }) | enter | door | other | monstrous_kept(old);
         if new == old {
             return Ok(None);
         }

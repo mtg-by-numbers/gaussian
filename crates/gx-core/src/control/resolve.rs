@@ -372,8 +372,41 @@ pub(crate) fn resolve_ctx<G: GameStore>(
                 .and_then(|(first, _)| g.regions().choices.get(first).copied())
                 .unwrap_or(u32::MAX);
         }
+    } else if let Some(obj) = paid_live_object(g, si)
+        && let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize)
+    {
+        *s = obj;
     }
     (ctx, source, triggered)
+}
+
+/// The live object linked to resolving spell `si` via `paid_object` (CR 608.2h: a card revealed as
+/// an additional cost whose power is read as the spell resolves).
+fn paid_live_object<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    si: Option<usize>,
+) -> Option<u32> {
+    if gx_state::mutant::on("shown-card-live-power-unread") {
+        return None;
+    }
+    let i = si?;
+    let r = g.regions();
+    let sl = r.slots.get(i)?;
+    let on = ObjRef {
+        slot: i as u16,
+        incarnation: sl.incarnation,
+    }
+    .to_u32();
+    let tag = super::cast::paid_object::rows(r.links, r.links_free, on).next()?;
+    let (slot, low) = (tag & 0x0FFF, tag >> 12);
+    let p = r.slots.get(usize::from(slot))?;
+    (p.zone != gx_state::zone::NONE && p.incarnation & 0x000F == low).then_some(
+        ObjRef {
+            slot,
+            incarnation: p.incarnation,
+        }
+        .to_u32(),
+    )
 }
 
 /// CR 709.3b: a wrong engine resolves the half of a split spell that was not

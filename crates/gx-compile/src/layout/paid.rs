@@ -438,6 +438,45 @@ fn spell_paid_code(
     }
 }
 
+/// Validates a spell's `REVEAL` additional cost against the read `code` (CR 608.2h):
+/// mana value is read from X; power is read from the live revealed card in hand (falling back to X).
+fn check_reveal_spell(
+    pay_kind: u8,
+    code: u8,
+    (modal, divided, second): (bool, bool, bool),
+) -> Result<(), Refusal> {
+    if pay_kind != gx_prog::part::REVEAL {
+        return Ok(());
+    }
+    let live_hand = code == gx_prog::filter::prop::POWER && !modal && !divided && !second;
+    if !live_hand && (code != gx_prog::filter::prop::MANA_VALUE || second) {
+        return Err("compile:a number of a shown card that can change".into());
+    }
+    Ok(())
+}
+
+/// Pushes one `RECORD_PAID` casting record onto `row`.
+fn push_spell_record(
+    row: &mut super::Row,
+    pay_kind: u8,
+    code: u8,
+    filter: gx_prog::filter::Filter,
+) -> Result<(), Refusal> {
+    if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    row.casting.records.push(gx_prog::casting::Casting {
+        flags: 0,
+        alt: spell::Leg {
+            kind: gx_prog::spell_legs::RECORD_PAID,
+            n: u16::from(pay_kind) << 8 | u16::from(code),
+            filter,
+        },
+        ..Default::default()
+    });
+    Ok(())
+}
+
 /// Marks a spell reading a pre-move property or filter test of its required
 /// additional sacrifice/discard (`RECORD_PAID` casting record, CR 400.7j, 608.2h).
 pub(super) fn mark_spell(
@@ -460,7 +499,6 @@ pub(super) fn mark_spell(
         return Err("compile:paid object outside activation".into());
     };
     let second = paid_second(body);
-    // The choice run of a spell with modes or a divided amount holds those (CR 601.2b, 601.2d).
     let modal = body
         .effects
         .iter()
@@ -478,31 +516,16 @@ pub(super) fn mark_spell(
         return Err("compile:paid object leg kind".into());
     }
     let (code, filter) = spell_paid_code(obj_only, cond, mask, body, st)?;
-    // CR 608.2h: a card that was shown and is still in its hand is read as it is then, or as it last was
-    // there. Its mana value stays as it was; its power can change with what defines it (CR 604.3).
-    if pay_kind == gx_prog::part::REVEAL
-        && (code != gx_prog::filter::prop::MANA_VALUE || second.is_some())
-    {
-        return Err("compile:a number of a shown card that can change".into());
-    }
-    let mut record = |code: u8, filter| -> Result<(), Refusal> {
-        if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
-            return Err("engine:casting records".into());
-        }
-        row.casting.records.push(gx_prog::casting::Casting {
-            flags: 0,
-            alt: spell::Leg {
-                kind: gx_prog::spell_legs::RECORD_PAID,
-                n: u16::from(pay_kind) << 8 | u16::from(code),
-                filter,
-            },
-            ..Default::default()
-        });
-        Ok(())
-    };
-    record(code, filter)?;
+    check_reveal_spell(
+        pay_kind,
+        code,
+        (modal, body.divided.is_some(), second.is_some()),
+    )?;
+    push_spell_record(row, pay_kind, code, filter)?;
     if let Some(p) = second {
-        record(
+        push_spell_record(
+            row,
+            pay_kind,
             gx_prog::spell_legs::SECOND | code_of(p)?,
             gx_prog::filter::Filter::ANY,
         )?;

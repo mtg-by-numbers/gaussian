@@ -425,7 +425,15 @@ where
     }
     if lki::watching(g, rows, batch) {
         return lki::snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {
-            commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps, pre, rare))
+            commit_body::<J, L, G, O>(
+                g,
+                d,
+                log,
+                pcx,
+                rows,
+                batch,
+                (run, combat, &snaps, pre, rare),
+            )
         });
     }
     commit_body::<J, L, G, O>(
@@ -435,7 +443,7 @@ where
         pcx,
         rows,
         batch,
-        (run, combat, lki::Snaps::EMPTY, pre, rare),
+        (run, combat, &lki::Snaps::EMPTY, pre, rare),
     )
 }
 
@@ -446,7 +454,13 @@ fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, snaps, pre, rare): (Run<'_, O>, u8, lki::Snaps<'_>, Option<&tally::Pre<'_>>, u32),
+    (run, combat, snaps, pre, rare): (
+        Run<'_, O>,
+        u8,
+        &lki::Snaps<'_>,
+        Option<&tally::Pre<'_>>,
+        u32,
+    ),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -586,7 +600,7 @@ fn with_lists(
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, left, batch): (&[Event], lki::LeftRows<'_>, u16),
-    (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, Option<&tally::Pre<'_>>),
+    (pay, snaps, pre): (Pay<'_>, &lki::Snaps<'_>, Option<&tally::Pre<'_>>),
     (combat, inherent_dmg, speed_loss, siege_watch, (room, taken, joins)): (
         u8,
         bool,

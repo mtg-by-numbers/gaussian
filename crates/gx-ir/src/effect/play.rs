@@ -103,4 +103,6 @@ pub enum GrantPrice {
     AnyColour,
     /// Nothing in place of the mana cost.
     Free,
+    /// The Adventure face's own mana cost, casting the card as an Adventure alone (CR 716.3).
+    Adventure,
 }

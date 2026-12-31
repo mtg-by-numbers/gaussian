@@ -207,6 +207,11 @@ impl Row {
                 .any(Filter::reads_counters)
     }
 
+    /// Whether a cost modifier of this face gives a spell a way to pay ([`gx_prog::side::PAY_GRANT`]).
+    pub fn gives_a_way_to_pay(&self) -> bool {
+        self.cost_mods.mods.iter().any(|m| m.grant != 0)
+    }
+
     /// Whether a trigger of this face hears an act written only for it ([`gx_prog::side::ACTS_ON`]).
     pub fn hears_acts_on(&self) -> bool {
         use gx_prog::{enter::acts, spell::acts_on};

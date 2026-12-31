@@ -236,7 +236,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // CR 608.2h: the tapped creature itself rides in choice word 0; its
         // power is read as it is now while it is on the battlefield, else the
         // number the payment wrote into X stands (a gone object tests 0).
-        Expr::Of(p, ObjRef::Paid(_)) if t.paid_object => paid_live(*p, c, t),
+        Expr::Of(p, ObjRef::Paid(_)) if let Some(z) = t.paid_object => paid_live(*p, z, c, t),
         Expr::Of(p, ObjRef::Paid(_)) if t.paid_second == Some(*p) => Ok("ctx.event_a".into()),
         Expr::Of(_, ObjRef::Paid(_)) => {
             c.x = true;
@@ -800,6 +800,7 @@ pub(crate) fn distinct_code(p: DistinctProp) -> u8 {
         DistinctProp::Powers => values::POWERS,
         DistinctProp::BasicLandTypes => values::LAND_TYPES,
         DistinctProp::CardTypes => values::CARD_TYPES,
+        DistinctProp::PermanentTypes => values::PERMANENT_TYPES,
         DistinctProp::Colours => values::COLOURS,
         DistinctProp::Names => values::NAMES,
         DistinctProp::ManaValues => values::MANA_VALUES,
@@ -1399,8 +1400,8 @@ fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
 /// number recorded at payment: `TEST rT, #battlefield, ctx.event_a`;
 /// `JUMP_IF_NOT rT, #rec`; `GET rD, ctx.event_a, #p`; `JUMP #end`;
 /// `rec: LOAD rD, ctx.x` (CR 608.2h, 400.7j).
-fn paid_live(p: Prop, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let f = filter_ref(c, &Filter::Zone(Zone::Battlefield), t)?;
+fn paid_live(p: Prop, z: Zone, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let f = filter_ref(c, &Filter::Zone(z), t)?;
     let (live, d) = (t.reg()?, t.reg()?);
     c.x = true;
     t.lines.push(format!("TEST r{live}, {f}, ctx.event_a"));

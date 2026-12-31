@@ -48,6 +48,12 @@ group! {
     UncounterableConditionUnasked,
     /// A spell's cost of discarding a card at random lets its caster pick (wrong, CR 701.9b).
     CastRandomDiscardAsks,
+    /// A permanent spell cast by another player that enters under your control reads as cast by
+    /// you (wrong, CR 601.2a, 603.4).
+    CastByOtherIgnored,
+    /// A permanent spell cast by another player that enters under your control reads as not cast
+    /// (wrong, CR 601.2a, 603.4).
+    CastByOtherReadsUncast,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -60,6 +66,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyKeepsTheNote, "copy-keeps-the-note"),
     (M::UncounterableConditionUnasked, "uncounterable-condition-unasked"),
     (M::CastRandomDiscardAsks, "cast-random-discard-asks"),
+    (M::CastByOtherIgnored, "cast-by-other-ignored"),
+    (M::CastByOtherReadsUncast, "cast-by-other-reads-uncast"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -80,6 +88,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CastTestTrueWhenPut,
         &["603"],
         &["a-real-enters-trigger-asking-if-you-cast-it-from-your-hand-ignores-a-creature-put-there"],
+    ),
+    (
+        M::CastByOtherIgnored,
+        &["601.2a"],
+        &["a-real-creature-enters-if-you-cast-it-ignores-opponents-cast"],
     ),
     (
         M::NotCastFromHandAcceptsCopy,
@@ -196,6 +209,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.9a"],
         &["a-real-spell-discards-a-card-at-random-as-it-is-cast"],
     ),
+    (
+        M::CastByOtherReadsUncast,
+        &["601.2a", "603.4", "611.3a"],
+        &[
+            "a-spell-cast-by-another-that-enters-under-your-control-gives-no-counter",
+            "a-spell-cast-by-another-that-enters-under-your-control-makes-no-copy",
+            "a-spell-cast-by-another-that-enters-under-your-control-keeps-haste",
+            "a-spell-cast-by-another-that-enters-under-your-control-draws-nothing",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -216,6 +239,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UncounterableWhateverTheCondition, "gx-front::lower::cycling"),
     (M::UncounterableConditionUnasked, "gx-core::exec::zone_ops"),
     (M::CastRandomDiscardAsks, "gx-core::control::cast::costs"),
+    (M::CastByOtherIgnored, "gx-state::event::emit::facts"),
+    (M::CastByOtherReadsUncast, "gx-state::facts"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -230,7 +255,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::AsCastNotNoted
         | M::CopyKeepsTheNote
         | M::UncounterableConditionUnasked
-        | M::CastRandomDiscardAsks => None,
+        | M::CastRandomDiscardAsks
+        | M::CastByOtherIgnored
+        | M::CastByOtherReadsUncast => None,
         M::NotCastFromHandAcceptsCopy => Some("not-cast-from-hand-accepts-copy"),
         M::AnotherCastCountsItself => Some("another-cast-counts-itself"),
         M::CastWhileAskedAgain => Some("cast-while-asked-again"),

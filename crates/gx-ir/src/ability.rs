@@ -190,12 +190,18 @@ pub enum ActCond {
     /// spell's opponent condition is (CR 602.5b, 102.2, 800.4a).
     Opponent(crate::flow::Cond),
     // SIGN: #2729 (D-LABEL append)
-    /// "Activate only if there are `n` or more card types among cards in your
-    /// graveyard" (delirium): the cards of the activator's own graveyard show
-    /// at least `n` different card types among them as the ability is begun,
-    /// each type counted once however many cards have it (CR 602.5b, 205.2a,
-    /// 404.1).
-    YardTypes(u8),
+    /// "Activate only if there are `n` or more [card or permanent] types
+    /// among cards in your graveyard" (delirium): the cards of the activator's
+    /// own graveyard show at least `n` different types of `prop` among them as
+    /// the ability is begun, each type counted once however many cards have it
+    /// (CR 602.5b, 205.2a, 110.4, 404.1).
+    YardTypes {
+        /// `CardTypes` (all card types) or `PermanentTypes` (the six permanent
+        /// types, CR 110.4).
+        prop: crate::arith::DistinctProp,
+        /// How many different types.
+        n: u8,
+    },
     // SIGN: #2729 (D-LABEL append)
     /// The activator's permanents passing `filter` show at least `n`
     /// different values of `prop` among them as the ability is begun: names

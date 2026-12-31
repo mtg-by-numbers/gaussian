@@ -504,7 +504,7 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if field(field(a, "action"), "Goad").obj().is_some() {
         return super::lanes::goad::each(a);
     }
-    if let Some(r) = each::lower(a) {
+    if let Some(r) = each::lower(a, true) {
         return r;
     }
     let action = field(a, "action");
@@ -638,12 +638,16 @@ pub(super) fn dread_or_ring(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     manifest_dread(a, act).or_else(|| ring_tempts(a, act))
 }
 
-/// "Manifest dread": once, by the actor (CR 701.62a); `None` for any other action.
+/// "Manifest dread": once or a number of times, by the actor (CR 701.62a); `None` for any other action.
 pub(super) fn manifest_dread(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let x = act.get("ManifestDread")?;
-    if !matches!(x.get("times"), None | Some(Value::Null)) {
-        return Some(Err(shape("manifest dread times")));
-    }
+    let count = match x.get("times") {
+        None | Some(Value::Null) => gx_ir::value::Value::Fixed(1),
+        Some(v) => match number(v) {
+            Ok(n) => n,
+            Err(e) => return Some(Err(e)),
+        },
+    };
     let actor = field(a, "actor");
     if let Some(each) = super::players::each_owner(actor, |one| {
         let of = |k: &str, args: Value| {
@@ -664,7 +668,7 @@ pub(super) fn manifest_dread(a: &Value, act: &Value) -> Option<Result<Vec<Effect
             who,
             library: None,
             kind: ManifestKind::Dread,
-            count: gx_ir::value::Value::Fixed(1),
+            count,
         }))]),
         Ok(_) => Err(shape("manifest dread actor")),
         Err(e) => Err(e),

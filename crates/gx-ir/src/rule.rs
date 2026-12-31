@@ -379,6 +379,8 @@ pub enum Rule {
         /// Only from hand; resolves into its owner's hand instead of graveyard (CR 608.2n, 614.1a).
         from_hand_to_hand: bool,
     },
+    /// The seat can't play lands from their hand (CR 305.1, 101.2); lands from other zones stay playable.
+    CantPlayLandsFromHand,
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -535,6 +537,7 @@ impl Rule {
             Self::CantBeCountered => (32, 0),
             Self::NoLegendRule => (33, 0),
             Self::CantPlayLands => (34, 0),
+            Self::CantPlayLandsFromHand => (34, 1),
             Self::HandSizeBy(n) => (35, i32::from(*n)),
             Self::HandSizeIs(_) | Self::AttackDespite { .. } => (35, hash_of(self)),
             Self::CantBeTargeted(_) => (36, 0),

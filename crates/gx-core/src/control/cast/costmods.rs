@@ -647,7 +647,9 @@ impl Active {
                 if let Some(g) = grants.as_deref_mut()
                     && !super::convoke::grant_ignored()
                 {
-                    *g |= m.grant;
+                    let mask = u8::from(gx_state::mutant::on("granted-delve-ignored"))
+                        * gx_prog::costmod::grant::DELVE;
+                    *g |= m.grant & !mask;
                 }
                 continue;
             }
@@ -779,7 +781,7 @@ pub(in crate::control) fn face_candidate(
         obj: 0,
         commander,
         // CR 601.2a: no cost is set on a spell that asks how it was cast.
-        was_cast: false,
+        was_cast: 0,
         // A spell on the stack is not attacking (CR 508.1b).
         defender: 0,
         // CR 122.1: a site that compiles no counters atom (`filter::compile`
@@ -1157,7 +1159,7 @@ pub(super) fn pays_as<
     );
     let skip_memo = opt.command
         || opt.judge
-        || (has_casting && super::delve::delves_from_yard(cx, seat, (slot, card, face)))
+        || super::delve::delves_from_yard(cx, seat, (slot, card, face), grants)
         || (!opt.printed_cost && !gx_state::mutant::on("other-ways-answer-kept"))
         || memo.held.any()
         || memo.active.as_ref().is_some_and(Active::per_zone);

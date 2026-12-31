@@ -249,6 +249,27 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         return Err("engine:pick in two branches".into());
     }
     c.picks_group |= matches!(x.from, ObjSet::EventGroup);
+    // CR 608.2h, 707.2: picking one object of a trigger's event group keeps departed members
+    // (by slot) and recovers the chosen member's exact event-time `ObjRef` (with its old
+    // incarnation for LKI) into a pinned scalar register, when what the body does with it is
+    // read it (a copy of the card). An instruction that acts on the picked card itself moves or
+    // changes it and needs it still there (CR 608.2b, 608.2d, 400.7), so that pick offers only
+    // the live members.
+    if matches!(x.from, ObjSet::EventGroup)
+        && matches!(x.n, Some(gx_ir::value::Value::Fixed(1)))
+        && !x.up_to
+        && x.each.is_none()
+        && x.rest.is_none()
+        && x.also.is_empty()
+        && !x.pile
+        && !x.votes
+        && (!super::targets::acts_on_kept(t.effects, x.keep)
+            || crate::toggle::on("event-group-pick-kept-when-acted"))
+    {
+        let reg = event_group_one(x, c, t)?;
+        results::leave(t, usize::from(x.keep), Place::Card(reg));
+        return Ok(());
+    }
     let enter = one_instruction_put(x, t.effects);
     let (set, rest) = match x.each {
         Some(seats) => by_each(x, seats, enter, c, t)?,
@@ -267,6 +288,75 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         results::leave(t, usize::from(id), Place::Set(r));
     }
     Ok(())
+}
+
+/// Picks one member of a trigger's event group (`ObjSet::EventGroup`), keeping departed members by
+/// slot (`SET_ADD` code 2) and recovering the chosen member's exact event-time `ObjRef` (with its
+/// old incarnation for last-known-information reads, CR 608.2h, 707.2) into a pinned scalar
+/// register.
+fn event_group_one(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let out = t.reg()?;
+    let mark = t.next;
+    let set = empty(t)?;
+    // Scoped wrong compile (CR 608.2h): only live members of the event group are offered.
+    let add_code = if crate::toggle::on("event-group-pick-live-only") {
+        0
+    } else {
+        2
+    };
+    super::each_obj(&ObjSet::EventGroup, true, false, t, c, |o| {
+        format!("SET_ADD s{set}, {o}, #{add_code}")
+    })?;
+    t.release(mark, c);
+    let one = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{one}, s{set}, #0"));
+    t.lines.push(format!("EQ r{one}, r{one}, #1"));
+    let skip_choose = t.pc();
+    t.lines.push(String::new());
+    let rule = rule_of(x, c, t)?;
+    let k = word(x, false, &|mode| mode, c, t)?;
+    let op = if x.at_random {
+        "CHOOSE_RANDOM"
+    } else {
+        "CHOOSE_HAND"
+    };
+    t.lines.push(format!("{op} r{set}, #{rule}, r{k}"));
+    let after_choose = t.pc();
+    if let Some(l) = t.lines.get_mut(skip_choose) {
+        *l = format!("JUMP_IF r{one}, #{after_choose}");
+    }
+    t.release(mark, c);
+    t.lines.push(format!("LOAD r{out}, #0"));
+    let (picked, member, diff, aligned) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    let head_in = t.pc();
+    t.lines.push(String::new());
+    let group = super::event_group_filter_ref(c);
+    let head_ev = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("SUB r{diff}, r{picked}, r{member}"));
+    t.lines.push(format!("DIV r{aligned}, r{diff}, #256"));
+    t.lines.push(format!("DIV r{aligned}, r{aligned}, #256"));
+    t.lines.push(format!("MUL r{aligned}, r{aligned}, #256"));
+    t.lines.push(format!("MUL r{aligned}, r{aligned}, #256"));
+    t.lines.push(format!("EQ r{aligned}, r{diff}, r{aligned}"));
+    let next_ev = t.pc() + 3;
+    t.lines.push(format!("JUMP_IF_NOT r{aligned}, #{next_ev}"));
+    t.lines.push(format!("LOAD r{out}, r{member}"));
+    let jump_done = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("NEXT #{head_ev}"));
+    let done = t.pc();
+    if let Some(l) = t.lines.get_mut(head_in) {
+        *l = format!("FOR_EACH_IN r{picked}, s{set}, #{done}");
+    }
+    if let Some(l) = t.lines.get_mut(head_ev) {
+        *l = format!("FOR_EACH_OBJ r{member}, {group}, #{done}");
+    }
+    if let Some(l) = t.lines.get_mut(jump_done) {
+        *l = format!("JUMP #{done}");
+    }
+    t.release(mark, c);
+    Ok(out)
 }
 
 /// A set register no line names yet, emptied.

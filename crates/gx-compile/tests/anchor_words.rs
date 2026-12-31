@@ -35,19 +35,17 @@ fn the_word_entry_sets_its_flag() {
     )
     .expect("the entry compiles");
     assert_eq!(rows.entry().choose, [kind::WORD, kind::NONE]);
-    // A face that chooses a word and a colour is refused by name.
-    assert_eq!(
-        row(
-            &Entry {
-                choose: Some(Choose::Colour),
-                ..Entry::default()
-            },
-            &Subtypes::default(),
-            &mut rows
-        )
-        .unwrap_err(),
-        "engine:enter choices"
-    );
+    // CR 614.12: a word and a colour are two choices of one entry; there is no third.
+    let mut then = |c: Choose| {
+        let entry = Entry {
+            choose: Some(c),
+            ..Entry::default()
+        };
+        row(&entry, &Subtypes::default(), &mut rows)
+    };
+    then(Choose::Colour).expect("a second choice of another kind");
+    assert_eq!(then(Choose::Player).unwrap_err(), "engine:enter choices");
+    assert_eq!(rows.entry().choose, [kind::WORD, kind::COLOUR]);
 }
 
 /// A triggered ability at the end step, gaining 2, optionally behind an
@@ -241,6 +239,7 @@ fn an_anchored_extra_trigger_row_carries_the_word() {
         causes: vec![TriggerEvent::Attacks(Filter::Type(CardType::Creature))],
         condition: None,
         never: false,
+        granted: false,
     }));
     let st = Subtypes::default();
     let plain = compile(&card(again.clone()), &st).expect("compiles");

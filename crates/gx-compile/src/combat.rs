@@ -542,6 +542,18 @@ fn blocker_limit(kind: Kind, n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check
 pub fn max_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     blocker_limit(Kind::MaxBlockers, n, sc, st)
 }
+
+/// The check of an effect-made `Rule::MaxBlockers(n)` on the one creature of its record (CR 509.1b).
+pub(crate) fn max_blockers_effect(n: u8) -> Check {
+    let mut pips = [0; 8];
+    pips[0] = n;
+    Check {
+        kind: Kind::MaxBlockers,
+        scope: CheckScope::SelfOnly,
+        pips,
+        ..Check::NONE
+    }
+}
 pub fn min_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     blocker_limit(Kind::MinBlockers, n, sc, st)
 }

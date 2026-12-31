@@ -1,0 +1,127 @@
+# CR 614.1c, 614.12, 105.1, 707.5. c7986014 chooses black or red as it enters (only B and R are
+# offered, never W, U, or G). Entering by spell, as a copy, or by an effect under another player's
+# control asks its controller independently; when a creature of the chosen colour deals damage to
+# its controller, it triggers and deals that much damage back.
+scenario a-real-colour-list-enter-choice-offers-only-black-or-red-and-retaliates
+cites 614.1c 614.12
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle entry choice
+def "Equity Ward" oracle c7986014-30e0-4999-ab95-b86620471419
+def "Cinder Mite" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+def "Dusk Mite" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Echo Shape" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+def "Warding Lamp" oracle f28b21a6-f7ce-437a-8c5b-0423cb55cefb
+
+[setup]
+autopay
+card p1 hand "Equity Ward" as @e1
+card p2 battlefield "Equity Ward" as @e2
+card p1 hand "Echo Shape" as @echo
+card p1 hand "Warding Lamp" as @lamp
+mana p1 {1}{W}{W}{2}{U}{2}{W}
+card p2 battlefield "Cinder Mite" as @red
+card p3 battlefield "Dusk Mite" as @blk
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+# 1) Entering by spell: only Black (B) and Red (R) are offered.
+[actions]
+p1 cast @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose B
+offered choose R
+not-offered choose W
+not-offered choose U
+not-offered choose G
+
+[actions]
+p1 choose R
+
+[expect]
+zone @e1 battlefield
+chosen-colour @e1 R
+
+# 2) Entering as a copy (CR 707.5): only B and R are offered.
+[actions]
+p1 cast @echo
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e1
+
+[expect]
+decision p1 choose
+offered choose B
+offered choose R
+not-offered choose W
+not-offered choose G
+
+[actions]
+p1 choose B
+
+[expect]
+zone @echo battlefield
+chosen-colour @echo B
+chosen-colour @e1 R
+
+# 3) Entering by an effect under another player's control (p2): @lamp exiles p2's @e2 and returns
+# it when destroyed; p2 (not p1) is asked and offered only B or R.
+[actions]
+p1 cast @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @e2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e2 exile
+
+[actions]
+p1 op DESTROY @lamp
+
+[expect]
+decision p2 choose
+offered choose B
+offered choose R
+not-offered choose W
+not-offered choose U
+not-offered choose G
+
+[actions]
+p2 choose B
+
+[expect]
+zone @e2 battlefield
+controller @e2 p2
+chosen-colour @e2 B
+
+# 4) p2's red 1/1 deals 1 damage to p1: @e1 (chose R) triggers and deals 1 damage to @red (kills it).
+[actions]
+p1 op DEAL_DAMAGE @red p1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+zone @red graveyard
+zone @blk battlefield

@@ -787,12 +787,16 @@ pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
     v: u32,
-    p: u8,
+    (p, hi): (u8, u8),
     you: u8,
 ) -> Option<u32> {
     use gx_prog::filter::prop;
-    // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
+    // CR 601.2a, 603.4: the zone the spell was cast from + 1, 0 when never cast
+    // (or when `hi != 0` requires the controller to be the caster and `CAST_BY_OTHER` is set).
     if p == prop::CAST_FROM {
+        if hi != 0 && gx_state::facts::get(of(g, group, v), gx_state::facts::CAST_BY_OTHER) != 0 {
+            return Some(0);
+        }
         return Some(cast_from(g, group, v, you) as u32);
     }
     if p == prop::CREWED_BY {

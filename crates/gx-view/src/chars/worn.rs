@@ -26,9 +26,11 @@ fn bits(
     (slots, pool): (&[Slot], &[CounterCell]),
     (si, you): (usize, u8),
     host: &ChEntry,
+    f: &pf::Filter,
 ) -> u8 {
     let mut out = 0;
     let mut kinds = None;
+    let desc = f.attached_filter();
     for x in gx_state::event::emit::attachments(slots, si) {
         let Some(e) = entry(x) else {
             continue;
@@ -44,14 +46,18 @@ fn bits(
         }
         if enchants {
             out |= worn::ENCHANTED;
-            if e.controller() == you {
-                out |= worn::YOUR_AURA;
-            }
             // CR 700.9: only an Aura the host's own controller controls.
             if e.controller() == host.controller()
                 || gx_state::mutant::on("modified-ignores-aura-controller")
             {
                 out |= worn::MODIFIED;
+            }
+        }
+        if let Some(d) = desc {
+            let hit =
+                gx_state::mutant::on("has-attached-any") || attached_matches(&d, prog, &e, you);
+            if hit {
+                out |= worn::HAS_ATTACHED;
             }
         }
     }
@@ -63,6 +69,38 @@ fn bits(
         out |= worn::MODIFIED;
     }
     out
+}
+
+/// Whether attachment `e` passes the served descriptor `d` (CR 301.5, 303.4).
+fn attached_matches(
+    d: &pf::worn::AttachedFilter<'_>,
+    prog: &dyn Program,
+    e: &ChEntry,
+    you: u8,
+) -> bool {
+    use gx_prog::filter::worn::attached;
+    let types = crate::chars::types(e);
+    let col = crate::chars::colours(e);
+    if types & d.types != d.types || col & d.colours != d.colours {
+        return false;
+    }
+    match d.controller {
+        attached::ANY => {}
+        attached::YOU => {
+            if e.controller() != you {
+                return false;
+            }
+        }
+        attached::OPPONENT => {
+            if e.controller() == you {
+                return false;
+            }
+        }
+        _ => return false,
+    }
+    d.subtypes
+        .iter()
+        .all(|&w| has_subtype(prog, e, w & !attached::MARK))
 }
 
 /// The [`host`] bits of the live unphased battlefield permanent slot `si` is
@@ -148,7 +186,13 @@ pub fn worn_now(
     (si, you): (usize, u8),
 ) -> u8 {
     get(v, si).map_or(0, |host| {
-        bits((&|x| get(v, x), prog), store, (si, you), &host)
+        bits(
+            (&|x| get(v, x), prog),
+            store,
+            (si, you),
+            &host,
+            &pf::Filter::ANY,
+        )
     })
 }
 
@@ -170,7 +214,7 @@ pub fn fill_worn(
     if f.reads_worn()
         && let Some(host) = get(v, si)
     {
-        c.worn |= bits((&|x| get(v, x), prog), store, (si, you), &host);
+        c.worn |= bits((&|x| get(v, x), prog), store, (si, you), &host, f);
     }
     if f.reads_host() {
         c.host = host_bits((&|x| get(v, x), prog), store.0, (si, you));
@@ -216,7 +260,7 @@ pub fn fill_worn_walk(
         return;
     }
     if f.reads_worn() {
-        c.worn |= bits((entry, prog), store, (si, you), host);
+        c.worn |= bits((entry, prog), store, (si, you), host, f);
     }
     if f.reads_host() {
         c.host = host_bits((entry, prog), store.0, (si, you));

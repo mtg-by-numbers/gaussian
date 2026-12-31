@@ -83,13 +83,13 @@ fn each_comparison_maps() {
     }
 }
 
-/// An even/odd match, a kind with no id and a power pair that is not a
+/// An even/odd match of one kind (CR 122.1), a kind with no id and a power pair that is not a
 /// counter kind refuse, each by its own name.
 #[test]
 fn what_has_no_atom_refuses() {
     let k = r#"{"PowerToughness":[1,1]}"#;
-    let same = lower(k, "SameParity", ZERO).expect_err("an even/odd count has no atom");
-    assert!(same.contains("counter comparison"), "{same}");
+    let same = lower(k, "SameParity", ZERO).expect_err("an even/odd count of one kind has no atom");
+    assert_eq!(same, "shape:counter parity kind");
     assert_eq!(
         lower(r#"{"Named":"TicketCounter"}"#, "Greater", ZERO),
         Err("shape:player counter filter".into())

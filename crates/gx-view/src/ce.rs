@@ -725,6 +725,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16
         l4_types: 0,
         grants_static: false,
         has_l6_scope: false,
+        has_l6_kw_of: false,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     statics::add(r.facts, r.prog, &mut b, first, effects)?;
@@ -738,12 +739,12 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16
     if b.l4_types >= 2 && apart::types_reached(r.facts, r.prog, (b.out, b.n), special) {
         special |= head::special::TYPES_REACHED;
     }
-    let (kw_reached, kw_scope) = if (b.has_l6_scope || b.grants_static) && r.prog.has_part_filters()
-    {
-        delta::keyword_reached(r.prog, b.out, b.n, b.grants_static)
-    } else {
-        (false, false)
-    };
+    let (kw_reached, kw_scope) =
+        if b.has_l6_kw_of || ((b.has_l6_scope || b.grants_static) && r.prog.has_part_filters()) {
+            delta::keyword_reached(r.prog, b.out, b.n, b.grants_static)
+        } else {
+            (false, false)
+        };
     if (special & head::special::REMOVE_ALL != 0
         && (b.grants_static || delta::ability_reached(r.facts, r.prog, b.out, b.n)))
         || kw_reached

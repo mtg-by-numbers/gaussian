@@ -420,15 +420,28 @@ fn manifest(
         }
         t.made.push(dst);
     }
+    let add = t.collect_manifest;
     let one = format!("MANIFEST r{dst}, {seat}, #{code}");
     // Scoped wrong compile (CR 608.2h): a count is ignored; one card each time.
     if crate::toggle::on("manifest-count-ignored") || matches!(count, Value::Fixed(1)) {
         t.lines.push(one);
+        if add {
+            t.lines.push(format!("SET_ADD s0, r{dst}, #0"));
+        }
         return Ok(());
     }
     if matches!(count, Value::Fixed(n) if *n < 1) {
         return Ok(());
     }
+    // `MANIFEST` (manifest dread) uses `s0` for its choice, so accumulate into a free set
+    // register `hold` across iterations and copy into `s0` once the loop finishes (CR 701.62a).
+    let hold = if add {
+        let s = super::sacrifice::free_set(t, "manifest")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        Some(s)
+    } else {
+        None
+    };
     let n = super::amount(count, c, t)?;
     let left = t.reg()?;
     t.lines.push(format!("ADD r{left}, {n}, #0"));
@@ -436,11 +449,22 @@ fn manifest(
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(one);
+    // Scoped wrong compile (CR 608.2c): only the last manifested creature is collected into s0.
+    let last_only = crate::toggle::on("manifest-collect-last-only");
+    if let Some(s) = hold.filter(|_| !last_only) {
+        t.lines.push(format!("SET_ADD s{s}, r{dst}, #0"));
+    }
     t.lines.push(format!("SUB r{left}, r{left}, #1"));
     t.lines.push(format!("JUMP #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("JUMP_IF_NOT r{left}, #{end}");
+    }
+    if let Some(s) = hold {
+        if last_only {
+            t.lines.push(format!("SET_ADD s{s}, r{dst}, #0"));
+        }
+        t.lines.push(format!("SET_OP s0, s{s}, #1"));
     }
     Ok(())
 }

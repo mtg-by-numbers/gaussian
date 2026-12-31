@@ -90,7 +90,7 @@ impl Found {
             self.hexproof(prog.hexproof_from(card, face));
         }
         if self.asks(kw::PROTECTION) {
-            let colour_only = self.colour_prot_only;
+            let colour_only = self.takes_colours_only();
             let mask = if colour_only { 0x1F } else { QUALITY };
             self.protection |= f.protection & mask;
             if !colour_only {
@@ -283,16 +283,26 @@ impl Found {
             .chain(self.more().map(more))
     }
 
+    /// Whether of protection only that from colours is taken.
+    fn takes_colours_only(&self) -> bool {
+        self.colour_prot_only && !gx_state::mutant::on("prot-colour-only-takes-everything")
+    }
+
     /// Adds what a battlefield permanent `x` has so far in the layer-6 walk.
     fn walk_permanent(&mut self, x: &super::super::ChEntry) {
         let now = keywords(x) & self.list;
         self.plain |= now & !QUALITIES;
         if now & kw::PROTECTION != 0 {
-            let colour_only = self.colour_prot_only;
+            let colour_only = self.takes_colours_only();
             let mask = if colour_only { 0x1F } else { QUALITY };
             self.protection |= protection(x) & mask;
         }
     }
+}
+
+/// Whether row argument `arg` leaves out the creatures that have the source's own name.
+fn excludes_own_name(arg: u64) -> bool {
+    arg & EXCLUDE_OWN_NAME != 0 && !gx_state::mutant::on("keywords-of-opp-includes-own-name")
 }
 
 impl Walk<'_, '_> {
@@ -369,9 +379,67 @@ impl Walk<'_, '_> {
         Ok(())
     }
 
+    /// Whether `GrantKeywordsOf` part `p` of `(ctl, src)` reads slot `si` (CR 613.8a).
+    pub(in crate::chars) fn keywords_of_reads(
+        &self,
+        p: &Part,
+        ctl: u8,
+        src: u32,
+        si: usize,
+    ) -> bool {
+        let Some(s) = self.f.slots.get(si) else {
+            return false;
+        };
+        if p.arg & BATTLEFIELD_OPP != 0 {
+            if s.zone != zone::battlefield(self.f.n) || s.status & status::PHASED_OUT != 0 {
+                return false;
+            }
+            let Some(x) = self.entry(si) else {
+                return false;
+            };
+            if field(sig_of(&x), sig::TYPES, 16) & CREATURE == 0 {
+                return false;
+            }
+            let c = x.controller();
+            if c == ctl || self.f.left & derive::seat_bit(usize::from(c)) != 0 {
+                return false;
+            }
+            let excl = excludes_own_name(p.arg);
+            if excl {
+                let src_si = usize::from(gx_state::store::ObjRef::from_u32(src).slot);
+                let own_name = self.f.slots.get(src_si).map_or(0, |ss| {
+                    let face = printed_face(self.prog, ss.card, ss.face);
+                    self.prog.face(ss.card, face).name
+                });
+                if own_name != 0 && x.name == own_name {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if p.arg & LINKED != 0 {
+            let link = (p.arg >> COUNTER_SHIFT) as u8;
+            return s.status & status::FACE_DOWN == 0
+                && linked::members(self.f, src, link).any(|(m, _)| m == si);
+        }
+        let counter = (p.arg >> COUNTER_SHIFT) as u8;
+        let there = if p.arg & EXILED != 0 {
+            s.zone == zone::exile(self.f.n)
+        } else {
+            (0..self.f.n).any(|seat| s.zone == zone::graveyard(seat))
+        };
+        there
+            && s.card != 0
+            && s.status & status::FACE_DOWN == 0
+            && self
+                .entry(si)
+                .is_some_and(|w| field(sig_of(&w), sig::TYPES, 16) & CREATURE != 0)
+            && (counter == 0 || counters_of(self.f, s, counter) != 0)
+    }
+
     /// Adds to `out` the keywords of creatures controlled by opponents on the battlefield (CR 613.1f).
     fn opp_creature_keywords(&self, out: &mut Found, arg: u64, ctl: u8, src: u32) {
-        let excl = arg & EXCLUDE_OWN_NAME != 0;
+        let excl = excludes_own_name(arg);
         let own_name = if excl {
             let si = usize::from(gx_state::store::ObjRef::from_u32(src).slot);
             self.f.slots.get(si).map_or(0, |s| {

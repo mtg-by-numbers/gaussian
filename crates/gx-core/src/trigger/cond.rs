@@ -224,10 +224,20 @@ fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32, cost: i16) -> bool {
 /// object put onto the battlefield (CR 707.10, 400.7). A hand is `ctl`'s own. Engine point: the test
 /// holds for an object that was put there too.
 fn cast_from<G: EmitStore + ?Sized>(g: &mut G, (source, ctl): (u32, u8), want: i16) -> bool {
-    let z = crate::facts::cast_from(g, None, source, ctl);
+    let by_you = want & cond::CAST_FROM_BY_YOU != 0;
+    let want = want & !cond::CAST_FROM_BY_YOU;
     if gx_state::mutant::on("cast-test-true-when-put") {
         return true;
     }
+    if by_you
+        && gx_state::facts::get(
+            crate::facts::of(g, None, source),
+            gx_state::facts::CAST_BY_OTHER,
+        ) != 0
+    {
+        return false;
+    }
+    let z = crate::facts::cast_from(g, None, source, ctl);
     if want == 0 { z != 0 } else { z == want as u64 }
 }
 

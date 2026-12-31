@@ -328,8 +328,21 @@ fn held<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !mine || !open(p, rec.value, cursor) {
         return None;
     }
-    if !p.exiled_with {
-        marked(cx.g, rec.owner)?;
+    if !p.exiled_with && !p.one {
+        let (slot, _) = marked(cx.g, rec.owner)?;
+        // CR 109.5, 400.3: a permission for the card itself from a graveyard exists only where the
+        // card is in the graveyard of the player who gets it. A permission for one card among those
+        // a move put in graveyards (CR 701.17a, `Permit::one`) covers its own owner's graveyard too.
+        // Engine point (CR 109.5): wrong, the card in another seat's graveyard is still offered.
+        let r = cx.g.regions_ref();
+        let here = r.slots.get(usize::from(slot));
+        if let Some(s) = here
+            && super::exile_permit::in_graveyard(s.zone, r.n)
+            && s.zone != zone::graveyard(usize::from(who))
+            && !gx_state::mutant::on("permit-grave-grant-of-another")
+        {
+            return None;
+        }
     }
     if p.until == until::ITS_EXILER_IS_CONTROLLED
         && !exiler_is_controlled(&cx.g.regions_ref(), who, rec.owner)
@@ -363,13 +376,20 @@ fn covers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     (slot, card, face): (u16, u16, u8),
 ) -> bool {
+    let prog = cx.env.derive.prog;
+    // Engine point (CR 716.3): wrong, the main face may be cast by an Adventure-only permission.
+    if p.price == price::ADVENTURE
+        && !gx_state::mutant::on("adventure-permit-allows-main-face")
+        && (prog.layout(card) != gx_view::ce::part::layout::ADVENTURE || face != 1)
+    {
+        return false;
+    }
     // The wrong engine (`permit-row-covers-any-spell`) asks nothing of it.
     let Some(f) =
         (p.spells.as_ref()).filter(|_| !gx_state::mutant::on("permit-row-covers-any-spell"))
     else {
         return true;
     };
-    let prog = cx.env.derive.prog;
     let would = costmods::as_spell(cx, seat, (slot, face), None);
     let cand = costmods::filter_candidate(prog, seat, (card, face), would, f);
     let fx = gx_prog::filter::FilterCx {
@@ -420,6 +440,7 @@ fn plays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     if lands {
         land_faces(prog, prog.features().faces, card) != 0
+            && p.price != price::ADVENTURE
             && (!p.cast_only || gx_state::mutant::on("permit-row-cast-only-plays-lands"))
     } else {
         super::faced::spells_of(prog, card).any(|f| covers(cx, p, seat, (slot, card, f)))
@@ -463,6 +484,14 @@ pub(in crate::control) fn may_be_by(from: u8, mode: u8, own: bool) -> bool {
             && !gx_state::mutant::on("one-of-permit-kept-by-a-cast-from-a-graveyard")
 }
 
+/// The effective payment price of `p` (`ADVENTURE` pays the Adventure face's own mana cost).
+const fn eff_price(p: &Permit) -> u8 {
+    match p.price {
+        price::ADVENTURE => price::OWN,
+        other => other,
+    }
+}
+
 /// The row that `seat` uses up by playing the card in `slot`, still where the permission names it, as its
 /// face `face`: that of a permission to play one card of several (CR 601.3). `cast` is how a cast is paid
 /// for (its mode, the frame's price, free), `None` for a land play. No row where a permission without a count allows the
@@ -495,8 +524,8 @@ pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         }
         let by = match pays {
             None => plays(cx, p, seat, (slot, card), true),
-            Some(None) => p.price != price::FREE && covers(cx, p, seat, (slot, card, face)),
-            Some(Some(how)) => p.price == how && covers(cx, p, seat, (slot, card, face)),
+            Some(None) => eff_price(p) != price::FREE && covers(cx, p, seat, (slot, card, face)),
+            Some(Some(how)) => eff_price(p) == how && covers(cx, p, seat, (slot, card, face)),
         };
         // Engine point (CR 601.3): wrong, any play of the card uses the permission for one up.
         let any = gx_state::mutant::on("one-of-permit-used-up-by-any-play");
@@ -635,8 +664,8 @@ pub(super) fn both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         {
             match p.price {
                 price::FREE => {}
-                price::OWN if p.into_exile => exiling = true,
-                price::OWN => plain = true,
+                price::OWN | price::ADVENTURE if p.into_exile => exiling = true,
+                price::OWN | price::ADVENTURE => plain = true,
                 // The cost of the cast is read as this one's, whichever is used.
                 _ => return false,
             }
@@ -686,8 +715,8 @@ fn exiles_now<G: GameStore>(g: &mut G, prog: &dyn Program, seat: u8, o: ObjRef) 
     };
     let by = |p: &Permit| match paid {
         FACE => true,
-        u8::MAX => p.price != price::FREE,
-        _ => p.price == paid,
+        u8::MAX => eff_price(p) != price::FREE,
+        _ => eff_price(p) == paid,
     };
     r.links.iter().any(|rec| {
         let (was, (who, at)) = (ObjRef::from_u32(rec.owner), parts(rec.value));

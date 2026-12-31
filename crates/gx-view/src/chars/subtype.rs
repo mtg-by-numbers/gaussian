@@ -522,7 +522,7 @@ pub fn candidate_here(
                 }
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
-        was_cast: false,
+        was_cast: 0,
         defender: 0,
         // CR 122.1: the object's counter cells are store state, which a layer
         // walk does not have: a caller that has the store fills it
@@ -747,8 +747,11 @@ pub fn fill_facts(c: &mut Candidate, w: u64, paid: u16) {
     const PAID: u8 = 1 << (gx_prog::filter::atom::fact::PAID_OPTION - 16);
     c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
     // CR 601.2a, 707.10: 0 is put onto the battlefield, a token or a copy.
-    c.was_cast = gx_state::facts::get(w, gx_state::facts::ZONE) != 0
-        || gx_state::mutant::on("was-cast-true-when-put");
+    c.was_cast = if gx_state::mutant::on("was-cast-true-when-put") {
+        2
+    } else {
+        gx_state::facts::was_cast_code(w)
+    };
     c.turn_history = gx_state::facts::turn_history_byte(w) | (u8::from(paid != 0) * PAID);
 }
 

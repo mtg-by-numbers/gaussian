@@ -773,6 +773,8 @@ fn cond_arg(
         Some(&StaticCond::CountersAmong { n, .. }) => {
             (cond::CONTROLS_AT_LEAST, (cond::COUNTERS_ON_THEM, n))
         }
+        // CR 611.3a, 122.1: the kinds of counters among them, in their own row and filter.
+        Some(&StaticCond::CounterKindsAmong { n, .. }) => (cond::COUNTER_KINDS_AMONG, (0, n)),
         // CR 611.3a, 709.5: the unlocked doors of them, the same way.
         Some(&StaticCond::DoorsAmong { n, .. }) => {
             (cond::CONTROLS_AT_LEAST, (cond::DOORS_ON_THEM, n))
@@ -928,6 +930,7 @@ fn cond_gate(
         Some(
             StaticCond::ControlsWhere { filter, .. }
             | StaticCond::CountersAmong { filter, .. }
+            | StaticCond::CounterKindsAmong { filter, .. }
             | StaticCond::DoorsAmong { filter, .. },
         ) => Some(gate::filter(filter, parts, st, "controls where")?),
         Some(StaticCond::ExileAtLeast { filter, .. }) if **filter != Filter::Any => {

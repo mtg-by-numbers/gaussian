@@ -79,7 +79,8 @@ fn requires_you(set: &ObjSet) -> bool {
 /// as a `CHOOSE_OBJ`'s delivery register `rN`, or (for `s0`) through
 /// `SEARCH`, which writes it.
 pub(super) fn names_set(t: &Text<'_>, i: u8) -> bool {
-    names_in(&t.lines, i)
+    let from = t.again.map_or(0, |p| p.body);
+    names_in(&t.lines[from..], i)
 }
 
 /// [`names_set`] of the lines `lines`.

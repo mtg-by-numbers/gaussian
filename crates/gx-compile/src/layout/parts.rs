@@ -271,13 +271,9 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: yard_where_filter(f, st)?,
         }),
-        // CR 602.5b, 205.2a: delirium, the card types among every card of the
-        // activator's graveyard.
-        ActCond::YardTypes(n) => Ok(spell::Leg {
-            kind: gx_prog::spell_legs::REQUIRES_YARD,
-            n: gx_prog::spell_legs::YARD_TYPES | u16::from(*n),
-            filter: gx_prog::filter::Filter::ANY,
-        }),
+        // CR 602.5b, 205.2a, 110.4: delirium, the card or permanent types among every card of
+        // the activator's graveyard.
+        ActCond::YardTypes { prop, n } => yard_types(*prop, *n),
         // CR 602.5, 602.5b: "activate no more than `n` times each turn".
         ActCond::MaxPerTurn(n)
             if (1..=gx_prog::spell_legs::MAX_PER_TURN_N).contains(&u16::from(*n)) =>
@@ -975,7 +971,17 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
 /// for (CR 601.2f); whether the routine reads X.
 pub(super) fn own_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<bool, Refusal> {
     let numbers: Vec<_> = row.casting.numbers.iter().map(|n| n.1.clone()).collect();
-    let r = routine::compile_spell(b, &numbers, st)?;
+    let reveal_power =
+        u16::from(gx_prog::part::REVEAL) << 8 | u16::from(gx_prog::filter::prop::POWER);
+    let shown_hand = row.casting.records.iter().any(|c| {
+        c.flags == 0 && c.alt.kind == gx_prog::spell_legs::RECORD_PAID && c.alt.n == reveal_power
+    });
+    let r = routine::compile_spell(
+        b,
+        &numbers,
+        shown_hand.then_some(gx_ir::filter::Zone::Hand),
+        st,
+    )?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
@@ -1022,4 +1028,19 @@ pub(super) fn loyalty(cost: &gx_ir::cost::Cost) -> bool {
     cost.parts
         .iter()
         .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX))
+}
+
+/// The delirium leg: `n` card types (`CardTypes`, CR 205.2a) or permanent types
+/// (`PermanentTypes`, CR 110.4) among every card of the activator's graveyard.
+fn yard_types(prop: gx_ir::arith::DistinctProp, n: u8) -> Result<spell::Leg, Refusal> {
+    let permanent = match prop {
+        gx_ir::arith::DistinctProp::CardTypes => 0,
+        gx_ir::arith::DistinctProp::PermanentTypes => gx_prog::spell_legs::YARD_PERMANENT_TYPES,
+        _ => return Err("compile:activation yard types".into()),
+    };
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::REQUIRES_YARD,
+        n: gx_prog::spell_legs::YARD_TYPES | permanent | u16::from(n),
+        filter: gx_prog::filter::Filter::ANY,
+    })
 }

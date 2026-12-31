@@ -52,21 +52,31 @@ pub(super) fn delves_from_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
+    grants: u8,
 ) -> bool {
     let yard = gx_state::zone::graveyard(usize::from(seat));
-    has_delve(cx.env.derive.prog, card, face)
+    let granted = grants & gx_prog::costmod::grant::DELVE != 0;
+    (granted || (cx.env.has_casting && has_delve(cx.env.derive.prog, card, face)))
         && (cx.g.regions().slots.get(usize::from(slot))).is_some_and(|s| s.zone == yard)
 }
 
 /// `(card, face)` of `f` if `f` is a face-up `Cast` frame whose active casting
-/// records include `DELVE`; `None` otherwise.
+/// records or granted cost modifiers include `DELVE`; `None` otherwise.
 #[inline]
 pub(crate) fn delve_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Option<(u16, u8)> {
-    let (card, face) = convoke::frame_card(cx, f)?;
-    has_delve(cx.env.derive.prog, card, face).then_some((card, face))
+) -> Result<Option<(u16, u8)>, StepError> {
+    let prog = cx.env.derive.prog;
+    if !(cx.env.has_cost_mods && convoke::any_given(prog)) {
+        // No spell is given delve, so its own records are asked alone.
+        let own = convoke::frame_card(cx, f);
+        return Ok(own.filter(|&(card, face)| has_delve(prog, card, face)));
+    }
+    let given = convoke::tap_pay_face(cx, f)?;
+    Ok(given
+        .filter(|tp| tp.delves(prog))
+        .map(convoke::TapPay::face))
 }
 
 fn pull_zone_repl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -177,7 +187,7 @@ pub(crate) fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     f: FrameRef,
     seat: u8,
 ) -> Result<bool, StepError> {
-    if !cx.env.has_casting || delve_face(cx, f).is_none() {
+    if delve_face(cx, f)?.is_none() {
         return Ok(false);
     }
     if cx.read_plan(f.at as usize).generic == 0 {

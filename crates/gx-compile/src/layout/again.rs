@@ -57,6 +57,7 @@ pub(crate) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Re
         seat,
         word: None,
         never: x.never,
+        granted: x.granted,
     };
     if causes.is_empty() {
         rows.push(one(None));

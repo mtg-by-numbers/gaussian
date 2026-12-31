@@ -274,7 +274,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let carry = self.face_carry(si, (from, to, cause), (ev.b, ev.batch))?;
-        let facts = self.facts_move_save(si, (from, to), ev.batch)?;
+        let facts = self.facts_move_save(si, (from, to), ev.c(), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
         let combat = (!create).then(|| self.combat_leave_save(si, ev.batch));
         let combat = combat.transpose()?.flatten();
@@ -622,7 +622,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // Not a resolution: `face_carry_of` reads only `Resolve` (there is
         // no cast cause), so `Effect` stands for the cast.
         let carry = self.face_carry(si, (from, stack, Cause::Effect), (0, ev.batch))?;
-        let facts = self.facts_move_save(si, (from, stack), ev.batch)?;
+        let facts = self.facts_move_save(si, (from, stack), 0, ev.batch)?;
         let stale = Some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.apply_plan(&plan)?;
@@ -772,7 +772,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 400.7: the ability ceases to exist, so its facts word goes with
         // it. Journalled before the move and written after it (all or
         // nothing), like the releases above; the zero word is one load.
-        let facts = self.facts_move_save(si, (stack, zone::NONE), ev.batch)?;
+        let facts = self.facts_move_save(si, (stack, zone::NONE), 0, ev.batch)?;
         self.apply_plan(&plan)?;
         match group_plan {
             Some(gp) => self.pop_stack_group_put(gp),

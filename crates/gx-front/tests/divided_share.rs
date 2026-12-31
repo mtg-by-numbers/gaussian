@@ -74,15 +74,22 @@ fn a_minimum_of_one_target_is_required() {
     assert!(matches!(b.targets[2].kind, TargetKind::UpTo(_, 2)));
 }
 
-/// A total smaller than the targets, or one that is not constant, keeps the
-/// refusal: each target takes at least one (CR 601.2d).
+/// A constant total smaller than the targets keeps the refusal: each target takes at least one
+/// (CR 601.2d); a variable X total with a fixed target cap lowers to a capped divided run word.
 #[test]
 fn other_divisions_refuse() {
     let two = r#"{"args":2,"kind":"Constant"}"#;
     let x = r#"{"kind":"AnnouncedX"}"#;
-    for d in [two, x] {
-        assert!(ability::ability(&spell(UP_TO_3, d, DAMAGE)).is_err(), "{d}");
-    }
+    assert!(ability::ability(&spell(UP_TO_3, two, DAMAGE)).is_err());
+    let b = lowered(&spell(UP_TO_3, x, DAMAGE));
+    assert!(matches!(
+        b.divided,
+        Some(TargetForm::Divided {
+            up_to: Num::Fixed(3),
+            total: Num::X,
+            ..
+        })
+    ));
 }
 
 /// The greatest power among creatures its caster controls, read as the spell
@@ -199,10 +206,19 @@ fn a_word_after_the_divided_one_takes_no_share() {
     assert!(ability::ability(&parse(src(BETWEEN_1_3).as_bytes()).expect("parses")).is_err());
 }
 
-/// A count that is not the divided number keeps the refusal.
+/// A fixed `UpTo(k)` target cap with a non-constant total read at cast lowers to a capped
+/// divided run word (CR 601.2d).
 #[test]
-fn a_count_that_is_not_the_total_refuses() {
-    assert!(ability::ability(&spell(UP_TO_3, GREATEST_POWER, DAMAGE)).is_err());
+fn a_capped_count_divides_a_total_read_at_cast() {
+    let b = lowered(&spell(UP_TO_3, GREATEST_POWER, DAMAGE));
+    assert!(matches!(
+        b.divided,
+        Some(TargetForm::Divided {
+            up_to: Num::Fixed(3),
+            ..
+        })
+    ));
+    assert!(b.read.is_some());
 }
 
 const COUNTERS: &str = r#"{"args":{"operation":{"args":{"placements":[{"amount":{"args":0,"kind":"DistributedShare"},"kind":{"PowerToughness":[1,1]},"recipients":{"args":{"args":0,"kind":"Targets"},"kind":"Objects"},"selection":null}]},"kind":"PutCounters"},"result":4294967295},"kind":"Effect"}"#;

@@ -49,7 +49,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{comparison, number, set};
+use super::filter::{comparison as comparison_of, number, set};
 use super::{Refusal, args, filter, kind as node_kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
@@ -330,7 +330,25 @@ pub(super) fn filter(a: &Value) -> Result<Filter, Refusal> {
             c => c,
         },
     };
-    let cmp = comparison(field(a, "comparison"))
+    let comparison = field(a, "comparison");
+    // CR 122.1, 107.1: an odd or even number of counters of every kind together.
+    if let Some("SameParity" | "DifferentParity") = comparison.str() {
+        if kind != Counter::EachKind {
+            return Err(shape("counter parity kind"));
+        }
+        let Num::Fixed(n) = number(field(a, "value"))? else {
+            return Err(shape("counter parity"));
+        };
+        let odd = n & 1 == 1;
+        return Ok(Filter::CounterParity(
+            if comparison.str() == Some("DifferentParity") {
+                !odd
+            } else {
+                odd
+            },
+        ));
+    }
+    let cmp = comparison_of(comparison)
         .ok()
         .filter(|c| *c != Cmp::Ne)
         .ok_or_else(|| shape("counter comparison"))?;

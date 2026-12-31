@@ -58,6 +58,7 @@ const PARITY: &[&str] = &[
     "a-real-choice-of-even-takes-creatures-with-no-mana-cost-and-face-down-ones",
     "a-real-attack-offers-the-revealed-card-free-only-if-its-mana-value-is-odd",
     "a-real-permission-to-cast-as-though-with-flash-turns-with-its-power-odd-or-even",
+    "a-real-creature-attacks-or-blocks-only-with-an-even-number-of-counters-and-draws-on-odd",
 ];
 const NUMBERS: &[&str] = &[
     "a-real-spell-destroys-each-creature-of-the-chosen-power-or-more-for-each-number",

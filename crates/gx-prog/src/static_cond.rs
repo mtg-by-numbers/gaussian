@@ -102,6 +102,9 @@ pub const UNSPENT_AT_LEAST: u8 = 33;
 /// colour ([`OF_THE_HOST`]); or those that pass the filter all share one ([`SHARED_BY_ALL`]).
 /// Any permanent that comes or leaves can begin it or end it.
 pub const COLOURS_AMONG: u8 = 34;
+/// The static's controller controls permanents that pass the filter and together hold at least `n`
+/// different kinds of counters, each kind counted once (CR 122.1, 611.3a).
+pub const COUNTER_KINDS_AMONG: u8 = 35;
 /// The flag of a [`COLOURS_AMONG`] row that asks for the colours of the permanent the source is attached to.
 pub const OF_THE_HOST: u16 = 1 << 14;
 /// The flag of a [`COLOURS_AMONG`] row that asks for a colour that all permanents of its filter have.
@@ -537,7 +540,7 @@ pub const fn gate(code: u8) -> Gate {
         SOURCE_UNTAPPED => {
             row(TAPPED, w::SOURCE_UNTAPPED, Build, Own, DYN).ending(f::TAPPED | f::ZONE)
         }
-        CONTROLS_AT_LEAST => {
+        CONTROLS_AT_LEAST | COUNTER_KINDS_AMONG => {
             row(PERMANENTS, w::CONTROLS_AT_LEAST, Walk, Passing, WALK).ending(f::ZONE)
         }
         CONTROLS_COMMANDER => row(COMMANDERS, w::CONTROLS_COMMANDER, Walk, None, DYN | ENT),

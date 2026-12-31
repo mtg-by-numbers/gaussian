@@ -208,6 +208,13 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             let places = run
                 .checked_sub(1)
                 .map_or(end - i, |start| super::run::offered(usize::from(start), w));
+            // CR 601.2d: a divided spell with a fixed total (e.g. 8 divided among X targets)
+            // cannot choose X greater than that total, since each target must receive at least 1.
+            let places = if gx_state::mutant::on("divided-x-ignores-total-cap") {
+                places
+            } else {
+                places.min(super::divide::run_cap(spell))
+            };
             let have = fillable(cx, (spell, i), at, places)?;
             // X values 0..=have are fillable; the window holds `64 * w..`.
             let lo = usize::from(w) * 64;

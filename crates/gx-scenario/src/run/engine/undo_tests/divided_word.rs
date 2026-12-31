@@ -18,6 +18,13 @@ fn a_copy_of_a_divided_x_is_undone_saved_and_loaded() {
     );
 }
 
+/// The shares of a doubled divided total, taken back between the two shares and at
+/// every earlier answer (CR 601.2d).
+#[test]
+fn the_shares_of_a_divided_spell_are_undone_saved_and_loaded() {
+    each_action_undone_and_forked("601/a-real-divided-spell-shares-are-undone-one-at-a-time");
+}
+
 /// A word of "any target" past eight picks, players among them: as it is cast, divided, put on the stack by a trigger,
 /// and given new targets by a copy (CR 115.4, 601.2c, 601.2d, 603.3d, 707.10c).
 #[test]

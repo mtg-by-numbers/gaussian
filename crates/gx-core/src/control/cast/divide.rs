@@ -19,7 +19,7 @@
 //! A spell that divides nothing, or divides over places, pays one `divide` test and one
 //! `Program::run_word` read here.
 
-use gx_prog::spell::{DIVIDE_READ, DIVIDE_WORD, Spell};
+use gx_prog::spell::{DIVIDE_AT_MOST, DIVIDE_CAP, DIVIDE_READ, DIVIDE_WORD, Spell};
 use gx_state::event::{EmitStore, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -45,7 +45,8 @@ pub(in crate::control) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if spell.divide & DIVIDE_READ == 0 {
         return Ok(spell.divide);
     }
-    if spell.divide != DIVIDE_WORD {
+    let word = spell.divide & !DIVIDE_AT_MOST == DIVIDE_WORD || spell.divide & DIVIDE_CAP != 0;
+    if !word {
         return Ok(0);
     }
     super::run::allowed(cx, (o, seat), (spell, ability), at)
@@ -150,6 +151,15 @@ pub(in crate::control) fn words<G: EmitStore + ?Sized>(
 pub(in crate::control) fn run_cap(spell: &Spell<'_>) -> usize {
     let most = match spell.divide {
         0 => return usize::MAX,
+        n if n & (DIVIDE_READ | DIVIDE_CAP) == DIVIDE_READ | DIVIDE_CAP => {
+            // Engine point (CR 601.2d): wrong, the fixed target cap on a variable-total division
+            // is ignored.
+            if gx_state::mutant::on("divided-cap-ignored") {
+                usize::MAX
+            } else {
+                usize::from(n & 0xFF)
+            }
+        }
         n if n & DIVIDE_READ != 0 => usize::MAX,
         n => usize::from(n),
     };

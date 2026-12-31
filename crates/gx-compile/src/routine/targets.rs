@@ -53,6 +53,11 @@ pub(super) struct Seen {
     pub(super) this_way_lki: u8,
     /// A moved set is read as it is now, whichever effect moved it (`KEPT` has no bit above).
     live_moved: bool,
+    /// The sets a pick kept (`Moved(k)`, `k >= KEPT`) that an instruction acts on as its operand,
+    /// not reads inside a number, a filter or a condition (CR 608.2b, 608.2h).
+    acted_kept: Vec<u8>,
+    /// The walk is inside a number, a filter or a condition: a set read there is information.
+    reading: bool,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
     /// The excess damage it reads (`Expr::Excess`), once each.
@@ -480,7 +485,10 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::EventSubject => seen.event_object = true,
         // CR 701.40a, 406.1: the register the manifest or top exile left; no target is read.
         ObjRef::Manifested(_) | ObjRef::Exiled(_) | ObjRef::Returned(_) | ObjRef::Picked(_) => {}
-        ObjRef::Moved(k) => obj_set(&ObjSet::Moved(k), seen),
+        ObjRef::Moved(k) => {
+            seen.live_moved = true;
+            seen.this_way |= 1u8.checked_shl(u32::from(k)).unwrap_or(0);
+        }
     }
 }
 
@@ -551,6 +559,16 @@ fn player_set(p: &PlayerSet, seen: &mut Seen) {
     }
 }
 
+/// Whether some instruction of `list` acts on the set a pick `k` keeps (`Moved(k)` as an instruction's
+/// operand, not read inside a number, a filter or a condition): moving the card or changing it needs
+/// the card itself still there (CR 608.2b, 608.2d, 400.7), where a read of its information (a copy,
+/// CR 608.2h, 707.2) may use what it last was.
+pub(super) fn acts_on_kept(list: &[Effect], k: u8) -> bool {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.acted_kept.contains(&k)
+}
+
 pub(crate) fn reads_moved(v: &Value) -> bool {
     let mut s = Seen::default();
     value(v, &mut s);
@@ -569,6 +587,20 @@ pub(super) fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
 }
 
 fn obj_set(s: &ObjSet, seen: &mut Seen) {
+    if !seen.reading {
+        let acted = match s {
+            ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) | ObjSet::MovedBefore(k, _)
+                if *k >= gx_ir::effect::KEPT =>
+            {
+                Some(*k)
+            }
+            ObjSet::One(ObjRef::Moved(k)) if *k >= gx_ir::effect::KEPT => Some(*k),
+            _ => None,
+        };
+        if let Some(k) = acted {
+            keep(&mut seen.acted_kept, k);
+        }
+    }
     match s {
         ObjSet::One(o) => obj_ref(*o, seen),
         ObjSet::Zone {
@@ -639,7 +671,10 @@ fn obj_info(o: ObjRef, seen: &mut Seen) {
 /// The set a total, a greatest or a number of kinds reads: a total over targets
 /// reads each as it last was (CR 608.2h).
 fn folded(s: &ObjSet, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
     obj_set(s, seen);
+    seen.reading = outer;
     if let ObjSet::Union(arms) = s {
         let at = super::target_sum::places(arms).unwrap_or_default();
         at.iter().for_each(|&i| note_info(i, seen));
@@ -647,6 +682,13 @@ fn folded(s: &ObjSet, seen: &mut Seen) {
 }
 
 fn filter(f: &Filter, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
+    filter_in(f, seen);
+    seen.reading = outer;
+}
+
+fn filter_in(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
         Not(x) | AttachedToMatching(x) | HasTargetMatching(x) => filter(x, seen),
@@ -700,6 +742,7 @@ fn is_leaf(f: &Filter) -> bool {
             | Filter::ChosenName
             | Filter::ChosenQuality(_)
             | Filter::Parity(..)
+            | Filter::CounterParity(_)
             | Filter::AttackedControllerThisCombat
             | Filter::DealtDamageToControllerBySource
             | Filter::ConvokedSource
@@ -732,6 +775,7 @@ fn is_leaf(f: &Filter) -> bool {
             | Filter::Enchanted
             | Filter::IsAttached
             | Filter::WasCast
+            | Filter::WasCastByYou
             | Filter::HasFamily(_)
             | Filter::CastFrom(_)
             | Filter::EnteredFrom(_)
@@ -760,11 +804,14 @@ fn quality(q: &gx_ir::players::Quality, seen: &mut Seen) {
 }
 
 fn value(v: &Value, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
     if !super::reflexive::of_the_moved(v) {
         parts(v, seen);
     } else if !seen.taken.contains(v) {
         seen.taken.push(v.clone());
     }
+    seen.reading = outer;
 }
 
 /// Adds `x` to `list` once.
@@ -922,6 +969,13 @@ pub(super) const fn asks_zone(f: &Filter) -> bool {
 }
 
 fn cond(c: &Cond, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
+    cond_in(c, seen);
+    seen.reading = outer;
+}
+
+fn cond_in(c: &Cond, seen: &mut Seen) {
     match c {
         Cond::Compare(a, _, b) => {
             value(a, seen);
@@ -958,6 +1012,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::SpellCastFrom(_)
         | Cond::FirstStepDraw
         | Cond::Crafting
+        | Cond::PlayerAttackedYou { .. }
         | Cond::SpellCastFromCaster(_) => {}
         Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
         // Seam M1-IR2 (M1L-17, M1L-22).
@@ -974,7 +1029,11 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::DayNight(_)
         | Cond::LibrarySearched
         | Cond::FlipWon => {}
-        Cond::Can(e) => effect(e, seen),
+        Cond::Can(e) => {
+            seen.reading = false;
+            effect(e, seen);
+            seen.reading = true;
+        }
         Cond::FlipWonBy(p) | Cond::Kept(p) | Cond::SorceryTime(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
@@ -996,7 +1055,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::TributeNotPaid
         | Cond::DeclaredAttacker
         | Cond::DefenderHasMostLife => {}
-        Cond::SourceCast(_) => seen.cast_after_move |= seen.source_moved,
+        Cond::SourceCast(_) | Cond::SourceCastByYou(_) => seen.cast_after_move |= seen.source_moved,
     }
 }
 

@@ -10,9 +10,9 @@
 //! can be a host, and the atom reads a permanent's characteristics).
 
 use gx_ir::filter::{CardType, Filter, Relation};
-use gx_prog::filter::{atom, cmp};
+use gx_prog::filter::{atom, cmp, worn::attached};
 
-use super::{Lit, Refusal};
+use super::{Lit, Refusal, Scratch, Subtypes};
 
 const REFUSAL: &str = "engine:host filter";
 
@@ -40,24 +40,98 @@ fn mask(f: &Filter) -> Result<u8, Refusal> {
     })
 }
 
+/// The descriptor of an attached-permanent filter (CR 301.5, 303.4): a conjunction of card
+/// types, colours, one controller relation and subtypes, as marked words in `Filter.subs`
+/// ([`attached`]). Any other filter refuses `engine:attached permanent filter`.
+fn attached_descriptor(f: &Filter, table: &Subtypes, sx: &Scratch<'_>) -> Result<i16, Refusal> {
+    struct D {
+        types: u16,
+        colours: u8,
+        controller: u8,
+        ids: Vec<u16>,
+    }
+    fn walk(f: &Filter, table: &Subtypes, d: &mut D) -> Result<(), Refusal> {
+        let refusal = || "engine:attached permanent filter".to_owned();
+        match f {
+            Filter::Any | Filter::Permanent => Ok(()),
+            Filter::AllOf(v) => {
+                for x in v {
+                    walk(x, table, d)?;
+                }
+                Ok(())
+            }
+            Filter::Type(t) => {
+                d.types |= 1u16 << super::type_bit(*t);
+                Ok(())
+            }
+            Filter::Colour(c) => {
+                d.colours |= 1u8 << super::colour_bit(*c);
+                Ok(())
+            }
+            Filter::Subtype(name) => {
+                let id = table.id(name)?;
+                if id & attached::MARK != 0 || d.ids.len() >= 8 {
+                    return Err(refusal());
+                }
+                if !d.ids.contains(&id) {
+                    d.ids.push(id);
+                }
+                Ok(())
+            }
+            Filter::Controller(Relation::You) => {
+                if d.controller != attached::ANY && d.controller != attached::YOU {
+                    return Err(refusal());
+                }
+                d.controller = attached::YOU;
+                Ok(())
+            }
+            Filter::Controller(Relation::Opponent) => {
+                if d.controller != attached::ANY && d.controller != attached::OPPONENT {
+                    return Err(refusal());
+                }
+                d.controller = attached::OPPONENT;
+                Ok(())
+            }
+            _ => Err(refusal()),
+        }
+    }
+    let mut d = D {
+        types: 0,
+        colours: 0,
+        controller: attached::ANY,
+        ids: Vec::new(),
+    };
+    walk(f, table, &mut d)?;
+    let mut words = Vec::with_capacity(3 + d.ids.len());
+    words.push(attached::MARK | d.types);
+    words.push(attached::MARK | (u16::from(d.colours) << 8));
+    words.push(attached::MARK | u16::from(d.controller) | ((d.ids.len() as u16) << 8));
+    for id in d.ids {
+        words.push(attached::MARK | id);
+    }
+    Ok(sx.set(words) as i16)
+}
+
 /// The attachment state of the candidate itself as an [`atom::WORN`] literal (CR 301.5, 303.4,
-/// 700.9). The state is a mask, so of [`Filter::HasAttached`] only "an Aura you control"
-/// (CR 109.5) has a bit; any other attached permanent refuses.
-pub(super) fn worn(f: &Filter, neg: bool) -> Result<Lit, Refusal> {
-    let aura = |s: &Filter| matches!(s, Filter::Subtype(x) if x == "Aura");
+/// 700.9), or as a [`atom::HAS_ATTACHED`] literal whose descriptor word run names the attached
+/// permanent's filter (CR 301.5, 303.4).
+pub(super) fn worn(
+    f: &Filter,
+    neg: bool,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    if let Filter::HasAttached(inner) = f {
+        let value = attached_descriptor(inner, table, sx)?;
+        return Ok(Lit::Atom(atom::HAS_ATTACHED, op, value));
+    }
     let mask = match f {
         Filter::Modified => atom::worn::MODIFIED,
         Filter::Equipped => atom::worn::EQUIPPED,
         Filter::Enchanted => atom::worn::ENCHANTED,
-        Filter::HasAttached(x) => match &**x {
-            Filter::AllOf(v) if matches!(v.as_slice(), [a, Filter::Controller(Relation::You)] if aura(a)) => {
-                atom::worn::YOUR_AURA
-            }
-            _ => return Err("engine:attached permanent filter".into()),
-        },
         _ => return Err("compile:filter literal".into()),
     };
-    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     Ok(Lit::Atom(atom::WORN, op, i16::from(mask)))
 }
 

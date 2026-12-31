@@ -1517,7 +1517,11 @@ fn how_it_came(f: &Filter) -> bool {
         Filter::Not(f) => how_it_came(f),
         f => matches!(
             f,
-            Filter::WasCast | Filter::CastFrom(_) | Filter::EnteredFrom(_) | Filter::ManaWasSpent
+            Filter::WasCast
+                | Filter::WasCastByYou
+                | Filter::CastFrom(_)
+                | Filter::EnteredFrom(_)
+                | Filter::ManaWasSpent
         ),
     }
 }

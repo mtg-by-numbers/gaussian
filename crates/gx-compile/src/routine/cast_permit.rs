@@ -101,6 +101,7 @@ pub(super) fn terms(x: &PlayTerms, c: &mut Compiled, t: &Text<'_>) -> Result<Per
             GrantPrice::AnyType => price::ANY_TYPE,
             GrantPrice::AnyColour => price::ANY_COLOUR,
             GrantPrice::Free => price::FREE,
+            GrantPrice::Adventure => price::ADVENTURE,
         },
         spells: match &x.spells {
             Filter::Any => None,
@@ -164,9 +165,14 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
             return Err("engine:play permission for a number of cards".into());
         }
     }
-    // CR 611.2a: a permission for the source is for the card the cost put into exile, nowhere else.
-    if x.cards == ObjSet::One(ObjRef::SourceBecame) && t.became != gx_ir::filter::Zone::Exile {
-        return Err("engine:permission for a source not in exile".into());
+    // CR 611.2a: a permission for the source is for the card in exile or a graveyard, nowhere else.
+    if x.cards == ObjSet::One(ObjRef::SourceBecame)
+        && !matches!(
+            t.became,
+            gx_ir::filter::Zone::Exile | gx_ir::filter::Zone::Graveyard
+        )
+    {
+        return Err("engine:permission for a source not in exile or a graveyard".into());
     }
     // Wrong compile (scenario mutant, CR 601.3): each of them may be played.
     let one = row.one && !crate::toggle::on("one-of-moved-cards-is-each");

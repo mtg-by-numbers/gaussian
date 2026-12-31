@@ -489,6 +489,65 @@ fn granted_tap_pay(
     })())
 }
 
+/// `PlayerRule::SpellsHaveAbilities` granting convoke, improvise, or delve to
+/// matching spells (CR 702.51a, 702.66a, 702.126a): lowers to the same
+/// `CostMod` grant representation as `granted_tap_pay`.
+fn granted_spell_abilities(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let affected = x.get("affected")?.get("Players")?;
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    if kind(c) != Some("PlayerRule") {
+        return None;
+    }
+    let ("SpellsHaveAbilities", body) = only(args(c))? else {
+        return None;
+    };
+    let list = body.get("abilities")?;
+    let [term] = args(list).arr().filter(|_| kind(list) == Some("List"))? else {
+        return None;
+    };
+    let t = args(term);
+    if kind(term) != Some("Term")
+        || t.get("family").and_then(Value::str) != Some("SpellEffect")
+        || !t
+            .get("operands")
+            .and_then(Value::arr)
+            .is_some_and(|a| a.is_empty())
+    {
+        return None;
+    }
+    let scale = match t.get("form").and_then(Value::str)? {
+        "Convoke" => Scale::GrantConvoke,
+        "Improvise" => Scale::GrantImprovise,
+        "Delve" => Scale::GrantDelve,
+        _ => return None,
+    };
+    Some((|| {
+        super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+        super::statics::check_keys(body, &["abilities", "from", "nth_each_turn", "spells"])?;
+        if !matches!(body.get("from"), None | Some(Value::Null))
+            || !matches!(body.get("nth_each_turn"), None | Some(Value::Null))
+        {
+            return Err(shape("granted spell abilities"));
+        }
+        let who = who(affected)?;
+        let spells = super::cast_filter::with_caster_is_you(who == Who::You, || {
+            filter(body.get("spells").unwrap_or(&Value::Null))
+        })?;
+        Ok(Ability::CostMod(Box::new(CostMod {
+            of: Priced::Spells,
+            who,
+            spells,
+            pips: Vec::new(),
+            increase: false,
+            scale,
+            coloured_only: false,
+            cond: None,
+        })))
+    })())
+}
+
 fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Refusal> {
     super::statics::check_keys(x, &["kind", "affected", "changes"])?;
     let zone = args(objs);
@@ -592,7 +651,10 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     if kind(x) != Some("Ordinary") {
         return None;
     }
-    if let Some(r) = granted_affinity(x).or_else(|| granted_targeting(x)) {
+    if let Some(r) = granted_affinity(x)
+        .or_else(|| granted_spell_abilities(x))
+        .or_else(|| granted_targeting(x))
+    {
         return Some(r);
     }
     let changes = x.get("changes").and_then(Value::arr)?;

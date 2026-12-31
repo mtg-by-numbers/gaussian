@@ -1,0 +1,63 @@
+# Four seats. CR 608.2b, 608.2d, 400.7: a sorcery manifests dread (oracle id df5a66d1), and a real creature
+# (oracle id 8cbe71d3) triggers for it. A cage (oracle id 753cb2b2) keeps both library creature cards from
+# entering, so both are put into the graveyard. Before the trigger resolves, one of them leaves the graveyard
+# (CR 400.7). The departed card is not offered; the other is and comes into the hand.
+scenario a-real-card-given-up-by-manifest-is-not-given-back-once-exiled
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Dread Watcher" oracle 8cbe71d3-b77b-49a7-9c51-ed308011b8b0
+def "Dread Rite" oracle df5a66d1-61f6-44d9-b464-3ee739e78dce
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Small Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+
+[setup]
+card p1 battlefield "Dread Watcher" as @a
+card p1 hand "Dread Rite" as @s
+mana p1 {1}{G}
+card p1 library "Moss Bear" as @l1
+card p1 library "Hill Brute" as @l2
+card p1 library "Filler Card" x 6
+card p1 battlefield "Small Cage" as @c
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l2
+
+[expect]
+zone @l1 graveyard
+zone @l2 graveyard
+count p1 stack 1
+
+[actions]
+p1 op MOVE @l1 exile
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @l1
+offered choose @l2
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @l2 hand
+zone @l1 exile
+count p1 hand 1
+decision p1 priority main1

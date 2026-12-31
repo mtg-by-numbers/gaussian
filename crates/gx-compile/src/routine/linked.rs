@@ -403,6 +403,15 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>, st: &Subtypes) ->
                 Library::MayPlayLinked { link, .. } => Some(link),
                 _ => None,
             },
+            Effect::SeatAbility(x) => match &x.ability {
+                Ability::Static(s) => s.changes.iter().find_map(|c| match c {
+                    Change::PlayFromExile { cards, .. } | Change::LookExiled(cards) => {
+                        picked(cards).map(|p| p.0)
+                    }
+                    _ => None,
+                }),
+                _ => None,
+            },
             _ => None,
         };
         let all = crate::walk::all(&body.effects);

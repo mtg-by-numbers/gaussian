@@ -33,12 +33,15 @@ group! {
     HostConditionDropped,
     /// Attached to the event's player matches any attached permanent (wrong, CR 303.4, 603.2).
     AttachedToPlayerIsAny,
+    /// A filter on the attached permanent is never tested: any attachment matches (wrong, CR 301.5, 303.4).
+    HasAttachedAny,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::PrintedTypesForHost, "host-reads-printed-types"),
     (M::HostControllerSwapped, "host-controller-inverted"),
+    (M::HasAttachedAny, "has-attached-any"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -46,6 +49,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::HasAttachedAny,
+        &["109.3"],
+        &["a-real-equipment-grants-an-attack-gate-while-another-attached-matches"],
+    ),
     (
         M::HostTestDropped,
         &["301.5a", "303.4b"],
@@ -128,6 +136,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HostOfHostIsHost, "gx-compile::filter"),
     (M::HostConditionDropped, "gx-compile::routine::flow"),
     (M::AttachedToPlayerIsAny, "gx-compile::filter"),
+    (M::HasAttachedAny, "gx-view::chars"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`; an
@@ -143,6 +152,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::HostOfHostIsHost => Some("host-of-host-is-host"),
         M::HostConditionDropped => Some("host-condition-dropped"),
         M::AttachedToPlayerIsAny => Some("attached-to-player-is-any"),
-        M::PrintedTypesForHost | M::HostControllerSwapped => None,
+        M::PrintedTypesForHost | M::HostControllerSwapped | M::HasAttachedAny => None,
     }
 }

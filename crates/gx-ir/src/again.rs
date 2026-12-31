@@ -22,4 +22,6 @@ pub struct TriggersAgain {
     /// condition holds for the permanent that makes it (CR 603.2d, 611.3a);
     /// `None`: always.
     pub condition: Option<StaticCond>,
+    /// Granted to the permanent this permanent is attached to (CR 603.2d, 613.1f).
+    pub granted: bool,
 }

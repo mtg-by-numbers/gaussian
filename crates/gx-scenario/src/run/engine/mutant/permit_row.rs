@@ -44,6 +44,10 @@ group! {
     ReturnsWithItsExiler,
     /// It begins though the player lost the permanent before the ability resolved (wrong, CR 611.2b).
     BeginsWithoutItsExiler,
+    /// An Adventure-only permission also lets the main face be cast (wrong, CR 716.3).
+    AdventureAllowsMainFace,
+    /// A permission to play a card from a graveyard is for any card in any graveyard (wrong, CR 109.5, 400.3).
+    GraveGrantOfAnother,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -67,6 +71,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OutlivesItsExiler, "permit-outlives-its-exiler"),
     (M::ReturnsWithItsExiler, "permit-returns-with-its-exiler"),
     (M::BeginsWithoutItsExiler, "permit-begins-without-its-exiler"),
+    (M::AdventureAllowsMainFace, "adventure-permit-allows-main-face"),
+    (M::GraveGrantOfAnother, "permit-grave-grant-of-another"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -134,6 +140,10 @@ const NEVER: &str =
     "a-real-permission-while-you-control-its-exiler-never-begins-once-you-lost-it";
 const A_COPY: &str =
     "a-real-permission-in-turns-its-exiler-attacked-holds-while-that-is-a-copy";
+const ADV_YARD: &str =
+    "a-real-adventurer-dies-and-is-cast-as-an-adventure-from-the-graveyard";
+const ADV_NEXT: &str =
+    "a-real-adventurer-graveyard-permission-ends-after-your-next-turn";
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -161,6 +171,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::OutlivesItsExiler, &["611.1"], &[DEAD]),
     (M::ReturnsWithItsExiler, &["611.1"], &[LOST, PHASED]),
     (M::BeginsWithoutItsExiler, &["611.1"], &[NEVER]),
+    (M::AdventureAllowsMainFace, &["716.1"], &[ADV_YARD, ADV_NEXT]),
+    (
+        M::GraveGrantOfAnother,
+        &["109.4"],
+        &[
+            "a-real-adventure-trigger-controller-cannot-cast-in-anothers-graveyard",
+            "a-real-adventure-detective-in-anothers-graveyard-is-not-castable",
+            "a-real-adventure-knight-in-anothers-graveyard-is-not-castable",
+            "a-real-adventure-commander-in-anothers-graveyard-is-not-castable",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -184,4 +205,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OutlivesItsExiler, "gx-core::control::cast::origin::permit"),
     (M::ReturnsWithItsExiler, "gx-core::act::while_over"),
     (M::BeginsWithoutItsExiler, "gx-core::exec::may_cast"),
+    (M::AdventureAllowsMainFace, "gx-core::control::cast::origin::permit"),
+    (M::GraveGrantOfAnother, "gx-core::control::cast::origin::permit"),
 ];

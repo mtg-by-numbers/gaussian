@@ -305,6 +305,9 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         Rule::MustBlock => {
             crate::combat::block_require(creatures(x, one, "engine:must block effect set")?)
         }
+        // Only one creature's: a set's limit is an ability it is given (`layout::granted`).
+        Rule::MaxBlockers(n) if one => crate::combat::max_blockers_effect(*n),
+        Rule::MaxBlockers(_) => return Err("engine:max blockers effect set".to_owned()),
         Rule::MustBlockObject(_) if !one => {
             return Err("engine:must block object effect set".to_owned());
         }
@@ -329,7 +332,6 @@ fn unbuilt_part(r: &Rule) -> String {
     match r {
         Rule::Company { .. } => "engine:company by effect".to_owned(),
         Rule::BlocksDespite(_) => "engine:blocks as though by effect".to_owned(),
-        Rule::MaxBlockers(_) => "engine:max blockers not built".to_owned(),
         Rule::MinBlockers(_) | Rule::BlockedOnlyByAll => "engine:min blockers not built".to_owned(),
         Rule::CantBlockMatching(_) => "engine:cant block by effect".to_owned(),
         _ => crate::rule::refusal(r, "effect"),

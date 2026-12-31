@@ -572,8 +572,11 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let mut lands = SlotWalk::empty();
-    if land::may_play_empty(cx, seat)? {
+    let open = land::may_play_empty(cx, seat)?;
+    if open == land::Open::All {
         lands = SlotWalk::hand(cx.g, seat);
+    }
+    if open != land::Open::Shut {
         land::beyond_hand(cx, seat, &mut lands)?;
     }
     let mut fd = face_down_walk(cx);

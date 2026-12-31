@@ -484,7 +484,14 @@ fn skipped(place: Place, t: &Text<'_>) -> bool {
     let first = own
         .iter()
         .find(|l| **l == clear || l.is_empty() || l.starts_with("JUMP"));
-    first.is_some_and(|l| *l != clear) && named(before, &name)
+    // A pass of a body done again begins with it emptied, whatever was written before (CR 608.2c).
+    let pass = t.again.map_or(0, |p| p.body.min(before.len()));
+    let from = if before[..pass].contains(&clear) {
+        pass
+    } else {
+        0
+    };
+    first.is_some_and(|l| *l != clear) && named(&before[from..], &name)
 }
 
 /// Whether one of `lines` names the register `name`; one that none names holds 0 or no object.

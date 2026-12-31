@@ -15,9 +15,9 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::again::TriggersAgain;
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, ObjSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::Rule;
-use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 /// "Ward abilities of [permanents] don't trigger" (the payload `x`; CR 702.21a): a rule about those permanents, asked
 /// where such an ability would trigger. `None` for any other rule.
@@ -62,10 +62,7 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
     let sources = if never && null(Some(a)) {
         Filter::Any
     } else {
-        let Filter::AbilityOf(sources) = filter(a)? else {
-            return refuse("ObjectFilter", a);
-        };
-        *sources
+        sources(a)?
     };
     let causes = match x.get("cause") {
         // Engine point (CR 603.2d): the cause is not read.
@@ -79,7 +76,85 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
         sources,
         never,
         condition: None,
+        granted: false,
     })))
+}
+
+/// A rule of more triggers that an attached object has from its Aura or Equipment (CR 603.2d): lowers the granted
+/// `TriggerRule` into a `TriggersAgain` row gated on being attached, with `Source` retargeted to
+/// `AttachedToSource`.
+pub(super) fn granted_to_attached(listed: &[Value]) -> Option<Result<Ability, Refusal>> {
+    let [one] = listed else {
+        return None;
+    };
+    if kind(one) != Some("GrantAbility") || kind(args(one)) != Some("TriggerRule") {
+        return None;
+    }
+    Some(ability(args(args(one))).and_then(|ab| {
+        let Ability::TriggersAgain(mut t) = ab else {
+            return Err(shape("granted trigger rule"));
+        };
+        retarget_source(&mut t.sources);
+        t.condition = Some(StaticCond::SourceMatches(Box::new(Filter::IsAttached)));
+        t.granted = true;
+        Ok(Ability::TriggersAgain(t))
+    }))
+}
+
+/// Source-object filter of `TriggerRule::abilities`: either `AbilityOf(f)` or an `AnyOf` combining
+/// `AbilityOf` and "an emblem you own" (`AllOf([OnStack("OfEmblem"), ControlledBy(AbilityController)])`).
+fn sources(a: &Value) -> Result<Filter, Refusal> {
+    if kind(a) == Some("AnyOf")
+        && let Some(items) = args(a).arr()
+        && !items.is_empty()
+    {
+        let branches = items
+            .iter()
+            .map(source_branch)
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok(Filter::AnyOf(branches));
+    }
+    source_branch(a)
+}
+
+fn source_branch(a: &Value) -> Result<Filter, Refusal> {
+    if let Some(f) = emblem_of_you(a) {
+        return Ok(f);
+    }
+    let Filter::AbilityOf(s) = filter(a)? else {
+        return refuse("ObjectFilter", a);
+    };
+    Ok(*s)
+}
+
+/// Matches `AllOf([OnStack("OfEmblem"), ControlledBy(One(AbilityController))])` in either order
+/// (CR 114.2: an emblem in the command zone owned by you).
+fn emblem_of_you(a: &Value) -> Option<Filter> {
+    let items = (kind(a) == Some("AllOf")).then(|| args(a).arr())??;
+    let [x, y] = items else {
+        return None;
+    };
+    let is_emblem = |v: &Value| kind(v) == Some("OnStack") && args(v).str() == Some("OfEmblem");
+    let is_you = |v: &Value| {
+        kind(v) == Some("ControlledBy")
+            && kind(args(v)) == Some("One")
+            && kind(args(args(v))) == Some("AbilityController")
+    };
+    ((is_emblem(x) && is_you(y)) || (is_emblem(y) && is_you(x))).then(|| {
+        Filter::AllOf(vec![
+            Filter::Zone(Zone::Command),
+            Filter::Owner(Relation::You),
+        ])
+    })
+}
+
+fn retarget_source(f: &mut Filter) {
+    match f {
+        Filter::SameObject(ObjRef::Source) => *f = Filter::SameObject(ObjRef::AttachedToSource),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter_mut().for_each(retarget_source),
+        Filter::Not(inner) => retarget_source(inner),
+        _ => {}
+    }
 }
 
 /// The events a cause names: one, or each of "casting or copying a spell" (CR 603.2d, 707.10). Alternatives that

@@ -252,7 +252,16 @@ pub(in crate::control) fn entry_except<
     if gx_prog::chosen::of_link(link) != Some(k) {
         return None;
     }
-    copy::entering_entry(cx, f, row)?.except.checked_sub(1)
+    let e = copy::entering_entry(cx, f, row)?;
+    let ex = if e.choose[1] == k
+        && e.choose[0] != k
+        && !gx_state::mutant::on("second-enter-except-ignored")
+    {
+        e.except_also
+    } else {
+        e.except
+    };
+    ex.checked_sub(1)
 }
 
 /// The `Choose` kind a mark link asks for.

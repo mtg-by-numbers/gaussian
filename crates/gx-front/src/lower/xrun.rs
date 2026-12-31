@@ -539,46 +539,109 @@ pub(in crate::lower) fn divided_run(a: &Value) -> Option<(Body, Num)> {
     Some((b, total))
 }
 
+enum DivideCount {
+    ExactX,
+    Cap(i64),
+    Uncapped,
+}
+
+fn divided_shape(
+    a: &Value,
+    c: &Value,
+    amount: &Value,
+    triggered: bool,
+    at_most: bool,
+) -> Option<(DivideCount, Num)> {
+    // CR 601.2d: "any number of targets", or "up to" the divided amount itself, divides that
+    // whole amount (including a fixed one, which sets the most picks too). A fixed cap on a
+    // total read as the spell is cast is the wider form beside it.
+    let whole = c.str() == Some("AnyNumber") || c.get("UpTo") == Some(amount);
+    let kind = if !triggered
+        && !at_most
+        && c.get("Exactly")
+            .is_some_and(|e| crate::lower::kind(e) == Some("AnnouncedX"))
+    {
+        DivideCount::ExactX
+    } else if whole {
+        DivideCount::Uncapped
+    } else {
+        let k = (!triggered && !at_most)
+            .then(|| c.get("UpTo").and_then(crate::lower::constant))
+            .flatten()
+            .filter(|&k| (1..=8).contains(&k))?;
+        DivideCount::Cap(k)
+    };
+    let total = in_event(a, || crate::lower::filter::number(amount)).ok()?;
+    // CR 601.2c, 602.2b: read as a spell is cast or an ability activated, a number names neither
+    // a target nor (except as the whole of X or under a fixed target cap) the announced X.
+    let early = names(amount, "Target")
+        || (!matches!(kind, DivideCount::Cap(_)) && names(amount, "AnnouncedX"));
+    if (!triggered && total != Num::X && early)
+        || (matches!(kind, DivideCount::ExactX) && !matches!(total, Num::Fixed(n) if n >= 1))
+        || (matches!(kind, DivideCount::Cap(_)) && matches!(total, Num::Fixed(_)))
+    {
+        return None;
+    }
+    Some((kind, total))
+}
+
+fn divided_rewrite(
+    c: &Value,
+    amount: Value,
+    kind: DivideCount,
+    total: &Num,
+    triggered: bool,
+    skip_small: bool,
+) -> Option<(Value, Option<Num>, Num)> {
+    match kind {
+        DivideCount::ExactX => Some((c.clone(), None, total.clone())),
+        DivideCount::Cap(k) => Some((
+            Value::Obj(vec![("UpTo".into(), amount)]),
+            Some(total.clone()),
+            Num::Fixed(k as i32),
+        )),
+        DivideCount::Uncapped => match total {
+            Num::Fixed(n) if skip_small && *n < 8 => None,
+            Num::Fixed(_) => Some((Value::Str("AnyNumber".into()), None, total.clone())),
+            n => {
+                // CR 107.3m, 603.3d: a trigger announces no X; its X is that of its source's cast.
+                let read = (triggered || *n != Num::X).then(|| n.clone());
+                Some((Value::Obj(vec![("UpTo".into(), amount)]), read, n.clone()))
+            }
+        },
+    }
+}
+
 fn divided_in(a: &Value, allow_small: bool) -> Option<Ability> {
     let since = crate::fields::mark();
     let mut out = a.clone();
     let x = inner(&mut out)?;
     let triggered = x.get("kind")?.str() == Some("Triggered");
     let ann = field_mut(field_mut(x, "args")?, "announcement")?;
-    let targets = field_mut(ann, "targets")?;
-    let Value::Arr(specs) = targets else {
+    let Value::Arr(specs) = field_mut(ann, "targets")? else {
         return None;
     };
-    let alone = specs.len() == 1;
+    let skip_small = !allow_small && specs.len() == 1;
     let t = specs.last_mut()?;
-    let amount = t.get("distribute").filter(|d| !d.is_null())?.clone();
-    let c = t.get("count")?;
-    if c.str() != Some("AnyNumber") && c.get("UpTo") != Some(&amount) {
-        return None;
-    }
-    let total = in_event(a, || crate::lower::filter::number(&amount)).ok()?;
-    // CR 601.2c, 602.2b: read as a spell is cast or an ability activated, a number names neither
-    // the announced X, but as the whole of it, nor a target.
-    let early = names(&amount, "AnnouncedX") || names(&amount, "Target");
-    if !triggered && total != Num::X && early {
-        return None;
-    }
-    let (count, read) = match &total {
-        Num::Fixed(n) if !allow_small && alone && *n < 8 => return None,
-        Num::Fixed(_) => (Value::Str("AnyNumber".into()), None),
-        n => {
-            // CR 107.3m, 603.3d: a trigger announces no X; its X is that of its source's cast.
-            let read = (triggered || *n != Num::X).then(|| n.clone());
-            (Value::Obj(vec![("UpTo".into(), amount)]), read)
-        }
+    let raw_dist = t.get("distribute").filter(|d| !d.is_null())?.clone();
+    let (amount, at_most) = if crate::lower::kind(&raw_dist) == Some("DistributionUpTo") {
+        (crate::lower::args(&raw_dist).clone(), true)
+    } else {
+        (raw_dist, false)
     };
+    let c = t.get("count")?;
+    let (kind, total) = divided_shape(a, c, &amount, triggered, at_most)?;
+    let (count, read, up_to) = divided_rewrite(c, amount, kind, &total, triggered, skip_small)?;
     *field_mut(t, "count")? = count;
     *field_mut(t, "distribute")? = Value::Null;
     let mut lowered = lone(&out, read)?;
     let body = body_mut(&mut lowered)?;
-    let up_to = total.clone();
     let spec = body.targets.last()?.clone();
-    body.divided = Some(TargetForm::Divided { spec, up_to, total });
+    body.divided = Some(if at_most {
+        TargetForm::DividedUpTo { spec, up_to, total }
+    } else {
+        TargetForm::Divided { spec, up_to, total }
+    });
     crate::fields::read_rewritten(since, a, &out);
     Some(lowered)
 }

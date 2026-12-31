@@ -473,7 +473,9 @@ fn marked(n: &Value, r: i64, op: &Value, single: bool) -> Option<Value> {
     if let Some(new) = held.or_else(|| held_number(n, r, op)) {
         return Some(new);
     }
-    let of_one = single.then(|| one(n, r, op)).flatten();
+    let of_one = (single || matches!(kind(n), Some("OwnerOf" | "SharesNameWith")))
+        .then(|| one(n, r, op))
+        .flatten();
     (of_one.or_else(|| read(n, r, op, cards_only(op)))).inspect(|_| crate::fields::read(n))
 }
 
@@ -619,6 +621,8 @@ fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
     }
     let new = match kind(n)? {
         "One" if after(a) || query_after(a) => node(KEPT_SET, id),
+        // CR 400.7j, 608.2h: the object the move made, its owner and its name as it is now.
+        k @ ("OwnerOf" | "SharesNameWith") if after(a) => node(k, node(KEPT_ONE, id)),
         // Wrong lowering (scenario mutant, CR 608.2c): the object is not tested.
         "ObjectMatches" if object() && crate::toggle::on("moved-object-is-not-tested") => {
             any_of(kept_where(id, &node("Any", Value::Null)))

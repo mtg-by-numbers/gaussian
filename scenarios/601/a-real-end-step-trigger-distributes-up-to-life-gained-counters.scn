@@ -1,0 +1,76 @@
+# CR 601.2d, 603.3d, 608.2b. d3c56fc4 triggers at each end step if its controller gained life
+# this turn, distributing UP TO that many +1/+1 counters among any number of other target
+# creatures. Total life gained (5, even after losing 7) bounds the distribution; the last target
+# is NOT forced to take all remaining counters (sum 3 <= 5). If one target leaves in response,
+# the remaining legal target still gets its chosen counters.
+scenario a-real-end-step-trigger-distributes-up-to-life-gained-counters
+cites 601.2d
+source cr-rule 601.2d
+seats 4
+format commander
+tag oracle trigger divided counters multiplayer
+def "Dawn Unicorn" oracle d3c56fc4-3611-41b1-952e-4c5311b1510b
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Black Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Dawn Unicorn" as @u
+card p1 battlefield "Plain Cub" as @c1
+card p1 battlefield "Plain Cub" as @c2
+card p2 hand "Dark Word" as @kill
+card p2 battlefield "Black Bog" x 3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main2 number 5
+priority p1
+
+# Gain 5 life then lose 7 (net -2, total gained 5). Advance to end step.
+[actions]
+p1 op GAIN_LIFE p1 5
+p1 op LOSE_LIFE p1 7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# End step trigger asks targets (other creatures, so @u is not offered) and up-to-5 shares.
+[expect]
+decision p1 choose
+offered target @c1
+offered target @c2
+not-offered target @u
+
+[actions]
+p1 choose target @c1
+p1 choose target @c2
+p1 choose 1
+
+# Last target @c2 is NOT forced to take all 4 remaining counters: 1..=4 are all offered.
+[expect]
+decision p1 choose
+offered choose 1
+offered choose 2
+offered choose 4
+
+[actions]
+p1 choose 2
+p1 pass
+p2 cast @kill target @c1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 graveyard
+counter @c2 +1/+1 2
+power @c2 4
+toughness @c2 4

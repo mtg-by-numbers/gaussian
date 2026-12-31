@@ -46,6 +46,9 @@ pub(super) struct Builder<'b> {
     /// Whether any pushed non-self, non-CDA layer-6 static can read another
     /// object's keyword (gates `delta::keyword_reached`).
     pub(super) has_l6_scope: bool,
+    /// Whether any pushed entry is `Op::GrantKeywordsOf` (gates `delta::keyword_reached`
+    /// even when no scope filter reads keywords, CR 613.8a).
+    pub(super) has_l6_kw_of: bool,
 }
 
 impl Builder<'_> {
@@ -58,6 +61,9 @@ impl Builder<'_> {
     ) {
         use head::special as sp;
         let op = part.map(|p| p.op);
+        if op == Some(part::Op::GrantKeywordsOf) {
+            self.has_l6_kw_of = true;
+        }
         if let Some(p) = part
             && crate::chars::is_basic_land_set(prog, p)
         {

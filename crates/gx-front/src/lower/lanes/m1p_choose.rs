@@ -345,7 +345,11 @@ fn mark(v: &Value, r: i64, idx: i64, exile_return: bool) -> Value {
         return v.clone();
     }
     map_shallow(v, &|n| {
-        if exile_return && kind(n) == Some("ReturnAfter") {
+        if exile_return
+            && (kind(n) == Some("ReturnAfter")
+                || (kind(n) == Some("InZone")
+                    && field(args(n), "zone").str() == Some("Exile")))
+        {
             let o = field(args(n), "objects");
             return is_transition_of(o, r, Some("After")).then(|| {
                 with(n, "args", with(args(n), "objects", with(o, EFFECT, Value::Int(idx))))

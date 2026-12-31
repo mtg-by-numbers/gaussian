@@ -1,0 +1,89 @@
+# CR 608.2h, 604.3, 118.3: four seats; 937f0c60 reveals a creature card from hand as an
+# additional cost and deals damage equal to its power.
+# 1) Revealing a */* creature (power = creatures you control) while controlling 3 creatures:
+#    p2 destroys one of p1's creatures in response, so the live power in hand drops to 2 and
+#    p2's 3/3 survives with 2 damage (2020-04-17 ruling).
+# 2) Revealing a 4/5 and discarding it in response: it left hand, so 937f0c60 uses its
+#    last-known power (4) and kills p3's 3/3.
+scenario a-real-reveal-power-sorcery-reads-live-cda-power-and-lki-when-discarded
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast reveal damage cda lki oracle multiplayer
+def "Beast Charge" oracle 937f0c60-003e-446d-8889-059f7b4a2dd6
+def "Wild Kin" oracle 8aaa2217-012e-4e34-ba44-4986d7ee9ece
+def "Triple Beast" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Iron Construct" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Watch Dog" oracle 115dabbd-1a09-4641-a428-92fcbfd82ae9
+def "Night Verdict" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Plain Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Beast Charge" as @charge1
+card p1 hand "Beast Charge" as @charge2
+card p1 hand "Wild Kin" as @cda
+card p1 hand "Triple Beast" as @big
+card p1 battlefield "Field Hound" as @h1
+card p1 battlefield "Field Hound" as @h2
+card p1 battlefield "Watch Dog" as @dog
+card p1 battlefield "Plain Forest" as @f1
+card p1 battlefield "Plain Forest" as @f2
+card p1 battlefield "Plain Forest" as @f3
+card p1 battlefield "Plain Forest" as @f4
+card p1 battlefield "Plain Forest" as @f5
+card p1 battlefield "Plain Forest" as @f6
+card p2 battlefield "Iron Construct" as @t1
+card p2 hand "Night Verdict" as @kill
+card p2 battlefield "Plain Marsh" as @s1
+card p2 battlefield "Plain Marsh" as @s2
+card p3 battlefield "Iron Construct" as @t2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+# Case 1: cast charge1 revealing @cda (power 3 while p1 has 3 creatures), targeting p2's 3/3.
+p1 cast @charge1 target @t1 pay @f1 pay @f2 pay @f3
+p1 choose @cda
+# p2 destroys @h1 in response, lowering @cda's live power in hand from 3 to 2.
+p1 pass
+p2 cast @kill target @h1 pay @s1 pay @s2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# Night Verdict resolves; now charge1 resolves with @cda still in hand at power 2.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h1 graveyard
+zone @t1 battlefield
+damage @t1 2
+
+[actions]
+# Case 2: cast charge2 revealing @big (4/5), targeting p3's 3/3, then discard @big in response.
+p1 cast @charge2 target @t2 pay @f4 pay @f5 pay @f6
+p1 choose @big
+p1 activate @dog
+p1 choose @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @big graveyard
+zone @t2 graveyard

@@ -314,6 +314,7 @@ files! {
     new_targets_frame = "new_targets_frame.rs",
     no_mana_cost = "no_mana_cost.rs",
     on_stack_trial = "on_stack_trial.rs",
+    op_set_regs = "op_set_regs.rs",
     opp_each = "opp_each.rs",
     origin_required_cost = "origin_required_cost.rs",
     outside_cond = "outside_cond.rs",

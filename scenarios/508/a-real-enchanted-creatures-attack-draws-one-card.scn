@@ -1,0 +1,58 @@
+# CR 603.2, 509.1: a triggered ability that watches one or more creatures enchanted by an
+# Aura its controller controls attack draws a single card however many such creatures attack.
+# Four seats; the Aura's controller must control it, and the creature must be enchanted.
+scenario a-real-enchanted-creatures-attack-draws-one-card
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag oracle trigger combat multiplayer
+def "Stand-in Mentor" oracle 9c54bd34-667d-415c-ad26-82e0eb0ff409
+def "Stand-in Aura" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Mentor" as @mentor
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Aura" as @aura1 attached @a
+card p1 battlefield "Stand-in Aura" as @aura2 attached @b
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+attached @aura1 @a
+attached @aura2 @b
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+
+[actions]
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+count p1 hand 1

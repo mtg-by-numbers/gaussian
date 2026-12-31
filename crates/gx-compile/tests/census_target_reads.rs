@@ -279,6 +279,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenName
         | Filter::ChosenQuality(_)
         | Filter::Parity(..)
+        | Filter::CounterParity(_)
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
@@ -305,6 +306,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Enchanted
         | Filter::IsAttached
         | Filter::WasCast
+        | Filter::WasCastByYou
         | Filter::HasFamily(_)
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CountersPut { .. }
@@ -465,6 +467,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::EchoDue
         | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
+        | Cond::SourceCastByYou(_)
         | Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_)
         | Cond::Renowned
@@ -473,7 +476,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::Crafting
         | Cond::DefenderHasMostLife
         | Cond::OpponentCount(..)
-        | Cond::DefenderCount(..) => {}
+        | Cond::DefenderCount(..)
+        | Cond::PlayerAttackedYou { .. } => {}
     }
 }
 

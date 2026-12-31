@@ -55,6 +55,10 @@ impl Values {
             }
             // CR 205.2a: the card types it has.
             values::CARD_TYPES => self.mask |= sig::type_bits(sig),
+            // CR 110.4: the permanent types it has; an instant, a sorcery and kindred are none.
+            values::PERMANENT_TYPES => {
+                self.mask |= sig::type_bits(sig) & gx_prog::filter::atom::PERMANENT_TYPES;
+            }
             // It is in the group of each card type it has.
             values::ONE_CARD_TYPE => {
                 let types = sig::type_bits(sig);
@@ -177,7 +181,9 @@ impl Values {
     /// The number asked for.
     pub fn number(&self) -> u32 {
         match self.prop {
-            values::LAND_TYPES | values::CARD_TYPES | values::COLOURS => self.mask.count_ones(),
+            values::LAND_TYPES | values::CARD_TYPES | values::PERMANENT_TYPES | values::COLOURS => {
+                self.mask.count_ones()
+            }
             values::CREATURE_TYPES if self.all > 0 => CREATURE_TYPES,
             // CR 702.73a: an object with every creature type is in each type's group.
             values::ONE_NAME

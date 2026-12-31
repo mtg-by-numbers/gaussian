@@ -305,6 +305,7 @@ pub mod edge {
                 | EXHAUST_BEGUN
                 | EXTRA_TURN_BEGAN
                 | VISITED
+                | ATTACKED_DEFENDERS
         )
     }
 
@@ -409,6 +410,10 @@ pub mod edge {
     /// Combat damage dealt to a player (CR 510.2, 702.76a): its points count for the player who
     /// controlled the source as it dealt that damage, or last did (CR 608.2h), the filter asked of the source then.
     pub const COMBAT_DEALT_BY_PLAYER: u8 = 37;
+    /// Declared attackers against a player or a planeswalker that player controls (CR 508.1, 508.4):
+    /// a per-seat bitmask of defending seats (`1 << def`), never set for a battle or a creature put
+    /// onto the battlefield attacking; the filter is any.
+    pub const ATTACKED_DEFENDERS: u8 = 38;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {

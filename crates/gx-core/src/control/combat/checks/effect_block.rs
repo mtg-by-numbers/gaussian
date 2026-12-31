@@ -26,8 +26,22 @@ use crate::control::{Ctx, GameStore};
 /// record's routine and its `chk` the part.
 pub(super) const EFFECT_FACE: u8 = u8::MAX;
 
-/// No slot and no set, in a row of [`Kind::OnlyTheseAttack`].
-const NOBODY: u16 = u16::MAX;
+/// No slot and no set, in a row of [`Kind::OnlyTheseAttack`] or a locked effect set.
+pub(super) const NOBODY: u16 = u16::MAX;
+
+/// Whether `slot` is in locked effect set `set` (CR 611.2c).
+pub(super) fn in_locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    set: u16,
+    slot: u16,
+) -> bool {
+    let r = cx.g.regions_ref();
+    let words = r.locked.len() / ce_scope::SETS as usize;
+    let at = usize::from(slot);
+    r.locked
+        .get(usize::from(set) * words + at / 32)
+        .is_some_and(|w| w >> (at % 32) & 1 != 0)
+}
 
 /// Whether the effect record `rec` says that its objects alone can attack (CR 508.1c).
 pub(crate) fn only_these(prog: &dyn Program, rec: &gx_state::store::d06_layers::CeRecord) -> bool {
@@ -92,7 +106,7 @@ impl Active {
                 match store::resolve(r.slots, ObjRef::from_u32(rec.scope)) {
                     Some(slot) => Some(slot),
                     None => {
-                        self.push_only_these(prog, rec);
+                        self.push_locked_parts(prog, rec);
                         continue;
                     }
                 }
@@ -108,8 +122,13 @@ impl Active {
         }
     }
 
-    /// The row of an effect whose locked objects alone can attack (CR 508.1c): several, none, or one that left.
-    fn push_only_these(&mut self, prog: &dyn Program, rec: &gx_state::store::d06_layers::CeRecord) {
+    /// Rows of an effect whose scope is a locked set (or an object that left):
+    /// [`Kind::OnlyTheseAttack`] (CR 508.1c) and [`Kind::MaxBlockers`] (CR 509.1b, 611.2c).
+    fn push_locked_parts(
+        &mut self,
+        prog: &dyn Program,
+        rec: &gx_state::store::d06_layers::CeRecord,
+    ) {
         if only_these(prog, rec) {
             let set = ce_scope::set(rec.scope).map_or(NOBODY, |s| s as u16);
             let sum = Summary {
@@ -117,6 +136,20 @@ impl Active {
                 ..Summary::NONE
             };
             self.push_row(effect_row(NOBODY, set, rec, rec.part, sum));
+            return;
+        }
+        let Some(set) = ce_scope::set(rec.scope) else {
+            return;
+        };
+        for i in 0..SLOT {
+            let Some(part) = rec.part.checked_add(i) else {
+                break;
+            };
+            if let Some(c) = prog.effect_block(rec.routine, part)
+                && c.kind == Kind::MaxBlockers
+            {
+                self.push_row(effect_row(NOBODY, set as u16, rec, part, Summary::of(c)));
+            }
         }
     }
 
@@ -195,7 +228,7 @@ impl Active {
         }
         // CR 611.2c: it changes no characteristic, so it reads the creatures as they are.
         // Engine point (wrong): a live "can't be blocked by" bars nobody.
-        if c.kind == Kind::AssignAsUnblocked
+        if matches!(c.kind, Kind::AssignAsUnblocked | Kind::MaxBlockers)
             || (c.kind == Kind::CantBeBlockedBy && !gx_state::mutant::on("live-blocked-by-ignored"))
         {
             self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
@@ -264,6 +297,7 @@ fn effect_row(
         face: EFFECT_FACE,
         chk,
         tapped: false,
+        granted: false,
     }
 }
 

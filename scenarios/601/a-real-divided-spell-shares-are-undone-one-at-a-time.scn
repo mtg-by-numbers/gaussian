@@ -1,0 +1,57 @@
+# CR 601.2d: a spell with X = 6 deals twice X, 12, divided among up to two targets.
+# Its two targets take shares 5 and 7, chosen as it is cast. Each choice, and the
+# choice between the two shares, is part of the game and can be taken back.
+scenario a-real-divided-spell-shares-are-undone-one-at-a-time
+cites 601.2d
+source cr-rule 601.2d
+seats 4
+format commander
+tag spell target divide x undo oracle multiplayer
+def "Smash Spell" oracle 78301998-fd9b-4cd5-afad-dbcb43cac2a7
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Smash Spell" as @s1
+mana p1 {6}{R}{R}
+card p2 battlefield "Plain Cub" as @c1 counter +1/+1 20
+card p3 battlefield "Plain Cub" as @c2 counter +1/+1 20
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @s1
+p1 choose 6
+p1 choose target @c1
+p1 choose target @c2
+
+[expect]
+decision p1 choose
+offered choose 5
+offered choose 11
+not-offered choose 0
+not-offered choose 12
+
+[actions]
+p1 choose 5
+
+[expect]
+decision p1 choose
+offered choose 7
+not-offered choose 6
+
+[actions]
+p1 choose 7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c1 5
+damage @c2 7
+zone @s1 graveyard

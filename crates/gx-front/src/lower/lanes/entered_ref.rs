@@ -93,11 +93,56 @@ pub(super) fn marked_in_zone(v: &Value) -> bool {
         && a.get("objects").is_some_and(|t| t.get(ENTERED).is_some() && t.get(EFFECT).is_some())
 }
 
+fn is_manifest_op(op: &Value) -> bool {
+    kind(op) == Some("Manifest")
+        || (kind(op) == Some("Keyword")
+            && args(op)
+                .get("action")
+                .is_some_and(|a| a.get("ManifestDread").is_some()))
+}
+
+fn has_created_of_manifest(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => {
+            if let Some(ins) = m.iter().find(|(k, _)| k == "instructions").and_then(|(_, x)| x.arr()) {
+                for (i, inst) in ins.iter().enumerate() {
+                    if kind(inst) == Some("Effect")
+                        && args(inst).get("operation").is_some_and(is_manifest_op)
+                        && let Some(r) = args(inst).get("result").and_then(Value::int)
+                        && ins
+                            .get(i + 1..)
+                            .is_some_and(|rest| rest.iter().any(|later| mentions_created(later, r)))
+                    {
+                        return true;
+                    }
+                }
+            }
+            m.iter().any(|(_, x)| has_created_of_manifest(x))
+        }
+        Value::Arr(xs) => xs.iter().any(has_created_of_manifest),
+        _ => false,
+    }
+}
+
+fn mentions_created(v: &Value, r: i64) -> bool {
+    if kind(v) == Some("Created") && args(v).int() == Some(r) {
+        return true;
+    }
+    match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| mentions_created(x, r)),
+        Value::Arr(xs) => xs.iter().any(|x| mentions_created(x, r)),
+        _ => false,
+    }
+}
+
 fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let op_j = args(&ins[j]).get("operation").unwrap_or(&Value::Null);
     if kind(n) != Some("Transition")
         || n.get(EFFECT).is_some()
-        || !matches!(kind(op_j), Some("CreateContinuousEffect" | "NoteObjects"))
+        || !matches!(
+            kind(op_j),
+            Some("CreateContinuousEffect" | "NoteObjects" | "PutCounters")
+        )
         || args(n).get("phase").and_then(Value::str) != Some("After")
     {
         return Ok(None);
@@ -112,6 +157,15 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     };
     let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
     let o = args(op);
+    // Manifest / manifest dread puts one or more cards onto the battlefield face down
+    // (CR 701.40a, 701.62a, 608.2c): a later instruction reads those creatures as `Created(i)`.
+    if is_manifest_op(op) {
+        let idx = i64::try_from(results::start(&ins[..i])?).map_err(|_| shape("this way source"))?;
+        return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
+    }
+    if kind(op_j) == Some("PutCounters") {
+        return Ok(None);
+    }
     // A look chain whose take enters with counters is one effect that
     // answers for its `Move`'s result (CR 122.6, 701.20a).
     if kind(op) == Some("GxLookArrange") && o.get("counter").is_some() {
@@ -200,6 +254,9 @@ fn says_is(a: &Value, single: bool) -> Result<bool, Refusal> {
 /// battlefield followed by an indefinite type- or colour-changing effect over
 /// `One(Result { phase: After, index: 0 })` (CR 611.2e, 614.12).
 fn ability(a: &Value) -> Answer<Ability> {
+    if has_created_of_manifest(a) {
+        return Some(Err(shape("created of manifest")));
+    }
     if !has_one_pair(a) {
         return None;
     }
