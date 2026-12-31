@@ -415,6 +415,10 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
         Some(Ok(ab @ (Ability::Activated { .. } | Ability::Keyword(_)))) => {
             unit_or_activated(mechanic_name(inner), ab)
         }
+        // CR 702.128a, 113.6b, 113.10: embalm given to a card of a graveyard.
+        Some(Ok(ab @ Ability::Scoped(_))) if mechanic_name(inner) == Some("Embalm") => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
         // CR 702.81a, 702.133a, 702.138a, 702.89a, 613.1f: granted retrace, jump-start, escape and
         // umbra armor lower to the granted casting or replacement ability
         // (leaving convoke/improvise on their costred refusal).

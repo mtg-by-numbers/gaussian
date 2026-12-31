@@ -1,0 +1,100 @@
+# A real artifact (Oracle id d9c4996a-35eb-4d38-9680-57d9d039ed82) gives embalm to one graveyard card: the card exiled from the graveyard before
+# the ability is paid for has none, and a card that left the graveyard and came back is a new object with none
+# (CR 400.7). Once embalm is activated the card is already exiled, so the token comes (CR 602.2b).
+scenario a-real-wrapping-gives-embalm-that-no-one-can-answer-once-paid-and-that-goes-with-the-card
+cites 400.7 602.2b 702.128a
+source cr-rule 400.7
+seats 4
+format commander
+tag layers target oracle keyword
+def "Cloth" oracle d9c4996a-35eb-4d38-9680-57d9d039ed82
+def "Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Grave Rite" oracle 7681ea90-be9d-4a43-845e-ba051b438429
+
+[setup]
+card p1 battlefield "Cloth" as @cloth
+card p1 graveyard "Ghoul" as @ghoul
+card p1 graveyard "Ghoul" as @second
+card p2 hand "Grave Rite" as @rite
+card p2 hand "Grave Rite" as @rite2
+mana p1 {B}{B}{B}{B}{B}{B}
+mana p2 {B}{B}
+await-copy @tok @ghoul
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @cloth target @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @ghoul
+
+# It leaves the graveyard and comes back: a new object, with no embalm.
+[actions]
+p1 op MOVE @ghoul hand
+
+[actions]
+p1 op MOVE @ghoul graveyard
+
+[expect]
+zone @ghoul graveyard
+new-object @ghoul
+not-offered activate @ghoul
+
+[actions]
+p1 op UNTAP @cloth
+p1 activate @cloth target @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ghoul
+
+# Paid: the card is in exile with the ability on the stack, and nothing that exiles a graveyard card finds it.
+[expect]
+zone @ghoul exile
+stack 1
+pool p1 3
+not-castable @rite
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @tok Zombie
+colour @tok W
+
+[actions]
+p1 op UNTAP @cloth
+p1 activate @cloth target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @second
+
+# Exiled by another before embalm is activated, the card has none.
+[actions]
+p1 pass
+p2 cast @rite2 target @second
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @second exile
+count p1 battlefield 2

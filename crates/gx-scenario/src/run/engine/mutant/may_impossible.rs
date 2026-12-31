@@ -12,6 +12,8 @@ group! {
     StoppedGainOffered,
     /// A creature that can't be turned face up offers the action to do so (wrong, CR 101.2, 116.2b).
     BarredTurnUpOffered,
+    /// An effect's "turn it face up" says it can of a permanent that can't be turned face up (wrong, CR 101.2).
+    TurnUpEffectIgnoresCant,
     /// An optional put onto the battlefield is still offered while an effect forbids the card to enter (wrong, CR 608.2d, 101.2, 614.17).
     BarredPutOffered,
     /// A separate choose-then-put instruction narrows away cards that cannot enter instead of letting them be chosen (wrong, CR 608.2c, 101.3, 609.3).
@@ -27,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MayHiddenUncastableAsked, "may-hidden-uncastable-asked"),
     (M::StoppedGainOffered, "stopped-gain-offered"),
     (M::BarredTurnUpOffered, "barred-turn-up-offered"),
+    (M::TurnUpEffectIgnoresCant, "turn-up-effect-ignores-cant"),
     (M::BarredPutOffered, "barred-put-offered"),
     (M::UnmarkedPickNarrowed, "unmarked-pick-narrowed"),
     (M::CantHaveCountersOffered, "cant-have-counters-offered"),
@@ -51,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::StoppedGainOffered,
         &["118.12"],
         &["a-real-may-gain-life-is-no-choice-for-a-player-who-cannot-gain"],
+    ),
+    (
+        M::TurnUpEffectIgnoresCant,
+        &["101.2"],
+        &["a-granted-turn-up-barred-by-an-effect-exiles-the-card-and-offers-it"],
     ),
     (
         M::BarredTurnUpOffered,

@@ -1,0 +1,94 @@
+# The embalm a real artifact (Oracle id d9c4996a-35eb-4d38-9680-57d9d039ed82) gives works only when a sorcery could be cast, and for its owner
+# alone; the grant ends with the turn (CR 702.128a, 602.5d, 514.2). The artifact itself, in a graveyard, has no
+# embalm: it only gives it (CR 113.10).
+scenario a-real-wrapping-gives-embalm-only-as-a-sorcery-until-the-turn-ends
+cites 702.128a
+source cr-rule 702.128a
+seats 4
+format commander
+tag layers target oracle keyword
+def "Cloth" oracle d9c4996a-35eb-4d38-9680-57d9d039ed82
+def "Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Grave Rite" oracle 7681ea90-be9d-4a43-845e-ba051b438429
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Cloth" as @cloth
+card p1 graveyard "Cloth" as @dead
+card p1 graveyard "Ghoul" as @ghoul
+card p2 graveyard "Ghoul" as @other
+card p1 hand "Grave Rite" as @rite
+card p1 battlefield "Card Swamp" as @s1
+card p1 battlefield "Card Swamp" as @s2
+card p1 battlefield "Card Swamp" as @s3
+card p1 battlefield "Card Swamp" as @s4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 activate @cloth target @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+not-offered activate @ghoul
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+not-offered activate @ghoul
+not-offered activate @dead
+
+[actions]
+p1 activate @cloth target @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @ghoul
+not-offered activate @dead
+
+# Not with a spell on the stack.
+[actions]
+p1 activate @s1
+p1 cast @rite target @other
+
+[expect]
+stack 1
+not-offered activate @ghoul
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @ghoul
+
+# The embalm itself, paid from the lands.
+[actions]
+p1 activate @s2
+p1 activate @s3
+p1 activate @s4
+p1 activate @ghoul
+
+[expect]
+zone @ghoul exile

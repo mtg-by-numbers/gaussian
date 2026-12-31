@@ -810,7 +810,6 @@ pub(super) fn each_moved_ops(
     t: &mut Text<'_>,
     op: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
-    let reg = results::moved_reg(k, t)?;
     let f_bits = results::facts(k, t);
     let milled = f_bits & fact::MILLED != 0;
     // Test-only wrong compile: drop the filter and move every milled card.
@@ -819,7 +818,18 @@ pub(super) fn each_moved_ops(
     } else {
         f
     };
-    each_in(reg, to_act_on(k, f, t).as_ref(), wrap, c, t, op)
+    match results::moved_reg(k, t) {
+        Ok(reg) => each_in(reg, to_act_on(k, f, t).as_ref(), wrap, c, t, op),
+        // CR 608.2c, 400.7: one card a search put or a draw left in a register of its
+        // own is read as a set of that one card.
+        Err(e) => match results::read(&gx_ir::filter::ObjSet::Moved(k)).and_then(|r| r.card(t)) {
+            Some(_) if crate::toggle::on("searched-one-card-moves-nothing") => Ok(()),
+            Some(reg) => {
+                super::each_obj::one_card(reg, to_act_on(k, f, t).as_ref(), wrap, t, c, op)
+            }
+            None => Err(e),
+        },
+    }
 }
 
 /// The test of the cards of effect `k`'s set that pass `f` and that a later instruction can move;

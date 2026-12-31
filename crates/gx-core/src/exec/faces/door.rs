@@ -74,6 +74,10 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if let Some(dst) = gx_prog::op::face_can::unpack_turn_up(Self::imm(c)) {
+            let card = gx_prog::op::face_can::asks_card(Self::imm(c));
+            return self.turn_up_probe(g, d, si, (dst, card), pc);
+        }
         let probe = gx_prog::op::face_can::unpack(Self::imm(c));
         let (mut code, mut want) = (Self::imm(b) as u8, Self::imm(c) as u8);
         let door = probe.is_none() && matches!(code, UNLOCK | LOCK | FLIP_DOOR);

@@ -586,14 +586,21 @@ fn bare(t: &Table) -> bool {
     t.iter().all(Vec::is_empty)
 }
 
+/// Whether `legs` ask nothing but that the holder be sacrificed.
+fn only_sacrificed(legs: &[gx_prog::spell::Leg]) -> bool {
+    let own = gx_prog::spell::leg::SACRIFICE_SELF;
+    legs.iter().all(|l| l.kind == own)
+}
+
 /// Whether a granted activated row is the printed row `own`, field for field,
 /// and keeps nothing between uses: a mana ability with no cost but its tap
 /// symbol, no leg, no target, no identity, no zone, no shield, copy template
-/// or watch. Such a row is the same ability whoever has it (CR 113.10a, 605.1a),
-/// so a grant names the printed row. A row with "once each turn" or any other
+/// or watch. Two given
+/// rows may also both sacrifice their holder (`given`). Such a row is the same ability whoever has it
+/// (CR 113.10a, 605.1a), so a grant names the printed row. A row with "once each turn" or any other
 /// leg is never shared: its mark is kept by routine id (CR 602.5b, 113.2c).
 /// Every field is destructured, so a new field cannot be forgotten.
-fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
+fn same_row(own: &AbilityRow, g: &AbilityRow, given: bool) -> bool {
     let AbilityRow {
         cost,
         tap,
@@ -633,7 +640,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
     let clean = *mana
         && *tap
         && targets.is_empty()
-        && legs.is_empty()
+        && (legs.is_empty() || given && only_sacrificed(legs))
         && *identity == 0
         && *zone == 0
         && *up_to == 0
@@ -660,7 +667,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.targets.is_empty()
         && own.regs == *regs
         && own.sorcery == *sorcery
-        && own.legs.is_empty()
+        && own.legs == *legs
         && own.identity == *identity
         && own.zone == *zone
         && (own.up_to, own.modes) == (*up_to, 0)
@@ -683,7 +690,7 @@ fn twin(kept: &[Granted], g: &Granted) -> Option<usize> {
         return None;
     };
     kept.iter().position(|k| {
-        plain(k) && plain(g) && matches!(&k.row, Kind::Activated(b) if same_row(b, a))
+        plain(k) && plain(g) && matches!(&k.row, Kind::Activated(b) if same_row(b, a, true))
     })
 }
 
@@ -710,7 +717,7 @@ fn share(row: &Row, acts: Vec<Granted>) -> (Vec<u8>, Vec<Granted>) {
                 (0..own_ab).find(|&i| {
                     row.effects.abilities.get(i).is_none_or(bare)
                         && row.tokens.abilities.get(i).is_none_or(Vec::is_empty)
-                        && same_row(&row.abilities[i], a)
+                        && same_row(&row.abilities[i], a, false)
                 })
             }
             _ => None,

@@ -465,8 +465,12 @@ fn in_place(
     if b.steps[0].act != act::RUN {
         return Err(ReplError::Staging);
     }
+    // The player who would draw draws in its place too, whoever has the effect.
+    let draws = super::drawn::is_about_to_draw(ev);
+    let you = if draws { ev.seat() } else { you };
     let it = match affected(ev) {
         Affected::Obj(it) => it,
+        _ if draws => super::drawn::WHOLE,
         _ => 0,
     };
     // Engine point (CR 614.6): wrong, the text in place of a keyword action is told no number.

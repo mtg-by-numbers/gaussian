@@ -34,7 +34,7 @@
 
 mod cmps;
 mod count;
-mod may;
+pub(super) mod may;
 pub(in crate::routine) mod once;
 mod prime;
 pub(crate) mod row;
@@ -1018,6 +1018,17 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         return row::alt::of(&o, gx_ir::casting::AltCost::Warp, t);
     }
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
+    // Test-only wrong compile (CR 608.2c): the test of a revealed target is inverted.
+    let flipped;
+    let f = if crate::toggle::on("direct-reveal-inverts-filter") && matches!(o, ObjRef::Target(_)) {
+        flipped = Filter::Not(Box::new(f.clone()));
+        &flipped
+    } else {
+        f
+    };
+    if let Some(r) = revealed_card(o, f, t)? {
+        return Ok(r);
+    }
     let here = o == ObjRef::Source && asks_where(f);
     let now = super::targets::asks_zone(f);
     let f = match spell_filter(o, f, t) {
@@ -1034,6 +1045,28 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         only_live(d, &o, t)?;
     }
     Ok(format!("r{d}"))
+}
+
+/// The test of the type of a face-down permanent an ability targets ("Reveal target face-down
+/// permanent. If it's a creature card", CR 701.20a, 708.2a): the permanent is a 2/2 creature
+/// whatever it is, so the question is about its printed card. `None` for any other test.
+fn revealed_card(o: ObjRef, f: &Filter, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let (ObjRef::Target(i), Filter::Type(ty)) = (o, f) else {
+        return Ok(None);
+    };
+    let down = (t.targets.get(usize::from(i))).is_some_and(|x| x.filter == Filter::FaceDown);
+    // Test-only wrong compile: the test reads the permanent.
+    if !down || crate::toggle::on("revealed-card-test-reads-permanent") {
+        return Ok(None);
+    }
+    if *ty != gx_ir::filter::CardType::Creature {
+        return Err("engine:revealed card type".into());
+    }
+    let o = info_obj(o, t)?;
+    let d = t.reg()?;
+    let probe = gx_prog::op::face_can::pack_creature_card(d);
+    t.lines.push(format!("SET_FACE {o}, #0, #{probe}"));
+    Ok(Some(format!("r{d}")))
 }
 
 /// The test `r{d}` of the object `o` that asks where it is (CR 400.7, 603.4: "if it's on the

@@ -106,16 +106,25 @@ fn text(of: &Replaced, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
         Replaced::YourLoss => (kind::SEAT_LEAVES, 0, qual::LOST, filter::YOU),
         Replaced::Destroyed(f) => (kind::ZONE_MOVE, super::DIE, qual::DESTROYED, pf.code(f)?),
         Replaced::YourScry => (kind::ACT, 0, qual::SCRIES, filter::YOU),
+        Replaced::Draws(p, _) => (kind::ACT, 0, qual::DRAWS, less::seats(p)?),
         Replaced::Explores(f) => (kind::ACT, 0, qual::EXPLORES, pf.code(f)?),
         Replaced::Connives(f) => (kind::ACT, 0, qual::CONNIVES, pf.code(f)?),
     };
+    let routine = super::body::run(k, pf)?;
+    // Wrong compile (scenario mutant `DrawOfOneIsOfSeveral`): one card is as good as two.
+    if let Replaced::Draws(_, least @ 2..) = of
+        && !crate::toggle::on("draw-of-one-is-of-several")
+        && let Some(body) = pf.bodies.as_mut().and_then(|b| b.last_mut())
+    {
+        (body.when, body.than) = (gx_prog::repl::body::when::AT_LEAST, *least);
+    }
     Ok(ReplDef {
         kind,
         zq,
         qualifier,
         class: class::OTHER,
         flags: 0,
-        routine: super::body::run(k, pf)?,
+        routine,
         affected,
         source: filter::ANY,
     })

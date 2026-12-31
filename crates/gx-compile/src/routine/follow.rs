@@ -24,7 +24,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::Text;
+use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::{
     ability::TriggerEvent,
@@ -62,11 +62,24 @@ pub fn became_in(ev: &TriggerEvent) -> Zone {
 }
 
 /// CR 400.7j: after an instruction that moves the source itself, what the source became is in the
-/// zone that instruction names, whatever the trigger's event was.
-pub(super) fn moves_source(e: &Effect, t: &mut Text<'_>) {
+/// zone that instruction names, whatever the trigger's event was. An activated ability that then
+/// casts that card ("exile it, then you may cast the exiled card") first asks whether the source
+/// is still on the battlefield: one that left in response is another object, which this exiles not
+/// (CR 400.7).
+pub(super) fn moves_source(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile) = e {
         t.became = Zone::Exile;
+        // Test-only wrong compile: the card is offered wherever the source went by.
+        if t.activated
+            && !crate::toggle::on("left-source-cast-anyway")
+            && format!("{:?}", t.effects).contains("PlayCards(PlayCards { set: One(SourceBecame)")
+        {
+            let there = super::flow::test(&super::flow::may::source_there(), c, t)?;
+            let n = there.trim_start_matches('r').parse();
+            t.was_there = Some(n.map_err(|_| Refusal::from("compile:source there"))?);
+        }
     }
+    Ok(())
 }
 
 /// The zone the source of an activated ability with the cost `cost` is in once that is paid: exile if

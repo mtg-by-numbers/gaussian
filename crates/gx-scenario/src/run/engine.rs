@@ -73,7 +73,7 @@ pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
 pub use oracle::{Printed, Prog, Special, id_of_name, without};
 pub use payment::PaymentPending;
-pub use pending::{ActionProbe, EntryAsk, Options, PendingChoice, ckind, forced};
+pub use pending::{ActionProbe, Aim, EntryAsk, Offer, Options, PendingChoice, ckind, forced};
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;
@@ -128,6 +128,9 @@ pub trait Layout:
     fn reimport(&mut self, out: &mut [u8]) -> Result<usize, String>;
     /// Adds `by` to every raw timestamp (`reimport`).
     fn restamp(&mut self, by: u32);
+    /// `gx_blob::canon`'s `exchange_hidden`: `src` with other numbers for the cards hidden from a
+    /// seat (`twin`).
+    fn exchange_hidden(src: &Self, how: (u8, bool), out: &mut Self) -> bool;
 }
 
 macro_rules! layout {
@@ -171,6 +174,10 @@ macro_rules! layout {
             }
             fn restamp(&mut self, by: u32) {
                 reimport::shift!(self, by);
+            }
+            fn exchange_hidden(src: &Self, how: (u8, bool), out: &mut Self) -> bool {
+                let mut w = Box::new(gx_blob::canon::$m::Work::ZERO);
+                gx_blob::canon::$m::exchange_hidden(src, how, &mut w, out)
             }
         }
     };

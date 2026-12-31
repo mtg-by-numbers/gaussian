@@ -1,0 +1,109 @@
+# A real artifact (Oracle id d9c4996a-35eb-4d38-9680-57d9d039ed82) gives a creature card of its controller's graveyard embalm until end of turn, for
+# the card's own mana cost (CR 702.128a, 113.6b). The card is exiled as the cost, and the token is a copy that is
+# white, a Zombie besides its types and without a mana cost; each of the two artifacts gives Zombies +1/+1.
+scenario a-real-wrapping-gives-a-dead-creature-embalm-at-its-own-cost
+cites 702.128a 602.2b 707.9b
+source cr-rule 702.128a
+seats 4
+format commander
+tag layers target oracle keyword
+def "Cloth" oracle d9c4996a-35eb-4d38-9680-57d9d039ed82
+def "Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Old Captain" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 battlefield "Cloth" as @cloth
+card p1 battlefield "Cloth" as @cloth2
+card p1 graveyard "Ghoul" as @ghoul
+card p1 graveyard "Old Captain" as @captain
+card p2 graveyard "Ghoul" as @theirs
+card p1 library "Cloth" as @spare
+mana p1 {B}{B}{B}{W}
+mana p2 {B}{B}{B}
+await-copy @tok @ghoul
+await-copy @dog @captain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @ghoul
+
+[actions]
+p1 activate @cloth
+
+[expect]
+decision p1 choose
+offered target @ghoul
+offered target @captain
+not-offered target @theirs
+
+[actions]
+p1 choose target @captain
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# A second artifact gives it a second instance of the ability.
+[actions]
+p1 activate @cloth2 target @captain
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @captain 1
+offered activate @captain
+not-offered activate @ghoul
+
+# Its own cost, {W}: the card is exiled as the cost, before the ability resolves.
+[actions]
+p1 activate @captain
+
+[expect]
+zone @captain exile
+stack 1
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @dog creature
+subtype @dog Zombie
+subtype @dog Dog
+is-legendary @dog
+colour @dog W
+mana-value @dog 0
+power @dog 4
+toughness @dog 4
+
+[actions]
+p1 op UNTAP @cloth
+p1 activate @cloth target @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ghoul exile
+pool p1 0
+subtype @tok Zombie
+colour @tok W
+mana-value @tok 0
+power @tok 5
+toughness @tok 4

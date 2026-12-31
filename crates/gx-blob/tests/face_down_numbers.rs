@@ -325,3 +325,44 @@ fn what_tells_two_face_down_cards_apart_does_not_tell_their_slots() {
         assert!(two(0, put) == two(1, put), "{name}: a seat can tell which card is which");
     }
 }
+
+/// CR 708.6: which of two face-down permanents came first is public. Two cards put face down one after the other,
+/// with something else stamped between, keep that order in the copy, whichever slot each has, also when a counter on
+/// one of them sets it apart from the other.
+#[test]
+fn a_seat_copy_keeps_the_order_in_which_face_down_cards_came() {
+    let of = |first: u16, counter_on_first: bool| {
+        let (mut g, mut d) = (Box::new(Store::EMPTY), Box::new(Derived::ZERO));
+        let hand = pack_dest(zone::hand(usize::from(OWNER)), Pos::Bottom);
+        let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+        for slot in 0..3 {
+            let ev = Event::zone_move(0, slot, hand, Cause::Create);
+            em(&mut g, &mut d, ev.with_b((101 + slot) | u32::from(OWNER) << 24));
+        }
+        let mut down = [0; 2];
+        for (i, slot) in [first, 1 - first].into_iter().enumerate() {
+            let o = g.obj(slot).unwrap().to_u32();
+            down[i] = em(&mut g, &mut d, Event::zone_move(1, o, bf, Cause::Effect));
+            em(&mut g, &mut d, Event::new(K::TurnFaceDown, 1).with_a(down[i]));
+            // Something that all see comes in between.
+            let between = Event::zone_move(1, 5 + i as u32, bf, Cause::Create);
+            em(&mut g, &mut d, between.with_b(500));
+        }
+        let on = down[usize::from(!counter_on_first)];
+        em(&mut g, &mut d, Event::new(K::AddCounters, 2).with_a(on).with_c(1 << 8 | 1));
+        copy(&g, 0)
+    };
+    for counter_on_first in [true, false] {
+        let one = of(0, counter_on_first);
+        assert!(one == of(1, counter_on_first), "the slots tell nothing");
+        let mut back = Box::new(Store::EMPTY);
+        back.decode(&one).unwrap();
+        let down = |s: &&gx_state::store::d01_store_identity_zones::Slot| {
+            s.zone == zone::battlefield(N) && s.status & zone::status::FACE_DOWN != 0
+        };
+        let mut two = back.slots.iter().filter(down).map(|s| (s.timestamp, s.counters_0 != 0));
+        let (a, b) = (two.next().unwrap(), two.next().unwrap());
+        let first = if a.0 < b.0 { a } else { b };
+        assert_eq!(first.1, counter_on_first, "the older one is the older one in the copy");
+    }
+}

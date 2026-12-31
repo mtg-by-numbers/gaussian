@@ -1,0 +1,39 @@
+# p1's creature (Oracle id 278e51fe) has p1 and an opponent draw a card each in place of that opponent's
+# draw of two or more cards. Another creature (Oracle id 0b40032b) says that players can't draw cards. As
+# p2's spell (Oracle id 8f32ceb2) has p2 draw two cards, nobody draws: what can't happen isn't replaced.
+scenario nothing-is-drawn-in-place-of-draws-that-cannot-happen
+cites 614.17c 121.2a
+source cr-rule 614.17c
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Toll Cat" oracle 278e51fe-3cd9-4c82-bd81-2164771f8611
+def "Two Pages" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+def "Mute Elf" oracle 0b40032b-711d-499f-8bb9-87855f1fce9e
+
+[setup]
+card p1 battlefield "Toll Cat" as @c
+card p2 hand "Two Pages" as @w
+card p3 battlefield "Mute Elf" as @m
+mana p2 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @w target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w graveyard
+count p1 hand 0
+count p2 hand 0
+count p3 hand 0
+count p4 hand 0

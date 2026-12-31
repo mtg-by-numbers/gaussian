@@ -684,6 +684,9 @@ macro_rules! forward_program {
         fn has_cant_enter(&$s) -> bool {
             $inner.has_cant_enter()
         }
+        fn has_whole_draws(&$s) -> bool {
+            $inner.has_whole_draws()
+        }
         fn has_repl_defs(&$s) -> bool {
             $inner.has_repl_defs()
         }

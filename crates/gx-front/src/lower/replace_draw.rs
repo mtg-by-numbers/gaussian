@@ -77,15 +77,78 @@ pub(super) fn scry(player: &Value, x: &Value) -> Option<Repl> {
     }
     let rest = cancelled(x.get("body")?.get("instructions")?.arr()?)?;
     let whole = Value::Obj(vec![("instructions".into(), Value::Arr(rest.to_vec()))]);
-    // Its words mean what they do where that scry triggers an ability.
+    let body = that_many(&whole, whole.clone())?;
+    Some(Repl::TextInstead(Replaced::YourScry, Box::new(body)))
+}
+
+/// `text`, which says what `whole` does, as the text of an ability: its words mean what they do where your scry
+/// triggers one, "that many" as many cards.
+fn that_many(whole: &Value, text: Value) -> Option<Body> {
+    let named = |k: &str| ("kind".to_owned(), Value::Str(k.into()));
+    let you = Value::Obj(vec![
+        named("One"),
+        ("args".into(), Value::Obj(vec![named("AbilityController")])),
+    ]);
     let done = Value::Obj(vec![
         ("event".into(), Value::Str("Scries".into())),
-        ("players".into(), field(player, "players").clone()),
+        ("players".into(), you),
     ]);
     let since = crate::fields::mark();
-    let body = replace_body::after(Value::Obj(vec![("Player".into(), done)]), whole.clone())?;
-    crate::fields::read_rewritten(since, &whole, &whole);
-    Some(Repl::TextInstead(Replaced::YourScry, Box::new(body)))
+    let body = replace_body::after(Value::Obj(vec![("Player".into(), done)]), text.clone())?;
+    crate::fields::read_rewritten(since, whole, &text);
+    Some(body)
+}
+
+/// All the cards a player would draw by one instruction, one of them or at least as many as it says, with the rest of
+/// the body in their place (CR 121.2a, 614.6, 616.1g). `None` for any other event or body.
+pub(super) fn whole(event: &Value, x: &Value) -> Option<Repl> {
+    let (event, least) = match event.get("Measured") {
+        Some(m) if field(m, "comparison").str() == Some("GreaterOrEqual") => {
+            (field(m, "event"), constant(field(m, "amount"))?)
+        }
+        Some(_) => return None,
+        None => (event, 1),
+    };
+    let player = event.get("Player")?;
+    if field(player, "event").str() != Some("DrawCards") {
+        return None;
+    }
+    let players = filter::player_set(field(player, "players")).ok()?;
+    let yours = players == PlayerSet::One(PlayerRef::You);
+    if !yours && players != PlayerSet::Opponents(PlayerRef::You) {
+        return None;
+    }
+    let rest = cancelled(x.get("body")?.get("instructions")?.arr()?)?;
+    let whole = Value::Obj(vec![("instructions".into(), Value::Arr(rest.to_vec()))]);
+    // The player who would draw follows the text; who has the effect is then the controller of its permanent.
+    let text = if yours {
+        whole.clone()
+    } else {
+        through_it(&whole)
+    };
+    let body = that_many(&whole, drawer(&text, yours)?)?;
+    Some(Repl::TextInstead(
+        Replaced::Draws(players, least),
+        Box::new(body),
+    ))
+}
+
+/// `v` with the controller of the ability named as the controller of its permanent.
+fn through_it(v: &Value) -> Value {
+    match v {
+        Value::Obj(_) if kind(v) == Some("AbilityController") => {
+            let named = |k: &str| ("kind".to_owned(), Value::Str(k.into()));
+            let source = Value::Obj(vec![named("Source")]);
+            Value::Obj(vec![named("ControllerOf"), ("args".into(), source)])
+        }
+        Value::Arr(all) => Value::Arr(all.iter().map(through_it).collect()),
+        Value::Obj(all) => Value::Obj(
+            all.iter()
+                .map(|(k, v)| (k.clone(), through_it(v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }
 
 /// Your loss of the game with the rest of its body in its place, always the text of an ability of yours

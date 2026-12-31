@@ -151,7 +151,7 @@ pub(crate) fn amount<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
 pub(crate) fn replaced<G: EmitStore + ?Sized>(g: &mut G) -> Option<u32> {
     let ev = waiting(g).and_then(|f| super::cursor_event(g, f))?;
     // Behind damage it may be a player, of whom the first is 0.
-    Some(drawn::replaced(&ev)).filter(|&o| o != 0 || drawn::amount(&ev) != 0)
+    Some(drawn::replaced(&ev)).filter(|&o| o != drawn::WHOLE && (o != 0 || drawn::amount(&ev) != 0))
 }
 
 /// Whether the top frame is a `Resolve` or a `Replace` frame, of more than one: a routine's draw is made from there. The

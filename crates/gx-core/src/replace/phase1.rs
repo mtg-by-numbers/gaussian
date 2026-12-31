@@ -251,7 +251,7 @@ fn phase1_pass<const STOPS: bool, G: EmitStore + Source + ?Sized>(
             if ev.kind == K::DamageDealt as u8 {
                 return Ok(Pass::Damage(cursor));
             }
-            cursor = advance_plain(g, (pcx.prog, &ch), rows, cursor, &ev);
+            cursor = advance_plain(g, (pcx.prog, &ch), rows, cursor, &ev)?;
             continue;
         }
         if let Some(p) = settle(g, pcx.prog, (&idx, &ch), rows, (cursor, &ev, &cand), shuf)? {
@@ -795,15 +795,13 @@ pub(super) fn apply_one<G: EmitStore + Source + ?Sized>(
     (at, i, amount): (usize, usize, u8),
     shuf: Option<&dyn ShuffleSource>,
 ) -> Result<(), ReplError> {
+    let was = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let had = rows.n;
     // Asked of a move alone, so that no other replaced event pays for it (CR 731.3e).
-    let cards = match rows.ev.get(at) {
-        Some(ev) if ev.kind == K::ZoneMove as u8 => {
-            let ev = *ev;
-            super::program_filter::cards_alone(g, prog, (idx, ch), i, &ev).then_some(ev)
-        }
-        _ => None,
-    };
-    if shuf.is_some() && rows.ev.get(at).is_some_and(|e| e.kind == K::Chance as u8) {
+    let cards = (was.kind == K::ZoneMove as u8
+        && super::program_filter::cards_alone(g, prog, (idx, ch), i, &was))
+    .then_some(was);
+    if shuf.is_some() && was.kind == K::Chance as u8 {
         super::chance::apply_entry(g, idx, rows, (at, i), shuf)?;
     } else {
         apply_entry(g, idx, ch, rows, at, i, amount)?;
@@ -812,5 +810,6 @@ pub(super) fn apply_one<G: EmitStore + Source + ?Sized>(
     if let Some(was) = cards {
         super::program_filter::cards_apart(&was, rows);
     }
+    drawn::again(g, prog, (idx, ch), rows, (at, &was, had));
     Ok(())
 }

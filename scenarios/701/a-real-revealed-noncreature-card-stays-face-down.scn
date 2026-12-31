@@ -1,0 +1,125 @@
+# CR 701.20a, 701.58b: "if it's a creature card" asks the card that is revealed, not the 2/2 it is while face
+# down. A revealed artifact, land, enchantment or a double-faced card with a land front stays face down and
+# nothing is asked; a double-faced card with a creature front may be turned up, also when the source has left.
+# Two sources are used. An instant stays face down too.
+scenario a-real-revealed-noncreature-card-stays-face-down
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag oracle faces multiplayer
+def "Stand-in 09c275bd" oracle 09c275bd-8323-485e-81f6-aff1f99d0d03
+def "Stand-in 6ad8011d" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in 0b16a650" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+def "Stand-in 04eeb9ad" oracle 04eeb9ad-5c59-411b-8809-db8349838588
+def "Stand-in 2fcd5779" oracle 2fcd5779-7234-49e3-b3c5-ebc07db74462
+
+[setup]
+autopay
+card p1 battlefield "Stand-in 09c275bd" as @one
+card p1 battlefield "Stand-in 09c275bd" as @two
+card p1 battlefield "Stand-in 6ad8011d" as @artifact face-down
+card p2 battlefield "Stand-in Forest" as @land face-down
+card p1 battlefield "Stand-in 0b16a650" as @enchantment face-down
+card p1 battlefield "Stand-in 04eeb9ad" as @landfront face-down
+card p1 battlefield "Stand-in 2fcd5779" as @creaturefront face-down
+card p1 battlefield "Stand-in Spark" as @instant face-down
+hide @instant
+hide @artifact
+hide @land
+hide @enchantment
+hide @landfront
+hide @creaturefront
+card p1 battlefield "Stand-in Forest" x 12
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one ability 0 target @artifact
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @artifact
+not-offered choose yes
+decision p1 priority main1
+
+[actions]
+p1 activate @two ability 0 target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @land
+known-to @land p3
+known-to @land p4
+not-offered choose yes
+decision p1 priority main1
+
+[actions]
+p1 activate @one ability 0 target @enchantment
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @enchantment
+not-offered choose yes
+decision p1 priority main1
+
+[actions]
+p1 activate @two ability 0 target @landfront
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @landfront
+not-offered choose yes
+decision p1 priority main1
+
+[actions]
+p1 activate @one ability 0 target @instant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @instant
+known-to @instant p3
+not-offered choose yes
+decision p1 priority main1
+
+[actions]
+# The source leaves in response: the ability is already on the stack and resolves (CR 113.7a).
+p1 activate @two ability 0 target @creaturefront
+p1 op MOVE @two graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+face-up @creaturefront
+face-down @artifact
+face-down @land

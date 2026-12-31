@@ -1,0 +1,59 @@
+# A real artifact (Oracle id d9c4996a-35eb-4d38-9680-57d9d039ed82) gives embalm to a creature card with {X} in its cost and to one with no mana
+# cost. The embalm cost of the first is paid with X zero (CR 107.3g); a cost that is no mana cost cannot be paid
+# (CR 118.6).
+scenario a-real-wrapping-gives-embalm-that-reads-x-as-zero-and-cannot-pay-no-cost
+cites 107.3g
+source cr-rule 107.3g
+seats 4
+format commander
+tag target oracle keyword
+def "Cloth" oracle d9c4996a-35eb-4d38-9680-57d9d039ed82
+def "Hydra" oracle 9b157b9a-92da-4054-8441-04fb4e415d77
+def "Arbor" oracle e996cd67-739c-40f4-b276-0042acf26c71
+
+[setup]
+card p1 battlefield "Cloth" as @cloth
+card p1 graveyard "Arbor" as @arbor
+card p1 graveyard "Hydra" as @hydra
+mana p1 {G}{G}{G}
+await-copy @tok @hydra
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @cloth target @arbor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @arbor
+
+[actions]
+p1 op UNTAP @cloth
+p1 activate @cloth target @hydra
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @hydra
+
+[actions]
+p1 activate @hydra
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hydra exile
+pool p1 0
+subtype @tok Zombie
+power @tok 2

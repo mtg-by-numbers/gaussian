@@ -1,0 +1,59 @@
+# A real creature (Oracle id 2452be47-cc23-47f7-a3a1-fec900bb0119) takes permanents for as long as it remains on the battlefield.
+# It is destroyed with that ability on the stack: the duration never starts, and nothing happens (CR 611.2b).
+scenario a-real-thief-that-left-before-its-ability-resolves-changes-nothing
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag layers multiplayer target oracle
+def "Thief" oracle 2452be47-cc23-47f7-a3a1-fec900bb0119
+def "Winged Lookout" oracle 0594f19c-c4c2-4812-8f4d-5630fc24c47a
+def "Black Stone" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Card Kill" oracle 2f05f3ed-e3b7-4225-b3f2-c12eda335237
+
+[setup]
+card p2 battlefield "Winged Lookout" as @scout
+card p3 battlefield "Black Stone" as @urn
+card p1 hand "Thief" as @thief
+card p2 hand "Card Kill" as @away
+mana p1 {U}{U}{U}
+mana p2 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @thief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose target @scout
+p1 choose target @urn
+p1 pass
+p2 cast @away target @thief
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thief graveyard
+has-type @scout creature
+not-subtype @scout Treasure
+has-keyword @scout flying
+not-subtype @urn Treasure

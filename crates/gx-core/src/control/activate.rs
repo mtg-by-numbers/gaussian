@@ -181,6 +181,64 @@ pub const MAX_ABILITIES: u8 = act_sets::MAX_ABILITIES;
 /// Ops a mana ability's routine may hold: its suspended pc is one byte.
 pub const MAX_MANA_OPS: usize = 255;
 
+/// Whether the activator of `ab` announces an X (CR 107.3a, 107.3k, 602.2b):
+/// a `{X}` in its cost, a `-X` loyalty cost, X permanents tapped or sacrificed,
+/// or a cost leg whose filter reads X.
+#[must_use]
+pub fn announces_x(ab: &Ability<'_>) -> bool {
+    xcost::announces(ab)
+}
+
+/// Whether the activation frame `f` still has to ask its activator for X (CR 107.3a,
+/// 602.2b): true at its announce stage before any hybrid symbol is asked.
+pub fn asks_x<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: super::FrameRef,
+) -> bool {
+    frame_ability(cx, f).is_some_and(|ab| xcost::pending(cx, f, &ab))
+}
+
+/// The colours, as mana type numbers 1 to 6 (CR 106.1), that the mana unit ask of
+/// the activation frame `f` offers in its option order; `None` at any other carry.
+pub fn unit_colours<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: super::FrameRef,
+) -> Option<([u8; 6], usize)> {
+    let (_, words, n) = unit_pick::words(cx, f)?;
+    let mut out = [0u8; 6];
+    for (to, &w) in out.iter_mut().zip(words.iter()) {
+        *to = gx_state::event::mana::ty(gx_state::event::mana::key_of(w));
+    }
+    Some((out, n))
+}
+
+/// The number X a text-defined activation cost comes to for `ab` of the object
+/// in `slot`, activated by `seat` (CR 107.3c, 602.2b), when `ab` has such a
+/// cost; `None` when no cost leg counts one.
+pub fn text_x<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<Option<u32>, StepError> {
+    costs::reduce::text_x(cx, seat, slot, ab)
+}
+
 /// The action operand of ability `i` of the permanent in `slot`: the slot
 /// in bits 8 to 23, the index in bits 0 to 7, so slot order then index
 /// order is ascending (canonical order).

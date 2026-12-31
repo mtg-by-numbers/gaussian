@@ -23,10 +23,12 @@ use super::rewrite::{
 };
 use super::{CanonError, PartsMut, W};
 use crate::redact::hidden_from;
+use gx_state::event::emit::LEFT_AT;
 use gx_state::store::ObjRef;
-use gx_state::zone::HIDDEN_INCARNATION;
+use gx_state::zone::{self, HIDDEN_INCARNATION};
 
-/// `w.acc[slot]` bit: slot holds a hidden library/hand card (`HIDDEN_INCARNATION`).
+/// `w.acc[slot]` bit: slot holds a hidden library/hand card (`HIDDEN_INCARNATION`), or is free after a
+/// player left.
 const PILE_BIT: u64 = 1;
 /// `w.acc[slot]` bit: slot is hidden from the viewing seat (library, hand, or face-down).
 const OWNER_HIDDEN_BIT: u64 = 2;
@@ -125,7 +127,7 @@ fn mutant_skip() -> Skip {
 }
 
 /// Replaces every stored reference and 16-bit link tag naming a slot that now
-/// holds a hidden library or hand card (`HIDDEN_INCARNATION`) with a public
+/// holds a hidden library or hand card (`HIDDEN_INCARNATION`), or, once a player has left, nothing, with a public
 /// stand-in `ObjRef` in first-encounter order of [`visit_all_refs`].
 /// Returns whether any reference was rewritten.
 pub(super) fn stand_in(
@@ -135,8 +137,13 @@ pub(super) fn stand_in(
 ) -> Result<bool, CanonError> {
     let mut any_pile = false;
     w.acc.fill(0);
+    // CR 800.4a: the cards of a player who left are gone, their slots say nothing of whose they were, and a
+    // name of one may be of a card that nobody was shown. So once a player has left, the slot of whatever is
+    // gone is numbered like those of a pile.
+    let left = o.header.seat_fields[LEFT_AT] != 0;
     for (a, s) in w.acc.iter_mut().zip(o.slots.iter()) {
-        if s.incarnation == HIDDEN_INCARNATION {
+        let gone = left && s.zone == zone::NONE;
+        if s.incarnation == HIDDEN_INCARNATION || gone {
             *a |= PILE_BIT;
             any_pile = true;
         }

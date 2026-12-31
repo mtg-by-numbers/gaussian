@@ -6,7 +6,7 @@ use super::Driver;
 use super::pay_pick::chooser;
 use super::sole::answers;
 use crate::dsl::{Arg, Verb, Zone};
-use crate::run::engine::{EntryAsk, GameRead, ObjectRead, Options};
+use crate::run::engine::{Aim, EntryAsk, GameRead, ObjectRead, Options};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 
@@ -26,13 +26,26 @@ pub(super) fn loyalty(o: &ObjectRead) -> u32 {
 /// The planeswalker bit of `ObjectRead::types` (CR 300.1).
 const PLANESWALKER: u16 = 1 << 11;
 
+/// A spell or ability that resolved with a "may" in its text.
+pub(super) struct Resolved {
+    slot: usize,
+    source: usize,
+    /// For a copy of a spell, its place among the copies then on the stack, from 1: the number
+    /// of its `$created_copy_N`, which names nothing once it has resolved (CR 707.10a).
+    copy: Option<usize>,
+    /// The player its "may" is said of: its controller, or the one its target tells.
+    asked: usize,
+    /// The case or the engine's own question has answered it.
+    answered: bool,
+}
+
 /// The offers a case may still decline though the engine made none.
 #[derive(Default)]
 pub(super) struct Offers {
     /// Spells and abilities that had resolved before the last action that is no
     /// answer.
     pub(super) resolved: u32,
-    declined: u32,
+    may: Vec<Resolved>,
     /// Counter kinds named since then that the engine asked no question for.
     pub(super) kinds: u32,
     /// The counter kinds something held then: one that came with the resolution is not a kind
@@ -347,29 +360,125 @@ impl Driver<'_> {
         true
     }
 
-    /// Whether `word` is a `false` to a "you may" there was nothing to take for:
-    /// the engine asks nothing (CR 608.2d), and taking nothing is what happened.
-    /// Once for each spell or ability that resolved; `true` stays refused, since the
-    /// case then says something could be taken.
-    pub(super) fn declines_no_offer(&mut self, word: &str) -> Result<bool, Refusal> {
-        let resolved = self.resolved();
-        let offers = &mut self.auto_choice.offers;
-        if !word.eq_ignore_ascii_case("false")
-            || offers.declined >= resolved.saturating_sub(offers.resolved)
-        {
+    /// What is on the stack before an action that may resolve it: what each spell or
+    /// ability there may let its controller take.
+    pub(super) fn offers_on_stack(&mut self) -> Result<Vec<Resolved>, Refusal> {
+        let read = self.read()?;
+        let stack = read.zones.iter().find(|z| z.0 == Zone::Stack);
+        let mut out = Vec::new();
+        let mut copies: Vec<usize> = (stack.into_iter().flat_map(|z| &z.2))
+            .filter(|o| o.copy() && !o.stack_ability)
+            .map(|o| o.slot)
+            .collect();
+        copies.sort_unstable();
+        for o in stack.into_iter().flat_map(|z| &z.2) {
+            // A permanent spell does nothing as it resolves but arrive (CR 608.3).
+            if (o.stack_ability || o.types & gx_view::sba_cand::ty::PERMANENT == 0)
+                && let Some((source, offer)) = self.eng.offer_of(o.slot)
+                && offer.may
+                && offer.choice
+            {
+                let by = usize::from(o.controller);
+                let aimed = offer.aim.and_then(|aim| match aim {
+                    Aim::Seat(s) => Some(usize::from(s)),
+                    Aim::Slot(at) => (read.zones.iter().flat_map(|z| &z.2))
+                        .find(|x| x.slot == at)
+                        .map(|x| usize::from(x.controller)),
+                });
+                let asked = aimed.filter(|_| offer.told).unwrap_or(by);
+                // Another's "may" whose player no target tells is nobody's to answer.
+                if offer.other && !(offer.told && aimed.is_some()) {
+                    continue;
+                }
+                out.push(Resolved {
+                    slot: o.slot,
+                    source,
+                    copy: copies.iter().position(|&s| s == o.slot).map(|i| i + 1),
+                    asked,
+                    answered: false,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Keeps those of `stack` that resolved since the log's row `since`. One that left the
+    /// stack on an answer of its controller (`answered`) asked its question, so no other
+    /// answer is its.
+    pub(super) fn note_resolved(
+        &mut self,
+        stack: Vec<Resolved>,
+        since: u64,
+        answered: Option<usize>,
+    ) {
+        if stack.is_empty() {
+            return;
+        }
+        let gone = self.eng.resolved_since(since);
+        let resolved = stack
+            .into_iter()
+            .filter(|r| gone.iter().any(|&s| usize::from(s) == r.slot))
+            .map(|r| Resolved {
+                answered: answered == Some(r.asked),
+                ..r
+            });
+        self.auto_choice.offers.may.extend(resolved);
+    }
+
+    /// Whether `word` answers a "you may" of `of` there was nothing to take for:
+    /// the engine asks nothing (CR 608.2d), and the case says it was accepted or
+    /// declined, which leaves the same game. Once for each resolution of an ability,
+    /// instant or sorcery of `of` whose "may" is said of `by`: its controller, or,
+    /// where the text says it of the player its target tells, that one.
+    pub(super) fn declines_no_offer(
+        &mut self,
+        by: usize,
+        of: &str,
+        word: &str,
+    ) -> Result<bool, Refusal> {
+        let yes = word.eq_ignore_ascii_case("true");
+        if !yes && !word.eq_ignore_ascii_case("false") {
             return Ok(false);
         }
-        offers.declined += 1;
+        if self.pending_choice()?.is_some() {
+            return Ok(false);
+        }
+        let h = self.handles.get(of).cloned();
+        let gone_copy = (of.strip_prefix("created_copy_")).and_then(|n| n.parse::<usize>().ok());
+        let gone_copy = gone_copy.filter(|_| h.is_none());
+        if h.is_none() && gone_copy.is_none() {
+            return Ok(false);
+        }
+        let slot = h.as_ref().and_then(|h| self.eng.handle_slot(h));
+        let read = self.read()?;
+        let held = |r: &Resolved| {
+            gone_copy.is_some() && r.copy == gone_copy
+                || slot == Some(r.source)
+                || h.as_ref().is_some_and(|h| {
+                    (read.zones.iter().flat_map(|z| &z.2))
+                        .any(|o| o.slot == r.source && o.handles.contains(h))
+                })
+        };
+        let found = self
+            .auto_choice
+            .offers
+            .may
+            .iter_mut()
+            .find(|r| !r.answered && r.asked == by && held(r));
+        let Some(found) = found else {
+            return Ok(false);
+        };
+        found.answered = true;
         self.at_priority()
     }
 
     /// Whether `n` is the last of the three answers to `of`'s "you may forage", neither way, where neither
     /// is possible and the engine asks nothing (CR 608.2d, 701.61a).
-    pub(super) fn forages_not(&mut self, of: &str, n: i64) -> Result<bool, Refusal> {
+    pub(super) fn forages_not(&mut self, by: usize, of: &str, n: i64) -> Result<bool, Refusal> {
         let forages = n == 3
             && self.handles.get(of).is_some_and(|h| self.eng.forages(h))
             && self.pending_choice()?.is_none();
-        Ok(forages && self.declines_no_offer("false")?)
+        Ok(forages && self.declines_no_offer(by, of, "false")?)
     }
 
     /// Whether `word` names a kind of counter where the engine asks no question because one

@@ -215,6 +215,7 @@ impl<G: Layout> Game<G> {
     }
 
     fn add_pool_mana(&mut self, seat: u8, units: &[u32; unit::TYPES]) -> Result<(), Refusal> {
+        let since = self.log.next_row();
         let mut left = *units;
         while left.iter().any(|&n| n > 0) {
             let chunk = core::array::from_fn(|i| {
@@ -224,6 +225,7 @@ impl<G: Layout> Game<G> {
             });
             self.add_mana_units(seat, chunk)?;
         }
+        self.log.returned_since(since);
         self.control(|g, d, log, env| {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             ctl::priority::after_injected(&mut cx)

@@ -425,7 +425,11 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   another zone put on the bottom, which it names from the bottom card up; a look that exiles cards is no scry (CR 701.22a): what goes back is
   named from the outer end too;
 - `true` at an optional pick with one card on offer takes that card, unless the case goes on to name or number a
-  pick (CR 608.2d); an activation that names fewer targets than it needs is illegal unless the case goes on to
+  pick (CR 608.2d); with nothing on offer the engine asks nothing, and one `true` or `false` of the player who
+  controlled the ability, instant or sorcery that has just resolved, for its source, answers it, changing nothing
+  (CR 608.2d); where every "may" of the card's text is said of the player its one target tells ("that player", "that
+  opponent", "its controller"), that player answers instead, also for a copy under its `$created_copy_N`; any
+  other card whose text gives someone else a "may" takes neither; an activation that names fewer targets than it needs is illegal unless the case goes on to
   choose them (CR 602.2b, 601.2c);
 - when several players discard to one effect, a player's cards are asked in turn order (CR 101.4);
 - `true` for the source of one of several replacement effects applies that one (CR 616.1); of two piles the
@@ -545,7 +549,11 @@ abilities and `N` names a granted activated ability, or (`illegal`) the object h
 abilities the face has without printing them (a basic land's, CR 305.6) or is granted. On a token
 row past the fixture's cards (CR 111.3), `N` counts the token's own activated abilities (with split
 mana abilities of one printed line merged into one) and then any granted or intrinsic abilities,
-honouring `producing`. A printed ability that compiled to two rows is one line: bushido's two
+honouring `producing`. One colour named says every mana the ability made is of it, several say exactly
+those colours and counts (CR 106.1b). With none named, an X whose line can make more
+than one colour of mana is refused. Floating mana the adapter held back is not what the ability made. A case may not
+end with a colour of mana unnamed, and a text-defined X is refused while its source has two or more cards exiled
+with it (CR 607.3). A printed ability that compiled to two rows is one line: bushido's two
 triggers (CR 702.45a), graft's entry counters and its enters trigger (CR 702.58a), a permanent's
 gift and its enters trigger (CR 702.174b), fading's and vanishing's entry counters and triggers
 (CR 702.32a, 702.63a), offspring's and squad's cost and the trigger that makes their tokens

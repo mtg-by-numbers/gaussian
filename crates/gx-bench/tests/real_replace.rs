@@ -340,6 +340,31 @@ fn ability_and_trigger_created_shields_prevent_expire_and_rollback() {
     }
 }
 
+/// CR 121.2a: only a replacement of a whole instruction to draw makes a draw ask before its first card
+/// (`Program::has_whole_draws`); one of each single draw doesn't.
+#[test]
+fn only_a_replaced_instruction_to_draw_is_asked_about_before_the_first_card() {
+    use gx_front::ir::ability::{DrawnInstead, Replaced};
+    use gx_front::ir::effect::{Body, Effect};
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let you = PlayerSet::One(PlayerRef::You);
+    let whole = Repl::TextInstead(
+        Replaced::Draws(you, 1),
+        Box::new(Body {
+            effects: vec![Effect::Draw(you, gx_front::ir::value::Value::Fixed(1))],
+            ..Default::default()
+        }),
+    );
+    let each = Repl::DrawInstead {
+        players: you,
+        later: false,
+        instead: DrawnInstead::Draw(2),
+        optional: false,
+    };
+    assert!(book(&[card(whole)]).has_whole_draws());
+    assert!(!book(&[card(each)]).has_whole_draws());
+}
+
 /// CR 614.17b, 614.1a: a card that is exiled instead of dying, and one that says what can't enter, forbid no move out of a zone, so the costs of their game ask nothing before they take an object (`Program::has_cant_move`). No card of the
 /// bench decks forbids one either.
 #[test]
@@ -362,4 +387,5 @@ fn a_program_that_only_redirects_moves_forbids_none() {
         return;
     };
     assert!(!real.book.has_cant_move() && !real.book.has_cant_enter());
+    assert!(!real.book.has_whole_draws());
 }

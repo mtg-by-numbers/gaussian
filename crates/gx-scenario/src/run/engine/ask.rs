@@ -365,6 +365,28 @@ impl<G: Layout> Game<G> {
             .is_some_and(|d| d.kind == ctl::FrameKind::Step)
     }
 
+    /// The colours a mana ability's unit ask offers, in option order, when the open `Choose`
+    /// decision is one (CR 106.1b, 605.3b).
+    fn asks_unit_mana(&mut self, dec: &ctl::Decision) -> Option<Vec<&'static str>> {
+        let r = self.g.regions();
+        let f = ctl::frame_at(r.frames, r.control.used, dec.frame)?;
+        let parent = ctl::frame_at(r.frames, r.control.used, f.below)
+            .filter(|p| p.kind == ctl::FrameKind::Activate)?;
+        let (kinds, n) = self
+            .control(|g, d, log, env| {
+                let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                cx.pull(gx_view::derive::ViewId::Chars)?;
+                Ok(ctl::activate::unit_colours(&mut cx, parent))
+            })
+            .ok()
+            .flatten()?;
+        kinds
+            .into_iter()
+            .take(n)
+            .map(|t| MANA_TYPES.get(usize::from(t)).copied())
+            .collect()
+    }
+
     /// What the text of the card a `Resolve` frame's routine is of says of the `n` `options` it asks for: its words
     /// only where there is one for each. The card is found by its routine: an ability's source may have left
     /// (CR 113.7a).
@@ -380,6 +402,14 @@ impl<G: Layout> Game<G> {
         if self.asks_mana_type(dec) {
             return super::oracle::Asks {
                 words: MANA_TYPES.to_vec(),
+                ..super::oracle::Asks::default()
+            };
+        }
+        if let Some(words) = self.asks_unit_mana(dec)
+            && words.len() == n
+        {
+            return super::oracle::Asks {
+                words,
                 ..super::oracle::Asks::default()
             };
         }

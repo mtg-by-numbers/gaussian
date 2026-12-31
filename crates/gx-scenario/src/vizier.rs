@@ -165,9 +165,32 @@ fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {
             d.act(i, a).map_err(|e| skew::early(case, i, e))?;
         }
     }
+    d.refuse_unnamed()?;
     d.settle_end()?;
     d.answer_unscripted()?;
-    d.refuse_unscripted_rule_choice()
+    d.refuse_unscripted_rule_choice()?;
+    d.settle_owed()
+}
+
+impl Driver<'_> {
+    /// A case whose last action still asks for the colour of its mana or for its X
+    /// names no game (CR 106.1b, 107.3a).
+    fn refuse_unnamed(&mut self) -> Result<(), Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(());
+        };
+        let colours = |w: &&str| gx_oracle::vizier::case::COLOURS.contains(w);
+        if p.options == Some(crate::run::engine::Options::OneOf)
+            && !p.words.is_empty()
+            && p.words.iter().all(colours)
+        {
+            return Err(Refusal::illegal("the mana needs a colour named"));
+        }
+        if p.topic == "announce" {
+            return Err(Refusal::illegal("an announced number is not named"));
+        }
+        Ok(())
+    }
 }
 
 /// Runs one case for a transport: the result code and the bytes to send.
@@ -427,6 +450,8 @@ struct Driver<'a> {
     /// The stack depth a final non-`hold` mana ability settles back to at case
     /// end (what it triggered resolves; what was held stays).
     mana_floor: Option<usize>,
+    /// The colours named for a mana ability that has not made its mana yet.
+    owed: Option<held::Owed>,
     /// The last cast or activation without `hold` stopped to ask another
     /// seat for a target (CR 602.2b, 115.1).
     asked_other: bool,
@@ -546,6 +571,7 @@ impl<'a> Driver<'a> {
             option_false: false,
             amount_paid: false,
             mana_floor: None,
+            owed: None,
             asked_other: false,
             depth: 0,
             resume_to: None,
@@ -750,12 +776,19 @@ impl<'a> Driver<'a> {
             Verb::Pass | Verb::Choose => self.resolving()?,
             _ => None,
         };
+        // A pass or an answer can resolve what is on the stack.
+        let mut stack = Vec::new();
+        let since = self.eng.auto_choice_log().map_or(0, |(tail, _)| tail);
+        if matches!(verb, Verb::Pass | Verb::Choose) {
+            stack = self.offers_on_stack()?;
+        }
         let a = Action {
             seat: seat(by),
             verb,
             args,
         };
         self.eng.apply(&a).map(|_| ()).map_err(refusal)?;
+        self.note_resolved(stack, since, (verb == Verb::Choose).then_some(by));
         // A case that means other mana pays the cost itself (CR 118.3a).
         self.eng.spend_or_refuse().map_err(refusal)?;
         self.sync_sticky_mana(before_step)?;

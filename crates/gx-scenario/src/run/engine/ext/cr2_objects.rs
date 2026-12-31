@@ -294,6 +294,9 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
             return turn_up(g, h, land::action::TURN_FACE_UP_BY_MANA);
         }
+        [Arg::Handle(h), Arg::Word(w), Arg::Word(k), Arg::Int(_)] if w == "up" && k == "x" => {
+            return turn_up(g, h, land::action::TURN_FACE_UP);
+        }
         [Arg::Handle(h), Arg::Word(w)] if special(w).is_some() => {
             return turn_up(g, h, special(w).unwrap_or(0));
         }

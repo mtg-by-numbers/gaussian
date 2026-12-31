@@ -174,9 +174,12 @@ impl ThisWay {
         self.shuffles == Some(PlayerSet::One(*p))
     }
 
-    /// Whether an earlier instruction recorded a move in a set register for a later read.
+    /// Whether an earlier instruction recorded a move, in a set register or in the register of
+    /// one card, for a later read (CR 608.2c).
     pub(crate) fn has_moves(&self) -> bool {
-        self.left.iter().any(|l| matches!(l.place, Place::Set(_)))
+        self.left
+            .iter()
+            .any(|l| matches!(l.place, Place::Set(_) | Place::Card(_)))
     }
 
     /// Whether register `r` holds the one card an earlier effect put, or 0 for none.

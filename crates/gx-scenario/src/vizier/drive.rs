@@ -131,6 +131,10 @@ fn only<'a>(producing: &'a Option<String>, more: &[String]) -> Option<&'a str> {
     producing.as_deref().filter(|_| more.is_empty())
 }
 
+/// The number X and what may define it: life paid, source counters removed, a text count,
+/// and whether the cost has a life or a counter leg (CR 118.3).
+type XNumber = (u32, u32, u32, Option<u32>, bool, bool);
+
 impl Driver<'_> {
     /// `ability printed N [producing COLOUR]`: N counts the printed lines of
     /// the face from 1 (CR 113.1), and names the activated ability on that
@@ -183,6 +187,16 @@ impl Driver<'_> {
             Printed::Absent => Err(Refusal::illegal(format!("{at}: no such ability"))),
             Printed::Missing => Err(Refusal::unsupported("action:ability-printed", at)),
         }
+    }
+
+    /// Whether the line `n` of `source` can make mana of more than one colour (CR 106.1b),
+    /// which its controller then chooses.
+    fn has_a_colour_choice(&mut self, of: (&str, Option<&str>), n: u32) -> bool {
+        let colours = gx_oracle::vizier::case::COLOURS.iter().take(5);
+        colours
+            .filter(|c| self.printed(of, n, Some(c)).is_ok())
+            .count()
+            > 1
     }
 
     /// `checkpoint`: the game saved to its blob and restored, its views
@@ -333,12 +347,30 @@ impl Driver<'_> {
         src: &Arg,
         x: Option<u32>,
         args: &mut Vec<Arg>,
-    ) -> Result<Option<(u32, u32, u32)>, Refusal> {
+    ) -> Result<Option<XNumber>, Refusal> {
         let Some(n) = x.filter(|_| !self.announces_x(by, args)) else {
             return Ok(None);
         };
+        let seat = u8::try_from(by).ok();
+        let (text, life_leg, counter_leg) = match (src, args.get(2)) {
+            (Arg::Handle(h), Some(Arg::Int(index))) => {
+                u8::try_from(*index).ok().map_or((None, false, false), |i| {
+                    let (life, counters) = self.eng.x_cost_legs(h, i);
+                    let text = seat.and_then(|s| self.eng.text_x(s, h, i));
+                    (text, life, counters)
+                })
+            }
+            _ => (None, false, false),
+        };
         args.drain(3..5);
-        Ok(Some((n, self.life_of(by)?, self.counters_of_source(src)?)))
+        Ok(Some((
+            n,
+            self.life_of(by)?,
+            self.counters_of_source(src)?,
+            text,
+            life_leg,
+            counter_leg,
+        )))
     }
 
     /// Refuses the number `n` of [`Self::computed_x`] unless it is the life paid, the counters removed or how many
@@ -347,7 +379,7 @@ impl Driver<'_> {
         &mut self,
         by: usize,
         src: &Arg,
-        (n, life, counters): (u32, u32, u32),
+        (n, life, counters, text, life_leg, counter_leg): XNumber,
         (source, costs): (&str, &[(&'static str, String)]),
     ) -> Result<(), Refusal> {
         let gone = costs.iter().filter(|(kind, _)| *kind != "discard");
@@ -356,7 +388,12 @@ impl Driver<'_> {
         let paid = life.saturating_sub(self.life_of(by)?);
         let removed = counters.saturating_sub(self.counters_of_source(src)?);
         let objects = given > 0 && [given, given + own].contains(&n);
-        if n > 0 && (n == paid || n == removed || objects) {
+        let ok = if n == 0 {
+            text == Some(0) || (paid == 0 && life_leg) || (removed == 0 && counter_leg)
+        } else {
+            n == paid || n == removed || objects || text == Some(n)
+        };
+        if ok {
             return Ok(());
         }
         Err(Refusal::illegal("a number the cost does not come to"))
@@ -540,9 +577,21 @@ impl Driver<'_> {
         res.and_then(|()| self.place_waiting())
             .and_then(|()| self.answer_copies())
             .and_then(|()| self.settle_choose_mana(at, a))
+            .and_then(|()| self.feed_held())
+            .and_then(|()| self.close_held_if_done())
+            .and_then(|()| self.settle_owed())
             .and_then(|()| self.resume_settling(at, a, resume))
             .and_then(|()| self.pay_unscripted(at))?;
         self.bind_unnamed_tokens();
+        Ok(())
+    }
+
+    /// Closes an activation's held answers once a choice action let the engine go on
+    /// with what the case had named before it.
+    fn close_held_if_done(&mut self) -> Result<(), Refusal> {
+        if self.held.is_some() && self.pending_choice()?.is_none() {
+            self.close_held()?;
+        }
         Ok(())
     }
 
@@ -621,10 +670,12 @@ impl Driver<'_> {
         let index = self.printed((source, granted.as_deref()), *ability, one)?;
         let src = self.handle(source)?;
         let index = self.mode_index(&src, *ability, modes, index);
+        let named_x = x.is_some();
         let (each, x) = &self.each_mana((producing, more), modes, (&src, index), *x);
         let mana = matches!(&src, Arg::Handle(h) if self.eng.is_mana_ability(h, index));
         let prep = self.begin_activation_pay(at, *by, mana)?;
         let made = mana.then(|| self.pool_of(*by)).transpose()?;
+        let row = self.eng.auto_choice_log().map_or(0, |(tail, _)| tail);
         // CR 605.3b: a mana ability never uses the stack, so it preserves held
         // stack items and leaves any trigger it caused for the case's passes.
         let res_to = (!*hold && !mana).then_some(0);
@@ -645,11 +696,10 @@ impl Driver<'_> {
         if let Some(paid) = paid {
             self.comes_to(*by, &src, paid, (source.as_str(), costs.as_slice()))?;
         }
-        self.made_each((producing, more), *by, made.as_ref())?;
-        if self.cost_stage_pending()? {
-            // CR 602.2b: the cost is still open; a `payment cancel` next backs out of it.
-            let cancels = self.next_cancels(at, *by).then_some(());
-            return cancels.ok_or_else(|| Refusal::illegal("incomplete cost payment"));
+        let unsaid = named_x && self.has_a_colour_choice((source, granted.as_deref()), *ability);
+        let mark = made.as_ref().map(|m| (m, row));
+        if self.cost_left_open((at, *by), (producing, more), mark, unsaid)? {
+            return Ok(());
         }
         // With modes or divisions the targets come later in the engine's own order.
         if complete || modes.is_empty() {
@@ -675,6 +725,14 @@ impl Driver<'_> {
     #[cold]
     #[inline(never)]
     fn announces_x(&self, by: usize, args: &[Arg]) -> bool {
+        if let (Some(Arg::Handle(h)), Some(Arg::Int(index))) = (args.first(), args.get(2))
+            && let Ok(index) = u8::try_from(*index)
+        {
+            let mut probe = self.probe();
+            if probe.as_mut().is_some_and(|p| p.eng.announces_x(h, index)) {
+                return true;
+            }
+        }
         let taken = |args: Vec<Arg>| {
             let mut probe = self.probe()?;
             probe.eng.set_autopay(false);
@@ -786,6 +844,29 @@ impl Driver<'_> {
         Ok(out)
     }
 
+    /// Checks the mana of the ability just activated and whether its cost is
+    /// still open, which only a `payment cancel` next backs out of (CR 602.2b).
+    fn cost_left_open(
+        &mut self,
+        (at, by): (usize, usize),
+        named: (&Option<String>, &[String]),
+        made: Option<(&[u32; 6], u64)>,
+        unsaid: bool,
+    ) -> Result<bool, Refusal> {
+        self.made_each(named, by, made, unsaid)?;
+        let cancels = self.next_cancels(at, by);
+        if cancels {
+            self.owed = None;
+        }
+        if !self.cost_stage_pending()? {
+            return Ok(false);
+        }
+        if !cancels {
+            return Err(Refusal::illegal("incomplete cost payment"));
+        }
+        Ok(true)
+    }
+
     /// Activates a mana ability while a `kind::PAY` ask is open (CR 605.3a)
     /// without consuming following payment actions or settling the stack.
     fn activate_during_pay_ask(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
@@ -815,8 +896,9 @@ impl Driver<'_> {
             (&each, Vec::new(), &[]),
             (self.cost_handles(costs)?, &src),
         );
+        let row = self.eng.auto_choice_log().map_or(0, |(tail, _)| tail);
         self.apply_activate(at, *by, (&src, held), args, false)?;
-        self.made_each((producing, more), *by, Some(&before))?;
+        self.made_each((producing, more), *by, Some((&before, row)), false)?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }

@@ -1113,8 +1113,22 @@ fn disjoint(parts: &[ObjSet]) -> bool {
         ObjSet::Zone { zone, .. } => Some(*zone),
         _ => None,
     };
-    let at = |(i, p)| zone(p).is_some_and(|z| !parts[..i].iter().any(|q| zone(q) == Some(z)));
-    parts.iter().enumerate().all(at)
+    // CR 608.2c, 115.1: a chosen target beside a zone, one pick among both, is a target
+    // object, and the cards a reveal showed are the moved set, neither a second zone; the
+    // union holds each as a set of objects.
+    let target = |p: &ObjSet| {
+        matches!(
+            p,
+            ObjSet::One(ObjRef::Target(_))
+                | ObjSet::One(ObjRef::TargetBecame(_))
+                | ObjSet::Moved(_)
+                | ObjSet::MovedWhere(..)
+        )
+    };
+    parts.iter().enumerate().all(|(i, p)| match zone(p) {
+        Some(z) => !parts[..i].iter().any(|q| zone(q) == Some(z)),
+        None => target(p),
+    })
 }
 
 /// Whether `v` is a `Zone` object set whose `scope.Players.players` is a `Union`.
@@ -1622,8 +1636,9 @@ fn how_it_came(f: &Filter) -> bool {
 }
 
 /// Lowers `ObjectSet::Matching { filter, objects }` when `filter` passes
-/// [`present_state_only`] and `objects` lowers to an [`ObjSet::Zone`]
-/// (CR 109.2, 506.4, 608.2c), or to a union of them, each arm tested.
+/// [`present_state_only`] and `objects` lowers to an [`ObjSet::Zone`] or a set
+/// of objects an earlier instruction revealed (CR 109.2, 506.4, 608.2c), or to
+/// a union of them, each arm tested.
 fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
     let f_node = a.get("filter").unwrap_or(&Value::Null);
     if a.get("objects").and_then(kind) == Some("EventGroup") {
@@ -1647,6 +1662,18 @@ fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
             players,
             filter: and(filter, pred.clone()),
         }),
+        // CR 608.2c: the cards a reveal showed, narrowed by the same test.
+        // Wrong lowering (scenario mutant, CR 608.2c): every card revealed passes.
+        ObjSet::Moved(k) if crate::toggle::on("shown-hand-filter-ignored") => {
+            Some(ObjSet::Moved(k))
+        }
+        ObjSet::Moved(k) => Some(ObjSet::MovedWhere(k, Box::new(pred.clone()))),
+        ObjSet::MovedWhere(k, filter) => {
+            Some(match crate::toggle::on("shown-hand-filter-ignored") {
+                true => ObjSet::MovedWhere(k, filter),
+                false => ObjSet::MovedWhere(k, Box::new(and(*filter, pred.clone()))),
+            })
+        }
         _ => None,
     };
     let set = match set(a.get("objects").unwrap_or(&Value::Null)) {

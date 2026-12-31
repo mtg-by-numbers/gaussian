@@ -49,8 +49,8 @@ impl Driver<'_> {
                 [one] => self.named_top_card(*by, one),
                 _ => Ok(false),
             },
-            Act::ChooseWord { by, word, .. } => match boolean(word) {
-                Some(yes) => Ok(self.pile(*by, yes)? || self.no_outside_card(*by, yes)?),
+            Act::ChooseWord { by, of, word, .. } => match boolean(word) {
+                Some(yes) => Ok(self.pile(*by, yes)? || self.no_outside_card(*by, of, yes)?),
                 None => Ok(false),
             },
             _ => Ok(false),
@@ -176,7 +176,7 @@ impl Driver<'_> {
     /// which the engine never offers, then the discard (CR 701.48a). A first
     /// `false` of two says nothing to an optional pick from the hand, and with
     /// an empty hand, where nothing is asked, neither boolean does.
-    fn no_outside_card(&mut self, by: usize, yes: bool) -> Result<bool, Refusal> {
+    fn no_outside_card(&mut self, by: usize, of: &str, yes: bool) -> Result<bool, Refusal> {
         let word_by = |a: Option<&Act>| match a {
             Some(Act::ChooseWord { by: b, word, .. }) if *b == by => boolean(word),
             _ => None,
@@ -186,13 +186,30 @@ impl Driver<'_> {
             .at
             .checked_sub(1)
             .and_then(|i| self.case.actions.get(i));
-        let second = word_by(last) == Some(false);
-        let first = !yes && next.is_some() && !second;
+        let before = self
+            .at
+            .checked_sub(2)
+            .and_then(|i| self.case.actions.get(i));
+        let second = word_by(last) == Some(false) && word_by(before) != Some(false);
+        let first = !yes && next.is_some() && word_by(last) != Some(false);
         if !first && !second {
             return Ok(false);
         }
+        // Only a card that says "learn" has these two answers, and only its controller's.
+        let Some(h) = self.handles.get(of).cloned() else {
+            return Ok(false);
+        };
+        let slot = self.eng.handle_slot(&h);
         let p = self.pending_choice()?;
         let r = self.read()?;
+        let theirs = r
+            .zones
+            .iter()
+            .flat_map(|z| &z.2)
+            .any(|o| Some(o.slot) == slot && usize::from(o.controller) == by);
+        if !theirs || !self.eng.learns(&h) {
+            return Ok(false);
+        }
         let hand = objects(&r, Zone::Hand, by);
         match p {
             None => Ok(hand.is_empty() && r.decision.is_some_and(|d| d.1 == "priority")),

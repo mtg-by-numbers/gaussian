@@ -18,6 +18,9 @@ const EVERY: &str = "a61ef0cc-1da9-49f9-b0dc-01cf9f6205be";
 const ISLAND: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
 const FOREST: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
 
+/// An instant that deals 3 damage.
+const BOLT: &str = "4457ed35-7c10-48c8-9776-456485fdf070";
+
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
         return true;
@@ -120,9 +123,10 @@ fn the_only_token_an_instruction_acts_on_may_be_named() {
 const HUNGRY: &str = "f7971f22-2689-4c6f-9fea-1afc4f5afed3";
 
 /// CR 608.2d, 118.12: with nothing to discard the engine offers no choice. The
-/// case's `false` is what happened, once; its `true` is not possible.
+/// case's `false` and `true` leave the same game, said once, by the player who
+/// would have discarded and of the creature that asked.
 #[test]
-fn an_offer_with_nothing_to_take_may_be_declined() {
+fn an_offer_with_nothing_to_take_is_answered_once() {
     if !have_release() {
         return;
     }
@@ -130,12 +134,17 @@ fn an_offer_with_nothing_to_take_may_be_declined() {
         + &card("subject", HUNGRY, "A", "hand")
         + &card("bear", BEAR, "A", "hand");
     let cast = "A cast $subject;";
-    let no = "A choose for $subject choice 0 = false;";
-    legal(&state, &format!("{cast}\n{no}"), &["$subject.zone = A.graveyard"]);
-    let yes = "A choose for $subject choice 0 = true;";
-    for wrong in [format!("{cast}\n{yes}"), format!("{cast}\n{no}\n{no}\n{no}"), no.to_owned()] {
-        let (code, out) = run(&state, &wrong);
-        assert_ne!(code, Code::Legal, "{wrong}\n{out}");
+    for word in ["true", "false"] {
+        let answer = format!("A choose for $subject choice 0 = {word};");
+        legal(&state, &format!("{cast}\n{answer}"), &["$subject.zone = A.graveyard"]);
+        for wrong in [
+            format!("{cast}\nB choose for $subject choice 0 = {word};"),
+            format!("{cast}\nA choose for $bear choice 0 = {word};"),
+            format!("{cast}\n{answer}\n{answer}"),
+            answer.clone(),
+        ] {
+            illegal(&state, &wrong);
+        }
     }
 }
 
@@ -389,4 +398,199 @@ fn mana_made_of_two_colours_is_an_entry_of_each() {
         "A.mana[1].amount = 3",
     ];
     legal(&state, "A attack [$d] at B;\nA cast $s;", &facts);
+}
+
+/// A creature whose enters ability mills and lets a land card be taken from
+/// among them, and one whose enters ability may search for a Plains.
+const MILLS: &str = "2b6cb199-1564-4214-b24f-624dc962c907";
+const SEEKER: &str = "a5f537f6-3254-45a3-a4e7-d4d4fd7a972d";
+
+fn four_bears() -> String {
+    let bear = |i: u8| format!("card oracle \"{BEAR}\" as $b{i} {{ owner = A; }}");
+    format!(
+        "zone A.library bottom_to_top {{ {} {} {} {} }}\n",
+        bear(1),
+        bear(2),
+        bear(3),
+        bear(4)
+    )
+}
+
+/// CR 608.2d: with no land among the milled cards nothing is asked. One answer
+/// is taken, from the controller of that ability, while nothing else has been
+/// done since it resolved.
+#[test]
+fn an_empty_pick_from_milled_cards_is_answered_once() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { green: 1, colorless: 2, red: 1 };\n".to_owned()
+        + &card("s", MILLS, "A", "hand")
+        + &card("bear", BEAR, "B", "battlefield")
+        + &card("shock", BOLT, "A", "hand")
+        + &four_bears();
+    let cast = "A cast $s;";
+    let held = "A cast $shock targeting $bear hold;";
+    for word in ["true", "false"] {
+        let answer = format!("A choose for $s choice 0 = {word};");
+        legal(&state, &format!("{cast}\n{answer}"), &["$s.counter[\"+1/+1\"] = 1"]);
+        for wrong in [
+            format!("{cast}\nB choose for $s choice 0 = {word};"),
+            format!("{cast}\n{answer}\n{answer}"),
+            format!("{cast}\nA choose for $shock choice 0 = {word};"),
+            format!("{cast}\n{held}\n{answer}"),
+        ] {
+            illegal(&state, &wrong);
+        }
+    }
+}
+
+/// CR 701.48a: only a card that says "learn" has two answers for one resolution.
+#[test]
+fn two_answers_are_no_pair_without_learn() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { green: 1, colorless: 2 };\n".to_owned()
+        + &card("s", MILLS, "A", "hand")
+        + &four_bears();
+    for word in ["true", "false"] {
+        let answer = format!("A choose for $s choice 0 = {word};");
+        legal(&state, &format!("A cast $s;\n{answer}"), &["$s.counter[\"+1/+1\"] = 1"]);
+        illegal(&state, &format!("A cast $s;\n{answer}\n{answer}"));
+    }
+}
+
+/// CR 608.2d, 701.23b: a player may search and find nothing, so both answers
+/// say something that can be; only the ability's controller says it, once.
+#[test]
+fn an_empty_search_is_accepted_or_declined_once() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { white: 1, colorless: 3 };\n".to_owned()
+        + &card("s", SEEKER, "A", "hand")
+        + &four_bears();
+    let cast = "A cast $s;";
+    for word in ["true", "false"] {
+        let answer = format!("A choose for $s choice 0 = {word};");
+        legal(&state, &format!("{cast}\n{answer}"), &["$s.zone = battlefield"]);
+        illegal(&state, &format!("{cast}\n{answer}\n{answer}"));
+        illegal(&state, &format!("{cast}\nB choose for $s choice 0 = {word};"));
+    }
+}
+
+/// CR 608.2d: a spell with no "may" has no such answer.
+#[test]
+fn a_spell_that_offers_nothing_takes_no_yes_or_no() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { red: 1 };\n".to_owned()
+        + &card("shock", BOLT, "A", "hand")
+        + &card("bear", BEAR, "B", "battlefield");
+    let cast = "A cast $shock targeting $bear;";
+    for by in ["A", "B"] {
+        for word in ["true", "false"] {
+            illegal(&state, &format!("{cast}\n{by} choose for $shock choice 0 = {word};"));
+        }
+    }
+}
+
+/// CR 616.1: the engine drops one of two alike replacements unasked, and the
+/// adapter cannot tell what it did, so no case names one.
+#[test]
+fn a_replacement_dropped_unasked_is_not_named() {
+    if !have_release() {
+        return;
+    }
+    let head = "0523e271-5e0b-4e4b-9eac-86f915d18952";
+    for (seat, by) in [("A", "B"), ("B", "B"), ("B", "A")] {
+        let state = "mana A = { red: 1 };\n".to_owned()
+            + &card("head", head, seat, "battlefield")
+            + &card("second", head, seat, "battlefield")
+            + &card("bolt", BOLT, "A", "hand")
+            + &card("theirs", BEAR, "B", "battlefield");
+        for word in ["true", "false"] {
+            let act = format!("A cast $bolt targeting $theirs;\n{by} choose for $head choice 0 = {word};");
+            illegal(&state, &act);
+        }
+    }
+}
+
+/// CR 608.2d: a "may" said of a target's controller is that player's to answer,
+/// once, when there is nothing to take; not the caster's.
+#[test]
+fn an_offer_to_a_targets_controller_is_that_players() {
+    if !have_release() {
+        return;
+    }
+    // A sorcery that exiles an opponent's permanent; that player may put a
+    // permanent card from their hand onto the battlefield.
+    let exile = "25fcf381-6f0a-49ef-9c41-f202be7d8368";
+    let state = "mana A = { white: 2 };\n".to_owned()
+        + &card("s", exile, "A", "hand")
+        + &card("bear", BEAR, "B", "battlefield");
+    let cast = "A cast $s targeting $bear;";
+    for word in ["true", "false"] {
+        let answer = format!("B choose for $s choice 0 = {word};");
+        legal(&state, &format!("{cast}\n{answer}"), &["$bear.zone = exile"]);
+        illegal(&state, &format!("{cast}\n{answer}\n{answer}"));
+        illegal(&state, &format!("{cast}\nA choose for $s choice 0 = {word};"));
+    }
+}
+
+/// CR 608.2d, 701.20a: a choice that is not of mana may be left open with
+/// nothing to choose from; a colour of mana may not.
+#[test]
+fn only_a_colour_of_mana_must_be_named() {
+    if !have_release() {
+        return;
+    }
+    let sage = card("sage", "d82618e7-494a-46d0-a19e-9cc647f96cfe", "A", "battlefield");
+    illegal(&sage, "A activate $sage ability printed 1;");
+}
+
+/// CR 608.2d, 707.10a: the copy that offered its target's controller nothing is
+/// answered by that player, by the number it was made with, though it is gone.
+#[test]
+fn a_resolved_copy_takes_the_answer_of_its_targets_controller() {
+    if !have_release() {
+        return;
+    }
+    // An instant that prevents a creature's damage; its controller may sacrifice
+    // a land to copy it.
+    let chain = "d7b476ed-fc50-4804-8375-488a9e2ab184";
+    let state = "mana A = { white: 1, colorless: 1 };\n".to_owned()
+        + &card("chain", chain, "A", "hand")
+        + &card("mine", BEAR, "A", "battlefield")
+        + &card("theirs", BEAR, "B", "battlefield")
+        + &card("forest", FOREST, "B", "battlefield");
+    let copy = format!(
+        "A cast $chain targeting $theirs hold;\n{RESOLVE}B choose for $chain choice 0 = true;\n\
+         B choose for $chain choice 0 = [$forest];\nB choose for $chain choice 0 = true;\n\
+         B choose for $chain choice 0 = $mine;\n{RESOLVE}"
+    );
+    let answer = "A choose for $created_copy_1 choice 0 = false;";
+    legal(&state, &format!("{copy}{answer}"), &["$forest.zone = B.graveyard"]);
+    illegal(&state, &format!("{copy}{answer}\n{answer}"));
+    illegal(&state, &format!("{copy}B choose for $created_copy_1 choice 0 = false;"));
+    let (code, out) = run(&state, &format!("{copy}A choose for $created_copy_2 choice 0 = false;"));
+    assert_ne!(code, Code::Legal, "{out}");
+}
+
+/// CR 106.1b, 605.3b: "mana of any one colour" asks for a colour with no word for
+/// it, and a case that names none names no game.
+#[test]
+fn a_counted_mana_of_any_one_colour_needs_the_colour() {
+    if !have_release() {
+        return;
+    }
+    // {1}, Remove X ki counters: Add X mana of any one color.
+    let spirit = "f73f8eca-55fe-418f-a244-29ef82cfc47c";
+    let state = format!(
+        "mana A = {{ colorless: 1 }};\ncard oracle \"{spirit}\" as $src {{ counters = {{\"ki\": 3}}; \
+         owner = A; controller = A; zone = battlefield; }}\n"
+    );
+    illegal(&state, "A activate $src ability printed 2 choosing { variable x = 2; };");
 }

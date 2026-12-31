@@ -181,7 +181,7 @@ impl Exec<'_> {
                 self.turn_face_up(g, si, pc)
             }
             Opcode::SetFace => {
-                let probe = gx_prog::op::face_can::unpack(Self::imm(c));
+                let probe = gx_prog::op::face_can::dest(Self::imm(c));
                 let Some(si) = self
                     .val(routine, a, pc, op)?
                     .and_then(|v| live_existing(g, v))
@@ -670,6 +670,84 @@ impl Exec<'_> {
             .map(|()| None)
     }
 
+    /// The `SET_FACE` turn-up probe: sets register `dst` to 1 when slot `si` is a face-down
+    /// permanent on the battlefield whose card is not an instant or sorcery (CR 701.40g,
+    /// 701.58g, 708.8); a spell card is revealed and left face down (CR 701.58g). With `card`,
+    /// the register instead says whether the printed card, its front face, is a creature card:
+    /// no effect on the permanent counts (CR 701.20a, 708.2a), and a token is no card.
+    pub(super) fn turn_up_probe<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        si: usize,
+        (dst, card): (u8, bool),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (n, slot, pile) = {
+            let (r, (piles, _)) = g.regions_piles();
+            let Some(s) = r.slots.get(si).copied() else {
+                self.set(Arg::Reg(dst), 0);
+                return Ok(());
+            };
+            let pile = (s.pile.checked_sub(1)).and_then(|p| piles.get(usize::from(p)).copied());
+            (r.n, s, pile)
+        };
+        let down = slot.zone == zone::battlefield(n) && slot.status & status::FACE_DOWN != 0;
+        if !down {
+            self.set(Arg::Reg(dst), 0);
+            return Ok(());
+        }
+        if card {
+            let creature = crate::control::combat::ty::CREATURE;
+            let is = slot.status & status::TOKEN == 0
+                && self.prog_face(slot.card, 0).types & creature != 0;
+            self.set(Arg::Reg(dst), u32::from(is));
+            return Ok(());
+        }
+        let face = if slot.status & (status::TOKEN | status::COPY | status::FLIPPED) == 0 {
+            0
+        } else {
+            slot.face
+        };
+        let parts = (pile.iter()).flat_map(|p| (1..usize::from(p.len)).map(|i| pile_comp(p, i)));
+        if self.spell_down(slot.card, face, parts) {
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: slot.incarnation,
+            };
+            let all = (1u32 << n) - 1;
+            self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc)?;
+            self.set(Arg::Reg(dst), 0);
+            return Ok(());
+        }
+        // CR 101.2, 701.40g: nor does what an effect keeps from being turned face up.
+        let up = Event::new(K::TurnFaceUp, 0).with_a(
+            ObjRef {
+                slot: si as u16,
+                incarnation: slot.incarnation,
+            }
+            .to_u32(),
+        );
+        let can = gx_state::mutant::on("turn-up-effect-ignores-cant") || !self.barred(g, d, &up);
+        self.set(Arg::Reg(dst), u32::from(can));
+        Ok(())
+    }
+
+    /// Whether the face-down permanent `card`/`face`, with merged parts `parts`, is
+    /// represented by an instant or sorcery card (CR 701.40g, 701.58g, 731.2g).
+    fn spell_down<I: Iterator<Item = u32>>(&self, card: u16, face: u8, parts: I) -> bool {
+        // Engine point (CR 701.40g, 701.58g): wrong, an instant or sorcery
+        // card turns face up.
+        let spell = self.prog_face(card, face).types & SPELL_TYPES != 0
+            || parts
+                .into_iter()
+                .any(|c| self.prog_face(comp_card(c), 0).types & SPELL_TYPES != 0);
+        spell && !gx_state::mutant::on("spell-turns-face-up")
+    }
+
     /// Turns face-down battlefield permanent `si` face up (CR 708.8), or if
     /// its revealed face is an instant or sorcery card, reveals it to all
     /// players and leaves it face down without emitting `TurnFaceUp`
@@ -700,15 +778,9 @@ impl Exec<'_> {
         } else {
             slot.face
         };
-        // Engine point (CR 701.40g, 701.58g): wrong, an instant or sorcery
-        // card turns face up.
         // CR 731.2g: nor does a merged permanent with such a card under its top.
-        let mut parts =
-            (pile.iter()).flat_map(|p| (1..usize::from(p.len)).map(|i| pile_comp(p, i)));
-        if (self.prog_face(slot.card, face).types & SPELL_TYPES != 0
-            || parts.any(|c| self.prog_face(comp_card(c), 0).types & SPELL_TYPES != 0))
-            && !gx_state::mutant::on("spell-turns-face-up")
-        {
+        let parts = (pile.iter()).flat_map(|p| (1..usize::from(p.len)).map(|i| pile_comp(p, i)));
+        if self.spell_down(slot.card, face, parts) {
             let all = (1u32 << n) - 1;
             return self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc);
         }

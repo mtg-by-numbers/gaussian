@@ -431,6 +431,7 @@ impl super::Mutation {
             Self::LibraryEnds(m) => super::library_ends::toggle(m),
             Self::OwnFlash(m) => super::own_flash::toggle(m),
             Self::AsResolves(m) => super::as_resolves::toggle(m),
+            Self::DrawWhole(m) => super::draw_whole::toggle(m),
             _ => None,
         }
     }

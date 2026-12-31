@@ -294,6 +294,9 @@ pub(crate) struct Text<'s> {
     trigger: bool,
     /// The zone `ObjRef::SourceBecame` is found in ([`became_in`]).
     became: Zone,
+    /// The register that says whether the source was still there to be exiled, for a body that
+    /// then casts the card it became ([`follow::moves_source`]).
+    was_there: Option<u8>,
     /// It read `PlayerRef::EventSubject` ([`Compiled::reads_event_subject`]).
     reads_event_subject: bool,
     /// The second property the body reads of the paid object: the engine
@@ -492,7 +495,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let Some(e) = players::picked(e, t) {
         return line(&e, c, t);
     }
-    follow::moves_source(e, t);
+    follow::moves_source(e, c, t)?;
     if let Some(r) = word::line(e, c, t).or_else(|| word_library::effect(e, c, t)) {
         return r;
     }
@@ -950,6 +953,7 @@ fn new_text<'s>(
         effects: &b.effects,
         trigger,
         became,
+        was_there: None,
         reads_event_subject: false,
         paid_second: targets::paid_second(b),
         paid_object: kind.paid_object,

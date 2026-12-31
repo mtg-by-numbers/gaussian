@@ -19,8 +19,9 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::library::{Chosen, Library};
 use gx_ir::value::{Cmp, Value};
+pub(in crate::routine) use needs::source_there;
 pub(in crate::routine) use needs::{can, can_be_impossible};
-use needs::{found, no_target, source_there};
+use needs::{found, no_target};
 
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
@@ -687,15 +688,7 @@ pub(super) fn possible(
             t.lines.push(format!("COUNT_SET r{n}, s0, #0"));
             format!("r{n}")
         }
-        [Effect::Pick(x), ..]
-            if !x.up_to
-                && x.also.is_empty()
-                && crate::routine::results::read(&x.from).is_some()
-                && !crate::toggle::on("may-put-nothing-asks") =>
-        {
-            let n = gx_ir::value::Value::Count(Box::new(x.from.clone()));
-            crate::routine::amount(&n, c, t)?
-        }
+        [Effect::Pick(x), ..] if let Some(n) = pick_count(x, c, t)? => n,
         // A permanent that has left, or a player who has or isn't a legal target now, is no choice
         // when every step after it hangs on it.
         [
@@ -728,6 +721,62 @@ pub(super) fn possible(
         },
     };
     Ok(Some((can, mark)))
+}
+
+/// [`possible`] of a pick that must take something: from a union of targets and other sets
+/// ([`beside_count`]: "a nonland card from their hand or the chosen creature", asked while any of
+/// them is there, with the target gone or none chosen too; CR 608.2b, 608.2d), else from the set
+/// an earlier instruction left. `None` for any other pick.
+fn pick_count(
+    x: &gx_ir::effect::Pick,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    if x.up_to || !x.also.is_empty() {
+        return Ok(None);
+    }
+    if needs::beside_target(&x.from) {
+        return beside_count(&x.from, c, t).map(Some);
+    }
+    if crate::routine::results::read(&x.from).is_none() || crate::toggle::on("may-put-nothing-asks")
+    {
+        return Ok(None);
+    }
+    let n = gx_ir::value::Value::Count(Box::new(x.from.clone()));
+    crate::routine::amount(&n, c, t).map(Some)
+}
+
+/// The register that is not 0 while the pick from `s`, a union of targets and other sets, has
+/// something to take: the cards of the other sets counted, or 1 while a target is there (a target
+/// that is gone, illegal or none leaves its register dead, which skips `JUMP_IF`).
+fn beside_count(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let ObjSet::Union(parts) = s else {
+        return Err("compile:pick beside a target".into());
+    };
+    let n = t.reg()?;
+    // Test-only wrong compile (CR 608.2d): the pick is asked with nothing to take.
+    let start = u8::from(crate::toggle::on("pick-beside-target-asks-with-nothing"));
+    t.lines.push(format!("LOAD r{n}, #{start}"));
+    for part in parts {
+        match part {
+            // Test-only wrong compile (CR 608.2b): a target that is there does not count.
+            ObjSet::One(ObjRef::Target(_))
+                if crate::toggle::on("pick-beside-target-not-counted") => {}
+            ObjSet::One(ObjRef::Target(i)) => {
+                let o = t.copy(*i);
+                let at = t.pc();
+                t.lines.push(format!("JUMP_IF r{o}, #{}", at + 2));
+                t.lines.push(format!("JUMP #{}", at + 3));
+                t.lines.push(format!("LOAD r{n}, #1"));
+            }
+            other => {
+                let count = gx_ir::value::Value::Count(Box::new(other.clone()));
+                let more = crate::routine::amount(&count, c, t)?;
+                t.lines.push(format!("MAX r{n}, r{n}, {more}"));
+            }
+        }
+    }
+    Ok(format!("r{n}"))
 }
 
 /// [`possible`] of a first step whose own act the game can make impossible ([`can_be_impossible`], and

@@ -624,7 +624,7 @@ fn written(op: Opcode, (i, slot): (usize, Slot), n: u16) -> Option<Set> {
         (Opcode::ExchangeLife, Slot::IndexOr) => Some(bit(gx_prog::op::life_for::unpack(n).0)),
         // CR 608.2c, 701.27, 701.28: a `SET_FACE` probe writes whether it can turn.
         (Opcode::SetFace, Slot::Index) if i == 2 => {
-            Some(gx_prog::op::face_can::unpack(n).map_or(0, bit))
+            Some(gx_prog::op::face_can::dest(n).map_or(0, bit))
         }
         // CR 701.25a: how many cards a surveil kept on top.
         (Opcode::Surveil, Slot::IndexOr) => Some(bit(n as u8)),

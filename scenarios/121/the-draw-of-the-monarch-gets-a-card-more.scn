@@ -1,0 +1,54 @@
+# p1's creature (Oracle id 58582fac) adds a card to each instruction to draw while p1 has one card or none
+# in hand. p1 becomes the monarch (Oracle id 9684447a) and has no card in hand at the end step: the
+# monarch's card becomes two.
+scenario the-draw-of-the-monarch-gets-a-card-more
+cites 121.2a 726.2
+source cr-rule 121.2a
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Deep Sphinx" oracle 58582fac-4c42-4a1c-9ab1-4a892b500da4
+def "Crown Hall" oracle 9684447a-5955-4bc7-8ad0-8bb8b316873b
+
+[setup]
+card p1 battlefield "Deep Sphinx" as @s
+card p1 battlefield "Crown Hall" as @w
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+count p2 hand 0
+count p3 hand 0
+count p4 hand 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p2 hand 0
+count p3 hand 0
+count p4 hand 0

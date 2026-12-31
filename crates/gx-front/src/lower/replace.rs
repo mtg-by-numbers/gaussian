@@ -88,7 +88,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     } else if let Some(enter) = event.get("Enter") {
         entering(enter, x)?
     } else if event.get("Measured").is_some() || event.get("EachPoint").is_some() {
-        super::replace_body::repl(event, x)?
+        super::replace_body::repl(event, x).or_else(|| super::replace_draw::whole(event, x))?
     } else if let Some(object) = event.get("Object") {
         super::replace_dies::leaves_exiled(object, x)
             .or_else(|| super::replace_draw::of_object(object, x))?
@@ -123,6 +123,7 @@ fn of_player(event: &Value, x: &Value) -> Option<Repl> {
         .or_else(|| super::replace_draw::repl(player, x))
         .or_else(|| super::replace_draw::loss(player, x))
         .or_else(|| super::replace_draw::scry(player, x))
+        .or_else(|| super::replace_draw::whole(event, x))
         .or_else(|| roll_extra_die(player, x))
         .or_else(|| deed(player, x))
 }

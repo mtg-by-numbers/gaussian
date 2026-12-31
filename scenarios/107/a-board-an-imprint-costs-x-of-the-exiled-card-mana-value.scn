@@ -1,0 +1,60 @@
+# Four seats. An activated ability whose cost is X, where the text sets X to
+# the mana value of the exiled card (CR 107.3c, 602.2b): a case that names
+# that X is right, and one that names another number is refused.
+scenario a-board-an-imprint-costs-x-of-the-exiled-card-mana-value
+cites 107.3c 602.2b 607.2a
+source cr-rule 107.3c
+seats 4
+tag oracle multiplayer activated cost imprint
+def "Portal Stand-in" oracle 7f3b6c25-b855-4ea5-a8ad-d954a6cdffb7
+def "Stone Stand-in" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Peak Stand-in" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Portal Stand-in" as @portal
+card p1 hand "Stone Stand-in" as @stone
+card p1 battlefield "Peak Stand-in" as @m1
+card p1 hand "Peak Stand-in" as @m2
+mana p1 {4}{4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @portal
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @stone
+
+[expect]
+zone @stone exile
+zone @portal battlefield
+
+[actions]
+p1 play @m2
+
+[expect]
+offered activate @portal
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @portal x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @portal
+pool p1 4
+count p1 battlefield 4

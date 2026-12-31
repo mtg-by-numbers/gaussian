@@ -41,6 +41,35 @@ group! {
     /// A free cast of the card a top-of-library exile moved drops the free-cast
     /// flag and requires its mana cost (wrong, CR 118.9, 608.2g).
     ExiledPlayCardsNotFree,
+    /// The one card a search put in exile is never moved or cast as a set of one:
+    /// the instruction that reads it does nothing (wrong, CR 400.7j).
+    SearchedOneCardMovesNothing,
+    /// The source card an effect exiled and then casts without paying is read as
+    /// the old source object, not the card it became (wrong, CR 400.7j).
+    SourceBecameCastAsOldSource,
+    /// The test of a directly revealed card inverts its filter, so a creature card
+    /// fails it (wrong, CR 608.2c, 701.20a).
+    DirectRevealInvertsFilter,
+    /// "If it's a creature card" of a revealed face-down permanent asks the 2/2 creature it is
+    /// while face down, not its card (wrong, CR 701.20a, 708.2a).
+    RevealedCardTestReadsPermanent,
+    /// "Exile it, then you may cast it" offers the card a source that left in response became
+    /// elsewhere (wrong, CR 400.7).
+    LeftSourceCastAnyway,
+    /// A pick among a target and other cards is asked only while the target is there (wrong,
+    /// CR 608.2b).
+    PickBesideTargetWaitsForTarget,
+    /// A target that is there does not make a pick among it and other cards possible (wrong,
+    /// CR 608.2b, 608.2d).
+    PickBesideTargetNotCounted,
+    /// A pick among a target and other cards is asked with nothing to take (wrong, CR 608.2d).
+    PickBesideTargetAsksWithNothing,
+    /// A direct reveal shows the source instead of the revealed object (wrong,
+    /// CR 701.20a, 608.2c).
+    DirectRevealShowsSource,
+    /// A card exiled from a hand until its source leaves returns to the battlefield
+    /// instead of its owner's hand (wrong, CR 610.3).
+    UntilPickedReturnsBattlefield,
     /// A "until the end of your next turn" cast permission on an exiled card
     /// expires at the end of the current turn instead (wrong, CR 611.2a).
     MayPlayUntilThisTurn,
@@ -162,6 +191,56 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[EXILE_LAND, EXILE_NEXT],
     ),
     (M::ExiledPlayCardsNotFree, &["608.2g"], &[EXILE_FREE]),
+    (
+        M::SearchedOneCardMovesNothing,
+        &["400.7j"],
+        &["a-real-bargained-search-exiles-and-casts"],
+    ),
+    (
+        M::SourceBecameCastAsOldSource,
+        &["400.7j"],
+        &["a-granted-turn-up-reveals-and-exiles-an-instant"],
+    ),
+    (
+        M::DirectRevealInvertsFilter,
+        &["701.20a"],
+        &["a-real-reveal-of-face-down-creature-allows-turn-up"],
+    ),
+    (
+        M::RevealedCardTestReadsPermanent,
+        &["701.20a"],
+        &["a-real-revealed-noncreature-card-stays-face-down"],
+    ),
+    (
+        M::LeftSourceCastAnyway,
+        &["400.7"],
+        &["a-granted-turn-up-of-a-creature-that-left-does-nothing"],
+    ),
+    (
+        M::PickBesideTargetWaitsForTarget,
+        &["608.2b"],
+        &["a-real-hand-is-still-revealed-when-the-chosen-creature-left"],
+    ),
+    (
+        M::PickBesideTargetNotCounted,
+        &["608.2b"],
+        &["a-real-creature-may-be-exiled-when-the-opponent-is-an-illegal-target"],
+    ),
+    (
+        M::PickBesideTargetAsksWithNothing,
+        &["608.2d"],
+        &["a-real-pick-with-no-nonland-card-and-the-creature-gone-asks-nothing"],
+    ),
+    (
+        M::DirectRevealShowsSource,
+        &["701.20a"],
+        &["a-real-reveal-of-face-down-creature-allows-turn-up"],
+    ),
+    (
+        M::UntilPickedReturnsBattlefield,
+        &["610.3"],
+        &["a-real-exiled-hand-card-returns-to-hand-and-creature-to-battlefield"],
+    ),
     (M::MayPlayUntilThisTurn, &["406.1"], &[EXILE_NEXT]),
     (
         M::ReturnedObjectIsTheOldOne,
@@ -207,6 +286,16 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ManifestedObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledPlayCardsNotFree, "gx-compile::routine::play_shown"),
+    (M::SearchedOneCardMovesNothing, "gx-compile::routine::mill_this_way"),
+    (M::SourceBecameCastAsOldSource, "gx-compile::routine::play_shown"),
+    (M::DirectRevealInvertsFilter, "gx-compile::routine::flow"),
+    (M::RevealedCardTestReadsPermanent, "gx-compile::routine::flow"),
+    (M::LeftSourceCastAnyway, "gx-compile::routine::follow"),
+    (M::PickBesideTargetWaitsForTarget, "gx-compile::routine::flow::may"),
+    (M::PickBesideTargetNotCounted, "gx-compile::routine::flow::may"),
+    (M::PickBesideTargetAsksWithNothing, "gx-compile::routine::flow::may"),
+    (M::DirectRevealShowsSource, "gx-compile::routine::drawn_lines"),
+    (M::UntilPickedReturnsBattlefield, "gx-compile::routine::until"),
     (M::MayPlayUntilThisTurn, "gx-compile::routine::cast_permit"),
     (M::ReturnedObjectIsTheOldOne, "gx-compile::routine::regs"),
     (M::HeldReturnedIsTheSource, "gx-compile::routine::delayed_trigger"),
@@ -232,6 +321,16 @@ pub const fn toggle(m: M) -> &'static str {
         M::ManifestedObjectIsTheSource => "manifested-object-is-the-source",
         M::ExiledObjectIsTheSource => "exiled-object-is-the-source",
         M::ExiledPlayCardsNotFree => "exiled-play-cards-not-free",
+        M::SearchedOneCardMovesNothing => "searched-one-card-moves-nothing",
+        M::SourceBecameCastAsOldSource => "source-became-cast-as-old-source",
+        M::DirectRevealInvertsFilter => "direct-reveal-inverts-filter",
+        M::RevealedCardTestReadsPermanent => "revealed-card-test-reads-permanent",
+        M::LeftSourceCastAnyway => "left-source-cast-anyway",
+        M::PickBesideTargetWaitsForTarget => "pick-beside-target-waits-for-target",
+        M::PickBesideTargetNotCounted => "pick-beside-target-not-counted",
+        M::PickBesideTargetAsksWithNothing => "pick-beside-target-asks-with-nothing",
+        M::DirectRevealShowsSource => "direct-reveal-shows-source",
+        M::UntilPickedReturnsBattlefield => "until-picked-returns-battlefield",
         M::MayPlayUntilThisTurn => "may-play-until-this-turn",
         M::ReturnedObjectIsTheOldOne => "returned-object-is-the-old-one",
         M::HeldReturnedIsTheSource => "held-returned-is-the-source",

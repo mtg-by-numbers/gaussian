@@ -652,6 +652,38 @@ fn a_draw_becomes_a_card_revealed_and_then_moved_or_drawn() {
     assert!(read(&top("Exile")).is_err());
 }
 
+/// CR 121.2a, 616.1g: all the cards of one instruction are replaced at once: any number of yours by that many and
+/// one, two or more of an opponent's by a card for each of you. What says neither keeps the refusal.
+#[test]
+fn a_whole_instruction_to_draw_is_replaced_by_a_text() {
+    use gx_front::ir::ability::Replaced;
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let more = format!(r#"{{"kind":"Add","args":[{{"kind":"EventAmount"}},{one}]}}"#);
+    let of = |a: &Value| match ability::ability(a) {
+        Ok(Ability::Replacement(Repl::TextInstead(Replaced::Draws(who, least), _))) => Some((who, least)),
+        _ => None,
+    };
+    let yours = player_event("DrawCards", YOU, &[operation("Draw", &more, YOU)]);
+    assert_eq!(of(&yours), Some((PlayerSet::One(PlayerRef::You), 1)));
+    let player = |cmp: &str| {
+        format!(
+            r#"{{"Measured":{{"amount":{{"kind":"Constant","args":2}},"comparison":"{cmp}","event":{{"Player":{{"event":"DrawCards","players":{OPPONENTS}}}}}}}}}"#
+        )
+    };
+    let both = [
+        effect(0, &modify(r#""Cancel""#)),
+        effect(1, &operation("Draw", one, YOU)),
+        effect(1, &operation("Draw", one, THAT_PLAYER)),
+    ];
+    let measured = |cmp| of(&replacement("Battlefield", &player(cmp), &both));
+    assert_eq!(
+        measured("GreaterOrEqual"),
+        Some((PlayerSet::Opponents(PlayerRef::You), 2))
+    );
+    assert_eq!(measured("LessOrEqual"), None);
+}
+
 /// CR 614.6: an opponent's draw is replaced by what the replacement's controller does; that player
 /// drawing instead of the controller keeps the refusal.
 #[test]
