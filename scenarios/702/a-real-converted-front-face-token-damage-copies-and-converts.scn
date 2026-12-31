@@ -1,0 +1,87 @@
+# CR 702.162a, 701.28a: exercises both faces of cc18e782 across four seats: casting an odd-MV spell while
+# converted converts it to its front face and creates a 3/3 black Robot artifact creature token with menace and
+# deathtouch; when a creature token p1 controls deals 2 combat damage to an opponent, the front face exiles a
+# mana-value-2 instant from that player's graveyard, copies it, casts the copy without paying its mana cost,
+# and converts cc18e782 back to its back face.
+scenario a-real-converted-front-face-token-damage-copies-and-converts
+cites 702.162a 701.28a
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "One Instant" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Two Instant" oracle dc4a4996-108a-4aac-850f-2d9f76403446
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card E" as @e
+card p1 hand "One Instant" as @opt
+card p1 battlefield "Bear" as @tok token
+card p2 graveyard "Two Instant" as @boom
+await-copy @c @boom
+card p3 battlefield "Bear" as @target
+mana p1 {2}{W}{U}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Odd-MV spell (MV 1) -> converts @e to front face and creates 3/3 Robot token.
+p1 cast @opt target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+front-face-up @e
+tokens p1 2 creature
+
+[actions]
+# Combat on p1's turn: @tok (2/2 token) deals 2 combat damage to p2 -> front face triggers!
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @tok p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Front-face trigger targets @boom in p2's graveyard (MV 2 == 2 combat damage).
+p1 choose @boom
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Cast the copy of @boom without paying its mana cost, targeting @target -> converts @e to back face!
+p1 choose @c
+p1 choose target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @boom exile
+zone @target hand
+back-face-up @e

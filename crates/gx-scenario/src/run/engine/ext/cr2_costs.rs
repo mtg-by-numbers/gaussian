@@ -25,9 +25,13 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             mode_castable(g, h, IMPULSE, f.word == "castable-impulse")
         }
         ("castable-as" | "not-castable-as", [Arg::Handle(h), Arg::Word(w)]) => {
-            match permit_mode(w) {
-                Some((mode, face)) => cast_listed(g, h, (mode, face), f.word == "castable-as"),
-                None => Observed::Broken(format!("{}: no play permission named {w:?}", f.word)),
+            if w == "converted" {
+                converted_listed(g, h, f.word == "castable-as")
+            } else {
+                match permit_mode(w) {
+                    Some((mode, face)) => cast_listed(g, h, (mode, face), f.word == "castable-as"),
+                    None => Observed::Broken(format!("{}: no play permission named {w:?}", f.word)),
+                }
             }
         }
         ("gift-promised" | "not-gift-promised", [Arg::Handle(h)]) => {
@@ -179,8 +183,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // (the same face nibble as escape's: the record decides which it is).
         "yard-cost" => Some((YARD, 3)),
         // CR 702.146a, 702.162a: a card with disturb or More Than Meets the Eye, cast transformed
-        // (`gx_core::control::cast::origin::disturb`, face 1).
+        // (`gx_core::control::cast::origin::disturb`, face 1; limited = 8; grave-type = 9..=13).
         "disturb" | "converted" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 1)),
+        "converted-limited" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 8)),
         // CR 702.180a: a card with harmonize, cast from its owner's graveyard for that cost.
         "harmonize" => Some((FLASHBACK, 0)),
         // CR 702.127a: the aftermath half of a split card, cast from its owner's graveyard.
@@ -190,9 +195,50 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         "prepared" => Some((IMPULSE, PREPARED_FACE)),
         _ => {
             let t = ["artifact", "battle", "creature", "enchantment", "planeswalker"];
+            if let Some(i) = t
+                .iter()
+                .position(|n| w.strip_prefix("converted-") == Some(n))
+            {
+                return Some((gx_state::event::emit::cast_as::TRANSFORMED, 9 + i as u8));
+            }
             let i = t.iter().position(|n| w.strip_prefix("grave-") == Some(n))?;
             Some((GRAVE_TYPE, i as u8))
         }
+    }
+}
+
+/// Face nibbles that a converted (`TRANSFORMED`) cast may carry across all permission kinds:
+/// plain (1), limited once-each-turn (8), or per-type graveyard allowance (9..=13).
+const CONVERTED_FACES: [u8; 7] = [1, 8, 9, 10, 11, 12, 13];
+
+/// Whether the pending decision lists casting `h` converted under any permission nibble.
+fn converted_listed<G: Layout>(g: &mut Game<G>, h: &str, want: bool) -> Observed {
+    let Some(si) = g.follow(h) else {
+        return Observed::Differs("the card is in no zone".into());
+    };
+    let mut any = false;
+    for face in CONVERTED_FACES {
+        let action = code(
+            class::CAST,
+            gx_core::control::cast::operand(si as u16, face, cast_as::TRANSFORMED),
+        );
+        match g.listed(action) {
+            Ok(true) => {
+                any = true;
+                break;
+            }
+            Ok(false) => {}
+            Err(e) => {
+                return Observed::Broken(format!(
+                    "castable-as: the engine failed while observing: {e}"
+                ));
+            }
+        }
+    }
+    if any == want {
+        Observed::Holds
+    } else {
+        Observed::Differs(format!("castable {any}"))
     }
 }
 
@@ -362,6 +408,18 @@ pub(in crate::run::engine) fn answers<G: Layout>(
         "yard" => (YARD, 0),
         "turn" => (TURN, 0),
         "impulse" => (IMPULSE, 0),
+        "converted" => {
+            let picked = g.follow(h).and_then(|si| {
+                CONVERTED_FACES.into_iter().find(|&f| {
+                    let action = code(
+                        class::CAST,
+                        gx_core::control::cast::operand(si as u16, f, cast_as::TRANSFORMED),
+                    );
+                    g.listed(action).ok() == Some(true)
+                })
+            });
+            (cast_as::TRANSFORMED, picked.unwrap_or(1))
+        }
         w => permit_mode(w)?,
     };
     Some(cast_mode(g, h, how, (mode, face), rest))

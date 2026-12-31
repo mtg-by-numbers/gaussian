@@ -356,6 +356,11 @@ pub mod link {
     pub const CREWED: u16 = 0x7E98;
     /// [`CREWED`] for a permanent tapped to saddle another (CR 702.171c).
     pub const SADDLED: u16 = 0x7E99;
+    /// Id on an object that was a target of a spell or ability whose target filter reads its
+    /// controller (`ControllerOf(Target(i))`), as it left: the seat that last controlled it
+    /// (`LINK_BY_VALUE`, CR 608.2b, 608.2h, 113.7a). Per-turn (the stack is empty as a turn
+    /// begins); written and read by `act::left_types` alone.
+    pub const LEFT_CONTROLLER: u16 = 0x7E9C;
     /// Id on a declared attacker holding the players it was declared against this turn, a bit a seat (CR 508.1b,
     /// 508.6): kept through its later combats, unlike [`ATTACKED_SEATS`], which one attacker holds for each seat of
     /// one step. An attack on a planeswalker or a battle, and a creature put onto the battlefield attacking (CR
@@ -766,6 +771,7 @@ pub mod link {
         (LEFT_TYPES, "LEFT_TYPES"),
         (CREWED, "CREWED"),
         (SADDLED, "SADDLED"),
+        (LEFT_CONTROLLER, "LEFT_CONTROLLER"),
         (ATTACKED_PLAYERS, "ATTACKED_PLAYERS"),
         (BLOCKED_PAIR.0, "BLOCKED_PAIR_0"),
         (BLOCKED_PAIR.0 + 1, "BLOCKED_PAIR_1"),

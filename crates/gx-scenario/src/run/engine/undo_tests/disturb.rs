@@ -68,3 +68,53 @@ fn gain_abilities_of_are_undone_saved_and_loaded() {
     );
     each_action_undone_and_forked("613/a-keyword-dependency-loop-falls-back-to-timestamp-order");
 }
+
+#[test]
+fn a_converted_cast_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "702/a-real-living-metal-vehicle-is-a-creature-only-on-your-turn",
+    );
+    each_action_undone_and_forked("702/a-real-converted-cast-with-odd-even-token-and-copy-convert");
+    each_action_undone_and_forked(
+        "701/a-real-convert-if-you-do-skips-when-cant-transform-blocks-it",
+    );
+    each_action_undone_and_forked("702/a-real-converted-spell-is-cast-from-exile-by-a-permission");
+    each_action_undone_and_forked("702/a-real-converted-spell-is-cast-from-the-top-of-the-library");
+    each_action_undone_and_forked(
+        "702/a-real-converted-spell-is-cast-from-the-graveyard-by-a-permission",
+    );
+    each_action_undone_and_forked(
+        "702/a-real-converted-spell-is-cast-from-graveyard-by-type-and-burns-artifact",
+    );
+    each_action_undone_and_forked(
+        "702/a-real-converted-spell-burns-a-once-each-turn-library-permission",
+    );
+    each_action_undone_and_forked("702/a-real-converted-spell-from-exile-spends-mana-of-any-type");
+    each_action_undone_and_forked(
+        "702/a-real-converted-spell-uses-its-front-mana-value-for-a-library-permission",
+    );
+    each_action_undone_and_forked(
+        "702/a-real-converted-spell-below-a-library-mana-value-limit-is-refused",
+    );
+    each_action_undone_and_forked("702/a-real-disturb-aura-uses-its-front-mana-value-for-a-tax");
+    each_action_undone_and_forked("702/a-real-converted-spell-uses-up-a-one-spell-permission");
+    each_action_undone_and_forked("702/a-real-converted-vehicle-uses-up-a-one-spell-permission");
+    each_action_undone_and_forked("702/a-real-converted-cast-uses-up-a-once-each-turn-permission");
+    each_action_undone_and_forked("702/a-real-aftermath-beside-a-one-spell-permission-keeps-it");
+    each_action_undone_and_forked(
+        "702/a-real-converted-artifact-choice-burns-a-per-kind-permission",
+    );
+    each_action_undone_and_forked("702/a-real-converted-choice-burns-a-one-card-permission");
+    each_action_undone_and_forked("702/a-real-creature-choice-burns-a-per-kind-permission");
+    each_action_undone_and_forked("702/a-real-artifact-choice-burns-a-per-kind-permission");
+    each_action_undone_and_forked(
+        "702/a-real-three-permissions-spend-only-the-chosen-once-a-turn-use",
+    );
+    each_action_undone_and_forked(
+        "702/a-real-three-permissions-spend-only-the-chosen-per-kind-use",
+    );
+    each_action_undone_and_forked(
+        "702/a-real-counted-permission-spends-on-one-of-two-converted-cards",
+    );
+    each_action_undone_and_forked("702/a-real-one-card-choice-keeps-both-per-kind-permissions");
+}

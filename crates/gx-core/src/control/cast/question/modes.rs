@@ -69,7 +69,7 @@ fn by(
     prog: &dyn Program,
     card: u16,
     (face, mode): (u8, u8),
-    (hand, yard, command): (bool, bool, bool),
+    (hand, yard): (bool, bool),
 ) -> Result<(Option<Casting>, u8, bool), Skip> {
     let active = |f: u8, is: fn(&Casting) -> bool| {
         let c = chars::casting_active(prog, card, f).find(|c| is(c));
@@ -86,13 +86,15 @@ fn by(
         (f, origin::escape::CAST_AS) if yard => {
             (Some(active(f, |c| c.legged() && !c.beside())?), f, false)
         }
-        (f, cast_as::TRANSFORMED) if yard => {
-            let c = origin::disturb::record(prog, card).ok_or(Skip::NoPlay)?;
-            (Some(*c), f, false)
+        (_, cast_as::TRANSFORMED) if yard => {
+            let c = origin::disturb::record(prog, card)
+                .or_else(|| origin::disturb::converted_record(prog, card))
+                .ok_or(Skip::NoPlay)?;
+            (Some(*c), origin::disturb::FACE, false)
         }
-        (f, cast_as::TRANSFORMED) if hand || command => {
+        (_, cast_as::TRANSFORMED) => {
             let c = origin::disturb::converted_record(prog, card).ok_or(Skip::NoPlay)?;
-            (Some(*c), f, false)
+            (Some(*c), origin::disturb::FACE, false)
         }
         (f, origin::RETRACE | origin::JUMP_START) if yard => (None, f, true),
         _ => return Err(Skip::Special),
@@ -119,7 +121,7 @@ fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, card): (u16, u16),
     from: (u8, u8),
-    (hand, yard, command): (bool, bool, bool),
+    (hand, yard): (bool, bool),
 ) -> Result<How, Skip> {
     use origin::given::costed;
     // An escape, harmonize or mayhem it was given, at its own mana cost.
@@ -134,7 +136,7 @@ fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         });
     }
     let beside = beside(cx, (slot, card), named(from.0, from.1).1)?;
-    let (rec, face, printed) = by(cx.env.derive.prog, card, from, (hand, yard, command))?;
+    let (rec, face, printed) = by(cx.env.derive.prog, card, from, (hand, yard))?;
     Ok(How {
         rec,
         face,
@@ -163,7 +165,7 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         printed,
         beside,
         harmonize,
-    } = how(cx, (slot, card), from, (hand, yard, command))?;
+    } = how(cx, (slot, card), from, (hand, yard))?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     let special = record::FLASH_FOR | record::PER_TARGET;
     let more = prog.casting(card, face);

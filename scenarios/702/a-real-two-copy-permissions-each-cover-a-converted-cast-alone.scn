@@ -1,0 +1,79 @@
+# Two copies of the source each attack and each gives p1 its own permission to cast one spell from among
+# the cards it milled. Casting a converted card milled by the first permission spends that permission only;
+# the other milled card, named by the second permission, is still castable.
+scenario a-real-two-copy-permissions-each-cover-a-converted-cast-alone
+cites 702.162a 601.3
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword oracle permission graveyard cast multiplayer
+def "Alley Treasurer" oracle a800bec4-bacc-43f9-a773-dd795959935b
+def "Prism City" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Bolt" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Plain Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Hall" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+
+[setup]
+card p1 battlefield "Alley Treasurer" as @m1
+card p1 battlefield "Alley Treasurer" as @m2
+card p1 battlefield "Stand-in Hall" as @gallery
+card p1 battlefield "Prism City" x 14
+autopay
+card p1 library "Card E" as @own
+card p1 library "Moss Bear" as @second
+card p2 library "Moss Bear" as @b
+card p2 library "Quick Bolt" as @i
+card p3 library "Filler Card" x 2
+card p4 library "Filler Card" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m1 p2
+p1 attack @m2 p2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-impulse @b
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @own graveyard
+zone @second graveyard
+zone @b graveyard
+zone @i graveyard
+castable-as @own converted
+castable-impulse @b
+castable-impulse @i
+
+[actions]
+p1 cast @own as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own battlefield
+not-castable-impulse @b
+castable-impulse @i

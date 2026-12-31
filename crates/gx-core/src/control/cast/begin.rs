@@ -79,11 +79,20 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let top = by_top_rule(r.cast_as, r.burn, r.price);
         r.flags |= super::flash_for::begin_flag(cx, seat, (r.obj.slot, r.face), top)?;
     }
-    if let Ok(r) = &mut made
-        && super::origin::permit::may_be_by(r.from, faces::split(arg).2, in_own_yard(cx, seat, r))
-    {
-        let how = (r.cast_as, r.price, r.flags & super::flag::FREE != 0);
-        r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how)).one;
+    if let Ok(r) = &mut made {
+        let own = in_own_yard(cx, seat, r);
+        let (_, nibble, mode) = faces::split(arg);
+        let card =
+            cx.g.regions()
+                .slots
+                .get(usize::from(r.obj.slot))
+                .map(|s| s.card);
+        if let Some(card) = card
+            && super::origin::permit::may_be_by(cx.env.derive.prog, card, r.from, mode, nibble, own)
+        {
+            let how = (r.cast_as, nibble, r.price, r.flags & super::flag::FREE != 0);
+            r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how)).one;
+        }
     }
     // CR 122.1h, 614.1c: finality counter rider of a standing exile permission (covering printed,
     // multi-face, prototype, adventure, and face-down casts from exile, excluding unrelated exile
@@ -157,6 +166,12 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // under the flashback mode).
     let (face, cast_as, how) = super::origin::given::costed::begin(cx, (slot, face, cast_as))?;
     let price = price | how;
+    // CR 609.4b, 702.162a: keep a held permission's any-type/any-colour spend on a mode of its own.
+    let price = if price & 0xFF == super::price::OWN && flags & super::flag::FREE == 0 {
+        price | super::origin::exile_permit::held_price(cx, seat, (slot, face, cast_as))
+    } else {
+        price
+    };
     let r = cx.g.regions();
     let s = r.slots.get(slot as usize).ok_or(StepError::OutOfRange)?;
     let from = target::code_of(s.zone, r.n).unwrap_or(crate::exec::zone_code::HAND);
@@ -212,6 +227,18 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
+    if let Err(e) = spend(cx, &r) {
+        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Takes what the cast of `r` is by, under its mark: the cost that a permission names, and the permission's use.
+fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    r: &Ready,
+) -> Result<(), StepError> {
     // CR 118.9: the cost that a permission over exile names, while the card still lies there.
     if super::price::for_cost(r.price) {
         super::origin::exile_permit::take_cost(cx, r.seat, (r.obj.slot, r.face))?;

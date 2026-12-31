@@ -1,0 +1,108 @@
+# CR 702.161a, 702.162a, 701.28a: a transforming Vehicle with Living metal cast converted deals combat damage
+# to exile cards face down with intel counters and convert, then its front face returns those exiled cards to
+# hand and sacrifices another artifact to gain a +1/+1 counter and convert back.
+scenario a-real-living-metal-intel-counters-and-convert
+cites 702.161a 702.162a 701.28a
+source cr-rule 702.161a
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Card F" oracle cf812f1e-f48a-4375-8d2c-f6e3cb82e067
+def "Zero Artifact" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Mana Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Card F" as @f
+card p1 hand "Zero Artifact" as @thop
+card p1 battlefield "Mana Ring" as @ring
+mana p1 {B}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f battlefield
+back-face-up @f
+has-type @f creature
+stats @f 2 1
+mana-value @f 3
+
+[actions]
+# Advance to p2's main1: @f stops being a creature during an opponent's turn.
+p1 pass-to p2 main1
+
+[expect]
+back-face-up @f
+not-type @f creature
+
+[actions]
+# Advance back to p1's turn, attack p2 with @f (now no summoning sickness, creature via Living metal).
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @f p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Resolve combat damage trigger: exiles top 2 cards of p1's library face down with intel counters, converts @f.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+front-face-up @f
+has-type @f creature
+stats @f 3 2
+count p1 exile 2
+
+[actions]
+# In p1's postcombat main phase, cast @thop for {0}, tap @ring for {C}{C}, activate {1}, discard hand ->
+# returns both exiled cards with intel counters to hand; then sacrifice @thop -> +1/+1 counter and convert back.
+p1 pass-to p1 main2
+p1 cast @thop
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ring
+p1 activate @f ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 0
+count p1 hand 2
+
+[actions]
+p1 activate @f ability 0 sacrifice @thop
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thop graveyard
+back-face-up @f
+counter @f +1/+1 1
+stats @f 3 2

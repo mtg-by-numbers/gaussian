@@ -1,0 +1,41 @@
+scenario a-real-walker-looks-takes-a-creature-and-keeps-the-rest
+cites 606.1
+source cr-rule 606.1
+seats 2
+format duel
+tag oracle activate look
+def "Stand-in Mentor" oracle a612bd38-069f-4bdc-9aa6-c172435e3841
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Isle" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+[setup]
+card p1 battlefield "Stand-in Mentor" as @pw counter loyalty 5
+card p1 library "Stand-in Bear" as @a
+card p1 library "Stand-in Isle" as @l
+card p1 library "Stand-in Isle" as @l2
+card p1 library "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 activate @pw ability 1
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+[actions]
+p1 choose @a
+[expect]
+decision p1 choose
+[actions]
+p1 choose @l
+p1 choose @l2
+p1 pass
+p2 pass
+[expect]
+zone @a hand
+count p1 hand 1
+count p1 library 11
+counter @pw loyalty 6

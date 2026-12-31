@@ -185,3 +185,224 @@ fn a_place_names_a_given_record_and_reads_back() {
     assert_eq!(RecAt { nth: 15, ..FIRST }.place(), None);
     assert_eq!(RecAt::read(0, GIVER), None);
 }
+
+#[test]
+fn would_auto_take_rolls_back_when_propose_pushes_replace_frame() {
+    use gx_prog::spell::{Spell, Timing};
+    use gx_state::journal::Undo;
+    use gx_state::rng::{Rng, Xoshiro256};
+    use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
+
+    const REPL_CARD: u16 = 8;
+    const REPL: [ReplDef; 1] = [ReplDef {
+        kind: K::ZoneMove,
+        zq: 1 << gx_state::zone::ZoneClass::ToStack as u16,
+        qualifier: qual::ANY,
+        class: class::OTHER,
+        flags: flags::OPTIONAL,
+        routine: routine::code(routine::DROP, 0),
+        affected: filter::ANY,
+        source: filter::ANY,
+    }];
+
+    struct ReplBook;
+    impl Program for ReplBook {
+        fn has_player_rules(&self) -> bool {
+            true
+        }
+        fn attraction_subtype(&self) -> u16 {
+            1
+        }
+        fn lights(&self, card: u16, _: u8) -> u8 {
+            u8::from(card == FITS)
+        }
+        fn face(&self, card: u16, _: u8) -> Face {
+            let types = match card {
+                FITS => ty::ENCHANTMENT,
+                _ => ty::ARTIFACT,
+            };
+            Face {
+                types,
+                ..Face::default()
+            }
+        }
+        fn statics(&self, _: u16, _: u8) -> &[Static] {
+            &[]
+        }
+        fn part(&self, _: u16, _: u8) -> Option<Part> {
+            None
+        }
+        fn player_rules(&self, card: u16, _: u8) -> &[PlayerRule] {
+            if card == GIVER { &RULES } else { &[] }
+        }
+        fn casting(&self, card: u16, _: u8) -> &[Casting] {
+            if card == GIVER { &RECORDS } else { &[] }
+        }
+        fn repl_defs(&self, card: u16, _: u8) -> &[ReplDef] {
+            if card == REPL_CARD { &REPL } else { &[] }
+        }
+        fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+            (card == FITS).then_some(Spell {
+                cost: [0; 8],
+                additional: [0; 8],
+                targets: &[],
+                timing: Timing::Instant,
+                ops: &[],
+                consts: &[],
+                regs: 0,
+                routine: 0,
+                modes: 0,
+                x: 0,
+                divide: 0,
+                gift: false,
+            })
+        }
+    }
+
+    let (mut g, mut d) = (n2::Store::EMPTY, n2::Derived::ZERO);
+    for (i, card, z) in [
+        (1u16, GIVER, zone::battlefield(2)),
+        (2, REPL_CARD, zone::battlefield(2)),
+        (3, FITS, zone::exile(2)),
+    ] {
+        let slot = g.alloc_slot().expect("slot");
+        let ev = Event::zone_move(i, u32::from(slot), pack_dest(z, Pos::Bottom), Cause::Create)
+            .with_b(u32::from(card));
+        put(&mut g, &mut d, &ev);
+        g.slots[usize::from(slot)].set_controller(0);
+    }
+    let mut walk = gx_state::scratch::n2::Scratch::ZERO;
+    let mut rng = Rng::new(Xoshiro256::from_seed(1));
+    let mut no_log = ();
+    let mut env = crate::control::Env::new(&mut rng, &ReplBook, &mut walk);
+    let mut cx = Ctx::<Undo, (), n2::Store, Rng>::new(&mut g, &mut d, &mut no_log, &mut env);
+
+    let arg = crate::control::cast::operand(2, 0, 0);
+    let got = would_auto_take(&mut cx, 0, arg).expect("probe");
+    assert!(!got);
+    assert_eq!(
+        g.control.depth, 0,
+        "Replace and Cast frames must be rolled back"
+    );
+    assert_eq!(g.mark_buffer.open_marks(), 0, "open marks must be restored");
+    assert_eq!(g.mark_buffer.head(), 0, "journal length must be restored");
+    assert_eq!(g.slots[2].zone, zone::exile(2), "card must stay in exile");
+}
+
+#[test]
+fn begin_open_rolls_back_mark_and_frame_when_burn_stalls() {
+    use gx_state::journal::Undo;
+    use gx_state::rng::{Rng, Xoshiro256};
+
+    const GRAVE_RULE: [PlayerRule; 1] = [rule(kind::PLAY_FROM_GRAVE_PER_TYPE, 0)];
+    struct GraveBook;
+    impl Program for GraveBook {
+        fn has_player_rules(&self) -> bool {
+            true
+        }
+        fn has_play_permits(&self) -> bool {
+            true
+        }
+        fn face(&self, _: u16, _: u8) -> Face {
+            Face {
+                types: ty::ENCHANTMENT,
+                ..Face::default()
+            }
+        }
+        fn statics(&self, _: u16, _: u8) -> &[Static] {
+            &[]
+        }
+        fn part(&self, _: u16, _: u8) -> Option<Part> {
+            None
+        }
+        fn player_rules(&self, card: u16, _: u8) -> &[PlayerRule] {
+            if card == GIVER { &GRAVE_RULE } else { &[] }
+        }
+        fn spell(&self, card: u16, _: u8) -> Option<gx_prog::spell::Spell<'_>> {
+            (card == FITS).then_some(gx_prog::spell::Spell {
+                cost: [0; 8],
+                additional: [0; 8],
+                targets: &[],
+                timing: gx_prog::spell::Timing::Instant,
+                ops: &[],
+                consts: &[],
+                regs: 0,
+                routine: 0,
+                modes: 0,
+                x: 0,
+                divide: 0,
+                gift: false,
+            })
+        }
+    }
+
+    let (mut g, mut d) = (n2::Store::EMPTY, n2::Derived::ZERO);
+    let giver_slot = g.alloc_slot().expect("giver slot");
+    put(
+        &mut g,
+        &mut d,
+        &Event::zone_move(
+            1,
+            u32::from(giver_slot),
+            pack_dest(zone::battlefield(2), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(u32::from(GIVER)),
+    );
+    g.slots[usize::from(giver_slot)].set_controller(0);
+    let card_slot = g.alloc_slot().expect("card slot");
+    put(
+        &mut g,
+        &mut d,
+        &Event::zone_move(
+            2,
+            u32::from(card_slot),
+            pack_dest(zone::graveyard(0), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(u32::from(FITS)),
+    );
+
+    // Fill the links pool to capacity with unrelated links so top_permit::burn's LinkSet stalls.
+    let cap = g.links.len();
+    for i in 0..cap {
+        let ev = Event::new(K::LinkSet, 10 + i as u16)
+            .with_a(
+                ObjRef {
+                    slot: card_slot,
+                    incarnation: g.slots[usize::from(card_slot)].incarnation,
+                }
+                .to_u32(),
+            )
+            .with_b((100 + i as u32) | (1u32 << 16));
+        put(&mut g, &mut d, &ev);
+    }
+
+    let mut walk = gx_state::scratch::n2::Scratch::ZERO;
+    let mut rng = Rng::new(Xoshiro256::from_seed(1));
+    let mut no_log = ();
+    let mut env = crate::control::Env::new(&mut rng, &GraveBook, &mut walk);
+    let mut cx = Ctx::<Undo, (), n2::Store, Rng>::new(&mut g, &mut d, &mut no_log, &mut env);
+
+    // Face 3 = enchantment in TYPES_OF; mode GRAVE_TYPE burns a PERMIT_TYPES link.
+    let arg = crate::control::cast::operand(card_slot, 3, crate::control::cast::origin::GRAVE_TYPE);
+    let err = crate::control::cast::begin::begin(&mut cx, 0, arg);
+    assert!(
+        matches!(err, Err(StepError::Stall(_))),
+        "expected links capacity stall, got {err:?}"
+    );
+    assert_eq!(
+        g.control.depth, 0,
+        "begin::open must roll back Cast frame on error"
+    );
+    assert_eq!(
+        g.mark_buffer.open_marks(),
+        0,
+        "begin::open must roll back mark on error"
+    );
+    assert_eq!(
+        g.mark_buffer.head(),
+        0,
+        "begin::open must roll back journal on error"
+    );
+}

@@ -39,6 +39,8 @@ group! {
     CastBanReadsOneName,
     /// A ban on the name of the exiled card reads every card in exile (wrong, CR 607.2a).
     CastBanNamesAllExile,
+    /// A ban on opponents who attacked you or your planeswalkers bans any attacker (wrong, CR 508.1).
+    AttackedDefendersBansAnyAttacker,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -62,6 +64,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SorceryTimeIsTheWholeTurn, "sorcery-time-is-the-whole-turn"),
     (M::CastBanReadsOneName, "cast-ban-reads-one-name"),
     (M::CastBanNamesAllExile, "cast-ban-names-all-exile"),
+    (M::AttackedDefendersBansAnyAttacker, "attacked-defenders-bans-any-attacker"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -185,6 +188,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["307.5"],
         &["a-real-creature-keeps-opponents-to-the-time-of-a-sorcery"],
     ),
+    (
+        M::AttackedDefendersBansAnyAttacker,
+        &["508.1"],
+        &["a-real-glyph-bars-casting-after-attacking-you-or-your-planeswalker"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -205,4 +213,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SorceryTimeIsTheWholeTurn, "gx-core::control::cast"),
     (M::CastBanReadsOneName, "gx-core::control::cast"),
     (M::CastBanNamesAllExile, "gx-core::control::cast"),
+    (M::AttackedDefendersBansAnyAttacker, "gx-core::trigger::cond::some_player"),
 ];

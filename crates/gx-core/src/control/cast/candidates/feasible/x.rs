@@ -440,7 +440,7 @@ fn spec_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     let proposed = super::super::proposed_spell(cx, slot, src);
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
-    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let mut fx = crate::filter_cx::prepare_target(cx, t, seat, src, q)?;
     fx.proposed_spell = proposed;
     let layout = cx.layout_seats();
     for si in super::super::ascending(super::super::named_slots(cx, t.zones, layout)) {
@@ -675,7 +675,7 @@ pub(in crate::control) fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx.pull(ViewId::Chars)?;
     let proposed = super::super::proposed_spell(cx, slot, src);
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
-    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let mut fx = crate::filter_cx::prepare_target(cx, t, seat, src, q)?;
     fx.proposed_spell = proposed;
     for w in 0..WINDOWS {
         let v = v.to_u32();
@@ -703,7 +703,7 @@ pub(in crate::control) fn at_which<
     cx.pull(ViewId::Chars)?;
     let proposed = super::super::proposed_spell(cx, slot, src);
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
-    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let mut fx = crate::filter_cx::prepare_target(cx, t, seat, src, q)?;
     fx.proposed_spell = proposed;
     target::legal_x_mask_prepared(cx, t, v.to_u32(), seat, (colours, q), &fx, 0)
 }

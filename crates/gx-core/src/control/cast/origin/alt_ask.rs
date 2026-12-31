@@ -109,7 +109,7 @@ pub(in crate::control::cast) fn wants_announce<
 
 /// Whether the announce stage is asking the alternative-cost question for
 /// stack object `o` (CR 601.2b).
-fn alt_pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn alt_pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,

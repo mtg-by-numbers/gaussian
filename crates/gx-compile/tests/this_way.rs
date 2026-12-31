@@ -698,3 +698,127 @@ fn a_loop_guarded_by_the_seats_moved_count_compiles() {
     let ms = op_code("MOVE_SET s1, #3, #769");
     assert!(got.ops.iter().any(|o| o.code() == ms && o.c == 0x301));
 }
+
+/// CR 400.7j, 614.6: `MOVE_SET` sets `FOUND_IN_PUBLIC` when the later words speak of the card
+/// itself (including `ObjSet::Top` of one card), and leaves it clear for "cards put there this
+/// way" and hidden-zone (`Hand`) moves.
+#[test]
+fn found_in_public_distinguishes_the_card_from_this_way_and_hand() {
+    use gx_ir::effect::{Destination, Target, TargetKind};
+    use gx_ir::filter::{ObjRef, Top};
+    use gx_ir::flow::Cond;
+    use gx_ir::tokens::{CreateTokens, TokenFace};
+    use gx_ir::value::Cmp;
+
+    let ms = op_code("MOVE_SET s0, #3, #0");
+    let flag = gx_prog::op::FOUND_IN_PUBLIC;
+    let has_flag = |b: &Body| {
+        let got = routine::compile(b, &Subtypes::default()).expect("compiles");
+        got.ops
+            .iter()
+            .find(|o| o.code() == ms)
+            .expect("MOVE_SET")
+            .c
+            & flag
+            != 0
+    };
+
+    // 1. Top/bottom card of library -> graveyard; "if it's a creature card, create a token".
+    let top_one = ObjSet::Top(Box::new(Top {
+        player: PlayerRef::You,
+        n: Value::Fixed(1),
+        zone: gx_ir::filter::Zone::Library,
+        bottom: false,
+        filter: gx_ir::filter::Filter::Any,
+    }));
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        ..Default::default()
+    };
+    let make = Effect::CreateTokens(Box::new(CreateTokens {
+        who: PlayerRef::You,
+        count: Value::Fixed(1),
+        face,
+    }));
+    let the_card = Body {
+        effects: vec![
+            Effect::Move(top_one, Destination::Graveyard),
+            Effect::If {
+                cond: Cond::Compare(
+                    Value::Count(Box::new(ObjSet::MovedWhere(
+                        0,
+                        Box::new(Filter::Type(CardType::Creature)),
+                    ))),
+                    Cmp::Ge,
+                    Value::Fixed(1),
+                ),
+                then: vec![make],
+                otherwise: Vec::new(),
+            },
+        ],
+        ..Default::default()
+    };
+    assert!(
+        has_flag(&the_card),
+        "ObjSet::Top(1) -> Graveyard followed by 'if it is a creature card' sets FOUND_IN_PUBLIC"
+    );
+
+    // 2. "Exile all cards in graveyard. Draw a card for each creature card exiled this way."
+    let this_way = Body {
+        effects: vec![
+            Effect::Move(
+                ObjSet::Zone {
+                    zone: Zone::Graveyard,
+                    players: Some(PlayerSet::One(PlayerRef::You)),
+                    filter: Filter::Any,
+                },
+                Destination::Exile,
+            ),
+            Effect::Draw(
+                PlayerSet::One(PlayerRef::You),
+                Value::Count(Box::new(ObjSet::MovedWhere(
+                    0,
+                    Box::new(Filter::Type(CardType::Creature)),
+                ))),
+            ),
+        ],
+        ..Default::default()
+    };
+    assert!(
+        !has_flag(&this_way),
+        "'for each creature card exiled this way' must NOT set FOUND_IN_PUBLIC"
+    );
+
+    // 3. Target card from graveyard -> hand; "if you return a nonland card to your hand this way..."
+    let to_hand = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(Zone::Graveyard),
+            filter: Filter::Any,
+            players: gx_ir::effect::Players::All,
+        }],
+        effects: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Hand),
+            Effect::If {
+                cond: Cond::Compare(
+                    Value::Count(Box::new(ObjSet::MovedWhere(
+                        0,
+                        Box::new(Filter::Not(Box::new(Filter::Type(CardType::Land)))),
+                    ))),
+                    Cmp::Ge,
+                    Value::Fixed(1),
+                ),
+                then: vec![Effect::Draw(
+                    PlayerSet::One(PlayerRef::You),
+                    Value::Fixed(1),
+                )],
+                otherwise: Vec::new(),
+            },
+        ],
+        ..Default::default()
+    };
+    assert!(
+        !has_flag(&to_hand),
+        "Move to hidden zone Hand must NOT set FOUND_IN_PUBLIC"
+    );
+}

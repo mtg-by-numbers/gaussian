@@ -48,6 +48,8 @@ use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, Pick};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::library::{Chosen, Library};
+use gx_ir::value::{Cmp, Value};
 use gx_prog::op::choose_hand;
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
@@ -600,13 +602,14 @@ pub(super) fn move_this_way(
     t.next = mark;
     capture(reg, !matches!(s, ObjSet::One(_)), t)?;
     let tested = super::look_back::before(s, c, t)?;
-    // CR 400.7j, 614.6: "it" of the one card put into a graveyard is found where it was exiled instead.
-    // Cards "put into a graveyard this way" are only those that arrived.
-    let found = (d == Destination::Graveyard && is_one_pick(s, t))
-        || (matches!(s, ObjSet::One(_)) && moved_on_if_not(t));
-    if !found && d != Destination::Hand && is_one_end_card(s) && t.this_way.read() {
-        return Err(MOVED_ELSEWHERE.into());
-    }
+    // CR 400.7j, 614.6: when the later words speak of the card ("it", "that card"), it is found in
+    // any public zone a replacement sent it to (never in a hidden zone, CR 400.7j); "cards put
+    // there this way" are only those that arrived.
+    let found = if crate::toggle::on("move-this-way-finds-redirected") {
+        true
+    } else {
+        d != Destination::Hand && speaks_of_the_card(s, t)
+    };
     let public = u16::from(found) * gx_prog::op::FOUND_IN_PUBLIC;
     t.lines.push(format!(
         "MOVE_SET s{reg}, #{zone}, #{}",
@@ -621,29 +624,126 @@ pub(super) fn move_this_way(
     super::linked::moved(reg, zone, t)
 }
 
-/// Whether an "if they didn't" moves on what this effect moved, wherever that went (CR 400.7j).
-fn moved_on_if_not(t: &Text<'_>) -> bool {
-    let k = t.this_way.at;
-    let on = |e: &Effect| matches!(e, Effect::Move(ObjSet::Moved(i), _) if usize::from(*i) == k);
-    t.effects
-        .iter()
-        .any(|e| matches!(e, Effect::If { otherwise, .. } if otherwise.iter().any(on)))
+/// Whether every later read of this effect in `t.effects` speaks of the moved card itself ("it",
+/// "that card": testing its qualities without requiring a zone, moving it on, or letting it be
+/// played), rather than counting or aggregating "cards put there this way" (CR 400.7j, 614.6).
+fn speaks_of_the_card(s: &ObjSet, t: &Text<'_>) -> bool {
+    if !t.this_way.read() {
+        return false;
+    }
+    let k = t.this_way.key();
+    if is_moved_k(s, k) || (k < 8 && t.this_way.lki_of(k as u8)) {
+        return false;
+    }
+    let later = if k < 8 {
+        t.effects.get(t.this_way.at..).unwrap_or(&[])
+    } else {
+        t.effects
+    };
+    let mut saw_card = false;
+    for e in crate::walk::all(later) {
+        match effect_reads_k(e, k) {
+            CardRead::None => {}
+            CardRead::TheCard => saw_card = true,
+            CardRead::ThisWay => return false,
+        }
+    }
+    saw_card
 }
 
-/// The refusal of a move of the one card at an end of a library or graveyard that a later word speaks of: a
-/// replacement may have sent that card to exile, where the word still finds it (CR 400.7j, 614.6).
-const MOVED_ELSEWHERE: &str = "engine:a moved card that a replacement sent to exile (CR 400.7j)";
-
-/// Whether `s` is the one card at the top or the bottom of a library or graveyard.
-fn is_one_end_card(s: &ObjSet) -> bool {
-    matches!(s, ObjSet::Top(x) if x.n == gx_ir::value::Value::Fixed(1))
+/// How one effect (ignoring child effects, which `walk::all` visits separately) reads key `k`.
+fn effect_reads_k(e: &Effect, k: usize) -> CardRead {
+    match e {
+        Effect::If { cond, .. } => cond_reads_k(cond, k),
+        Effect::May { .. } | Effect::ForEachPlayer(_) | Effect::Modal(_) | Effect::Kept(..) => {
+            CardRead::None
+        }
+        Effect::ForEachObject(x) if is_moved_k(&x.set, k) => CardRead::ThisWay,
+        Effect::ForEachObject(_) => CardRead::None,
+        Effect::Move(ObjSet::Moved(i), _) if usize::from(*i) == k => CardRead::TheCard,
+        Effect::Library(l) if puts_moved_k(l, k) => CardRead::TheCard,
+        Effect::PlayCards(p) if matches!(p.set, ObjSet::Moved(i) if usize::from(i) == k) => {
+            CardRead::TheCard
+        }
+        Effect::MayPlayThisTurn(ObjSet::Moved(i), _) if usize::from(*i) == k => CardRead::TheCard,
+        _ if mentions_moved_k(e, k) => CardRead::ThisWay,
+        _ => CardRead::None,
+    }
 }
 
-/// Whether `s` is what a pick of one object took.
-fn is_one_pick(s: &ObjSet, t: &Text<'_>) -> bool {
-    t.effects.iter().any(|e| {
-        matches!(e, Effect::Pick(x) if *s == ObjSet::Moved(x.keep) && matches!(x.n, Some(gx_ir::value::Value::Fixed(1))))
-    })
+fn puts_moved_k(l: &Library, k: usize) -> bool {
+    matches!(
+        l,
+        Library::Put {
+            from: Chosen::Set(ObjSet::Moved(i)),
+            ..
+        } if usize::from(*i) == k
+    )
+}
+
+/// How a condition reads effect `k`'s moved set.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CardRead {
+    None,
+    TheCard,
+    ThisWay,
+}
+
+fn cond_reads_k(c: &Cond, k: usize) -> CardRead {
+    match c {
+        Cond::Compare(Value::Count(s), cmp, Value::Fixed(n))
+            if is_moved_k(s, k)
+                && matches!(
+                    (cmp, n),
+                    (Cmp::Ge, 1) | (Cmp::Gt, 0) | (Cmp::Eq, 0) | (Cmp::Lt, 1)
+                ) =>
+        {
+            match &**s {
+                ObjSet::MovedWhere(_, f) if !names_zone(f) => CardRead::TheCard,
+                _ => CardRead::None,
+            }
+        }
+        Cond::All(v) | Cond::Any(v) => {
+            let mut out = CardRead::None;
+            for x in v {
+                match cond_reads_k(x, k) {
+                    CardRead::None => {}
+                    CardRead::TheCard => out = CardRead::TheCard,
+                    CardRead::ThisWay => return CardRead::ThisWay,
+                }
+            }
+            out
+        }
+        Cond::Not(x) => cond_reads_k(x, k),
+        _ => {
+            if mentions_moved_k(c, k) {
+                CardRead::ThisWay
+            } else {
+                CardRead::None
+            }
+        }
+    }
+}
+
+fn is_moved_k(s: &ObjSet, k: usize) -> bool {
+    matches!(
+        s,
+        ObjSet::Moved(i) | ObjSet::MovedWhere(i, _) | ObjSet::MovedBefore(i, _)
+            if usize::from(*i) == k
+    )
+}
+
+fn names_zone(f: &Filter) -> bool {
+    matches!(f, Filter::Zone(_))
+        || matches!(f, Filter::AllOf(v) | Filter::AnyOf(v) if v.iter().any(names_zone))
+}
+
+fn mentions_moved_k<T: core::fmt::Debug>(x: &T, k: usize) -> bool {
+    let text = format!("{x:?}");
+    let exact = format!("Moved({k})");
+    let where_ = format!("MovedWhere({k},");
+    let before = format!("MovedBefore({k},");
+    text.contains(&exact) || text.contains(&where_) || text.contains(&before)
 }
 
 /// Extracts [`Pick`] from a dynamically counted sacrifice sentinel.

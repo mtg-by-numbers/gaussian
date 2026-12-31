@@ -140,20 +140,18 @@ impl Filter {
     }
 
     /// The atom that sets the second of two targets against the first: what they have in common
-    /// ([`Self::alike`]), or "controlled by different players" (CR 601.2c). It is a rule of both, so
-    /// both are illegal while they break it (CR 608.2b).
-    pub fn pair_rule(&self) -> Option<&super::Atom> {
-        let apart = |a: &&super::Atom| {
+    /// ([`Self::alike`]), or "controlled by different players" (CR 601.2c), or "controlled by the
+    /// same player" when the target is a permanent (`battlefield`, CR 108.4a: a card in another
+    /// zone has no controller). It is a rule of both, so both are illegal while they break it
+    /// (CR 608.2b).
+    pub fn pair_rule(&self, battlefield: bool) -> Option<&super::Atom> {
+        let ctl = |a: &&super::Atom| {
             a.kind == atom::CONTROLLER_TARGET_PLAYER
-                && a.cmp == super::cmp::NE
+                && (a.cmp == super::cmp::NE || a.cmp == super::cmp::EQ && battlefield)
                 && a.value & atom::OF_OBJECT != 0
         };
-        self.alike().or_else(|| {
-            self.atoms
-                .iter()
-                .take(usize::from(self.atoms_n))
-                .find(apart)
-        })
+        self.alike()
+            .or_else(|| self.atoms.iter().take(usize::from(self.atoms_n)).find(ctl))
     }
 
     /// Whether the two targets of a word must share a creature type (CR 205.3m, 601.2c).

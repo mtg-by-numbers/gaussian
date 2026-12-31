@@ -263,12 +263,15 @@ fn alt_cost_pick(
 }
 
 fn check_given_result(given: Option<bool>, used_given: bool) -> Result<(), Refusal> {
-    if given == Some(true) && !used_given {
-        return Err(super::never_asked(
+    match given {
+        Some(true) if !used_given => Err(Refusal::illegal(
             "no permission casts the card without paying its mana cost",
-        ));
+        )),
+        Some(false) if used_given => Err(Refusal::illegal(
+            "the card cannot be cast for its mana cost",
+        )),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 fn check_unused_choices(choices: &[(u32, CC)], used: &[bool], ks: u8) -> Result<(), Refusal> {
@@ -480,11 +483,12 @@ impl Driver<'_> {
                 Some(n) => self.hold_unnamed(*by, n)?,
                 None => self.hold_back(skip, (at, *by), (card, face, *x))?,
             };
+            let auto_given = self.auto_given(*by, &h, (face, mode), given)?;
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.answer_splices(at, *by)?;
                 self.step_cast(
                     (at, *by, *x, &h, info, alt, defer_mana),
-                    given,
+                    (given, auto_given),
                     (sp, km, groups, divisions),
                     targets,
                     choices,
@@ -496,6 +500,20 @@ impl Driver<'_> {
             out?;
         }
         self.finish_cast(at, a, prep, defer_mana, res_to)
+    }
+
+    /// Whether the engine will auto-take a rule-given alternative cost for this cast.
+    fn auto_given(
+        &mut self,
+        by: usize,
+        h: &str,
+        fm: (u8, u8),
+        given: Option<bool>,
+    ) -> Result<bool, Refusal> {
+        if given.is_none() {
+            return Ok(false);
+        }
+        ok(self.eng.would_auto_take_given(by as u8, h, fm))
     }
 
     /// Whether the adapter picks the sources of a cast's payment.
@@ -810,7 +828,7 @@ impl Driver<'_> {
             Option<bool>,
             bool,
         ),
-        given: Option<bool>,
+        (given, auto_given): (Option<bool>, bool),
         (sp, km, groups, divisions): (&[u32], Option<bool>, &[usize], &[u32]),
         targets: &[Target],
         choices: &[(u32, CC)],
@@ -820,7 +838,7 @@ impl Driver<'_> {
         let (mut gi, mut gt, mut kmd, mut woff) = (0, 0, false, None);
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
-        let (mut inferred, mut closed, mut di, mut used_given) = (false, false, 0, false);
+        let (mut inferred, mut closed, mut di, mut used_given) = (false, false, 0, auto_given);
         let mut left: Vec<&Target> = targets.iter().collect();
         for _ in 0..64 {
             let (p, dn, ua) = ok(self.eng.cast_probe(h))?;
@@ -950,7 +968,26 @@ fn check_form_and_extra_cost(
 
 #[cfg(test)]
 mod tests {
-    use super::alt_cost_pick;
+    use super::{alt_cost_pick, check_given_result};
+
+    #[test]
+    fn check_given_result_is_illegal_when_engine_offers_no_given_cost() {
+        assert!(check_given_result(Some(true), true).is_ok());
+        assert!(check_given_result(Some(false), false).is_ok());
+        assert!(check_given_result(None, false).is_ok());
+        let err = check_given_result(Some(true), false).unwrap_err();
+        assert_eq!(
+            err.code,
+            gx_oracle::vizier::Code::Illegal,
+            "expected illegal when engine offered no given alternative cost, got {err:?}"
+        );
+        let err = check_given_result(Some(false), true).unwrap_err();
+        assert_eq!(
+            err.code,
+            gx_oracle::vizier::Code::Illegal,
+            "expected illegal when engine auto-took given cost but printed cost was claimed, got {err:?}"
+        );
+    }
 
     #[test]
     fn alt_cost_pick_requires_unique_given_cost() {

@@ -169,8 +169,8 @@ fn castable<
 pub(super) const TYPE_FACE: u8 = 7;
 /// The same of the allowance of [`TYPES_OF`]'s first type, for a face-down spell that an effect gives
 /// another permanent type (CR 205.2a, 611.3a); the other types follow.
-const TYPE_FACES: u8 = 9;
-const TYPE_LAST: u8 = TYPE_FACES + TYPES_OF.len() as u8 - 1;
+pub(super) const TYPE_FACES: u8 = 9;
+pub(super) const TYPE_LAST: u8 = TYPE_FACES + TYPES_OF.len() as u8 - 1;
 // The face-down cast with retrace has a nibble of its own past them.
 const _: () = assert!(TYPE_LAST < super::super::retrace::DOWN && super::super::retrace::DOWN < 16);
 /// The same of a cast that uses a once-each-turn rule ([`each_turn::FACE`]).

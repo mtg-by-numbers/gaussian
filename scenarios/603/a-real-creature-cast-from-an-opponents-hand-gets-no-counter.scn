@@ -1,0 +1,44 @@
+scenario a-real-creature-cast-from-an-opponents-hand-gets-no-counter
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle cast
+def "Stand-in Thief" oracle ce70f16c-ea45-4f1d-aafb-34a5d05d31e7
+def "Stand-in Myojin" oracle 1cb42cf5-ae69-46c5-b2ff-d2c1cd60099b
+[setup]
+card p1 battlefield "Stand-in Thief" as @k
+card p2 hand "Stand-in Myojin" as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @a battlefield
+controller @a p1
+counter @a indestructible 0

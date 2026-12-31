@@ -242,8 +242,10 @@ fn designated(objs: &Value) -> bool {
         Some("One") => fixed(args(objs)),
         // Those an earlier instruction moved or dealt damage to are fixed as well (CR 608.2c).
         Some("Zone") => each_named(objs).is_some() || super::results::marked(objs),
-        // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
-        Some("Targets" | "Created") => args(objs).int().is_some(),
+        // The objects an earlier instruction made or selected are fixed too (CR 608.2c, 611.2c).
+        Some(
+            "Targets" | "Created" | "Selected" | "Unselected" | super::lanes::pick_set::KEPT_SET,
+        ) => args(objs).int().is_some(),
         // A resolved `Transition` or `Affected` names the specific objects an earlier
         // instruction acted on, not a live zone query (CR 611.2c).
         Some("Transition" | "Affected") => objs.get(super::lanes::m1_thisway::EFFECT).is_some(),

@@ -36,6 +36,16 @@ group! {
     /// A haunting card's exiled trigger uses the haunt ability's controller instead of the card's owner
     /// (wrong, CR 702.55c, 113.8).
     HauntTriggerUsesAbilityController,
+    /// A spell cast converted with More Than Meets the Eye enters front face up (wrong, CR 702.162a).
+    MtmteEntersFrontFace,
+    /// More Than Meets the Eye is offered only from hand and command zone, ignoring permissions from other zones
+    /// (wrong, CR 702.162a).
+    MtmteHandAndCommandOnly,
+    /// More Than Meets the Eye is offered by a permission that has another alternative cost (wrong, CR 118.9a).
+    MtmteBesideAnotherAlternative,
+    /// A transforming double-faced card's back face reads its own mana value (0) instead of its front face's
+    /// (wrong, CR 202.3b).
+    BackFaceMvReadsBack,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +63,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyWasCastToo, "copy-was-cast-too"),
     (M::HauntTriggersAfterLeavingExile, "haunt-triggers-after-leaving-exile"),
     (M::HauntTriggerUsesAbilityController, "haunt-trigger-uses-ability-controller"),
+    (M::MtmteEntersFrontFace, "mtmte-enters-front-face"),
+    (M::MtmteHandAndCommandOnly, "mtmte-hand-and-command-only"),
+    (M::MtmteBesideAnotherAlternative, "mtmte-beside-another-alternative"),
+    (M::BackFaceMvReadsBack, "back-face-mv-reads-back"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -151,6 +165,49 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.55c"],
         &["a-real-stolen-haunt-creature-owner-gets-tokens"],
     ),
+    (
+        M::MtmteEntersFrontFace,
+        &["702.162a"],
+        &[
+            "a-real-living-metal-vehicle-is-a-creature-only-on-your-turn",
+            "a-real-converted-spell-pays-tax-and-reduction-and-handles-counter-and-copy",
+            "a-real-living-metal-connive-and-extra-beginning-phase",
+            "a-real-living-metal-intel-counters-and-convert",
+            "a-real-converted-cast-with-odd-even-token-and-copy-convert",
+            "a-real-converted-front-face-token-damage-copies-and-converts",
+            "a-real-converted-spell-is-cast-from-exile-by-a-permission",
+            "a-real-converted-spell-is-cast-from-the-top-of-the-library",
+            "a-real-converted-spell-is-cast-from-the-graveyard-by-a-permission",
+            "a-real-converted-spell-is-cast-from-graveyard-by-type-and-burns-artifact",
+            "a-real-converted-spell-burns-a-once-each-turn-library-permission",
+            "a-real-converted-cast-uses-up-a-once-each-turn-permission",
+        ],
+    ),
+    (
+        M::MtmteBesideAnotherAlternative,
+        &["118.9a"],
+        &["a-real-converted-spell-from-the-top-is-not-cast-for-life-instead"],
+    ),
+    (
+        M::MtmteHandAndCommandOnly,
+        &["702.162a"],
+        &[
+            "a-real-converted-spell-is-cast-from-exile-by-a-permission",
+            "a-real-converted-spell-is-cast-from-the-top-of-the-library",
+            "a-real-converted-spell-is-cast-from-the-graveyard-by-a-permission",
+            "a-real-converted-spell-is-cast-from-graveyard-by-type-and-burns-artifact",
+            "a-real-converted-spell-burns-a-once-each-turn-library-permission",
+            "a-real-converted-spell-from-exile-spends-mana-of-any-type",
+        ],
+    ),
+    (
+        M::BackFaceMvReadsBack,
+        &["601.2f", "601.3e", "702.146a", "702.162a"],
+        &[
+            "a-real-converted-spell-uses-its-front-mana-value-for-a-library-permission",
+            "a-real-disturb-aura-uses-its-front-mana-value-for-a-tax",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -168,4 +225,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyWasCastToo, "gx-state::facts"),
     (M::HauntTriggersAfterLeavingExile, "gx-core::trigger::observe"),
     (M::HauntTriggerUsesAbilityController, "gx-core::exec::delay"),
+    (M::MtmteEntersFrontFace, "gx-core::control::resolve"),
+    (M::MtmteHandAndCommandOnly, "gx-core::control::cast::origin"),
+    (M::MtmteBesideAnotherAlternative, "gx-core::control::cast::origin"),
+    (M::BackFaceMvReadsBack, "gx-core::control::cast::costmods"),
 ];

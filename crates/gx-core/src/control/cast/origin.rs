@@ -292,7 +292,15 @@ fn others<
             None => {}
         }
         let ways = (recorded, permitted, granted.when(offered));
-        if !first_codes(cx, seat, (slot, card), ways, (&mut *sink, &mut *memo)) {
+        if !first_codes(cx, seat, (slot, card), ways, (&mut *sink, &mut *memo))
+            || !converted_codes(
+                cx,
+                seat,
+                (slot, card),
+                (marked, permitted, by),
+                (&mut *sink, &mut *memo),
+            )
+        {
             break;
         }
         // CR 601.3e: a rule may cover another face of the card alone.
@@ -426,6 +434,54 @@ fn face_down_codes<
     }
     !(recorded && given::face_down(cx, seat, (slot, card), memo))
         || sink.push(code(class::CAST, operand(slot, retrace::DOWN, FACE_DOWN)))
+}
+
+/// The More Than Meets the Eye converted cast of `(slot, card)` from exile or a graveyard when a
+/// non-alternative permission lets `seat` cast its back face there (CR 702.162a, 601.3e, 118.9a);
+/// `false` when the sink is full.
+#[cold]
+#[inline(never)]
+fn converted_codes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    (marked, permitted, kinds): (bool, bool, top_permit::Kinds),
+    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
+) -> bool {
+    let prog = cx.env.derive.prog;
+    if (!marked && !permitted && kinds.is_empty())
+        || prog.layout(card) != layout::TRANSFORMING
+        || disturb::converted_record(prog, card).is_none()
+        // Engine point (CR 702.162a): wrong, More Than Meets the Eye only works from hand/command.
+        || gx_state::mutant::on("mtmte-hand-and-command-only")
+    {
+        return true;
+    }
+    let permit_ok = permitted
+        && exile_permit::price_of(cx, seat, (slot, disturb::FACE))
+            .is_some_and(|p| p != super::price::TWO);
+    let turned = marked && turn_permit::names(cx, seat, (slot, disturb::FACE));
+    if permit_ok || turned {
+        memo.held = if permit_ok {
+            exile_permit::held_any(cx, seat, (slot, disturb::FACE))
+        } else {
+            spend::Spend::No
+        };
+        let ok = disturb::converted_castable_in_zone(cx, seat, (slot, card), (false, false), memo)
+            .unwrap_or(false);
+        memo.held = spend::Spend::No;
+        if ok && !sink.push(code(class::CAST, operand(slot, disturb::FACE, TRANSFORMED))) {
+            return false;
+        }
+    }
+    kinds.is_empty() || top_permit::converted(cx, seat, (slot, card), sink, memo, kinds)
 }
 
 /// The cast-as mode of its own that face `face` of the card in `slot`, cast from a graveyard, has on the stack:

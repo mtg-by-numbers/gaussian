@@ -1,0 +1,62 @@
+# Four seats. The spell's additional cost reveals a creature card from hand
+# (a land is not offered), and the damage goes only to the chosen target; two
+# other creatures of the other players take none (CR 608.2h, 601.2b).
+scenario a-revealed-creature-card-sets-damage-on-its-chosen-target-only
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle damage target reveal multiplayer
+def "Stand-in Charge" oracle 937f0c60-003e-446d-8889-059f7b4a2dd6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+autopay
+card p1 hand "Stand-in Charge" as @c
+card p1 hand "Stand-in Bear" as @rev
+card p1 hand "Stand-in Forest" as @land
+card p2 battlefield "Stand-in Giant" as @target
+card p2 battlefield "Stand-in Giant" as @other
+card p3 battlefield "Stand-in Giant" as @third
+mana p1 {2}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 5
+priority p1
+
+[expect]
+decision p1 priority main1
+castable @c
+
+[actions]
+p1 cast @c target @target
+
+[expect]
+decision p1 choose
+offered choose @rev
+not-offered choose @land
+
+[actions]
+p1 choose @rev
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+zone @rev hand
+zone @land hand
+zone @target battlefield
+zone @other battlefield
+zone @third battlefield
+damage @target 2
+damage @other 0
+damage @third 0
+life p1 40
+life p2 40
+life p3 40

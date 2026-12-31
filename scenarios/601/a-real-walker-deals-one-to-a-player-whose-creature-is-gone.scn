@@ -1,0 +1,39 @@
+# +1: creature target destroyed in answer; player still takes 1.
+scenario a-real-walker-deals-one-to-a-player-whose-creature-is-gone
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target
+def "Stand-in 68e12748" oracle 68e12748-9a7b-4e99-a6de-be097a269342
+def "Stand-in 12cc800c" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in 59e7f2ae" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+[setup]
+life p2 40
+card p1 battlefield "Stand-in 68e12748" as @ch counter loyalty 4
+card p2 battlefield "Stand-in 14c8f55d" as @g
+card p2 hand "Stand-in 59e7f2ae" as @db
+mana p2 {1}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 activate @ch ability 0 target p2 target @g
+p1 pass
+p2 cast @db target @g
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 39
+zone @g graveyard
+loyalty @ch 5

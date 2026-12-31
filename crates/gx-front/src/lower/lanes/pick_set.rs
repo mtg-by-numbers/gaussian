@@ -1677,14 +1677,74 @@ fn picked(
     Ok(out)
 }
 
-/// What "the rest" of a pick from several sets is out of: all that was offered, of whatever kind (CR 608.2c).
-/// `None` when nothing reads the rest, or it is out of the one set.
-fn rest_of(reads: &Reads<'_>, marked: &Value, sets: usize) -> Result<Option<ObjSet>, Refusal> {
-    if sets < 2 || !holds(marked, reads.id + IDS) {
+/// The filter a later instruction tests the rest with, when it names only some of the rest
+/// ("destroy all creatures except ..." names the group that is hit, not the group offered; CR 608.2c).
+/// `None` when no read narrows the rest to a group of its own.
+fn rest_filter(v: &Value, id: i64) -> Option<Value> {
+    let a = args(v);
+    if kind(v) == Some(KEPT_WHERE) && field(a, "id").int() == Some(id) {
+        let f = field(a, "filter");
+        // A still-in-a-zone test ("in exile") is the zone read, not a filter of a group of objects.
+        return (kind(f) != Some("InZone")).then(|| f.clone());
+    }
+    match v {
+        Value::Obj(m) => m.iter().find_map(|(_, x)| rest_filter(x, id)),
+        Value::Arr(xs) => xs.iter().find_map(|x| rest_filter(x, id)),
+        _ => None,
+    }
+}
+
+/// Whether the marked rest reads rest `id` with more than one filter, which one set cannot hold.
+fn several_rest_filters(v: &Value, id: i64, first: &Value) -> bool {
+    let a = args(v);
+    if kind(v) == Some(KEPT_WHERE) && field(a, "id").int() == Some(id) {
+        let f = field(a, "filter");
+        return kind(f) != Some("InZone") && f != first;
+    }
+    match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| several_rest_filters(x, id, first)),
+        Value::Arr(xs) => xs.iter().any(|x| several_rest_filters(x, id, first)),
+        _ => false,
+    }
+}
+
+/// The group the rest is drawn from: the offered set itself, or, when a later instruction tests the
+/// rest with another filter ("all creatures except ..."), the offered zone with that filter in place
+/// of the offered one. `None` when the two filters are the same. Refuses when the text tests the
+/// rest with several different filters (CR 608.2c).
+fn rest_group(reads: &Reads<'_>, marked: &Value) -> Result<Option<ObjSet>, Refusal> {
+    let id = reads.id + IDS;
+    let Some(hit) = rest_filter(marked, id) else {
+        return Ok(None);
+    };
+    if several_rest_filters(marked, id, &hit) {
+        return Err(shape("pick rest filters"));
+    }
+    let from = args(reads.from);
+    if kind(reads.from) != Some("Zone") {
+        return Err(shape("pick rest filters"));
+    }
+    if field(from, "filter") == &hit {
         return Ok(None);
     }
+    let whole = with(reads.from, "args", with(from, "filter", hit));
+    lower_set(&whole).map(Some)
+}
+
+/// What "the rest" of a pick is out of: all that was offered, of whatever kind (CR 608.2c), or the
+/// group a later instruction names as hit. `None` when nothing reads the rest, or it is out of the
+/// one set and no later instruction names a different group.
+fn rest_of(reads: &Reads<'_>, marked: &Value, sets: usize) -> Result<Option<ObjSet>, Refusal> {
+    let group = rest_group(reads, marked)?;
+    if sets < 2 || !holds(marked, reads.id + IDS) {
+        return Ok(group);
+    }
     match reads.share {
-        Share::Again => lower_set(reads.from).map(Some),
+        Share::Again => match group {
+            Some(whole) => Ok(Some(whole)),
+            None => lower_set(reads.from).map(Some),
+        },
+        _ if group.is_some() => Ok(group),
         _ => Err(shape("pick read")),
     }
 }

@@ -82,6 +82,14 @@ group! {
     GoneTargetTakesTheOther,
     /// Of two such targets only a first one that left is compared as it last was (wrong, CR 608.2h).
     LeftSecondTargetNotCompared,
+    /// The last-known controller of a target that left before resolution is not recorded under
+    /// `LEFT_CONTROLLER`, so the other target of a same-controller pair becomes illegal (wrong,
+    /// CR 608.2b, 608.2h).
+    LeftTargetControllerNotKept,
+    /// The controller of an illegal target still on the battlefield (e.g. gained hexproof or
+    /// phased out) is not read for a same-controller pair, so nothing happens to the remaining
+    /// legal target (wrong, CR 608.2b).
+    DeadLiveTargetControllerUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -112,6 +120,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LeftTypesOfTheCard, "left-types-of-the-card"),
     (M::GoneTargetTakesTheOther, "gone-target-takes-the-other"),
     (M::LeftSecondTargetNotCompared, "left-second-target-not-compared"),
+    (M::LeftTargetControllerNotKept, "left-target-controller-not-kept"),
+    (M::DeadLiveTargetControllerUnread, "dead-live-target-controller-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -329,6 +339,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-second-target-that-left-shares-only-the-types-it-last-had"],
     ),
+    (
+        M::LeftTargetControllerNotKept,
+        &["608.2h"],
+        &[
+            "a-real-same-opponent-pair-deals-five-when-first-target-left",
+            "a-real-same-controller-pair-exiles-one-and-pumps-other-or-exiles-survivor",
+            "a-real-same-controller-pair-sacrifices-one-and-bounces-other",
+            "a-real-same-controller-pair-sacrifices-one-when-first-left",
+        ],
+    ),
+    (
+        M::DeadLiveTargetControllerUnread,
+        &["608.2h"],
+        &["a-real-same-opponent-pair-resolves-when-first-gains-hexproof-or-phases-out"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -358,4 +383,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeftTypesOfTheCard, "gx-core::act::left_types"),
     (M::GoneTargetTakesTheOther, "gx-core::control::cast::shared"),
     (M::LeftSecondTargetNotCompared, "gx-core::filter_cx::targets"),
+    (M::LeftTargetControllerNotKept, "gx-core::act::left_types"),
+    (M::DeadLiveTargetControllerUnread, "gx-core::exec::each"),
 ];

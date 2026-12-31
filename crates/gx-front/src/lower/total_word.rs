@@ -1198,6 +1198,9 @@ pub(in crate::lower) fn shared(t: &Value) -> Option<Shared> {
     };
     match (name, some, zones.and_then(Value::arr)?) {
         ("Owners", true, [z]) if z.str() == Some("Graveyard") => Some(Shared::Owner),
+        ("Controllers", true, [z]) if z.str() == Some("Battlefield") && two() == Some(2) => {
+            Some(Shared::Owner)
+        }
         ("CardTypes", true, _) if two() == Some(2) => Some(Shared::Property("CardTypes", true)),
         ("CreatureTypes", _, _) if two() == Some(2) => {
             Some(Shared::Property("CreatureTypes", some))

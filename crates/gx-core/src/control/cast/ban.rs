@@ -521,9 +521,6 @@ fn candidate(f: &Facts<'_>, prog: &dyn Program, asked: Asked) -> Spell {
     let profile = down.then(|| prog.face_down_profile(card));
     let at = (card, face);
     let mut c = costmods::face_candidate(prog, asked.seat, at, profile, None, false, true);
-    if face != 0 && prog.layout(card) == layout::TRANSFORMING {
-        c.mana_value = prog.face(card, 0).mana_value;
-    }
     let printed = match profile {
         Some(p) => prog.face_down(p).name,
         None => prog.face(card, face).name,

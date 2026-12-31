@@ -56,16 +56,9 @@ pub const HELD_CAST_AS_TWO: u8 = 26;
 pub const HELD_FACE_COST: u8 = 7;
 
 /// How a cast in the mode `mode` of a face with a mode of its own is paid for ([`price`]); any other
-/// mode says it itself.
-fn priced<G: GameStore>(g: &mut G, (slot, mode): (u16, u8)) -> u16 {
-    if matches!(
-        mode,
-        cast_as::HALF | cast_as::INSET | cast_as::PROTOTYPE | cast_as::FUSED | super::AFTERMATH
-    ) {
-        price::of(g, slot)
-    } else {
-        price::OWN
-    }
+/// mode says it itself or carries [`price::OWN`] in the frame.
+fn priced<G: GameStore>(g: &mut G, (slot, _mode): (u16, u8)) -> u16 {
+    price::of(g, slot)
 }
 
 /// The {2} an airbent card's cast pays (CR 701.65a) in place of its mana cost
@@ -498,6 +491,59 @@ pub(in crate::control::cast) fn held_any<
     at: (u16, u8),
 ) -> Spend {
     rows(cx, seat, at).and_then(|t| t.own).unwrap_or(Spend::No)
+}
+
+/// The [`price`] (`ANY_TYPE`, `ANY_COLOUR`, or `OWN`) that a held permission gives a cast of
+/// `(slot, face)` in `cast_as` when the mode itself does not carry it (CR 609.4b, 702.162a).
+/// Listing and cast start both ask [`held_any`] with the same `(slot, face)`.
+pub(in crate::control::cast) fn held_price<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face, cast_as): (u16, u8, u8),
+) -> u16 {
+    if matches!(
+        cast_as,
+        HELD_CAST_AS
+            | HELD_CAST_AS_COLOUR
+            | HELD_CAST_AS_TWO
+            | super::FLASHBACK
+            | super::YARD
+            | super::TOP
+            | super::FREE_HAND
+            | super::GRAVE_TYPE
+            | super::RETRACE
+            | super::JUMP_START
+            | super::escape::CAST_AS
+            | super::given::CAST_AS
+            | super::foretell::CAST_AS
+            | super::plot::CAST_AS
+    ) {
+        return price::OWN;
+    }
+    let r = cx.g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return price::OWN;
+    };
+    if s.zone != zone::exile(r.n) && !in_graveyard(s.zone, r.n) {
+        return price::OWN;
+    }
+    // CR 702.146a: disturb is the card's own graveyard permission, not a held permission's cast.
+    if cast_as == cast_as::TRANSFORMED
+        && s.zone != zone::exile(r.n)
+        && super::disturb::record(cx.env.derive.prog, s.card).is_some()
+    {
+        return price::OWN;
+    }
+    match held_any(cx, seat, (slot, face)) {
+        Spend::Type => price::ANY_TYPE,
+        Spend::Colour => price::ANY_COLOUR,
+        Spend::No => price::OWN,
+    }
 }
 
 /// How the spell in `slot` was cast under a held permission that lets mana of

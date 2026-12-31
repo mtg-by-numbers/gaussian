@@ -29,7 +29,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use super::{ActError, lki};
-use crate::marks::link::LEFT_TYPES;
+use crate::marks::link::{LEFT_CONTROLLER, LEFT_TYPES};
 use crate::marks::used_rows;
 use crate::replace::ReplError;
 
@@ -51,24 +51,86 @@ pub(crate) fn note<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    // Engine point (CR 608.2h): wrong, a target that left shares a type whatever it last was.
-    if gx_state::mutant::on("left-target-types-not-kept") {
-        return Ok(());
-    }
     for ev in rows.iter().filter(|ev| leaves(ev)) {
-        if !asked(g, pcx.prog, ev.a) {
+        let want_types =
+            !gx_state::mutant::on("left-target-types-not-kept") && asked(g, pcx.prog, ev.a);
+        let want_ctl = !gx_state::mutant::on("left-target-controller-not-kept")
+            && asked_controller(g, pcx.prog, ev.a);
+        if !want_types && !want_ctl {
             continue;
         }
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        for value in types(g, d, pcx.prog, ev.a).into_iter().flatten() {
+        if want_types {
+            for value in types(g, d, pcx.prog, ev.a).into_iter().flatten() {
+                let row = Event::new(K::LinkSet, batch)
+                    .with_a(ev.a)
+                    .with_b(u32::from(LEFT_TYPES) | u32::from(value) << 16)
+                    .with_cause(LINK_BY_VALUE);
+                emit::<J, L, G>(g, d, log, &row, &[])
+                    .map_err(|err| ActError::Emit { row: 0, err })?;
+            }
+        }
+        if want_ctl && let Some(ctl) = current_controller(g, d, ev.a) {
             let row = Event::new(K::LinkSet, batch)
                 .with_a(ev.a)
-                .with_b(u32::from(LEFT_TYPES) | u32::from(value) << 16)
+                .with_b(u32::from(LEFT_CONTROLLER) | u32::from(ctl) << 16)
                 .with_cause(LINK_BY_VALUE);
             emit::<J, L, G>(g, d, log, &row, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
         }
     }
     Ok(())
+}
+
+/// The controller of live object `o` before the batch moves it.
+fn current_controller<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    o: u32,
+) -> Option<u8> {
+    let si = resolve(g.regions().slots, ObjRef::from_u32(o))?;
+    match chars::get(&d.view(), usize::from(si)) {
+        Some(e) => Some(e.controller()),
+        None => g
+            .regions()
+            .slots
+            .get(usize::from(si))
+            .map(|s| s.controller()),
+    }
+}
+
+/// Whether a spell or ability on the stack has object `o` as a target referenced by a target
+/// filter's `reads_target_controller()` (`ControllerOf(Target(i))`, CR 608.2b, 608.2h).
+fn asked_controller<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, o: u32) -> bool {
+    let r = g.regions();
+    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+    let mut on = stack.iter().filter_map(|&i| r.slots.get(usize::from(i)));
+    on.any(|s| {
+        let Some((first, n)) = gx_state::event::emit::stack_word::run(s.targets_at) else {
+            return false;
+        };
+        let chosen = r.targets.get(first..first + n).unwrap_or(&[]);
+        if !chosen.iter().any(|t| t.to_u32() == o) {
+            return false;
+        }
+        crate::control::resolve::effect_of(prog, s).is_some_and(|e| {
+            (e.targets.iter().enumerate()).any(|(k, t)| {
+                let is = |k: usize| chosen.get(k).is_some_and(|t| t.to_u32() == o);
+                t.filter.reads_target_controller()
+                    && (is(k)
+                        || t.pair_rule()
+                            .is_some_and(|a| is(usize::from(a.value as u8))))
+            })
+        })
+    })
+}
+
+/// The controller object `o` last had when it left, if recorded under [`LEFT_CONTROLLER`].
+pub(crate) fn controller_of<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<u8> {
+    let r = g.regions();
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .find(|l| l.link == LEFT_CONTROLLER && l.owner == o)
+        .and_then(|l| u8::try_from(l.value).ok())
 }
 
 /// The value of each row of object `o`, which is still there: its creature types, or one 0 for none.

@@ -17,7 +17,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::filter::{Atom, Filter, atom};
+use gx_prog::filter::{Atom, atom};
 use gx_prog::spell::Target;
 use gx_state::journal::{FullLog, Journal, MarkHandle, MarkOps, pool};
 use gx_state::rng::ChanceSource;
@@ -82,7 +82,7 @@ fn stands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// holds such a rule.
 fn torn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (o, alike): (ObjRef, Option<Filter>),
+    (o, alike): (ObjRef, Option<Target>),
     ts: &[u32],
     (lo, k): (usize, usize),
 ) -> bool {
@@ -101,10 +101,10 @@ fn torn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     match alike {
         // Engine point (CR 115.7d): the later target stays though it is unlike the new first.
-        Some(f) => {
+        Some(spec) => {
             !gx_state::mutant::on("kept-target-unlike-new-first")
                 && changed(cx, o, lo)
-                && unlike(cx, &f, ts, v)
+                && unlike(cx, &spec, ts, v)
         }
         None => stands(cx, first).is_some_and(|(w, _)| w != owner),
     }
@@ -115,10 +115,10 @@ fn alike_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     k: usize,
-) -> Option<Filter> {
+) -> Option<Target> {
     let spell = super::spell_of(cx.g, cx.env.derive.prog, o.slot)?;
     let t = spell.targets.get(k)?;
-    t.filter.pair_rule().map(|_| t.filter)
+    t.pair_rule().map(|_| *t)
 }
 
 /// Whether target `k` of `o`, whose new targets the top frame chooses, was changed: the frame's
@@ -158,16 +158,33 @@ pub(crate) fn recheck_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Ok(());
     }
     for (k, (spec, &v)) in specs.iter().zip(targets).enumerate() {
-        let Some(lo) = spec.filter.pair_rule().and_then(Atom::earlier) else {
+        let Some(lo) = spec.pair_rule().and_then(Atom::earlier) else {
             continue;
         };
         if *dead >> k & 1 == 0 || *live_mask >> lo & 1 == 0 {
             continue;
         }
+        // A later target that names the first's controller is one restriction on the later
+        // target alone (CR 608.2b; 74b08a70's ruling of 2010-03-01) unless both are places of
+        // one "two target ..." word: the earlier target stays legal on its own. A word-place
+        // marker (atom::WORD_PLACE) is that shared word.
+        let one_word = (spec
+            .filter
+            .atoms
+            .iter()
+            .take(usize::from(spec.filter.atoms_n)))
+        .any(|a| a.kind == atom::TARGET_REF && a.value & atom::WORD_PLACE != 0);
+        if !one_word
+            && spec.pair_rule().is_some_and(|a| {
+                a.kind == atom::CONTROLLER_TARGET_PLAYER && a.cmp == gx_prog::filter::cmp::EQ
+            })
+        {
+            continue;
+        }
         cx.pull(ViewId::Chars)?;
         // Engine point (CR 608.2b): wrong, a second target that left takes the first with it.
-        if unlike(cx, &spec.filter, targets, v)
-            || unlike_left(cx, &spec.filter, targets, v)
+        if unlike(cx, spec, targets, v)
+            || unlike_left(cx, spec, targets, v)
             || gx_state::mutant::on("gone-target-takes-the-other")
         {
             *dead |= 1 << lo;
@@ -245,7 +262,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
     let ts = targets_of(cx.g, o, hi);
-    if let Some(second) = specs.get(lo + 1).filter(|t| t.filter.pair_rule().is_some()) {
+    if let Some(second) = specs.get(lo + 1).filter(|t| t.pair_rule().is_some()) {
         return pair(cx, (o, i), (specs, second, lo), &ts, each);
     }
     let mut later = 0;
@@ -362,7 +379,7 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut goes = new == first
             || !stays
             || gx_state::mutant::on("new-first-target-goes-with-none")
-            || later != new && !unlike(cx, &second.filter, &now, later);
+            || later != new && !unlike(cx, second, &now, later);
         if !goes {
             candidates_with(cx, second, o.slot, (by, 0), Some(&now), |c| {
                 goes = !is(c, new);

@@ -1,0 +1,82 @@
+# Two permissions cover a milled converted card and a second permission covers another card in the same graveyard. Casting that other card by the per-kind permission spends no part of the converted card permission.
+scenario a-real-artifact-choice-burns-a-per-kind-permission
+cites 702.162a 601.3
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword oracle permission graveyard cast multiplayer
+def "Alley Treasurer" oracle a800bec4-bacc-43f9-a773-dd795959935b
+def "Prism City" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Yard Captain" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Artifact Teacher" oracle 75348d55-99cd-4dab-97be-1f818c43a69d
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Yard Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Bolt" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Plain Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Alley Treasurer" as @m
+card p1 battlefield "Yard Captain" as @cap
+card p1 battlefield "Prism City" x 14
+autopay
+card p1 graveyard "Yard Ring" as @ring
+card p1 graveyard "Yard Ring" as @ring2
+card p1 graveyard "Moss Bear" as @bear
+card p1 graveyard "Moss Bear" as @bear2
+card p1 library "Card E" as @own
+card p2 library "Quick Bolt" as @b
+card p3 library "Plain Land" as @i
+card p4 library "Plain Land" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-as @own converted
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @own graveyard
+zone @b graveyard
+castable-as @own converted
+castable-as @own converted-artifact
+castable-impulse @b
+castable-as @ring grave-artifact
+castable-as @ring2 grave-artifact
+castable-as @bear grave-creature
+castable-as @bear2 grave-creature
+
+[actions]
+p1 cast @ring as grave-artifact
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ring battlefield
+not-castable-as @ring grave-artifact
+not-castable-as @ring2 grave-artifact
+castable-as @bear grave-creature
+castable-as @bear2 grave-creature
+castable-as @own converted
+not-castable-as @own converted-artifact
+castable-impulse @b

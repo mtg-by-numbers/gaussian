@@ -76,13 +76,6 @@
 //!
 //! `0ad48edf` adds a combat phase after "this main phase". The card data drops the word "main", so the phase is also
 //! added when it resolves in another phase, as in an upkeep (CR 500.8). Off until the card data keeps the word.
-//!
-//! `7ead01b9` and `cc18e782` may be cast converted. The offer is not made for a card that may be cast from
-//! another zone by its type (CR 702.162a). Off until it is asked in every zone the card may be cast from.
-//!
-//! `fcd54631` destroys every creature that was not chosen. The set is read as the creatures that could have been
-//! chosen and were not, so one of greater power than the choice allows stays (CR 608.2c). Off until the set beside
-//! a choice is every other creature.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -154,12 +147,6 @@ const X_NEEDS_MANA: &str = "engine:an X of cards counts one that the mana needs 
 /// The refusal of a card whose published note passes over a player with nothing legal to target.
 const PASSED_OVER: &str = "rules:a target for each opponent where one has none (CR 601.2c, 603.3d)";
 
-/// The refusal of a card that may be cast converted from a hand only.
-const CONVERTED_FROM_HAND: &str = "engine:a card cast converted from another zone (CR 702.162a)";
-
-/// The refusal of a card that destroys all but the chosen, where not every one could be chosen.
-const NOT_CHOOSABLE: &str = "shape:the rest beside a choice with a narrower question (CR 608.2c)";
-
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
@@ -195,9 +182,6 @@ const HELD: &[(&str, &str)] = &[
     ("dcd97730-b793-4c0c-b158-625ac3656b4a", CARD_TYPE_NOT_SET),
     ("b5585eb5-4df3-4ae2-8c39-a8e7a9706dc2", NOT_ATTACKING),
     ("0ad48edf-49e2-4f3a-b50e-11231a616752", ANY_PHASE),
-    ("7ead01b9-def3-4f9d-a860-af64e94cb45e", CONVERTED_FROM_HAND),
-    ("cc18e782-a965-404f-96f1-348f3ed799fd", CONVERTED_FROM_HAND),
-    ("fcd54631-ea47-49a7-ad5f-9a9a51a815ba", NOT_CHOOSABLE),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

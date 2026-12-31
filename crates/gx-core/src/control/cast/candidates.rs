@@ -262,7 +262,7 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 cx.pull(ViewId::Chars)?;
                 let proposed = proposed_spell(cx, me, source);
                 let (src, colours, q) = resolve_source_pulled(cx, me, source);
-                let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, src, q)?;
+                let mut fx = crate::filter_cx::prepare_target(cx, spec, by, src, q)?;
                 fx.proposed_spell = proposed;
                 if let Some(t) = chosen {
                     crate::filter_cx::targets::set_targets(cx.g, &*cx.d, &spec.filter, &mut fx, t);
@@ -374,7 +374,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         cx.pull(ViewId::Chars)?;
         let proposed = proposed_spell(cx, me, source);
         let (source, colours, q) = resolve_source_pulled(cx, me, source);
-        let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+        let mut fx = crate::filter_cx::prepare_target(cx, spec, by, source, q)?;
         fx.proposed_spell = proposed;
         let quick = target::Quick::new(spec, by, &fx);
         for k in 0..len {

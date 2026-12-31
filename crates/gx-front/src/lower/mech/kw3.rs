@@ -137,7 +137,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 ]),
                 cda: false,
             }))],
-            cond: Some(gx_ir::statics::StaticCond::DuringYourTurn),
+            // Wrong compile (scenario mutant, CR 702.161a): it is one on every turn.
+            cond: (!toggle::on("living-metal-always-creature"))
+                .then_some(gx_ir::statics::StaticCond::DuringYourTurn),
         })),
         "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade"
         | "LivingMetal" => Err(refused()),

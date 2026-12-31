@@ -820,6 +820,160 @@ fn top_match<
     (hit, grants, flash)
 }
 
+/// Whether a static `PLAY_FROM_TOP` rule covers face `face` of `(slot, card)`, and whether any
+/// matching rule grants flash (CR 702.162a, 601.3e).
+fn converted_top_match<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> (bool, bool) {
+    let prog = cx.env.derive.prog;
+    let entry = entry_as(cx, seat, (slot, face));
+    let (mut hit, mut flash) = (false, false);
+    let _ = each_listed(
+        cx,
+        memo,
+        seat,
+        |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE == 0,
+        |g, s| {
+            if passes_face(prog, g, seat, (card, face), entry, s) {
+                hit = true;
+                flash |= each_turn::flashes(prog, s);
+                if flash {
+                    return ControlFlow::Break(());
+                }
+            }
+            ControlFlow::Continue(())
+        },
+    );
+    (hit, flash)
+}
+
+/// Pushes the `TRANSFORMED` cast operands for `(slot, face)` across plain, limited, and per-type
+/// graveyard allowances; `false` when the sink is full.
+fn push_converted(
+    sink: &mut Sink,
+    (slot, face): (u16, u8),
+    (plain, limited, open): (bool, bool, u8),
+) -> bool {
+    let one = |nibble: u8| {
+        code(
+            class::CAST,
+            operand(slot, nibble, gx_state::event::emit::cast_as::TRANSFORMED),
+        )
+    };
+    if plain && !sink.push(one(face)) {
+        return false;
+    }
+    if limited && !sink.push(one(down::TURN_FACE)) {
+        return false;
+    }
+    for i in 0..TYPES_OF.len() as u8 {
+        if open & (1 << i) != 0 && !sink.push(one(down::TYPE_FACES + i)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// The allowances by type that `seat` may use now for `face` of `(slot, card)` in its graveyard, in its own turn alone
+/// ([`open_types_listed`]).
+fn converted_open<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8),
+) -> u8 {
+    if header_byte(cx.g, offset_of!(SeatHeader, active)) != seat {
+        return 0;
+    }
+    let types = types_as(cx, seat, at);
+    open_types_listed(cx, memo, seat, types)
+}
+
+/// Pushes the More Than Meets the Eye converted cast of `(slot, card)` for every static play
+/// permission kind in `kinds` (`Kinds::TOP`, `Kinds::GRAVE_TYPE`, `Kinds::LIMITED`; `Kinds::FREE_HAND`
+/// is an alternative cost and cannot combine under CR 118.9a) that covers its back face (CR 702.162a,
+/// 601.3e); `false` when the sink is full.
+#[cold]
+#[inline(never)]
+pub(super) fn converted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+    kinds: Kinds,
+) -> bool {
+    let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
+    let n = usize::from(seat);
+    let face = super::disturb::FACE;
+
+    let (top_hit, top_flash) = if z == Some(zone::library(n)) && kinds.has(Kinds::TOP) {
+        converted_top_match(cx, memo, seat, (slot, card, face))
+    } else {
+        (false, false)
+    };
+    let open = if z == Some(zone::graveyard(n)) && kinds.has(Kinds::GRAVE_TYPE) {
+        converted_open(cx, memo, seat, (slot, card, face))
+    } else {
+        0
+    };
+    let ((lim_hit, lim_flash, lim_counts), beside) = if kinds.has(Kinds::LIMITED) {
+        each_turn::covers_face_listed(cx, memo, seat, (slot, card, face))
+    } else {
+        ((false, false, false), [None; _])
+    };
+    if !top_hit && open == 0 && !lim_hit && beside.iter().all(Option::is_none) {
+        return true;
+    }
+
+    let ok =
+        super::disturb::converted_castable_in_zone(cx, seat, (slot, card), (false, false), memo)
+            .unwrap_or(false);
+    let ok_flash = !ok
+        && (top_flash || lim_flash)
+        && super::disturb::converted_castable_in_zone(cx, seat, (slot, card), (false, true), memo)
+            .unwrap_or(false);
+    let top_ok = top_hit && (ok || top_flash && ok_flash);
+    let lim_ok = lim_hit && (ok || lim_flash && ok_flash);
+    // CR 118.9d: the cost that a rule has beside the spell's own is paid with the converted one. The code says that a
+    // rule's cost is taken, also where the rule counts no use.
+    let limited =
+        lim_ok && lim_counts || each_turn::converted_beside(cx, seat, (slot, card), memo, &beside);
+    push_converted(
+        sink,
+        (slot, face),
+        (
+            top_ok || lim_ok && !lim_counts,
+            limited,
+            if ok { open } else { 0 },
+        ),
+    )
+}
+
 /// The casts of the rules that are not once each turn ([`each_turn`]).
 fn push<
     J: Journal,
@@ -961,6 +1115,25 @@ const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8, u8) {
     if let Some(l) = down::begin(face, cast_as) {
         return l;
     }
+    // CR 702.162a: a converted cast using a limited or per-type graveyard permission names what it burns.
+    if cast_as == gx_state::event::emit::cast_as::TRANSFORMED {
+        if face == down::TURN_FACE {
+            return (
+                super::disturb::FACE,
+                each_turn::BURN | each_turn::CONVERTED_MARK,
+                0,
+                cast_as,
+            );
+        }
+        if face >= down::TYPE_FACES && face <= down::TYPE_LAST {
+            return (
+                super::disturb::FACE,
+                face - down::TYPE_FACES + 1,
+                0,
+                cast_as,
+            );
+        }
+    }
     match cast_as {
         GRAVE_TYPE => (0, face.saturating_add(1), 0, cast_as),
         FREE_HAND => (face, 0, super::super::flag::FREE, cast_as),
@@ -968,6 +1141,15 @@ const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8, u8) {
         TOP if face == grant::FACE => (0, grant::GIVES, 0, cast_as),
         _ => (face, 0, 0, cast_as),
     }
+}
+
+/// Whether `face`, the face nibble of a cast in mode `TRANSFORMED`, is a static
+/// rule's converted cast: the once-each-turn allowance ([`down::TURN_FACE`]) or
+/// the allowance of a permanent type ([`down::TYPE_FACES`] to [`down::TYPE_LAST`]).
+/// The plain converted cast ([`super::disturb::FACE`]) is a permission row's too
+/// when a mark names the card, so it is not decided here (CR 601.3).
+pub(in crate::control) fn converted_rule_face(face: u8) -> bool {
+    face == down::TURN_FACE || (down::TYPE_FACES..=down::TYPE_LAST).contains(&face)
 }
 
 /// Spends the allowance of the type `burn` names (`begin`'s second value) for

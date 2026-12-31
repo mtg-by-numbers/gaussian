@@ -1,0 +1,80 @@
+# Four seats. As c65c4d01 enters, a creature can't be blocked this turn, and its controller may exile it once it has dealt
+# combat damage and then has it back. A token exiled so is gone for good; a card exiled so returns (CR 111.7, 400.7j).
+scenario blink-token-ceases-to-exist-while-nontoken-returns
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag oracle token blink exile multiplayer
+def "Stand-in Lurker" oracle c65c4d01-29da-47e6-993c-a265cf1f198c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 hand "Stand-in Lurker" as @f1
+card p1 hand "Stand-in Lurker" as @f2
+card p1 battlefield "Stand-in Bear" token as @tok
+card p1 battlefield "Stand-in Bear" as @real
+card p1 battlefield "Stand-in Island" x 6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# One of them for the token, the other for the card.
+p1 cast @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @real
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Both attack p2 and deal combat damage; both are exiled.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @tok p2
+p1 attack @real p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+life p2 36
+tokens p1 0 creature
+zone @real battlefield

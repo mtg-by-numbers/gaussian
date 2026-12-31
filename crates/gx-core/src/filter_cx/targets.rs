@@ -39,7 +39,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // Two targets "controlled by different players" are permanents: the one that left has no
     // controller, so the one still there breaks no rule. Engine point: its owner stands for one.
     let apart = f.alike().is_none()
-        && f.pair_rule().is_some()
+        && f.pair_rule(fx.target_battlefield).is_some()
         && !gx_state::mutant::on("gone-target-keeps-its-owner");
     if f.reads_target_controller()
         && !apart
@@ -104,7 +104,7 @@ pub(crate) fn set_alike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// 608.2b): `v` is this one, and `targets` hold the first. Characteristics must be pulled.
 pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &Filter,
+    spec: &gx_prog::spell::Target,
     targets: &[u32],
     v: u32,
 ) -> bool {
@@ -115,7 +115,14 @@ pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let (Some(_), Some(si)) = (first.and_then(|t| there(cx, t)), there(cx, v)) else {
         return false;
     };
-    apart(cx, a, targets, (v, si), false)
+    apart(
+        cx,
+        a,
+        targets,
+        (v, si),
+        false,
+        spec.zones & (1 << crate::exec::zone_code::BATTLEFIELD) != 0,
+    )
 }
 
 /// Whether the first target of a word whose targets must share a creature type is there and shares
@@ -123,12 +130,14 @@ pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// so this is [`unlike`] with the two in each other's places. Characteristics must be pulled.
 pub(crate) fn unlike_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &Filter,
+    spec: &gx_prog::spell::Target,
     targets: &[u32; 8],
     v: u32,
 ) -> bool {
     // Engine point (CR 608.2h): wrong, only a first target that left is compared as it last was.
-    if !spec.shares_creature_type() || gx_state::mutant::on("left-second-target-not-compared") {
+    if !(spec.filter.shares_creature_type() || spec.filter.reads_target_controller())
+        || gx_state::mutant::on("left-second-target-not-compared")
+    {
         return false;
     }
     let Some(a) = spec.pair_rule() else {
@@ -141,7 +150,14 @@ pub(crate) fn unlike_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let first = core::mem::replace(first, v);
     let gone = (SEAT_LIMIT..crate::exec::UNCHOSEN).contains(&v) && there(cx, v).is_none();
     match there(cx, first) {
-        Some(si) if gone => apart(cx, a, &ts, (first, si), true),
+        Some(si) if gone => apart(
+            cx,
+            a,
+            &ts,
+            (first, si),
+            true,
+            spec.zones & (1 << crate::exec::zone_code::BATTLEFIELD) != 0,
+        ),
         _ => false,
     }
 }
@@ -166,6 +182,7 @@ fn apart<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     targets: &[u32],
     (v, si): (u32, usize),
     gone: bool,
+    bf: bool,
 ) -> bool {
     let mut f = Filter::ANY;
     f.atoms[0] = gx_prog::filter::Atom {
@@ -174,7 +191,10 @@ fn apart<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     f.atoms_n = 1;
     let f = f.with_reads();
-    let mut fx = FilterCx::default();
+    let mut fx = FilterCx {
+        target_battlefield: bf,
+        ..Default::default()
+    };
     set_targets(cx.g, &*cx.d, &f, &mut fx, targets);
     set_alike(cx, &f, &mut fx, gone);
     let slot = cx.g.regions().slots.get(si);
@@ -325,11 +345,32 @@ fn fill_controllers<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::
     if !f.reads_target_controller() {
         return;
     }
+    let bf = gx_state::zone::battlefield(g.regions().n);
+    // Of two targets "controlled by different players" one that left has no controller (see [`fill`]).
+    let apart = f
+        .pair_rule(false)
+        .is_some_and(|a| a.kind == atom::CONTROLLER_TARGET_PLAYER);
+    let bf_target = fx.target_battlefield && !apart;
     for (to, &t) in fx.target_seats.iter_mut().zip(&fx.targets) {
-        if t != 0
-            && let Some(e) = target_chars(g, d, t)
-        {
-            *to = e.controller();
+        if t == 0 {
+            continue;
+        }
+        let (live, in_slot) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t))
+            .and_then(|si| g.regions().slots.get(usize::from(si)))
+            .map_or((false, None), |s| (s.zone == bf, Some(s.controller())));
+        let ctl = if bf_target && !live {
+            crate::act::left_types::controller_of(g, t)
+        } else if let Some(e) = target_chars(g, d, t) {
+            Some(e.controller())
+        } else if in_slot.is_some() {
+            in_slot
+        } else {
+            (!apart)
+                .then(|| crate::act::left_types::controller_of(g, t))
+                .flatten()
+        };
+        if let Some(v) = ctl {
+            *to = v;
         }
     }
 }

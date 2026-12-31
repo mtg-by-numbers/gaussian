@@ -1,0 +1,28 @@
+# An opponent's permanent (Oracle id 35ae7b25) makes noncreature spells with mana value 4 or greater cost {2}
+# more (CR 601.2f). A transforming card with disturb (Oracle id 5768fe50, front mana value 4, back face Aura,
+# disturb {3}{U}{U}) has mana value 4 when cast transformed (CR 202.3b, 702.146a), so {3}{U}{U} is not enough
+# to cast it while the tax is on the battlefield.
+scenario a-real-disturb-aura-uses-its-front-mana-value-for-a-tax
+cites 702.146a 601.2f
+source cr-rule 702.146a
+seats 4
+format commander
+tag static cost disturb oracle multiplayer
+def "Tax God" oracle 35ae7b25-6d0f-49f8-a40d-dd2cf88e6f44
+def "Disturb Four" oracle 5768fe50-a134-492c-a725-5ed02610c39f
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Tax God" as @god
+card p1 battlefield "Plain Bear" as @bear
+card p1 graveyard "Disturb Four" as @dist
+mana p1 {3}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @dist disturb

@@ -159,7 +159,10 @@ impl Row {
     /// Whether two targets of this face must share a creature type (`Program::shares_target_types`,
     /// CR 205.3m, 608.2h).
     pub fn shares_target_types(&self) -> bool {
-        let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.shares_creature_type());
+        let ts = |v: &[spell::Target]| {
+            v.iter()
+                .any(|t| t.filter.shares_creature_type() || t.filter.reads_target_controller())
+        };
         ts(&self.targets)
             || self.abilities.iter().any(|a| ts(&a.targets))
             || self.triggers.iter().any(|t| ts(&t.targets))

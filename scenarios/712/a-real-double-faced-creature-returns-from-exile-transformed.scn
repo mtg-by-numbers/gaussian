@@ -1,0 +1,22 @@
+scenario a-real-double-faced-creature-returns-from-exile-transformed
+cites 712.2
+source cr-rule 712.2
+seats 2
+format duel
+tag oracle activate transform
+def "Stand-in Vorinclex" oracle 166e5680-b8cf-47da-bcae-3591367c5fb4
+[setup]
+card p1 battlefield "Stand-in Vorinclex" as @v
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 activate @v ability 0
+p1 pass
+p2 pass
+[expect]
+back-face-up @v
+zone @v battlefield
+controller @v p1

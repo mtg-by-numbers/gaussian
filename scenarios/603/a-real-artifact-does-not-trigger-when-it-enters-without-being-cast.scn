@@ -1,0 +1,33 @@
+# Four seats. An artifact (Oracle id fcd54631-ea47-49a7-ad5f-9a9a51a815ba) triggers as it enters only for the player who
+# cast it. Put onto the battlefield by an effect it does not trigger: no creature is chosen or destroyed (CR 603.4).
+scenario a-real-artifact-does-not-trigger-when-it-enters-without-being-cast
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle choose trigger cast multiplayer
+engine-only "the artifact is put onto the battlefield by an op: that it was not cast is the fact"
+def "Stand-in Glyph" oracle fcd54631-ea47-49a7-ad5f-9a9a51a815ba
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Glyph" as @glyph
+card p1 battlefield "Field Bear" as @b1
+card p1 battlefield "White Plain" as @land1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @glyph p1 0
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @glyph battlefield
+zone @b1 battlefield
+zone @land1 battlefield

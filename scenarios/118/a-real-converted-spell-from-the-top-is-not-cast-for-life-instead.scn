@@ -1,0 +1,34 @@
+# p1 may cast the top card for life equal to its mana value rather than for its mana cost. The converted cost is rather
+# than the mana cost too, and one spell has one of them: the card is cast for the life, as its front face.
+scenario a-real-converted-spell-from-the-top-is-not-cast-for-life-instead
+cites 118.9a 702.162a
+source cr-rule 118.9a
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Citadel" oracle 2bd111bb-ce02-414c-b5b7-e0e037d8d96b
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+
+[setup]
+card p1 battlefield "Stand-in Citadel" as @src
+card p1 library "Card E" as @e
+mana p1 {2}{W}{U}{B}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @e top-limited
+not-castable-as @e converted-limited
+not-castable-as @e converted
+
+[actions]
+p1 cast @e as top-limited
+
+[expect]
+zone @e stack
+life p1 36
+pool p1 6

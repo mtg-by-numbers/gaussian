@@ -23,6 +23,10 @@ group! {
     OneInAGraveyardIsKept,
     /// The cast that a card in a graveyard itself allows uses it up (CR 601.3, 702.146a).
     PrintedCastUsesOneUp,
+    /// A converted cast of a card in a graveyard keeps the permission for one of several (CR 601.3, 702.162a).
+    ConvertedCastKeepsOne,
+    /// A converted cast by a static rule spends the permission for one of several too (CR 601.3).
+    ConvertedRuleUsesOne,
     /// The cast by a rule of the turn for a graveyard uses it up (CR 601.3).
     TurnRuleUsesOneUp,
 }
@@ -35,6 +39,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyCardInExile, "exiled-with-permit-takes-any-card"),
     (M::OneInAGraveyardIsKept, "one-of-permit-kept-by-a-cast-from-a-graveyard"),
     (M::PrintedCastUsesOneUp, "one-of-permit-used-by-a-printed-one"),
+    (M::ConvertedCastKeepsOne, "one-of-permit-kept-by-a-converted-cast"),
+    (M::ConvertedRuleUsesOne, "one-of-permit-used-by-a-converted-rule"),
     (M::TurnRuleUsesOneUp, "one-of-permit-used-by-a-rule-of-the-turn"),
 ];
 
@@ -97,12 +103,35 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-permission-for-one-spell-among-milled-cards-reaches-each-graveyard",
             "a-real-permission-for-one-milled-spell-is-used-by-the-aftermath-half-of-a-foes-card",
+            "a-real-aftermath-beside-a-one-spell-permission-keeps-it",
         ],
     ),
     (
         M::PrintedCastUsesOneUp,
         &["702.146a"],
         &["a-real-permission-for-one-milled-spell-outlives-a-disturbed-cast"],
+    ),
+    (
+        M::ConvertedCastKeepsOne,
+        &["702.162a"],
+        &[
+            "a-real-converted-spell-uses-up-a-one-spell-permission",
+            "a-real-converted-vehicle-uses-up-a-one-spell-permission",
+            "a-real-converted-burner-uses-up-a-one-spell-permission",
+            "a-real-converted-raider-uses-up-a-one-spell-permission",
+            "a-real-converted-cast-burns-the-permission-when-its-source-is-gone",
+            "a-real-converted-cast-burns-the-permission-when-its-source-changes-controller",
+            "a-real-two-copy-permissions-each-cover-a-converted-cast-alone",
+        ],
+    ),
+    (
+        M::ConvertedRuleUsesOne,
+        &["601.3"],
+        &[
+            "a-real-converted-artifact-choice-burns-a-per-kind-permission",
+            "a-real-three-permissions-spend-only-the-chosen-once-a-turn-use",
+            "a-real-three-permissions-spend-only-the-chosen-per-kind-use",
+        ],
     ),
     (
         M::TurnRuleUsesOneUp,
@@ -121,6 +150,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneOfMovedIsEach, "gx-compile::routine::cast_permit"),
     (M::OneInAGraveyardIsKept, "gx-core::control::cast::origin::permit"),
     (M::PrintedCastUsesOneUp, "gx-core::control::cast::origin::permit"),
+    (M::ConvertedCastKeepsOne, "gx-core::control::cast::origin::permit"),
+    (M::ConvertedRuleUsesOne, "gx-core::control::cast::origin::permit"),
     (M::TurnRuleUsesOneUp, "gx-core::control::cast::origin::permit"),
 ];
 

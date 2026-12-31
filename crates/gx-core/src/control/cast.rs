@@ -109,6 +109,7 @@ pub use faces::{arg as operand, split};
 pub use list_help::list;
 pub(in crate::control) use list_help::{Reads, list_with_afford, relist_moved, walk_of};
 pub(crate) use origin::inactive_alt_mask;
+pub use origin::ruled::would_auto_take;
 pub(in crate::control) use origin::{ruled::RecAt, spend::Spend};
 pub(super) use required_cost::additional_leg;
 pub use required_cost::{UNSAID, nth_way, way_of};
@@ -190,7 +191,13 @@ fn spell_of<'p, G: EmitStore>(
 /// [`spell_of`] for the frame's context: the madness `{X}` read only when the
 /// program has a madness card (`Env::has_madness`), and with what its permission has it cost more.
 #[inline(always)]
-fn spell_for<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn spell_for<
+    'p,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &'p dyn gx_view::derive::Program,
     f: FrameRef,

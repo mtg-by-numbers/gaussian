@@ -500,6 +500,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-source-that-leaves-and-returns-gives-a-new-use-of-a-once-each-turn-cast",
             "a-once-each-turn-cast-is-free-again-next-turn",
             "a-reversed-once-each-turn-cast-gives-the-use-back",
+            "a-real-converted-cast-uses-up-a-once-each-turn-permission",
         ],
     ),
     (
@@ -627,7 +628,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ExileRuleOwnMana, &["609.4b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash", "a-real-hoarder-plays-cards-of-others-with-its-counters-whoever-put-them-there", "a-real-thief-casts-the-exiled-card-only-while-seven-cards-are-in-the-graveyard"]),
     (M::ExileRuleNoFlash, &["601.3b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash"]),
     (M::TopPermitNoFlash, &["601.3b"], &["a-real-djinn-casts-a-sorcery-from-the-top-in-another-players-turn", "a-real-djinn-asks-no-more-for-a-top-card-that-sells-its-own-flash"]),
-    (M::PermitCostUnread, &["118.3"], &["a-real-spell-from-the-top-is-cast-for-a-nonland-permanent-besides", "a-real-artifact-from-the-graveyard-costs-three-life-and-is-marked"]),
+    (M::PermitCostUnread, &["118.3"], &["a-real-spell-from-the-top-is-cast-for-a-nonland-permanent-besides", "a-real-converted-spell-from-the-graveyard-costs-three-life-besides", "a-real-artifact-from-the-graveyard-costs-three-life-and-is-marked"]),
     (M::PermitCostUnpaid, &["118.3"], &["a-real-spell-from-the-top-is-cast-for-a-nonland-permanent-besides", "a-real-spell-from-the-top-costs-life-equal-to-its-mana-value"]),
     (M::PermitCostAskedApart, &["118.3", "601.2g"], &["a-real-land-given-up-for-mana-is-not-given-up-for-the-permission-too", "a-real-sorcery-for-three-life-is-not-cast-with-one-life", "a-real-warlord-exiles-three-cards-that-delve-does-not-take", "a-real-warlord-exiles-three-cards-beside-the-three-a-horror-exiles", "a-real-noble-takes-three-life-beside-the-two-for-a-symbol", "a-real-noble-takes-three-life-beside-the-one-for-a-lands-mana", "a-real-chest-takes-one-life-beside-the-two-for-a-symbol", "a-real-pit-gives-itself-up-and-the-spell-asks-for-five-life", "a-real-elf-has-no-card-cast-with-counters-of-what-is-given-up-for-it"]),
     (M::PermitCostPrintedAlone, &["118.9"], &["a-real-creature-from-the-graveyard-is-cast-for-another-cost-and-three-cards", "a-real-spell-from-the-top-is-cast-for-another-cost-and-a-permanent"]),

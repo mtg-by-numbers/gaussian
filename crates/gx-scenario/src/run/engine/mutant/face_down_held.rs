@@ -51,6 +51,8 @@ group! {
     SearchExileFaceDownIsFaceUp,
     /// A permission over an event's exiled group ends this turn instead of end of your next turn (CR 611.2a).
     EventGroupPermitThisTurnOnly,
+    /// `move_this_way` sets `FOUND_IN_PUBLIC` even for "cards put there this way" / hand moves (CR 400.7j, 614.6).
+    MoveThisWayFindsRedirected,
 }
 
 /// The `gx_state::mutant::on` name the engine point turns on.
@@ -193,6 +195,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["406.1"],
         &["a-real-creature-lets-you-play-cards-exiled-from-opponents-libraries-with-any-mana"],
     ),
+    (
+        M::MoveThisWayFindsRedirected,
+        &["903.9b"],
+        &["a-real-commander-that-goes-to-the-command-zone-instead-was-not-returned-to-hand"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -221,6 +228,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PermitFaceDownNotShownToPlayer, "gx-core::exec::may_cast"),
     (M::SearchExileFaceDownIsFaceUp, "gx-compile::routine::library"),
     (M::EventGroupPermitThisTurnOnly, "gx-front::lower::player_rule::named"),
+    (M::MoveThisWayFindsRedirected, "gx-compile::routine::sacrifice"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -248,5 +256,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::TakeBottomReadsTop
         | M::PermitFaceDownNotShownToPlayer => None,
         M::EventGroupPermitThisTurnOnly => Some("event-group-permit-this-turn-only"),
+        M::MoveThisWayFindsRedirected => Some("move-this-way-finds-redirected"),
     }
 }

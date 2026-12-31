@@ -244,6 +244,12 @@ impl ThisWay {
         self.keep || (!self.quiet && self.at < 8 && self.reads & (1 << self.at) != 0)
     }
 
+    /// The result key later instructions name for the effect being compiled: its kept id when
+    /// inside an `Effect::Kept`, else its body index.
+    pub(super) fn key(&self) -> usize {
+        self.kept_as.map_or(self.at, |(id, _)| usize::from(id))
+    }
+
     /// What the `MOVE_SET` of the effect being compiled has to keep, in its cause operand: the image of each object
     /// it moves, one card for each permanent, both or neither.
     pub(super) fn lki_flag(&self) -> u16 {

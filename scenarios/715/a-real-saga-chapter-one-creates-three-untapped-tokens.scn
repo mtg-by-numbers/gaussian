@@ -1,0 +1,24 @@
+scenario a-real-saga-chapter-one-creates-three-untapped-tokens
+cites 715.2b
+source cr-rule 715.2b
+seats 2
+format duel
+tag oracle saga token
+def "Stand-in Saga" oracle 5a848c1f-d11a-42fb-b9ce-663901fc9555
+[setup]
+card p1 hand "Stand-in Saga" as @s
+mana p1 {1}{W}{B}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+[expect]
+tokens p1 3 creature
+token @sp1 "Spirit"
+untapped @sp1
