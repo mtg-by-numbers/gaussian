@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use gx_core::mana::admits as mana_admits;
 use gx_core::payment::search::Ask;
-use gx_core::payment::table::{Fee, Goes, Own, Row, Seat, Set, State, Zone, flag, how};
+use gx_core::payment::table::{Fee, Goes, Near, Own, Row, Seat, Set, State, Zone, flag, how};
 use gx_state::event::mana;
 
 use super::deal::meets;
@@ -308,7 +308,11 @@ impl Try<'_> {
     /// Whether the play is paid from the pool of `s`, with every choice of what its parts take.
     fn end(&self, s: &State) -> bool {
         let play = self.ask.play;
-        let near = |(set, n): (Set, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();
+        // CR 701.26b: a part that untaps takes what is tapped, by a mana ability too (601.2g).
+        let near = |n: Near| {
+            let there = n.now & (s.field | s.hand) | n.tapped & s.field & s.tapped;
+            there.count_ones() >= n.n.into()
+        };
         let gone = play.keep & !s.field != 0 || !play.near.is_none_or(near);
         if gone || play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
             return false;
@@ -356,7 +360,8 @@ impl Try<'_> {
                     helpers.push((own, y.mask & 63, y.key == how::CAPPED));
                 }
             }
-            let cards = (play.delve & s.yard & !gone).count_ones();
+            // Delve comes last (CR 601.2h, 702.66a).
+            let cards = (play.delve & (s.yard & !gone | came)).count_ones();
             return self.total(s, 0, 0, &helpers, (0, cards, play.most));
         };
         let there = p.set & s.there(p.from);

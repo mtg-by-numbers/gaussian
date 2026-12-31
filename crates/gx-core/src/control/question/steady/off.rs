@@ -13,6 +13,7 @@ use gx_prog::count::COUNT_UNTAPPED;
 use gx_prog::filter::{Filter, atom, cmp, prop};
 use gx_prog::op::spec::{chars_field as cf, facet};
 use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode};
+use gx_prog::part::Takes;
 use gx_prog::spell::{Ability, Leg, leg, tally};
 use gx_prog::spell_legs;
 use gx_prog::static_cond::zone_bit;
@@ -114,6 +115,21 @@ fn waits_in_vain(l: &Leg, does: Touch) -> bool {
     let comes = does.zones & zone_bit::GRAVEYARD != 0;
     let takes = how(l.kind).is_some_and(|h| h != How::Yard || !comes);
     matches!(l.kind, leg::SACRIFICE_SELF | leg::LIFE) || (takes || passive(l)) && sized()
+}
+
+/// Whether what `f` takes depends on how large it is (CR 208.1): 0 for no, 1 when it takes nothing more once it
+/// is smaller, else 2. A part that only keeps the size of what it took takes any.
+pub(in crate::control) fn by_size(f: &Filter) -> u8 {
+    let reads = |f: &Filter| f.chars_reads & cf::CHARS_PT != 0;
+    u8::from(reads(f)) + u8::from(reads(&without_size(f)))
+}
+
+/// The same of what the part `l` takes: one that adds up the power of what it taps is paid by larger ones
+/// (CR 702.194a).
+pub(in crate::control) fn by_part(l: &Leg) -> u8 {
+    let p = l.part();
+    let power = p.takes == Takes::Sum && !p.gives() && !p.among();
+    by_size(&l.filter).max(power.into())
 }
 
 /// `f` without its tests for a power or toughness of at least so much; `f` itself if it has another.

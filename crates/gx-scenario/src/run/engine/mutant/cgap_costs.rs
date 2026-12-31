@@ -172,7 +172,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["602.2b", "701.26b"],
     &[
         "a-real-cost-untaps-tapped-creatures-of-its-player",
-        "a-real-creature-tapped-for-mana-is-untapped-as-the-cost",
+        "a-real-cost-untaps-no-creature-that-nothing-taps",
     ],
 ), (
     M::UntapTakesTheSourceTwice,

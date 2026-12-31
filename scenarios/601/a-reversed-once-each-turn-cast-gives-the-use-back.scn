@@ -1,6 +1,6 @@
 # A cast that is reversed gives the once-each-turn use back (CR 734.1, 601.6):
-# the cast is begun, the payment cannot be made (the only source of {R}, an artifact that makes
-# creatures larger, so that its leaving is not looked into ahead, was given up for {W}) and the
+# the cast is begun, the payment cannot be made (the only source of {R} was asked for one mana
+# of a chosen colour, and white was chosen) and the
 # cast is rewound, so the same permission offers the cast again.
 scenario a-reversed-once-each-turn-cast-gives-the-use-back
 cites 601.3
@@ -11,9 +11,7 @@ tag cast zones limit rollback
 def "Lens of Return" enchantment player-rule play-limited grave "creature"
 def "Wanderer Bear" creature 2/2 colour G cost {W}{R}
 def "Second Bear" creature 2/2 colour G cost {0}
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} static pump +1/+1 your-creatures
-def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
-def "Spare Relic" artifact
+def "Split Spring" artifact activated {T} "CHOOSE_VALUE r0, #261, ctx.controller; ADD r1, r0, #288; MUL r2, r1, #256; ADD_MANA ctx.controller, r2; RET" cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
 def "Quick Charm" instant cost {0}
 
 [setup]
@@ -21,8 +19,6 @@ card p1 battlefield "Lens of Return" as @lens
 card p1 graveyard "Wanderer Bear" as @bear
 card p1 graveyard "Second Bear" as @bear2
 card p1 battlefield "Split Spring" as @spring
-card p1 battlefield "Old Altar" as @altar
-card p1 battlefield "Spare Relic"
 mana p1 {W}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -45,8 +41,8 @@ castable-as @bear grave-limited
 
 [actions]
 p1 cast @bear as grave-limited
-p1 activate @altar ability 0
-p1 choose @spring
+p1 activate @spring ability 0
+p1 choose 0
 
 [expect]
 zone @bear graveyard
@@ -56,7 +52,6 @@ castable-as @bear grave-limited
 [actions]
 p1 cast @bear as grave-limited
 p1 activate @spring ability 1
-p1 choose done
 
 [expect]
 zone @bear stack

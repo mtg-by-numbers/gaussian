@@ -1,0 +1,31 @@
+# With blue mana in the pool the permanent can go.
+scenario a-real-permission-to-spend-any-mana-can-be-given-up-where-the-mana-has-the-right-type
+cites 609.4b
+source cr-rule 609.4b
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card Any Type" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Card Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Spell" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+
+[setup]
+card p1 battlefield "Card Any Type" as @y
+card p1 battlefield "Card Altar" as @a
+card p1 battlefield "Card Bear" as @b
+card p1 hand "Card Spell" as @s
+mana p1 {U}
+card p1 library "Card Bear" x 5
+card p2 library "Card Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 activate @a ability 0
+
+[expect]
+offered choose @b
+offered choose @y
+decision p1 choose

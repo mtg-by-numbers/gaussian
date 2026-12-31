@@ -501,6 +501,7 @@ impl Built {
             field: 0,
             hand: 0,
             yard: 0,
+            again: 0,
             life: 0,
             pool: [0; unit::CELLS],
             spent: [0; PLAIN],

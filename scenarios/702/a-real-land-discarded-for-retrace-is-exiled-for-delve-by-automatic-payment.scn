@@ -1,0 +1,39 @@
+# The spell costs {6}{B}. Automatic payment spends {B}, exiles the five cards of the graveyard
+# and leaves one generic mana to the land that is then discarded for retrace (CR 601.2h).
+scenario a-real-land-discarded-for-retrace-is-exiled-for-delve-by-automatic-payment
+cites 702.66a
+source cr-rule 702.66a
+seats 2
+format duel
+tag cast cost mana oracle
+def "Retracer" oracle dbcbdf37-c40f-4068-b4a7-a849cab1056c
+def "Delver" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Retracer"
+card p1 graveyard "Delver" as @delver
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 graveyard "Filler Card" as @g4
+card p1 graveyard "Filler Card" as @g5
+card p1 hand "Land" as @land
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @delver as retrace
+p1 choose @land
+p1 choose @land
+
+[expect]
+zone @delver stack
+zone @land exile
+zone @g5 exile
+pool p1 0
+decision p1 priority

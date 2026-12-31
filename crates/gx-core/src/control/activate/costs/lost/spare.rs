@@ -44,7 +44,7 @@ pub(super) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ab: &Ability<'_>,
 ) -> Option<Lost> {
     let picks = ab.costs.iter().filter(|l| l.part().chosen()).count();
-    if picks > 1 || !payable_without(cx, seat, slot, ab, (None, None), 0) {
+    if picks > 1 || !payable_without(cx, seat, slot, ab, (None, None)) {
         return None;
     }
     let mut out = [0u32; 2 * SLOT_WORDS];

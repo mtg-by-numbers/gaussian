@@ -90,8 +90,8 @@ pub(in crate::control) fn set_help<
     cx.set(usize::from(f.at) + HELP, 1, u64::from(n))
 }
 
-/// Locks `t` as the total of the cast of `o` in frame `f` (CR 601.2f), and with it how the mana that
-/// pays it may be spent (CR 609.4b): the source of that rule can leave to pay for it (CR 601.2g).
+/// Locks `t` as the total of the cast of `o` in frame `f` (CR 601.2f), and notes how the mana that
+/// pays it may be spent (CR 609.4b), which is no part of the total ([`respend`]).
 pub(super) fn lock<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -111,7 +111,7 @@ pub(super) fn lock<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// What the `admit` of the cast in frame `f` says of mana that is spent as though it were other mana
-/// (CR 609.4b): as it was locked, or before that as the rules are.
+/// (CR 609.4b): as the rules are now, since the source of one can leave to pay for the cast (CR 601.2g).
 pub(in crate::control) fn spent_as<
     J: Journal,
     L: FullLog + ?Sized,
@@ -121,11 +121,39 @@ pub(in crate::control) fn spent_as<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<u128, StepError> {
-    if f.pc >= stage::MANA {
-        return Ok(locked_as(cx.g.regions().frames, f));
+    // No payment brings such a rule. Engine point (wrong): it is locked with the total.
+    let noted = f.pc >= stage::MANA;
+    let was = locked_as(cx.g.regions().frames, f);
+    if noted && (was == 0 || spending_locked()) {
+        return Ok(was);
     }
     let o = super::obj(cx, f);
     Ok(top_permit::on_stack(cx, o)?.admit())
+}
+
+/// Engine point (CR 609.4b, 601.2h, wrong): how mana may be spent is locked with the total.
+pub(in crate::control) fn spending_locked() -> bool {
+    gx_state::mutant::on("mana-spending-locked-with-the-total")
+}
+
+/// Notes in frame `f`, whose total is locked, how its mana may be spent once a source of such a rule has left.
+#[inline]
+pub(super) fn respend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let at = usize::from(f.at) + HOW;
+    let was = cx.read(at, 1);
+    if was == 0 || spending_locked() {
+        return Ok(());
+    }
+    let o = super::obj(cx, f);
+    let now = top_permit::on_stack(cx, o)? as u64;
+    if now == was {
+        Ok(())
+    } else {
+        cx.set(at, 1, now)
+    }
 }
 
 /// [`spent_as`] of a frame that has its total, for a reader outside the engine too.

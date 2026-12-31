@@ -20,7 +20,7 @@ use crate::control::choose::rule;
 use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
-use crate::payment::table::{Goes, Own, Row, Seat, Set, Sum, Yield as Adds, Zone, flag, how};
+use crate::payment::table::{Goes, Near, Own, Row, Seat, Set, Sum, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, Known, Rest, Said, told};
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Instr, Opcode};
@@ -28,6 +28,7 @@ use gx_prog::part::{Does, Takes, To, from};
 use gx_prog::spell::{Ability, FlexPip};
 use gx_prog::static_cond::zone_bit;
 use gx_prog::touch::{PRODUCES, Touch};
+use gx_state::store::ObjRef;
 use gx_view::ce::part::Op;
 use steady::{ANYTHING, CASTS, PAYS};
 
@@ -181,6 +182,8 @@ struct Announced<'p> {
     /// Its ability as it was: the object that has it, or what gave it, may be gone since, and its place among the
     /// abilities of that object be another one's (CR 113.7a).
     ability: Option<Ability<'p>>,
+    /// The object that has it.
+    source: Option<ObjRef>,
 }
 
 impl<'p> Announced<'p> {
@@ -352,6 +355,9 @@ fn named<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         Action::Activate { slot, ability } | Action::Mana { slot, ability } if way == 0 => {
             a.in_hand = false;
+            a.gone = said
+                .source
+                .is_some_and(|src| activate::costs::gone(cx, src));
             match said.as_announced() {
                 Some(ab) => activate::question_listed::of(cx, (seat, slot), &ab, a)?,
                 None => activate::question_listed::listed(cx, seat, (slot, ability), a)?,
@@ -436,12 +442,32 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Board::NONE
     };
     objects(cx, seat, a, (&rows, b))?;
-    let of = read(cx, &b.seat)?;
+    let (mut of, seen) = read(cx, &b.seat)?;
+    // Engine point (CR 602.5): wrong, whatever an open row looks at is open too, and its steps run out.
+    if gx_state::mutant::on("steps-that-an-open-row-sees-are-open") {
+        of = of.and(seen);
+    }
+    // CR 208.1, 601.2h: the play takes what is large enough once its mana is made. A count of what is tapped is told
+    // apart (`rows::closed`).
+    let sizes = a.size != 0 && !steady::sizes_of_now() && activate::rows::total::counted(cx) && {
+        // Too few are large enough, and none can grow.
+        let short = |p: &Own| p.set.count_ones() < p.n.into();
+        let few = b.own.iter().take(b.owns.into()).any(short);
+        !few || a.size > 1 || !activate::rows::total::sinks(cx)
+    };
     let all = ((1u64 << b.seat.objs) - 1) as Set;
-    if of.but(PAYS.facets).meets(ANYTHING) {
+    if sizes || of.but(PAYS.facets).meets(ANYTHING) {
         b.seat.go_open = all;
     }
-    if of.meets(CASTS) || of.but(facet::ZONE | PRODUCES).meets(ANYTHING) {
+    // Engine point (CR 602.5): wrong, objects are alike whatever an open row sees in them.
+    let heeds = !gx_state::mutant::on("open-row-sees-no-difference");
+    b.seat.heeds = heeds && seen.but(PAYS.facets).meets(ANYTHING);
+    if crate::mana::any::any(a.q.admit) && !cast::total::spending_locked() {
+        cast::spend_sources(cx, seat, |slot| {
+            b.seat.go_open |= place(&b.seat, slot).map_or(0, bit);
+        });
+    }
+    if seen.meets(PAYS) || of.meets(CASTS) || of.but(facet::ZONE | PRODUCES).meets(ANYTHING) {
         b.seat.tap_open = all;
     }
     fees(cx, seat, b).map(|()| true)
@@ -449,29 +475,36 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// What can change what the open rows do: their conditions, as the power of the creatures one
 /// has (CR 602.5b), and an amount that is not told, which may count anything, as the cards of a
-/// graveyard (CR 608.2h). No step that can change it is made ahead then.
+/// graveyard (CR 608.2h). No step that can change the first is made ahead then. The second is what
+/// they look at as they are begun, each without a mana cost: the rules code asks it with all steps
+/// before it made ([`Seat::heeds`]).
 fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Seat,
-) -> Result<Touch, Left> {
-    let mut of = Touch::NONE;
+) -> Result<(Touch, Touch), Left> {
+    let (mut of, mut seen) = (Touch::NONE, Touch::NONE);
     for r in t.rows().iter().filter(|r| r.has(flag::OPEN)) {
         let slot = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
         let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
         let told = ab.is_some_and(|ab| fixed(&ab))
             || activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_some();
+        // What pays its own mana cost could change it after it was begun.
+        let bare = ab.is_some_and(|ab| ab.cost == [0; 8]);
+        let mut begun = Touch::NONE;
         if !told {
-            of = of.and(Touch::at(zone_bit::BATTLEFIELD | zone_bit::GRAVEYARD));
+            begun = Touch::at(zone_bit::BATTLEFIELD | zone_bit::GRAVEYARD);
         }
         for l in ab.map_or(&[][..], |ab| ab.costs) {
             if l.kind == gx_prog::spell_legs::REQUIRES_POWER_SUM {
-                of = of.and(activate::rows::total::reads(cx, l));
+                begun = begun.and(activate::rows::total::reads(cx, l));
             } else if l.part().does == Does::Test {
                 of = of.and(steady::of_own_leg(cx, (t.seat, slot), l)?);
             }
         }
+        let into = if bare { &mut seen } else { &mut of };
+        *into = into.and(begun);
     }
-    Ok(of)
+    Ok((of, seen))
 }
 
 /// Whether `ab` does the same whatever is on the table: mana, life and damage in numbers of its own, for
@@ -553,6 +586,30 @@ fn want_of(a: &Asked, i: usize) -> Want {
     of.copied().unwrap_or_default()
 }
 
+/// Those of `come` that go to the graveyard when they are given up: what a replacement sends elsewhere pays for nothing
+/// there (CR 614.1a, 614.6). It is asked of the board as it is.
+fn falling<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Seat,
+    come: Set,
+) -> Result<Set, StepError> {
+    // Engine point (CR 614.1a): wrong, what is exiled instead comes to the graveyard.
+    if come == 0
+        || !activate::zone_moves_replaced(cx)?
+        || gx_state::mutant::on("search-buries-what-is-exiled")
+    {
+        return Ok(come);
+    }
+    let slots = t.slots.iter().take(t.objs.into()).enumerate();
+    let mut out = 0;
+    for (i, &slot) in slots.filter(|&(i, _)| come >> i & 1 != 0) {
+        if activate::falls(cx, (t.seat, slot), true) {
+            out |= bit(i as u8);
+        }
+    }
+    Ok(out)
+}
+
 /// Those of `come` that a part which wants `want` takes once they are in the graveyard; `None` where the rules code
 /// has to say it.
 fn that_fit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -618,10 +675,10 @@ fn of_others<G: GameStore>(g: &mut G, t: &Seat) -> Set {
 fn coming<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Total,
-    part: gx_prog::part::Part,
+    (part, falls): (gx_prog::part::Part, Set),
     seat: &mut Seat,
 ) -> Set {
-    let all = seat.card & !seat.yard;
+    let all = falls;
     let group = part.takes == Takes::Group;
     // Of so many that go together each is one, whatever its mana value. A card of the hand has the mana value there
     // that it has in the graveyard (CR 202.3, 202.3d). What another object that comes there adds is for the rules
@@ -648,21 +705,25 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Asked,
     b: &mut Board,
-    set: &impl Fn(u32) -> Set,
+    (set, falls): (&impl Fn(u32) -> Set, Set),
 ) {
     // Engine points (CR 118.3): wrong, the search does not hold the part.
     let shown = !gx_state::mutant::on("search-forgets-what-a-part-shows");
     let summed = !gx_state::mutant::on("search-forgets-a-part-by-total");
-    b.near = a.near.filter(|_| shown).map(|(of, n)| (set(of), n));
-    // Once one of these is tapped the part can pick it: the board is read again then.
-    b.seat.tap_open |= set(a.untapped);
+    // Engine point (CR 601.2g, 602.2b): wrong, what is untapped now can't be untapped for the cost later.
+    let later = !gx_state::mutant::on("search-taps-nothing-for-an-untap-cost");
+    b.near = a.near.filter(|_| shown).map(|(of, n)| Near {
+        now: set(of),
+        tapped: if later { set(a.untapped) } else { 0 },
+        n,
+    });
     let Some(t) = a.sum.filter(|_| summed) else {
         return;
     };
     let part = gx_prog::part::of(t.kind);
     let (gives, yard) = (part.gives(), part.draws(from::YARD));
     let come = if gives && yard {
-        coming(cx, &t, part, &mut b.seat)
+        coming(cx, &t, (part, falls), &mut b.seat)
     } else {
         0
     };
@@ -726,10 +787,13 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // What a mana ability puts into the graveyard is there for the play too (CR 601.2g, 601.2h), but for
     // a part that takes the source of the ability itself.
     let come = b.seat.card & !b.seat.yard;
+    let falls = falling(cx, &b.seat, come)?;
+    // What an effect exiles instead comes once that effect has ended: the board is read again then.
+    b.seat.go_open |= come & !falls;
     for (i, t) in a.own.iter().take(a.m).enumerate() {
         let mut own = part(&b.seat, set(t.from), t);
         if matches!(own.from, Zone::Yard) && a.itself >> i & 1 == 0 {
-            match that_fit(cx, &b.seat, come, want_of(a, i)) {
+            match that_fit(cx, &b.seat, falls, want_of(a, i)) {
                 Some(s) => own.set |= s,
                 None => b.seat.go_open |= come,
             }
@@ -737,10 +801,11 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         *b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)? = own;
         b.owns += 1;
     }
-    held(cx, a, b, &set);
+    held(cx, a, b, (&set, falls));
     b.split = a.mixed.map(mixed::Mixed::split);
     if a.q.delves {
-        b.delve = set(a.q.delve) | come;
+        b.delve = set(a.q.delve) | falls;
+        b.late = a.late;
     }
     b.most = a.capped.1;
     b.keep = set(a.stays | a.unmarked.0);

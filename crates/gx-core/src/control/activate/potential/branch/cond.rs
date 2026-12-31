@@ -10,8 +10,8 @@
 //! a `JUMP #end` over it (`gx-compile::routine::flow`). [`taken_arm`] walks
 //! back from that jump over the ops that compute the tested register and
 //! evaluates them when every one of them is a reader of the board the scan
-//! already has: `COUNT` of a filter over the layer walk's `chars` entries, and
-//! register arithmetic. The caller then sums the arm the board takes instead
+//! already has: `COUNT` of a filter over the layer walk's `chars` entries, a sum over them (devotion
+//! too, CR 700.5), the life of the controller, and register arithmetic. The caller then sums the arm the board takes instead
 //! of the per-key minimum of both.
 //!
 //! The walk is sound because the caller has already proved the ability is one
@@ -45,6 +45,7 @@ use super::super::word::pays_you;
 use super::is_flow_op;
 use super::own_tap::OwnTap;
 use crate::control::activate::{Ctx, GameStore, SLOT_WORDS};
+use crate::control::combat::members;
 
 /// Who asks: a seat, its ability's source slot, when the caller has it, the objects that no count of
 /// permanents is to have, by slot, and whether the ability costs `{T}`: its source is tapped when
@@ -213,7 +214,7 @@ impl Whole {
 
 /// A pure fold loop as `gx-compile::routine::arith` emits it for `Expr::Most`
 /// and `Expr::Sum` over a set with no owner or exclusion guard (CR 208.1,
-/// 202.3):
+/// 202.3), and devotion, the sum of the symbols of some colours (CR 700.5):
 ///
 /// ```text
 /// head-1: LOAD acc, #0
@@ -229,6 +230,8 @@ pub(super) struct Fold {
     val: u8,
     filter: usize,
     prop: u8,
+    /// The colours whose symbols are counted, for [`pf::prop::PIPS`].
+    colours: u8,
     max: bool,
 }
 
@@ -261,20 +264,26 @@ pub(super) fn fold_at(ops: &[Op], next: usize) -> Option<Fold> {
     else {
         return None;
     };
-    let prop = u8::try_from(prop).ok()?;
-    let known = [pf::prop::POWER, pf::prop::TOUGHNESS, pf::prop::MANA_VALUE];
+    let [prop, colours] = prop.to_le_bytes();
+    let known = match prop {
+        pf::prop::POWER | pf::prop::TOUGHNESS | pf::prop::MANA_VALUE => colours == 0,
+        // Engine point (CR 106.7, 700.5): wrong, devotion is a number that nobody knows.
+        pf::prop::PIPS => {
+            m.op != Opcode::Max && !gx_state::mutant::on("mana-potential-devotion-unread")
+        }
+        _ => false,
+    };
     let distinct = acc != obj && acc != val && obj != val;
-    (o == obj && a == acc && b == acc && c == val && distinct && known.contains(&prop)).then_some(
-        Fold {
-            head,
-            acc,
-            obj,
-            val,
-            filter: usize::from(k),
-            prop,
-            max: m.op == Opcode::Max,
-        },
-    )
+    (o == obj && a == acc && b == acc && c == val && distinct && known).then_some(Fold {
+        head,
+        acc,
+        obj,
+        val,
+        filter: usize::from(k),
+        prop,
+        colours,
+        max: m.op == Opcode::Max,
+    })
 }
 
 /// The index just past the fold loop headed at `head`, when it is a [`Fold`].
@@ -355,7 +364,7 @@ fn others_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     *out.get_mut(usize::from(me) / 32)? |= 1 << (me % 32);
     let mut n = 0u32;
     let who = (seat, Some(me), Some(&out), tap);
-    scan(cx, consts, who, o.filter, |_| n = n.saturating_add(1))?;
+    scan(cx, consts, who, o.filter, |_, _| n = n.saturating_add(1))?;
     Some(n)
 }
 
@@ -368,8 +377,11 @@ fn fold_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     who: Who<'_>,
     f: &Fold,
 ) -> Option<u32> {
+    if f.prop == pf::prop::PIPS {
+        return symbols(cx, consts, who, f);
+    }
     let mut acc = 0u32;
-    scan(cx, consts, who, f.filter, |e| {
+    scan(cx, consts, who, f.filter, |_, e| {
         let v = match f.prop {
             pf::prop::POWER => e.power as i32 as u32,
             pf::prop::TOUGHNESS => e.toughness as i32 as u32,
@@ -382,6 +394,29 @@ fn fold_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
     })?;
     Some(acc)
+}
+
+/// The mana symbols of the colours of `f` in the costs of the objects it goes through (CR 700.5).
+#[cold]
+#[inline(never)]
+fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    consts: &[u32],
+    who: Who<'_>,
+    f: &Fold,
+) -> Option<u32> {
+    let mut of = [0u32; SLOT_WORDS];
+    scan(cx, consts, who, f.filter, |si, _| {
+        if let Some(w) = of.get_mut(si / 32) {
+            *w |= 1 << (si % 32);
+        }
+    })?;
+    let (prog, facts, v) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
+    let each = |si| {
+        let e = chars::get(&v, si)?;
+        Some(chars::devotion::symbols(prog, &facts, &e, si, f.colours))
+    };
+    Some(members(&of, 0).filter_map(each).sum())
 }
 
 /// The value of `a` read at the op `at`, with the arithmetic exactly as
@@ -438,7 +473,7 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let prog = cx.env.derive.prog;
             let mut seen = chars::values::Values::new(asked.prop);
             let mut all = Some(());
-            scan(cx, consts, who, usize::from(k), |e| {
+            scan(cx, consts, who, usize::from(k), |_, e| {
                 all = all.and_then(|()| seen.add(prog, e, false));
             })?;
             // Engine point (wrong): it counts none.
@@ -476,27 +511,44 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), id);
             crate::exec::tally::read(cx.g, usize::from(seat), id)
         }
-        Opcode::Get => {
-            let (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) = (ins.args[1], ins.args[2]) else {
-                return None;
-            };
-            if k != u16::from(pf::prop::POWER) {
-                return None;
+        Opcode::Get => match (ins.args[1], ins.args[2]) {
+            // CR 119.1: the life total of its controller, as the ability resolves.
+            (Arg::Ctx(OpCtx::Controller), Arg::Imm(k)) if k == u16::from(pf::prop::LIFE) => {
+                let still = ops.get(..at)?.iter().all(pure);
+                // Engine point (CR 106.7): wrong, the life total is not read.
+                if !still || gx_state::mutant::on("mana-potential-life-unread") {
+                    return None;
+                }
+                let life = cx.g.regions().seats.get(usize::from(seat))?.life;
+                Some(life as u32)
             }
-            let si = usize::from(source_read(ops, me?, at)?);
-            cx.pull(ViewId::Chars).ok()?;
-            let v = cx.d.view();
-            let own = OwnTap::of(&v, cx.env.derive.prog, &cx.g.regions(), me.filter(|_| tap));
-            let mut e = chars::get(&v, si)?;
-            own.lower(&v, si, &mut e);
-            // Engine point (CR 208.3): wrong, the size kept for a permanent that is no creature.
-            if gx_state::mutant::on("mana-potential-keeps-power") {
-                return Some(e.power as i32 as u32);
-            }
-            Some(chars::size_of(&e, false) as i32 as u32)
-        }
+            (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) if k == u16::from(pf::prop::POWER) => own_power(
+                cx,
+                usize::from(source_read(ops, me?, at)?),
+                me.filter(|_| tap),
+            ),
+            _ => None,
+        },
         _ => None,
     }
+}
+
+/// The power of the source in slot `si`, which its own cost taps when that is `tapped` (CR 208.1).
+fn own_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    tapped: Option<u16>,
+) -> Option<u32> {
+    cx.pull(ViewId::Chars).ok()?;
+    let v = cx.d.view();
+    let own = OwnTap::of(&v, cx.env.derive.prog, &cx.g.regions(), tapped);
+    let mut e = chars::get(&v, si)?;
+    own.lower(&v, si, &mut e);
+    // Engine point (CR 208.3): wrong, the size kept for a permanent that is no creature.
+    if gx_state::mutant::on("mana-potential-keeps-power") {
+        return Some(e.power as i32 as u32);
+    }
+    Some(chars::size_of(&e, false) as i32 as u32)
 }
 
 /// The source slot `me` when no op of `ops` before the reader at `at` can
@@ -626,7 +678,7 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Some(n);
     }
     let mut n = 0u32;
-    scan(cx, consts, who, k, |_| n = n.saturating_add(1))?;
+    scan(cx, consts, who, k, |_, _| n = n.saturating_add(1))?;
     if let Some(f) = f {
         cx.env.judge.keep_count(who.0, f, n);
     }
@@ -644,7 +696,7 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     consts: &[u32],
     (seat, me, gone, tap): Who<'_>,
     k: usize,
-    mut each: impl FnMut(&ChEntry),
+    mut each: impl FnMut(usize, &ChEntry),
 ) -> Option<()> {
     let f = pf::Filter::decode(consts.get(k..)?)?;
     // A filter that reads a part this count does not fill would be answered
@@ -692,7 +744,7 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut c = chars::candidate(prog, &e, o, &f, Some(s));
         crate::facts::fill_turn_history(&mut c, &f, &r, si);
         if pf::test(&f, &c, &cx_f) {
-            each(&e);
+            each(si, &e);
         }
     };
     // The signature's zone bit is the slot's zone (`chars::base`), so a filter

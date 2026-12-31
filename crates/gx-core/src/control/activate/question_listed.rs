@@ -25,9 +25,7 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(Skip::NoPlay)?;
     // CR 113.10, 201.5a: a part that takes the object that gave the ability has to know which one that is.
     if spell::takes_giver(ab.costs) {
-        return costs::with_giver(cx, (slot, i.saturating_add(1)), &ab, |cx| {
-            of(cx, (seat, slot), &ab, a)
-        });
+        return costs::with_giver(cx, slot, &ab, |cx| of(cx, (seat, slot), &ab, a));
     }
     of(cx, (seat, slot), &ab, a)
 }

@@ -57,7 +57,7 @@ cr2_turns::Cr2Turns + SCOPED
 cr2_combat::Cr2Combat + HOMES + SCOPED + POINTS
 cr2_pwbattle::Cr2Pwbattle + SCOPED
 cr2_status::Cr2Status + SCOPED
-cr2_choose::Cr2Choose
+cr2_choose::Cr2Choose + SCOPED
 cr2_objects::Cr2Objects + HOMES + SCOPED
 cr2_delayed::Cr2Delayed + SCOPED
 cr2_layers::Cr2Layers + SCOPED

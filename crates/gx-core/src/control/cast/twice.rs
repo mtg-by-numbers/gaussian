@@ -83,7 +83,7 @@ fn refused<
         || (MODS && memo.active.as_ref().is_some_and(|a| a.grants(prog)));
     takes.objects |= helped || recs.iter().any(Casting::delve);
     // CR 106.6: mana a mana ability costs may be mana only a creature tapped to help could make.
-    let fed = fed(memo, helped);
+    let fed = fed(memo, helped) || spends_given_up(cx, seat);
     if !fed && !takes.shared(cx, seat, memo.met.as_ref()) {
         return false;
     }
@@ -126,7 +126,7 @@ pub(super) fn elsewhere<
     let own = required_cost::leg_of(prog, cx.g, (slot, face), way);
     // No one asks about the rest of such a price after this.
     let last = memo.placed.is_some_and(|p| !p.kicked || !unkicked()) && !stands_down();
-    let mut fed = fed(memo, false);
+    let mut fed = fed(memo, false) || spends_given_up(cx, seat);
     if !last && own.is_none() && symbols.is_empty() && !fed {
         return false;
     }
@@ -288,6 +288,17 @@ fn fed<const MODS: bool, const FLEX: bool>(memo: &Listing<MODS, FLEX>, helped: b
     let looked = memo.met.as_ref().is_some_and(Met::looked_any)
         && !gx_state::mutant::on("listing-given-up-source-still-taps");
     (helped || looked) && memo.full.as_ref().is_some_and(|s| s.coupled.len != 0)
+}
+
+/// Whether a rule about how the mana may be spent could leave for a mana ability (CR 609.4b, 601.2g).
+fn spends_given_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let mut some = false;
+    super::spend_sources(cx, seat, |_| some = true);
+    some && !super::total::spending_locked()
+        && super::super::activate::buries(cx, seat).unwrap_or(true)
 }
 
 /// Whether plain sources surely pay the most that the cast could cost, beside what it `takes`: then

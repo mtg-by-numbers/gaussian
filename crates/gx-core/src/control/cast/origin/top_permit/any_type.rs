@@ -61,6 +61,28 @@ pub(in crate::control::cast) fn how<
     Ok(out)
 }
 
+/// Marks the permanents of `seat` with a rule about how mana may be spent on spells: one that leaves takes
+/// it with it (CR 609.4b, 611.3b).
+pub(in crate::control) fn sources<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut mark: impl FnMut(u16),
+) {
+    let prog = cx.env.derive.prog;
+    if !prog.has_play_permits() {
+        return;
+    }
+    let _ = each_walk(prog, cx.g, &cx.d.view(), seat, is_spend, |_, s| {
+        mark(s.obj.slot);
+        ControlFlow::<()>::Continue(())
+    });
+}
+
 /// How the effect that lets a card be cast as it resolves lets mana be spent on it, while that cast is asked about (CR
 /// 608.2g, 609.4b).
 pub(in crate::control::cast) fn let_by_effect<

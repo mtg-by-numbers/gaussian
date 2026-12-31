@@ -17,9 +17,7 @@ mod modes;
 pub(in crate::control) use listed::{beside, listed, prices, spell};
 pub(in crate::control) use modes::{alternative, named, other, symbols};
 
-use super::super::question::{
-    Asked, Skip, Without, how, keyed, measures, mixed, passive, stays_put,
-};
+use super::super::question::{Asked, Skip, Without, how, mixed, passive, stays_put};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore, commander};
 use super::{convoke, costs, flex};
@@ -151,8 +149,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if how == How::Yard {
         a.picks(&l.filter, true);
     }
-    a.measured |= measures(l);
-    a.keyed |= keyed(l);
+    a.reads(l);
     let t = Take { from, n, how };
     if mixed::field(l.kind).is_none() {
         return a.add_own(t);
@@ -210,7 +207,7 @@ pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !tp.delves(cx.env.derive.prog) {
         return Ok(());
     }
-    a.has_delve();
+    a.has_delve(tp.own_delve(cx.env.derive.prog));
     for s in 0..cx.g.regions().slots.len() as u16 {
         let r = cx.g.regions();
         let there = r.slots.get(usize::from(s)).is_some_and(|c| {

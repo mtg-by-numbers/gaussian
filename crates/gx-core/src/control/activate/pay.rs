@@ -84,6 +84,23 @@ pub(super) fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     st & status::SICK == 0 || awake(cx, slot)
 }
 
+/// Whether the permanent in `slot` can pay `{T}` now and needs no haste for it: a creature that came under its
+/// controller's control this turn can only as long as something lets it (CR 302.6, 702.10c).
+#[inline]
+pub(super) fn stays_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let s = cx.g.regions().slots.get(usize::from(slot));
+    let sick = s.is_some_and(|s| s.status & status::SICK != 0);
+    let creature = || {
+        gx_view::chars::sig_at(&cx.d.view(), usize::from(slot)).is_none_or(|sig| {
+            (sig >> gx_view::chars::sig::TYPES) as u16 & super::super::combat::ty::CREATURE != 0
+        })
+    };
+    !(sick && creature()) && can_tap(cx, slot)
+}
+
 /// [`settled`] of a permanent that came under its controller's control this turn.
 #[inline(never)]
 fn awake<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

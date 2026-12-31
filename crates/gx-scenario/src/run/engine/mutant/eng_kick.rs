@@ -18,6 +18,9 @@ group! {
     /// that it shows, and gives it up for mana (CR 701.4a, 701.68a). Engine point
     /// `search-forgets-what-a-part-shows` in `gx-core::control::question::packed`.
     SearchForgetsWhatAPartShows,
+    /// The search does not tap a creature for mana to untap it for the cost (CR 601.2g, 602.2b). Engine point
+    /// `search-taps-nothing-for-an-untap-cost` in `gx-core::control::question::packed`.
+    SearchTapsNothingForAnUntapCost,
     /// A special action, "unless you pay" and "you may pay" are asked about with the mana that is counted alone, not with
     /// the search (CR 601.2g, 605.3a). Engine point `cost-made-asks-the-count-alone` in
     /// `gx-core::control::activate::cost_only`.
@@ -49,6 +52,40 @@ group! {
     /// that another part takes (CR 118.3, 601.2g). Engine point `pool-with-the-mana-pays-all` in
     /// `gx-core::control::pay`.
     ManaInThePoolPaysAll,
+    /// The card of a permanent that a mana ability gave up still pays the part that exiles that permanent (CR 118.3,
+    /// 400.7). Engine point `card-given-up-pays-as-the-source` in `gx-core::control::activate::question`.
+    CardGivenUpPaysAsTheSource,
+    /// A cost takes a creature that is large enough before its mana is made, however small it is then (CR 208.1,
+    /// 601.2h). Engine point `cost-measures-sizes-of-now` in `gx-core::control::question::steady`.
+    CostMeasuresSizesOfNow,
+    /// How mana may be spent is locked with the total, whatever leaves to pay it (CR 609.4b). Engine point
+    /// `mana-spending-locked-with-the-total` in `gx-core::control::cast::total`.
+    SpendingLocked,
+    /// What a mana ability may give up is told by the records alone, where an effect ends too (CR 601.2g, 118.3).
+    /// Engine point `mana-pick-asks-the-records-alone` in `gx-core::control::question`.
+    ManaPickOfRecords,
+    /// The window takes the mana of the plain sources for made before the ability it lists, which can turn one of them
+    /// off (CR 601.2g). Engine point `pay-window-step-taken-after-the-lands` in `gx-core::payment::search`.
+    StepTakenAfterTheLands,
+    /// A card that another part of the same cost puts into the graveyard never pays for delve (CR 601.2h, 702.66a).
+    /// Engine point `delve-before-the-other-costs` in `gx-core::payment::table`.
+    DelveBeforeTheOtherCosts,
+    /// A card that an effect exiles instead of a graveyard pays for delve, or for another part that takes cards of the
+    /// graveyard (CR 614.1a, 702.66a). Engine point `search-buries-what-is-exiled` in
+    /// `gx-core::control::question::packed`.
+    SearchBuriesWhatIsExiled,
+    /// Teamwork is asked about with the power that the creatures have before the spell's mana is made (CR 601.2g,
+    /// 702.194a). Engine point `teamwork-counts-power-of-now` in `gx-core::control::cast::required_cost`.
+    TeamworkCountsPowerOfNow,
+    /// Two mana abilities whose sources left are taken as begun in either order, whatever used them since (CR
+    /// 605.3c). Engine point `mana-abilities-begun-in-any-order` in `gx-core::payment::step`.
+    BegunInAnyOrder,
+    /// All that the condition of a mana ability looks at is left for the rules code, whose steps run out (CR 605.3b).
+    /// Engine point `steps-that-an-open-row-sees-are-open` in `gx-core::control::question::packed`.
+    OpenRowOpensAll,
+    /// Of two creatures without abilities it is all the same which is given up, whatever a mana ability asks of
+    /// their power (CR 605.3a). Engine point `open-row-sees-no-difference` in `gx-core::control::question::packed`.
+    OpenRowSeesNoDifference,
     /// An alternative cost takes the cards that are in the graveyard before its mana is made (CR 118.9, 601.2g).
     /// Engine point `alternative-cost-takes-what-is-there` in `gx-core::control::cast::origin::alt_cast`.
     AlternativeCostOfNow,
@@ -70,6 +107,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KickSacrificeUnchecked, "kick-sacrifice-unchecked"),
     (M::ChosenPartAskedApart, "chosen-part-asked-apart"),
     (M::SearchForgetsWhatAPartShows, "search-forgets-what-a-part-shows"),
+    (M::SearchTapsNothingForAnUntapCost, "search-taps-nothing-for-an-untap-cost"),
     (M::CostMadeAsksTheCountAlone, "cost-made-asks-the-count-alone"),
     (M::EffectLeaveToSpendForgotten, "effect-leave-to-spend-forgotten"),
     (M::SearchForgetsAPartByTotal, "search-forgets-a-part-by-total"),
@@ -77,6 +115,17 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PowerlessCreatureTakesRoom, "a-creature-without-power-takes-room"),
     (M::CostGroupIgnored, "cost-group-ignored"),
     (M::ManaInThePoolPaysAll, "pool-with-the-mana-pays-all"),
+    (M::CardGivenUpPaysAsTheSource, "card-given-up-pays-as-the-source"),
+    (M::CostMeasuresSizesOfNow, "cost-measures-sizes-of-now"),
+    (M::SpendingLocked, "mana-spending-locked-with-the-total"),
+    (M::ManaPickOfRecords, "mana-pick-asks-the-records-alone"),
+    (M::StepTakenAfterTheLands, "pay-window-step-taken-after-the-lands"),
+    (M::DelveBeforeTheOtherCosts, "delve-before-the-other-costs"),
+    (M::SearchBuriesWhatIsExiled, "search-buries-what-is-exiled"),
+    (M::TeamworkCountsPowerOfNow, "teamwork-counts-power-of-now"),
+    (M::BegunInAnyOrder, "mana-abilities-begun-in-any-order"),
+    (M::OpenRowOpensAll, "steps-that-an-open-row-sees-are-open"),
+    (M::OpenRowSeesNoDifference, "open-row-sees-no-difference"),
     (M::CostGroupOfNow, "cost-group-of-the-graveyard-is-of-now"),
     (M::AlternativeCostOfNow, "alternative-cost-takes-what-is-there"),
     (M::ResolvingCostOfNow, "resolving-cost-takes-what-is-there"),
@@ -101,12 +150,86 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-creature-given-up-for-mana-is-the-card-that-an-alternative-cost-exiles"],
     ),
     (
+        M::CardGivenUpPaysAsTheSource,
+        &["118.3"],
+        &["a-real-craft-is-not-paid-with-mana-from-its-own-artifact-given-up"],
+    ),
+    (
+        M::CostMeasuresSizesOfNow,
+        &["601.2h"],
+        &["a-real-cost-of-a-large-creature-is-not-paid-with-one-that-the-mana-makes-smaller"],
+    ),
+    (
+        M::SpendingLocked,
+        &["609.4b"],
+        &[
+            "a-real-permission-to-spend-any-mana-ends-as-its-permanent-is-given-up-for-mana",
+            "a-real-permission-to-spend-any-mana-is-not-given-up-for-mana-that-needs-it",
+        ],
+    ),
+    (
+        M::TeamworkCountsPowerOfNow,
+        &["702.194a"],
+        &["a-real-creature-that-shrinks-is-given-up-for-the-mana-of-a-teamwork-spell"],
+    ),
+    (
+        M::SearchBuriesWhatIsExiled,
+        &["702.66a"],
+        &["a-real-land-that-is-exiled-as-it-is-discarded-for-retrace-pays-for-no-delve"],
+    ),
+    (
+        M::DelveBeforeTheOtherCosts,
+        &["702.66a"],
+        &[
+            "a-real-land-discarded-for-retrace-is-exiled-for-delve-of-the-same-spell",
+            "a-creature-sacrificed-for-a-spell-is-exiled-for-its-delve",
+        ],
+    ),
+    (
+        M::BegunInAnyOrder,
+        &["605.3c"],
+        &[
+            "a-cast-is-not-offered-where-two-mana-abilities-begun-early-would-each-be-inside-the-other",
+        ],
+    ),
+    (
+        M::OpenRowOpensAll,
+        &["605.3b"],
+        &["an-ability-is-not-offered-where-no-order-of-sacrifices-brings-the-total-power-of-a-mana-ability"],
+    ),
+    (
+        M::OpenRowSeesNoDifference,
+        &["605.3a"],
+        &["a-cast-is-offered-where-the-small-creature-is-given-up-first-for-the-total-power-of-a-mana-ability"],
+    ),
+    (
+        M::StepTakenAfterTheLands,
+        &["601.2g"],
+        &[
+            "a-real-artifact-that-gives-haste-is-offered-for-mana-only-after-the-haste-is-used",
+            "a-real-artifact-that-adds-to-a-total-of-power-is-offered-for-mana-only-after-the-total-is-used",
+        ],
+    ),
+    (
+        M::ManaPickOfRecords,
+        &["118.3"],
+        &[
+            "a-real-only-source-of-a-colour-is-not-given-up-for-mana-beside-a-lord",
+            "a-real-only-source-of-a-colour-is-not-given-up-for-mana-beside-a-conditional-size",
+        ],
+    ),
+    (
         M::ManaInThePoolPaysAll,
         &["118.3"],
         &[
             "a-pool-with-the-mana-waits-for-the-card-that-an-ability-exiles",
             "a-pool-with-the-mana-waits-for-the-life-that-a-mana-ability-brings",
         ],
+    ),
+    (
+        M::ManaInThePoolPaysAll,
+        &["601.2g"],
+        &["a-real-creature-that-grows-as-its-mana-is-made-is-tapped-for-teamwork"],
     ),
     (
         M::CostGroupOfNow,
@@ -122,6 +245,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ChosenPartAskedApart,
         &["702.166a"],
         &["an-artifact-given-up-for-mana-is-no-bargain-too"],
+    ),
+    (
+        M::SearchTapsNothingForAnUntapCost,
+        &["602.2b"],
+        &[
+            "a-real-creature-tapped-for-mana-is-untapped-as-the-cost",
+            "a-real-cost-taps-two-creatures-for-mana-and-untaps-them",
+        ],
     ),
     (
         M::SearchForgetsWhatAPartShows,
@@ -267,10 +398,22 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AlternativeCostOfNow, "gx-core::control::cast"),
     (M::ResolvingCostOfNow, "gx-core::control::activate"),
     (M::ManaInThePoolPaysAll, "gx-core::control::pay"),
+    (M::CardGivenUpPaysAsTheSource, "gx-core::control::activate::question"),
+    (M::CostMeasuresSizesOfNow, "gx-core::control::question"),
+    (M::SpendingLocked, "gx-core::control::cast"),
+    (M::ManaPickOfRecords, "gx-core::control::question"),
+    (M::StepTakenAfterTheLands, "gx-core::payment::search"),
+    (M::DelveBeforeTheOtherCosts, "gx-core::payment::table"),
+    (M::SearchBuriesWhatIsExiled, "gx-core::control::question::packed"),
+    (M::TeamworkCountsPowerOfNow, "gx-core::control::cast::required_cost"),
+    (M::BegunInAnyOrder, "gx-core::payment::step"),
+    (M::OpenRowOpensAll, "gx-core::control::question"),
+    (M::OpenRowSeesNoDifference, "gx-core::control::question"),
     (M::CostGroupOfNow, "gx-core::control::question"),
     (M::KickSacrificeUnchecked, "gx-core::control::cast::kick"),
     (M::ChosenPartAskedApart, "gx-core::control::cast::required_cost"),
     (M::SearchForgetsWhatAPartShows, "gx-core::control::question::packed"),
+    (M::SearchTapsNothingForAnUntapCost, "gx-core::control::question::packed"),
     (M::CostMadeAsksTheCountAlone, "gx-core::control::activate::cost_only"),
     (M::EffectLeaveToSpendForgotten, "gx-core::control::cast::origin::top_permit::any_type"),
     (M::SearchForgetsAPartByTotal, "gx-core::control::question::packed"),

@@ -202,7 +202,7 @@ fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// leg's filter; never phased out (CR 702.26b). With `no_me` (the ability
 /// sacrifices or moves its source as "this") the source is no candidate for
 /// any leg.
-pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in super::super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
     who: Who,

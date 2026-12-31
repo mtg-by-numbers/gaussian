@@ -211,6 +211,10 @@ pub struct Asked {
     /// The questions each is in, and those that the next one is in ([`turn`]).
     turns: [u8; USES],
     pub(super) turn: u8,
+    /// Whether delve can wait for the other parts of the cost ([`crate::payment::table::Play::late`]).
+    pub(super) late: bool,
+    /// The source of the ability that is paid for is gone: the card in its slot is another object (CR 400.7).
+    pub(super) gone: bool,
     /// Whether the play itself costs life ([`Self::sure`]), and more than there is.
     owes: bool,
     short: bool,
@@ -234,6 +238,8 @@ pub struct Asked {
     /// from, and whether a cost takes what has some size ([`measures`]).
     pub(super) marked: u32,
     pub(super) measured: bool,
+    /// What the sizes of permanents say of what they can take ([`steady::off::by_size`]).
+    pub(super) size: u8,
     /// A cost takes what has some ability ([`keyed`]).
     pub(super) keyed: bool,
     /// The objects on which the effect of a mana ability of theirs with `{T}` puts a counter.
@@ -389,6 +395,8 @@ impl Asked {
     pub(super) fn new() -> Self {
         Self {
             q: NOTHING,
+            late: false,
+            gone: false,
             uses: [Use::default(); USES],
             n: 0,
             own: [Take::default(); OWN],
@@ -423,6 +431,7 @@ impl Asked {
             marked: 0,
             puts: 0,
             measured: false,
+            size: 0,
             keyed: false,
             unmarked: (0, 0, 0),
             stays: 0,
@@ -504,7 +513,7 @@ impl Asked {
     }
 
     /// The objects in slots `at` picks, a bit each: those the question names.
-    pub(super) fn bits(&self, at: impl Fn(u16) -> bool) -> u32 {
+    pub(super) fn bits(&self, mut at: impl FnMut(u16) -> bool) -> u32 {
         let objs = (0u32..).zip(self.slots()).filter(|&(_, &s)| at(s));
         objs.fold(0, |m, (i, _)| m | 1 << (i & 31))
     }
@@ -763,6 +772,13 @@ impl Asked {
         Ok(())
     }
 
+    /// Notes what the part `l` of the play's own cost asks of what it takes.
+    pub(super) fn reads(&mut self, l: &Leg) {
+        self.measured |= measures(l);
+        self.size = self.size.max(steady::off::by_part(l));
+        self.keyed |= keyed(l);
+    }
+
     /// The part `l` of the play's own cost, which leaves what it picks where it is ([`stays_put`]): it can pick from
     /// `now`, and from `then` too once they are tapped.
     pub(super) fn add_near(&mut self, l: &Leg, (now, then): (u32, u32)) -> Result<(), Skip> {
@@ -770,8 +786,7 @@ impl Asked {
         if self.near.is_some() || l.part().does == part::Does::Take && !read_again(l) {
             return Err(Skip::Leg(l.kind));
         }
-        self.measured |= measures(l);
-        self.keyed |= keyed(l);
+        self.reads(l);
         self.near = Some((now, u8::try_from(l.picks()).map_err(|_| Skip::Room)?));
         self.untapped = then;
         Ok(())
@@ -814,8 +829,8 @@ impl Asked {
             from |= 1 << self.obj(si as u16)?;
         }
         // Counters change a power and no mana value (CR 122.1a, 202.3).
-        self.measured |= measures(l) || !l.part().gives();
-        self.keyed |= keyed(l);
+        self.reads(l);
+        self.measured |= !l.part().gives();
         self.sum = Some(Total {
             from,
             need: l.n,
@@ -1655,9 +1670,11 @@ pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 }
 
 impl Asked {
-    /// Notes that cards in the graveyard help to pay (CR 702.66a), also when none is there yet.
-    pub(super) fn has_delve(&mut self) {
+    /// Notes that cards in the graveyard help to pay (CR 702.66a), also when none is there yet: by its `own` delve,
+    /// or by one that a permanent gives it, which another part of its cost can take.
+    pub(super) fn has_delve(&mut self, own: bool) {
         self.q.delves = true;
+        self.late = own;
     }
 
     /// Whether an effect gives an object an ability.

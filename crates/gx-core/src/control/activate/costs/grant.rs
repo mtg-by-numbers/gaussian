@@ -6,7 +6,7 @@
 //! The grant is found as the layer-6 walk applies it ([`gx_view::chars::layer6_trace`]
 //! reports each entry with its timestamp, CR 613.7), the ability's place among the
 //! granted ones naming the entry. The mark value is 13 timestamp bits, and above
-//! them the ability's place among the grants of that timestamp, mana abilities left out (1 to 7; more fall
+//! them the ability's place among the grants of that timestamp that are told apart (1 to 7; more fall
 //! back to the routine's mark), stored in `ACT_ONCE_GRANT` (object-lifetime),
 //! `ACT_ONCE_TURN_GRANT` (per-turn), `ACT_COUNT_GRANT` (per-turn fixed count), or
 //! `ACT_TALLY_GRANT` (per-turn dynamic count). `gx-blob::canon` rewrites the
@@ -16,9 +16,9 @@
 //! `from` and `face` bytes (a spell's alone), made when the ability is offered and
 //! when it begins.
 //!
-//! A mana ability keeps the routine's mark at every reader and the writer: its readers
-//! (mana potential, the list while a cost is paid, `cost_only`, the `lost` walk) have no
-//! place to give, so [`key`] is 0 for it. A static's grant carries its source's
+//! A mana ability has the key too: every reader has the ability from the board with its place
+//! ([`Ability::place`]), so the listing, the mana potential and the payment search ask one mark. The colours of one
+//! printed mana ability are abilities of their own with one limit, and have one key ([`shared`]). A static's grant carries its source's
 //! timestamp, which changes only on entering, attaching to another host (to the same one
 //! does nothing, CR 701.3c), turning face up or down, or transforming (CR 613.7a, 613.7e):
 //! each ends the grant, moves it to another permanent or changes the face's abilities.
@@ -37,6 +37,7 @@
 use core::mem::offset_of;
 
 use crate::marks::link::{LINK_ORIGIN, tag};
+use gx_prog::spell::{Ability, leg};
 use gx_state::event::emit::stack_word;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
@@ -60,12 +61,13 @@ const LISTED: usize = 16;
 
 /// One granted ability as the layer-6 walk gives it: its routine, the timestamp of the grant,
 /// the object that made it, its place among all the abilities given and, for one of "all activated
-/// abilities of" a set, the card it is of (0 for any other).
-type Given = (u16, u32, u32, usize, u32);
+/// abilities of" a set, the card it is of (0 for any other), and the name its limit shares with the other colours of one
+/// printed mana ability (0 for none).
+type Given = (u16, u32, u32, usize, u32, u16);
 
 /// The abilities that `wanted` picks among those that effects gave the permanent in `slot`, in the walk's
-/// order, and how many; `component`: among those of its lower components instead (CR 702.140e). `None` when the walk failed or there are more than [`LISTED`] of them. A mana
-/// ability has no key, so it takes no place in the list; it is counted in the place of the others.
+/// order, and how many; `component`: among those of its lower components instead (CR 702.140e). `None` when the walk failed or there are more than [`LISTED`] of them. One
+/// that is not told apart ([`super::keyed`]) takes no place in the list; it is counted in the place of the others.
 fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, component): (u16, bool),
@@ -75,7 +77,7 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Engine point (CR 602.5c, 113.2c): wrong, an ability is not found among more than sixteen given ones.
     let every = gx_state::mutant::on("given-ability-lost-among-many");
     let mut others = 0usize;
-    let mut list = [(0u16, 0u32, 0u32, 0usize, 0u32); LISTED];
+    let mut list = [(0u16, 0u32, 0u32, 0usize, 0u32, 0u16); LISTED];
     let (mut n, mut all, mut over) = (0usize, 0usize, false);
     let env = &mut *cx.env;
     let walked = chars::layer6_trace(
@@ -97,15 +99,15 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                         return;
                     };
                     all += 1;
-                    let one = (r, s.ts, s.src, all - 1, s.of);
+                    let one = (r, s.ts, s.src, all - 1, s.of, shared(&ab));
                     // CR 702.140e, 731.2c: a merged permanent's own ability is counted by its routine,
                     // so one used before the merge stays used.
-                    if ab.mana || s.own != component {
+                    if s.own != component {
                         return;
                     }
                     others += 1;
                     over |= every && others > LISTED;
-                    if !wanted(&one) {
+                    if !super::keyed(&ab) || !wanted(&one) {
                         return;
                     }
                     match list.get_mut(n) {
@@ -123,50 +125,64 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (walked.is_ok() && !over).then_some((list, n))
 }
 
-/// The mark value of grant `j` of `list`, which has every grant of its timestamp; 0 past the seventh of one
+/// What the limit of `ab` is named by where a printed mana ability is one ability for each colour: any of them uses it up
+/// (CR 602.5b, 605.1a; [`super::once_per_turn_key`]). 0 for any other ability.
+fn shared(ab: &Ability<'_>) -> u16 {
+    let once = |l: &&gx_prog::spell::Leg| {
+        matches!(l.kind, leg::ONCE_PER_TURN | gx_prog::spell_legs::ONCE_EVER)
+    };
+    let limit = ab.costs.iter().find(once);
+    limit.map_or(0, |l| super::once_per_turn_key(l.n, 0))
+}
+
+/// The mark value of grant `j` of `list`, which has every grant of its timestamp: the colours of one mana ability
+/// ([`shared`]) have one; 0 past the seventh of one
 /// timestamp.
 ///
 /// Known limit: a card in the sets of two statics of one permanent gives each ability twice with one
 /// timestamp, and when the first static goes the second one's takes its mark. No two cards with a limit or
 /// a count reach that today.
 fn mark(list: &[Given], j: usize) -> u16 {
-    let Some(&(_, ts, ..)) = list.get(j) else {
+    let Some(&one) = list.get(j) else {
         return 0;
     };
-    let place = list.iter().take(j).filter(|e| e.1 == ts).count() + 1;
+    let ts = one.1;
+    let same = |a: &Given, b: &Given| b.5 != 0 && (a.1, a.2, a.4, a.5) == (b.1, b.2, b.4, b.5);
+    let first = list.iter().position(|e| same(e, &one)).unwrap_or(j);
+    let before = list.iter().take(first).enumerate();
+    let place = before
+        .filter(|(i, e)| e.1 == ts && !list.iter().take(*i).any(|d| same(d, e)))
+        .count()
+        + 1;
     match u16::try_from(place) {
         Ok(p) if p < 8 => p << 13 | (ts & 0x1FFF) as u16,
         _ => 0,
     }
 }
 
-/// The mark value of the ability at place `at` (its index plus one, 0 for none known)
-/// of the permanent in `slot`, whose routine is `routine`: 0 when it is a printed
+/// The mark value of the ability `ab` of the permanent in `slot`: 0 when it is a printed
 /// ability or the grant cannot be found, and the mark is then the routine's.
 pub(super) fn key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    routine: u16,
-    at: u8,
+    ab: &Ability<'_>,
 ) -> u16 {
     // Engine point `once-ever-grant-key-ignored` (CR 602.5c): wrong, a granted
     // ability is marked by its routine, as a printed one is.
     if gx_state::mutant::on("once-ever-grant-key-ignored") {
         return 0;
     }
-    find(cx, slot, routine, at).map_or(0, |(list, j)| mark(&list, j))
+    find(cx, slot, ab).map_or(0, |(list, j)| mark(&list, j))
 }
 
-/// The abilities [`given`] to the permanent in `slot` with the timestamp of the one at place `at` with
-/// routine `routine`, and which of them is that one; `None` for a printed one. Two walks: the first finds
+/// The abilities [`given`] to the permanent in `slot` with the timestamp of `ab`, and which of them is that one; `None` for a printed one. Two walks: the first finds
 /// the ability, the second those that share its timestamp.
 fn find<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    routine: u16,
-    at: u8,
+    ab: &Ability<'_>,
 ) -> Option<([Given; LISTED], usize)> {
-    let i = at.checked_sub(1)?;
+    let (i, routine) = (ab.place().checked_sub(1)?, ab.effect.routine);
     let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars).ok()?;
     let face = plain::face_of(cx.g, &*cx.d, prog, slot);
@@ -196,27 +212,26 @@ pub(super) fn component<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         && given(cx, (slot, true), |g| (g.0, g.3) == (routine, at)).is_some_and(|(_, n)| n == 1)
 }
 
-/// The card that the ability at place `at` of the permanent in `slot` is of, as
+/// The card that the ability `ab` of the permanent in `slot` is of, as
 /// `gx_prog::filter::FilterCx::origin` has it: for its targets before it is on the stack.
 #[cold]
 #[inline(never)]
 pub(super) fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    routine: u16,
-    at: u8,
+    ab: &Ability<'_>,
 ) -> u32 {
-    let of = find(cx, slot, routine, at).and_then(|(list, j)| list.get(j).map(|g| g.4));
+    let of = find(cx, slot, ab).and_then(|(list, j)| list.get(j).map(|g| g.4));
     of.filter(|&o| o != 0)
         .map_or(0, |o| 1 << 16 | u32::from(tag(o)))
 }
 
 /// Whether the text or the cost of `ab` names the object that gave it (CR 113.10, 201.5a).
-fn names(ab: &gx_prog::spell::Ability<'_>) -> bool {
+fn names(ab: &Ability<'_>) -> bool {
     gx_prog::spell::names_giver(ab.effect.ops) || gx_prog::spell::takes_giver(ab.costs)
 }
 
-/// `body`, which asks whether the cost of the ability `ab` at place `at` of the permanent in `slot` can be
+/// `body`, which asks whether the cost of the ability `ab` of the permanent in `slot` can be
 /// paid, with the object that gave the ability known to a part that takes it ([`taken`]).
 #[cold]
 #[inline(never)]
@@ -228,11 +243,11 @@ pub(in crate::control::activate) fn with_giver<
     R,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (slot, at): (u16, u8),
-    ab: &gx_prog::spell::Ability<'_>,
+    slot: u16,
+    ab: &Ability<'_>,
     body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> R,
 ) -> R {
-    let found = find(cx, slot, ab.effect.routine, at);
+    let found = find(cx, slot, ab);
     let giver = found.and_then(|(list, j)| list.get(j).map(|g| g.2));
     let was = core::mem::replace(&mut cx.cost_giver, giver.unwrap_or(0));
     let out = body(cx);
@@ -303,7 +318,7 @@ pub(in crate::control::activate) fn named_giver<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (src, o): (ObjRef, ObjRef),
     at: usize,
-    ab: &gx_prog::spell::Ability<'_>,
+    ab: &Ability<'_>,
 ) -> Result<(), StepError> {
     if chars::grants_at(cx.d.view().chars, usize::from(src.slot)).1 == 0 {
         return Ok(());

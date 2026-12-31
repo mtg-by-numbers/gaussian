@@ -190,7 +190,7 @@ pub(super) fn x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Part `l` as the `way`-th of [`ways`] pays it, where that is another part than `l`. No other part is
-/// copied: what is kept of a test is kept by the place of its part ([`costs::payable_at`]).
+/// copied: what is kept of a test is kept by the place of its part ([`costs::payable`]).
 fn paid(l: &Leg, (way, x): (u8, Option<u8>)) -> Option<Leg> {
     let p = l.part();
     if let Some(x) = x.filter(|_| counts(p)) {
@@ -345,7 +345,7 @@ fn alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l: &Leg,
 ) -> bool {
     let costs = core::slice::from_ref(l);
-    costs::payable_at(cx, seat, slot, &Ability { costs, ..*ab }, 0)
+    costs::payable(cx, seat, slot, &Ability { costs, ..*ab })
 }
 
 /// The name of the limit `l` of `ab` and the uses left of it (CR 602.5b); `None` where it is not told.
@@ -355,13 +355,12 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     l: &Leg,
 ) -> Option<(u32, u32)> {
-    let routine = ab.effect.routine;
+    let name = costs::limit_name(cx, at.1, ab, l);
     if l.kind == spell_legs::MAX_PER_TURN {
-        let used = costs::uses_this_turn(cx.g, at.1, routine);
+        let used = costs::uses_this_turn(cx, at.1, ab);
         let plain = l.n & spell_legs::MAX_PER_COUNT == 0;
-        return plain.then(|| (USES | u32::from(routine), l.n.saturating_sub(used).into()));
+        return plain.then(|| (name, l.n.saturating_sub(used).into()));
     }
-    let name = USES | u32::from(costs::once_per_turn_key(l.n, routine));
     Some((name, u32::from(alone(cx, at, ab, l))))
 }
 

@@ -8,7 +8,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The way out".
 
-use super::log::{self, Units};
+use super::log::{self, Rec, Units};
 use super::steps::{ask_after, ask_next};
 use super::*;
 use crate::payment::board::shifted;
@@ -98,11 +98,22 @@ pub fn stands_down() -> bool {
         "pay-window-lists-what-it-pays-for",
         "graveyard-parts-share-a-kind",
         "counters-among-needs-untapped",
+        "search-taps-nothing-for-an-untap-cost",
         "fees-share-beside-restricted-mana",
         "cost-group-of-the-graveyard-is-of-now",
         "cast-from-elsewhere-unasked",
         "counter-cost-asked-apart",
         "pool-with-the-mana-pays-all",
+        "card-given-up-pays-as-the-source",
+        "cost-measures-sizes-of-now",
+        "mana-spending-locked-with-the-total",
+        "mana-pick-asks-the-records-alone",
+        "pay-window-step-taken-after-the-lands",
+        "mana-abilities-begun-in-any-order",
+        "delve-before-the-other-costs",
+        "search-buries-what-is-exiled",
+        "steps-that-an-open-row-sees-are-open",
+        "open-row-sees-no-difference",
     ];
     gx_state::mutant::any() && !gx_state::mutant::one_of(&own)
 }
@@ -337,7 +348,13 @@ impl Window {
         }
         let mut told = self.ask_records(&b, None);
         if told == Answer::Limit(Why::Open) {
-            told = ask_after(cx, (self.seat, self.of), &self.b, (slot, i), self.way_out())?;
+            told = ask_after(
+                cx,
+                (self.seat, self.of),
+                &self.b,
+                Rec::one(slot, i),
+                self.way_out(),
+            )?;
         }
         if let Some(k) = self.asked.get_mut(self.askeds) {
             *k = (now.0, now.1, told);

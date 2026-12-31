@@ -1,0 +1,29 @@
+# An enchantment lets p1 cast spells from the graveyard. The creature makes three mana for instants and sorceries out of
+# one: with two lands the sorcery in the graveyard can be cast for its {2}{B}, and a creature card there can not.
+scenario a-real-sorcery-in-a-graveyard-is-cast-with-mana-for-sorceries-alone
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag payment cast oracle
+def "Stand-in Leave" oracle 72177c93-ed1f-47bd-99a6-ad229a292d46
+def "Stand-in Maker" oracle 3cd9bac9-0abc-43d8-9f84-94f965f7a2e0
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Spell" oracle d87190d0-bda3-4ad9-84b2-019f751999ce
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Leave"
+card p1 battlefield "Stand-in Maker" as @maker
+card p1 battlefield "Stand-in Swamp" x 2
+card p2 battlefield "Moss Bear"
+card p1 graveyard "Stand-in Spell" as @sp
+card p1 graveyard "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @sp grave-limited
+not-castable-as @bear grave-limited

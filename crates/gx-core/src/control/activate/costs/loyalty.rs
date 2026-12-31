@@ -473,16 +473,41 @@ fn uses_more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     more
 }
 
-/// How many times the ability `routine` of `slot`'s object was activated this
-/// turn, "activate no more than N times each turn" (CR 602.5b): the live
-/// [`ACT_COUNT`] ids `0..=7` with that routine as value (for mana-ability
-/// readers, which always keep `grant == 0`).
-pub(in crate::control::activate) fn uses_this_turn<G: GameStore>(
-    g: &mut G,
+/// How many times the ability `ab` of `slot`'s object was activated this turn, "activate no more than N times each turn"
+/// (CR 602.5b): each one that an effect gave has a count of its own (CR 602.5c).
+pub(in crate::control::activate) fn uses_this_turn<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    routine: u16,
+    ab: &gx_prog::spell::Ability<'_>,
 ) -> u16 {
-    uses_this_turn_for(g, slot, routine, 0)
+    let grant = super::grant_key(cx, slot, ab);
+    uses_this_turn_for(cx.g, slot, ab.effect.routine, grant)
+}
+
+/// The name of the limit `l` of the ability `ab` of the permanent in `slot`, for a search that counts its uses: what the
+/// engine marks a use with, which is the key of one that an effect gave (CR 602.5b, 602.5c).
+pub(in crate::control::activate) fn limit_name<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &gx_prog::spell::Ability<'_>,
+    l: &gx_prog::spell::Leg,
+) -> u32 {
+    let routine = ab.effect.routine;
+    match super::grant_key(cx, slot, ab) {
+        0 if l.kind == gx_prog::spell_legs::MAX_PER_TURN => 1 << 16 | u32::from(routine),
+        0 => 1 << 16 | u32::from(super::once_per_turn_key(l.n, routine)),
+        key => 1 << 16 | 1 << 18 | u32::from(key),
+    }
 }
 
 /// [`uses_this_turn`] for a printed ability (`grant == 0`, [`ACT_COUNT`]) or
@@ -518,15 +543,15 @@ fn uses_this_turn_for<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u
 }
 
 /// Whether the use limit leg `l` (`ONCE_PER_TURN`, `ONCE_EVER` or
-/// `MAX_PER_TURN`) of `ab` at place `at` is spent for the object in `slot`
+/// `MAX_PER_TURN`) of `ab` is spent for the object in `slot`
 /// (CR 602.5b, 602.5c): the ability is not offered.
 pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
-    (ab, l, at): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg, u8),
+    (ab, l): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg),
 ) -> bool {
     let routine = ab.effect.routine;
-    let grant = super::limit_grant_key(cx, slot, ab, at);
+    let grant = super::grant_key(cx, slot, ab);
     match l.kind {
         gx_prog::spell::leg::ONCE_PER_TURN => match grant {
             0 => used(

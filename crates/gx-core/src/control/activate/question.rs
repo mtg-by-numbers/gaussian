@@ -19,6 +19,7 @@ use gx_prog::touch::Touch;
 use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_state::zone;
 use gx_view::ce;
 use gx_view::chars;
@@ -28,8 +29,8 @@ use super::super::cast::{convoke, question::help};
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{self, conditional, reads_counters};
 use super::super::question::{
-    Asked, Skip, Want, Without, begin, condition, finish, given, holding, how, keyed, left,
-    measures, mixed, passive, stays_put, turn,
+    Asked, Skip, Want, Without, begin, condition, finish, given, holding, how, left, mixed,
+    passive, stays_put, turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -65,6 +66,10 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         a.owes_life(life);
     }
     let mut who = costs::who(cx, f, &ab);
+    if cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::COST_ONLY == 0 {
+        let src = cx.read(f.at as usize + super::OBJ, 4) as u32;
+        a.gone = costs::gone(cx, ObjRef::from_u32(src));
+    }
     if who.2 && costs::could_tap_own(&ab) {
         (a.beside, who.2) = (!a.beside, !a.beside);
     }
@@ -145,6 +150,14 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     if ab.tap {
         a.add_own(me)?;
+    }
+    // CR 400.7, 118.3: a card that a mana ability put into the graveyard is not the permanent that the cost exiles.
+    // Engine point (wrong): it pays all the same.
+    if a.gone
+        && costs::needs_source(ab)
+        && !gx_state::mutant::on("card-given-up-pays-as-the-source")
+    {
+        a.add_own(Take { from: 0, ..me })?;
     }
     let gives_up = costs::removes_self(ab);
     // CR 118.3: counters are put on it or removed once the mana is paid, so nothing gives it up before.
@@ -248,7 +261,12 @@ fn others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     kind: leg::TAP_UNTAPPED,
                     ..*l
                 };
-                take(cx, who, &tap, How::Tap, a)?.from
+                let from = take(cx, who, &tap, How::Tap, a)?.from;
+                // It has to fit once it is tapped (CR 614.17b).
+                let (.., gone, _) = who;
+                let fits =
+                    |s: u16| pick::fits(cx, l, (who.0, who.1, who.2, gone, Some(s)), s.into());
+                from & a.bits(fits)
             } else {
                 0
             };
@@ -309,8 +327,7 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if how == How::Yard {
         a.picks(&l.filter, false);
     }
-    a.measured |= measures(l);
-    a.keyed |= keyed(l);
+    a.reads(l);
     Ok(Take {
         from,
         n: u8::try_from(l.picks()).map_err(|_| Skip::Room)?,
@@ -1079,12 +1096,12 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 a.strays |= u32::from(l.kind != leg::SACRIFICE_SELF) << (u.obj & 31);
             }
             leg::ONCE_PER_TURN | spell_legs::ONCE_EVER => {
-                (u.most, limit) = (1, shared(costs::once_per_turn_key(l.n, ab.effect.routine)));
+                (u.most, limit) = (1, costs::limit_name(cx, slot, ab, l));
             }
             spell_legs::MAX_PER_TURN if u.most == 0 && l.n & spell_legs::MAX_PER_COUNT == 0 => {
-                let used = costs::uses_this_turn(cx.g, slot, ab.effect.routine);
+                let used = costs::uses_this_turn(cx, slot, ab);
                 let left = l.n.saturating_sub(used).min(254) as u8;
-                (u.most, limit) = (left, shared(ab.effect.routine));
+                (u.most, limit) = (left, costs::limit_name(cx, slot, ab, l));
             }
             spell_legs::MAX_PER_TURN if u.most != 0 => {}
             leg::LIFE => u.life = u.life.saturating_add(l.n),
@@ -1133,11 +1150,6 @@ const fn once(k: u8) -> bool {
         k,
         leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
     )
-}
-
-/// The name of a limit for [`Asked::join`]: the key the engine marks a use with (CR 602.5b).
-fn shared(key: u16) -> u32 {
-    1 << 16 | u32::from(key)
 }
 
 /// Cost parts of one ability at most (`costs::NIBBLE`: one with more is never payable).

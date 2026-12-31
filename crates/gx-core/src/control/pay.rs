@@ -24,6 +24,8 @@
 
 use core::mem::offset_of;
 
+use gx_prog::part::Does;
+use gx_prog::spell::Leg;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -35,6 +37,7 @@ use super::cast::reserve::{set_stuck, stuck_bit};
 use super::cast::{stage, tap_leg};
 use super::question::after::After;
 use super::question::packed::window as packed;
+use super::question::steady;
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
@@ -336,11 +339,16 @@ pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let t = cx.read_plan(f.at as usize);
     let cells = mana::pool(cx.g, seat);
     let admit = super::admit::admit(cx, f)?;
-    Ok(mana::plan(&cells, &t, admit).is_some() && !awaits(cx, f, seat)?)
+    if mana::plan(&cells, &t, admit).is_none() {
+        // CR 601.2h, 702.66a: cards exiled for delve after the other parts pay what is missing.
+        let cast = f.kind == FrameKind::Cast && t.generic != 0;
+        return Ok(cast && super::cast::delve::after::owed(cx, f, seat)?.is_some());
+    }
+    Ok(!awaits(cx, f, seat)?)
 }
 
-/// Whether the cost of frame `f` takes life or cards of the graveyard that are not there yet. A mana ability
-/// can bring those (CR 118.3, 119.4, 601.2g), so that a pool with the mana does not pay the cost before it.
+/// Whether the cost of frame `f` takes life or cards of the graveyard that are not there yet, or what is not large
+/// enough or not tapped yet. A mana ability can bring those (CR 118.3, 119.4, 601.2g), so that a pool with the mana does not pay the cost before it.
 fn awaits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -357,15 +365,28 @@ fn awaits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if auto::short(cx, f, seat) {
         return Ok(true);
     }
-    let digs = match f.kind {
+    // CR 208.1: or what is large enough once a permanent is given up for mana.
+    let (mut digs, mut grows) = (false, false);
+    let mut note = |l: &Leg| {
+        // CR 701.26b: what is untapped for it can be tapped for mana first.
+        digs |= activate::digs(l) || l.part().does == Does::Untap;
+        grows |= steady::off::by_part(l) != 0;
+    };
+    match f.kind {
         FrameKind::Activate => {
-            activate::frame_ability(cx, f).is_some_and(|ab| ab.costs.iter().any(activate::digs))
+            if let Some(ab) = activate::frame_ability(cx, f) {
+                ab.costs.iter().for_each(note);
+            }
         }
         FrameKind::Cast if cx.env.has_casting => {
-            !super::cast::costs::each_leg(cx, f, |_, l| Ok(!activate::digs(l)))?
+            super::cast::costs::each_leg(cx, f, |_, l| {
+                note(l);
+                Ok(true)
+            })?;
         }
-        _ => false,
-    };
+        _ => {}
+    }
+    let digs = digs || grows && steady::resizes(cx)?;
     // Another part of the cost can put the card there too, as a discard does: the search says it.
     Ok(digs && !rest::payable(cx, f, seat)? && packed::payable(cx, f) == Some(false))
 }

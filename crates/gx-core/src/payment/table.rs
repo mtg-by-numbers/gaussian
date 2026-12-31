@@ -3,8 +3,8 @@
 //! | Record | Size | Lives | Holds |
 //! |---|---|---|---|
 //! | [`Row`] | 10 B | in a [`Seat`] | one mana ability of one object, as one way to use it |
-//! | [`Seat`] | 828 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
-//! | [`State`] | 120 B | on the stack, one a position | what paying changes, and nothing else |
+//! | [`Seat`] | 832 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
+//! | [`State`] | 124 B | on the stack, one a position | what paying changes, and nothing else |
 //! | [`Play`] | | on the stack, one a question | what is to be paid at the end ([`Board`] holds one with its table) |
 //!
 //! **Objects** are numbered 0 to 31 and stand for one bit in every set. An object is in the table
@@ -164,6 +164,20 @@ impl Row {
         Goes::of(self.flags >> flag::PICKED)
     }
 
+    /// The objects that it taps where its cost picks `picks`, its source among them.
+    pub const fn taps(&self, picks: Set) -> Set {
+        let own = if self.has(flag::TAP) {
+            super::step::bit(self.obj)
+        } else {
+            0
+        };
+        own | if matches!(self.picked(), Goes::Stays) {
+            picks
+        } else {
+            0
+        }
+    }
+
     /// Whether `{T}` is its whole cost, so that whoever plays by hand can use it at any time
     /// (a payment of taps only uses no other row).
     pub const fn only_taps(&self) -> bool {
@@ -261,6 +275,9 @@ pub struct Seat {
     pub tap_open: Set,
     /// The objects whose leaving does more than a [`State`] holds, of those that a row can make leave.
     pub go_open: Set,
+    /// Whether an open row looks at the table as it is begun: then no object is like another, and none
+    /// leaves for nothing.
+    pub heeds: bool,
     /// The rows.
     pub row: [Row; ROWS],
     /// The objects each pick set may take. One in another zone than [`Self::from`] says is one that
@@ -285,6 +302,9 @@ pub struct State {
     pub hand: Set,
     /// Those in the payer's graveyard now.
     pub yard: Set,
+    /// The objects with an ability that can be begun before its source leaves, used since one that still can be
+    /// paid for so had left: it was not begun before that ([`Seat::may`]).
+    pub again: Set,
     /// The life the payer has to pay with: 0 at the start for one who cannot pay life. Below 0 when
     /// an effect took more ([`flag::HURTS`]).
     pub life: i32,
@@ -406,6 +426,26 @@ pub struct Split {
     pub field: Option<u8>,
 }
 
+/// Objects of which so many still have to be on the battlefield or in the hand once the mana is made: a part of the
+/// play's own cost shows them, puts counters on them or untaps them (CR 701.4a, 701.68a, 701.26b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Near {
+    /// Those that it can pick as they are.
+    pub now: Set,
+    /// Those that it can pick once they are tapped.
+    pub tapped: Set,
+    /// How many it picks.
+    pub n: u8,
+}
+
+impl Near {
+    /// Whether enough of them are there in `s`, with those of `tapped` tapped.
+    pub const fn met(&self, s: &State, tapped: Set) -> bool {
+        let there = self.now & (s.field | s.hand) | self.tapped & tapped & s.field;
+        there.count_ones() >= self.n as u32
+    }
+}
+
 /// What is to be paid at the end: after every mana ability (CR 601.2g, 601.2h), in any order.
 #[derive(Clone, Copy, Debug)]
 pub struct Play<'a> {
@@ -426,13 +466,14 @@ pub struct Play<'a> {
     pub own: &'a [Own],
     /// Its part that asks for a total, if there is one.
     pub sum: Option<&'a Sum>,
-    /// Objects of which so many still have to be on the battlefield or in the hand: a part of its own cost
-    /// shows them or puts counters on them (CR 701.4a, 701.68a).
-    pub near: Option<(Set, u8)>,
+    /// Its part that does something to objects which stay where they are, if there is one.
+    pub near: Option<Near>,
     /// Those of its parts that can be divided, if there are any.
     pub split: Option<Split>,
     /// Cards that each pay one generic pip if they are in the graveyard then (CR 702.66a).
     pub delve: Set,
+    /// Whether it still has delve after the other parts of its cost, which can take what gives it delve (CR 601.2h).
+    pub late: bool,
     /// The rows that may help it ([`how::HELP`]), a bit each: a seat's table can have rows for a
     /// play with convoke that help no other (CR 702.51a).
     pub help: u64,
@@ -452,11 +493,18 @@ pub enum Feeds {
     None,
     /// One for another part: the places of the two.
     One(usize, usize),
+    /// One for generic pips (CR 702.66a): its place.
+    Delve(usize),
     /// In more ways than the search holds: without them, that nothing pays is not known.
     More,
 }
 
 impl Play<'_> {
+    /// Whether only delve takes cards of the graveyard, and there is room for one more part.
+    fn delve_alone(&self) -> bool {
+        self.sum.is_none() && !self.own.iter().any(Own::digs) && self.own.len() < OWN
+    }
+
     /// What its own parts leave for one another in `seat`.
     pub fn feeds(&self, seat: &Seat) -> Feeds {
         if self.own.is_empty() {
@@ -470,25 +518,30 @@ impl Play<'_> {
         } else {
             0
         };
-        let more = self.delve | sum.map_or(0, |p| p.set) | untold;
+        let more = sum.map_or(0, |p| p.set) | untold;
         for (i, set) in self.own.iter().map(|p| p.puts(seat)).enumerate() {
             if set & more != 0 {
                 return Feeds::More;
             }
-            for (j, _) in self
-                .own
-                .iter()
-                .enumerate()
-                .filter(|q| q.1.digs() && q.1.set & set != 0)
-            {
-                out = match out {
-                    Feeds::None if self.own.len() < OWN => Feeds::One(i, j),
+            let digs = |q: &(usize, &Own)| q.1.digs() && q.1.set & set != 0;
+            let digs = self.own.iter().enumerate().filter(digs);
+            let digs = digs.map(|(j, _)| (self.own.len() < OWN).then_some(Feeds::One(i, j)));
+            let delve = set & self.delve != 0 && self.late && !delves_first();
+            let delve = delve.then(|| self.delve_alone().then_some(Feeds::Delve(i)));
+            for way in digs.chain(delve) {
+                out = match (out, way) {
+                    (Feeds::None, Some(way)) => way,
                     _ => return Feeds::More,
                 };
             }
         }
         out
     }
+}
+
+/// Engine point (CR 601.2h, 702.66a): wrong, delve exiles its cards before the other parts are paid.
+fn delves_first() -> bool {
+    gx_state::mutant::on("delve-before-the-other-costs")
 }
 
 /// What became of a step that the rules code was to make ([`Real::make`]).
@@ -531,7 +584,7 @@ pub trait Real {
 
 const _: () = {
     assert!(size_of::<Row>() == 10 && size_of::<Yield>() == 12 && size_of::<Fee>() == 10);
-    assert!(size_of::<Seat>() == 828 && size_of::<State>() == 120);
+    assert!(size_of::<Seat>() == 832 && size_of::<State>() == 124);
     // A set has a bit for each object, and [`Seat::turns`] one for each cell; a row counts its places from 1.
     assert!(
         OBJS == Set::BITS as usize
@@ -564,6 +617,7 @@ impl Seat {
         card: 0,
         tap_open: 0,
         go_open: 0,
+        heeds: false,
         row: [Row {
             obj: 0,
             ability: 0,

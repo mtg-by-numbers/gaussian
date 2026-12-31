@@ -1,0 +1,26 @@
+scenario a-sacrifice-that-keeps-the-power-is-not-offered-where-its-mana-takes-every-creature
+cites 601.2h
+source cr-rule 601.2h
+seats 2
+format duel
+def "Card A" oracle 87e65e36-9483-49fe-b644-2caca092107f
+def "Card B" oracle 239fea8d-c49d-40bc-96e1-b84d328a0e1e
+def "Card C" oracle 6223b1c0-bfe0-490c-b2d4-28537b05f571
+def "Card D" oracle 7779525d-080d-4669-bb65-af532bf0983e
+def "Card E" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+
+[setup]
+card p1 battlefield "Card A" as @j
+card p1 battlefield "Card B"
+card p1 battlefield "Card C"
+card p1 battlefield "Card D"
+card p1 battlefield "Card E"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The part takes any other creature and only keeps its power, so no size says what it can take. Each mana ability
+# here gives up a creature: what pays for three mana leaves none for the part.
+[expect]
+not-offered activate @j 0

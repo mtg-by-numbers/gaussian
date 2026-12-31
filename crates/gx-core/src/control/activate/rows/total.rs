@@ -21,6 +21,7 @@ use gx_view::derive::Buffer;
 use gx_view::{ce, chars};
 
 use super::super::super::question::hand::{has, mark};
+use super::super::super::question::steady::PAYS;
 use super::super::costs::pick;
 use super::super::{Ctx, GameStore, SLOT_WORDS};
 use super::closed::Board;
@@ -33,17 +34,65 @@ pub(in crate::control) fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     l.filter.touch(zone_bit::BATTLEFIELD).and(sizes(cx))
 }
 
+/// Whether a size is worked out from the board (CR 604.3, 613.4c).
+pub(in crate::control) fn counted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+    ce::entries(&v).any(|e| {
+        let part = prog.part(e.routine, e.part);
+        part.is_none_or(|p| p.op.is_pt_count() || p.op == Op::GrantStatic)
+    })
+}
+
+/// Whether each such size only falls as permanents leave: it adds up some that are on the battlefield.
+pub(in crate::control) fn sinks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    use gx_prog::count;
+    const OF: u64 = 0xffff | count::REL_HOST | count::COUNT_OTHER_SOURCE | 0xffff << 32;
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+    ce::entries(&v).all(|e| {
+        prog.part(e.routine, e.part).is_some_and(|p| {
+            let falls = p.p >= 0 && p.t >= 0 && p.ext == 0 && p.arg & !OF == 0;
+            p.op != Op::GrantStatic && (!p.op.is_pt_count() || falls)
+        })
+    })
+}
+
+/// Whether each such size counts permanents and cards of graveyards by what they are: no tap and no mana
+/// changes it (CR 604.3, 613.4c).
+fn seen_as_it_lies<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    use gx_prog::count;
+    const OF: u64 = 0xffff | count::REL_HOST | count::COUNT_YARDS | count::COUNT_OTHER_SOURCE;
+    const EXT: u16 = count::EXT_FLAGS | count::EXT_DISTINCT_TYPES | count::EXT_FORM;
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+    !ce::tap_scoped(&v, prog)
+        && ce::entries(&v).all(|e| {
+            prog.part(e.routine, e.part).is_some_and(|p| {
+                let plain = p.ext & EXT == 0 && p.arg & !(OF | 0xffff << 32) == 0;
+                p.op != Op::GrantStatic && (!p.op.is_pt_count() || plain)
+            })
+        })
+}
+
 /// What could change the power of a permanent.
 pub(super) fn sizes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
 ) -> Touch {
-    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
-    let counted = ce::entries(&v).any(|e| {
-        let part = prog.part(e.routine, e.part);
-        part.is_none_or(|p| p.op.is_pt_count() || p.op == Op::GrantStatic)
-    });
-    if counted {
-        Touch::ALL
+    if counted(cx) {
+        if seen_as_it_lies(cx) {
+            Touch::ALL.but(PAYS.facets)
+        } else {
+            Touch::ALL
+        }
     } else {
         Touch::of(facet::COUNTERS)
     }

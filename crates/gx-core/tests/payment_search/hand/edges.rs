@@ -409,6 +409,7 @@ fn there_items_overflow_65() {
         near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
         most: u8::MAX,
         keep: 0,
@@ -581,6 +582,7 @@ fn limits_never_no() {
         near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
         most: u8::MAX,
         keep: 0,
@@ -643,6 +645,7 @@ fn kinds_paid_bare_vs_plan() {
         near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
         most: u8::MAX,
         keep: 0,
@@ -927,7 +930,7 @@ fn a_part_by_power_leaves_what_the_mana_needs() {
         };
         let play = Play {
             sum: Some(&sum),
-            near: Some((0b110, shown)),
+            near: Some(gx_core::payment::table::Near { now: 0b110, tapped: 0, n: shown }),
             ..empty_play([white, 0, 0, 0, 0, 0, 0, 0])
         };
         let (bare, with, plan) = run_case(&seat, &state, &play, false);

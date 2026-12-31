@@ -1,4 +1,5 @@
-# 36a9de4c: a creature is tapped for mana first, and untaps as the cost of the ability (ruling of 2022-04-29).
+# 36a9de4c: a creature is tapped for mana first, and untaps as the cost of the ability (ruling of 2022-04-29), in
+# the same payment too (CR 601.2g).
 scenario a-real-creature-tapped-for-mana-is-untapped-as-the-cost
 cites 602.2b 701.26b
 source cr-rule 602.2b
@@ -20,9 +21,8 @@ mana p1 {W}
 turn p1 main1
 priority p1
 
-[actions]
 [expect]
-not-offered activate @f
+offered activate @f 0
 [actions]
 p1 activate @e
 [expect]

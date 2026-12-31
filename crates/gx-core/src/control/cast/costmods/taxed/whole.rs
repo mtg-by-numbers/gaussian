@@ -729,8 +729,11 @@ impl Search<'_> {
         if let Some(g) = by.more.get_mut(GENERIC) {
             *g = g.saturating_add(up);
         }
-        // The listing asked about the cost with the best of the spell's own reductions.
-        if by.more == [0; 8] {
+        // The listing asked about the cost with the best that a target takes off it: another may take off less. Engine
+        // point (CR 601.2f, wrong): whatever adds nothing is as good as that one.
+        let best = self.cast.recs.n == 0 && !self.active.eases()
+            || gx_state::mutant::on("target-without-reduction-unasked");
+        if best && by.more == [0; 8] {
             return Ok(false);
         }
         let ask = match &mut self.ask {

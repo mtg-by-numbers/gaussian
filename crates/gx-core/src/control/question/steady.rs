@@ -20,12 +20,12 @@ use gx_view::ce;
 use gx_view::ce::part::{Op, Part, Static};
 use gx_view::chars;
 use gx_view::chars::ch_flag::{RULE_BITS, RULE_SPARE_SHIFT, spare};
-use gx_view::derive::{Buffer, Program};
+use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::repl_index;
 
-use super::super::activate::SLOT_WORDS;
 use super::super::activate::question::{gives_up, leaving, life_replaced};
-use super::super::{Ctx, GameStore};
+use super::super::activate::{SLOT_WORDS, rows};
+use super::super::{Ctx, GameStore, StepError};
 use super::Asked;
 use super::hand::{has, mark};
 
@@ -165,6 +165,25 @@ pub(in crate::control) fn conditional<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     changes(cx, u8::MAX, ANYTHING, None)
+}
+
+/// Whether how large a permanent is could change with what a payment gives up (CR 601.2g, 604.3, 611.3a).
+pub(in crate::control) fn resizes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    // Both read the effects there are, which a loaded game has not worked out yet.
+    cx.pull(ViewId::Chars)?;
+    Ok(!sizes_of_now() && (rows::total::counted(cx) || conditional(cx)))
+}
+
+/// Engine point (CR 601.2h, wrong): a cost takes what is large enough before its mana is made.
+pub(super) fn sizes_of_now() -> bool {
+    gx_state::mutant::on("cost-measures-sizes-of-now")
 }
 
 /// What of a change in the cost of mana abilities that `(card, face)` makes could be another as the next one is

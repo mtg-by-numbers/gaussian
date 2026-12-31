@@ -33,6 +33,7 @@ use super::super::{Ctx, FrameRef, GameStore, StepError, question};
 use super::{SlotWalk, convoke};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+pub(in crate::control) mod after;
 pub(in crate::control) mod losing;
 
 /// The window's one delve action, `CHOOSE | OPEN`: the largest operand, so
@@ -70,13 +71,22 @@ pub(crate) fn delve_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let prog = cx.env.derive.prog;
     if !(cx.env.has_cost_mods && convoke::any_given(prog)) {
         // No spell is given delve, so its own records are asked alone.
-        let own = convoke::frame_card(cx, f);
-        return Ok(own.filter(|&(card, face)| has_delve(prog, card, face)));
+        return Ok(own_face(cx, f));
     }
     let given = convoke::tap_pay_face(cx, f)?;
     Ok(given
         .filter(|tp| tp.delves(prog))
         .map(convoke::TapPay::face))
+}
+
+/// `(card, face)` of the cast in frame `f` where its own records say delve.
+#[inline]
+fn own_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(u16, u8)> {
+    let own = convoke::frame_card(cx, f);
+    own.filter(|&(card, face)| has_delve(cx.env.derive.prog, card, face))
 }
 
 fn pull_zone_repl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

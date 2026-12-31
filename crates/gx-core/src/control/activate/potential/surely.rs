@@ -157,7 +157,8 @@ pub(crate) fn surely<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut memo = plain::Memo::new();
     walk(cx, seat, true, true, |cx, slot, want| {
         let pips = helps.take(slot);
-        if bar.bars_plain(slot) || !pay::can_tap(cx, slot) {
+        // CR 302.6: what an answer gives up can be what gives a new creature haste.
+        if bar.bars_plain(slot) || !pay::stays_ready(cx, slot) {
             return Ok(true);
         }
         let one = fewest(cx, (seat, slot, want), pips, &mut memo);

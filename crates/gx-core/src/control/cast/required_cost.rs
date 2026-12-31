@@ -38,9 +38,9 @@ use gx_state::event::{EmitStore, mana::CELLS};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_view::derive::Program;
+use gx_view::derive::{Program, ViewId};
 
-use super::super::question::offered;
+use super::super::question::{offered, steady};
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, Listing, abandon, ask, blight_leg, costs, kick};
 use crate::control::activate::costs::{evidence, power};
@@ -239,10 +239,13 @@ pub(super) fn together<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut there = leg_payable(cx, o, seat, l)?;
     // CR 701.59b: nobody chooses to collect evidence that the graveyard does not hold as it is, beside the
     // evidence that this cast is paid with already.
-    let as_it_is = l.part().takes == Takes::Sum;
+    let evidence = |l: &Leg| l.part().takes == Takes::Sum && l.part().gives();
+    // Engine point (CR 702.194a, 601.2g): wrong, so it is for the power of the creatures that a teamwork taps.
+    let as_it_is = evidence(l)
+        || l.part().takes == Takes::Sum && gx_state::mutant::on("teamwork-counts-power-of-now");
     if as_it_is && there {
         let own = costs::own_legs(cx, f, o).into_iter().flatten();
-        let mut own = own.filter(|l| l.part().takes == Takes::Sum);
+        let mut own = own.filter(evidence);
         if let Some(own) = own.next() {
             let fits = costs::fitting(cx, (o, seat), l)?;
             there = evidence::both(cx, &fits, (own.n.into(), l.n.into()));
@@ -262,8 +265,8 @@ pub(super) fn together<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(said.ok().flatten().unwrap_or(there))
 }
 
-/// Whether the leg `l`, which cannot be paid now, takes cards of the graveyard where the cost of a mana
-/// ability puts one there: mana abilities are used first (CR 601.2g, 601.2h). Whether that is enough, the
+/// Whether the leg `l`, which cannot be paid now, takes cards of the graveyard, or a permanent by its
+/// size, where the cost of a mana ability puts one there: mana abilities are used first (CR 601.2g, 601.2h). Whether that is enough, the
 /// search says.
 #[cold]
 #[inline(never)]
@@ -272,7 +275,9 @@ pub(super) fn refilled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     l: &Leg,
 ) -> Result<bool, StepError> {
-    Ok(digs(l) && buries(cx, seat)?)
+    // CR 208.1: or another one is large enough once a permanent is given up.
+    let grows = steady::off::by_part(l) != 0 && steady::resizes(cx)?;
+    Ok((digs(l) || grows) && buries(cx, seat)?)
 }
 
 /// The casting records of spell `o` in frame `f`, if it has a cost choice that is not announced yet.
@@ -512,6 +517,7 @@ pub(super) fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         ));
     }
     if spell_legs::taps_power(l.kind) {
+        cx.pull(ViewId::Chars)?;
         let fits = costs::fitting(cx, (o, seat), l)?;
         return Ok(power::reach(cx, &fits, (o.slot, l.kind)) >= i64::from(l.n));
     }

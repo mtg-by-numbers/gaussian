@@ -157,6 +157,11 @@ pub(in crate::control) fn own_legs<
     if gx_state::mutant::on("way-to-cast-asks-for-one-part") {
         parts = [parts.into_iter().flatten().last(), None, None, None];
     }
+    if f.pc == stage::COSTS
+        && let Some(to) = parts.iter_mut().find(|p| p.is_none())
+    {
+        *to = super::delve::after::leg(cx, f);
+    }
     parts
 }
 
@@ -591,6 +596,8 @@ fn by_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (o, seat): (ObjRef, u8),
     l: &Leg,
 ) -> Result<Flow, StepError> {
+    // CR 208.1, 601.2h: what was given up for mana can have made them larger.
+    cx.pull(ViewId::Chars)?;
     let fits = fitting(cx, (o, seat), l)?;
     if power::reach(cx, &fits, (o.slot, l.kind)) < i64::from(l.n) {
         return abandon(cx, f);
@@ -864,11 +871,12 @@ pub(super) fn needed_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     };
     let (mut all, cands) = (costs::Apart::NONE, left(cx, l)?);
     let mut known = all.add(cands, owes);
-    // CR 601.2h: a card that is discarded is there for the next part that takes from the graveyard.
+    // CR 601.2h: a card that is discarded or sacrificed is there for the next part that takes from the graveyard.
     let (mut fed, mut gives) = ((0, none), none);
-    if l.part().to == To::Discarded {
+    if super::delve::after::feeds(l) {
         gives = cands;
         gives.iter_mut().zip(picked).for_each(|(w, p)| *w |= p);
+        super::delve::after::keep_cards(cx, seat, &mut gives)?;
     }
     for (i, l) in later.enumerate() {
         known &= whole(&l) && all.add(left(cx, &l)?, l.picks());
@@ -1026,6 +1034,10 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     o: ObjRef,
 ) -> Result<Flow, StepError> {
     let prog = cx.env.derive.prog;
+    let f = FrameRef {
+        pc: stage::COSTS,
+        ..f
+    };
     let legs = own_legs(cx, f, o);
     let owed = legs.iter().flatten().any(|l| !taps_first(l))
         || super::flex::owed_life(cx, f) != 0

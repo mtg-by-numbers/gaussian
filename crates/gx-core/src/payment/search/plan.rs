@@ -210,6 +210,7 @@ impl Path {
             field: 0,
             hand: 0,
             yard: 0,
+            again: 0,
             life: 0,
             pool: [0; mana::CELLS],
             spent: [0; PLAIN],
@@ -344,7 +345,7 @@ impl Search<'_, '_> {
                 cards += n;
             }
         });
-        let gone = end.leave(s, sum).pick(ask.play.delve);
+        let gone = end.picks(s, sum, cards);
         for (o, p) in out.own.iter_mut().zip(gone) {
             *o |= p;
         }
