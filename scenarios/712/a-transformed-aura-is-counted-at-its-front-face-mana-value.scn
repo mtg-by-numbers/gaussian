@@ -1,0 +1,62 @@
+# Four seats. A transforming double-faced Aura spell cast with disturb is its
+# back face but has the mana value of its front face (CR 712.8a, 202.3b): the
+# two-cost front of the graveyard copy drains two life, and the same card cast
+# as its front face is the control.
+scenario a-transformed-aura-is-counted-at-its-front-face-mana-value
+cites 712.2
+source cr-rule 712.2
+seats 4
+format commander
+tag faces cast oracle mana value
+def "Stand-in Drain" oracle f6cf359a-91cb-4b3c-8837-be53e4ed9c93
+def "Stand-in Infantry" oracle 389bcb9f-4e66-4704-9968-a1c1574ec2c8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Drain" as @drain
+card p1 graveyard "Stand-in Infantry" as @back
+card p1 hand "Stand-in Infantry" as @front
+card p1 battlefield "Stand-in Bear" as @bear
+mana p1 {4}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+castable-as @back disturb
+castable-face @front 0
+
+[actions]
+p1 cast @back as disturb target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @back battlefield
+life p1 38
+decision p1 priority main1
+
+[actions]
+p1 cast @front face 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @front battlefield
+life p1 36

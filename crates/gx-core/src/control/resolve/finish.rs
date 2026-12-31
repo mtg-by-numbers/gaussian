@@ -360,7 +360,8 @@ fn entry_b<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i))
         && s.cast_as == gx_state::event::emit::cast_as::TRANSFORMED
     {
-        let front = gx_state::mutant::on("transformed-spell-enters-front");
+        let front = gx_state::mutant::on("transformed-spell-enters-front")
+            || gx_state::mutant::on("mtmte-enters-front-face");
         b = if front { 0 } else { u32::from(s.face) } | TRANSFORMED;
     }
     if gx_state::mutant::on("permanent-enters-tapped") {

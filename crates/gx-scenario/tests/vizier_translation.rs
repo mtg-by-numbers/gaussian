@@ -1124,6 +1124,13 @@ fn a_permanent_given_alternative_cost_is_chosen_when_offered_and_refused_when_ab
             ],
         ),
         (
+            "only given life cost is payable; engine auto-takes it and mode 701600 passes",
+            "",
+            &[(F, GIVER, "giver", ""), (H, ENCH, "ench", "")],
+            "A cast $ench choosing { mode_group 1 = [mode 701600]; };",
+            &["A.life = 17", "$ench.zone = battlefield"],
+        ),
+        (
             "both mana and given life cost are payable; mode 701591 picks the mana cost",
             "white: 2, colorless: 1",
             &[(F, GIVER, "giver", ""), (H, ENCH, "ench", "")],
@@ -1133,15 +1140,46 @@ fn a_permanent_given_alternative_cost_is_chosen_when_offered_and_refused_when_ab
     ]);
     let (code, out) = play(
         "",
+        "",
+        &[(F, GIVER, "giver", ""), (H, ENCH, "ench", "")],
+        "A cast $ench choosing { mode_group 1 = [mode 701591]; };",
+    );
+    assert_eq!(
+        code,
+        Code::Illegal,
+        "mode 701591 when only the given cost is payable must be illegal: {out}"
+    );
+    let (code, out) = play(
+        "",
         "green: 1, colorless: 1",
         &[(F, EXILE_ONLY, "giver", ""), (H, BEAR, "bear", "")],
         "A cast $bear choosing { mode_group 1 = [mode 701600]; };",
     );
     assert_eq!(
         code,
-        Code::Unsupported,
-        "mode 701600 when no alt-cost choice was asked stays unsupported: {out}"
+        Code::Illegal,
+        "mode 701600 when a rule gives an alternative cost but the engine offers none is illegal: {out}"
     );
+}
+
+#[test]
+fn named_top_card_ignores_created_ability_alias_on_yesno_flow() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    const ENTER_TRIGGER: &str = "1c29ae09-cc93-4a2a-b432-3c78ae01c1ed";
+    const TARGET_CREATURE: &str = "2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e";
+    check(&[(
+        "created ability alias answers an optional yesno flow trigger",
+        "black: 1, colorless: 4",
+        &[(H, ENTER_TRIGGER, "cast", ""), (G, TARGET_CREATURE, "yard", "")],
+        "A cast $cast hold; \
+         A pass priority; B pass priority; \
+         A choose for $cast choice 0 = $yard; \
+         A pass priority; B pass priority; \
+         A choose for $cast choice 0 = $created_ability_1;",
+        &["$yard.zone = A.hand"],
+    )]);
 }
 
 #[test]

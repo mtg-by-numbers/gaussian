@@ -796,6 +796,9 @@ pub struct FilterCx {
     /// The targeting object is a card judged as the spell it will be (CR
     /// 601.2c), so a protection quality that names spells reads it as one.
     pub proposed_spell: bool,
+    /// The target being tested can be a permanent on the battlefield (CR 108.4a):
+    /// a controller relation is then a pair rule of the target, not a graveyard owner's.
+    pub target_battlefield: bool,
 }
 
 #[inline(always)]

@@ -26,7 +26,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::level_src;
+use gx_view::ce::part::{layout, level_src};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
@@ -768,11 +768,22 @@ pub(in crate::control) fn face_candidate(
         | at(u64::from(gx_view::ce::part::zone_bit::STACK), sig::ZONE)
         | at(SPELL_CARD, sig::STATUS)
         | at(f.keywords, sig::KEYWORDS);
+    // CR 202.3b: the back face of a transforming double-faced card uses its front face's mana value.
+    let mana_value = if face_down.is_none()
+        && face != 0
+        && prog.layout(card) == layout::TRANSFORMING
+        // Engine point (CR 202.3b): wrong, a transforming back face reads its own mana value (0).
+        && !gx_state::mutant::on("back-face-mv-reads-back")
+    {
+        prog.face(card, 0).mana_value
+    } else {
+        f.mana_value
+    };
     Candidate {
         sig: signature,
         power,
         toughness,
-        mana_value: f.mana_value,
+        mana_value,
         subtypes: if subtypes && face_down.is_none() {
             gx_prog::filter::object_subtypes(prog.subtypes(card, face))
         } else {

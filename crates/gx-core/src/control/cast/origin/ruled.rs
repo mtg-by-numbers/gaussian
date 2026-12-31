@@ -442,5 +442,72 @@ pub(in crate::control::cast) fn symbols(prog: &dyn Program, at: RecAt) -> &[Flex
     at.of(prog).map_or(&[], |c| c.symbols.all())
 }
 
+/// Top frame of `g` when it is a `Cast` frame.
+fn top_cast<G: EmitStore>(g: &mut G) -> Option<FrameRef> {
+    let r = g.regions();
+    crate::control::frame_at(r.frames, r.control.used, r.control.top)
+        .filter(|f| f.kind == crate::control::FrameKind::Cast)
+}
+
+/// Whether casting `arg` (`cast::operand(slot, face, cast_as)`) for `seat` would
+/// auto-take a cost given by a rule (`COST_INSTEAD`, CR 118.9, 601.2b) without
+/// posing an alternative-cost choice. Pure read: begins the cast on its own
+/// undo mark, runs `PROPOSE` and `alt_cast::announce`, and rolls back
+/// unconditionally.
+pub fn would_auto_take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    arg: u32,
+) -> Result<bool, StepError> {
+    if !any(cx.env.derive.prog) {
+        return Ok(false);
+    }
+    let h = gx_state::event::emit::open_mark_logged::<J, L, G>(cx.g, cx.log)
+        .map_err(StepError::Stall)?;
+    let res = probe_cast(cx, seat, arg);
+    crate::control::leave::back_to(cx, h)?;
+    res
+}
+
+fn probe_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    arg: u32,
+) -> Result<bool, StepError> {
+    let Ok(()) = crate::control::cast::begin::begin(cx, seat, arg) else {
+        return Ok(false);
+    };
+    let Some(f) = top_cast(cx.g) else {
+        return Ok(false);
+    };
+    probe_announce_given(cx, f, seat)
+}
+
+fn probe_announce_given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    crate::control::cast::run(cx, f)?;
+    let Some(f) = top_cast(cx.g).filter(|t| t.at == f.at) else {
+        return Ok(false);
+    };
+    if f.pc != crate::control::cast::stage::ANNOUNCE {
+        return Ok(false);
+    }
+    let o = crate::control::cast::obj(cx, f);
+    let Some(mut spell) = crate::control::cast::spell_for(cx, cx.env.derive.prog, f, o.slot) else {
+        return Ok(false);
+    };
+    super::own_x(cx.g, cx.env.derive.prog, o.slot, &mut spell);
+    if !super::alt_ask::alt_pending(cx, f, o) {
+        return Ok(false);
+    }
+    if super::alt_cast::announce(cx, f, o, seat, &spell)?.is_some() {
+        return Ok(false);
+    }
+    Ok(of_frame(cx, f).is_some())
+}
+
 #[cfg(test)]
 mod tests;

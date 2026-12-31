@@ -1,0 +1,106 @@
+# CR 400.7j, 614.6: an artifact (981298e6) puts a card exiled with it into its
+# owner's graveyard and checks whether it is a land or nonland card.
+# 1) When a graveyard replacement (087f9ad7) sends the card to exile (a public
+#    zone), the ability still finds it and makes its token.
+# 2) When a graveyard replacement (6b6e4ee2) sends the card to the bottom of its
+#    owner's library (a hidden zone), the ability cannot find it and creates no
+#    token.
+scenario a-real-artifact-finds-exiled-card-but-not-one-redirected-to-library
+cites 400.7j 614.6
+source cr-rule 400.7j
+seats 4
+format commander
+tag replacement exile graveyard library oracle multiplayer
+def "Stand-in Box" oracle 981298e6-ddee-49c0-9377-f47f019b4138
+def "Stand-in Disc2" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Void" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Slow Circle" oracle 6b6e4ee2-52e6-452b-af15-c90eab5fc746
+def "Stand-in Disenchant" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Box" as @box
+card p1 hand "Stand-in Bear" as @x
+card p1 hand "Stand-in Bear" as @y
+card p2 hand "Stand-in Disc2" as @spell
+card p2 hand "Stand-in Void" as @void
+card p2 hand "Slow Circle" as @wheel
+card p2 hand "Stand-in Disenchant" as @dis
+card p2 battlefield "Stand-in Swamp" x 3
+card p2 battlefield "Stand-in Plains" x 4
+card p2 battlefield "Stand-in Forest" x 2
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 main1
+priority p2
+
+[actions]
+# Discard both @x and @y and exile both with @box.
+p2 cast @spell target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+# Put @void onto the battlefield.
+p2 cast @void
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p1 main1
+# 1) Put @x into graveyard -> replaced to exile (public zone) -> found -> one token.
+p1 activate @box ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+
+[expect]
+zone @x exile
+count p1 battlefield 2
+
+[actions]
+p1 pass-to p2 main1
+# Destroy @void, enchant p1 with @wheel (graveyard -> bottom of library, hidden zone).
+p2 cast @dis target @void
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @wheel target p1
+p2 choose 0
+p2 choose p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p1 main1
+# 2) Put @y into graveyard -> replaced to bottom of library (hidden zone) -> not found -> no token.
+p1 activate @box ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+
+[expect]
+zone @y library
+count p1 battlefield 2

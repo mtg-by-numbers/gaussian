@@ -1,0 +1,57 @@
+# A real artifact (Oracle id fcd54631-ea47-49a7-ad5f-9a9a51a815ba) has each player choose a
+# creature with power 2 or less that player controls, then destroys all creatures except
+# those chosen (CR 603.4, 608.2d). A player with only a creature of power 3 has no such
+# creature, no choice is made for them (CR 609.1), and their big creature is destroyed; a
+# player with no creatures makes no choice and their noncreature permanent survives.
+scenario a-real-artifact-destroys-big-creatures-when-a-player-has-no-small-one
+cites 603.1 609.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle choose trigger cast multiplayer
+def "Stand-in Glyph" oracle fcd54631-ea47-49a7-ad5f-9a9a51a815ba
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 hand "Stand-in Glyph" as @glyph
+card p1 battlefield "White Plain" x 5
+card p1 battlefield "Field Bear" as @b1
+card p2 battlefield "Stand-in Giant" as @big2
+card p3 battlefield "White Plain" as @land3
+card p4 battlefield "White Plain" as @land4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @glyph
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b1
+not-offered choose @big2
+
+[actions]
+p1 choose @b1
+
+[expect]
+decision p1 priority main1
+zone @glyph battlefield
+zone @b1 battlefield
+zone @big2 graveyard
+zone @land3 battlefield
+zone @land4 battlefield

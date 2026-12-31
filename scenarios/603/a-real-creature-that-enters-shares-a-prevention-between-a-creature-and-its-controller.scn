@@ -1,4 +1,6 @@
-scenario a-triggered-ability-of-27b945ad-triggers-and-shows-damage-and-life
+# Four seats. A creature that enters shares a prevention of five as two for a creature and three for its controller: of three damage to
+# the creature one is dealt, and of four to the player one (Oracle id 27b945ad-92a9-4615-87ec-790682e8c3e7; CR 603.3d, 615.7).
+scenario a-real-creature-that-enters-shares-a-prevention-between-a-creature-and-its-controller
 cites 603.3d
 source cr-rule 603.3d
 seats 4

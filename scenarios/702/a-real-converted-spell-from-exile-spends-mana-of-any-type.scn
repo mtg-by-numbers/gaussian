@@ -1,0 +1,53 @@
+# A permanent (Oracle id c5c2d209) exiles an opponent's creature (Oracle id cc18e782, More Than Meets the Eye
+# {2}{W}{U}{B}) and lets its controller cast it for as long as it remains exiled, spending mana of any type
+# (CR 609.4b, 702.162a). Casting it converted from exile keeps that any-type mana spend on the stack, so
+# five colourless mana pay its converted cost and it enters back face up.
+scenario a-real-converted-spell-from-exile-spends-mana-of-any-type
+cites 702.162a 609.4b
+source cr-rule 702.162a
+seats 4
+format commander
+tag cast exile mana transformed oracle multiplayer
+def "Exiling Taker" oracle c5c2d209-e3ef-4b0d-85f5-e7402dcf09eb
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+
+[setup]
+autopay
+mana p1 {2}{U}{B}{C}{C}{C}{C}{C}
+card p1 hand "Exiling Taker" as @taker
+card p2 battlefield "Card E" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @taker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e exile
+castable-as @e converted
+
+[actions]
+p1 cast @e as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+mana-value @e 4
+pool p1 0

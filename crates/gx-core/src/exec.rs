@@ -451,7 +451,15 @@ impl<'w> Exec<'w> {
             // ---------------- register and amount arithmetic (CR 107.1)
             Opcode::Load => match v(b)? {
                 Some(x) => self.set(a, x),
-                None => self.kill(a),
+                None => {
+                    if let (Arg::Reg(dst), Arg::Reg(src)) = (a, b)
+                        && let Some(&raw) = self.regs.r.get(usize::from(src))
+                        && let Some(slot) = self.regs.r.get_mut(usize::from(dst))
+                    {
+                        *slot = raw;
+                    }
+                    self.kill(a);
+                }
             },
             Opcode::Add
             | Opcode::Sub

@@ -1,0 +1,39 @@
+# back face: it transforms and its trigger deals 2 to target opponent and 2 to that player's creature.
+scenario a-real-transformed-walker-deals-two-to-an-opponent-and-a-creature-of-theirs
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target damage transform
+def "Stand-in 582328cd" oracle 582328cd-660d-47a4-bb23-e91e80b9a907
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+life p2 40
+card p1 battlefield "Stand-in 582328cd" as @h
+card p2 battlefield "Stand-in 14c8f55d" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 op SET_FACE @h 1 0
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 38
+zone @g graveyard
+back-face-up @h

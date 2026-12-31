@@ -87,11 +87,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::CastPriceForgotten,
-        &["601.3e", "609.4b", "701.65a"],
+        &["601.3e", "609.4b", "701.65a", "702.162a"],
         &[
             "a-real-adventure-is-cast-from-exile-with-mana-of-any-type",
             "a-real-airbent-card-is-cast-as-its-other-face-for-two",
             "a-real-half-is-cast-from-exile-with-mana-of-any-colour",
+            "a-real-converted-spell-from-exile-spends-mana-of-any-type",
             "a-real-half-is-cast-from-exile-with-mana-of-any-type",
             "a-real-prototype-card-is-cast-prototyped-with-mana-of-any-type",
         ],

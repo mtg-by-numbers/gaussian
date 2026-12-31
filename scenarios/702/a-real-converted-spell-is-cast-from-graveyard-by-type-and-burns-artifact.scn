@@ -1,0 +1,48 @@
+# CR 702.162a, 601.3e, 205.2a: under a per-type graveyard permission (Kinds::GRAVE_TYPE), a
+# transforming card with More Than Meets the Eye is offered converted by its back face's permanent
+# type (Artifact, not Creature); casting it converted burns only the artifact allowance for the turn.
+scenario a-real-converted-spell-is-cast-from-graveyard-by-type-and-burns-artifact
+cites 702.162a
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword graveyard cast oracle multiplayer
+def "Yard Captain" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Yard Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Yard Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Yard Captain" as @cap
+card p1 graveyard "Card E" as @e
+card p1 graveyard "Yard Ring" as @ring
+card p1 graveyard "Yard Bear" as @bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {2}{W}{U}{B}{2}{G}
+turn p1 main1
+priority p1
+
+[expect]
+zone @e graveyard
+castable-as @e converted
+castable-as @e converted-artifact
+not-castable-as @e converted-creature
+
+[actions]
+p1 cast @e as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+has-type @e artifact
+not-type @e creature
+# Artifact allowance is spent; creature allowance remains open.
+not-castable-as @ring grave-artifact
+castable-as @bear grave-creature

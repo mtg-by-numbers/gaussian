@@ -41,6 +41,7 @@ impl FilterCx {
         source_ref: super::host_ref::HostRef::EMPTY,
         common_colours: 0,
         proposed_spell: false,
+        target_battlefield: false,
     };
 }
 

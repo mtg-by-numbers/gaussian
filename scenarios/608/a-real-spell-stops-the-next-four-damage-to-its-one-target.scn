@@ -1,4 +1,6 @@
-scenario a-spell-of-9904873c-resolves-and-shows-damage
+# Four seats. A spell with its whole prevention of four on one creature stops four of the next five damage
+# (Oracle id 9904873c-7669-4485-b380-f28ff529b45c; CR 608.1, 615.7).
+scenario a-real-spell-stops-the-next-four-damage-to-its-one-target
 cites 608.1
 source cr-rule 608.1
 seats 4

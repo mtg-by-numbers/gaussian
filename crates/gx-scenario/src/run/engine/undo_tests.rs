@@ -91,6 +91,7 @@ mod permit_haste;
 mod permit_row;
 mod pick_rule;
 mod prevented;
+mod probe_purity;
 mod process_again;
 mod resolved_spell_row;
 mod scry_order;

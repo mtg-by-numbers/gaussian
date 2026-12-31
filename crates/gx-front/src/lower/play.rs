@@ -22,9 +22,10 @@ use super::mana::field;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, GrantPrice};
+use gx_ir::effect::{Effect, GrantPrice, KEPT, Pick, Share};
 use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::play::PlayCards;
+use gx_ir::value::Value as Num;
 
 /// `PlayCards::count` for "any number of" them (CR 107.1c, 608.2g); the
 /// compiler casts them with `CAST`'s any-number flag.
@@ -154,12 +155,116 @@ pub(super) fn times(a: &Value) -> Result<Option<gx_ir::value::Value>, Refusal> {
 pub(super) fn of_copies(a: &Value) -> Option<Result<Ability, Refusal>> {
     let copy = joined(a)?;
     let since = crate::fields::mark();
-    let lowered = super::ability::ability(&copy);
-    if lowered.is_ok() {
+    let mut lowered = super::ability::ability(&copy);
+    if let Ok(ability) = &mut lowered {
         crate::fields::read_rewritten(since, a, &copy);
         read_joined(since, a, &copy);
+        if joins_choose_one(a) {
+            choose_one_copied(ability);
+        }
     }
     Some(lowered)
+}
+
+/// The id of the card a "choose a card ... and copy it" copies.
+const COPY_PICK_ID: u8 = KEPT + 61;
+
+/// Whether the joined instruction copies cards of a shared set that the same ability just made
+/// ("exile ten cards; choose an instant or sorcery card exiled this way and copy it"): the cast
+/// copies one chosen card, not every card of the set (CR 707.10, 608.2d).
+fn joins_choose_one(a: &Value) -> bool {
+    let mut found = false;
+    fn visit(v: &Value, found: &mut bool) {
+        if kind(v) == Some("CopyCards")
+            && args(v).get("objects").is_some_and(|o| {
+                kind(o) == Some("Zone")
+                    && args(o)
+                        .get("scope")
+                        .and_then(|sc| sc.get("Shared"))
+                        .and_then(Value::str)
+                        == Some("Exile")
+                    && args(o)
+                        .get("filter")
+                        .is_some_and(|f| any_node(f, &|n| kind(n) == Some("InSet")))
+            })
+        {
+            *found = true;
+        }
+        match v {
+            Value::Obj(m) => m.iter().for_each(|(_, x)| visit(x, found)),
+            Value::Arr(xs) => xs.iter().for_each(|x| visit(x, found)),
+            _ => {}
+        }
+    }
+    visit(a, &mut found);
+    found
+}
+
+/// Replaces in `ability`'s effect lists a cast of copies of a moved set with a pick of one card of
+/// that set followed by the cast of that card's copies (CR 608.2d, 707.10). The pick is outside
+/// the "you may" that guards the cast: the choice is not optional, only the casting is.
+fn choose_one_copied(ability: &mut Ability) {
+    fn pick_of(p: &mut PlayCards) -> Option<Effect> {
+        if p.copies.is_none() || !matches!(p.set, ObjSet::MovedWhere(k, _) if k < KEPT) {
+            return None;
+        }
+        let pick = Effect::Pick(Box::new(Pick {
+            by: p.by,
+            from: p.set.clone(),
+            also: Vec::new(),
+            share: Share::Apart,
+            whole: None,
+            n: Some(Num::Fixed(1)),
+            up_to: false,
+            at_random: false,
+            rule: None,
+            keep: COPY_PICK_ID,
+            rest: None,
+            each: None,
+            pile: false,
+            votes: false,
+        }));
+        p.set = ObjSet::Moved(COPY_PICK_ID);
+        Some(pick)
+    }
+    fn walk(effects: &mut Vec<Effect>) {
+        let mut out = Vec::with_capacity(effects.len());
+        for mut e in effects.drain(..) {
+            if let Effect::If {
+                then, otherwise, ..
+            } = &mut e
+            {
+                walk(then);
+                walk(otherwise);
+                out.push(e);
+                continue;
+            }
+            let hoist = match &mut e {
+                Effect::PlayCards(p) => pick_of(p),
+                Effect::May(v) | Effect::MayOnceEachTurn(v) | Effect::MayBy(_, v) => {
+                    let mut pick = None;
+                    for step in v.iter_mut() {
+                        if let Effect::PlayCards(p) = step {
+                            pick = pick_of(p);
+                        }
+                    }
+                    pick
+                }
+                _ => None,
+            };
+            if let Some(pick) = hoist {
+                out.push(pick);
+            }
+            out.push(e);
+        }
+        *effects = out;
+    }
+    match ability {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => walk(&mut b.effects),
+        _ => {}
+    }
 }
 
 /// Whether instruction `x` makes copies of cards.

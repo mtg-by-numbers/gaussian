@@ -166,6 +166,32 @@ fn is_whole_sac(a: &Value, players: PlayerSet, objects: &ObjSet) -> bool {
     subject || kept || is_single_sac(players, objects)
 }
 
+/// Turns a union of single-target references into a battlefield `AnyOf` filter set.
+fn target_union(objects: ObjSet) -> ObjSet {
+    let ObjSet::Union(ref v) = objects else {
+        return objects;
+    };
+    if v.is_empty()
+        || !v
+            .iter()
+            .all(|s| matches!(s, ObjSet::One(ObjRef::Target(_))))
+    {
+        return objects;
+    }
+    let fs = v
+        .iter()
+        .filter_map(|s| match s {
+            ObjSet::One(o) => Some(gx_ir::filter::Filter::SameObject(*o)),
+            _ => None,
+        })
+        .collect();
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: gx_ir::filter::Filter::AnyOf(fs),
+    }
+}
+
 /// A `Sacrifice` operation (CR 701.21a, 101.4): players sacrifice permanents
 /// of a battlefield set they control.
 fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
@@ -189,6 +215,7 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
             one: false,
         });
     }
+    objects = target_union(objects);
     if !matches!(
         objects,
         ObjSet::Zone {

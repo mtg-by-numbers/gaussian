@@ -71,7 +71,13 @@ pub(super) fn turn_history<G: EmitStore + ?Sized>(
                         .history_watches()
                         .get(usize::from(raw - tally::WATCH_FROM))
                         .is_some_and(|w| w.edge == tally::edge::ATTACKED_DEFENDERS);
-                if is_def { (n >> ctl) & 1 != 0 } else { test(n) }
+                if is_def {
+                    // Engine point (CR 508.1): wrong, attacking any player counts as attacking this one.
+                    let any = gx_state::mutant::on("attacked-defenders-bans-any-attacker");
+                    if any { n != 0 } else { (n >> ctl) & 1 != 0 }
+                } else {
+                    test(n)
+                }
             })
         });
     }

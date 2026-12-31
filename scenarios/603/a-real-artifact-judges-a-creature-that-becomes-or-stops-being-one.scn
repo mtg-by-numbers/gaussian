@@ -1,0 +1,88 @@
+# A real artifact (Oracle id fcd54631-ea47-49a7-ad5f-9a9a51a815ba) chooses creatures with
+# power 2 or less when its enters trigger resolves (CR 603.4, 608.2d). A real Vehicle (Oracle
+# id 0394846e-bc27-4d67-988e-b08a389690de) crewed before the trigger resolves is a creature
+# and is offered; a real Aura (Oracle id 0ab43fc3-53ec-4686-873d-8dbeee2634f4) makes a
+# creature an enchantment that loses its other card types, so it is no longer a creature
+# (CR 613.1d): it is not offered and not destroyed.
+scenario a-real-artifact-judges-a-creature-that-becomes-or-stops-being-one
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle choose trigger cast multiplayer
+def "Stand-in Glyph" oracle fcd54631-ea47-49a7-ad5f-9a9a51a815ba
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Rover" oracle 0394846e-bc27-4d67-988e-b08a389690de
+def "Stand-in Stars" oracle 0ab43fc3-53ec-4686-873d-8dbeee2634f4
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 hand "Stand-in Glyph" as @glyph
+card p1 hand "Stand-in Stars" as @stars
+card p1 battlefield "White Plain" x 5
+card p1 battlefield "Blue Island" x 4
+card p1 battlefield "Field Bear" as @b1
+card p1 battlefield "Field Bear" as @crewer
+card p1 battlefield "Stand-in Rover" as @rover
+card p2 battlefield "Stand-in Giant" as @big2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @stars target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-type @b1 creature
+has-type @b1 enchantment
+zone @b1 battlefield
+
+[actions]
+p1 activate @rover ability 1
+p1 choose @crewer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @rover creature
+power @rover 2
+
+[actions]
+p1 cast @glyph
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @rover
+offered choose @crewer
+not-offered choose @b1
+not-offered choose @big2
+
+[actions]
+p1 choose @rover
+
+[expect]
+zone @rover battlefield
+zone @crewer graveyard
+zone @b1 battlefield
+zone @big2 graveyard
+zone @glyph battlefield

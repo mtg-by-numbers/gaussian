@@ -14,7 +14,7 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::filter::ObjRef;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: &[&str] = &["Mayhem", "Disturb", "Harmonize"];
+pub const MECHANICS: &[&str] = &["Mayhem", "Disturb", "Harmonize", "MoreThanMeetsTheEye"];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
@@ -22,6 +22,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Mayhem" => Casting::Mayhem,
         "Disturb" => Casting::Disturb,
         "Harmonize" => Casting::Harmonize,
+        "MoreThanMeetsTheEye" => Casting::MoreThanMeetsTheEye,
         _ => return None,
     };
     Some(yard_mana(name, to, x))

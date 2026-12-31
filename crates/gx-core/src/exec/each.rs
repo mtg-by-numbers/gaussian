@@ -525,6 +525,81 @@ impl Exec<'_> {
         Ok(n)
     }
 
+    /// Whether the resolving stack object has a target filter reading an earlier target's
+    /// controller (same-controller pair, CR 608.2b).
+    fn shares_target_controller<G: EmitStore + ?Sized>(&self, g: &mut G) -> bool {
+        let Some(si) =
+            gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(self.stack_obj))
+        else {
+            return false;
+        };
+        let Some(s) = g.regions().slots.get(usize::from(si)) else {
+            return false;
+        };
+        crate::control::resolve::effect_of(self.work.derive.prog, s).is_some_and(|sp| {
+            sp.targets
+                .iter()
+                .any(|t| t.filter.reads_target_controller())
+        })
+    }
+
+    /// Handles `Opcode::Get` on a dead register: on a same-controller pair, reads the controller
+    /// of the illegal target from the live/phased-out permanent (CR 608.2b) or LKI (`0x7E9C`,
+    /// CR 608.2h); any other dead register stays dead so unrelated effects cannot read an illegal
+    /// target (CR 608.2b).
+    fn get_dead<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        a: Arg,
+        b: Arg,
+        prop: u16,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if prop as u8 == prop::CONTROLLER
+            && let Arg::Reg(r) = b
+            && let Some(&t) = self.regs.r.get(usize::from(r))
+            && t >= SEAT_LIMIT
+            && t != crate::exec::UNCHOSEN
+            && self.shares_target_controller(g)
+        {
+            if !gx_state::mutant::on("dead-live-target-controller-unread")
+                && let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t))
+            {
+                self.work
+                    .derive
+                    .pull(&*g, d, ViewId::Chars)
+                    .map_err(derive_err(pc))?;
+                let ctl = gx_view::chars::get(&d.view(), usize::from(si))
+                    .map(|e| e.controller())
+                    .or_else(|| {
+                        g.regions()
+                            .slots
+                            .get(usize::from(si))
+                            .map(|s| s.controller())
+                    });
+                if let Some(ctl) = ctl {
+                    self.set(a, u32::from(ctl));
+                    return Ok(());
+                }
+            }
+            if let Some(ctl) = crate::act::held_lki(g, self.group, t)
+                .map(|e| e.controller())
+                .or_else(|| crate::act::left_types::controller_of(g, t))
+            {
+                self.set(a, u32::from(ctl));
+                return Ok(());
+            }
+        }
+        if let Arg::Reg(r) = a {
+            self.regs.dead |= 1 << r;
+        }
+        Ok(())
+    }
+
     /// Runs `FOR_EACH_OBJ`, `FOR_EACH_SEAT`, `COUNT` or `GET`.
     pub(super) fn each_step<G: EmitStore + Source>(
         &mut self,
@@ -579,13 +654,11 @@ impl Exec<'_> {
                 self.set(a, n);
             }
             Opcode::Get => {
+                let prop = Self::imm(c);
                 let Some(v) = self.val(routine, b, pc, op)? else {
-                    if let Arg::Reg(r) = a {
-                        self.regs.dead |= 1 << r;
-                    }
+                    self.get_dead(g, d, a, b, prop, pc)?;
                     return Ok(());
                 };
-                let prop = Self::imm(c);
                 match self.get_or_lki(g, d, v, prop, pc)? {
                     Some(x) => self.set(a, x),
                     // CR 608.2b: an object that is gone leaves the register dead.
@@ -783,7 +856,9 @@ impl Exec<'_> {
             return Ok(attacked_by::departed(g, &d.view(), self.group, v));
         }
         let Some(e) = crate::act::held_lki(g, self.group, v) else {
-            return Ok(None);
+            return Ok((p == prop::CONTROLLER)
+                .then(|| crate::act::left_types::controller_of(g, v).map(u32::from))
+                .flatten());
         };
         Ok(match p {
             // Engine point: a departed object's controller is not read (CR 701.44c).

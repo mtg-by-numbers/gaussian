@@ -1,0 +1,49 @@
+# CR 702.162a: More Than Meets the Eye is an alternative cost that can be paid when a this-turn permission lets its
+# controller cast spells from their graveyard.
+scenario a-real-converted-spell-is-cast-from-the-graveyard-by-a-permission
+cites 702.162a
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword graveyard cast oracle multiplayer
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Yard Will" oracle 322f0459-f394-44f0-977b-55fd0cbe0712
+
+[setup]
+card p1 hand "Yard Will" as @will
+card p1 graveyard "Card E" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{B}{2}{W}{U}{B}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @e converted
+
+[actions]
+p1 cast @will
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e graveyard
+castable-as @e converted
+
+[actions]
+p1 cast @e as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+has-type @e artifact
+not-type @e creature
+mana-value @e 4

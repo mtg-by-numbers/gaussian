@@ -482,6 +482,12 @@ pub fn effect_of<'p>(
     }
 }
 
+/// Whether target register `i` keeps its value `v`: live targets, plus departed object targets
+/// whose last controller is read (`marks::link::LEFT_CONTROLLER`, CR 608.2h).
+fn keep_target_reg(ok: bool, v: u32) -> bool {
+    ok || (v >= crate::exec::SEAT_LIMIT && v != crate::exec::UNCHOSEN)
+}
+
 /// First entry (CR 603.4, 608.2b): a triggered ability's intervening "if"
 /// again, then every target rechecked into the registers and the `dead`
 /// mask. `Some` when the object leaves without effect.
@@ -505,9 +511,9 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // triggered ability pays the pull.
     if triggered {
         cx.pull(gx_view::derive::ViewId::Chars)?;
-    }
-    if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
-        return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
+        if !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
+            return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
+        }
     }
     // CR 702.33g, 702.96a, 702.148a: compute alt-branch inactive targets once
     // (never for abilities or untargeted spells), reuse for both range and dead.
@@ -521,11 +527,8 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = rg.len();
     let t = cast::targets_of(cx.g, o, rg.end());
     let by = si
-        .and_then(|si| {
-            let s = cx.g.regions().slots.get(si)?;
-            Some((s.controller(), s.stack_source))
-        })
-        .unwrap_or((0, 0));
+        .and_then(|i| cx.g.regions().slots.get(i))
+        .map_or((0, 0), |s| (s.controller(), s.stack_source));
     // CR 702.16b: an ability's colours are its source's (REVIEW F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
     let (mut live, mut dead, mut chosen, mut live_mask) = (0, 0u8, 0, 0u8);
@@ -538,6 +541,8 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         dead |= u8::from(!ok) << i;
         if ok {
             live_mask |= 1 << i;
+        }
+        if keep_target_reg(ok, v) {
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }

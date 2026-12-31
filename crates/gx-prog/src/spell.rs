@@ -85,6 +85,16 @@ pub struct Target {
 }
 
 impl Target {
+    /// The atom that sets this target against an earlier one as a pair rule (CR 601.2c, 608.2b):
+    /// a shared type or different controllers ([`Filter::pair_rule`]), or the same controller
+    /// when this target is a permanent. A card in a graveyard is its owner's, not its
+    /// controller's (CR 108.4a), so the one-graveyard relation of a graveyard target is not a
+    /// pair rule.
+    pub fn pair_rule(&self) -> Option<&crate::filter::Atom> {
+        self.filter
+            .pair_rule(self.zones & crate::static_cond::zone_bit::BATTLEFIELD != 0)
+    }
+
     /// A spec with no filter beyond its zones and types.
     pub const fn plain(zones: u8, types: u16, players: bool) -> Self {
         Self {

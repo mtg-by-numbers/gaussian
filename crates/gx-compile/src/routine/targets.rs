@@ -18,13 +18,13 @@ use gx_ir::arith::Expr::{
     self, Devoured, ManaSpentColours, ManaSpentFrom, ManaSpentMaxColour, OpponentsAttacked, Speed,
     StartingLife,
 };
-use gx_ir::effect::{Body, Carries, Counter, Effect, LifeFor, Recipient, Target};
+use gx_ir::effect::{Body, Carries, Counter, Effect, LifeFor, Recipient};
 use gx_ir::filter::Filter::{
     AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, CreatedWith, Crewed,
     CrewedBy, DealtDamageTo, ExiledWith, HasAttached, HasTargetMatching, Not, NthCast, SameObject,
     SharesNameWith, SharesWith, WasDealtDamageBy,
 };
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::secret::Answer;
 use gx_ir::value::Value;
@@ -1378,47 +1378,5 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).
         other => seam::other(other, seen),
-    }
-}
-
-/// Refuses a target "controlled by target `i`'s controller" (CR 608.2b, 608.2h): the last-known
-/// information of a target that left before the resolution is not kept, so the later target
-/// would be called illegal with it. When every instruction is damage dealt by target `i`, or moves
-/// counters from it (CR 122.5), nothing happens either way. Two cards in graveyards are safe: a card there has no controller,
-/// its owner stands for one (CR 108.4a), and the engine reads the owner of a card that left. So
-/// is a target "not controlled by" that player: a target that left has no controller in common
-/// with it.
-pub(super) fn refuse_lost_controller(b: &Body) -> Result<(), super::Refusal> {
-    let by = |i: u8| {
-        let from = |e: &Effect| match e {
-            Effect::DamageFrom { source, .. } => *source == ObjRef::Target(i),
-            Effect::PickedCounters(x) => x.to.is_some() && x.from == ObjSet::One(ObjRef::Target(i)),
-            _ => false,
-        };
-        b.effects.iter().all(from)
-    };
-    let buried = |t: &Target| {
-        use gx_ir::effect::{TargetBase, TargetKind};
-        matches!(
-            t.kind,
-            TargetKind::Object(Zone::Graveyard)
-                | TargetKind::UpTo(TargetBase::Object(Zone::Graveyard), _)
-        )
-    };
-    let owned = |t: &Target, i: u8| buried(t) && b.targets.get(usize::from(i)).is_some_and(buried);
-    let lost = |t: &Target| controller_of_target(&t.filter).is_some_and(|i| !by(i) && !owned(t, i));
-    if b.targets.iter().any(lost) {
-        return Err("engine:target of an earlier target's controller".into());
-    }
-    Ok(())
-}
-
-/// The earlier target whose controller `f` names.
-fn controller_of_target(f: &Filter) -> Option<u8> {
-    match f {
-        Filter::Controller(Relation::ControllerOf(ObjRef::Target(i))) => Some(*i),
-        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().find_map(controller_of_target),
-        Filter::Not(x) if !matches!(**x, Filter::Controller(_)) => controller_of_target(x),
-        _ => None,
     }
 }

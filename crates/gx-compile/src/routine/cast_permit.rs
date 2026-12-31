@@ -191,11 +191,6 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
     } else {
         super::value::player(&x.play.player, t)?
     };
-    if x.play.look {
-        super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
-            format!("LOOK_AT {o}, {who}")
-        })?;
-    }
     let Some(cards) = own_of(&x.cards, x.play.player) else {
         return super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
             format!("PERMIT {o}, {who}, #{i}")

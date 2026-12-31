@@ -670,9 +670,10 @@ impl<G: Layout> Game<G> {
             }
         }
         let asked = cast::asked(&mut *self.g, &self.prog, d.frame);
+        let has_given = self.prog.rare() & gx_prog::rare::COST_INSTEAD != 0;
         Ok(if ha && wok && aok && ways == 0b11 {
             CastPending::AltCost(0b11)
-        } else if aok && matches!(asked, None | Some(cast::Asked::Other)) && ways & !0b11 != 0 {
+        } else if is_given_alt_ways(has_given, aok, asked, ha, ways) {
             CastPending::AltCost(ways)
         } else if cast::way_of(addl) == cast::UNSAID && hc {
             CastPending::CostChoice
@@ -786,6 +787,21 @@ impl CoreEngine {
         }
     }
 
+    /// Whether casting `h` as `(face, mode)` for `seat` would auto-take a rule-given
+    /// alternative cost (`COST_INSTEAD`, CR 118.9, 601.2b) without posing `AltCost`.
+    pub fn would_auto_take_given(
+        &mut self,
+        seat: u8,
+        h: &str,
+        fm: (u8, u8),
+    ) -> Option<Result<bool, Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.would_auto_take_given(seat, h, fm),
+            Either::N4(g) => g.would_auto_take_given(seat, h, fm),
+            Either::N8(g) => g.would_auto_take_given(seat, h, fm),
+        })
+    }
+
     /// The way to pay the cost choice a cast asks for ([`cast_costs`]), for an object named as `kind`.
     pub fn cost_way(&mut self, kind: Option<&str>) -> Option<Result<Option<u32>, Refusal>> {
         Some(match self.game.as_mut()? {
@@ -860,6 +876,29 @@ fn verb_answer(mana: Option<bool>, o: u32) -> Answer {
 }
 
 impl<G: Layout> Game<G> {
+    /// Whether casting `h` as `(face, mode)` for `seat` would auto-take a rule-given
+    /// alternative cost without posing `AltCost`.
+    fn would_auto_take_given(
+        &mut self,
+        seat: u8,
+        h: &str,
+        (face, mode): (u8, u8),
+    ) -> Result<bool, Refusal> {
+        let Some(slot) = self.live_slot(h).or_else(|| self.follow(h)) else {
+            return Ok(false);
+        };
+        let arg = cast::operand(slot as u16, face, mode);
+        let mut no_log = ();
+        let mut env = gx_core::control::Env::new(&mut self.tape, &self.prog, &mut *self.walk);
+        let mut cx = Ctx::<gx_state::journal::Undo, (), G, ScenarioTape>::new(
+            &mut self.g,
+            &mut self.d,
+            &mut no_log,
+            &mut env,
+        );
+        cast::would_auto_take(&mut cx, seat, arg).map_err(|e| refused(format!("{e:?}")))
+    }
+
     /// Whether ability `i8` of the permanent in `slot` is a mana ability (CR
     /// 605.1a), `None` when the card table does not say; its self costs leave
     /// `costs` (the engine pays them itself).
@@ -889,5 +928,51 @@ impl<G: Layout> Game<G> {
             }
         }
         Ok(mana)
+    }
+}
+
+/// Whether the open announce `Choose` bitmask `ways` is a rule-given alternative-cost
+/// question (CR 118.9, 601.2b) rather than a multi-way additional cost choice (`CostChoice`):
+/// requires a `COST_INSTEAD` rule in play, an unasked alternative-cost stage, at least one
+/// bit above `0b11`, and bit 1 clear unless the face has its own alternative cost.
+fn is_given_alt_ways(
+    has_given: bool,
+    aok: bool,
+    asked: Option<cast::Asked>,
+    ha: bool,
+    ways: u16,
+) -> bool {
+    has_given
+        && aok
+        && matches!(asked, None | Some(cast::Asked::Other))
+        && ways & !0b11 != 0
+        && (ha || ways & 0b10 == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_given_alt_ways;
+    use gx_core::control::cast;
+
+    #[test]
+    fn three_way_cost_choice_is_not_given_alt_cost() {
+        // Without a COST_INSTEAD rule in play, a 3-way cost choice (0b111) is never AltCost.
+        assert!(!is_given_alt_ways(false, true, None, false, 0b111));
+        // Even with a COST_INSTEAD rule in play, a 3-way cost choice on a face without its
+        // own alternative cost sets bit 1 (0b111) and must not be mistaken for AltCost.
+        assert!(!is_given_alt_ways(true, true, None, false, 0b111));
+        // A rule-given alternative cost alongside the printed cost sets bits 0 and 2 (0b101).
+        assert!(is_given_alt_ways(true, true, None, false, 0b101));
+        // A face with its own alternative cost plus a rule-given cost sets bits 0, 1, 2 (0b111).
+        assert!(is_given_alt_ways(true, true, None, true, 0b111));
+        // Already asked or inside a later announce stage -> false.
+        assert!(!is_given_alt_ways(true, false, None, false, 0b101));
+        assert!(!is_given_alt_ways(
+            true,
+            true,
+            Some(cast::Asked::Mode),
+            false,
+            0b101
+        ));
     }
 }

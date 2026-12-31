@@ -190,7 +190,7 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     };
     cx.pull(ViewId::Chars)?;
-    let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+    let fx = crate::filter_cx::prepare_target(cx, spec, by, source, q)?;
     legal_chars(cx, spec, (v, si, z, ctl, n), (by, colours, q), &fx)
 }
 

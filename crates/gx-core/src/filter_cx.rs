@@ -165,6 +165,24 @@ fn mutating_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     .then(|| s.owner())
 }
 
+/// [`prepare`] for the filter of the target `spec`, with what its zones say of it.
+pub(crate) fn prepare_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &gx_prog::spell::Target,
+    by: u8,
+    source: u32,
+    q: u32,
+) -> Result<FilterCx, StepError> {
+    prepare_with(
+        cx,
+        &spec.filter,
+        by,
+        source,
+        q,
+        spec.zones & (1 << crate::exec::zone_code::BATTLEFIELD) != 0,
+    )
+}
+
 /// The filter context for testing `f` for a spell or ability controlled by
 /// seat `by`, whose source is `source` (an `ObjRef`, 0 for none) and whose
 /// stack object is `q` (CR 608.2b): exactly what a per-candidate build would
@@ -178,6 +196,17 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     source: u32,
     q: u32,
 ) -> Result<FilterCx, StepError> {
+    prepare_with(cx, f, by, source, q, false)
+}
+
+fn prepare_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &Filter,
+    by: u8,
+    source: u32,
+    q: u32,
+    target_battlefield: bool,
+) -> Result<FilterCx, StepError> {
     if f.is_any() {
         return Ok(FilterCx::default());
     }
@@ -190,6 +219,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         0
     };
     let mut fx = FilterCx {
+        target_battlefield,
         controller: owner_asked(cx, f, by, if source == 0 { q } else { source }),
         event_object,
         seats: cx.seats() as u8,

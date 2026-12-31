@@ -1,0 +1,26 @@
+scenario a-real-walker-creates-an-untapped-dinosaur-token
+cites 606.1
+source cr-rule 606.1
+seats 4
+format commander
+tag oracle activate token
+def "Stand-in Walker" oracle 3ec889bc-f4d7-492a-91c3-d3691eb90eac
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1 creature
+token @dino "3/3 Dinosaur"
+untapped @dino
+has-keyword @dino trample

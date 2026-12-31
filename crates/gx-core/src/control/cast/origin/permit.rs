@@ -468,18 +468,48 @@ fn paid(mode: u8, how: u16, free: bool) -> Option<u8> {
     }
 }
 
+/// Whether the card itself gives the leave to cast it from the zone `from` in the cast operand's mode
+/// `mode`: the keyword printed on it, not the cast-as mode that a permission to play one card of several
+/// shares. Disturb gives leave from its owner's graveyard (CR 702.146a) and aftermath from its owner's
+/// graveyard alone (CR 702.127a); More Than Meets the Eye is only an alternative cost (CR 702.162a).
+fn printed_leave(prog: &dyn Program, card: u16, from: u8, mode: u8, own: bool) -> bool {
+    use super::{AFTERMATH, TRANSFORMED, aftermath, disturb};
+    use crate::exec::zone_code::GRAVEYARD;
+    match mode {
+        AFTERMATH => own && from == GRAVEYARD && aftermath::has(prog, card),
+        TRANSFORMED => {
+            own && from == GRAVEYARD
+                && (disturb::record(prog, card).is_some()
+                    || gx_state::mutant::on("one-of-permit-kept-by-a-converted-cast"))
+        }
+        _ => false,
+    }
+}
+
 /// Whether a cast from the zone `from` in the listed mode `mode` may be by a permission of this file: a card
 /// in a graveyard is also cast by what it prints or a permanent says, in modes of their own. Disturb and
 /// aftermath are such permissions for its owner alone, for whom the card is in their `own` graveyard; another
 /// player casts the aftermath half by a permission (CR 702.127a, 702.146a).
-pub(in crate::control) fn may_be_by(from: u8, mode: u8, own: bool) -> bool {
+pub(in crate::control) fn may_be_by(
+    prog: &dyn Program,
+    card: u16,
+    from: u8,
+    mode: u8,
+    nibble: u8,
+    own: bool,
+) -> bool {
     use super::{AFTERMATH, FLASHBACK, FREE_HAND, GRAVE_TYPE, TOP, TRANSFORMED, YARD};
     use crate::exec::zone_code::{EXILE, GRAVEYARD};
     let printed = match mode {
         FLASHBACK | YARD | TOP | FREE_HAND | GRAVE_TYPE => true,
         // Engine point (CR 601.3): wrong, what the card prints uses the other permission up.
         AFTERMATH | TRANSFORMED => {
-            own && !gx_state::mutant::on("one-of-permit-used-by-a-printed-one")
+            !gx_state::mutant::on("one-of-permit-used-by-a-printed-one")
+                && (printed_leave(prog, card, from, mode, own)
+                    // Engine point (CR 601.3): wrong, a rule's converted cast spends a permit row too.
+                    || mode == TRANSFORMED
+                        && super::top_permit::converted_rule_face(nibble)
+                        && !gx_state::mutant::on("one-of-permit-used-by-a-converted-rule"))
         }
         _ => false,
     };
@@ -508,14 +538,15 @@ pub(in crate::control) struct By {
 }
 
 /// The permission by which `seat` plays the card in `slot`, still where the permission names it, as its
-/// face `face`. `cast` is how a cast is paid for (its mode, the frame's price, free), `None` for a land play. Nobody is
+/// face `face`. `cast` is how a cast is paid for (its mode, the cast operand's face
+/// nibble, the frame's price, free), `None` for a land play. Nobody is
 /// asked: it is one that costs its player least, one without a count that has no land enter tapped, then without a count,
 /// then the first.
 pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face): (u16, u8),
-    cast: Option<(u8, u16, bool)>,
+    cast: Option<(u8, u8, u16, bool)>,
 ) -> By {
     let prog = cx.env.derive.prog;
     if prog.side_flags() & gx_prog::side::flag(gx_prog::side::PERMIT) == 0
@@ -524,7 +555,7 @@ pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return By::default();
     }
     let kept = gx_state::mutant::on("one-of-permit-never-used-up");
-    let pays = cast.map(|(mode, how, free)| paid(mode, how, free));
+    let pays = cast.map(|(mode, _nibble, how, free)| paid(mode, how, free));
     let mut best: Option<By> = None;
     for i in 0..cx.g.regions().links.len() {
         let Some((p, owner)) = held(cx, seat, i) else {
@@ -572,7 +603,7 @@ fn ruled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face): (u16, u8),
-    cast: Option<(u8, u16, bool)>,
+    cast: Option<(u8, u8, u16, bool)>,
     pays: Option<Option<u8>>,
 ) -> bool {
     let Some(how) = pays else {

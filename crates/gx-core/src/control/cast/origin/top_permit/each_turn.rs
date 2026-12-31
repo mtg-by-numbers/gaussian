@@ -178,6 +178,9 @@ fn usable<G: EmitStore + ?Sized>(
     ok.then_some(row)
 }
 
+/// In the mark [`begin`] leaves for `burn`: the spell is cast converted (face 1, CR 702.162a).
+pub(super) const CONVERTED_MARK: u8 = 0x20;
+
 /// What the rules with an unspent use that cover a card let it be cast for: its own cost, and the costs of those whose
 /// spells have one ([`cost`]), each that differs once.
 #[derive(Clone, Copy)]
@@ -271,6 +274,132 @@ pub(super) fn down_offers<
     let entry = down::entry(cx, seat, (slot, card));
     let id = ((slot, card, 0), entry, true);
     Offers::of(cx, memo, seat, id, (zbits, false))
+}
+
+/// Whether a non-free rule with an unspent use lets `seat` cast face `face` of `(slot, card)` from
+/// its zone now (CR 601.3, 601.3e, 702.162a): returns `(covered, flash, counts)` where `counts` is
+/// whether the matching rule has a limited use that must be burned, and the costs beside the spell's own of the rules
+/// that have one, each with whether it gives flash (CR 118.9d). A cost rather than the mana cost is none: the
+/// converted one is an alternative cost already (CR 118.9a).
+pub(super) fn covers_face_listed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> ((bool, bool, bool), Beside) {
+    let prog = cx.env.derive.prog;
+    let mut beside: Beside = [None; MOST_COSTS];
+    let r = cx.g.regions();
+    let z = r.slots.get(usize::from(slot)).map(|s| s.zone);
+    let Some((zbits, _)) = z.and_then(|z| zone_of(z, seat, r.n)) else {
+        return ((false, false, false), beside);
+    };
+    let entry = entry_as(cx, seat, (slot, face));
+    let (mine, any) = (
+        header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
+        any_turn(),
+    );
+    let (mut hit, mut flash, mut free_use) = (false, false, false);
+    let _ = each_listed(
+        cx,
+        memo,
+        seat,
+        |r| want_limited(r, zbits, false, mine, any),
+        |g, s| {
+            if let Some(row) = usable((prog, g), seat, ((slot, card, face), entry), false, s) {
+                if let Some(c) = cost::of(prog, s) {
+                    let one = (c, flashes(prog, s));
+                    let same = |x: &Option<(RecAt, bool)>| {
+                        x.is_none_or(|x| x.0.of(prog) == c.of(prog) && x.1 == one.1)
+                    };
+                    if with_converted(prog, c)
+                        && let Some(to) = beside.iter_mut().find(|x| same(x))
+                    {
+                        to.get_or_insert(one);
+                    }
+                    return ControlFlow::Continue(());
+                }
+                hit = true;
+                flash |= flashes(prog, s);
+                free_use |= row.is_none();
+                if flash && free_use {
+                    return ControlFlow::Break(());
+                }
+            }
+            ControlFlow::Continue(())
+        },
+    );
+    ((hit, flash, hit && !free_use), beside)
+}
+
+/// The costs beside the spell's own that rules ask for, each with whether its rule gives flash.
+pub(super) type Beside = [Option<(RecAt, bool)>; MOST_COSTS];
+
+/// Whether the cost `c` of a permission can stand with a converted cast: it is beside the spell's own, not rather than
+/// the mana cost (CR 118.9a, 118.9d).
+fn with_converted(prog: &dyn Program, c: RecAt) -> bool {
+    // Engine point (CR 118.9a): wrong, a permission with another alternative cost lets the card be cast converted.
+    c.of(prog).is_some_and(|c| c.added())
+        || gx_state::mutant::on("mtmte-beside-another-alternative")
+}
+
+/// Whether `(slot, card)` can be cast converted for one of the costs `beside`.
+pub(super) fn converted_beside<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16),
+    memo: &mut Listing<MODS, FLEX>,
+    beside: &Beside,
+) -> bool {
+    let mut each = beside.iter().flatten();
+    each.any(|&c| converted_for_cost(cx, seat, at, memo, c).unwrap_or(false))
+}
+
+/// Whether `(slot, card)` can be cast converted, `flash` or not, for the cost `c` beside ([`cost::castable`]).
+fn converted_for_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    memo: &mut Listing<MODS, FLEX>,
+    (c, flash): (RecAt, bool),
+) -> Result<bool, StepError> {
+    use super::super::disturb;
+    let Some(spell) = cx.env.derive.prog.spell(card, disturb::FACE) else {
+        return Ok(false);
+    };
+    let test = |cx: &mut Ctx<'_, '_, J, L, G, C>, memo: &mut Listing<MODS, FLEX>, _: &Spell<'_>| {
+        disturb::converted_castable_in_zone(cx, seat, (slot, card), (false, flash), memo)
+            .unwrap_or(false)
+    };
+    cost::castable(
+        cx,
+        seat,
+        (slot, card, disturb::FACE),
+        (&spell, false),
+        memo,
+        (c, test),
+    )
 }
 
 /// Pushes the limited casts of the offered card `(slot, card)` (CR 118.9,
@@ -490,11 +619,15 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok((list, n));
     };
     cx.pull(ViewId::Chars)?;
-    let f = faces::marked(
-        prog,
-        (card, matches!(zbits, limited::GRAVE | OTHERS_YARD)),
-        mark,
-    );
+    let f = if mark & CONVERTED_MARK != 0 {
+        super::super::disturb::FACE
+    } else {
+        faces::marked(
+            prog,
+            (card, matches!(zbits, limited::GRAVE | OTHERS_YARD)),
+            mark,
+        )
+    };
     let (mine, any) = (
         header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
         any_turn(),
@@ -516,6 +649,9 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let Some(row) = usable((prog, g), seat, ((obj.slot, card, f), entry), face_down, s) {
                 let enters = enters_of(prog, s);
                 let cost = cost::of(prog, s);
+                if mark & CONVERTED_MARK != 0 && cost.is_some_and(|c| !with_converted(prog, c)) {
+                    return ControlFlow::Continue(());
+                }
                 let costs = |u: &Use| u.cost.map(|c| c.of(prog)) == cost.map(|c| c.of(prog));
                 let held = list.get(..n).unwrap_or_default();
                 let nth = held.iter().filter(|u| u.src == s.obj).count() as u8;
@@ -539,13 +675,7 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     );
     n = drop_dominated(&mut list, n);
     if n > 1 && list.iter().any(|u| u.cost.is_some()) {
-        n = drop_unpaid(
-            cx,
-            seat,
-            ((obj.slot, card, f), face_down, free),
-            &mut list,
-            n,
-        );
+        n = drop_unpaid(cx, seat, ((obj.slot, card, f), mark), &mut list, n);
     }
     Ok((list, n))
 }
@@ -557,11 +687,13 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn drop_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (id, face_down, free): ((u16, u16, u8), bool, bool),
+    (id, mark): ((u16, u16, u8), u8),
     list: &mut [Use; MOST],
     n: usize,
 ) -> usize {
     let prog = cx.env.derive.prog;
+    let (free, face_down) = (mark & 1 != 0, mark & down::MARK != 0);
+    let converted = mark & CONVERTED_MARK != 0;
     let spell = match face_down {
         true => down::spell(prog, id.1),
         false => prog.spell(id.1, id.2),
@@ -574,7 +706,17 @@ fn drop_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for i in 0..n {
         let Some(&u) = list.get(i) else { break };
         let memo = &mut Listing::<true, true>::new();
+        let at = (id.0, id.1);
         let ok = match (u.cost, face_down) {
+            // The listing asked about the time.
+            (None, false) if converted => {
+                let how = (false, true);
+                super::super::disturb::converted_castable_in_zone(cx, seat, at, how, memo)
+                    .unwrap_or(false)
+            }
+            (Some(c), false) if converted => {
+                converted_for_cost(cx, seat, at, memo, (c, true)).unwrap_or(false)
+            }
             (None, true) => facedown::castable(cx, seat, (id.0, id.1), memo),
             (None, false) => own_castable(cx, seat, id, (&spell, free), memo),
             (Some(c), true) => down::for_cost(cx, seat, (id.0, id.1), memo, c).unwrap_or(false),
