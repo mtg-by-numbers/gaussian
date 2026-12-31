@@ -47,7 +47,7 @@ pub(super) mod when;
 mod xcost;
 
 use super::filter::colour;
-use super::{Refusal, kind, shape};
+use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use amount::mana_of;
 use gx_ir::ability::Ability;
@@ -55,6 +55,7 @@ use gx_ir::casting::{Casting, FlashCost, Pips};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -573,6 +574,51 @@ fn flash_for(v: &Value) -> Result<Casting, Refusal> {
         Some(p) if !p.is_empty() => Ok(Casting::FlashFor(p)),
         _ => Err(shape("flash cost")),
     }
+}
+
+/// What `a`, one node that is an optional cost and what the spell costs less for it, holds (CR 118.8b, 601.2f):
+/// the cost, the reduction, and whether it is paid once or not, as evidence is (CR 701.59c), rather than any number
+/// of times.
+fn paid_less(a: &Value) -> Option<(&Value, &Value, bool)> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    if kind(a) != Some("Casting") {
+        return None;
+    }
+    let x = args(a).get("ReduceForEachPaid")?;
+    let cost = x.get("cost")?;
+    let [part] = cost.get("parts")?.arr()? else {
+        return None;
+    };
+    let action = |k: &Value| k.get("action").and_then(Value::str) == Some("CollectEvidence");
+    let once = part.get("Keyword").is_some_and(action);
+    Some((cost, x.get("reductions")?, once))
+}
+
+/// The cost of [`paid_less`] that is paid at most once: its bit is that of a bargain.
+pub(super) fn paid_less_once(a: &Value) -> Option<&Value> {
+    paid_less(a).filter(|p| p.2).map(|p| p.0)
+}
+
+/// The rules that [`paid_less`] is: a cost paid once and its reduction in the kicker family's shape, as a bargain and
+/// its reduction are, or one rule for both.
+pub(super) fn paid_less_rules(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let (cost, less, once) = paid_less(a)?;
+    Some(xcost::cost(cost).and_then(|cost| {
+        let (cost, less) = (Box::new(cost), amount::own(less)?);
+        let rules = match less {
+            _ if once => vec![
+                Casting::KickerCost(cost),
+                Casting::If(Box::new(Cond::Kicked), Box::new(less)),
+            ],
+            Casting::ReduceSelf(pips) => vec![Casting::OptionalEach(cost, pips)],
+            _ => return Err(shape("cost amount")),
+        };
+        let rule = |c| Ability::Casting(Box::new(c));
+        Ok(rules.into_iter().map(rule).collect())
+    }))
 }
 
 /// The ability a `Casting` or `CostBranch` ability's arguments `x` lower to, or `None` for today's `Ability::<kind>` refusal (`super::ability::ability`).

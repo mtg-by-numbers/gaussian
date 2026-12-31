@@ -28,6 +28,7 @@ pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
             "CostBranch" => x.get("keyword").and_then(Value::str).map(str::to_owned),
             "Casting" => (x.get("AdditionalCost"))
                 .and_then(crate::lower::casting::optional_part)
+                .or_else(|| crate::lower::casting::paid_less_once(a))
                 .map(|_| "AdditionalCost".to_owned()),
             _ => None,
         }

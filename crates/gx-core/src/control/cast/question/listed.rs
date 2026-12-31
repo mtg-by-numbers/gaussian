@@ -58,11 +58,7 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;
     // CR 601.2b, 118.8: a choice of costs is paid one way, and there is one way without a choice.
     match required_cost::nth_way(recs, way) {
-        Some(c) => {
-            for (p, m) in spell.additional.iter_mut().zip(c.pips) {
-                *p = p.saturating_add(m);
-            }
-        }
+        Some(c) => spell = required_cost::with_mana(&spell, &c),
         None if way == 0 => {}
         None => return Err(Skip::NoPlay),
     }
@@ -72,14 +68,10 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     } else {
         0
     };
-    priced(
-        cx,
-        seat,
-        (slot, card, face),
-        (&spell, tax, price),
-        (&[own], moved),
-        a,
-    )
+    required_cost::as_paid(cx, slot, (recs, way), |cx| {
+        let id = (slot, card, face);
+        priced(cx, seat, id, (&spell, tax, price), (&[own], moved), a)
+    })
     .map(|_| ())
 }
 

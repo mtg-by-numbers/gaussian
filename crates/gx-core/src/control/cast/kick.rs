@@ -6,7 +6,7 @@
 
 use gx_prog::casting::{self, Casting};
 use gx_prog::spell::{Leg, Pips, Spell};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event, EventKind, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -34,6 +34,26 @@ pub(super) enum Answer {
     Paid(u16),
     /// The caster paid an entwine cost (CR 702.42a); write all-modes word via `StackWord`.
     Entwined(u32),
+}
+
+/// What the word of the spell in `slot` says of its optional costs (CR 601.2b).
+pub(super) fn said<G: EmitStore>(g: &mut G, slot: u16) -> u16 {
+    let s = g.regions().slots.get(usize::from(slot));
+    s.map_or(0, |s| s.cast_flags)
+}
+
+/// Writes that the optional costs `bits` of the spell `o` are announced, as an optional cost by itself is.
+pub(super) fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    bits: u16,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let ev = Event::new(EventKind::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(bits.into())
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    cx.emit_with(&ev, &[]).map(|_| ())
 }
 
 /// Whether the face of `slot` has any kicker or multikicker record.
@@ -409,6 +429,8 @@ pub(super) struct Pay {
     inc: Pips,
     red: Pips,
     only: Pips,
+    /// What the way of a cost choice that is asked about takes off ([`Self::less`]).
+    cut: Pips,
     cells: mana::Supply,
     gen_only: u8,
     admit: u128,
@@ -462,6 +484,7 @@ impl Pay {
             inc,
             red,
             only,
+            cut: [0; 8],
             cells,
             gen_only,
             admit,
@@ -470,13 +493,20 @@ impl Pay {
         }))
     }
 
+    /// Takes `cut` off the total from now on, and nothing that was taken off before (CR 601.2f).
+    pub(super) fn less(&mut self, cut: Pips) {
+        self.cut = cut;
+    }
+
     /// The total with `kicks`, the coloured-only reductions taken first.
     fn total(&self, kicks: Pips) -> Pips {
         let add = [self.additional, kicks];
+        let mut red = self.red;
+        required_cost::add(&mut red, &self.cut);
         if self.only == [0; 8] {
-            cost::total(&self.base, &add, &self.inc, &self.red)
+            cost::total(&self.base, &add, &self.inc, &red)
         } else {
-            cost::total_with_only(&self.base, &add, &self.inc, (&self.only, &self.red))
+            cost::total_with_only(&self.base, &add, &self.inc, (&self.only, &red))
         }
     }
 

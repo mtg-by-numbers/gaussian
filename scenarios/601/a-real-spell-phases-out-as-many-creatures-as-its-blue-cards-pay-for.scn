@@ -1,0 +1,60 @@
+# An instant for {X}{U} costs {2} less for each blue card exiled from the hand: one card and one mana are X = 2.
+scenario a-real-spell-phases-out-as-many-creatures-as-its-blue-cards-pay-for
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Fog" oracle debc69ea-372a-4720-838a-16856cd50b07
+def "Stand-in Deny" oracle fed3bc35-4269-48f0-9133-a595ce49c2d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {U}
+card p1 hand "Stand-in Fog" as @s
+card p1 hand "Stand-in Deny" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+not-offered choose 2
+
+[actions]
+p1 choose 1
+
+[expect]
+offered choose 2
+not-offered choose 3
+
+[actions]
+p1 choose 2
+p1 choose @b
+p1 choose @c
+p1 choose @a
+
+[expect]
+zone @s stack
+zone @a exile
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @b
+phased-out @c

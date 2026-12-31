@@ -199,14 +199,10 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     } else {
         0
     };
-    priced(
-        cx,
-        seat,
-        (slot, card, face),
-        (&spell, tax, None),
-        (&own, false),
-        a,
-    )
+    let id = (slot, card, face);
+    required_cost::as_paid(cx, slot, (more, choice), |cx| {
+        priced(cx, seat, id, (&spell, tax, None), (&own, false), a)
+    })
     .map(|_| ())
 }
 
@@ -214,7 +210,7 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 /// choice there is way 0 alone. [`required_cost::UNSAID`]: the asker has one answer for all of them, so a choice is not read.
 fn chosen<'p>(recs: &[Casting], choice: u8, spell: Spell<'p>) -> Result<Spell<'p>, Skip> {
     match required_cost::nth_way(recs, choice) {
-        Some(c) => Ok(required_cost::with_mana(&spell, c)),
+        Some(c) => Ok(required_cost::with_mana(&spell, &c)),
         None if choice == required_cost::UNSAID && recs.iter().any(Casting::choice) => {
             Err(Skip::Special)
         }
@@ -304,13 +300,9 @@ pub(in crate::control) fn alternative<
         part(&rec),
         required_cost::leg_of(prog, cx.g, (slot, face), choice),
     ];
-    priced(
-        cx,
-        seat,
-        (slot, card, face),
-        (&spell, tax, None),
-        (&own, false),
-        a,
-    )
+    let id = (slot, card, face);
+    required_cost::as_paid(cx, slot, (recs, choice), |cx| {
+        priced(cx, seat, id, (&spell, tax, None), (&own, false), a)
+    })
     .map(|_| ())
 }

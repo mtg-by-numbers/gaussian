@@ -504,12 +504,13 @@ impl<G: Layout> Game<G> {
         let add = recs
             .iter()
             .filter(|c| c.flags & cflag::ADDITIONAL != 0)
+            .copied()
             .chain(cast::nth_way(recs, cast::way_of(addl)))
             .find(|c| c.alt.kind != 0);
         // What asks here and is no part of the card's own is an escape it was given (CR 113.10, 702.138a).
         let given = spell_legs::EXILE_FROM_GRAVEYARD;
         Ok(kick
-            .map(|(_, c)| c)
+            .map(|(_, c)| *c)
             .or(add)
             .map_or(Some(given), |c| Some(c.alt.kind)))
     }

@@ -189,6 +189,7 @@ pub fn cost_and_triggers(
     bushido::abilities(a)
         .or_else(|| casualty::abilities(a))
         .or_else(|| bargain::abilities(a))
+        .or_else(|| crate::lower::casting::paid_less_rules(a))
         .or_else(|| replicate::abilities(a))
         .or_else(|| conspire::abilities(a, face))
         .or_else(|| ent_counters::abilities(a))

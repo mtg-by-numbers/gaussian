@@ -1,0 +1,47 @@
+# With two black cards of the hand and one black mana X is 4: the creature takes 4 damage and its caster gains 4 life.
+scenario a-real-instant-drains-for-the-x-that-its-black-cards-pay
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Sorrow" oracle 6e638332-fba1-4e91-9237-fdff23826640
+def "Stand-in Corpse" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+def "Stand-in Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+mana p1 {B}
+card p1 hand "Stand-in Sorrow" as @s
+card p1 hand "Stand-in Corpse" as @a
+card p1 hand "Stand-in Corpse" as @b
+card p2 battlefield "Stand-in Wurm" as @t
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 2
+
+[expect]
+offered choose 0
+offered choose 4
+not-offered choose 5
+
+[actions]
+p1 choose 4
+p1 choose @t
+p1 choose @a
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+zone @t graveyard

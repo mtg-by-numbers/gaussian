@@ -34,6 +34,9 @@ pub(crate) fn conditional_row(
     st: &Subtypes,
     rows: &mut crate::casting::Rows,
 ) -> Result<(), Refusal> {
+    if let (Cond::Kicked, Casting::ReduceSelf(pips)) = (cond, rule) {
+        return cheaper(pips_of(pips)?, rows);
+    }
     let (Cond::Is(ObjRef::Target(0), f), Casting::ReduceSelf(pips)) = (cond, rule) else {
         return super::castcond::row(cond, rule, st, rows);
     };
@@ -55,6 +58,34 @@ pub(crate) fn conditional_row(
         alt,
         ..Default::default()
     });
+    Ok(())
+}
+
+/// Makes the one optional cost of the face a choice of two ways, of which the second pays it and costs `cut`
+/// less (CR 118.8b, 601.2b, 601.2f): the first pays nothing. Only for a cost without mana, and beside no other
+/// cost with a part that is no mana.
+fn cheaper(cut: gx_prog::spell::Pips, rows: &mut crate::casting::Rows) -> Result<(), Refusal> {
+    let why = || Err("engine:reduction for an optional cost".into());
+    let recs = &mut rows.records;
+    let other = |r: &prog::Casting| r.alternative() || r.choice() || r.alt.kind != 0 || r.is_kick();
+    let mut paid = recs.iter().enumerate().filter(|(_, r)| other(r));
+    let (Some((at, cost)), None) = (paid.next(), paid.next()) else {
+        return why();
+    };
+    let cost = *cost;
+    let bare = cost.kicker() && cost.pips == [0; 8] && cost.alt.kind != 0;
+    if !bare || recs.len() >= prog::MAX_PER_FACE || !rows.numbers.is_empty() || rows.rider != 0 {
+        return why();
+    }
+    let way = |flags, pips, alt| prog::Casting {
+        flags,
+        pips,
+        alt,
+        ..Default::default()
+    };
+    recs.remove(at);
+    recs.push(way(flag::CHOICE, [0; 8], prog::Casting::NONE.alt));
+    recs.push(way(flag::CHOICE | flag::REDUCE, cut, cost.alt));
     Ok(())
 }
 

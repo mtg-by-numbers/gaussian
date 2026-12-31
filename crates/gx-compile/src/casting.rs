@@ -434,6 +434,7 @@ pub(crate) fn row_with_watches(
         | Casting::SneakRider
         | Casting::FlashUntilCleanup
         | Casting::OptionalOr(..)
+        | Casting::OptionalEach(..)
         | Casting::AltKeyword(_) => return pushed(x, st, rows),
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
@@ -502,6 +503,7 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         // CR 601.3: a condition beside a record that says nothing else.
         Casting::OnlyIf(c) => crate::routine::m1p::castcond::only_if(c, st, rows),
         // CR 601.2i, 118.8b: an optional cost, and a condition noted as the spell becomes cast.
+        Casting::OptionalEach(c, less) => each(c, less, st, rows),
         Casting::OptionalOr(c, k) => {
             let cost = kick(&Casting::KickerCost(c.clone()), st, rows)?;
             crate::routine::m1p::castcond::noted(cost, k, st, rows)
@@ -736,6 +738,31 @@ fn choice(ways: &[gx_ir::cost::Cost], st: &Subtypes, rows: &mut Rows) -> Result<
             ..Default::default()
         });
     }
+    Ok(())
+}
+
+/// The record of an optional cost `c` that is paid any number of times, for `less` less each (CR 118.8b, 601.2b,
+/// 601.2f): one of its objects a time. Its number stands where the way of a cost choice does.
+fn each(
+    c: &gx_ir::cost::Cost,
+    less: &[(Option<Mana>, u8)],
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let why = "engine:additional cost paid any number of times";
+    let beside =
+        |r: &prog::Casting| r.alternative() || r.alt.kind != 0 || r.is_kick() || r.choice();
+    let (mana, alt) = optional_cost(c, st, why)?;
+    let alt = alt.filter(|l| l.n == 1 && mana == [0; 8]).ok_or(why)?;
+    if rows.records.iter().any(beside) || rows.records.len() >= MAX_PER_FACE || rows.rider != 0 {
+        return Err("engine:additional cost count".into());
+    }
+    rows.records.push(prog::Casting {
+        flags: flag::CHOICE | flag::REDUCE | flag::MULTI,
+        pips: pips_of(less)?,
+        alt,
+        ..Default::default()
+    });
     Ok(())
 }
 

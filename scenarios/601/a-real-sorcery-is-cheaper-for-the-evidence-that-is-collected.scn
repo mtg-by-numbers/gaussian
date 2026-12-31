@@ -1,0 +1,45 @@
+# Two mana pay for a spell that costs four once evidence 6 takes {2} off. Two cards of mana value 4 in the graveyard are enough,
+# and one is not.
+scenario a-real-sorcery-is-cheaper-for-the-evidence-that-is-collected
+cites 601.2f 701.59b
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Bite" oracle ff387264-31da-4f6b-88c6-2843f56acbda
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+mana p1 {G}{G}
+card p1 hand "Stand-in Bite" as @s
+card p1 graveyard "Stand-in Hill" as @g1
+card p1 exile "Stand-in Hill" as @g2
+card p1 battlefield "Stand-in Bear" as @m
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s
+
+[actions]
+p1 op MOVE @g2 graveyard
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s target @m target @t
+p1 choose @g1
+p1 choose @g2
+
+[expect]
+zone @s stack
+zone @g1 exile
+zone @g2 exile
+pool p1 0
