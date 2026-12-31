@@ -1156,7 +1156,9 @@ Two couplings are built, each in its own walk:
   A waterbend cost is a part of a cost (`HELPED` in `crates/gx-prog/src/part.rs`)
   that lets each untapped artifact or creature of the payer pay one generic mana of
   it (CR 701.67a), for a spell, an activated ability, a ward or a payment an effect
-  asks for. What helps by that part alone pays for that many generic mana and no
+  asks for. Where it is an X (`HELPED_X`), the search is asked about each X with as many
+  helpers (`xcost::helped`, `x_leg::mana`), and a spell pays it also when its mana cost is
+  not paid (CR 107.3a, 118.9d). What helps by that part alone pays for that many generic mana and no
   more, though the total has others (CR 701.67b). The number is locked with the
   total (`cast::total::HELP`). The walk counts so many of those that make no mana
   (`convoke::grant::room`), and the packed search holds the limit

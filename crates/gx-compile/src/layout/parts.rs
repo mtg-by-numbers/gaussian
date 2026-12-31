@@ -15,12 +15,12 @@ mod could;
 mod craft_leg;
 mod legs;
 mod xtarget;
+pub(crate) use legs::{
+    ability_helpers, helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason,
+    self_leaving_last, with_helpers, x_of,
+};
 pub(super) use legs::{
     announced, check_announced, check_counter_pick, check_group, check_untap, least_x,
-};
-pub(crate) use legs::{
-    helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason, self_leaving_last,
-    with_helpers, x_of,
 };
 pub(crate) use legs::{is_forage, sole};
 pub(super) use xtarget::{ability_modal_targets, announces_x, has_x, records_x, trigger_targets};

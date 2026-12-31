@@ -1,6 +1,7 @@
 //! `gx-compile::casting::xlife`: an additional cost of a spell that pays an X
 //! no mana symbol shows: "pay X life", "discard X cards", "exile X cards from
-//! your graveyard" (CR 107.3a, 601.2b, 119.4, 701.9a, 406.2).
+//! your graveyard" (CR 107.3a, 601.2b, 119.4, 701.9a, 406.2). Mana with helpers ("waterbend {X}", CR 701.67a) is
+//! one too ([`gx_prog::spell_legs::HELPED_X`], from `layout::parts::with_helpers`).
 //!
 //! The record's leg is [`gx_prog::spell_legs::LIFE_X`], [`DISCARD_X`] or
 //! [`EXILE_GY_X`]; the engine announces X with the spell's other choices and
@@ -84,7 +85,7 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
         }
         CostPart::PayLife(gx_ir::value::Value::X) => Leg {
             kind: LIFE_X,
-            n: 0,
+            n: 1,
             filter: gx_prog::filter::Filter::ANY,
         },
         _ => return Err(bad()),

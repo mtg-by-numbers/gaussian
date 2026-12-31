@@ -1,0 +1,40 @@
+# Three mana are there and two are due: one stays in the pool. (CR 107.4f, 601.2b, 601.2f)
+scenario a-floor-counts-phyrexian-mana-leaves-a-third-mana
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+def "Stand-in Reducer" oracle 8de3eabe-9a8f-4865-beef-a4888c081d39
+def "Stand-in Horror" oracle fe83087d-c6c1-40be-9295-baaa1c6b2db1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Reducer" as @tg0
+card p1 battlefield "Stand-in Horror" as @h
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+life p1 20
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @h
+p1 choose 0
+p1 choose 0
+p1 choose @b1
+p1 choose @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 graveyard
+counter @h indestructible 1
+life p1 20
+pool p1 1

@@ -60,17 +60,20 @@ pub(in crate::control) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let mut total = costs::reduce::total(cx, seat, slot, ab)?;
     xcost::add(ab, least, &mut total);
     a.add_symbols(flex::symbol_legs(ab), &mut total)?;
+    costs::reduce::refloor(&xcost::kept_at(ab, least), &mut total);
     a.set_total(total, admit);
     let mut spent = costs::spent(cx, (seat, slot), ab);
     if spent && costs::could_tap_own(ab) {
         (a.beside, spent) = (!a.beside, !a.beside);
     }
     let who = (seat, slot, spent, None, None);
-    xcost::resolved(ab, least, |ab| own(cx, who, ab, a))?;
-    match super::stages::helps(ab) {
-        Some(n) => help(cx, seat, (slot, TapPay::ability(n, (slot, ab.tap))), a),
-        None => Ok(()),
-    }
+    xcost::resolved(ab, least, |one| {
+        own(cx, who, one, a)?;
+        match super::stages::helps(one) {
+            Some(n) => help(cx, seat, (slot, TapPay::ability(n, (slot, ab.tap))), a),
+            None => Ok(()),
+        }
+    })
 }
 
 /// The X of `ab` that is asked about: it is announced once the ability is begun, so an ability can be paid

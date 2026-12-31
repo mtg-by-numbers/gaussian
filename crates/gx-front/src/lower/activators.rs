@@ -13,6 +13,7 @@
 //! | `modifiers`: only as an instant | [`ActCond::AsInstant`] | 602.5e |
 //! | `modifiers`: X can't be 0 | [`CostPart::LeastX`] | 107.3a |
 //! | `modifiers`: mana less, or generic mana more, by a number, under a condition | [`CostPart::ManaChange`] | 601.2f, 118.7 |
+//! | `modifiers`: a creature tapped instead of each mana | [`CostPart::Helped`] | 602.2b |
 //! | `modifiers`: only mana of one colour on {X} | [`CostPart::XOf`] | 107.3a, 106.6 |
 //!
 //! There is one modifier at most, and a turn limit takes the condition's one place. Every other
@@ -29,7 +30,7 @@ use gx_ir::ability::{AbilitySort, ActCond, Limits};
 use gx_ir::arith::Expr;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Mana;
-use gx_ir::filter::{Filter, ObjSet, Prop, Zone};
+use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Relation, Zone};
 use gx_ir::value::Value as Num;
 
 /// The value of a field, or null.
@@ -85,6 +86,9 @@ pub(super) fn limits_for(
         (Vec::new(), None)
     } else if let Some((x_val, needs_exiled)) = fixed_x(mods)? {
         apply_fixed_x(cost, x_val, needs_exiled)?
+    } else if let Some(part) = instead(mods) {
+        creatures_help(cost, part)?;
+        (Vec::new(), None)
     } else {
         (change(mods)?.into_iter().chain(least).collect(), None)
     };
@@ -199,6 +203,49 @@ fn fixed_x(mods: &Value) -> Result<Option<(Num, bool)>, Refusal> {
         return Ok(Some((mv, true)));
     }
     number(val).map(|n| Some((n, false))).map_err(|_| bad())
+}
+
+/// The one part of the one modifier of `mods`, "for each mana in the cost, you may do this rather than pay that mana".
+fn instead(mods: &Value) -> Option<&Value> {
+    let [m] = mods.arr()? else {
+        return None;
+    };
+    let parts = args(m).get("ManaInstead")?.get("parts")?.arr()?;
+    match parts {
+        [one] if kind(m) == Some("ActivationRule") => Some(one),
+        _ => None,
+    }
+}
+
+/// Lets the payer tap an untapped creature for each mana of `cost`, where `part` is that and nothing else (CR 118.3,
+/// 602.2b).
+fn creatures_help(cost: Option<&mut Cost>, part: &Value) -> Result<(), Refusal> {
+    let bad = || shape("activation cost modifier");
+    let cost = cost.ok_or_else(bad)?;
+    let by = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    let CostPart::TapUntapped { count: 1, set } = super::ability::cost_part(part)? else {
+        return Err(bad());
+    };
+    let one = Filter::Type(CardType::Creature);
+    let tapped = act_cond::yours(set)?;
+    if tapped != one && tapped != Filter::AllOf(vec![one]) {
+        return Err(bad());
+    }
+    let mut mana = cost
+        .parts
+        .iter_mut()
+        .filter(|p| matches!(p, CostPart::Mana(_)));
+    let (Some(p), None) = (mana.next(), mana.next()) else {
+        return Err(bad());
+    };
+    if let CostPart::Mana(m) = p {
+        let mana = std::mem::take(m);
+        *p = CostPart::Helped { mana, by };
+    }
+    Ok(())
 }
 
 /// `ObjectProperty(ManaValue, Query(0, Zone(Exile, Card, ExiledWith(Source))))`:

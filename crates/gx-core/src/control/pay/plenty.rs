@@ -147,7 +147,7 @@ mod tests {
                 filter: Filter::ANY,
             })
         };
-        let none: [u8; 18] = [
+        let none: [u8; 19] = [
             leg::LIFE,
             leg::FLEX_PIP,
             leg::X_MANA,
@@ -166,6 +166,7 @@ mod tests {
             spell_legs::REQUIRES_POWERS,
             spell_legs::REQUIRES_YARD,
             spell_legs::HELPED,
+            spell_legs::HELPED_X,
         ];
         for k in 1..=u8::MAX {
             assert_eq!(of(k) == Own::Nothing, none.contains(&k), "kind {k}");

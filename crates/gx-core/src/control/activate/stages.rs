@@ -42,12 +42,17 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if xcost::count(ab) > 0 {
         xcost::total(cx, f, ab, &mut cost);
     }
+    if ab.floor_cut() != 0 {
+        let x = xcost::announced(cx, f);
+        costs::reduce::refloor(&xcost::kept_at(ab, x), &mut cost);
+    }
     if cost != [0; 8] {
         cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
     } else {
         debug_assert_eq!(cx.read(f.at as usize + PLAN, 8), 0);
     }
-    if let Some(n) = helps(ab) {
+    // CR 107.3a: for so many as the X that was said.
+    if let Some(n) = xcost::at_costs(cx, f, ab, |_, ab| helps(ab)) {
         crate::control::cast::total::set_help(cx, f, n)?;
     }
     // CR 702.177b: a mana ability has begun, though it has no place on the stack. One announced without an undo

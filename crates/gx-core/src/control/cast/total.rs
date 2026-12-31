@@ -321,6 +321,9 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     } else {
         cx.read(at + X_AT, 2) * u64::from(spell.x)
     };
+    // CR 118.9d: an X of an additional cost is paid whatever is paid in place of the mana cost.
+    let more_x = super::x_leg::mana(cx.g, cx.env.derive.prog, o.slot);
+    let x = x + cx.read(at + X_AT, 2) * u64::from(more_x);
     let tax = u64::from(announce::command_tax(cx, f, o));
     // 601.2c, 601.2f, 118.9d: per-target additional cost joins the additional
     // costs so it stays when cast without paying the mana cost.

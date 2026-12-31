@@ -707,6 +707,10 @@ fn additional_cost(
                 pips = crate::layout::pips(m);
                 alt = crate::layout::parts::with_helpers(alt, part)?;
             }
+            // CR 107.3a, 701.67a: the X that is announced, which is no mana of the record.
+            CostPart::Helped { mana, .. } if pips == [0; 8] && mana.x == 1 => {
+                alt = crate::layout::parts::with_helpers(alt, part)?;
+            }
             CostPart::Mana(_) => return Err(bad()),
             p if alt.is_none() && xlife::is_x(p) => alt = Some(xlife::leg(p, st)?),
             p if alt.is_none() => alt = Some(xlife::at_cast(p, st, &bad())?),

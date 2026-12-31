@@ -111,6 +111,8 @@ fn of_x(l: &Leg, kind: u8, x: u8) -> Leg {
         spell_legs::EXILE_FROM_GRAVEYARD => gx_state::mutant::on("x-exile-takes-one"),
         part::REVEAL => gx_state::mutant::on("x-reveal-shows-one"),
         part::PAY_ENERGY => gx_state::mutant::on("x-energy-pays-one"),
+        leg::LIFE => gx_state::mutant::on("x-life-of-an-ability-pays-one"),
+        spell_legs::HELPED => gx_state::mutant::on("x-helped-for-one"),
         _ => false,
     };
     let x = u16::from(if one { x.min(1) } else { x });
@@ -261,7 +263,7 @@ fn pays_at_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     resolved(ab, x, |r| {
         let one = Ability {
             cost: with_x(ab, x),
-            ..*r
+            ..kept_at(r, x)
         };
         // No mana cost: `pays` never reads the legs, so a tap leg is asked here.
         if tap_x(ab) && !super::costs::payable(cx, seat, slot, &one) {
@@ -396,7 +398,16 @@ fn x_generic(ab: &Ability<'_>, x: u8) -> u8 {
     if gx_state::mutant::on("ability-cost-floor-x-lost") {
         return ab.cost[GENERIC].saturating_add(added);
     }
-    super::costs::reduce::with_added(ab, added)
+    super::costs::reduce::with_added(ab, added).0
+}
+
+/// `ab` with what the floor of a reduction still keeps from it once X is `x` (CR 107.3a, 601.2f), its cost as it was.
+pub(super) fn kept_at<'p>(ab: &Ability<'p>, x: u8) -> Ability<'p> {
+    if ab.floor_cut() == 0 || pays_as(ab) != GENERIC {
+        return *ab;
+    }
+    let added = count(ab).saturating_mul(x);
+    ab.with_floor_cut(super::costs::reduce::with_added(ab, added).1)
 }
 
 /// `ab`'s cost with X as `x` (CR 107.3a).
@@ -422,6 +433,23 @@ pub(super) fn add(ab: &Ability<'_>, x: u8, total: &mut Pips) {
     }
 }
 
+/// How many generic mana what helps can pay for the ability of frame `f` with the X that is announced or supposed
+/// (CR 107.3a, 701.67a), 0 where nothing helps.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    // Engine point (CR 701.67a): wrong, X is as much as the mana alone pays.
+    if gx_state::mutant::on("announced-x-without-helpers") {
+        return 0;
+    }
+    super::frame_ability(cx, f)
+        .and_then(|ab| at_costs(cx, f, &ab, |_, ab| super::stages::helps(ab)))
+        .unwrap_or(0)
+}
+
 /// Whether the ability of frame `f`, whose X is not announced yet, can be paid for with X as `x`: the
 /// payment search says it, as it does for the list of plays, and the count of the mana where that is exact
 /// or the search has no answer (CR 107.3a, 601.2b, 601.2g, 602.2b). What makes mana as it is given up is
@@ -445,7 +473,9 @@ fn pays_begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let sure = resolved(ab, x, |r| {
         // The search is not asked where the cost takes more objects than there are, and its mana brings none.
         let few = tap_x(ab) && !counted && !super::costs::comes(r);
-        few && !super::costs::payable(cx, seat, slot, r) || af.sure(r)
+        // CR 701.67a: the count has nothing of what helps.
+        let helps = !counted && super::stages::helps(r).is_some();
+        !helps && (few && !super::costs::payable(cx, seat, slot, r) || af.sure(r))
     });
     // The count leaves out what its own source makes without a tap, and what that takes from the source.
     let sure = sure && !super::afford::beside(cx, slot);

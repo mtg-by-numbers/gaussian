@@ -107,7 +107,7 @@ pub(crate) fn ability_row(
                     *d = d.saturating_add(s);
                 }
                 parts::announced(m, &mut legs);
-                legs.extend(parts::helpers(part)?);
+                legs.extend(parts::ability_helpers(part)?);
             }
             CostPart::Tap => tap = true,
             CostPart::ManaChange { .. } | CostPart::LeastX(_) | CostPart::XOf(_) => {}

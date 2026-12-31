@@ -1,0 +1,38 @@
+# Cast without paying its mana cost, its additional cost is paid all the same: X goes up to the creature and the artifact that help.
+scenario waterbend-x-of-285046f6-is-paid-though-the-mana-cost-is-not
+cites 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card Spell" oracle 285046f6-b3c4-4eb7-8712-9dffebabc762
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Card Permit" oracle 730e39e6-c61d-48b5-8827-bfd952bf1be7
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Card Permit"
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @d sick
+card p1 battlefield "Stand-in Relic" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s free
+
+[actions]
+p1 cast @s as free
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+not-offered choose 3

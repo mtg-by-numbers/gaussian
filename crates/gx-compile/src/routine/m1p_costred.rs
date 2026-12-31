@@ -4,9 +4,9 @@
 //! `Casting::If(Is(Target(0), F), ReduceSelf(pips))`, "costs {3} less if it
 //! targets a tapped creature" (CR 601.2c, 601.2f), becomes a `REDUCE` record
 //! with `flag::TARGETS_MATCH` and F in `alt.filter`: stage `TOTAL` reads the
-//! chosen target, the listing any legal target passing F. A face whose spell
-//! has another number of target slots than one, or modes, refuses
-//! (`engine:targets match slots`, [`one_target`]); a filter that reads a fact the
+//! chosen targets, the listing any legal target passing F, and one of several is enough. A face whose
+//! spell has no target slot, or modes, refuses (`engine:targets match slots`, [`has_targets`]).
+//! "Costs {2} more if ..." is that much more always, and that much less if not ([`dearer`]). A filter that reads a fact the
 //! target test does not fill refuses by its name (`engine:target reduction of
 //! unblocked attackers`). Any other condition is a number the spell's routine
 //! counts ([`castcond`](super::castcond)).
@@ -37,6 +37,9 @@ pub(crate) fn conditional_row(
     if let (Cond::Kicked, Casting::ReduceSelf(pips)) = (cond, rule) {
         return cheaper(pips_of(pips)?, rows);
     }
+    if let Casting::AdditionalMana(more) = rule {
+        return dearer(cond, more, st, rows);
+    }
     let (Cond::Is(ObjRef::Target(0), f), Casting::ReduceSelf(pips)) = (cond, rule) else {
         return super::castcond::row(cond, rule, st, rows);
     };
@@ -59,6 +62,41 @@ pub(crate) fn conditional_row(
         ..Default::default()
     });
     Ok(())
+}
+
+/// Appends "costs `more` more while `cond` holds" as `more` always and as much less while it does not (CR 601.2f).
+/// What is more is added before anything is taken off, and both are generic mana, so the total is the same. A
+/// target is the only one that the spell has: of several, one that fails would not mean that all do ([`has_targets`]).
+fn dearer(
+    cond: &Cond,
+    more: &[(Option<gx_ir::effect::Mana>, u8)],
+    st: &Subtypes,
+    rows: &mut crate::casting::Rows,
+) -> Result<(), Refusal> {
+    let mut pips = pips_of(more)?;
+    let always = prog::Casting {
+        flags: flag::ADDITIONAL,
+        pips,
+        ..Default::default()
+    };
+    if std::mem::take(&mut pips[gx_prog::spell::GENERIC]) == 0
+        || pips != [0; 8]
+        || rows.records.iter().any(prog::Casting::targets_match)
+        || rows.records.len() >= prog::MAX_PER_FACE
+    {
+        return Err("engine:conditional cast cost rule".into());
+    }
+    let not = match cond {
+        Cond::Is(o @ ObjRef::Target(0), f) => Cond::Is(*o, Filter::Not(Box::new(f.clone()))),
+        Cond::Not(k) => (**k).clone(),
+        k => Cond::Not(Box::new(k.clone())),
+    };
+    rows.records.push(always);
+    // Wrong compile (CR 601.2f): it costs that much more whatever holds.
+    if crate::toggle::on("conditional-increase-always") {
+        return Ok(());
+    }
+    conditional_row(&not, &Casting::ReduceSelf(more.to_vec()), st, rows)
 }
 
 /// Makes the one optional cost of the face a choice of two ways, of which the second pays it and costs `cut`
@@ -118,12 +156,16 @@ pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::F
     }
 }
 
-/// Refuses a face whose `TARGETS_MATCH` reduction would read a target the
-/// spell does not have alone: the spell has exactly one target slot and no
-/// modes (CR 601.2c), so target 0 is the target the condition names.
-pub(crate) fn one_target(row: &crate::layout::Row) -> Result<(), Refusal> {
-    let reads = row.casting.records.iter().any(prog::Casting::targets_match);
-    if reads && (row.targets.len() != 1 || row.modes != 0) {
+/// Refuses a face whose `TARGETS_MATCH` reduction would read targets the spell does not have: it has a target slot
+/// and no modes (CR 601.2c). One that is [`dearer`] for its target has one target, neither more nor none.
+pub(crate) fn has_targets(row: &crate::layout::Row) -> Result<(), Refusal> {
+    let recs = &row.casting.records;
+    if !recs.iter().any(prog::Casting::targets_match) {
+        return Ok(());
+    }
+    let always = |r: &prog::Casting| r.flags == flag::ADDITIONAL && r.alt.kind == 0;
+    let one = row.targets.len() == 1 && row.divide == 0;
+    if row.targets.is_empty() || row.modes != 0 || recs.iter().any(always) && !one {
         return Err("engine:targets match slots".into());
     }
     Ok(())

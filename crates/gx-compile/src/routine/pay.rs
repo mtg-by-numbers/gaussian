@@ -244,6 +244,8 @@ fn counted_part_dropped(m: &gx_ir::cost::ManaCost) -> bool {
 pub(crate) fn helpers(part: &CostPart, parts: &[CostPart]) -> Result<Option<spell::Leg>, Refusal> {
     match crate::layout::parts::helpers(part)? {
         Some(_) if parts.len() != 1 => Err("engine:helpers beside another part".into()),
+        // Nothing announces an X here (CR 107.3a).
+        Some(l) if l.part().announced() => Err("engine:mana with helpers".into()),
         l => Ok(l),
     }
 }

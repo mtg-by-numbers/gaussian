@@ -275,11 +275,13 @@ pub(super) fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Option<bool> {
     let (buf, n) = symbols(ab, super::source_cost::flex_in_frame(cx, f, ab));
     let rest = buf.get(next..n).unwrap_or(&[]);
+    let ab = &xcost::kept_at(ab, xcost::announced(cx, f));
     choice::some_way(rest, &mut |more, life| {
         let mut total = base;
         for (t, m) in total.iter_mut().zip(more) {
             *t = t.checked_add(*m)?;
         }
+        super::costs::reduce::refloor(ab, &mut total);
         let life = paid.checked_add(life)?;
         choice::pays(cx, seat, Of::Window(f), Price { total, life })
     })
@@ -304,6 +306,7 @@ fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     };
     let (mut cost, spare) = prefix(cx, f, seat, ab, choices, idx);
+    let ab = &xcost::kept_at(ab, xcost::announced(cx, f));
     let mut paid = 0u16;
     pip.apply(o, &mut cost, &mut paid);
     let left = spare - i32::from(paid);
@@ -425,7 +428,9 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<bool, StepError> {
     let (seat, slot, (ab, made), af) = w;
     let Some((&pip, tail)) = rest.split_first() else {
-        let one = Ability { cost: base, ..*ab };
+        let mut one = Ability { cost: base, ..*ab };
+        super::costs::reduce::refloor(ab, &mut one.cost);
+        let base = one.cost;
         // Engine point (CR 106.6, 116.2b, wrong): with a hybrid symbol the cost is an ability's.
         if !made || base == [0; 8] || gx_state::mutant::on("hybrid-cost-is-an-abilitys") {
             return super::afford::pays(cx, seat, slot, &one, af);

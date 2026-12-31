@@ -1,0 +1,57 @@
+# Four lands pay for an X of 3 at most. An X of 2 costs 2 life and gives two counters.
+scenario a-real-cleric-pays-x-life-with-its-x-mana
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card C" oracle 65a7fb13-77b9-44ea-9e0e-34daef82eb69
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Black Land" as @a
+card p1 battlefield "Black Land" as @b
+card p1 battlefield "Black Land" as @d
+card p1 battlefield "Black Land" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+offered choose 3
+not-offered choose 4
+
+[actions]
+p1 choose 2
+p1 activate @a
+p1 activate @b
+p1 activate @d
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+life p1 38
+tapped @c
+untapped @e
+
+[actions]
+p1 choose yes
+
+[expect]
+counter @c +1/+1 2

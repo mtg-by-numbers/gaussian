@@ -283,7 +283,8 @@ fn a_target_reduction_without_one_target_is_refused() {
 
 /// The release card `d96141af` (FDN): "costs {3} less to cast if it targets
 /// a tapped creature" compiles to a `TARGETS_MATCH` reduction of {3}
-/// (CR 601.2c, 601.2f); with a second target slot the face is refused.
+/// (CR 601.2c, 601.2f), with a second target slot too. "{3} more" is that much more always and that much less for
+/// any other target, so there it has to be the only one.
 #[test]
 fn the_release_target_reduction_compiles() {
     let Some(dir) = ogram::default_dir() else {
@@ -313,8 +314,30 @@ fn the_release_target_reduction_compiles() {
             b.targets.push(t);
         }
     }
-    let e = layout::compile(&two, &Subtypes::default()).expect_err("two target slots");
-    assert_eq!(e, "engine:targets match slots");
+    let of = |r: &gx_compile::layout::Row| {
+        let of = r.casting.records.iter();
+        of.map(|r| (r.flags, r.pips[GENERIC])).collect::<Vec<_>>()
+    };
+    let both = layout::compile(&two, &Subtypes::default()).expect("two target slots");
+    assert_eq!(of(&both), of(&row));
+    for (card, one) in [(&l.card, true), (&two, false)] {
+        let mut dear = card.clone();
+        for a in &mut dear.abilities {
+            if let Ability::Casting(c) = a
+                && let Casting::If(_, rule) = &mut **c
+            {
+                **rule = Casting::AdditionalMana(vec![(None, 3)]);
+            }
+        }
+        let dear = layout::compile(&dear, &Subtypes::default());
+        if one {
+            let always = (flag::ADDITIONAL, 3);
+            assert_eq!(of(&dear.expect("one target")), [always, of(&row)[0]]);
+        } else {
+            let e = dear.expect_err("one of two targets");
+            assert_eq!(e, "engine:targets match slots");
+        }
+    }
 }
 
 fn history(p: PlayerSet, h: gx_ir::arith::History) -> Value {
