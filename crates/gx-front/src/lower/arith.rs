@@ -19,6 +19,7 @@
 //! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
 //! | `PlayerNumber` of a player's speed | `Expr::Speed` | 702.179f |
 //! | `PlayerNumber` `UnspentMana` of a player | `Expr::Unspent` | 106.4 |
+//! | `PlayerNumber` `Descended` of the ability's controller this turn | `Expr::TurnHistory` of `History::Descended` | 700.11 |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group (also of a block pair's "that creature") | 603.2, 608.2h, 208.1, 202.3 |
@@ -314,6 +315,15 @@ fn player_number(a: &Value) -> Option<Result<Expr, Refusal>> {
             filter: Box::new(gx_ir::filter::Filter::Any),
         },
         "UnspentMana" => Expr::Unspent(of()?), // CR 106.4
+        // CR 700.11: permanent cards put into that player's graveyard this turn from anywhere.
+        "DescentsThisTurn" if of() == Some(PlayerRef::You) => Expr::TurnHistory(
+            gx_ir::filter::PlayerSet::One(PlayerRef::You),
+            if crate::toggle::on("descents-this-turn-reads-creatures-entered") {
+                gx_ir::arith::History::CreatureEntered
+            } else {
+                gx_ir::arith::History::Descended
+            },
+        ),
         _ => return None,
     };
     Some(Ok(e))

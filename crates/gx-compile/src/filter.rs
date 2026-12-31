@@ -383,8 +383,8 @@ fn attached_or_controller_has(
     sx: &Scratch<'_>,
 ) -> Result<Lit, Refusal> {
     match f {
-        Filter::SameObject(o) => same_object_lit(*o, neg, site),
-        Filter::WordPlace(k) => same_object_lit(ObjRef::Target(*k), neg, site),
+        Filter::SameObject(o) => same_object_lit(*o, neg, site, sx.held),
+        Filter::WordPlace(k) => same_object_lit(ObjRef::Target(*k), neg, site, sx.held),
         Filter::AttachedTo(o) => attached_to_lit(*o, neg, site),
         Filter::AttachedToPlayer(p) => attached_to_player_lit(*p, neg),
         Filter::AttachedToMatching(inner) => host::attached_to_matching(inner, neg),
@@ -640,7 +640,12 @@ fn crewed_lit(f: &Filter, neg: bool) -> Result<Lit, Refusal> {
 }
 
 /// Compiles `Filter::SameObject(o)` (CR 109.2, 115.1, 301.5, 400.7e, 603.2).
-fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
+fn same_object_lit(
+    o: ObjRef,
+    neg: bool,
+    site: Site,
+    held: Option<(ObjRef, u8)>,
+) -> Result<Lit, Refusal> {
     let op = [cmp::EQ, cmp::NE][usize::from(neg)];
     Ok(match o {
         // "Another": the spell is on the stack, its target is not (115.5).
@@ -660,6 +665,20 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
         // CR 400.7e, 603.3d: the card the event's object became.
         ObjRef::EventDestination if site == Site::TriggerTarget => {
             Lit::Atom(atom::EVENT_OBJECT, op, atom::BECAME)
+        }
+        // CR 608.2c, 400.7: the object an earlier instruction moved, in its routine register.
+        ObjRef::Moved(_) if site == Site::Routine => {
+            let Some((_, r)) = held.filter(|(h, _)| *h == o) else {
+                return Err("engine:filter same object atom".into());
+            };
+            Lit::Atom(
+                atom::HOST_REF,
+                op,
+                pf::host_ref::shares(
+                    pf::host_ref::share::IDENTITY,
+                    pf::host_ref::of::REGISTER + r,
+                ),
+            )
         }
         _ => return Err("engine:filter same object atom".into()),
     })
@@ -770,7 +789,11 @@ fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
         Filter::CastFrom(z) => {
             if !matches!(
                 site,
-                Site::SpellCost | Site::CastWatch | Site::Entering | Site::EventGroup
+                Site::SpellCost
+                    | Site::CastWatch
+                    | Site::Entering
+                    | Site::EventGroup
+                    | Site::TriggerSubject
             ) {
                 return Err("engine:cast from filter site".into());
             }

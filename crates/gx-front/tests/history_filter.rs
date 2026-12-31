@@ -141,3 +141,50 @@ fn every_other_history_shape_refuses() {
         assert!(e.contains(&format!("shape:{why}")), "{to}: {e:?}");
     }
 }
+
+/// A face of `types` whose activated ability asks whether this object or another object of
+/// `asked` entered the battlefield under its controller's control this turn.
+fn this_or_another_face(types: &str, asked: &str) -> FaceRec {
+    let card = format!(
+        r#"{{"abilities":[{{"args":{{
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{{"args":{{"operation":{{"args":{{
+                "players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},
+                "amount":{{"args":1,"kind":"Constant"}}}},"kind":"GainLife"}},"result":4294967295}},"kind":"Effect"}}]}},
+            "cost":{{"parts":["TapSymbol"]}},
+            "limits":{{"activators":null,"condition":{{"args":{{
+                "left":{{"args":{{
+                    "event":{{"ZoneChange":{{"from":null,"objects":{{"args":[
+                        {{"args":[
+                            {{"args":[{{"args":"{asked}","kind":"CardType"}},{{"args":{{"args":{{"kind":"Source"}},"kind":"SameObject"}},"kind":"Not"}}],"kind":"AllOf"}},
+                            {{"args":{{"kind":"Source"}},"kind":"SameObject"}}
+                        ],"kind":"AnyOf"}},
+                        {{"args":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"kind":"ControlledBy"}}
+                    ],"kind":"AllOf"}},"to":"Battlefield"}}}},
+                    "measure":"Occurrences","window":"ThisTurn"}},"kind":"EventHistory"}},
+                "test":{{"args":{{"comparison":"GreaterOrEqual","value":{{"args":1,"kind":"Constant"}}}},"kind":"Compare"}}}},
+                "kind":"Compare"}},
+                "keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
+            "origin":"Ordinary"}},"kind":"Activated"}}],
+            "characteristics":{{"card_types":["{types}"],"color_indicator":[],"defense":null,"loyalty":null,
+                "mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    );
+    face_rec(&card)
+}
+
+/// CR 400.7, 205.2: "this enchantment or another creature entered" cannot drop the source
+/// branch, because an enchantment is not a creature; the read refuses by shape.
+#[test]
+fn this_enchantment_or_another_creature_refuses() {
+    let err = lower::lower(&this_or_another_face("Enchantment", "Creature"))
+        .expect_err("the source is not a creature");
+    assert!(err.contains("shape:history zone change"), "{err}");
+}
+
+/// CR 400.7, 205.2: "this artifact or another artifact entered" is the one case the text
+/// proves, so the source branch can be dropped and the face lowers.
+#[test]
+fn this_artifact_or_another_artifact_lowers() {
+    lower::lower(&this_or_another_face("Artifact", "Artifact"))
+        .expect("the source is printed as an artifact");
+}

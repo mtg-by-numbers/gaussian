@@ -837,6 +837,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, ctl), (e.source, by));
+        add_cast_from(&mut c, &t.filter, at);
         fill_prepared_spell(&mut c, t, prog, slot);
         (c.worn, c.sig) = (c.worn | aims, c.sig | given);
         came_from(&mut c, (t, e), at, r.n);
@@ -1001,7 +1002,7 @@ pub(super) fn entered_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>
     let spent = f.asks_mana_spent()
         && !gx_state::mutant::on("group-mana-unread")
         && crate::mana::spent::read(g, None, at.subject, 0x3F) != 0;
-    let cast_read = !gx_state::mutant::on("group-cast-from-unread");
+    let cast_read = cast_from_read();
     let r = g.regions();
     let mut c = chars::candidate(prog, &ch, at.subject, f, si.and_then(|si| r.slots.get(si)));
     c.was_cast = gx_state::facts::was_cast_code(facts);
@@ -1285,6 +1286,20 @@ fn given_convoke<B: ?Sized>(
     if crate::control::cast::convoke::has_granted_convoke(r, (v, patches), prog, (o, from)) {
         c.family |= f.family_byte(u16::from(family::CONVOKE));
     }
+}
+
+/// CR 601.2a, 603.2: a subject filter that asks the zone the event's spell was
+/// cast from reads the zone the `CastCommitted` event carries.
+fn add_cast_from(c: &mut pf::Candidate, f: &pf::Filter, at: &Seen<'_>) {
+    if f.reads_cast_from() && at.ev.event_kind() == Some(K::CastCommitted) && cast_from_read() {
+        c.sig |= 1u128 << (pf::sig::CAST_FROM + u32::from(at.ev.cause));
+    }
+}
+
+/// A wrong engine: nothing says where a spell was cast from
+/// (CR 601.2a, 603.2).
+fn cast_from_read() -> bool {
+    !gx_state::mutant::on("group-cast-from-unread")
 }
 
 /// Fills a trigger subject's turn history, counters and attachment state from

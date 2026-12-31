@@ -190,6 +190,12 @@ fn reduce_by_expr(
             edge,
             filter,
         } => reduce_by_watch(*edge, filter, tally::EVERY_SEAT, st, watches),
+        // CR 601.2f, 102.3: each spell the caster's opponents have cast, not its own.
+        Expr::WatchedBy {
+            who: PlayerSet::Opponents(PlayerRef::You),
+            edge: edge @ gx_ir::arith::WatchEdge::Cast,
+            filter,
+        } => reduce_by_watch(*edge, filter, tally::ANY_OPPONENT, st, watches),
         _ => Err("engine:value reduction".into()),
     }
 }

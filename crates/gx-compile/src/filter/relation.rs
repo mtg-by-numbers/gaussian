@@ -136,6 +136,7 @@ pub(crate) fn held(f: &Filter) -> Result<Option<ObjRef>, Refusal> {
     match f {
         // CR 205.3m, 608.2c: no context holds a target's creature types, so its register is read.
         Filter::SharesWith(SharedProp::CreatureTypes, o @ ObjRef::Target(_)) => Ok(Some(*o)),
+        Filter::SameObject(o) => Ok(one(o)),
         Filter::SharesNameWith(o) | Filter::SharesWith(_, o) => Ok(one(o)),
         Filter::Not(x) => held(x),
         Filter::AllOf(v) | Filter::AnyOf(v) => {

@@ -24,6 +24,7 @@
 use gx_prog::casting::{Casting, MAX_PER_FACE};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::side;
+use gx_prog::spell::tally::ANY_OPPONENT;
 use gx_prog::spell::{CountRead, Pips};
 use gx_state::event::chars_field::{CHARS_PT, FieldMask};
 use gx_state::journal::{FullLog, Journal};
@@ -281,13 +282,21 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(counted_amount(cx, (seat, slot), card_face, read)? != 0)
 }
 
-/// This-turn tally `id` of `seat` (`gx_prog::spell::tally`, with `EVERY_SEAT` for every seat's sum).
+/// This-turn tally `id` of `seat` (`gx_prog::spell::tally`, with `EVERY_SEAT` for every seat's sum,
+/// or `ANY_OPPONENT` for the sum over the other seats, CR 102.3).
 fn tally<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
     // Engine point: the tally of the caster's own seat alone, whichever
     // seats the reduction names.
     let own = gx_state::mutant::on("reduction-tally-reads-caster");
-    let id = if own { id & 0xFF } else { id };
-    crate::exec::tally::read(g, usize::from(seat), id).map_or(0, |n| n.min(255) as i32)
+    if !own && id & ANY_OPPONENT != 0 {
+        return super::costmods::typed::tally_of(g, seat, id).min(255);
+    }
+    let n = if own {
+        crate::exec::tally::read(g, usize::from(seat), id & 0xFF)
+    } else {
+        crate::exec::tally::read(g, usize::from(seat), id)
+    };
+    n.map_or(0, |n| n.min(255) as i32)
 }
 
 /// Adds to `totals[i]` the count of `records[i]` (CR 601.2f, 118.7a): its

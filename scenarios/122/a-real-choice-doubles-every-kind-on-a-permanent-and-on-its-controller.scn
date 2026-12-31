@@ -1,0 +1,145 @@
+# Four seats. A real artifact (Oracle id 295cd8e1) has a modal activated
+# ability (CR 602.1, 608.2d): one mode doubles the number of each kind of
+# counter on a target permanent, the other doubles the number of each kind of
+# counter its controller has (CR 122.1, 122.1f, 701.10e). A kind with none
+# stays none, another player's counters do not change, and a target that is
+# gone when the ability resolves gets none (CR 608.2b). If the artifact changes
+# controller in response, its ability still belongs to the player who
+# activated it.
+scenario a-real-choice-doubles-every-kind-on-a-permanent-and-on-its-controller
+cites 122.1a 122.1i 122.6
+source cr-rule 122.1i
+seats 4
+format commander
+tag counters player modes oracle multiplayer
+def "Stand-in Amplifier" oracle 295cd8e1-0830-46c1-9957-556afd4bcee6
+def "Tall Guard" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Far Guard" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Amplifier" as @a
+card p1 battlefield "Stand-in Amplifier" as @b
+card p1 battlefield "Tall Guard" as @target counter +1/+1 3 counter charge 2 counter stun 0
+card p1 battlefield "Far Guard" as @spare counter +1/+1 2 counter charge 1
+card p2 battlefield "Moss Bear" as @bear
+card p1 hand "Tall Guard" as @other
+poison p1 2
+energy p1 3
+rad p1 1
+poison p2 2
+mana p1 {4}{4}{4}{4}{4}{4}{4}{4}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+# Mode 0 on a target permanent: every kind the target has doubles; a kind it
+# has none of stays none, and the other permanent's counters stay as they are.
+[actions]
+p1 activate @a ability 5
+p1 choose 0
+p1 choose target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @target +1/+1 6
+counter @target charge 4
+counter @target stun 0
+counter @spare +1/+1 2
+counter @spare charge 1
+poison p1 2
+energy p1 3
+
+# Mode 1 on the controller: each kind of counter p1 has doubles, p2's do not
+# change.
+[actions]
+p1 activate @b ability 5
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+poison p1 4
+energy p1 6
+rad p1 2
+poison p2 2
+
+# The object gone: a target that leaves before the ability resolves gets none,
+# while the other permanent is unchanged.
+[actions]
+p1 op UNTAP @a
+p1 op UNTAP @b
+p1 activate @a ability 5
+p1 choose 0
+p1 choose target @target
+p1 op DESTROY @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @target graveyard
+counter @spare +1/+1 2
+counter @spare charge 1
+
+# Controller changed: p2 gains control of the artifact while its ability is on
+# the stack; the ability still belongs to p1, so p1's counters double and p2's
+# keep their count.
+[actions]
+p1 op UNTAP @a
+p1 activate @a ability 5
+p1 choose 1
+p1 op EXCHANGE_CONTROL @a @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+poison p1 8
+energy p1 12
+rad p1 4
+poison p2 2
+
+# Two copies of the source: each one doubles the same permanent again, so a
+# target with two +1/+1 and one charge counter ends with eight and four.
+[actions]
+p1 op EXCHANGE_CONTROL @a @bear
+p1 op UNTAP @a
+p1 op UNTAP @b
+p1 activate @a ability 5
+p1 choose 0
+p1 choose target @spare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @spare +1/+1 4
+counter @spare charge 2
+
+[actions]
+p1 op UNTAP @b
+p1 op DESTROY @a
+p1 activate @b ability 5
+p1 choose 0
+p1 choose target @spare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @spare +1/+1 8
+counter @spare charge 4
+zone @a graveyard

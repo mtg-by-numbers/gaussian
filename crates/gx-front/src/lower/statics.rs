@@ -91,6 +91,11 @@ pub(super) fn with_self<R>(types: Vec<CardType>, name: &str, f: impl FnOnce() ->
     out
 }
 
+/// Whether the face being lowered prints `t` as a card type (CR 205.2).
+pub(super) fn self_is_type(t: CardType) -> bool {
+    SELF_TYPES.with(|types| types.borrow().contains(&t))
+}
+
 /// Runs `f` with `types` as the card types of the face it lowers; the previous
 /// types come back afterwards.
 pub fn with_self_types<R>(types: Vec<CardType>, f: impl FnOnce() -> R) -> R {

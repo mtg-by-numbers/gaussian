@@ -191,6 +191,7 @@ fn skippable(o: &ObjRef) -> bool {
             | ObjRef::EventDestination
             | ObjRef::EventSpellSoleTarget
             | ObjRef::Picked(_)
+            | ObjRef::Moved(_)
     )
 }
 

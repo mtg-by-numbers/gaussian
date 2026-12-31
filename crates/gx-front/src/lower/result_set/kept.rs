@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | a mover of result `r` ([`super::MOVERS`]), alone or in an arm of an `If` or an `Optional`, whose moved set a later instruction of the same list reads | `Effect::Kept(KEPT + r, mover)`; the read is `ObjSet::Moved(KEPT + r)` or `MovedWhere(KEPT + r, ..)` | 608.2c |
 //! | the take onto the battlefield of a look (`library::look_read`) | as the `Move` it is: the look is kept | 608.2c, 701.20e |
-//! | `Result { After, r }` of such a mover, as `One` of it, in `ObjectMatches`, in `ObjectProperty`, or as what a copy is made of | the kept set, a count of its members that pass, the sum over it, `ObjRef::Moved(KEPT + r)` | 608.2c, 608.2h |
+//! | `Result { After, r }` of such a mover, as `One` of it, in `ObjectMatches`, in `ObjectProperty`, as what a copy is made of, or as `SameObject` of it | the kept set, a count of its members that pass, the sum over it, `ObjRef::Moved(KEPT + r)` | 608.2c, 608.2h |
 //! | `Result { Before, r }`, or `Recorded { r }` as one object, `r` a mover of one target | the target itself, as it last was; after a destroy no test of it, which asks whether it was destroyed | 608.2h |
 //! | the same, `r` a sacrifice of one permanent its player picks | the kept set, as for `After` | 608.2h, 701.21a |
 //! | `CountObjects(Recorded(r))`, `r` a `Counter` | `Count(Moved(KEPT + r))`: those it countered | 701.6a |
@@ -592,46 +592,55 @@ fn read(n: &Value, r: i64, op: &Value, cards: bool) -> Option<Value> {
 /// 608.2c): the object itself, a test of it, or a number of it (CR 608.2h). An object that a move
 /// sent to a library is not found again.
 fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
-    let after = |v: &Value| {
-        let a = args(v);
-        kind(v) == Some("Result")
-            && a.get("result").and_then(Value::int) == Some(r)
-            && a.get("phase").and_then(Value::str) == Some("After")
-            && matches!(a.get("index").and_then(Value::int), None | Some(0))
-    };
-    let query_after = |v: &Value| {
-        let a = args(v);
-        kind(v) == Some("Query")
-            && a.get("objects").and_then(kind) == Some("Transition")
-            && matches!(a.get("index").and_then(Value::int), None | Some(0))
-            && {
-                let t = args(a.get("objects").unwrap_or(&Value::Null));
-                t.get("result").and_then(Value::int) == Some(r)
-                    && t.get("phase").and_then(Value::str) == Some("After")
-            }
-    };
     let a = args(n);
     let id = Value::Int(i64::from(KEPT) + r);
     // CR 608.2h: a sacrificed permanent is read as it last was, whichever the text says.
     let last = |v: &Value| kind(op) == Some("Sacrifice") && was(v, r);
-    let object = || a.get("object").is_some_and(|o| after(o) || last(o));
+    let object = || a.get("object").is_some_and(|o| kept_after(o, r) || last(o));
     // CR 707.2: the object a copy is made of, in the change or the recipe that names it.
-    if let Some(o) = n.get("object").filter(|o| kind(n).is_none() && after(o)) {
+    if let Some(o) = n
+        .get("object")
+        .filter(|o| kind(n).is_none() && kept_after(o, r))
+    {
         return sent_to(op).map(|_| with(n, "object", replace(o, o, &node(KEPT_ONE, id))));
     }
     let new = match kind(n)? {
-        "One" if after(a) || query_after(a) => node(KEPT_SET, id),
+        "One" if kept_after(a, r) || kept_query_after(a, r) => node(KEPT_SET, id),
         // CR 400.7j, 608.2h: the object the move made, its owner and its name as it is now.
-        k @ ("OwnerOf" | "SharesNameWith") if after(a) => node(k, node(KEPT_ONE, id)),
+        k @ ("OwnerOf" | "SharesNameWith") if kept_after(a, r) => node(k, node(KEPT_ONE, id)),
         // Wrong lowering (scenario mutant, CR 608.2c): the object is not tested.
         "ObjectMatches" if object() && crate::toggle::on("moved-object-is-not-tested") => {
             any_of(kept_where(id, &node("Any", Value::Null)))
         }
         "ObjectMatches" if object() => any_of(kept_where(id, a.get("filter")?)),
         "ObjectProperty" if object() => total(id, a)?,
+        // CR 608.2c: "except that card", the one object the move made, is no member of the set.
+        "SameObject" if kept_after(a, r) => node("SameObject", node(KEPT_ONE, id)),
         _ => return None,
     };
     sent_to(op).map(|_| new)
+}
+
+/// Whether `v` is the result object `r` as it is after the move (CR 608.2c).
+fn kept_after(v: &Value, r: i64) -> bool {
+    let a = args(v);
+    kind(v) == Some("Result")
+        && a.get("result").and_then(Value::int) == Some(r)
+        && a.get("phase").and_then(Value::str) == Some("After")
+        && matches!(a.get("index").and_then(Value::int), None | Some(0))
+}
+
+/// Whether `v` queries the transition of the result object `r` after the move (CR 608.2c).
+fn kept_query_after(v: &Value, r: i64) -> bool {
+    let a = args(v);
+    kind(v) == Some("Query")
+        && a.get("objects").and_then(kind) == Some("Transition")
+        && matches!(a.get("index").and_then(Value::int), None | Some(0))
+        && {
+            let t = args(a.get("objects").unwrap_or(&Value::Null));
+            t.get("result").and_then(Value::int) == Some(r)
+                && t.get("phase").and_then(Value::str) == Some("After")
+        }
 }
 
 /// The object the reference `v` ([`KEPT_ONE`]) names.

@@ -1,0 +1,118 @@
+# Four seats. A real instant (Oracle id 705cc928) costs {1} less for each
+# spell its controller's opponents have cast this turn, never for the
+# controller's own spell (CR 601.2f, 102.3, 601.2i). It scries 2 then draws
+# two cards (CR 701.22a, 121.1). Four seats.
+scenario a-real-spell-costs-less-for-opponents-casts-and-scries-705cc928
+cites 601.2f 102.3 701.22a
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle cost cast scry draw instant
+def "Stand-in Discovery" oracle 705cc928-d6d4-4294-979b-a385d1b07dc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Pendant" oracle 01591d42-4ef8-471d-beda-d31186bba6a6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 hand "Stand-in Bolt" as @b1
+card p2 hand "Stand-in Pendant" as @b2
+card p3 hand "Stand-in Bolt" as @b3
+card p1 hand "Stand-in Discovery" as @disc
+card p1 hand "Stand-in Bolt" as @b4
+card p2 battlefield "Stand-in Mountain" as @m2a
+card p2 battlefield "Stand-in Mountain" as @m2b
+card p3 battlefield "Stand-in Mountain" as @m3
+card p1 battlefield "Stand-in Mountain" as @m1
+card p1 battlefield "Stand-in Island" as @i1
+card p1 battlefield "Stand-in Island" as @i2
+card p1 library "Stand-in Wood" as @top1
+card p1 library "Stand-in Plain" as @top2
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# p1 casts its own Bolt: that is not an opponent's spell and never reduces the
+# cost. With two Islands p1 has two mana, less than {4}{U}.
+[actions]
+p1 activate @m1
+p1 cast @b4 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @i1
+p1 activate @i2
+
+[expect]
+not-castable @disc
+
+# p2 now casts one Bolt this turn: the cost is {3}{U}, four mana, still more
+# than the two Islands give.
+[actions]
+p1 pass
+p2 activate @m2a
+p2 cast @b1 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-castable @disc
+
+# p2 casts a second spell this turn, an artifact: the cost is {2}{U}, three mana, still more.
+[actions]
+p1 pass
+p2 activate @m2b
+p2 cast @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-castable @disc
+
+# p3 casts a third opponents' spell this turn: the cost is {1}{U}, two mana,
+# so the two Islands pay it.
+[actions]
+p1 pass
+p2 pass
+p3 activate @m3
+p3 cast @b3 target p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+pool p1 2
+life p1 34
+life p2 37
+castable @disc
+
+[actions]
+p1 cast @disc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2
+
+[actions]
+p1 choose done
+p1 choose @top1
+
+[expect]
+count p1 hand 2

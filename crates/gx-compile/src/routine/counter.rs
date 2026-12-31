@@ -388,6 +388,20 @@ pub(super) fn add_player_counters(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), crate::filter::Refusal> {
+    // "Double the number of each kind of counter you have" (CR 701.10e): one operand takes
+    // each kind the seat holds and doubles it; the object form is `counters_whole::EACH_KIND`.
+    if k == gx_ir::effect::Counter::EachKind
+        && let gx_ir::value::Value::Expr(e) = count
+        && matches!(
+            &**e,
+            gx_ir::arith::Expr::PlayerCounters(gx_ir::effect::Counter::EachKind, _)
+        )
+    {
+        let id = super::counters_on::whole::EACH_KIND;
+        return super::each_seat(players, alone, t, |s| {
+            format!("ADD_COUNTERS {s}, #{id}, #1")
+        });
+    }
     let id = if k == gx_ir::effect::Counter::EachKind {
         0
     } else {

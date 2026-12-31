@@ -1,0 +1,139 @@
+# Four seats. A real instant (Oracle id 54d7d7f8) makes a target player draw X
+# cards plus one for each time that player has cast a commander from the
+# command zone this game (CR 903.8, 601.2i, 121.1). Four seats.
+scenario a-real-spell-draws-for-target-players-commander-casts-54d7d7f8
+cites 903.8
+source cr-rule 903.8
+seats 4
+format commander
+tag oracle draw commander cast instant
+def "Stand-in Insight" oracle 54d7d7f8-22cd-4859-b203-924d248b422b
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Imp" oracle 584cee10-f18c-4633-95cc-f2e7a11841ac
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "Stand-in Hound" as @c1
+commander p2 "Stand-in Imp" as @c2
+card p1 hand "Stand-in Insight" as @i1
+card p1 hand "Stand-in Insight" as @i2
+card p1 battlefield "Stand-in Plain" as @pl
+card p1 battlefield "Stand-in Island" as @is1
+card p1 battlefield "Stand-in Island" as @is2
+card p1 battlefield "Stand-in Island" as @is3
+card p1 battlefield "Stand-in Island" as @is4
+card p1 battlefield "Stand-in Island" as @is5
+card p1 battlefield "Stand-in Island" as @is6
+mana p2 {2}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 main1
+priority p2
+
+# p2 casts its commander from the command zone twice.
+[actions]
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c2 battlefield
+
+[actions]
+p2 op DESTROY @c2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+zone @c2 command
+
+[actions]
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c2 battlefield
+
+[actions]
+p2 op DESTROY @c2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+zone @c2 command
+
+[actions]
+p2 pass-to p1 main1
+
+# p1 casts its commander from the command zone once.
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 activate @pl
+p1 activate @is1
+p1 activate @is2
+p1 activate @is3
+p1 activate @is4
+p1 activate @is5
+p1 activate @is6
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+
+[actions]
+p1 op DESTROY @c1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @c1 command
+
+# First copy targets p2, who has cast a commander twice: X is 0, so two cards.
+[actions]
+p1 cast @i1 x 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 hand 2
+count p1 hand 2
+
+# Second copy targets p1, who has cast a commander once: one card, so p1
+# holds the card drawn at the start of the turn plus the one drawn here.
+[actions]
+p1 cast @i2 x 0 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2

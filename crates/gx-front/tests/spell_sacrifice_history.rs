@@ -40,6 +40,7 @@ fn turn_hist(who: PlayerSet, h: History) -> Num {
 }
 
 const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+const OPPONENTS: &str = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
 const SUBJ: &str = r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#;
 const ALL: &str = r#"{"kind":"All"}"#;
 const ANY: &str = r#"{"kind":"Any"}"#;
@@ -144,11 +145,29 @@ fn out_of_scope_spell_and_sacrifice_histories_refuse() {
         spell_ev(ALL, r#"{"args":"Warped","kind":"State"}"#, "Occurrences", "LastTurn"),
         sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "Occurrences", "LastTurn"),
         sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "TotalAmount", "ThisTurn"),
-        spell_ev(r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#, ANY, "Occurrences", "ThisTurn"),
+        spell_ev(OPPONENTS, ANY, "TotalAmount", "ThisTurn"),
+        spell_ev(OPPONENTS, ANY, "Occurrences", "LastTurn"),
     ];
     for raw in &bad {
         assert!(number(&json(raw)).is_err(), "expected refusal for {raw}");
     }
+}
+
+/// CR 601.2i, 102.3: "the spells your opponents have cast this turn" is a watch of their casts.
+#[test]
+fn the_spells_opponents_cast_this_turn_are_a_watch() {
+    let raw = spell_ev(OPPONENTS, ANY, "Occurrences", "ThisTurn");
+    let Ok(Num::Expr(e)) = number(&json(&raw)) else {
+        panic!("expected a count for {raw}");
+    };
+    assert!(matches!(
+        *e,
+        Expr::WatchedBy {
+            who: PlayerSet::Opponents(PlayerRef::You),
+            edge: gx_ir::arith::WatchEdge::Cast,
+            ..
+        }
+    ));
 }
 
 /// CR 601.2i: a kind of spell with no fixed tally is a watch of the casts: "your", every player's,

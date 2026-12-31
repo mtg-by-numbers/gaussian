@@ -338,7 +338,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReductionTallyReadsCaster,
         &["601.2f"],
-        &["a-cost-that-counts-the-spells-of-a-turn-counts-those-of-every-player"],
+        &[
+            "a-cost-that-counts-the-spells-of-a-turn-counts-those-of-every-player",
+            "a-real-spell-costs-less-for-opponents-casts-and-scries-705cc928",
+        ],
     ),
     (
         M::CostCountsTheCardWhereItLies,

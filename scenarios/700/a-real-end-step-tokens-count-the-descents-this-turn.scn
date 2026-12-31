@@ -1,0 +1,135 @@
+# Four seats. A real permanent (Oracle id b69bbb8d) makes tokens at its controller's end
+# step equal to the number of times that player descended this turn (CR 700.11, 608.2h).
+# A permanent card from a hand or battlefield counts, an instant and a token copy do not;
+# once descended a card that leaves the graveyard still counted, a controller that changed
+# gets the trigger at its own end step, and two copies each trigger.
+scenario a-real-end-step-tokens-count-the-descents-this-turn
+cites 700.11 608.2h
+source cr-rule 700.11
+seats 4
+format commander
+tag history turn tokens oracle multiplayer
+def "Stand-in Root" oracle b69bbb8d-7f8c-45d6-983a-759b5fce6ebd
+def "Stand-in Gallery" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Gallery" as @gallery
+card p1 battlefield "Stand-in Root" as @root1
+card p1 battlefield "Stand-in Root" as @root2
+card p2 battlefield "Stand-in Root" as @root3
+card p1 hand "Stand-in Bear" as @beast1
+card p1 battlefield "Stand-in Bear" as @fieldbeast
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 battlefield "Stand-in Bear" as @sprite token
+await-copy @copy @fieldbeast
+card p2 hand "Stand-in Bear" as @p2beast
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# An instant reaches the graveyard but is not a permanent card, so it is no descent.
+[actions]
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt graveyard
+
+# Two permanent cards reach p1's graveyard; a token copy does not.
+[actions]
+p1 op MOVE @beast1 graveyard
+p1 op MOVE @sprite graveyard
+p1 op MOVE @fieldbeast graveyard
+p1 op MOVE @copy graveyard
+
+[expect]
+zone @beast1 graveyard
+zone @fieldbeast graveyard
+tokens p1 0 creature
+
+# Two copies of the source each trigger at p1's end step for two descents.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 4 creature
+stats @root1 6 6
+stats @root2 6 6
+
+# On p2's turn the card descended once then left the graveyard; it still counts. The
+# source p2 gained from p1 triggers for p2, and the copy p2 gave away does not.
+[actions]
+p1 pass-to p2 main1
+p2 op MOVE @p2beast graveyard
+p2 op MOVE @p2beast exile
+p2 op EXCHANGE_CONTROL @root1 @root3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2beast exile
+controller @root1 p2
+controller @root3 p1
+
+[actions]
+p2 pass-to p2 main2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 1 creature
+tokens p1 4 creature
+stats @root1 2 2
+stats @root2 6 6

@@ -367,7 +367,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::GroupIfAsksForOne, &["608.2h"], &["a-real-trigger-draws-for-creatures-that-were-not-cast"]),
     (M::GroupIfAsksTheFirst, &["608.2h"], &["a-real-trigger-counts-one-of-the-group-from-a-graveyard"]),
     (M::GroupManaUnread, &["603.4"], &["a-real-trigger-draws-nothing-for-a-creature-cast-for-mana", "a-real-trigger-draws-nothing-for-itself-cast-for-mana"]),
-    (M::GroupCastFromUnread, &["608.2h"], &["a-real-trigger-hears-a-creature-cast-from-a-graveyard", "a-real-trigger-remembers-a-creature-that-left-before-it-resolves"]),
+    (
+        M::GroupCastFromUnread,
+        &["608.2h"],
+        &[
+            "a-real-trigger-hears-a-creature-cast-from-a-graveyard",
+            "a-real-trigger-remembers-a-creature-that-left-before-it-resolves",
+            "a-real-graveyard-cast-trigger-copies-the-first-spell",
+        ],
+    ),
     (M::AttachedCountAsksNothing, &["608.2h"], &["a-real-trigger-draws-nothing-for-another-players-aura", "a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),
     (M::AttachedCountIsOne, &["608.2h"], &["a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),
     (M::SurveilForgetsTheGone, &["608.2h"], &["a-real-surveil-gives-back-the-card-it-put-away", "a-real-surveil-gives-back-a-card-worth-the-life-gained"]),

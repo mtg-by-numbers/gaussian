@@ -695,6 +695,17 @@ impl Exec<'_> {
         if !prop::SEAT_PROPS.contains(p) {
             return None;
         }
+        // CR 903.8, 601.2i: the object's own slot keeps how often that commander was cast.
+        if *p == prop::CMDR_CASTS && v >= SEAT_LIMIT {
+            // Engine point (CR 903.8, 601.2i): wrong, the card has never been cast.
+            if gx_state::mutant::on("commander-casts-of-unread") {
+                return Some(Some(0));
+            }
+            let slot = ObjRef::from_u32(v).slot;
+            return Some(Some(u32::from(crate::control::commander::casts_of(
+                g, slot,
+            ))));
+        }
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g));
         Some(match *p {
             // CR 800.4g: who is in the set now, for a loop that visits them all.

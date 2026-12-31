@@ -302,6 +302,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::LowestLife => super::players::among(false, &Measure::Life, &PlayerSet::All, c, t),
         // CR 903.8, 601.2i: the casts of the player's commanders from the command zone.
         Expr::CommanderCasts(p) => seat_read(p, prop::CMDR_CASTS, t),
+        Expr::CommanderCastsOf(o) => prop_of(*o, prop::CMDR_CASTS.into(), c, t),
         // CR 603.4, 601.2i: the most any one player cast last turn (the header byte).
         // CR 702.51c: only an entry's counter amount reads it (`crate::enter`).
         Expr::ConvokeCount(_) => Err("engine:convoke count outside an entry".into()),

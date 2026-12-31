@@ -543,16 +543,16 @@ fn turn_tally(v: &Value) -> Option<u64> {
 
 /// The `arg` of the greatest mana value among the effect controller's
 /// commanders in whatever zone they are (CR 202.3, 903.3, 903.3e),
-/// when `v` is exactly `Expr::Most(ManaValue, Union[command, battlefield])`
-/// and each arm is "a commander you own". Any other set, property or
-/// aggregation is `None`.
+/// when `v` is `Expr::Most(ManaValue, Union[all seven zones])` (or the older
+/// two-arm command-and-battlefield union) and each arm is "a commander you
+/// own". Any other set, property or aggregation is `None`.
 ///
 /// The union is how the parser release reads "the greatest mana value among
 /// your commanders", a text that names no zone; the count therefore reads the
 /// commander wherever it is (CR 903.3e). No static pump in the release names
-/// the two zones in its text (CR 903.3d would then hold it to them); when the
-/// release tells the two texts apart, this takes the unzoned set and the
-/// zoned one gets its own bit.
+/// zones in its text (CR 903.3d would then hold it to them); when the release
+/// tells the two texts apart, this takes the unzoned set and the zoned one
+/// gets its own bit.
 fn commander_mv(v: &Value) -> Option<u64> {
     let Value::Expr(e) = v else {
         return None;
@@ -560,18 +560,29 @@ fn commander_mv(v: &Value) -> Option<u64> {
     let Expr::Most(Prop::ManaValue, ObjSet::Union(arms)) = &**e else {
         return None;
     };
-    let [a, b] = arms.as_slice() else {
-        return None;
-    };
-    let (za, zb) = (commander_zone(a)?, commander_zone(b)?);
-    ((za == Zone::Command && zb == Zone::Battlefield)
-        || (za == Zone::Battlefield && zb == Zone::Command))
-        .then_some(COUNT_CMDR_MV)
+    let zones = arms
+        .iter()
+        .map(commander_zone)
+        .collect::<Option<Vec<Zone>>>()?;
+    let mut all = zones;
+    all.sort_unstable();
+    let mut every = [
+        Zone::Library,
+        Zone::Hand,
+        Zone::Battlefield,
+        Zone::Graveyard,
+        Zone::Stack,
+        Zone::Exile,
+        Zone::Command,
+    ];
+    every.sort_unstable();
+    let two = [Zone::Battlefield, Zone::Command];
+    (all == every || all == two).then_some(COUNT_CMDR_MV)
 }
 
-/// The zone a commander set names: a command-zone or battlefield set, over
-/// every player's objects, whose filter is "a commander you own" and the
-/// zone's card or permanent kind (CR 903.3).
+/// The zone a commander set names: a zone set over every player's objects,
+/// whose filter is "a commander you own" and the zone's card or permanent
+/// kind (CR 903.3).
 fn commander_zone(s: &ObjSet) -> Option<Zone> {
     let ObjSet::Zone {
         zone,
@@ -581,7 +592,7 @@ fn commander_zone(s: &ObjSet) -> Option<Zone> {
     else {
         return None;
     };
-    if players.is_some() || !matches!(zone, Zone::Command | Zone::Battlefield) {
+    if players.is_some() {
         return None;
     }
     let mut has = (false, false);

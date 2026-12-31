@@ -41,6 +41,17 @@ group! {
     /// "A creature enchanted player controls" lowers as "a creature you
     /// control": the Aura's own controller (wrong, CR 303.4, 109.5).
     EnchantedControlsReadsYou,
+    /// "How many times you descended this turn" counts the creatures that
+    /// entered, not the permanent cards that reached the graveyard (wrong,
+    /// CR 700.11).
+    DescentsThisTurnReadsEntries,
+    /// "This artifact or another artifact entered this turn" leaves out the
+    /// source itself (wrong, CR 400.7).
+    ThisOrAnotherLeavesOutSource,
+    /// "Your commanders" in any zone lowers with only its battlefield arm, so
+    /// a commander in the command zone or another hidden zone is not read
+    /// (wrong, CR 903.3e).
+    CommanderAnyZoneCommandZoneDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -115,6 +126,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.13"],
         &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
     ),
+    (
+        M::DescentsThisTurnReadsEntries,
+        &["700.11"],
+        &["a-real-end-step-tokens-count-the-descents-this-turn"],
+    ),
+    (
+        M::ThisOrAnotherLeavesOutSource,
+        &["602.5"],
+        &["a-real-ability-needs-an-entry-under-its-controllers-control"],
+    ),
+    (
+        M::CommanderAnyZoneCommandZoneDropped,
+        &["903.3e"],
+        &["a-real-animated-land-is-as-big-as-the-greatest-commander-mana-value"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -133,8 +159,14 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),
     (M::EnchantedControlsReadsYou, "gx-compile::filter"),
+    (
+        M::CommanderAnyZoneCommandZoneDropped,
+        "gx-front::lower::filter",
+    ),
     // The seat the atom reads is filled in `gx-view` (a static's scope).
     (M::EnchantedControlsReadsYou, "gx-view::chars"),
+    (M::DescentsThisTurnReadsEntries, "gx-front::lower::arith"),
+    (M::ThisOrAnotherLeavesOutSource, "gx-front::lower::history"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -152,6 +184,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::TallyStaticReadsDescended => "tally-static-reads-descended",
         M::TallyStaticNoMinimum => "tally-static-no-minimum",
         M::EnchantedControlsReadsYou => "enchanted-controls-reads-you",
+        M::DescentsThisTurnReadsEntries => "descents-this-turn-reads-creatures-entered",
+        M::ThisOrAnotherLeavesOutSource => "this-or-another-leaves-out-the-source",
+        M::CommanderAnyZoneCommandZoneDropped => "any-zone-command-zone-dropped",
     }
 }
 
