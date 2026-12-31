@@ -89,7 +89,18 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
         return with_set(SetProp::CardTypes, set);
     }
     let prop = property(a.get("property"))?;
-    match obj_ref(a.get("with").unwrap_or(&Value::Null))? {
+    let with = a.get("with").unwrap_or(&Value::Null);
+    if with.get(crate::lower::results::HOW).is_some() {
+        let p = match a.get("property").and_then(Value::str) {
+            Some("CreatureTypes") => SetProp::CreatureTypes,
+            Some("CardTypes") => SetProp::CardTypes,
+            Some("Colors") => SetProp::Colours,
+            Some("LandTypes") => SetProp::LandTypes,
+            _ => return Err(shape("shared property")),
+        };
+        return with_set(p, with);
+    }
+    match obj_ref(with)? {
         r @ ObjRef::Target(_) => Ok(Filter::SharesWith(prop, r)),
         // CR 205.3m, 608.2h: a creature type shared with the source's host, now or last known.
         r @ ObjRef::AttachedToSourceLki if prop == SharedProp::CreatureTypes => {
@@ -127,6 +138,10 @@ fn the_exiled_card(v: &Value) -> Option<&Value> {
 /// "Shares `p` with an object of the set `v`" (CR 109.3, 201.2a). The set is one of objects in the
 /// game, not of the ones an instruction chose, moved or showed.
 fn with_set(p: SetProp, v: &Value) -> Result<Filter, Refusal> {
+    if let Some(r) = super::results::set(v) {
+        let set = r?;
+        return Ok(Filter::SharesWithSet(p, Box::new(set)));
+    }
     match super::filter::set(v)? {
         set @ ObjSet::Zone { .. } => Ok(Filter::SharesWithSet(p, Box::new(set))),
         _ => Err(shape("shares with a set")),

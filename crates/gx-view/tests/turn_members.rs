@@ -3,7 +3,7 @@
 //! while the turn stands, and two such statics of different players are no
 //! dependency pair: each reaches and reads its own player's permanents only.
 //! A pair that is one across players stays one, and every result equals a
-//! rebuild from a zeroed `derived`.
+//! rebuild from a zeroed `derived`. A static of one step (CR 500.1) is woken by the step alone.
 
 gx_alloc::install!();
 
@@ -25,6 +25,7 @@ const WAKER: u16 = 10; // on your turn your artifacts are 4/4 Golem creatures
 const HERALD: u16 = 11; // your creatures are also enchantments
 const STIRRER: u16 = 12; // all artifacts are creatures
 const CENSUS: u16 = 13; // +1/+1 to itself for each creature you control
+const TIDAL: u16 = 14; // during upkeep your artifacts are creatures
 
 const GOLEM: u16 = 7;
 const SP_TYPES_REACHED: u32 = 128;
@@ -40,6 +41,7 @@ const S_WAKER: [Static; 1] = st(10, 3);
 const S_HERALD: [Static; 1] = st(11, 1);
 const S_STIRRER: [Static; 1] = st(12, 1);
 const S_CENSUS: [Static; 1] = st(13, 1);
+const S_TIDAL: [Static; 1] = st(14, 1);
 
 /// "Artifacts you control", in the program filter as the compiler writes it.
 struct Prog(ProgFilter);
@@ -78,6 +80,7 @@ impl Program for Prog {
             HERALD => &S_HERALD,
             STIRRER => &S_STIRRER,
             CENSUS => &S_CENSUS,
+            TIDAL => &S_TIDAL,
             _ => &[],
         }
     }
@@ -105,6 +108,9 @@ impl Program for Prog {
             (10, 0) => mk(layer::L4, Op::AddTypes, creature, any),
             (10, 1) => mk(layer::L4, Op::AddSubtypes, u64::from(GOLEM), any),
             (10, 2) => mk(layer::L7B, Op::SetPt, 0, any),
+            (14, 0) => {
+                mk(layer::L4, Op::AddTypes, creature, scope(ARTIFACT, Rel::You))
+            }
             (11, 0) => {
                 let mine = scope(CREATURE, Rel::You);
                 mk(layer::L4, Op::AddTypes, u64::from(ENCHANTMENT), mine)
@@ -131,11 +137,15 @@ impl Program for Prog {
         true
     }
     fn static_cond(&self, card: u16, _face: u8, _i: u8) -> u8 {
-        if card == WAKER {
-            static_cond::DURING_YOUR_TURN
-        } else {
-            static_cond::NONE
+        match card {
+            WAKER => static_cond::DURING_YOUR_TURN,
+            TIDAL => static_cond::DURING_STEP,
+            _ => static_cond::NONE,
         }
+    }
+    fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
+        // Step 1 is the upkeep; no `whose` bits, so anyone's.
+        (u16::from(card == TIDAL), 0)
     }
 }
 
@@ -168,6 +178,9 @@ impl World {
     }
     fn turn(&mut self, seat: u8) {
         assert!(self.em(Event::new(K::TurnBegin, 0).with_seat(seat)));
+    }
+    fn step(&mut self, step: u32) {
+        assert!(self.em(Event::new(K::StepBegin, 0).with_c(step).with_seat(0)));
     }
     fn create(&mut self, slot: u32, card: u16, seat: u8) {
         let to = pack_dest(zone::battlefield(N), Pos::Bottom);
@@ -311,6 +324,23 @@ fn a_counted_size_follows_the_turn_static() {
     w.turn(1);
     w.pull();
     assert_eq!(size(&w), 1);
+}
+
+/// CR 500.1, 611.3a: a step that begins with no other write still moves a
+/// static of that step, after the pull has kept its answer.
+#[test]
+fn a_step_alone_wakes_a_step_static() {
+    let mut w = World::new(&[(RELIC, 0), (TIDAL, 0)]);
+    w.pull();
+    w.pull();
+    assert_eq!(w.types(0), ARTIFACT);
+    w.step(1);
+    w.pull();
+    assert_eq!(w.types(0), ARTIFACT | CREATURE, "its step began");
+    w.pull();
+    w.step(2);
+    w.pull();
+    assert_eq!(w.types(0), ARTIFACT, "its step is over");
 }
 
 /// Random events over all the statics: every pull equals a rebuild.

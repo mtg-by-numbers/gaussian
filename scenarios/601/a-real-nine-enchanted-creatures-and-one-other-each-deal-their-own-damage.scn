@@ -1,0 +1,110 @@
+# Oracle id b580c6d8-f501-4623-843a-5bb2b638a339: any number of targets that are enchanted creatures of the caster's, up to one other
+# creature of theirs, and a creature they do not control; each of the first ones deals damage equal to its power
+# to the last (CR 601.2c, 608.2b, 120.3). The word of any number is printed first and kept past the other places,
+# so nine of them are chosen.
+scenario a-real-nine-enchanted-creatures-and-one-other-each-deal-their-own-damage
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast target damage oracle multiplayer
+def "Stand-in b580c6d8" oracle b580c6d8-f501-4623-843a-5bb2b638a339
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wings" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+
+[setup]
+card p1 hand "Stand-in b580c6d8" as @spell
+mana p1 {1}{G}
+card p1 battlefield "Stand-in Bear" as @e1
+card p1 battlefield "Stand-in Bear" as @e2
+card p1 battlefield "Stand-in Bear" as @e3
+card p1 battlefield "Stand-in Bear" as @e4
+card p1 battlefield "Stand-in Bear" as @e5
+card p1 battlefield "Stand-in Bear" as @e6
+card p1 battlefield "Stand-in Bear" as @e7
+card p1 battlefield "Stand-in Bear" as @e8
+card p1 battlefield "Stand-in Bear" as @e9
+card p1 battlefield "Stand-in Bear" as @e10 counter +1/+1 2
+card p1 battlefield "Stand-in Wings" as @a1 attached @e1
+card p1 battlefield "Stand-in Wings" as @a2 attached @e2
+card p1 battlefield "Stand-in Wings" as @a3 attached @e3
+card p1 battlefield "Stand-in Wings" as @a4 attached @e4
+card p1 battlefield "Stand-in Wings" as @a5 attached @e5
+card p1 battlefield "Stand-in Wings" as @a6 attached @e6
+card p1 battlefield "Stand-in Wings" as @a7 attached @e7
+card p1 battlefield "Stand-in Wings" as @a8 attached @e8
+card p1 battlefield "Stand-in Wings" as @a9 attached @e9
+card p1 battlefield "Stand-in Wings" as @a10 attached @e10
+card p1 battlefield "Stand-in Bear" as @plain
+card p2 battlefield "Stand-in Bear" as @v counter +1/+1 40
+card p3 battlefield "Stand-in Bear" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+# The other places are asked first: up to one other creature the caster controls, enchanted or not.
+decision p1 choose
+offered target @e10
+offered target @plain
+offered choose done
+not-offered target @v
+
+[actions]
+p1 choose target @e10
+
+[expect]
+decision p1 choose
+offered target @v
+offered target @x
+not-offered target @e1
+
+[actions]
+p1 choose target @v
+
+[expect]
+# Then the word: enchanted creatures of the caster's, never the other one.
+decision p1 choose
+offered target @e1
+offered choose done
+not-offered target @e10
+not-offered target @plain
+not-offered target @v
+
+[actions]
+p1 choose target @e1
+p1 choose target @e2
+p1 choose target @e3
+p1 choose target @e4
+p1 choose target @e5
+p1 choose target @e6
+p1 choose target @e7
+p1 choose target @e8
+
+[expect]
+decision p1 choose
+offered target @e9
+not-offered target @e10
+
+[actions]
+p1 choose target @e9
+# One dies, one loses its Aura and one goes to the next player: each of those is no longer legal (CR 608.2b).
+p1 op DESTROY @e1
+p1 op DESTROY @a2
+p1 op EXCHANGE_CONTROL @e3 @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Six enchanted creatures of power 3 and the other one of power 5: 23.
+zone @spell graveyard
+damage @v 23
+damage @e4 0

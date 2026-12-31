@@ -866,7 +866,8 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
         && a.get("evaluation").and_then(Value::str) == Some("Snapshot")
         && kind(a.get("source")?) == Some("Source")
         && kind(one) == Some("One")
-        && matches!(kind(args(one)), Some("Source" | "Target" | "EventSubject"));
+        // "Bound": each of a word's picks in turn (`xrun::of_given`).
+        && matches!(kind(args(one)), Some("Source" | "Target" | "EventSubject" | "Bound"));
     ok.then(|| {
         let to = super::filter::player_ref(args(ch))?;
         // Scoped wrong compile (CR 613.1b): the ability's controller gains control instead.

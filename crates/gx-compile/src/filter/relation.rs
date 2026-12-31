@@ -181,8 +181,15 @@ pub(super) fn shares(
     let property = property_of(f).filter(|&p| p != (share::CREATURE_TYPE, ObjRef::EventSubject));
     let own_name = matches!(f, Filter::SharesNameWith(ObjRef::EventSubject));
     let lit = property.and_then(|(p, o)| in_common(p, o, sx.held, site));
-    if let Some(lit) = lit.filter(|_| !neg && !own_name) {
-        return Ok(lit);
+    if let Some(Lit::Atom(k, c, v)) = lit {
+        // A held register's sharing answers "does not share" for an empty register too: no object
+        // shares a type with none (CR 608.2h).
+        let held = sx.held.is_some_and(|(_, r)| {
+            gx_prog::filter::host_ref::shared(v).is_some_and(|(_, of)| of == of::REGISTER + r)
+        });
+        if !own_name && (!neg || held) {
+            return Ok(Lit::Atom(k, if neg { cmp::NE } else { c }, v));
+        }
     }
     match f {
         Filter::SharesNameWith(o) => shares_name(*o, neg, site),

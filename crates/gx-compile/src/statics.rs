@@ -28,6 +28,7 @@
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::rule::Kind as RuleKind;
+use gx_ir::casting::Period;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
@@ -767,18 +768,12 @@ fn cond_arg(
         Some(&StaticCond::LinkedCreatureCard(n)) => (cond::LINKED_CREATURE_CARD, (0, n)),
         // CR 607.2f, 607.2m: the index of the word rides in the argument.
         Some(&StaticCond::ChosenWord(n)) => (cond::CHOSEN_WORD, (0, n)),
-        // CR 611.3a, 109.4: a count over any type, its filter beside the row (`gate`).
-        Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
-        // CR 611.3a, 122.1: the counters on them, by the same row and filter.
-        Some(&StaticCond::CountersAmong { n, .. }) => {
-            (cond::CONTROLS_AT_LEAST, (cond::COUNTERS_ON_THEM, n))
-        }
-        // CR 611.3a, 122.1: the kinds of counters among them, in their own row and filter.
-        Some(&StaticCond::CounterKindsAmong { n, .. }) => (cond::COUNTER_KINDS_AMONG, (0, n)),
-        // CR 611.3a, 709.5: the unlocked doors of them, the same way.
-        Some(&StaticCond::DoorsAmong { n, .. }) => {
-            (cond::CONTROLS_AT_LEAST, (cond::DOORS_ON_THEM, n))
-        }
+        Some(
+            c @ (StaticCond::ControlsWhere { .. }
+            | StaticCond::CountersAmong { .. }
+            | StaticCond::CounterKindsAmong { .. }
+            | StaticCond::DoorsAmong { .. }),
+        ) => gate::among(c)?,
         // CR 611.3a, 303.4: the host's filter rides beside the row (`gate`).
         Some(StaticCond::HostMatches(f)) => gate::host_test(f),
         // CR 611.3a, 122.1: the source's own filter rides beside the row.
@@ -815,6 +810,7 @@ fn cond_arg(
         Some(StaticCond::Not(inner)) => turned(inner, no_parts, tax_flags, st)?,
         Some(StaticCond::OpponentCountersAtLeast(k, n)) => opponent_counters(*k, *n)?,
         Some(StaticCond::AltCostPaid(cost, inner)) => alt_cost_paid(*cost, inner)?,
+        Some(&StaticCond::DuringWindow(Period::Step(step), t)) => gate::step_window(step, t),
         Some(
             c @ (StaticCond::DuringCombat
             | StaticCond::DuringWindow(..)

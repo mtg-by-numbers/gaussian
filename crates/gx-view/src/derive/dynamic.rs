@@ -53,7 +53,7 @@ const _: () = assert!(!ViewId::SeatView.spec().built);
 
 /// What the answer of [`dirty`] depends on, as one sum: the generations of
 /// `ce`, of `chars`, and only the facets read by `codes` (excluding `TURN`:
-/// `DURING_YOUR_TURN` compares the active seat directly via `Source::active_seat`).
+/// `DURING_YOUR_TURN` and `DURING_STEP` compare the active seat and step directly, [`answered`]).
 /// Returns `0` for unclassified `OTHER` conditions, which never cache.
 fn answer_stamp(generations: &[u8], codes: u16) -> u32 {
     let r = reads(codes);
@@ -94,14 +94,20 @@ pub fn fresh_or_answered<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
 
 /// Whether the views `need` are fresh, [`dirty`] said no, and nothing it
 /// depends on was written since: a pull has nothing to do.
-fn answered<D: Buffer + ?Sized>(d: &D, need: u8, active: Option<u8>) -> bool {
+fn answered<D: Buffer + ?Sized>(d: &D, need: u8, now: Option<(u8, u8)>) -> bool {
     let v = d.view();
     let mask = v.view_generation(super::FRESH_WORD);
     if need & !BUILT != 0 || mask & u32::from(need) != u32::from(need) {
         return false;
     }
     let codes = crate::ce::dyn_codes(v.ce_orders);
-    if codes & dyn_code::DURING_YOUR_TURN != 0 && active.is_none_or(|a| turn_moved(v.ce_orders, a))
+    if codes & dyn_code::DURING_YOUR_TURN != 0
+        && now.is_none_or(|(a, _)| turn_moved(v.ce_orders, a))
+    {
+        return false;
+    }
+    if codes & dyn_code::DURING_STEP != 0
+        && now.is_none_or(|(a, s)| turn_moved(v.ce_orders, a) || step_moved(v.ce_orders, s))
     {
         return false;
     }
@@ -125,7 +131,7 @@ where
     P: Program,
     W: Work + ?Sized,
 {
-    if answered(&*d, need, Some(g.active_seat())) {
+    if answered(&*d, need, Some((g.active_seat(), g.step()))) {
         return Ok(Pull::Fresh);
     }
     super::run::<true, _, _, _, _>(g, d, prog, w, (need, mask))
@@ -215,14 +221,19 @@ pub(crate) const TAKING: u32 = crate::chars::seed::WIDEN | crate::ce::head::spec
 fn take(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program) {
     crate::ce::set_walked_left(parts.ce_orders, f.left);
     let codes = crate::ce::dyn_codes(parts.ce_orders);
-    let recorded =
-        dyn_code::DURING_YOUR_TURN | dyn_code::TURN_HISTORY | dyn_code::LINKED_CREATURE_CARD;
+    let recorded = dyn_code::DURING_YOUR_TURN
+        | dyn_code::DURING_STEP
+        | dyn_code::TURN_HISTORY
+        | dyn_code::LINKED_CREATURE_CARD;
     if codes & recorded == 0 {
         return;
     }
     let r = reads(codes);
     if r.active {
         crate::ce::set_walked_active(parts.ce_orders, f.active);
+        if codes & dyn_code::DURING_STEP != 0 {
+            crate::ce::set_walked_step(parts.ce_orders, f.step);
+        }
     }
     for s in 0..live_seats(f) {
         parts.dr.take_seat(s, r.seat & TAKEN);
@@ -239,6 +250,11 @@ fn take(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program) {
 /// Whether `chars` last walked with another active player than `active`.
 pub(crate) fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
     crate::ce::walked_active(ce_orders) != active.wrapping_add(1)
+}
+
+/// Whether `chars` last walked with another step than `step`.
+pub(crate) fn step_moved(ce_orders: &[u8], step: u8) -> bool {
+    crate::ce::walked_step(ce_orders) != step.wrapping_add(1)
 }
 
 /// Whether a linked-ability row a condition reads was written since `chars` last walked (CR
@@ -315,7 +331,11 @@ pub(crate) fn dirty(
     if r.own != 0 && super::any_dirty(dr, r.own, |si| crate::ce::status_source(f, prog, si)) {
         return true;
     }
-    if r.active && turn_moved(ce_orders, f.active) || r.link && link_moved(dr, f, prog, codes) {
+    if r.active
+        && (turn_moved(ce_orders, f.active)
+            || codes & dyn_code::DURING_STEP != 0 && step_moved(ce_orders, f.step))
+        || r.link && link_moved(dr, f, prog, codes)
+    {
         return true;
     }
     r.seat != 0 && (0..live_seats(f)).any(|s| dr.dirty_seat(s) & r.seat != 0)
@@ -335,6 +355,11 @@ fn life_dirty(
     let codes = crate::ce::dyn_codes(ce_orders);
     let life = codes & dyn_code::SEAT_LIFE != 0;
     if codes & dyn_code::DURING_YOUR_TURN != 0 && turn_moved(ce_orders, f.active) {
+        return true;
+    }
+    if codes & dyn_code::DURING_STEP != 0
+        && (turn_moved(ce_orders, f.active) || step_moved(ce_orders, f.step))
+    {
         return true;
     }
     if codes & (dyn_code::LINKED_CREATURE_CARD | dyn_code::TURN_HISTORY) != 0

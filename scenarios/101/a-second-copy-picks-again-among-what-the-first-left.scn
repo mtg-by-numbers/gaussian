@@ -1,0 +1,76 @@
+# CR 101.4, 608.2c, 205.3m, 701.21a. Four seats, two copies of the spell. The first picks each player's
+# changeling, which shares a creature type with every creature that has one, so those all stay. The second picks
+# the first player's Goblin and each other player's changeling: the first player's own Elf is sacrificed, and the
+# second player's Elf, which shares nothing with another player's pick, stays. The third and fourth have only
+# their changelings.
+scenario a-second-copy-picks-again-among-what-the-first-left
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle multiplayer choice sacrifice shares-type
+def "Stand-in Wash" oracle 8b834f83-951b-4b5c-b9f1-3d860baa3c0e
+def "Elf" oracle 2d425f5d-326f-46f8-ab84-852b01db4adb
+def "Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+def "Shifter" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+
+[setup]
+card p1 hand "Stand-in Wash" as @w1
+card p1 hand "Stand-in Wash" as @w2
+mana p1 {4}{W}{W}{4}{W}{W}
+card p1 battlefield "Shifter" as @a
+card p1 battlefield "Elf" as @aelf
+card p1 battlefield "Goblin" as @agob
+card p2 battlefield "Shifter" as @b
+card p2 battlefield "Elf" as @belf
+card p2 battlefield "Goblin" as @bgob
+card p3 battlefield "Shifter" as @c
+card p4 battlefield "Shifter" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+p1 choose @c
+p1 choose @d
+
+[expect]
+stack 0
+zone @a battlefield
+zone @aelf battlefield
+zone @agob battlefield
+zone @b battlefield
+zone @belf battlefield
+zone @bgob battlefield
+
+[actions]
+p1 cast @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @agob
+p1 choose @b
+p1 choose @c
+p1 choose @d
+
+[expect]
+stack 0
+zone @a battlefield
+zone @aelf graveyard
+zone @agob battlefield
+zone @b battlefield
+zone @belf battlefield
+zone @bgob battlefield
+zone @c battlefield
+zone @d battlefield

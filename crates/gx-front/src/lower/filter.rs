@@ -1355,7 +1355,7 @@ fn beside(f: &Value) -> Option<Result<(Filter, ObjSet), Refusal>> {
     let out = |x: &&Value| {
         let those = args(args(x));
         kind(x) == Some("Not")
-            && kind(args(x)) == Some("InSet")
+            && matches!(kind(args(x)), Some("InSet" | "SameObject"))
             && (kind(those) == Some("Created") && args(those).int().is_some()
                 || super::results::marked(those))
     };

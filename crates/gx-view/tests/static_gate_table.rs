@@ -119,6 +119,7 @@ const fn expected_negatable(code: u8) -> bool {
             | sc::DUNGEONS_DONE
             | sc::LIFE_OVER_START
             | sc::DURING_YOUR_TURN
+            | sc::DURING_STEP
             | sc::YARD_AT_LEAST
             | sc::TURN_HISTORY
             | sc::SOURCE_MATCHES

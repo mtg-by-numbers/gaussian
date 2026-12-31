@@ -72,6 +72,12 @@ pub(super) fn whose(k: u8, code: u8, t: &mut Text<'_>) -> Result<String, Refusal
     Ok(format!("r{r}"))
 }
 
+/// Whether `e` is a test with only draws behind it.
+pub(super) fn draws_if(e: &Effect) -> bool {
+    matches!(e, Effect::If { then, otherwise, .. }
+        if !then.is_empty() && otherwise.is_empty() && then.iter().all(|e| matches!(e, Effect::Draw(..))))
+}
+
 /// Whether the passes' instances of `e` are one simultaneous step: it makes, moves or changes
 /// objects, puts counters on one, deals damage or makes a prevention. Cards are drawn one at a time (CR 121.2) and life is one player's.
 fn at_once(e: &Effect) -> Result<bool, Refusal> {
@@ -94,6 +100,10 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
             true
         }
         Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
+        // CR 611.2a, 608.2f: each of a set gained, all at one time.
+        Effect::GainControlThen(_, ObjRef::Bound(_), then) if then.is_empty() => true,
+        // CR 121.2: cards drawn for those of a set that pass a test, one at a time.
+        _ if draws_if(e) => false,
         // CR 508.7, 608.2d: whom one attacks is chosen after the other.
         Effect::ReselectAttack(..) => false,
         // CR 608.2c: "for each of them that ...": the test is read before the step changes anything.
@@ -252,10 +262,11 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         s => (results::plain(s).and_then(|r| r.card(t)), true),
     };
     if let Some(i) = one {
-        if !once {
+        // CR 121.2: a loop that only draws has no batch around it.
+        if !once && !x.body.iter().all(draws_if) {
             return Err("engine:each object body".into());
         }
-        let outer = core::mem::replace(&mut t.batched, true);
+        let outer = core::mem::replace(&mut t.batched, once);
         let none = found.then(|| flow::hole(t));
         let done = pass(x, i, None, c, t);
         if let Some(at) = none {

@@ -494,7 +494,7 @@ pub(super) fn moves_picked(x: &ChooseAct) -> bool {
 fn performed(e: &Effect) -> Result<(), Refusal> {
     let chosen = chosen_payment(e).is_some() || chosen_any(e);
     let one = performed_on_one(e) || performed_creation_or_mana(e);
-    if one || chosen || super::dice::is(e) || super::sticker::is(e) {
+    if one || chosen || super::dice::is(e) || super::sticker::is(e) || attaches_each(e).is_some() {
         return Ok(());
     }
     match e {
@@ -562,6 +562,23 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             let kind = d.split([' ', '(', '{']).next().unwrap_or("");
             Err(format!("engine:reflexive after {kind}"))
         }
+    }
+}
+
+/// What `e` attaches each of a set to, one after the other (CR 701.3a): "attach any number of target
+/// Equipment you control to target creature".
+fn attaches_each(e: &Effect) -> Option<ObjRef> {
+    match e {
+        Effect::ForEachObject(x) => match x.body.as_slice() {
+            [
+                Effect::Attach {
+                    to: to @ (ObjRef::Source | ObjRef::Target(_)),
+                    ..
+                },
+            ] => Some(*to),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -1022,6 +1039,8 @@ fn performing(
         } => added(*o, *counter, e, c, t),
         Effect::Tap(ObjSet::One(o)) => tapped(*o, e, c, t),
         Effect::Attach { to, .. } => attached(*to, e, c, t),
+        // CR 603.12: once, however many became attached.
+        Effect::ForEachObject(_) if let Some(to) = attaches_each(e) => attached(to, e, c, t),
         Effect::Mill(p, n) => {
             let need = super::amount(n, c, t)?;
             let r = t.reg()?;

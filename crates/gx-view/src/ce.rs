@@ -37,7 +37,9 @@ pub use builtin::{
     BUILTIN_CONTROL_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_HONE_ROUTINE,
     BUILTIN_MOD_PT_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE, SHADOW_KEYWORD_ROUTINES, part_of,
 };
-pub(crate) use head::{set_walked_active, set_walked_left, walked_active, walked_left};
+pub(crate) use head::{
+    set_walked_active, set_walked_left, set_walked_step, walked_active, walked_left, walked_step,
+};
 mod history;
 pub(crate) use history::history_scoped;
 mod hone;
@@ -857,7 +859,10 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         flags |= head::CHANGED | head::WIDE;
     }
     // The active player `chars` last walked with stays while a condition reads it.
-    let walked = if dyn_codes & head::dyn_code::DURING_YOUR_TURN != 0 && !r.full {
+    let walked = if dyn_codes & (head::dyn_code::DURING_YOUR_TURN | head::dyn_code::DURING_STEP)
+        != 0
+        && !r.full
+    {
         old_word & (0xff << head::ACTIVE_SHIFT)
     } else {
         0

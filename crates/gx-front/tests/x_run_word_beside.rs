@@ -1,11 +1,11 @@
 //! A run word beside other target places (#4344, design B slice 8): a variable object word
-//! that is the last spec, after specs of one fixed target each ("target player", "target
+//! beside specs of one fixed target each ("target player", "target
 //! creature you control"), is one place and a run word after those places (CR 115.1, 601.2c,
 //! 107.3a, 115.1d). Its effects may name the other places: a life loss of the target player
 //! (CR 119.3), damage from the target creature to each pick (CR 120.3), a shuffle into the
 //! library of the target player whose cards the word takes (CR 701.24a). Doubling the
 //! counters of each pick is an act on the word too (CR 701.10e). A body that names the word's
-//! own place one target at a time, or a word before another spec, keeps the spread.
+//! own place one target at a time keeps the spread.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
@@ -143,11 +143,13 @@ fn damage_from_the_words_own_place_is_refused_by_name() {
     spell(&[MINE, X_CREATURES], &[&from_word]);
 }
 
-/// CR 115.1: a word before another spec is refused (its place is not the last).
+/// CR 115.1, 601.2c: a word before another spec is kept behind it, and what names that place moves with it.
 #[test]
-#[should_panic(expected = "word of any number past eight places")]
-fn a_word_before_a_player_place_is_refused_by_name() {
+fn a_word_before_a_player_place_is_a_run_word_behind_it() {
     let player = PLAYER.replace(r#""slot":0"#, r#""slot":1"#);
     let word = their_cards(ANY, 0).replace(r#""index":0,"slot":0"#, r#""index":0,"slot":1"#);
-    spell(&[&word, &player], &[&to_library(0, "Top")]);
+    let b = spell(&[&word, &player], &[&to_library(0, "Top")]);
+    assert_eq!(b.targets.len(), 2);
+    assert_eq!(b.targets[0].kind, TargetKind::Player);
+    assert_eq!(b.effects, [Effect::Move(ObjSet::RunWord, Destination::LibraryTop)]);
 }

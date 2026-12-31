@@ -91,7 +91,7 @@ fn the_program_windows_stay_below_the_reserved_region() {
     }
 }
 
-/// The first eight ability ids of every card are at `0x2800`, the ninth and tenth below them, and `ability_split`
+/// The first eight ability ids of every card are at `0x2C00`, the ninth to twelfth below them, and `ability_split`
 /// inverts `ability_routine` over the whole id space, apart from the statics and the triggers (CR 602.1).
 #[test]
 fn ability_ids_are_distinct_and_invertible() {
@@ -101,7 +101,7 @@ fn ability_ids_are_distinct_and_invertible() {
         for i in 0..max {
             let r = ability_routine(card, i).expect("fits");
             assert!((FAR_ABILITIES..TRIGGERS).contains(&r), "card {card} ability {i}: {r:#06x}");
-            assert_eq!(i < NEAR, r >= 0x2800, "card {card} ability {i}: {r:#06x}");
+            assert_eq!(i < NEAR, r >= 0x2C00, "card {card} ability {i}: {r:#06x}");
             assert_eq!(ability_split(r), Some((card, i)));
             assert_eq!(trigger_split(r), None);
             assert!(seen.insert(r), "routine {r:#06x} named twice");

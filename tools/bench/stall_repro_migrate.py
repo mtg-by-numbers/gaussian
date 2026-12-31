@@ -6,6 +6,7 @@
     python3 tools/bench/stall_repro_migrate.py --from SHA --sparse SCHEMA VERSION ROWS [--write-sparse]
     python3 tools/bench/stall_repro_migrate.py --from SHA --defending SCHEMA VERSION [--write-defending]
     python3 tools/bench/stall_repro_migrate.py --from SHA --history SCHEMA [--moved TAG VERSION] [--write-history]
+    python3 tools/bench/stall_repro_migrate.py --from SHA --routines [--write-routines]
 
 A change of the patch record (docs/hld/layouts/11-patch.toml) moves the store blob's
 schema, so `crates/gx-bench/tests/stall_repro/*.blob` no longer read. Recording again
@@ -63,6 +64,12 @@ changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.
 Both ways the script asserts that nothing but the schema, that version and the hash moved.
+
+`--routines` is the fifth: no layout moved, but the program's routine id windows did (the activated-ability limit went
+from ten to twelve, `gx-bench/src/real/windows.rs`), so the routine numbers that the store holds name other abilities.
+It renumbers the ability of a stack object, the routine of a continuous-effect record and the ability of a waiting
+trigger, refuses a file with a live delayed trigger, trigger record, shield or last-known copy (they hold routine
+numbers too), and asserts that nothing but those numbers and the hash moved.
 
 Decoding the migrated blobs under this build, and replaying them to their recorded
 stall, is `cargo test -p gx-bench --test tests stall_repro::` itself. Exit 1 on any failure.
@@ -332,6 +339,58 @@ def check_history(name, old, new, schema, moved=None):
     print(f"{name}: schema {schema}, {n} attack marks, none above 15, no permission, hash ok")
 
 
+# The sections that hold routine numbers, as (tag, bytes before the first row, bytes of a row, offset in it): the
+# slots' stack ability, the continuous-effect records and the waiting triggers (whose mask of 215 rows comes first).
+ROUTINES = ((5, 0, 64, 42), (24, 0, 28, 16), (PENDING, 32, ROW, 8))
+# The delayed triggers, the trigger records and the shields: rows with routine numbers that no recorded game has live.
+UNTOUCHED = (LAST_KNOWN, 18, 20, 22)
+
+
+def renumbered(r, cards):
+    """Routine `r` of the windows with ten abilities a card as it is with twelve; `cards` bounds the card row."""
+    if 0x2000 <= r < 0x2800:  # the ninth and tenth activated abilities, two ids a card, now four
+        card, i = divmod(r - 0x2000, 2)
+        new = 0x1C00 + 4 * card + i
+    elif 0x2800 <= r < 0x4800:  # the first eight activated abilities
+        card, new = (r - 0x2800) // 8, r + 0x400
+    elif 0x4800 <= r < 0x6800:  # the first eight triggers
+        card, new = (r - 0x4800) // 8, r + 0x400
+    elif 0x6800 <= r < 0x6800 + 4 * (cards + 1):  # the further triggers
+        card, new = (r - 0x6800) // 4, r + 0x400
+    else:  # spells, statics and the engine's own stay where they were
+        assert not 0x1C00 <= r < 0x2000, f"routine {r:#06x}: a static's id that the window no longer has"
+        return r
+    assert card <= cards, f"routine {r:#06x} names card {card} of {cards}"
+    return new
+
+
+def routines(old):
+    """The repro file `old` with its routine numbers in today's windows, and how many moved."""
+    head, blob = repro(old)
+    assert head + pack(blob) == old, "the file packs back to its own bytes"
+    (cards,) = struct.unpack_from("<H", old, 18)
+    found = {t: (a, p) for t, _, a, p in frames(blob)}
+    for tag in UNTOUCHED:
+        assert not any(found[tag][1]), f"a live row in section {tag}, which this does not renumber"
+    blob, n = bytearray(blob), 0
+    for tag, lead, stride, offset in ROUTINES:
+        at, payload = found[tag]
+        for i in range(lead + offset, len(payload), stride):
+            (r,) = struct.unpack_from("<H", payload, i)
+            new = renumbered(r, cards)
+            n += new != r
+            struct.pack_into("<H", blob, at + 8 + i, new)
+    blob[16:32] = fnv(fnv(BASIS, blob[:HASHED]), blob[HEADER:]).to_bytes(16, "little")
+    return head + pack(bytes(blob)), n
+
+
+def check_routines(name, old, new):
+    """Asserts that `new` is `old` with the routine numbers and the hash moved."""
+    want, n = routines(old)
+    assert new == want, "the file is the old one with those fields replaced"
+    print(f"{name}: {n} routine numbers moved, hash ok")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="sha", default=FROM)
@@ -343,6 +402,8 @@ def main(argv=None):
     ap.add_argument("--history", type=int, metavar="SCHEMA")
     ap.add_argument("--moved", nargs=2, type=int, metavar=("TAG", "VERSION"))
     ap.add_argument("--write-history", action="store_true")
+    ap.add_argument("--routines", action="store_true")
+    ap.add_argument("--write-routines", action="store_true")
     a = ap.parse_args(argv)
     files = sorted(glob.glob(os.path.join(ROOT, DIR, "*.blob")))
     if not files:
@@ -355,6 +416,14 @@ def main(argv=None):
         with open(path, "rb") as fh:
             new = fh.read()
         try:
+            if a.routines:
+                if a.write_routines:
+                    new, _ = routines(old)
+                check_routines(os.path.basename(rel), old, new)
+                if a.write_routines:
+                    with open(path, "wb") as fh:
+                        fh.write(new)
+                continue
             if a.history:
                 if a.write_history:
                     new, _ = history(old, a.history, a.moved)

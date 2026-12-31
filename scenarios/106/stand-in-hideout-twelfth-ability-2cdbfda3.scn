@@ -1,0 +1,85 @@
+# Four seats. A real land (Oracle id 2cdbfda3) prints three abilities; its two
+# any-colour mana abilities each split into five, so the last is ability ten
+# (CR 602.1, 106.1b): it is offered, taps the land and adds green mana, another
+# copy does too, after a control change its new controller activates it, and a
+# land that has left the battlefield offers none.
+scenario stand-in-hideout-twelfth-ability-2cdbfda3
+cites 106.1b
+source cr-rule 106.1b
+seats 4
+format commander
+tag activate mana oracle multiplayer
+def "Stand-in Hideout" oracle 2cdbfda3-98fc-4108-b551-c7049168924e
+def "Stand-in Relic" oracle 4d9554de-c005-41ab-a941-39328ebff9de
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hideout" as @x
+card p1 battlefield "Stand-in Hideout" as @y
+card p2 battlefield "Stand-in Relic" as @relic
+card p1 hand "Stand-in Growth" as @g
+card p1 battlefield "Stand-in Bear" as @bear
+mana p1 {1}
+mana p2 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 10
+not-offered activate @x 11
+not-offered activate @x 12
+
+[actions]
+p1 activate @x ability 10
+
+[expect]
+pool p1 1
+tapped @x
+untapped @y
+
+[actions]
+p1 activate @y ability 10
+p1 cast @g target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g graveyard
+power @bear 5
+toughness @bear 5
+pool p1 0
+tapped @x
+tapped @y
+
+[actions]
+p1 op EXCHANGE_CONTROL @x @relic
+p1 op UNTAP @x
+p1 pass
+
+[expect]
+controller @x p2
+offered activate @x 10
+
+[actions]
+p2 activate @x ability 10
+
+[expect]
+pool p2 1
+tapped @x
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @y hand
+
+[expect]
+zone @y hand
+not-offered activate @y 10

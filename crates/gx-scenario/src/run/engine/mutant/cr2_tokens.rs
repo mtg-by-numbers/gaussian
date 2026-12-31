@@ -213,6 +213,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "mana-spent-on-a-subtype-spell-or-its-sources-ability",
             "a-real-red-mana-pays-only-a-creature-spell",
             "a-real-dragon-creature-mana-pays-no-kindred-spell",
+            "a-real-land-any-colour-texts-differ-by-restriction-and-cost",
         ],
     ),
 ];

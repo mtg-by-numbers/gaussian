@@ -54,6 +54,10 @@ pub(in crate::routine) fn line(
                 gains(to, (on, m.to_owned()), then, c, t)
             });
         }
+        // Wrong compile (CR 613.1b): no object of a set is given.
+        ObjRef::Bound(_) if crate::toggle::on("bound-object-not-given") => return Ok(()),
+        // CR 608.2f: each of a set in turn, the object of this pass of the loop.
+        ObjRef::Bound(_) => super::super::resolve_obj(on, t)?,
         _ => return Err("engine:gain control object".into()),
     };
     gains(to, (on, obj), then, c, t)
@@ -69,7 +73,8 @@ fn gains(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let member = on == ObjRef::EventSubject;
+    // An object held in a register is tested itself; a target or the source is counted.
+    let member = matches!(on, ObjRef::EventSubject | ObjRef::Bound(_));
     let live = if member {
         filter_ref(c, &Filter::Zone(Zone::Battlefield), t)?
     } else {

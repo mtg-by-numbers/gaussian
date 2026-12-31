@@ -6,22 +6,22 @@ use gx_core::trigger::keyword;
 use gx_prog::spell::{MAX_ABILITIES, MAX_TRIGGERS};
 
 /// Routine ids of a card's first [`NEAR`] activated abilities: `ABILITIES + card * 8 + i`.
-const ABILITIES: u16 = 0x2800;
-/// Routine ids of activated abilities `NEAR..MAX_ABILITIES` of a card: `FAR_ABILITIES + card * 2 + (i - 8)`,
+const ABILITIES: u16 = 0x2C00;
+/// Routine ids of activated abilities `NEAR..MAX_ABILITIES` of a card: `FAR_ABILITIES + card * FAR_ABILITIES_PER_CARD + (i - 8)`,
 /// between the statics' window and [`ABILITIES`].
-pub const FAR_ABILITIES: u16 = 0x2000;
+pub const FAR_ABILITIES: u16 = 0x1C00;
 /// Activated abilities a card holds in the [`FAR_ABILITIES`] window.
-const FAR_ABILITIES_PER_CARD: u16 = 2;
+const FAR_ABILITIES_PER_CARD: u16 = 4;
 /// Routine ids of a card's first [`NEAR`] triggered abilities:
 /// `TRIGGERS + card * 8 + i`, below [`keyword::ENGINE_BASE`] for up to 1,023
 /// cards. Every id of a face of up to eight triggers is where it always was.
-pub const TRIGGERS: u16 = 0x4800;
+pub const TRIGGERS: u16 = 0x4C00;
 /// Triggered abilities a card holds in the [`TRIGGERS`] window, and activated ones in the [`ABILITIES`] window.
 pub const NEAR: u8 = 8;
 /// Routine ids of triggered abilities `NEAR..MAX_TRIGGERS` of a card (a face
 /// of nine to twelve): `FAR + card * 4 + (i - 8)`, above the [`TRIGGERS`]
 /// window and below [`keyword::ENGINE_BASE`] (owner decision 12-15, #3495).
-pub const FAR: u16 = 0x6800;
+pub const FAR: u16 = 0x6C00;
 /// Triggered abilities a card holds in the [`FAR`] window.
 const FAR_PER_CARD: u16 = 4;
 
@@ -88,8 +88,8 @@ pub fn trigger_split(routine: u16) -> Option<(u16, u8)> {
 }
 
 // The program's four windows, all below the engine's (D-1459-29): spells are
-// card ids (`1..`), statics `0x0800` (6,144 of them), abilities `0x2000` and `0x2800`, triggers
-// `0x4800`, over 1,023 cards; the engine's `keyword::ENGINE_BASE..=0x7FFF` never meets them (`tests/keyword_routine_window.rs`).
+// card ids (`1..`), statics `0x0800` (5,120 of them), abilities `0x1C00` and `0x2C00`, triggers
+// `0x4C00`, over 1,023 cards; the engine's `keyword::ENGINE_BASE..=0x7FFF` never meets them (`tests/keyword_routine_window.rs`).
 const _: () = assert!(keyword::ENGINE_BASE == 0x7C00);
 const _: () = assert!(statics::BASE < statics::END);
 const _: () = assert!(statics::END == FAR_ABILITIES);

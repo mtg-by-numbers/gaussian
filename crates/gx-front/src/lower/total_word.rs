@@ -194,6 +194,20 @@ impl Map {
         }
     }
 
+    /// The `n` specs with that of slot `q` moved behind the others, one place each.
+    pub(in crate::lower) fn moved(q: i64, n: i64) -> Self {
+        let to = |s: i64| match s {
+            s if s < q => s,
+            s if s == q => n - 1,
+            s => s - 1,
+        };
+        Self {
+            start: (0..n).map(to).collect(),
+            count: (0..n).map(|_| 1).collect(),
+            whole: vec![false; n as usize],
+        }
+    }
+
     fn slot(&self, s: i64) -> Option<(i64, i64)> {
         let i = usize::try_from(s).ok()?;
         Some((*self.start.get(i)?, *self.count.get(i)?))
@@ -289,7 +303,7 @@ fn raw_spell_specs(a: &Value) -> Option<&[Value]> {
 /// The slot `s` of `Not(InSet(Targets(s)))`, or `None`.
 /// Uses raw lookups and enforces exact `("kind", "args")` shape (`len() == 2`)
 /// on all three nodes so no extra sibling key is silently waived.
-fn not_in_set_targets(v: &Value) -> Option<i64> {
+pub(in crate::lower) fn not_in_set_targets(v: &Value) -> Option<i64> {
     if raw_obj(v)?.len() != 2 || raw(v, "kind")?.str() != Some("Not") {
         return None;
     }

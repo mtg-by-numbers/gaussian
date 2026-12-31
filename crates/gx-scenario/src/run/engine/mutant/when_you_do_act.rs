@@ -25,7 +25,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttachedWhenUntested,
         &["603.3d"],
-        &["a-real-equipment-gone-before-it-attaches-makes-no-creature-fight"],
+        &[
+            "a-real-equipment-gone-before-it-attaches-makes-no-creature-fight",
+            "a-real-king-whose-equipment-is-already-there-or-gone-strikes-nobody",
+        ],
     ),
     (
         M::GivenWhenUntested,

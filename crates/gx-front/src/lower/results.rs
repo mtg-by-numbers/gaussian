@@ -295,6 +295,8 @@ const HELD: &str = "held";
 const EVENT: &str = "event";
 /// Those of the read inside that pass the tests of the zone around it.
 const WITHIN: &str = "within";
+/// The one object the player of the enclosing loop picked (CR 608.2c, 101.4).
+const PICKED: &str = "picked";
 
 /// Whether `v` is a read [`resolve`] marks and has not marked.
 pub(in crate::lower) fn is_read(v: &Value) -> bool {
@@ -349,7 +351,14 @@ fn ours(ins: &[Value], j: usize, r: i64) -> bool {
 }
 
 /// The operations whose moved objects are read here.
-const PRODUCERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move"];
+const PRODUCERS: &[&str] = &[
+    "Mill",
+    "Discard",
+    "Destroy",
+    "Sacrifice",
+    "Move",
+    "ChooseObjects",
+];
 /// The operations that leave the objects they act on where they are, by the test that names them.
 const DAMAGE: &[&str] = &["DealDamage"];
 const PUT: &str = "PutCounters";
@@ -414,6 +423,7 @@ impl Producer<'_> {
             ("PutInGraveyard", "Move") => self.to("Graveyard"),
             ("Exiled", "Move") => self.to("Exile"),
             ("Returned", "Move") => self.to("OwnersHand") || self.to("Battlefield"),
+            ("Selected", "ChooseObjects") => true,
             _ => false,
         }
     }
@@ -599,6 +609,13 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         Some("Earlier") if a.get("measure").is_some() => measured(ins, j, n),
         // One object an earlier instruction acted on: `result_set::kept` names it.
         Some("Recorded") if a.int().is_none() => Ok(None),
+        Some("Recorded" | "Earlier" | "MovedBy")
+            if args(n).get("by").is_some_and(|b| kind(b) == Some("Bound"))
+                && args(n).get("what").and_then(Value::str) == Some("Selected") =>
+        {
+            // pick_set marks the pick's own object (CR 608.2c, 101.4).
+            Ok(None)
+        }
         Some("Recorded" | "Earlier" | "MovedBy") => match set_read(ins, j, n)? {
             (p, By::Nobody) if matches!(p.kind, "Mill" | "Discard") => Ok(Some(mark(n, p.at, ALL))),
             _ => Err(shape("earlier read")),
@@ -1499,6 +1516,15 @@ pub(in crate::lower) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
             Box::new(Filter::Controller(relation(v)?)),
         )),
         Some(WITHIN) => of_zone(v),
+        Some(PICKED) => {
+            let b = args(v)
+                .get("by")
+                .filter(|x| kind(x) == Some("Bound"))
+                .and_then(|x| args(x).int())
+                .and_then(|b| u8::try_from(b).ok())
+                .ok_or_else(|| shape("earlier per player"))?;
+            Ok(only(Filter::Controller(Relation::Bound(b))))
+        }
         // Wrong lowering (scenario mutant): every moved object passes.
         Some(MATCHING) if crate::toggle::on("earlier-filter-ignored") => Ok(ObjSet::Moved(i)),
         Some(MATCHING) => {
