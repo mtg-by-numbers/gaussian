@@ -9,8 +9,8 @@ use gx_state::event::mana;
 use super::search::{Ask, Move};
 use super::step::bit;
 use super::table::{
-    CELLS, FEES, Fee, Goes, OBJS, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State,
-    Sum, Zone, flag,
+    CELLS, FEES, Fee, Goes, Near, OBJS, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split,
+    State, Sum, Zone, flag,
 };
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
@@ -41,11 +41,13 @@ pub struct Board {
     /// [`Play::sum`].
     pub sum: Option<Sum>,
     /// [`Play::near`].
-    pub near: Option<(Set, u8)>,
+    pub near: Option<Near>,
     /// [`Play::split`].
     pub split: Option<Split>,
     /// [`Play::delve`].
     pub delve: Set,
+    /// Whether delve can wait for the other parts.
+    pub late: bool,
     /// [`Play::help`].
     pub help: u64,
     /// [`Play::most`].
@@ -74,6 +76,7 @@ impl Board {
             field: 0,
             hand: 0,
             yard: 0,
+            again: 0,
             life: 0,
             pool: [0; mana::CELLS],
             spent: [0; PLAIN],
@@ -102,6 +105,7 @@ impl Board {
         near: None,
         split: None,
         delve: 0,
+        late: false,
         help: 0,
         most: u8::MAX,
         keep: 0,
@@ -202,6 +206,12 @@ impl Board {
             };
             self.seat.rows += 1;
         }
+        // Which of them were used since, by what they are here.
+        for x in (0..OBJS).filter(|x| s.again >> x & 1 != 0) {
+            let slot = from.seat.slots.get(x)?;
+            let mut here = self.seat.slots.iter().take(self.seat.objs.into());
+            self.state.again |= here.position(|s| s == slot).map_or(0, |y| 1 << y);
+        }
         Some(())
     }
 
@@ -231,6 +241,7 @@ impl Board {
             near: self.near,
             split: self.split,
             delve: self.delve,
+            late: self.late,
             help: self.help,
             most: self.most,
             keep: self.keep,

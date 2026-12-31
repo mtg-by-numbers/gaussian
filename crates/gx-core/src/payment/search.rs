@@ -270,7 +270,7 @@ impl Pos {
             s.life as u32,
             u32::from(self.owe) << 16 | u32::from(s.energy),
         ));
-        mix(self.left.into());
+        mix(two(self.left, s.again));
         for c in s.left.chunks(8) {
             mix(c.iter().fold(0, |w, &b| w << 8 | u64::from(b)));
         }
@@ -589,7 +589,8 @@ impl Search<'_, '_> {
         false
     }
 
-    /// Whether a use of `r` can be good for anything: its mana, life, or a card that it moves.
+    /// Whether a use of `r` can be good for anything: its mana, life, a card that it moves, or an object that it taps
+    /// for a part which untaps it.
     fn useful(&self, r: &Row) -> bool {
         let picks = at(&self.seat.pick, usize::from(r.pick).wrapping_sub(1));
         r.has(flag::OPEN) && self.guess.is_none()
@@ -598,6 +599,12 @@ impl Search<'_, '_> {
             || self.like.life && r.takes() < 0
             || self.like.moves(self.seat, r.own(), bit(r.obj))
             || r.n != 0 && self.like.moves(self.seat, r.picked(), picks)
+            || self.seat.heeds && self.open
+            || self
+                .ask
+                .play
+                .near
+                .is_some_and(|n| n.tapped & r.taps(picks) != 0)
     }
 
     /// Tries row `i` with every choice of `n` more of `set`, `got` chosen. Of objects that are alike
@@ -659,6 +666,7 @@ impl Search<'_, '_> {
             && (q.owe, q.left) == (p.owe, p.left)
             && State {
                 life: p.s.life,
+                again: p.s.again,
                 ..q.s
             } == p.s
     }

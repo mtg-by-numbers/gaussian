@@ -906,7 +906,8 @@ pub struct Ability<'a> {
     /// paying a cost (605.3a, 601.2g).
     pub mana: bool,
     /// Its effect: targets, ops, constants, registers and routine id; the
-    /// spell field `cost` is unused, `additional` holds no mana but [`Self::priced`] and [`Self::cut_left`],
+    /// spell field `cost` is unused, `additional` holds no mana but [`Self::priced`], [`Self::cut_left`] and
+    /// [`Self::place`],
     /// and `timing` is `Sorcery` for an ability activated only as a sorcery (CR 602.5d).
     pub effect: Spell<'a>,
     /// Its cost parts past mana and `{T}`, paid in the `Activate` frame's
@@ -953,7 +954,23 @@ impl Ability<'_> {
     #[inline]
     #[must_use]
     pub const fn with_priced(mut self, bits: u8) -> Self {
-        self.effect.additional = Self::priced_word(bits);
+        [self.effect.additional[0], self.effect.additional[1]] = [bits, 0];
+        self
+    }
+
+    /// Its place on its source, counted from 1, where an effect gave it: two equal ones that one permanent was given
+    /// are told apart by it (CR 113.2c, 602.5c). 0 for a printed one.
+    #[inline]
+    #[must_use]
+    pub const fn place(&self) -> u8 {
+        self.effect.additional[2]
+    }
+
+    /// The same ability at another [`Self::place`].
+    #[inline]
+    #[must_use]
+    pub const fn at_place(mut self, n: u8) -> Self {
+        self.effect.additional[2] = n;
         self
     }
 

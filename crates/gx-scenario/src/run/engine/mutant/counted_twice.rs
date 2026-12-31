@@ -126,7 +126,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-begun-while-no-life-can-be-paid-goes-on-the-stack", "a-real-kicker-beside-x-is-offered-where-a-lands-counters-pay-it"],
     ),
     (M::GraveyardPartsShareAKind, &["118.3"], &["a-noncreature-given-up-for-mana-is-one-of-any-three-cards-beside-three-creatures"]),
-    (M::FromElsewhereUnasked, &["601.2g"], &["a-real-spell-on-the-library-is-paid-with-what-a-mana-ability-puts-in-the-graveyard"]),
+    (M::FromElsewhereUnasked, &["601.2g"], &["a-real-spell-on-the-library-is-paid-with-what-a-mana-ability-puts-in-the-graveyard", "a-real-sorcery-in-a-graveyard-is-cast-with-mana-for-sorceries-alone"]),
     (M::CounterCostAskedApart, &["601.2g"], &["a-real-creature-given-up-for-mana-takes-a-minus-counter-from-another-one"]),
 ];
 

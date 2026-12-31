@@ -328,10 +328,11 @@ impl Ahead {
     pub fn hope(&self, end: &End, s: &State, mut there: There, mut units: u32) -> bool {
         // Energy, the battlefield and what is untapped only grow less.
         let zones = self.zones(s);
-        if !end.owed(&zones, self.life(end, s)) || !end.leave(&zones, 0).met() {
+        // Whatever is still there can get tapped.
+        if !end.owed(&zones, self.life(end, s), Set::MAX) || !end.leave(&zones, 0).met() {
             return false;
         }
-        let cards = (end.play.delve & zones.yard).count_ones();
+        let cards = (end.play.delve & zones.yard).count_ones() + end.gives();
         there.add(serves(1 << GENERIC), cards as u16);
         units += cards;
         let Some(things) = self.things(end, s) else {

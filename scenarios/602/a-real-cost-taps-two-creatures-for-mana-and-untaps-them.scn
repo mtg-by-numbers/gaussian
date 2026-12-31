@@ -1,0 +1,38 @@
+# {W}{W} is in the pool, and two creatures are due that are tapped and untap for the cost. Both are tapped for mana while the
+# ability is activated, and untap then (CR 601.2g, 602.2b, 701.26b).
+scenario a-real-cost-taps-two-creatures-for-mana-and-untaps-them
+cites 602.2b 701.26b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost mana oracle multiplayer
+def "Stand-in Festival" oracle 36a9de4c-8073-475d-8679-e50844eef09e
+def "Stand-in Druid" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Stand-in Festival" as @f
+card p1 battlefield "Stand-in Druid" as @e
+card p1 battlefield "Stand-in Druid" as @g
+mana p1 {W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @f 1
+
+[actions]
+p1 activate @f ability 1
+p1 activate @e
+p1 activate @g
+p1 choose @e
+p1 choose @g
+
+[expect]
+tapped @f
+untapped @e
+untapped @g
+pool p1 2

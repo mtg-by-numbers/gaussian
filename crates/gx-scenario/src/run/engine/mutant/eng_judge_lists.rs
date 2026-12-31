@@ -70,6 +70,10 @@ group! {
     /// restricted mana there too (wrong, CR 106.6).
     CostsShareALineBesideRestrictedMana,
     ManaPotentialDistinctUnread,
+    /// CR 106.7, 700.5: mana that counts devotion is of no type.
+    ManaPotentialDevotionUnread,
+    /// CR 106.7, 119.1: mana that counts a life total is of no type.
+    ManaPotentialLifeUnread,
     PayWindowListsWhatItPaysFor,
     ManaAbilityXTooSmall,
     /// The X of a mana ability is asked for with its mana already there (CR 602.2b, 605.3a).
@@ -186,6 +190,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ListedXNotSearched, "listed-x-not-searched"),
     (M::ManaAbilityXBetweenUnjudged, "mana-ability-x-between-unjudged"),
     (M::ManaPotentialDistinctUnread, "mana-potential-distinct-unread"),
+    (M::ManaPotentialDevotionUnread, "mana-potential-devotion-unread"),
+    (M::ManaPotentialLifeUnread, "mana-potential-life-unread"),
     (M::PayWindowListsWhatItPaysFor, "pay-window-lists-what-it-pays-for"),
     (M::ManaAbilityXTooSmall, "mana-ability-x-too-small-is-offered"),
     (M::ManaAbilityXAsksForItsMana, "mana-ability-x-asks-for-its-mana"),
@@ -489,6 +495,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ListedXNotSearched, &["601.2g"], &["a-real-spell-with-x-and-a-colour-is-cast-with-a-lands-counters"]),
     (M::ManaAbilityXBetweenUnjudged, &["602.2b"], &["a-real-land-is-not-asked-for-more-counters-than-too-few"]),
     (M::ManaPotentialDistinctUnread, &["601.2g"], &["a-real-artifact-pays-five-colours-with-five-basic-land-types"]),
+    (M::ManaPotentialDevotionUnread, &["106.7"], &["a-real-land-that-counts-devotion-could-produce-the-colour-of-a-symbol"]),
+    (M::ManaPotentialLifeUnread, &["106.7"], &["a-real-land-that-counts-life-could-produce-any-colour"]),
     (M::PayWindowListsWhatItPaysFor, &["605.3c"], &["a-real-mana-ability-does-not-pay-for-itself"]),
     (M::ManaAbilityXAsksForItsMana, &["602.2b"], &["a-real-ability-asks-for-its-counters-before-its-mana-is-made"]),
     (M::ManaAbilityXTooSmall, &["601.2g"], &["a-real-spell-is-paid-for-in-the-window-with-the-counters-that-its-player-names"]),
@@ -528,6 +536,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ListedXNotSearched, "gx-core::control::cast::list_help"),
     (M::ManaAbilityXBetweenUnjudged, "gx-core::control::question::packed::window"),
     (M::ManaPotentialDistinctUnread, "gx-core::control::activate::potential::branch::cond"),
+    (M::ManaPotentialDevotionUnread, "gx-core::control::activate::potential::branch::cond"),
+    (M::ManaPotentialLifeUnread, "gx-core::control::activate::potential::branch::cond"),
     (M::PayWindowListsWhatItPaysFor, "gx-core::control::question::packed::window"),
     (M::AnnouncedJudgeUnasked, "gx-core::control::question::ask"),
     (M::AnnouncedXOfOwnCostUnread, "gx-core::control"),

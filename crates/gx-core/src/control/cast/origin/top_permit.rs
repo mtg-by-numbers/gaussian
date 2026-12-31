@@ -1217,6 +1217,7 @@ pub(in crate::control) use look::{look, look_between};
 mod any_type;
 pub(in crate::control::cast) mod cost;
 pub(in crate::control::cast) mod each_turn;
+pub(in crate::control) use any_type::sources as spend_sources;
 pub(in crate::control::cast) use any_type::{how, let_by_effect, listed, on_stack};
 
 #[cfg(test)]

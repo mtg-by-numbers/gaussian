@@ -1,0 +1,27 @@
+# A creature as large as the number of creatures is the only one with power 4. The spell needs one unit more than the lands
+# make, and only a creature given up makes it: then none is large enough.
+scenario a-real-cost-of-a-large-creature-is-not-paid-with-one-that-the-mana-makes-smaller
+cites 601.2h
+source cr-rule 601.2h
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card Spell" oracle 8dd5b7d5-3d92-40e2-9572-bf70ae591bed
+def "Card Pyre" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card Tally" oracle ea384b0d-3091-4d50-b15f-1f6763647b7c
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Card Pyre"
+card p1 battlefield "Card Tally"
+card p1 battlefield "Card Bear" x 3
+card p1 battlefield "Green Land" x 3
+card p1 library "Card Bear" x 5
+card p2 library "Card Bear" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s

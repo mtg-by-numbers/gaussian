@@ -1,0 +1,34 @@
+# A creature that has the activated abilities of the creature cards in all graveyards has the one of each of two equal
+# cards: "activate only once each turn" binds each apart, for a mana ability too.
+scenario a-real-creature-with-two-equal-mana-abilities-of-cards-uses-each-once
+cites 602.5c
+source cr-rule 602.5c
+seats 2
+format duel
+tag payment oracle
+def "Husk Drinker" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Thorn Hedge" oracle 3a21a6ae-b2f2-4f0c-acfd-5f3e8d63fd2f
+
+[setup]
+card p1 battlefield "Husk Drinker" as @o
+card p1 graveyard "Thorn Hedge"
+card p2 graveyard "Thorn Hedge"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o ability 0
+
+[expect]
+not-offered activate @o 0
+offered activate @o 1
+
+[actions]
+p1 activate @o ability 1
+
+[expect]
+not-offered activate @o 0
+not-offered activate @o 1
+pool p1 2

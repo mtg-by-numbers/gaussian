@@ -41,6 +41,8 @@ pub(super) struct Rec {
     pub goes: (bool, bool),
     /// Whether it can be begun, and be paid for once its source has left ([`Seat::begun`]).
     pub early: bool,
+    /// Whether it is under way on the game's own frame, its mana cost paid: the rest of it is made.
+    pub rest: bool,
 }
 
 impl Rec {
@@ -51,6 +53,13 @@ impl Rec {
             ability,
             ..Self::default()
         }
+    }
+
+    /// The rest of an ability under way, which picks the object in `pick` next.
+    pub fn rest(slot: u16, ability: u8, pick: u16) -> Self {
+        let mut one = Self::one(slot, ability);
+        (one.picks[0], one.n, one.rest) = (pick, 1, true);
+        one
     }
 
     /// Whether the object in `slot` leaves for it.
@@ -124,6 +133,7 @@ impl Log {
             way: None,
             goes: (false, false),
             early: false,
+            rest: false,
         }; RECS],
         n: 0,
         pay: [(0, 0); PAYS],

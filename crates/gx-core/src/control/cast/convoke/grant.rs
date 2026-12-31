@@ -114,8 +114,12 @@ impl TapPay {
 
     /// Whether the spell's own or granted delve helps too (CR 702.66a).
     pub(crate) fn delves(self, prog: &dyn Program) -> bool {
-        self.grants & grant::DELVE != 0
-            || (self.printed && super::super::delve::has_delve(prog, self.face.0, self.face.1))
+        self.grants & grant::DELVE != 0 || self.own_delve(prog)
+    }
+
+    /// Whether the spell's own delve helps.
+    pub(crate) fn own_delve(self, prog: &dyn Program) -> bool {
+        self.printed && super::super::delve::has_delve(prog, self.face.0, self.face.1)
     }
 
     /// The spell's card and face.

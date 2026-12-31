@@ -412,7 +412,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
         && !{
-            cx.env.asker = costs::asker(cx, slot, ab, at);
+            cx.env.asker = costs::asker(cx, slot, ab);
             let ready = targets::ready(cx, seat, slot, ab);
             cx.env.asker = 0;
             ready
@@ -474,7 +474,7 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 113.10, 201.5a: a part that takes the object that gave the ability asks which one that is, for each
     // ability anew: one may be asked about while another one's payment is tried.
     if !ab.costs.is_empty() && gx_prog::spell::takes_giver(ab.costs) {
-        return costs::with_giver(cx, (slot, at), ab, |cx| {
+        return costs::with_giver(cx, slot, ab, |cx| {
             Ok(cx.cost_giver != 0 && pays_parts(cx, (seat, slot, at), ab, paying, af)?)
         });
     }
@@ -504,7 +504,7 @@ fn pays_parts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         [] => true,
         // A crew cost alone (CR 702.122a): one walk serves the whole listing.
         [l] if l.kind == leg::TAP_POWER => costs::crew_payable(cx, (seat, slot), l, &mut af.crew),
-        _ => costs::payable_at(cx, seat, slot, ab, at),
+        _ => costs::payable(cx, seat, slot, ab),
     };
     if !paid {
         // CR 601.2g: what is wanting may be there once the mana is made.
@@ -790,7 +790,7 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !try_ready_in(cx, seat, slot, asked, false, &mut Afford::new(), at)? {
         return Err(StepError::OutOfRange);
     }
-    let grant = costs::grant_key(cx, slot, &ab, at);
+    let grant = costs::grant_key(cx, slot, &ab);
     costs::told(cx, (slot, at), &ab, grant)?;
     let inc =
         cx.g.regions()

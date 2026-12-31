@@ -56,9 +56,13 @@ impl Like {
         if let Some(p) = play.sum {
             out.wants(p.from as u8, p.set);
         }
-        out.hand |= play.near.map_or(0, |n| n.0);
+        out.hand |= play.near.map_or(0, |n| n.now);
         let wanted = Wanted::new(seat, play, rows, help);
-        out.free = free(seat, rows, &wanted);
+        if seat.heeds {
+            (out.hand, out.yard) = (Set::MAX, Set::MAX);
+        } else {
+            out.free = free(seat, rows, &wanted);
+        }
         out.life = wanted.life;
         for x in 0..usize::from(seat.objs).min(OBJS) {
             let same = |&y: &usize| {
@@ -122,13 +126,13 @@ impl Like {
             first, seat.field, seat.hand, seat.yard, seat.card, play.delve, play.keep,
         ];
         // Nobody knows whether two open steps come to the same.
-        let open = (seat.tap_open | seat.go_open) & (a | b) == 0;
+        let open = (seat.tap_open | seat.go_open) & (a | b) == 0 && !seat.heeds;
         let (mine, other) = (self.rows(seat, x), self.rows(seat, y));
         if !open
             || mine.len() != other.len()
             || !sets.iter().all(|&s| both(s))
             || !play.own.iter().all(|p| both(p.set))
-            || !play.near.is_none_or(|n| both(n.0))
+            || !play.near.is_none_or(|n| both(n.now) && both(n.tapped))
             || !(play.sum)
                 .is_none_or(|p| both(p.set) && at(&p.of, x) == at(&p.of, y) && p.alike(x, y))
         {
@@ -178,6 +182,7 @@ impl Like {
             && both(s.field)
             && both(s.hand)
             && both(s.yard)
+            && both(s.again)
             && self
                 .rows(seat, x)
                 .iter()
@@ -238,7 +243,7 @@ impl Wanted {
         if let Some(p) = play.sum {
             out.takes(p.goes, p.set);
         }
-        out.here |= play.near.map_or(0, |n| n.0);
+        out.here |= play.near.map_or(0, |n| n.now | n.tapped);
         out.tap |= bits(help).fold(0, |s, i| s | bit(at(&seat.row, i).obj));
         out.here |= out.tap;
         out

@@ -169,7 +169,7 @@ pub(in super::super) fn only_taps_given<
     bar: &Bar,
 ) -> bool {
     let kept = bar.outer_reserved().map(Outer::untapped);
-    bar.given().is_some() && !super::payable_without(cx, seat, slot, ab, (kept, None), 0)
+    bar.given().is_some() && !super::payable_without(cx, seat, slot, ab, (kept, None))
 }
 
 /// How many payments further out are read ([`further`]): a mana ability, the one it pays for
@@ -246,7 +246,7 @@ pub(in super::super) fn spares_outer<
     match bar.outer_reserved() {
         // Engine point (CR 118.3): the kept source counts as a candidate.
         Some(kept) if !ab.costs.is_empty() && !gx_state::mutant::on("outer-source-counted") => {
-            super::payable_without(cx, seat, slot, ab, (Some(kept), None), 0)
+            super::payable_without(cx, seat, slot, ab, (Some(kept), None))
         }
         _ => true,
     }

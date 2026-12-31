@@ -2,7 +2,8 @@
 # land itself and a creature are due. One creature makes {G} and could be sacrificed after that; the grove
 # gave it up for {G} instead of the other. The land could still make the second {G}, but the third would
 # take the creature that is left. That creature's mana ability also gives life, and while it is there the
-# creatures are larger: the choice does not tell that the payment is lost.
+# creatures are larger; and the grove takes an artifact too, which is chosen after it: the choice of the
+# creature does not tell that the payment is lost.
 scenario an-ability-whose-creature-to-sacrifice-went-for-mana-can-be-given-up
 cites 602.2b
 source cr-rule 602.2b
@@ -11,7 +12,8 @@ format duel
 tag activate mana
 def "Green Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {G} static pump +1/+1 your-creatures
 def "Plain Bear" creature 2/2
-def "Dark Grove" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Dark Grove" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature" cost sacrifice 1 "artifact"
+def "Spare Relic" artifact
 def "Old Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {G}{G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this cost sacrifice 1 "creature"
 
 [setup]
@@ -19,6 +21,8 @@ card p1 battlefield "Green Elder" as @elder
 card p1 battlefield "Dark Grove" as @grove
 card p1 battlefield "Old Land" as @land
 card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Spare Relic" as @relic
+card p1 battlefield "Spare Relic"
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -28,6 +32,7 @@ priority p1
 p1 activate @land ability 1
 p1 activate @grove ability 0
 p1 choose @elder
+p1 choose @relic
 
 [expect]
 decision p1 choose

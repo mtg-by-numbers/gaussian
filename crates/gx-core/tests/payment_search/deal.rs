@@ -6,7 +6,7 @@ use gx_core::mana::typed;
 use gx_core::payment::board::Board;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{
-    FEES, Fee, Goes, OBJS, Own, Plain, Play, Row, Seat, Set, State, Sum, Yield, Zone, flag, how,
+    FEES, Fee, Goes, Near, OBJS, Own, Plain, Play, Row, Seat, Set, State, Sum, Yield, Zone, flag, how,
 };
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
@@ -26,7 +26,7 @@ pub struct Table {
     pub energy: u16,
     pub own: Vec<Own>,
     pub sum: Option<Sum>,
-    pub near: Option<(u32, u8)>,
+    pub near: Option<Near>,
     pub delve: u32,
     help: u64,
     most: u8,
@@ -142,6 +142,7 @@ impl Table {
             near: self.near,
             split: None,
             delve: self.delve,
+            late: true,
             help: self.help,
             most: self.most,
             keep: self.keep,
@@ -168,6 +169,7 @@ impl Table {
             sum: self.sum,
             near: self.near,
             delve: self.delve,
+            late: true,
             help: self.help,
             most: self.most,
             keep: self.keep,
@@ -208,7 +210,11 @@ impl Table {
             p.with[..n as usize].reverse();
             p.with.iter_mut().for_each(|w| *w = set(*w));
         }
-        t.near = t.near.map(|(of, k)| (set(of), k));
+        t.near = t.near.map(|p| Near {
+            now: set(p.now),
+            tapped: set(p.tapped),
+            ..p
+        });
         a.slots[..n as usize].reverse();
         let rows = usize::from(a.rows);
         a.row[..rows]
@@ -671,7 +677,15 @@ impl Table {
             });
         }
         if d.often(6) {
-            self.near = Some((d.some(self.seat.objs), 1 + d.below(2)));
+            let now = d.some(self.seat.objs);
+            // Some parts untap what they pick: those take a permanent that is tapped, then or now.
+            let untaps = d.often(2);
+            let tapped = self.seat.field & !self.state.tapped;
+            self.near = Some(Near {
+                now: if untaps { now & self.state.tapped } else { now },
+                tapped: if untaps { d.some(self.seat.objs) & tapped } else { 0 },
+                n: 1 + d.below(2),
+            });
         }
     }
 
@@ -725,7 +739,10 @@ impl Table {
         });
         self.sum = (self.sum)
             .filter(|p| can(p, p.there(&s) & !if p.taps { taps } else if p.spares() { 0 } else { gone }));
-        let near = |n: &(u32, u8)| (n.0 & (s.field | s.hand)).count_ones() >= n.1.into();
+        let near = |n: &Near| {
+            let there = n.now & (s.field | s.hand) | n.tapped & s.field & s.tapped;
+            there.count_ones() >= n.n.into()
+        };
         self.near = self.near.filter(near);
         self.state = at;
         (self.total != [0; 8]).then_some(self)

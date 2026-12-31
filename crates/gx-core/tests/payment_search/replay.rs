@@ -1,7 +1,7 @@
 //! Plays a plan on the working state, by the words of the table alone.
 
 use gx_core::payment::search::{Ask, Move, Plan, Use};
-use gx_core::payment::table::{Goes, OWN, Own, Row, Set, State, Sum, Zone, flag, how};
+use gx_core::payment::table::{Goes, Near, OWN, Own, Row, Set, State, Sum, Zone, flag, how};
 use gx_state::event::mana;
 
 use super::deal::meets;
@@ -117,17 +117,15 @@ fn add(ask: &Ask, r: &Row, m: &Move, s: &mut State) -> Result<(), String> {
 }
 
 /// Whether `r`, whose source has left and was one of `first`, can have been begun before that and
-/// be paid for now (CR 113.7a, 602.2b, 605.3a). With two such steps, `before` of them already, one had
-/// to be inside the other: no plan has that. Nor was it begun again if a use of it, by whichever row,
-/// took its source, in the `steps` before (CR 605.3c).
+/// be paid for now (CR 113.7a, 602.2b, 605.3a). With two such steps one had to be inside the other
+/// ([`nests`]). Nor was it begun again if a use of it, by whichever row, took its source, in the `steps`
+/// before (CR 605.3c).
 pub fn late(
     (ask, first): (&Ask, Set),
     r: &Row,
     s: &State,
     steps: &[Move],
-    before: &mut u32,
 ) -> bool {
-    *before += 1;
     let took = |m: &Move| {
         let q = &ask.seat.rows()[usize::from(m.row)];
         let picked = q.picked() != Goes::Stays && m.picks >> r.obj & 1 != 0;
@@ -138,20 +136,54 @@ pub fn late(
         && alone(ask.seat, r)
         && r.flags & flag::OPEN == 0
         && affords(ask.seat, r, s)
-        && *before == 1
+        && nests((ask, first), steps, r)
         && !steps.iter().any(took)
 }
 
-/// How many abilities of objects that had left were used on the way to `s`, or took their source away: with
-/// one of them no other can be paid for so.
-pub fn used(first: Set, s: &State) -> u32 {
-    (first & !s.field & s.tapped).count_ones()
+/// Whether the abilities that were paid for after their source had left, `r` after `steps` the last of them, can
+/// all have been begun before that: each inside those that were begun before it and are paid for later, and after
+/// its own last use (CR 605.3c). A place `g` is just before step `g`.
+fn nests((ask, first): (&Ask, Set), steps: &[Move], r: &Row) -> bool {
+    let seat = ask.seat;
+    let mut left = [usize::MAX; 32];
+    let mut used = std::collections::BTreeMap::new();
+    for (x, l) in left.iter_mut().enumerate() {
+        if first & !ask.state.field & 1 << x != 0 {
+            *l = 0;
+        }
+        if ask.state.again & 1 << x != 0 {
+            for q in seat.rows().iter().filter(|q| usize::from(q.obj) == x) {
+                used.insert((q.obj, q.ability), 1);
+            }
+        }
+    }
+    let mut lates: Vec<(usize, usize)> = Vec::new();
+    let rows = steps.iter().map(|m| (seat.rows()[usize::from(m.row)], m.picks));
+    for (i, (q, picks)) in rows.chain([(*r, 0)]).enumerate() {
+        let from = left[usize::from(q.obj)];
+        if from != usize::MAX {
+            let mut at = from;
+            while let Some(&(_, b)) = lates.iter().find(|&&(paid, b)| at <= paid && b < at) {
+                at = b;
+            }
+            if used.get(&(q.obj, q.ability)).is_some_and(|&u| u > at) {
+                return false;
+            }
+            lates.push((i, at));
+        }
+        used.insert((q.obj, q.ability), i + 1);
+        let goes = |g: Goes, set: Set| if matches!(g, Goes::Stays) { 0 } else { set };
+        let gone = seat.field & (goes(q.own(), 1 << q.obj) | goes(q.picked(), picks));
+        for (_, l) in left.iter_mut().enumerate().filter(|(x, _)| gone >> x & 1 != 0) {
+            *l = i.min(*l);
+        }
+    }
+    true
 }
 
 /// Plays `plan` from the position of `ask` to the end; `first`: the battlefield when the payment began.
 pub fn replay(ask: &Ask, first: Set, plan: &Plan) -> Result<(), String> {
     let (seat, play, mut s) = (ask.seat, ask.play, *ask.state);
-    let mut lates = used(first, &s);
     for (i, m) in plan.steps().iter().enumerate() {
         let r = seat.rows().get(usize::from(m.row)).ok_or("no such row")?;
         let help = seat
@@ -177,7 +209,7 @@ pub fn replay(ask: &Ask, first: Set, plan: &Plan) -> Result<(), String> {
             paired(paid.len(), wants.len(), &pays),
             "step {i}: the fee is not paid by {paid:x?}"
         );
-        let can = seat.can(r, &s) || late((ask, first), r, &s, &plan.steps()[..i], &mut lates);
+        let can = seat.can(r, &s) || late((ask, first), r, &s, &plan.steps()[..i]);
         must!(can, "step {i} can't be used");
         let picks = m.picks & !seat.can_pick(r, &s) == 0 && m.picks.count_ones() == r.n.into();
         must!(picks, "step {i} picks what it can't");
@@ -264,7 +296,10 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
     if play.sum.is_some_and(|p| !p.taps) {
         gone |= plan.sum;
     }
-    let near = |(set, n): (u32, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();
+    let near = |n: Near| {
+        let there = n.now & (s.field | s.hand) | n.tapped & s.field & s.tapped;
+        there.count_ones() >= n.n.into()
+    };
     must!(play.near.is_none_or(near), "what the cost shows is gone");
     must!(
         plan.delve & !(play.delve & s.yard) == 0 && plan.delve & gone == 0,
@@ -283,7 +318,15 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
         (_, Some(m)) => wants[w] == 7 || wants[w] < 6 && m >> wants[w] & 1 != 0,
         _ => wants[w] == 7,
     };
-    let all = cards + plan.delve.count_ones() as usize;
+    // CR 601.2h, 702.66a: delve comes last, and takes what a part put into the graveyard too.
+    let parts = play.own.iter().zip(&plan.own);
+    let puts = parts.filter(|(p, _)| matches!(p.goes, Goes::Yard) && !matches!(p.from, Zone::Yard));
+    let came = puts.fold(0, |a, (_, x)| a | x) & seat.card & play.delve;
+    let alone = play.sum.is_none() && !play.own.iter().any(Own::digs);
+    let came = if alone { came } else { 0 };
+    let named = cards + plan.delve.count_ones() as usize;
+    let missing = wants.len().saturating_sub(named);
+    let all = named + missing.min(came.count_ones() as usize);
     must!(
         paired(all, wants.len(), &pays),
         "the total {:?} is not paid by {paid:x?} and {masks:x?}",

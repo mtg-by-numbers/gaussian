@@ -393,6 +393,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AnyManaIgnored,
         &["609.4b"],
         &[
+            "a-real-evoke-card-in-a-hand-is-cast-for-its-evoke-cost-with-mana-of-any-type",
+            "a-real-evoke-spell-cast-with-mana-of-any-type-is-cast-for-its-evoke-cost-when-that-is-chosen",
+            "a-real-evoke-spell-cast-with-mana-of-any-type-is-cast-for-its-mana-cost-when-that-is-chosen",
+            "a-real-kicked-spell-is-offered-for-a-target-that-its-kicker-paid-with-mana-of-any-color-gives-it",
             "spend-mana-of-any-type-on-spells-cast-from-the-top",
             "mana-a-tapped-creature-gives-pays-as-any-type-for-a-convoke-spell",
             "mana-of-any-type-pays-for-a-mode-with-a-cost-of-its-own",

@@ -250,7 +250,7 @@ pub(in crate::control) fn one<
     run(cx, depth, say)
 }
 
-/// Makes the rest of the mana ability in frame `f`, which is on top and whose mana is in the pool. Only
+/// Makes the rest of the mana ability in frame `f`, which is on top and whose mana is in the pool or paid. Only
 /// inside [`within`].
 pub(in crate::control) fn ended<
     'a,
@@ -275,7 +275,9 @@ pub(in crate::control) fn ended<
     let at = usize::from(f.at) + activate::FLAGS;
     let flags = cx.read(at, 1) & !u64::from(activate::flag::MARKED);
     cx.set(at, 1, flags)?;
-    cx.set_pc(f.at, activate::stage::PAY)?;
+    if f.pc != activate::stage::COSTS {
+        cx.set_pc(f.at, activate::stage::PAY)?;
+    }
     run(cx, depth, say)
 }
 

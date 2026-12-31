@@ -269,6 +269,11 @@ fn found((from, s): (&Ask, &State), set: u64, to: (&Board, Set)) -> Option<u64> 
     Some(out)
 }
 
+/// Engine point (CR 601.2g, wrong): a step that is taken now has the mana of plain sources made before it.
+fn later_first() -> bool {
+    gx_state::mutant::on("pay-window-step-taken-after-the-lands")
+}
+
 /// Whether two boards are the same, whether their mana is made already or not.
 fn equal(a: &Board, b: &Board) -> bool {
     let bare = |b: &Board| {
@@ -385,8 +390,9 @@ impl Search<'_, '_> {
             let mut there = None;
             let mut came = self.go_on(&way_to, way, (false, &mut there), after);
             // The step may have taken plain sources away, or put others in their place: their mana was
-            // to be made before it.
-            if let (Came::Not, Some(_)) = (&came, &there) {
+            // to be made before it. Nothing is made before a step that is taken now.
+            let now = self.next.first.is_some() && t.depth == 0 && !later_first();
+            if let (Came::Not, Some(_), false) = (&came, &there, now) {
                 match way_to.floats(self.ask) {
                     Some(all) if all.m != way_to.m => {
                         came = self.go_on(&all, way, (true, &mut there), after);

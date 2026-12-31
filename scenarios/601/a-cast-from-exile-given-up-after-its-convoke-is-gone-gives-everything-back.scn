@@ -1,6 +1,7 @@
 # Four seats. A creature (Oracle id 18e856b5-aab7-4802-8cec-1d44dd95d9f7) gives convoke to spells p1 casts from exile.
 # It is sacrificed for mana during such a cast, so the red mana cannot be paid any more. p1 gives the cast up: the
 # creature is back, the card is in exile and may be played, the pool is empty, nothing is tapped (CR 702.51a, 734.1).
+# p1 has more permanents than the payment search looks through, so it can't tell that this choice loses the payment.
 scenario a-cast-from-exile-given-up-after-its-convoke-is-gone-gives-everything-back
 cites 601.2h
 source cr-rule 601.2h
@@ -19,6 +20,7 @@ mana p1 {5}{B}{B}{B}
 card p1 battlefield "Stand-in Giant" as @r
 card p1 battlefield "Stand-in Bear" as @g
 card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" x 32
 card p1 library "Stand-in Shock" as @shock
 card p1 library "Filler Card" x 6
 card p2 library "Filler Card" x 8

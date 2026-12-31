@@ -1,0 +1,41 @@
+# The colours of one given mana ability share its one use each turn; the equal ability of another card has its own.
+scenario a-real-creature-uses-one-colour-of-each-of-two-equal-given-mana-abilities
+cites 602.5b 602.5c
+source cr-rule 602.5c
+seats 2
+format duel
+tag payment oracle
+def "Husk Drinker" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Dune Scout" oracle 24ee57b5-a505-4264-97ca-8b8dfb12298e
+
+[setup]
+card p1 battlefield "Husk Drinker" as @o
+card p1 graveyard "Dune Scout"
+card p2 graveyard "Dune Scout"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o ability 0
+
+[expect]
+not-offered activate @o 0
+not-offered activate @o 1
+not-offered activate @o 2
+offered activate @o 3
+offered activate @o 4
+offered activate @o 5
+
+[actions]
+p1 activate @o ability 4
+
+[expect]
+not-offered activate @o 0
+not-offered activate @o 1
+not-offered activate @o 2
+not-offered activate @o 3
+not-offered activate @o 4
+not-offered activate @o 5

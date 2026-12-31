@@ -1,5 +1,5 @@
-# p2's creature makes a player who aims a spell at it lose 3 life. p1 does, and then gives up, for mana,
-# the only source of the {R} the spell costs: the cast is reversed, and nothing is left of the target it
+# p2's creature makes a player who aims a spell at it lose 3 life. p1 does, and then asks the only
+# source of the {R} the spell costs for white: the cast is reversed, and nothing is left of the target it
 # chose (CR 734.1). Cast again and paid for, it is heard once (CR 601.2c, 603.2).
 scenario a-cast-taken-back-leaves-no-trigger-of-the-target-it-chose
 cites 734.1
@@ -9,16 +9,12 @@ format duel
 tag cast mana rollback trigger target
 def "Stand-in Wyrm" creature 3/3 triggered targeted-by-opponent from "creature you-control" "LOSE_LIFE ctx.event_a, #3; RET"
 def "Soft Glow" instant cost {R} target creature does "GAIN_LIFE ctx.controller, #2; RET"
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} static pump +1/+1 your-creatures
-def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
-def "Spare Relic" artifact
+def "Split Spring" artifact activated {T} "CHOOSE_VALUE r0, #261, ctx.controller; ADD r1, r0, #288; MUL r2, r1, #256; ADD_MANA ctx.controller, r2; RET" cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
 
 [setup]
 card p2 battlefield "Stand-in Wyrm" as @s
 card p1 hand "Soft Glow" as @glow
 card p1 battlefield "Split Spring" as @spring
-card p1 battlefield "Old Altar" as @altar
-card p1 battlefield "Spare Relic"
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -26,8 +22,8 @@ priority p1
 
 [actions]
 p1 cast @glow target @s
-p1 activate @altar ability 0
-p1 choose @spring
+p1 activate @spring ability 0
+p1 choose 0
 
 [expect]
 zone @glow hand
@@ -39,7 +35,6 @@ decision p1 priority main1
 [actions]
 p1 cast @glow target @s
 p1 activate @spring ability 1
-p1 choose done
 
 [expect]
 count p1 stack 1

@@ -354,7 +354,8 @@ pub fn ability_at<'p>(
         .filter(|_| has_sub)
         .map_or(0, |e| basic_mana_mask(prog, &e, face));
     let granted = granted_abilities(prog, v, si).filter(|_| !granted_ignored());
-    (granted.chain(basic_abilities(basic)).nth(j)).map(|ab| with_source_cost(prog, face, ab))
+    let given = |ab| with_source_cost(prog, face, ab).at_place(i.saturating_add(1));
+    granted.chain(basic_abilities(basic)).nth(j).map(given)
 }
 
 /// The most granted abilities a [`Reader`] holds.
@@ -425,7 +426,8 @@ impl Reader {
             .get(..usize::from(self.n))
             .and_then(|r| r.get(usize::from(j)))
         {
-            Some(&r) => (prog.ability_by_routine(r)).map(|ab| with_source_cost(prog, face, ab)),
+            Some(&r) => (prog.ability_by_routine(r))
+                .map(|ab| with_source_cost(prog, face, ab).at_place(i.saturating_add(1))),
             None => basic_abilities(self.basic).nth(usize::from(j.saturating_sub(self.n))),
         }
     }

@@ -1103,7 +1103,7 @@ known" leaves it on.
 
 **A source that is off can still start.** The walk counts no source whose condition fails now (CR
 602.5b). Where a payment can make the condition hold, as when an artifact given up for mana adds to a
-power that is counted, the walk notes that it left the source out (`costs::payable_at`), and the search
+power that is counted, the walk notes that it left the source out (`costs::payable`), and the search
 is asked. A count of permanents by what they are only grows less while a cost is paid
 (`requires::stays_off`), so it notes nothing.
 
@@ -1876,7 +1876,7 @@ records are compared with.
 
 `gx_core::payment` holds what a seat's mana abilities cost and add as flat records, and what one
 step does to them: `payment::table::Seat` (824 bytes, one row of 10 bytes for each way to use an
-ability) and `payment::table::State` (120 bytes, the position).
+ability) and `payment::table::State` (124 bytes, the position).
 `control::activate::rows::build` makes both from the board, and is where the rules are:
 
 - A row is the ability's cost parts by their entries ([Cost parts](#cost-parts)): its `{T}`, life or
@@ -1937,6 +1937,9 @@ ability) and `payment::table::State` (120 bytes, the position).
   open (`rows::total`, `rows::reads`).
 - A condition leaves the steps open that change what its row says it looks at, and no others
   (`gx_prog::touch`).
+  An open row without a mana cost that looks at sizes, or counts what is there, is asked by the rules code
+  with every step before it made, so that it opens none of them; no object is like another then, and no row
+  is free (`Seat::heeds`; CR 602.5).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
   What the play costs is read again on the board after it, of the ability as it was announced before the step
   (`packed::Announced`): what gave it may be gone, and its place be another ability's (CR 602.2b, 113.7a).
@@ -2022,7 +2025,8 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   exiles cards of a total mana value (`Play::sum`; CR 702.194a, 701.59a). At the end of a way to pay, the search
   tries the object that adds the most for it first, and leaves one for the mana or for another part only with all
   that could do the same there. A part that shows a card or puts counters on a creature asks only that so many are
-  still there (`Play::near`; CR 701.4a, 701.68a). A question has room for one part of each of the two kinds.
+  still there (`Play::near`; CR 701.4a, 701.68a). For a part that untaps them, one that is untapped counts once
+  a step taps it: a creature is tapped for mana and untapped for the cost (CR 601.2g, 602.2b). A question has room for one part of each of the two kinds.
 - **A part whose objects go together.** "Discard three cards with different names", "exile two cards from a single
   graveyard" is a part of its own kind (`Takes::Group` in `crates/gx-prog/src/part.rs`), with the relation that every two of its objects
   stand in (`flag::TOGETHER`; CR 201.2a, 201.2b, 404.2). One function says it of two objects
@@ -2065,8 +2069,10 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   told, every step that can change it is open too (`packed::read`), so none is made ahead of it.
 - **An ability whose source leaves.** An ability with a mana cost, no `{T}` and a source that stays can be
   announced, its source given up for the mana that pays it, and paid then (CR 113.7a, 602.2b, 605.3a),
-  once (605.3c), and not if that ability itself gave its source up, by whichever of its rows. The records
-  can't always tell: with a second such ability, a row of several types that may be several abilities, or
+  once (605.3c), and not if that ability itself gave its source up, by whichever of its rows. Of two such
+  abilities one was begun inside the other: the one paid for last was begun first, so it was not used once a
+  source of the two had left (`State::again`). The records can't always tell: with a third such ability used
+  since, two on one source, a row of several types that may be several abilities, or
   a limit that may be a counter on the source, a way that needs it is `Limit(Open)`. So is a no after an
   open step that leaves such an ability with another cost, other mana or other uses.
   The table after an open step keeps the abilities of a source that the way to it gave up
@@ -2083,9 +2089,13 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 - **A cost that fills the graveyard.** The costs are paid in any order (CR 601.2h), so a card that one
   part of the play's own cost puts into the graveyard, as the land discarded for retrace, can be taken from
   there by another. The end of the search looks for that where the parts are not paid without it
-  (`End::leave`): so many of the two are then one part, which takes a card for both. Where such a card could
-  pay for delve or for a part that asks for a total too, or for more than one part, a way without it is a
-  way, and none is not known (`Feeds::More`). A cast pays the parts that take from the graveyard last.
+  (`End::leave`): so many of the two are then one part, which takes a card for both. A card that
+  one part puts there also pays one generic mana with delve (`Feeds::Delve`, `End::fed`; CR 702.66a). The window
+  ends then with that mana unpaid (`cast::delve::after::owed`), the pool pays the rest, and the cards to exile
+  are one more part of the cast's own cost, the last (`after::leg`). Where such a card could pay for
+  a part that asks for a total too, or for more than one part, or for delve beside a part that takes cards of
+  the graveyard, a way without it is a way, and none is not known (`Feeds::More`). A cast pays the parts that
+  take from the graveyard last.
 - **A full pool.** The pool holds 12 kinds of mana. Where a way does not fit, the answer is
   `Limit(Pool)` unless another way does.
 

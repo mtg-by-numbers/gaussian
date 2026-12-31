@@ -1,0 +1,29 @@
+scenario a-cast-is-offered-where-the-small-creature-is-given-up-first-for-the-total-power-of-a-mana-ability
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+def "Card A" oracle 1d614b37-d578-4f35-8fd8-3c7800d5f742
+def "Card B" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
+def "Card C" oracle 128b6751-4b47-4d7d-895e-c5d85776f6c4
+def "Card D" oracle c0e6ae0f-6cf7-48ca-acb8-73d4c38b9005
+def "Card E" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Card F" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+
+[setup]
+card p1 hand "Card A" as @sp
+card p1 battlefield "Card B"
+card p1 battlefield "Card C"
+card p1 battlefield "Card D"
+card p1 battlefield "Card E"
+card p1 battlefield "Card F"
+card p1 graveyard "Card E" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Total power is 7: 2, 2 for the creature cards in the graveyard, 3 and 0. Card B makes three mana once it is 8: only
+# giving up Card E first brings that. Without that ability four creatures given up make four mana, and six are needed.
+[expect]
+offered cast @sp

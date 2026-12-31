@@ -152,18 +152,75 @@ impl<'a> End<'a> {
 
     /// The cards that pay for generic pips beside its own parts.
     pub fn delve(&self, s: &State, took: Set) -> u16 {
-        let cards = self.play.delve & s.yard & !self.gone(took);
-        if cards == 0 || self.play.total[GENERIC] == 0 {
+        if self.play.total[GENERIC] == 0 {
             return 0;
+        }
+        let fed = match self.feeds {
+            Feeds::Delve(i) => self.fed(s, took, i),
+            _ => 0,
+        };
+        let cards = self.play.delve & s.yard & !self.gone(took);
+        if cards == 0 {
+            return fed;
         }
         let yard = self.leaving(s, true, self.gone(took));
         let used = yard.size().saturating_sub(yard.most(!cards));
-        cards.count_ones().saturating_sub(used) as u16
+        cards.count_ones().saturating_sub(used) as u16 + fed
+    }
+
+    /// The parts that make objects leave, where the one in place `gives` puts `n` cards into the graveyard that delve
+    /// can exile after that (CR 601.2h, 702.66a): those are a part of their own.
+    fn giving(&self, (s, took): (&State, Set), (gives, n): (usize, u8)) -> Parts {
+        let mut out = self.leaving(s, false, self.gone(took));
+        let (set, all) = at(&out.part, gives);
+        let cards = set & self.seat.card & self.play.delve;
+        let split = [
+            (gives, (set, all.saturating_sub(n))),
+            (self.play.own.len(), (cards, n)),
+        ];
+        for (i, p) in split {
+            if let Some(o) = out.part.get_mut(i) {
+                *o = p;
+            }
+        }
+        out
+    }
+
+    /// At most so many cards go to the graveyard with a part, for delve.
+    pub fn gives(&self) -> u32 {
+        match self.feeds {
+            Feeds::Delve(i) => self.play.own.get(i).map_or(0, |p| p.n.into()),
+            _ => 0,
+        }
+    }
+
+    /// The most cards that the part in place `gives` can leave in the graveyard for delve.
+    fn fed(&self, s: &State, took: Set, gives: usize) -> u16 {
+        let most = self.play.own.get(gives).map_or(0, |p| p.n);
+        let met = |&n: &u8| self.giving((s, took), (gives, n)).met();
+        (1..=most).rev().find(met).unwrap_or(0).into()
+    }
+
+    /// What its own parts take where the rest is paid with `cards` that delve exiles: as few cards of the graveyard as
+    /// can be, and so many that go there with a part as are still needed.
+    pub fn picks(&self, s: &State, took: Set, cards: u16) -> [Set; OWN] {
+        let last = self.play.delve;
+        let Feeds::Delve(i) = self.feeds else {
+            return self.leave(s, took).pick(last);
+        };
+        let there = (last & s.yard & !self.gone(took)).count_ones() as u16;
+        let n = cards.saturating_sub(there).min(u8::MAX.into()) as u8;
+        let mut out = self.giving((s, took), (i, n)).pick(last);
+        let more = out.get_mut(self.play.own.len()).map_or(0, core::mem::take);
+        if let Some(o) = out.get_mut(i) {
+            *o |= more;
+        }
+        out
     }
 
     /// Whether everything is paid in `s` with the mana `there`.
     pub fn paid(&self, s: &State, there: There) -> bool {
-        self.owed(s, s.life) && self.sum(s, there).is_some()
+        self.owed(s, s.life, s.tapped) && self.sum(s, there).is_some()
     }
 
     /// Whether the mana `there` and what is not in `took` pay all that is counted.
@@ -225,15 +282,14 @@ impl<'a> End<'a> {
     }
 
     /// Whether the life, of `there`, and the energy of its own cost are there (CR 119.4), what it keeps, and
-    /// what it needs near, or for its part that asks for a total.
-    pub fn owed(&self, s: &State, there: i32) -> bool {
+    /// what it needs near with `tapped` tapped, or for its part that asks for a total.
+    pub fn owed(&self, s: &State, there: i32, tapped: Set) -> bool {
         let life = i32::from(self.play.life);
         let kept = self.play.keep & !s.field == 0;
-        let near = |(set, n): (Set, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();
         (life == 0 || there >= life)
             && s.energy >= self.play.energy
             && kept
-            && self.play.near.is_none_or(near)
+            && self.play.near.is_none_or(|n| n.met(s, tapped))
             && self.play.sum.is_none_or(|p| p.pays(p.there(s)))
     }
 }

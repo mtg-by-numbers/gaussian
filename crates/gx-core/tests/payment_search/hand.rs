@@ -76,6 +76,7 @@ fn empty_play<'a>(total: [u8; 8]) -> Play<'a> {
         near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
         most: u8::MAX,
         keep: 0,

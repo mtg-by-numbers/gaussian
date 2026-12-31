@@ -110,6 +110,7 @@ pub use list_help::list;
 pub(in crate::control) use list_help::{Reads, list_with_afford, relist_moved, walk_of};
 pub(crate) use origin::inactive_alt_mask;
 pub use origin::ruled::would_auto_take;
+pub(in crate::control) use origin::top_permit::spend_sources;
 pub(in crate::control) use origin::{ruled::RecAt, spend::Spend};
 pub(super) use required_cost::additional_leg;
 pub use required_cost::{UNSAID, nth_way, way_of};
@@ -704,7 +705,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::TOTAL => total::total(cx, f, o, &spell),
         stage::COSTS => cx.costing(f, |cx| costs::run(cx, f, o, seat)),
-        stage::MANA => pay::open(cx, f, seat),
+        stage::MANA => {
+            total::respend(cx, f)?;
+            pay::open(cx, f, seat)
+        }
         stage::PAY => {
             // CR 118.3a, 601.2h: the caster says which mana is spent.
             if super::spend::asks(cx, f)?
@@ -713,16 +717,34 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             {
                 return Ok(ask(seat));
             }
-            let t = cx.read_plan(at);
-            let admit = super::admit::admit(cx, f)?;
-            let Some(paid) = mana::pay_cells(cx, seat, &t, admit)? else {
-                return abandon(cx, f);
-            };
-            paid_mana(cx, f, (o, seat), paid)
+            pay_pool(cx, f, (o, seat))
         }
         stage::COMMIT => commit(cx, f, (o, &spell), seat),
         _ => Err(StepError::BadFrame(f.at)),
     }
+}
+
+/// Pays the mana of the cast in frame `f` from the pool (CR 601.2h). What delve pays after the other parts is left
+/// out of it ([`delve::after`]).
+fn pay_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+) -> Result<Flow, StepError> {
+    let (mut t, mut later) = (cx.read_plan(f.at as usize), 0);
+    let admit = super::admit::admit(cx, f)?;
+    let mut paid = mana::pay_cells(cx, seat, &t, admit)?;
+    if paid.is_none()
+        && let Some(n) = delve::after::owed(cx, f, seat)?
+    {
+        (t.generic, later) = (t.generic - n, n);
+        paid = mana::pay_cells(cx, seat, &t, admit)?;
+    }
+    let Some(paid) = paid else {
+        return abandon(cx, f);
+    };
+    delve::after::settle(cx, f, later)?;
+    paid_mana(cx, f, (o, seat), paid)
 }
 
 /// What the mana spent on the spell leaves behind, then the stage after it (CR 601.2h).
@@ -752,6 +774,7 @@ fn pay_as_said<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (o, seat) = frame_spell_of(cx, f);
     let cells = mana::pool(cx.g, seat);
     let paid = mana::spend(cx, seat, (cells, way))?;
+    delve::after::settle(cx, f, 0)?;
     paid_mana(cx, f, (o, seat), paid).map(|_| ())
 }
 

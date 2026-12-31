@@ -39,6 +39,9 @@ group! {
     /// A spell is left out though a further target it may have makes it cost less (wrong, CR
     /// 115.6, 601.2c, 601.2f; #7049).
     TargetTaxLoneTargetEases,
+    /// A target that takes nothing off the cost is taken to be paid for at what the best one leaves (wrong, CR
+    /// 601.2c, 601.2f, 601.2h; #7049).
+    TargetWithoutReductionUnasked,
     /// A mode, an X or a way to pay a symbol is offered though no target can be paid for after it
     /// (wrong, CR 601.2b, 601.2c, 601.2h; #7049).
     TargetTaxAnnouncedUnread,
@@ -105,6 +108,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxNoPlaceAlone, "target-tax-no-place-alone"),
     (M::TargetTaxOwnReductionUnread, "target-tax-own-reduction-unread"),
     (M::TargetTaxLoneTargetEases, "target-tax-lone-target-eases"),
+    (M::TargetWithoutReductionUnasked, "target-without-reduction-unasked"),
     (M::TargetTaxAnnouncedUnread, "target-tax-announced-unread"),
     (M::TargetTaxAnnouncedXTwice, "target-tax-announced-x-twice"),
     (M::TargetTaxValueWithoutX, "target-tax-value-without-x"),
@@ -231,6 +235,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TargetTaxOwnReductionUnread,
         &["601.2f"],
         &["a-real-spell-that-costs-less-for-a-tapped-target-is-castable-at-one-that-adds-a-cost"],
+    ),
+    (
+        M::TargetWithoutReductionUnasked,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-each-target-is-taxed-or-takes-nothing-off"],
     ),
     (
         M::TargetTaxLoneTargetEases,
@@ -370,6 +379,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxNoPlaceAlone, "gx-core::control::cast::costmods"),
     (M::TargetTaxOwnReductionUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxLoneTargetEases, "gx-core::control::cast::costmods"),
+    (M::TargetWithoutReductionUnasked, "gx-core::control::cast::costmods"),
     (M::TargetTaxAnnouncedUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxAnnouncedXTwice, "gx-core::control::cast::costmods"),
     (M::TargetTaxValueWithoutX, "gx-core::control::cast::costmods"),
