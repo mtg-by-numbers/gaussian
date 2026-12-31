@@ -1,0 +1,49 @@
+# Spells cost {1} more. A spell from the top costs that, its own cost, its kicker and a nonland permanent; the next one, with
+# one mana left, is short of its tax.
+scenario a-real-spell-from-the-top-is-kicked-and-taxed-beside-a-permanent
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Faerie" oracle 109f7a7d-dc08-4c8f-8065-93c620a9194e
+
+[setup]
+card p1 battlefield "Stand-in Pit" as @src
+card p2 battlefield "Stand-in Sphere" as @sphere
+card p1 battlefield "Stand-in Bear" as @own
+card p1 library "Stand-in Faerie" as @a
+card p1 library "Stand-in Faerie" as @b
+mana p1 {U}{U}{U}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a top-limited
+
+[actions]
+p1 cast @a as top-limited
+p1 choose 1
+p1 choose @own
+
+[expect]
+zone @own graveyard
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+counter @a +1/+1 2
+not-castable-as @b top-limited

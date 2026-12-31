@@ -113,6 +113,9 @@ pub mod cast_flag {
     /// Cast by paying its madness cost rather than its mana cost (CR
     /// 702.35a, 702.35b): the madness trigger's cast of the card it exiled
     /// (`trigger::madness`), cast-as mode `control::cast::origin::MADNESS`.
+    /// With `c` a number and not `#65535`: rather by paying the cost of permission `c` of the routine
+    /// (`gx_prog::side::Permit::cost`), "you may cast that card by paying .. rather than paying its mana cost"
+    /// (CR 118.9). Beside it no cap and no filter.
     pub const MADNESS: u16 = 128;
     /// "You may play it", not "cast it": an option whose face is a land counts while its
     /// controller has a land play left (CR 305.2, 305.3, 712.9), which
@@ -163,6 +166,24 @@ pub mod cast_flag {
     pub const SET_ASKED: u32 = 0x400;
     /// The `aux` bit of a `CAST` with [`INTO_EXILE`] while its `Cast` frame is above it.
     pub const EXILES: u32 = 1 << 27;
+    /// The `aux` bits of a `CAST` that asks the frame for a cast by the cost of a permission ([`MADNESS`]): one more
+    /// than the permission's row, or 0.
+    pub const COST_AT: u32 = 12;
+    const COST: u32 = 0x1FFF << COST_AT;
+    const _: () = assert!(gx_prog::side::PERMIT_ROWS < 0x1FFF);
+
+    /// `aux` with the permission row `row`, or none, in its place.
+    pub(crate) fn with_cost(aux: u32, row: Option<u16>) -> u32 {
+        aux & !COST | row.map_or(0, |r| (u32::from(r) + 1) << COST_AT & COST)
+    }
+
+    /// The permission row that `aux` holds.
+    pub(crate) const fn cost_of(aux: u32) -> Option<u16> {
+        match (aux & COST) >> COST_AT {
+            0 => None,
+            r => Some((r - 1) as u16),
+        }
+    }
 }
 
 /// Whether a face with card types `types` is one a `CAST` with `flags` may cast

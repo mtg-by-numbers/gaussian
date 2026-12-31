@@ -54,11 +54,13 @@ use super::super::super::activate::{
     Afford, HandFor, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, held, pays_again,
     potential_cells_only, try_potential_into_without_life,
 };
+use super::super::super::question::offered::With;
 use super::super::super::{
     Ctx, GameStore, StepError, commander,
     question::{ask, offered},
 };
-use super::super::{Listing, SlotWalk, Way, castable_card, faces, on_stack, operand};
+use super::super::candidates::feasible::x;
+use super::super::{Listing, RecAt, SlotWalk, Way, castable_card, faces, on_stack, operand, twice};
 use super::Shared;
 use crate::legal::{Held, Sink, class, code};
 use crate::mana;
@@ -688,7 +690,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     }
 
     /// Whether the judge says that face `face` of the card in `slot` can be cast, `at` the total of
-    /// one with `{X}` or a cheaper target (`question::ask::cast`). Not asked twice at one price: two
+    /// one with `{X}`, a mode or a cheaper target (`question::ask::cast`), and whether it is not the printed
+    /// one with the least X. Not asked twice at one price: two
     /// tests of one cast ask, of its required cost and of its mana, and two targets can cost the same.
     #[cold]
     pub(in crate::control::cast) fn asks<
@@ -700,7 +703,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (seat, slot, face): (u8, u16, u8),
-        at: Option<&Pips>,
+        at: Option<(&Pips, bool)>,
     ) -> bool {
         // The listing's own walk says whether the card is tested again ([`Self::reads`]).
         if self.met.is_none() {
@@ -713,13 +716,28 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let Some(board) = self.reads(cx, (seat, slot)) else {
             return false;
         };
-        // The search is asked at the printed price, and with no X.
+        // CR 601.2a, 601.2f: at the price its test has, where that is not one the search finds itself.
+        if let Some(said) = twice::placed(cx, self, (seat, slot, face)) {
+            return said;
+        }
+        let own = matches!(self.way, None | Some(Way::Yard(..)));
+        let with = With {
+            // CR 107.3b: with another cost paid X is 0.
+            x: if own {
+                least_x(cx, (seat, slot, face))
+            } else {
+                0
+            },
+            total: at.and_then(|(t, told)| told.then_some(*t)),
+        };
+        let at = at.map(|(t, _)| t);
         let said = match self.way {
-            _ if at.is_some() => None,
-            None => offered::cast(cx, seat, (slot, face, 0)),
-            Some(Way::Yard(f, mode)) => offered::cast(cx, seat, (slot, f, mode)),
-            Some(Way::Alternative) => offered::alternative(cx, seat, (slot, face), 0),
-            Some(Way::Given(_, n)) => offered::alternative(cx, seat, (slot, face), n),
+            // Engine point (wrong): the older judge alone lists a spell with X.
+            _ if at.is_some() && gx_state::mutant::on("listed-x-not-searched") => None,
+            None => offered::cast(cx, seat, (slot, face, 0), with),
+            Some(Way::Yard(f, mode)) => offered::cast(cx, seat, (slot, f, mode), with),
+            Some(Way::Alternative) => offered::alternative(cx, seat, (slot, face), 0, with),
+            Some(Way::Given(at, n)) => given(cx, seat, (slot, face), (at, n), with),
         };
         if let Some(said) = said {
             return said;
@@ -752,12 +770,14 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> bool {
         match self.way {
             Some(Way::Yard(f, mode)) => {
-                let said = offered::cast(cx, seat, (slot, f, mode));
+                let said = offered::cast(cx, seat, (slot, f, mode), With::default());
                 said.map_or_else(|| ask::yard_lost(cx, seat, (slot, f, mode)), |ok| !ok)
             }
-            Some(way @ (Way::Alternative | Way::Given(..))) => {
-                let nth = if let Way::Given(_, n) = way { n } else { 0 };
-                offered::alternative(cx, seat, (slot, face), nth) == Some(false)
+            Some(Way::Alternative) => {
+                offered::alternative(cx, seat, (slot, face), 0, With::default()) == Some(false)
+            }
+            Some(Way::Given(at, n)) => {
+                given(cx, seat, (slot, face), (at, n), With::default()) == Some(false)
             }
             _ => false,
         }
@@ -967,4 +987,37 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             (self.full, self.met, self.exact) = (Some(pot), Some(met), exact);
         }
     }
+}
+
+/// Whether the cast of face `face` of the card in `slot` for the cost at `at` can be paid for: the `n`-th of those that
+/// the rules for every spell give, or with 0 that of a permission or of an effect, the one way while it is asked about.
+fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    (at, n): (RecAt, u8),
+    with: With,
+) -> Option<bool> {
+    if n != 0 {
+        return offered::alternative(cx, seat, (slot, face), n, with);
+    }
+    let was = cx.env.cost_for.replace((slot, at));
+    let said = offered::alternative(cx, seat, (slot, face), 1, with);
+    cx.env.cost_for = was;
+    said
+}
+
+/// The least X that the targets and the rules leave a cast of face `face` of the card in `slot`, 0 for one with no `{X}`
+/// (CR 107.3a, 601.2c, 601.3a). The listing found one before it asks what the cast costs.
+fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, face): (u8, u16, u8),
+) -> u8 {
+    let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
+    let spell = card.and_then(|card| cx.env.derive.prog.spell(card, face));
+    let least = spell.filter(|s| s.x != 0).map(|s| {
+        let least = x::first(cx, &s, (slot, seat, 0), (false, false));
+        least.ok().flatten().unwrap_or(0)
+    });
+    least.unwrap_or(0)
 }

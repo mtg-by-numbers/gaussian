@@ -1,0 +1,74 @@
+# The bearer of an Equipment has a triggered ability: as it attacks, an instant card of the defending player's graveyard
+# is exiled and copied, and its player may cast the copy by paying {3} rather than its mana cost, {R} (CR 118.9, 707.12).
+# Three lands that make no red mana pay for it, and the card stays in exile.
+scenario a-copy-of-a-real-card-in-the-graveyard-of-a-defending-player-is-cast-for-three
+cites 707.12 118.9
+source cr-rule 707.12
+seats 4
+format commander
+tag copy cost cast oracle multiplayer
+def "Whale Staff" oracle 6290233b-b015-4909-8aba-bf8d65cc37b5
+def "Quick Jolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Bear Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Flat Stand-in" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Bear Stand-in" as @b
+card p1 battlefield "Whale Staff" as @w attached @b
+card p2 graveyard "Quick Jolt" as @j
+card p1 battlefield "Flat Stand-in" as @x
+card p1 battlefield "Flat Stand-in" as @y
+card p1 battlefield "Flat Stand-in" as @z
+await-copy @c @j
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 choose target @j
+p1 activate @x
+p1 activate @y
+p1 activate @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+zone @j exile
+pool p1 3
+
+[actions]
+p1 choose @c
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p3
+
+[expect]
+zone @c stack
+pool p1 0
+tapped @z
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @j exile
+life p3 37

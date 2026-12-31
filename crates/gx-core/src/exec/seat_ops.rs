@@ -276,6 +276,7 @@ impl Exec<'_> {
         // CR 607.2, 106.1: "one mana of the chosen colour" is the colour the
         // source chose as it entered; a source with no choice adds nothing
         // (CR 106.5).
+        let white = gx_state::mutant::on("chosen-colour-mana-is-white");
         let colour = if mana::ty(mana::key_of(w)) == mana::CHOSEN {
             // `ctx.source` is the object reference of the ability's source
             // (CR 113.7), whose mark the colour comes from.
@@ -286,6 +287,8 @@ impl Exec<'_> {
                 gx_prog::chosen::one(gx_prog::chosen::kind::COLOUR),
             )
             .col()
+            // Engine point (CR 607.2d): wrong, it is white whatever was chosen, or nothing.
+            .map_or(white.then_some(0), |c| Some(if white { 0 } else { c }))
         } else {
             None
         };

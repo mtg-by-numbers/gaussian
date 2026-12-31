@@ -77,6 +77,15 @@ fn dealt(e: &Effect, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
     amount(n, c, t)
 }
 
+/// The object that gave the ability, which deals the damage (CR 113.10, 201.5a).
+fn dealt_by_giver(t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Wrong, on purpose, for the scenario mutant: the object that has the ability deals it.
+    if crate::toggle::on("giver-damage-is-the-holders") {
+        return Ok("ctx.self".to_owned());
+    }
+    super::giver(t)
+}
+
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let Effect::DamageExcess {
         source,
@@ -138,7 +147,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             source: ObjRef::GrantingObject,
             to,
             amount: n,
-        } => (super::giver(t)?, to, n),
+        } => (dealt_by_giver(t)?, to, n),
         // CR 608.2c, 120.2: the permanent the body's pick chose deals the damage.
         Effect::DamageFrom {
             source: ObjRef::Picked(k),

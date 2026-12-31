@@ -387,6 +387,22 @@ impl World {
         o
     }
 
+    /// `o` is tapped and its owner loses 1 life in the middle of a decision, which is asked again.
+    fn tapped_for_life(&mut self, o: ObjRef) -> Decision {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut cx =
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+        let seat = cx.g.slots[usize::from(o.slot)].owner();
+        let b = cx.batch().unwrap();
+        cx.emit_with(&Event::lose_life(b, seat, 1, o.to_u32()), &[])
+            .unwrap();
+        cx.emit_with(&Event::tap(b, o.to_u32()), &[]).unwrap();
+        self.g.control.flags &= !gx_state::event::emit::DECISION_PENDING;
+        legal::clear_tag(&mut self.x.legal_tag);
+        self.drive_to(|_, _| true)
+    }
+
     fn legal(&self, dec: &Decision) -> &[u32] {
         &self.x.legal[..usize::from(dec.count)]
     }
@@ -622,9 +638,11 @@ fn e_abandoned_payment_rolls_back_face_down_and_pool() {
     let win = w.pick(&dec, act);
     assert_eq!(win.kind, DecisionKind::Choose);
     assert_eq!(win.seat, seat);
-    // Tap MIRE for {R} (ability 1) so the pool now cannot pay {G}.
+    // MIRE for {R} would lose the payment, and the window lists no such ability (the engine's design); here its
+    // tap and the life happen all the same, and nothing is left that makes {G}.
     let tap_r = code(class::MANA, activate::operand(grove.slot, 1));
-    let stuck = w.pick(&win, tap_r);
+    assert!(!w.legal(&win).contains(&tap_r), "it loses the payment");
+    let stuck = w.tapped_for_life(grove);
     assert_eq!(stuck.kind, DecisionKind::Choose);
     let abandon = code(class::DONE, ABANDON);
     assert!(

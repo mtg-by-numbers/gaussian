@@ -16,14 +16,15 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
 use super::*;
+use crate::control::choose::rule;
 use crate::legal::operand::{Action, decode};
 use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Sum, Yield as Adds, Zone, flag, how};
-use activate::rows::{Built, Rest, told};
+use activate::rows::{Built, Known, Rest, Said, told};
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Instr, Opcode};
-use gx_prog::part::Does;
+use gx_prog::part::{Does, Takes, To, from};
 use gx_prog::spell::{Ability, FlexPip};
 use gx_prog::static_cond::zone_bit;
 use gx_prog::touch::{PRODUCES, Touch};
@@ -57,6 +58,8 @@ pub enum Of {
         way: u8,
         /// How its symbols are paid, if it has any.
         symbols: Option<u16>,
+        /// The X that it is cast with (CR 107.3a).
+        x: u8,
     },
     /// A cost of mana alone on the board as it stands, whatever asks for it: an attack or a block that
     /// is not declared yet (CR 508.1h, 509.1d), or what resolves (CR 118.12).
@@ -68,7 +71,17 @@ pub enum Of {
         /// How much of its generic mana artifacts and creatures of the payer can be tapped for (CR 701.67a).
         help: u8,
     },
-    /// The same and what the spell's own cost asks for besides, once it is on the stack (CR 118.8, 601.2a).
+    /// A cost that an instruction makes, with its parts (CR 118.12): the ability that holds it is told
+    /// ([`Announced`]).
+    Made {
+        /// The slot of its source.
+        slot: u16,
+        /// The restricted mana it admits.
+        admit: u128,
+        /// How its symbols are paid (`twice::choices`).
+        symbols: u16,
+    },
+    /// The mana alone, and what the spell's own cost asks for besides, once it is on the stack (CR 118.8, 601.2a).
     Spell {
         /// The locked total, and the life that its symbols take (CR 107.4f).
         price: Price,
@@ -142,6 +155,43 @@ pub const fn of_other(way: u8) -> Option<(u8, u8)> {
     }
 }
 
+/// CR 116.2, 601.2h: the hand card in `slot` that a special action of `seat` works from is still there as its cost is paid.
+fn keeps_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let r = cx.g.regions();
+    let hand = zone::hand(usize::from(seat));
+    if (r.slots.get(usize::from(slot))).is_none_or(|s| s.zone != hand) {
+        return Ok(());
+    }
+    let of = 1 << a.obj(slot)?;
+    match a.near.replace((of, 1)) {
+        None => Ok(()),
+        Some(_) => Err(Skip::Room),
+    }
+}
+
+/// What stays of a play that is announced while its mana is made (CR 601.2a, 602.2b).
+#[derive(Clone, Copy, Default)]
+struct Announced<'p> {
+    /// The zone its card came from, which is on the stack.
+    from: Option<u8>,
+    /// Its ability as it was: the object that has it, or what gave it, may be gone since, and its place among the
+    /// abilities of that object be another one's (CR 113.7a).
+    ability: Option<Ability<'p>>,
+}
+
+impl<'p> Announced<'p> {
+    /// Its ability as it was announced, if it was.
+    fn as_announced(&self) -> Option<Ability<'p>> {
+        // Engine point (CR 602.2b, 113.7a): wrong, its place is asked for its ability after each step again.
+        self.ability
+            .filter(|_| !gx_state::mutant::on("ability-read-again-after-a-step"))
+    }
+}
+
 /// Why a payment is not asked about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Left {
@@ -189,15 +239,15 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The play alone: its total, what that admits and what it takes, with no mana ability read; and the
-/// slot and the face of the card that leaves its zone when it is cast (CR 601.2a). `from` is that zone where
-/// the card is on the stack already.
+/// slot and the face of the card that leaves its zone when it is cast (CR 601.2a). `said` is what is known of it
+/// where it is announced already. `told`: the caller knows the total.
 fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (of, from): (Of, Option<u8>),
+    (of, said, told): (Of, Announced<'_>, bool),
 ) -> Result<(Asked, Option<(u16, u8)>), Skip> {
     let mut a = Asked::new();
-    (a.from, a.in_hand) = (from, from.is_none());
+    (a.from, a.in_hand) = (said.from, said.from.is_none());
     // Its own source may be what a part taps, and be given up by another after that: the search
     // knows the difference.
     a.beside = true;
@@ -205,7 +255,7 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // The targets are not chosen yet.
     a.spares = true;
     cx.pull(ViewId::Chars)?;
-    let (code, way, symbols) = match of {
+    let (code, way) = match of {
         Of::Mana { total, admit, help } => {
             a.in_hand = false;
             (a.q.total, a.q.admit) = (total, admit);
@@ -213,6 +263,17 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 let tp = cast::convoke::TapPay::ability(help, (NOTHING, false));
                 cast::question::help(cx, seat, (NOTHING, tp), &mut a)?;
             }
+            return Ok((a, None));
+        }
+        Of::Made {
+            slot,
+            admit,
+            symbols,
+        } => {
+            (a.in_hand, a.symbols) = (false, Some(symbols));
+            let ab = said.ability.ok_or(Skip::NoPlay)?;
+            activate::question_listed::priced(cx, (seat, slot), &ab, admit, &mut a)?;
+            keeps_card(cx, (seat, slot), &mut a)?;
             return Ok((a, None));
         }
         Of::Spell {
@@ -239,7 +300,7 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 admit: super::super::admit::combat_tax(cx),
                 help: 0,
             };
-            return play(cx, seat, (of, None));
+            return play(cx, seat, (of, Announced::default(), told));
         }
         Of::Window(f) | Of::Rest(f, _) => {
             if let Of::Rest(_, without) = of {
@@ -248,12 +309,32 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             window(cx, seat, f, &mut a)?;
             return Ok((a, None));
         }
-        Of::Play { code, way, symbols } => (code, way, symbols),
+        Of::Play {
+            code,
+            way,
+            symbols,
+            x,
+        } => {
+            (a.symbols, a.x) = (symbols, x);
+            (code, way)
+        }
     };
-    a.symbols = symbols;
-    let card = match decode(code) {
+    let card = named(cx, seat, (code, way), (said, told), &mut a)?;
+    Ok((a, card.filter(|_| said.from.is_none())))
+}
+
+/// Reads the play `code`, its cost paid the `way`-th way, into `a`: the card and the face that are cast, if
+/// one is. `said`, `told` as [`play`] has them.
+fn named<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (code, way): (u32, u8),
+    (said, told): (Announced<'_>, bool),
+    a: &mut Asked,
+) -> Result<Option<(u16, u8)>, Skip> {
+    Ok(match decode(code) {
         Action::Cast { slot, face, mode } if let Some(way) = of_other(way) => {
-            cast::question::alternative(cx, seat, (slot, face, mode), way, &mut a)?;
+            cast::question::alternative(cx, seat, (slot, face, mode), way, a)?;
             Some((slot, cast::question::named(face, mode).0))
         }
         Action::Cast {
@@ -261,22 +342,24 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             face,
             mode: 0,
         } => {
-            let id = ((slot, face), way, (from.is_none(), false));
-            cast::question::listed(cx, seat, id, None, &mut a)?;
+            let id = ((slot, face), way, (said.from.is_none(), told));
+            cast::question::listed(cx, seat, id, None, a)?;
             Some((slot, face))
         }
         Action::Cast { slot, face, mode } => {
-            cast::question::other(cx, seat, ((slot, face, mode), way), &mut a)?;
+            cast::question::other(cx, seat, ((slot, face, mode), way), a)?;
             Some((slot, cast::question::named(face, mode).0))
         }
         Action::Activate { slot, ability } | Action::Mana { slot, ability } if way == 0 => {
             a.in_hand = false;
-            activate::question_listed::listed(cx, seat, (slot, ability), &mut a)?;
+            match said.as_announced() {
+                Some(ab) => activate::question_listed::of(cx, (seat, slot), &ab, a)?,
+                None => activate::question_listed::listed(cx, seat, (slot, ability), a)?,
+            }
             None
         }
         _ => return Err(Skip::NoPlay),
-    };
-    Ok((a, card.filter(|_| from.is_none())))
+    })
 }
 
 /// Reads the payment `of` of `seat` into `b`; `at`: at that price, not at the one it has now.
@@ -287,30 +370,36 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: Option<Price>,
     b: &mut Board,
 ) -> Result<(), Left> {
-    fill_under(cx, seat, (of, None), (at, None), b)
+    fill_under(
+        cx,
+        seat,
+        (of, Announced::default()),
+        (at, Known::default()),
+        b,
+    )
 }
 
-/// [`fill`] with rows for what is left of the mana ability `rest` too ([`Board::rest`]); `from` as [`play`]
+/// [`fill`] with rows for what is left of the mana ability `rest` too ([`Board::rest`]); `said` as [`play`]
 /// has it.
 fn fill_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (of, from): (Of, Option<u8>),
-    (at, rest): (Option<Price>, Option<Rest>),
+    (of, said): (Of, Announced<'_>),
+    (at, known): (Option<Price>, Known),
     b: &mut Board,
 ) -> Result<(), Left> {
-    let (mut a, card) = play(cx, seat, (of, from))?;
+    let (mut a, card) = play(cx, seat, (of, said, at.is_some()))?;
     if let Some(at) = at {
         a.q.total = at.total;
         a.owes_life(at.life);
     }
     let Some((slot, face)) = card else {
-        return seat_of(cx, seat, (&a, None, rest), b).map(|_| ());
+        return seat_of(cx, seat, (&a, None, known), b).map(|_| ());
     };
     // What the seat has is read once the card is on the stack (CR 601.2a, 601.2g), where that can make
     // a difference.
-    if !seat_of(cx, seat, (&a, Some(slot), rest), b)? {
-        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None, rest), b);
+    if !seat_of(cx, seat, (&a, Some(slot), known), b)? {
+        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| seat_of(cx, seat, (&a, None, known), b);
         cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     }
     b.card = card;
@@ -323,15 +412,15 @@ fn fill_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (a, card, rest): (&Asked, Option<u16>, Option<Rest>),
+    (a, card, known): (&Asked, Option<u16>, Known),
     b: &mut Board,
 ) -> Result<bool, Left> {
     let mut rows = Built::NONE;
-    if !told(cx, (seat, false), (card, rest), &mut rows)? {
+    if !told(cx, (seat, false), (card, known), &mut rows)? {
         return Ok(false);
     }
     // A source of plain mana that the play has another use for needs its rows.
-    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), (card, rest), &mut rows)? {
+    if wants_plain(cx, a, &rows.t)? && !told(cx, (seat, true), (card, known), &mut rows)? {
         return Ok(false);
     }
     *b = Board {
@@ -413,7 +502,7 @@ fn wants_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a: &Asked,
     t: &Seat,
 ) -> Result<bool, Left> {
-    let mut wants = a.q.delve | a.stays | a.unmarked.0;
+    let mut wants = a.q.delve | a.stays | a.unmarked.0 | a.untapped;
     wants |= a.uses.iter().take(a.n).fold(0, |m, u| m | bit(u.obj));
     wants |= a.own.iter().take(a.m).fold(0, |m, t| m | t.from);
     wants |= a.sum.map_or(0, |p| p.from) | a.near.map_or(0, |n| n.0);
@@ -453,6 +542,32 @@ fn object<G: GameStore>(g: &mut G, b: &mut Board, slot: u16) -> Result<u8, Left>
     Ok(i)
 }
 
+/// What the `i`th part of the play's own cost wants of the cards in the graveyard.
+fn want_of(a: &Asked, i: usize) -> Want {
+    // Engine point (CR 601.2h, 118.3): wrong, what the last one wants binds all.
+    let of = if gx_state::mutant::on("graveyard-parts-share-a-kind") {
+        a.wants.iter().take(a.m).rfind(|w| **w != Want::Any)
+    } else {
+        a.wants.get(i)
+    };
+    of.copied().unwrap_or_default()
+}
+
+/// Those of `come` that a part which wants `want` takes once they are in the graveyard; `None` where the rules code
+/// has to say it.
+fn that_fit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Seat,
+    come: Set,
+    want: Want,
+) -> Option<Set> {
+    match want {
+        Want::Any => Some(come),
+        Want::Types(mask, want) => told_by_types(cx, t, come, (mask, want)),
+        Want::Told => None,
+    }
+}
+
 /// Those of `come` that have the card types `(mask, want)` once they are in the graveyard, front face up
 /// (CR 712.8a) and new there (CR 400.7); `None` where something gives cards there other types, or where
 /// one is made of several cards (CR 731.3).
@@ -486,6 +601,47 @@ fn told_by_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Some(fits)
 }
 
+/// The objects on the battlefield that another player owns, but for tokens.
+fn of_others<G: GameStore>(g: &mut G, t: &Seat) -> Set {
+    let slots = g.regions().slots;
+    let of = |i: &u8| {
+        let slot = t.slots.get(usize::from(*i)).copied().unwrap_or(u16::MAX);
+        let s = slots.get(usize::from(slot));
+        s.is_some_and(|s| s.owner() != t.seat && s.status & status::TOKEN == 0)
+    };
+    let all = (0..t.objs).filter(|i| t.field & bit(*i) != 0).filter(of);
+    all.fold(0, |m, i| m | bit(i))
+}
+
+/// The cards of `seat` that the part `t` takes too once a mana ability puts them into the graveyard; those that the
+/// rules code has to be asked about once they are there are noted in `seat` (CR 601.2g, 601.2h).
+fn coming<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Total,
+    part: gx_prog::part::Part,
+    seat: &mut Seat,
+) -> Set {
+    let all = seat.card & !seat.yard;
+    let group = part.takes == Takes::Group;
+    // Of so many that go together each is one, whatever its mana value. A card of the hand has the mana value there
+    // that it has in the graveyard (CR 202.3, 202.3d). What another object that comes there adds is for the rules
+    // code to say: it may be a copy, or have another face up.
+    let known = if group { all } else { all & seat.hand };
+    // Engine point (CR 601.2g, 601.2h): wrong, only what is there now goes together.
+    let now = group && gx_state::mutant::on("cost-group-of-the-graveyard-is-of-now");
+    let fits = if now {
+        Some(0)
+    } else {
+        that_fit(cx, seat, known, t.want)
+    };
+    seat.go_open |= fits.map_or(all, |_| all & !known);
+    if part.has(gx_prog::part::flag::ANYONE) {
+        // What belongs to another player goes to that player's graveyard, which could pay then (CR 404.2).
+        seat.go_open |= of_others(cx.g, seat);
+    }
+    fits.unwrap_or(0)
+}
+
 /// Puts the part that is shown (CR 701.4a, 701.68a) and the one that asks for a total (CR 701.59a, 702.194a) into
 /// `b`: the mana has to leave enough for them. `set` gives the question's objects as the table's.
 fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -498,27 +654,52 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let shown = !gx_state::mutant::on("search-forgets-what-a-part-shows");
     let summed = !gx_state::mutant::on("search-forgets-a-part-by-total");
     b.near = a.near.filter(|_| shown).map(|(of, n)| (set(of), n));
+    // Once one of these is tapped the part can pick it: the board is read again then.
+    b.seat.tap_open |= set(a.untapped);
     let Some(t) = a.sum.filter(|_| summed) else {
         return;
     };
-    let gives = gx_prog::part::of(t.kind).gives();
-    // A card of the hand has the mana value there that it has in the graveyard (CR 202.3, 202.3d). What another
-    // object that comes there adds is for the rules code to say: it may be a copy, or have another face up.
-    let mut come = 0;
-    if gives {
-        come = b.seat.card & b.seat.hand;
-        b.seat.go_open |= b.seat.card & !b.seat.yard & !b.seat.hand;
-    }
+    let part = gx_prog::part::of(t.kind);
+    let (gives, yard) = (part.gives(), part.draws(from::YARD));
+    let come = if gives && yard {
+        coming(cx, &t, part, &mut b.seat)
+    } else {
+        0
+    };
     let mut sum = Sum {
         set: set(t.from) | come,
-        from: if gives { Zone::Yard } else { Zone::Field },
-        goes: if gives { Goes::Away } else { Goes::Stays },
-        need: t.need,
+        from: match part.from {
+            from::YARD => Zone::Yard,
+            from::HAND => Zone::Hand,
+            _ => Zone::Field,
+        },
+        goes: match part.to {
+            _ if !gives => Goes::Stays,
+            To::Sacrificed | To::Discarded => Goes::Yard,
+            _ => Goes::Away,
+        },
+        need: part.total(t.need),
+        // Engine point (CR 602.2b): wrong, a tapped permanent gives no counters.
+        taps: part.taps() || part.among() && gx_state::mutant::on("counters-among-needs-untapped"),
         of: [0; OBJS],
+        with: [Set::MAX; OBJS],
     };
+    if part.takes == Takes::Group {
+        let (v, slots) = (cx.d.view(), &b.seat.slots);
+        for ((x, w), &i) in sum.with.iter_mut().enumerate().zip(slots) {
+            let fits = |&(y, _): &(usize, &u16)| y != x && sum.set >> x & sum.set >> y & 1 != 0;
+            let beside = slots.iter().enumerate().filter(fits);
+            let mut keep = |j: u16| rule::together(cx.g, &v, part, (i.into(), j.into()));
+            let itself = sum.set >> x & 1 != 0 && keep(i);
+            *w = beside.fold(0, |w, (y, &j)| w | Set::from(itself && keep(j)) << y);
+            if !itself {
+                sum.set &= !(1 << x);
+            }
+        }
+    }
     for ((x, n), &slot) in sum.of.iter_mut().enumerate().zip(&b.seat.slots) {
         if sum.set >> x & 1 != 0 {
-            let adds = activate::costs::adds(cx, (slot.into(), t.host), t.kind);
+            let adds = activate::costs::adds(cx, (slot.into(), t.host), (t.kind, t.need));
             *n = adds.clamp(0, u8::MAX.into()) as u8;
         }
     }
@@ -548,12 +729,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for (i, t) in a.own.iter().take(a.m).enumerate() {
         let mut own = part(&b.seat, set(t.from), t);
         if matches!(own.from, Zone::Yard) && a.itself >> i & 1 == 0 {
-            let fits = if a.picky {
-                a.kind.and_then(|k| told_by_types(cx, &b.seat, come, k))
-            } else {
-                Some(come)
-            };
-            match fits {
+            match that_fit(cx, &b.seat, come, want_of(a, i)) {
                 Some(s) => own.set |= s,
                 None => b.seat.go_open |= come,
             }
@@ -692,12 +868,16 @@ fn help(b: &mut Board, obj: u8, (y, capped): (&Yield, u32)) -> Result<(), Left> 
 }
 
 /// What restricted mana each mana cost of a row admits (CR 106.6). Rows of one mana cost that admit
-/// different mana, as the abilities of a land and of an artifact, get a fee each.
+/// different mana, as the abilities of a land and of an artifact, get a fee each. Where there is no room for one, they
+/// share it if there is no restricted mana to tell them apart ([`restricted`]).
 fn fees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     b: &mut Board,
 ) -> Result<(), Left> {
+    // Engine point (CR 106.6, wrong): they share it beside restricted mana too.
+    let apart =
+        |b: &Board| restricted(b) && !gx_state::mutant::on("fees-share-beside-restricted-mana");
     let mut told = 0u8;
     for k in 0..usize::from(b.seat.rows) {
         let r = b.seat.row.get(k).copied().unwrap_or_default();
@@ -709,7 +889,10 @@ fn fees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let admit = super::super::admit::listing(cx, seat, slot, ab.as_ref())?;
         let mut i = usize::from(r.fee) - 1;
         if told >> i & 1 != 0 && b.fees.get(i) != Some(&admit) {
-            i = fee_of(b, told, (i, admit))?;
+            i = match fee_of(b, told, (i, admit)) {
+                Err(Left::Admits) if !apart(b) => continue,
+                i => i?,
+            };
             if let Some(r) = b.seat.row.get_mut(k) {
                 r.fee = i as u8 + 1;
             }
@@ -718,6 +901,20 @@ fn fees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         told |= 1 << i;
     }
     Ok(())
+}
+
+/// Whether a unit of restricted mana (CR 106.6) is in the pool, or a source could add one: a row that does not
+/// say what it adds counts as one that does, and what happens once an object is tapped or gone may add some.
+fn restricted(b: &Board) -> bool {
+    let bound = |key: u16| !crate::mana::admits(0, key);
+    let words = |of: &[u32]| of.iter().any(|&w| w != 0 && bound(mana::key_of(w)));
+    let seat = &b.seat;
+    let added = |y: &Adds| words(&y.words) || y.n != 0 && bound(y.key);
+    seat.tap_open | seat.go_open != 0
+        || seat.rows().iter().any(|r| r.has(flag::OPEN))
+        || words(&b.state.pool)
+        || b.plain.iter().take(b.plains.into()).any(|p| bound(p.key))
+        || seat.add.iter().take(seat.yields.into()).any(added)
 }
 
 /// The place of the fee with the pips of fee `i` that admits `admit`, a new one where none of those `told`

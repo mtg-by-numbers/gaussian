@@ -1,0 +1,46 @@
+# The wizard's mana is for spells of mana value 4 or greater, so each X is priced by itself. None of it is there: the
+# land's four counters pay {X}{R} with an X of up to 3.
+scenario a-real-spell-with-x-and-a-colour-is-cast-with-counters-beside-mana-for-dear-spells
+cites 106.6 107.3a 601.2g
+source cr-rule 106.6
+seats 4
+format commander
+tag oracle cost mana counters
+def "Stand-in Quake Husk" oracle 46b96552-830e-4732-9560-9872aeec858b
+def "Stand-in Storage Land" oracle b02ab3c7-fe4a-443c-b860-ba971d3301b0
+def "Stand-in Turning Wizard" oracle 31fc5d8b-94bc-4688-8a84-f15800e717a8
+
+[setup]
+card p1 battlefield "Stand-in Turning Wizard" back-face
+card p1 battlefield "Stand-in Storage Land" as @a counter storage 4
+card p1 hand "Stand-in Quake Husk" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+offered choose 3
+not-offered choose 4
+
+[actions]
+p1 choose 3
+p1 activate @a ability 1
+p1 choose 4
+
+[expect]
+zone @s stack
+counter @a storage 0
+decision p1 priority

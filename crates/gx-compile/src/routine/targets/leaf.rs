@@ -40,7 +40,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::Blight(_) => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Announced { part, .. } => cost(
+            CostPart::Announced { part, .. } | CostPart::Together { part, .. } => cost(
                 &Cost {
                     parts: vec![(**part).clone()],
                 },

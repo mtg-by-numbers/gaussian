@@ -83,9 +83,12 @@ fn taps_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether a cost of `ab` needs its source to be there until it is paid: it takes it away
-/// ([`removes_self`]), or puts counters on it or removes some (CR 118.3, 602.2b).
+/// ([`removes_self`]), puts counters on it or removes some, or takes an Equipment off it (CR 118.3, 602.2b, 701.3d).
 pub(crate) fn needs_self(ab: &Ability<'_>) -> bool {
-    let counters = |p: Part| p.takes == Takes::Source && matches!(p.does, Does::Put | Does::Take);
+    let counters = |p: Part| {
+        p.takes == Takes::Source && matches!(p.does, Does::Put | Does::Take)
+            || p.does == Does::Unattach
+    };
     // Engine point (wrong): a source whose counter the cost removes can be sacrificed for its mana.
     let forgets = gx_state::mutant::on("counter-cost-source-given-up");
     removes_self(ab) || !forgets && ab.costs.iter().any(|l| counters(l.part()))

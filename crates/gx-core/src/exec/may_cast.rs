@@ -32,7 +32,11 @@ use gx_view::ce::linked::{Asker, COPIED, cards};
 
 impl Exec<'_> {
     /// Permission `i` of this routine and its row in the program.
-    fn permit_row<G: EmitStore + Source>(&self, g: &mut G, i: u16) -> Option<(&Permit, u16)> {
+    pub(in crate::exec) fn permit_row<G: EmitStore + Source>(
+        &self,
+        g: &mut G,
+        i: u16,
+    ) -> Option<(&Permit, u16)> {
         let prog = self.work.derive.prog;
         let at = prog.permit_made(self.routine_id(g), u8::try_from(i).ok()?)?;
         Some((prog.permit(at)?, at))

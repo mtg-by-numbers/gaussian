@@ -97,6 +97,10 @@ pub struct Env<'a, C> {
     /// Scratch, sticky: a forage leg of a walk took graveyard cards; the delve
     /// and convoke test clears it and reads it (`cast::convoke::forage`).
     pub forage_took: bool,
+    /// How mana may be spent on the one card that an effect lets be cast as it resolves, while that cast is asked about
+    /// (CR 608.2g, 609.4b); `cast::origin::top_permit::any_type` reads it for every price. Once it is a spell its frame
+    /// says it.
+    pub(in crate::control) spend_for: super::cast::Spend,
     /// Scratch, sticky: a ready test or a walk left out a mana ability that the payment itself
     /// could make usable, or that a walk does not count: a cost that takes more graveyard cards
     /// than there are (CR 404.2, 601.2g), or mana beside something no walk pairs with it. A walk
@@ -110,6 +114,12 @@ pub struct Env<'a, C> {
     /// (`activate::potential::legs::held`, CR 601.2a, 601.2h); else the frame
     /// stack says.
     pub(in crate::control) hand_for: super::activate::HandFor,
+    /// A card that is cast for the cost of a permission or of an effect rather than its mana cost, and the place of
+    /// that cost, while the cast is asked about or begun (`cast::origin::ruled`; CR 118.9, 608.2g).
+    pub(in crate::control) cost_for: Option<(u16, super::cast::RecAt)>,
+    /// The part that is no mana of the alternative cost that a card is asked about for, while the question names no other
+    /// way than its own (`cast::twice::placed`; CR 118.9, 601.2h).
+    pub(in crate::control) leg_for: Option<(u16, gx_prog::spell::Leg)>,
     /// The hand cards kept while [`hand_for`](Self::hand_for) is `Kept`.
     pub(in crate::control) hand_kept: Option<super::activate::held::Held>,
     /// The packed search has the rules code make a step whose picks its plan names
@@ -245,9 +255,12 @@ macro_rules! core_scratch {
                     judge: $crate::control::question::listing::Listing::new(),
                     forage_off: false,
                     forage_took: false,
+                    spend_for: $crate::control::cast::Spend::No,
                     left_out: $crate::control::activate::Left::NONE,
                     helpers: u32::MAX,
                     hand_for: $crate::control::activate::HandFor::Frame,
+                    cost_for: None,
+                    leg_for: None,
                     hand_kept: None,
                     planned: false,
                     made_cost: false,

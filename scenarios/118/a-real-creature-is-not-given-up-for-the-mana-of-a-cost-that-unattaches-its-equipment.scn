@@ -1,0 +1,26 @@
+# A creature that is sacrificed for mana has no Equipment left to unattach: its ability with a tax of {2} is not offered with one land beside it (CR 118.3).
+scenario a-real-creature-is-not-given-up-for-the-mana-of-a-cost-that-unattaches-its-equipment
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle attach grant cost multiplayer
+def "Stand-in Pet" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Stand-in Powder" oracle 75e13f7f-aded-405c-97ce-124fa0cb1929
+def "Stand-in Field" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Pet" as @c
+card p1 battlefield "Stand-in Powder" as @e attached @c
+card p1 battlefield "Stand-in Field" as @sf
+card p1 battlefield "Stand-in Swamp" as @s
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 1

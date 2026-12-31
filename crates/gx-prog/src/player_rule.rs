@@ -175,6 +175,15 @@ pub mod kind {
     /// only a kind below 16.
     pub const PLAY_FROM_EXILE: u8 = 26;
 
+    /// As [`PLAY_FROM_EXILE`], to cast some spells: [`PlayerRule::filter`] names the cards too, and is asked of each face as
+    /// the spell it would be (CR 601.3e). It plays no land.
+    pub const CAST_EXILED: u8 = 38;
+
+    /// Whether `k` is a permission over cards in exile: [`PLAY_FROM_EXILE`] or [`CAST_EXILED`].
+    pub const fn is_from_exile(k: u8) -> bool {
+        matches!(k, PLAY_FROM_EXILE | CAST_EXILED)
+    }
+
     /// Players can't activate some abilities of the sources [`PlayerRule::filter`] passes (CR 101.2,
     /// 602.5): [`unusable`](super::unusable) in `n` says which, beside the condition of [`ban`](super::ban).
     /// No effect gives it for a turn.
@@ -218,7 +227,7 @@ pub mod kind {
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
     pub const fn is_permit_or_shown(k: u8) -> bool {
-        is_permit(k) || k == SHOWN || k == PLAY_FROM_EXILE
+        is_permit(k) || k == SHOWN || is_from_exile(k)
     }
 
     /// What the permanents cast by this face's [`PLAY_LIMITED`] permission enter with (CR 614.1c,
@@ -569,6 +578,8 @@ pub mod instead {
     pub const ONCE: u8 = 1;
     /// Only during the seat's own turns (CR 102.1).
     pub const YOUR_TURN: u8 = 2;
+    /// Only for the first spell that the seat casts in the turn (CR 601.2i).
+    pub const FIRST: u8 = 4;
 }
 
 /// The `n` of a [`kind::PLAY_FROM_YARDS`] rule, below its condition ([`gate`]).
@@ -602,6 +613,19 @@ pub mod enters {
     /// A spell cast from the top of the library by the face's [`kind::PLAY_FROM_TOP`](super::kind::PLAY_FROM_TOP)
     /// may be cast as though it had flash (CR 601.3e).
     pub const FLASH: u8 = 16;
+    /// Each spell cast by the permission costs what the face's record for this rule says ([`super::names_cost`]):
+    /// more, or that rather than its mana cost (CR 118.8, 118.9).
+    pub const COST: u8 = 32;
+}
+
+/// Whether `r` names a cost that its face gives (`gx_prog::casting::Casting::given`): the first such rule of a face
+/// the first such record, and so on.
+pub const fn names_cost(r: &PlayerRule) -> bool {
+    match r.what() {
+        kind::COST_INSTEAD => true,
+        kind::PLAY_LIMITED_ENTERS => r.n & enters::COST != 0,
+        _ => false,
+    }
 }
 
 /// `n` of [`kind::TARGETABLE_DESPITE`]: the rule is about players, not permanents (CR 702.11c).
@@ -651,6 +675,7 @@ pub mod gate {
     /// that is set and a ban on land plays.
     pub const fn takes(k: u8) -> bool {
         kind::is_permit(k)
+            || kind::is_from_exile(k)
             || matches!(
                 k,
                 kind::HEXPROOF
@@ -658,7 +683,6 @@ pub mod gate {
                     | kind::FLASH_FOR
                     | kind::UNTAP_LIMIT
                     | kind::DAMAGE_FLOOR
-                    | kind::PLAY_FROM_EXILE
                     | kind::LOYALTY_GRANT
                     | kind::HAND_SIZE_IS
                     | kind::HAND_SIZE_LESS
@@ -693,7 +717,7 @@ pub mod retain {
     pub const COSTS_LIFE: u8 = 16;
 }
 
-/// The low five bits of a [`kind::PLAY_FROM_EXILE`] rule's `n`; its condition is above them ([`gate`]).
+/// The low five bits of the `n` of a permission over cards in exile ([`kind::is_from_exile`]); its condition is above them ([`gate`]).
 pub mod from_exile {
     /// The cards that are lands may be played (CR 305.1).
     pub const LANDS: u8 = 1;
@@ -820,14 +844,14 @@ pub fn guards(rules: &[PlayerRule]) -> bool {
     rules.iter().any(|r| r.what() == kind::CANT_BE_TARGETED)
 }
 
-/// Whether `rules` hold a [`kind::PLAY_FROM_EXILE`] (CR 601.3).
+/// Whether `rules` hold a permission over cards in exile ([`kind::is_from_exile`]; CR 601.3).
 pub fn plays_exile(rules: &[PlayerRule]) -> bool {
-    rules.iter().any(|r| r.what() == kind::PLAY_FROM_EXILE)
+    rules.iter().any(|r| kind::is_from_exile(r.what()))
 }
 
-/// Whether `rules` hold a [`kind::COST_INSTEAD`] (CR 118.9).
+/// Whether a rule of `rules` names a cost for the spells of a player ([`names_cost`]; CR 118.8, 118.9).
 pub fn gives_cost(rules: &[PlayerRule]) -> bool {
-    rules.iter().any(|r| r.what() == kind::COST_INSTEAD)
+    rules.iter().any(names_cost)
 }
 
 /// Whether `rules` hold a [`kind::SKIP_STEP`] (CR 614.10).

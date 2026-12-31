@@ -478,6 +478,7 @@ fn for_player(a: &Value, who: PlayerRef) -> Result<Effect, Refusal> {
     let plain = |e: &Effect| match e {
         Effect::AddMana(v) => v.iter().all(|(m, _)| *m != Mana::Chosen),
         Effect::AddManaChoice { identity, .. } => !identity,
+        Effect::AddManaOfTap => true,
         Effect::AddManaCounted { mana, .. } => !matches!(mana, Mana::Any | Mana::Chosen),
         _ => false,
     };
@@ -517,6 +518,10 @@ fn made(a: &Value) -> Result<Effect, Refusal> {
         return restriction(a).unwrap_or_else(|| Err(shape("add mana")));
     }
     let m = field(a, "mana");
+    // CR 106.12a: "one mana of any type that land produced".
+    if m.str() == Some("SameTypeAsProduced") {
+        return Ok(Effect::AddManaOfTap);
+    }
     let list = if let Some(am) = m.get("Amount") {
         if let Some(e) = counted_amount(am) {
             return Ok(e);

@@ -316,8 +316,14 @@ pub(super) fn refuse_paid_exile(parts: &[CostPart]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Refuses an exile that writes no link on a face that reads "the exiled card" (CR 607.2a):
-/// a replacement's own exile ("exile it instead") and one until the source leaves.
+/// The link that every exile of the face being compiled writes, `None` where none of its abilities reads "the exiled
+/// card" (CR 607.2a).
+pub(crate) fn written() -> Option<u8> {
+    face_link().map(mapped)
+}
+
+/// Refuses an exile that writes no link on a face that reads "the exiled card" (CR 607.2a): one until the source
+/// leaves.
 pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
     match face_link() {
         Some(_) => Err(format!("engine:linked exile of {what}")),

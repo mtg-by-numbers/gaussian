@@ -22,7 +22,7 @@ use super::mana::field;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, GrantPrice};
 use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::play::PlayCards;
 
@@ -95,33 +95,37 @@ pub(super) fn hidden(a: &Value) -> bool {
 /// is exiled instead of being put into a graveyard (CR 614.1a) if it is one of some, and whether
 /// mana of any type may be spent to cast it (CR 609.4b); any other term is refused.
 pub(super) fn terms(a: &Value) -> Result<(bool, Option<Filter>, bool), Refusal> {
-    priced(a, plain_terms(a))
+    match priced(a, plain_terms(a))? {
+        (GrantPrice::Instead(_), ..) => Err(shape("play cards cost")),
+        (cost, into_exile, any_type) => Ok((cost == GrantPrice::Free, into_exile, any_type)),
+    }
 }
 
 /// [`terms`] of the `cost` and `into_exile` of `plain`, those of `a`.
 fn priced(
     a: &Value,
     plain: Option<(&Value, &Value)>,
-) -> Result<(bool, Option<Filter>, bool), Refusal> {
+) -> Result<(GrantPrice, Option<Filter>, bool), Refusal> {
     let Some((cost, into_exile)) = plain else {
         return Err(shape("play cards terms"));
     };
-    let free = match cost.str() {
-        Some("Free") => true,
-        Some("Normal") => false,
-        _ => return Err(shape("play cards cost")),
+    let price = match cost.str() {
+        Some("Free") => GrantPrice::Free,
+        Some("Normal") => GrantPrice::Own,
+        Some(_) => return Err(shape("play cards cost")),
+        None => GrantPrice::Instead(Box::new(super::player_rule::permit::given_cost(cost)?)),
     };
     let spend = a.get("terms").and_then(|t| t.get("spend_as"));
     let any_mana_type = match spend.and_then(Value::str) {
         None if null(spend) => false,
-        Some("AnyType") if !free => true,
+        Some("AnyType") if price != GrantPrice::Free => true,
         _ => return Err(shape("play cards terms")),
     };
     if let Some(f) = a.get(EXILED) {
-        return Ok((free, Some(super::filter::filter(f)?), any_mana_type));
+        return Ok((price, Some(super::filter::filter(f)?), any_mana_type));
     }
     match into_exile {
-        Value::Bool(exiled) => Ok((free, exiled.then_some(Filter::Any), any_mana_type)),
+        Value::Bool(exiled) => Ok((price, exiled.then_some(Filter::Any), any_mana_type)),
         _ => Err(shape("play cards into exile")),
     }
 }
@@ -525,7 +529,8 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         .then(|| super::filter::player_ref(args(actor)).ok())
         .flatten()
         .ok_or_else(|| shape("play cards actor"))?;
-    let (free, into_exile, any_mana_type) = priced(a, terms_beside(a, Some("cast_filter")))?;
+    let (price, into_exile, any_mana_type) = priced(a, terms_beside(a, Some("cast_filter")))?;
+    let free = price == GrantPrice::Free;
     let count = a.get("count").unwrap_or(&Value::Null);
     let any = count.str() == Some("AnyNumber");
     let up_to = count
@@ -577,6 +582,10 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         copies,
         by,
         free,
+        instead: match price {
+            GrantPrice::Instead(c) => Some(*c),
+            _ => None,
+        },
         count: if any { ANY } else { up_to.unwrap_or(1) as u8 },
         into_exile,
         plays,

@@ -365,7 +365,7 @@ impl PayCx<'_> {
 /// 601.2b, 601.2f): holds the slice and spare life (CR 118.3, 119.4, 119.8)
 /// once per binary search.
 pub(super) struct XPay<'p> {
-    flex: &'p [FlexPip],
+    pub flex: &'p [FlexPip],
     life: i32,
 }
 
@@ -716,7 +716,7 @@ fn apply_wide(pip: FlexPip, opt: u8, base: WidePips, life: &mut u16) -> Option<W
 }
 
 /// `base` with `d` more.
-fn plus(mut base: WidePips, d: &Pips) -> Option<WidePips> {
+pub(super) fn plus(mut base: WidePips, d: &Pips) -> Option<WidePips> {
     for (x, &y) in base.typed.iter_mut().zip(d) {
         *x = x.saturating_add(y);
     }

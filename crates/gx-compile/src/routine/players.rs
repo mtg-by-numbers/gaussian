@@ -7,6 +7,7 @@
 //! | the same, body makes a token and puts counters on it | `COLLECT_NEXT s0`, the batch of all tokens, then one batch of `ADD_COUNTERS` over `s0`, each number read for the token's controller | 101.4, 608.2f |
 //! | the body is one `ChooseCards` of the bound seat's own hand or graveyard, moved to a hand, graveyard, exile or (one card) library ([`chosen`]) | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; then one `MOVE_SET sP` | 101.4, 608.2d |
 //! | the body is one `DrawUpTo` of the bound seat ([`draws`]) | `FOR_EACH_SEAT`, the seat's `CHOOSE_VALUE`, `NEXT`; then `FOR_EACH_SEAT`, the seat's `DRAW`, `NEXT` | 101.4, 608.2e, 121.2c |
+//! | the body adds constant mana for the bound seat, every player ([`super::mana::each_player`]) | the controller's `ADD_MANA`, then the loop over the opponents | 106.4, 605.3b |
 //! | the body's moved cards are read later, or it is a discard the looped player chooses under a condition ([`gather`]) | the choices in one loop, then one move of every seat's cards | 101.4, 608.2c |
 //! | the body starts with your search of the bound seat's library ([`see_first`]) | a loop of `LOOK_AT` over every library first | 701.23a |
 //! | `Cond::OpponentHasMore(m)`, `Expr::OpponentsWithMore(m)` ([`opponent_more`]) | the controller's measure (`GET ... #LIFE`, or `COUNT`), `FOR_EACH_SEAT` over the opponents reading each one's (a count: an inner `FOR_EACH_OBJ` adding 1 where `GET ... #CONTROLLER` or `#OWNER` is the seat), `LT`, then `MAX` (some) or `ADD` (how many) | 603.4, 119.1 |
@@ -186,7 +187,8 @@ fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refus
             Ok(false)
         };
     }
-    Ok(super::reveal_set::tops_kept(x, c, t)?
+    Ok(super::mana::each_player(x, c, t)?
+        || super::reveal_set::tops_kept(x, c, t)?
         || gather::line(x, c, t)?
         || unless::line(x, c, t)?
         || together::line(x, c, t)?

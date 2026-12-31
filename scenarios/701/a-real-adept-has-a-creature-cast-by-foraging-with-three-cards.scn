@@ -1,0 +1,57 @@
+# For the turn p1 may cast creature spells from the graveyard by foraging besides. Three other cards of the graveyard are
+# exiled for it and the mana is paid too. The creature enters with a finality counter. A card that is no creature is not
+# offered, and nothing was before the ability.
+scenario a-real-adept-has-a-creature-cast-by-foraging-with-three-cards
+cites 701.61a 614.1c
+source cr-rule 701.61a
+seats 2
+format duel
+tag cast cost graveyard oracle
+def "Stand-in Adept" oracle 791cbb7c-7935-4902-b050-9ea9d030e9fa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Adept" as @src
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Growth" as @x
+card p1 graveyard "Stand-in Growth" as @y
+card p1 graveyard "Stand-in Growth" as @z
+mana p1 {G}{G}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @bear grave-limited
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+
+[expect]
+castable-as @bear grave-limited
+not-castable-as @x grave-limited
+
+[actions]
+p1 cast @bear as grave-limited
+p1 choose @x
+p1 choose @y
+p1 choose @z
+
+[expect]
+zone @bear stack
+zone @x exile
+zone @y exile
+zone @z exile
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+counter @bear finality 1

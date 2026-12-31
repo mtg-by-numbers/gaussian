@@ -268,13 +268,27 @@ pub(crate) fn asked_flags(x: &PlayCards, may: bool) -> Result<u16, Refusal> {
 /// The flag and operand `c` of a `CAST` of `x` whose cap or filter is `cap`: the player the text
 /// names casts and is asked in the controller's place (CR 608.2d, 608.2g). `c` holds one of the two.
 /// Without `may` they cast "if able", and a cost they refuse to make mana for leaves the card uncast
-/// (CR 118.3c): not built for another player.
+/// (CR 118.3c): not built for another player. Or `c` is the permission whose cost is paid rather than the mana
+/// cost (CR 118.9), of the one card its controller casts.
 pub(crate) fn cast_by(
     x: &PlayCards,
     may: bool,
     cap: String,
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(u16, String), Refusal> {
+    if let Some(cost) = &x.instead {
+        if x.by != PlayerRef::You || x.free || x.any_mana_type || x.count != 1 || cap != NO_CAP {
+            return Err("engine:play cards for another cost".into());
+        }
+        let row = gx_prog::side::Permit {
+            price: gx_prog::side::price::COST,
+            cost: crate::casting::record_of(cost, t.st)?,
+            ..gx_prog::side::Permit::PLAIN
+        };
+        let i = crate::routine::cast_permit::made(row, c)?;
+        return Ok((super::CAST_FOR_COST, format!("#{i}")));
+    }
     if x.by == PlayerRef::You {
         return Ok((0, cap));
     }
@@ -403,7 +417,10 @@ pub(crate) fn cast_among(
     };
     let asked = asked_of(x, f);
     let (kind, cap) = face_operands(&asked, exiles_some(x), c, t)?;
-    let (by, cap) = cast_by(x, may, cap, t)?;
+    if kind != 0 && x.instead.is_some() {
+        return Err("engine:play cards for another cost".into());
+    }
+    let (by, cap) = cast_by(x, may, cap, c, t)?;
     // Scoped wrong compile (CR 702.60a): at most one of the cards is cast.
     let (count, times) = if any && crate::toggle::on("ripple-casts-one") {
         (CAST_ONE, 1)

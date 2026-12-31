@@ -206,7 +206,12 @@ fn one_way<G: Layout>(
     for nth in 0.. {
         let symbols = on_copy(g, |cx| packed::symbols(cx, seat, (code, way), nth));
         let Some(symbols) = symbols else { break };
-        let of = Of::Play { code, way, symbols };
+        let of = Of::Play {
+            code,
+            way,
+            symbols,
+            x: 0,
+        };
         // A no of one way is no matter while another may be a yes.
         let q = about(g, seat, of, &mut RUNS.clone());
         if way != 0 && q.why == "not asked: Skip(NoPlay)" {

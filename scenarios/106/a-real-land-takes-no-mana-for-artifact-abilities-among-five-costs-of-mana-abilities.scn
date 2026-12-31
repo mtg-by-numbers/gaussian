@@ -1,0 +1,40 @@
+# {U}{U} for abilities of artifacts pays for the {U}{B} of the one artifact and for no land. The {U} pays the hybrid
+# land and one of its mana the {1} of the other land: four mana for a spell, with one {U} that no land takes. The
+# Swamps are tapped, so the land that counts them gives two for two.
+scenario a-real-land-takes-no-mana-for-artifact-abilities-among-five-costs-of-mana-abilities
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Any Colour Filter" oracle eb228a6c-bceb-45c3-a258-3f209682e1c6
+def "Stand-in Artifact Vault" oracle 770b2097-5178-42d2-be6c-393b4bfe3727
+def "Stand-in Blue Black Filter" oracle 7d881c57-0bd9-4c57-aa4a-b10808b86143
+def "Stand-in Filter Lake" oracle 62c15af0-40e1-407d-b056-7a3d909e3fdb
+def "Stand-in Five Mana Flash" oracle 2c378f72-917c-49d4-ba68-51ebaf18d976
+def "Stand-in Four Mana Creature" oracle 075fd933-689c-4199-85bd-e7994d936145
+def "Stand-in Hybrid Land" oracle e6415ffb-8b7a-41c3-bedf-0d4112b7b795
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Swamp Counting Land" oracle 7358e164-5704-4e78-9b21-6a9bf2a968ce
+
+[setup]
+card p1 battlefield "Stand-in Any Colour Filter"
+card p1 battlefield "Stand-in Artifact Vault"
+card p1 battlefield "Stand-in Blue Black Filter"
+card p1 battlefield "Stand-in Filter Lake"
+card p1 battlefield "Stand-in Hybrid Land"
+card p1 battlefield "Stand-in Swamp" tapped
+card p1 battlefield "Stand-in Swamp" tapped
+card p1 battlefield "Stand-in Swamp Counting Land"
+card p1 hand "Stand-in Five Mana Flash" as @five
+card p1 hand "Stand-in Four Mana Creature" as @four
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @four
+not-castable @five

@@ -12,11 +12,13 @@
 //! | `PlayPermission` `CastSpell` of cards in the graveyard, the hand (`cost` `Free`) or the top card of the library, `limit` `EachTurn` 1 | `Change::PlayLimited { .. }` | 118.9, 601.3, 514.2 |
 //! | the same `Either` of cards in the graveyard: one use, for a land or a spell | the same with `lands` | 305.1, 601.1a |
 //! | the same of cards in the graveyard, with no limit | the same with `any_number` | 601.3 |
+//! | the terms' `cost` `Additional` or `Alternate`, of the top card or of cards in the graveyard | `Change::CastCost { .. }` beside the permission, a `PlayLimited` ([`cast_cost`]) | 118.8, 118.9, 601.2b |
 //! | `PlayPermission` of cards in exile: those exiled with this, or those a filter names by owner or counter | `Change::PlayFromExile { .. }`, one for lands and spells ([`exiled`]) | 305.1, 601.3, 607.2a |
 //! | `Visibility` of the top card to the affected player | `look` of the static's first top permission | 401.5 |
 //! | `Visibility` of creatures others control to the affected player | `Change::LookFaceDown` | 708.5 |
 //! | `Visibility` of the cards exiled with this to the affected player | `Change::LookExiled` | 406.3, 607.2a |
 //! | `SpellCost` `Alternate` or `AlternateDuring` ([`instead`]) | `Change::CostInstead { .. }` | 118.9, 601.2b |
+//! | the same of the active player who has cast no spell this turn ([`first_each`]) | every player's `Change::CostInstead` with `your_turn` and `first` | 118.9, 102.1 |
 //! | `SpendManaAs` over the spells of a top permission | its `any_mana_type` or `any_colour` | 609.4b |
 //!
 //! `PlayLand` over the top card is the first row limited to land cards, and `Either` (lands and spells) is two
@@ -45,7 +47,7 @@ use gx_ir::ability::{Ability, ObjectDeed, TriggerEvent};
 use gx_ir::casting::Casting;
 use gx_ir::change::{Change, GivenCost};
 use gx_ir::effect::Counter;
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
@@ -173,30 +175,7 @@ fn exiled(p: &Value, (lands, casts): (bool, bool)) -> Result<Change, Refusal> {
             filter: filter(args(set).get("filter").unwrap_or(&Value::Null))?,
         },
     };
-    let sp = spells(p)?;
-    let cards = match (cards, sp) {
-        (c, Filter::Any) => c,
-        (
-            ObjSet::Zone {
-                zone,
-                players,
-                filter: f,
-            },
-            sp,
-        ) => ObjSet::Zone {
-            zone,
-            players,
-            filter: match f {
-                Filter::Any => sp,
-                Filter::AllOf(mut xs) => {
-                    xs.push(sp);
-                    Filter::AllOf(xs)
-                }
-                f => Filter::AllOf(vec![f, sp]),
-            },
-        },
-        _ => return Err(shape("play permission")),
-    };
+    let spells = spells(p)?;
     let (mut any_mana_type, mut flash) = (false, false);
     if let Some(t) = terms(p) {
         if !null(t.get("limit")) {
@@ -209,12 +188,16 @@ fn exiled(p: &Value, (lands, casts): (bool, bool)) -> Result<Change, Refusal> {
             _ => return Err(shape("spend mana as")),
         };
         flash = matches!(t.get("flash"), Some(Value::Bool(true)));
-        if t.get("cost").and_then(Value::str) != Some("Normal") {
+        // CR 118.9: another cost rather than the mana cost is a change beside this one ([`cast_cost`]).
+        let own = t.get("cost").and_then(Value::str) == Some("Normal");
+        let priced = || cost_instead(p).is_some() || cost_added(p);
+        if !own && (!casts || flash || any_mana_type || !priced()) {
             return Err(shape("play permission terms"));
         }
     }
     Ok(Change::PlayFromExile {
         cards: Box::new(cards),
+        spells: Box::new(spells),
         lands,
         casts,
         any_mana_type,
@@ -368,9 +351,10 @@ fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
             "play permission terms"
         }));
     }
-    // Each other term was judged at its default here (CR 601.2, 118.9), so read.
-    for (_, v) in entries.iter().filter(|(k, _)| !read.contains(&k.as_str())) {
-        crate::fields::read(v);
+    // Each other term was judged at its default here (CR 601.2, 118.9), so read: by its name, which holds for the
+    // original too where `t` is a copy of a copy.
+    for (k, _) in entries.iter().filter(|(k, _)| !read.contains(&k.as_str())) {
+        t.get(k).into_iter().for_each(crate::fields::read);
     }
     Ok(())
 }
@@ -418,7 +402,8 @@ fn top(p: &Value, lands: bool, beside: Beside<'_>) -> Result<Change, Refusal> {
     let mut grant = None;
     if let Some(t) = terms(p) {
         plain_terms(t, &["cost", "effects", "flash"])?;
-        if t.get("cost").and_then(Value::str) != Some("Normal") {
+        // CR 305.1: a land is played for no cost, whatever a spell costs.
+        if !lands && t.get("cost").and_then(Value::str) != Some("Normal") {
             return Err(shape("play permission terms"));
         }
         grant = granted(t.get("effects"))?;
@@ -443,6 +428,25 @@ fn top(p: &Value, lands: bool, beside: Beside<'_>) -> Result<Change, Refusal> {
             any_colour,
             grant,
         },
+    })
+}
+
+/// `PlayLimited` with no limit from a `CastSpell` permission over the top card of the library for a cost
+/// ([`cast_cost`]; CR 118.8, 118.9, 601.3).
+fn top_for(p: &Value, beside: Beside<'_>) -> Result<Change, Refusal> {
+    if let Some(t) = terms(p) {
+        plain_terms(t, &["cost"])?;
+    }
+    if beside.look || spends(p, beside.spend)? != (false, false) {
+        return Err(shape("play permission"));
+    }
+    Ok(Change::PlayLimited {
+        from: Zone::Library,
+        filter: Box::new(spells(p)?),
+        free: false,
+        your_turn: false,
+        any_number: true,
+        lands: false,
     })
 }
 
@@ -547,11 +551,11 @@ fn yard_lands(p: &Value) -> Result<Change, Refusal> {
 
 /// Refuses any term of the permission `p` but the card's own cost.
 fn own_cost(p: &Value) -> Result<(), Refusal> {
-    cost_and(p, &["cost"])
+    own_cost_beside(p, &["cost"])
 }
 
 /// [`own_cost`] beside the terms `read` that the caller judges.
-fn cost_and(p: &Value, read: &[&str]) -> Result<(), Refusal> {
+fn own_cost_beside(p: &Value, read: &[&str]) -> Result<(), Refusal> {
     let Some(t) = terms(p) else {
         return Ok(());
     };
@@ -570,7 +574,11 @@ fn cost_and(p: &Value, read: &[&str]) -> Result<(), Refusal> {
 /// `PlayLimited` with no limit from a `CastSpell` permission over the affected player's graveyard at
 /// the cards' own costs (CR 601.3).
 fn yard_spells(p: &Value) -> Result<Change, Refusal> {
-    cost_and(p, &["cost", "effects", "into_exile"])?;
+    if cast_cost(p)?.is_none() {
+        own_cost_beside(p, &["cost", "effects", "into_exile"])?;
+    } else if let Some(t) = terms(p) {
+        plain_terms(t, &["cost", "effects", "into_exile"])?;
+    }
     Ok(Change::PlayLimited {
         from: Zone::Graveyard,
         filter: Box::new(joined(p)?),
@@ -640,6 +648,7 @@ fn limited(p: &Value, t: &Value) -> Result<Change, Refusal> {
     let free = match t.get("cost").and_then(Value::str) {
         Some("Normal") => false,
         Some("Free") => true,
+        _ if cast_cost(p)?.is_some() => false,
         _ => return Err(shape("play permission terms")),
     };
     let your_turn = match t.get("during").unwrap_or(&Value::Null) {
@@ -822,6 +831,7 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
             spells: Box::new(from_hand(filter(p.cards)?)),
             once: true,
             your_turn,
+            first: false,
         }]);
     }
     if p.from == Zone::Hand
@@ -942,13 +952,20 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
     let (lands, casts) = plays_and_casts(p)?;
     if origin(p) == Some("Exile") {
         let mut out = vec![exiled(p, (lands, casts))?];
+        out.extend(cast_cost(p)?);
         out.extend(cast_enters(p)?);
         return Ok(out);
+    }
+    let costs = cast_cost(p)?;
+    // CR 305.1: a land is played for nothing, so what a card played costs is only said where it can be a spell.
+    if lands && matches!(costs, Some(Change::CastCost { added, .. }) if added || !casts) {
+        return Err(shape("play permission terms"));
     }
     let limit = terms(p).and_then(|t| Some((t, t.get("limit")?)));
     let each_turn = |l: &Value| l.get("EachTurn").is_some();
     if let Some((t, _)) = limit.filter(|(_, l)| each_turn(l)) {
         let mut out = vec![limited(p, t)?];
+        out.extend(costs);
         out.extend(cast_enters(p)?);
         return Ok(out);
     }
@@ -976,27 +993,36 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
             }
             if casts {
                 out.push(yard_spells(p)?);
+                out.extend(costs);
                 out.extend(cast_enters(p)?);
             }
         }
-        Some("Library") => {
-            if lands {
-                out.push(top(
-                    p,
-                    true,
-                    Beside {
-                        spend: None,
-                        ..beside
-                    },
-                )?);
-            }
-            if casts {
-                let look = beside.look && !lands;
-                out.push(top(p, false, Beside { look, ..beside })?);
-                out.extend(flashed(p));
-            }
-        }
+        Some("Library") => out.extend(from_top(p, (lands, casts), costs, beside)?),
         _ => return Err(deny()),
+    }
+    Ok(out)
+}
+
+/// A permission over the top card of the library: to play it as a land (CR 305.1), and to cast it for its cost or for
+/// `costs`.
+fn from_top(
+    p: &Value,
+    (lands, casts): (bool, bool),
+    costs: Option<Change>,
+    beside: Beside<'_>,
+) -> Result<Vec<Change>, Refusal> {
+    let mut out = Vec::new();
+    if lands {
+        let spend = None;
+        out.push(top(p, true, Beside { spend, ..beside })?);
+    }
+    // The look goes with the permission to play lands where there is one.
+    let look = beside.look && !lands;
+    if let Some(cost) = costs.filter(|_| casts) {
+        out.extend([top_for(p, Beside { look, ..beside })?, cost]);
+    } else if casts {
+        out.push(top(p, false, Beside { look, ..beside })?);
+        out.extend(flashed(p));
     }
     Ok(out)
 }
@@ -1081,7 +1107,68 @@ fn instead(v: &Value) -> Result<Change, Refusal> {
         }),
         once,
         your_turn,
+        first: false,
     })
+}
+
+/// A cost instead of the mana cost for each player's first spell in a turn of their own (CR 118.9): a rule of the
+/// active player if they have cast none this turn, so of every player for the first spell of their own turn.
+pub(super) fn first_each(affected: &Value, changes: &[Value]) -> Option<Result<Ability, Refusal>> {
+    let [one] = changes else { return None };
+    let ("SpellCost", v) = payload(one)? else {
+        return None;
+    };
+    alternate(v).filter(|_| firsts(affected).is_some())?;
+    Some(instead(v).and_then(|c| match c {
+        Change::CostInstead {
+            cost,
+            spells,
+            once: false,
+            your_turn: false,
+            first: false,
+        } => Ok(Ability::Static(StaticAbility {
+            scope: Scope::Players(PlayerSet::All),
+            changes: vec![Change::CostInstead {
+                cost,
+                spells,
+                once: false,
+                your_turn: true,
+                first: true,
+            }],
+            cond: None,
+        })),
+        _ => Err(shape("cost instead limit")),
+    }))
+}
+
+/// The arguments of `v`, a term of kind `k`.
+fn of<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    (kind(v) == Some(k)).then(|| args(v))
+}
+
+/// Whether `affected` is the active player where that player has cast no spell this turn.
+fn firsts(affected: &Value) -> Option<()> {
+    let [active, none] = of(affected.get("Players")?, "Intersection")?.arr()? else {
+        return None;
+    };
+    let one = |v: &Value, k: &str| of(v, "One").is_some_and(|p| kind(p) == Some(k));
+    let test = of(none, "Matching")?;
+    let c = of(of(test.get("condition")?, "Not")?, "Compare")?;
+    let least = of(c.get("test")?, "Compare")?;
+    let n = of(least.get("value")?, "Constant")?;
+    let past = of(c.get("left")?, "EventHistory")?;
+    let cast = past.get("event")?.get("Spell")?;
+    let who = cast.get("players")?;
+    (one(active, "Active")
+        && least.get("comparison").and_then(Value::str) == Some("GreaterOrEqual")
+        && n.int() == Some(1)
+        && past.get("measure").and_then(Value::str) == Some("Occurrences")
+        && past.get("window").and_then(Value::str) == Some("ThisTurn")
+        && cast.get("event").and_then(Value::str) == Some("Cast")
+        && cast.get("spells").and_then(kind) == Some("Any")
+        && one(who, "Bound")
+        && args(args(who)).int() == test.get("binding").and_then(Value::int))
+    .then_some(())
 }
 
 /// The spells of `f` that their caster casts from their own hand (CR 601.2a, 402.1).
@@ -1136,9 +1223,56 @@ fn is_mana_value(n: &Value) -> bool {
     }
 }
 
+/// What the terms of the permission `p` say that a spell cast by it costs (CR 118.8, 118.9): `None` for its own cost
+/// alone.
+fn cast_cost(p: &Value) -> Result<Option<Change>, Refusal> {
+    let cost = terms(p).and_then(|t| t.get("cost"));
+    let Some(cost) = cost.filter(|c| !c.is_null() && c.str().is_none()) else {
+        return Ok(None);
+    };
+    let (parts, added) = match only(cost) {
+        Some(("Additional", c)) if kind(c) == Some("Cost") => (args(c), true),
+        Some(("Alternate", c)) if kind(c) == Some("Cost") => (args(c), false),
+        Some((name, _)) => return Err(format!("PlayCost::{name}")),
+        None => return Err(shape("play permission terms")),
+    };
+    // CR 701.61a, 122.1: a spell can be cast by foraging besides, or by taking counters from among permanents, never
+    // for one of them rather than its mana cost.
+    let besides = |k: &str, x: &Value| {
+        k == "Keyword" && x.get("action").and_then(Value::str) == Some("Forage")
+            || k == "RemoveCounters"
+    };
+    let cost = match parts.get("parts").and_then(Value::arr) {
+        Some([one]) if added && only(one).is_some_and(|(k, x)| besides(k, x)) => {
+            GivenCost::Parts(Box::new(gx_ir::cost::Cost {
+                parts: vec![crate::lower::ability::cost_part(one)?],
+            }))
+        }
+        _ => given_parts(parts)?,
+    };
+    Ok(Some(Change::CastCost { cost, added }))
+}
+
+/// The cost that the permission `p` over cards in exile has its spells cast for rather than their mana cost (CR 118.9):
+/// life equal to their mana value alone. The listing has one entry for that cost, so two permissions for one card never
+/// name two costs of which it would show the first; another cost needs an entry of its own.
+pub(super) fn cost_instead(p: &Value) -> Option<GivenCost> {
+    match cast_cost(p) {
+        Ok(Some(Change::CastCost { cost, added })) if !added => {
+            Some(cost).filter(|c| *c == GivenCost::LifeOfManaValue)
+        }
+        _ => None,
+    }
+}
+
+/// Whether the permission `p` over cards in exile has its spells cast for a cost beside their own (CR 118.8).
+fn cost_added(p: &Value) -> bool {
+    matches!(cast_cost(p), Ok(Some(Change::CastCost { added: true, .. })))
+}
+
 /// The cost `v` that is paid rather than a mana cost: nothing, the parts that a card's own alternative
 /// cost may have, or life equal to the spell's mana value.
-fn given_cost(v: &Value) -> Result<GivenCost, Refusal> {
+pub(in crate::lower) fn given_cost(v: &Value) -> Result<GivenCost, Refusal> {
     if v.str() == Some("Free") {
         return Ok(GivenCost::Parts(Box::default()));
     }
@@ -1147,6 +1281,11 @@ fn given_cost(v: &Value) -> Result<GivenCost, Refusal> {
         Some(("Alternate", c)) if kind(c) == Some("Cost") => args(c),
         _ => return Err(shape("cost instead")),
     };
+    given_parts(cost)
+}
+
+/// The parts `cost` of a cost that is given to a spell.
+fn given_parts(cost: &Value) -> Result<GivenCost, Refusal> {
     if let Some([part]) = cost.get("parts").and_then(Value::arr) {
         let mana = |m: &Value| {
             let syms = m.get("mana").and_then(Value::arr);
@@ -1156,6 +1295,9 @@ fn given_cost(v: &Value) -> Result<GivenCost, Refusal> {
         match only(part) {
             _ if part.str() == Some("LifeEqualToOwnManaValue") => {
                 return Ok(GivenCost::LifeOfManaValue);
+            }
+            _ if part.str() == Some("EnergyEqualToOwnManaValue") => {
+                return Ok(GivenCost::EnergyOfManaValue);
             }
             Some(("Life", n)) if is_mana_value(n) => return Ok(GivenCost::LifeOfManaValue),
             Some(("Life", n)) if kind(n) == Some("ObjectProperty") => {
@@ -1192,8 +1334,14 @@ pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<
             _ => return Err(shape("play permission")),
         }
     }
-    let on_top =
-        |p: &&&Value| origin(p) == Some("Library") && terms(p).is_none_or(|t| null(t.get("limit")));
+    // One for a cost is no part of the rule that lets a player look.
+    let own = |t: &Value| {
+        t.get("cost")
+            .is_none_or(|c| c.is_null() || c.str().is_some())
+    };
+    let on_top = |p: &&&Value| {
+        origin(p) == Some("Library") && terms(p).is_none_or(|t| null(t.get("limit")) && own(t))
+    };
     let casts = |p: &&&Value| p.get("action").and_then(Value::str) != Some("PlayLand");
     let looks = perms.iter().find(on_top).map(|p| core::ptr::from_ref(*p));
     let pays = perms

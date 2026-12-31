@@ -490,7 +490,7 @@ fn any_type_for_a_turn() {
     };
     let p = &p.play;
     assert_eq!((p.player, p.until, p.cast_only), (PlayerRef::You, GrantUntil::EndOfTurn, false));
-    assert_eq!((p.price, &p.cond), (GrantPrice::AnyType, &None));
+    assert_eq!((p.price.clone(), &p.cond), (GrantPrice::AnyType, &None));
 }
 
 /// A condition with a window that ends on time keeps its refusal: no card has the two together.

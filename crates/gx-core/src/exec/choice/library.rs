@@ -521,16 +521,18 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             Arg::Reg(r) => regs.r.get(usize::from(r)).copied().unwrap_or(0xFFFF),
             _ => 0xFFFF,
         };
-        // The op pruned the set by its filter already (CR 601.3e): no cap. `c` may be who casts too (CR 608.2g).
-        use crate::exec::cast_flag::{self, BY, FACE_FILTER};
-        let cap = if flags & FACE_FILTER != 0 {
+        // The op pruned the set by its filter already (CR 601.3e), or a cost it names has none: no cap. `c` may be
+        // who casts too (CR 608.2g).
+        use crate::exec::cast_flag::{self, BY, FACE_FILTER, MADNESS, cost_of};
+        let cap = if flags & (FACE_FILTER | MADNESS) != 0 {
             0xFFFF
         } else if flags & BY != 0 {
             cast_flag::by(cap).1
         } else {
             cap
         };
-        Some(filter_cast_set(cx, f, reg, seat, flags, cap)?)
+        let row = cost_of(kept[1] as u32);
+        Some(filter_cast_set(cx, f, (reg, seat), flags, (cap, row))?)
     } else {
         None
     };
@@ -589,15 +591,15 @@ fn pick_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Prunes set register `reg` of `Resolve` frame `f` to cards with at least one
-/// face `seat` can legally and affordably cast under `flags` and cap `cap`
+/// face `seat` can legally and affordably cast under `flags` and cap `cap`,
+/// for the cost of permission `row` where there is one
 /// (CR 601.2, 608.2g), returning how many remain.
 fn filter_cast_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    reg: u8,
-    seat: u8,
+    (reg, seat): (u8, u8),
     flags: u16,
-    cap: u32,
+    cap: (u32, Option<u16>),
 ) -> Result<usize, StepError> {
     use gx_state::event::emit::set_tail;
     use gx_state::store::d04_control_stack::FrameResolve;

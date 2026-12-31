@@ -824,14 +824,19 @@ fn judged_slow<
     };
     // CR 107.3a, 601.2c: `t` holds the least X with a target; the printed cost alone is X = 0. And
     // `told`: what a target takes off (CR 601.2f).
-    let at = told && !gx_state::mutant::on("listing-judge-told-no-target-reduction")
-        || prog.spell(card, face).is_some_and(|s| s.x != 0)
-            && !gx_state::mutant::on("listing-judge-asked-for-no-x")
+    let told = told && !gx_state::mutant::on("listing-judge-told-no-target-reduction")
+        // CR 702.33a, 601.2f: `t` holds the kicker, or what a permission has the spell cost more, and the search has no price of
+        // its own for those.
+        || memo.placed.is_some_and(|p| p.kicked) && !super::twice::unkicked()
+        || memo.more != [0; 8]
         // CR 700.2h, 601.2f: `t` holds the cost of the mode asked about.
         || cx.env.has_mode_costs
             && super::mode_cost::face(prog, card, face)
             && !gx_state::mutant::on("mode-cost-judge-unasked");
-    worth && memo.asks(cx, (seat, slot, face), at.then_some(t))
+    let at = told
+        || prog.spell(card, face).is_some_and(|s| s.x != 0)
+            && !gx_state::mutant::on("listing-judge-asked-for-no-x");
+    worth && memo.asks(cx, (seat, slot, face), at.then_some((t, told)))
 }
 
 /// Whether the listing's potential pays `t`, helped by what the card may tap (CR 702.51a), or

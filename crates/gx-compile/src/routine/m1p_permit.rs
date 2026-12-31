@@ -15,8 +15,9 @@
 //! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
 //! | `PlayLimited { from, filter, free, your_turn, any_number, lands }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
 //! | `PlayFromYards { filter, lands }` | [`kind::PLAY_FROM_YARDS`], for a land with [`yards::LAND`], the filter in `filter` | 305.1, 601.3, 514.2 | built |
-//! | `PlayFromExile { cards, lands, casts, any_mana_type, flash }` | [`kind::PLAY_FROM_EXILE`], the terms in `n` ([`from_exile`]); the cards exiled with the source have no filter, others the filter that names them | 305.1, 601.3, 607.2a | built |
-//! | `CostInstead { cost, spells, once, your_turn }` | [`kind::COST_INSTEAD`], the terms in `n` ([`instead`]), the spells in `filter`; the cost is a record of the face ([`crate::casting::given`]) | 118.9, 601.2b | built |
+//! | `PlayFromExile { cards, spells, lands, casts, any_mana_type, flash }` | [`kind::PLAY_FROM_EXILE`], or [`kind::CAST_EXILED`] for `spells` of some kind from among them, the terms in `n` ([`from_exile`]); the cards exiled with the source have no filter, others the filter that names them | 305.1, 601.3, 607.2a | built |
+//! | `CostInstead { cost, spells, once, your_turn, first }` | [`kind::COST_INSTEAD`], the terms in `n` ([`instead`]), the spells in `filter`; the cost is a record of the face ([`crate::casting::given`]) | 118.9, 601.2b | built |
+//! | `CastCost { cost, added }` | bit [`COST`](gx_prog::player_rule::enters::COST) of a rule beside the permission; the cost is a record of the face too | 118.8, 118.9 | built |
 //!
 //! Under a condition ("as long as this attacked this turn", CR 611.3a) the rule also names the row of
 //! `repl_conds` it holds under (`gx_prog::player_rule::gate`; `crate::player_rule`).
@@ -129,7 +130,7 @@ fn raw_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         Change::CastFromHandFree(filter) => PlayerRule {
             kind: kind::CAST_FROM_HAND_FREE,
             n: 0,
-            filter: counting(filter, st, needs::OPERANDS)?,
+            filter: counting(filter, Site::Other, st, needs::OPERANDS)?,
         },
         Change::PlayFromGraveyardPerType => PlayerRule {
             kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
@@ -170,6 +171,7 @@ fn instead_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         spells,
         once,
         your_turn,
+        first,
         ..
     } = c
     else {
@@ -178,21 +180,25 @@ fn instead_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     let bit = |on: &bool, bit: u8| if *on { bit } else { 0 };
     Ok(PlayerRule {
         kind: kind::COST_INSTEAD,
-        n: bit(once, instead::ONCE) | bit(your_turn, instead::YOUR_TURN),
-        filter: crate::filter::compile(spells, Site::SpellCost, st)?,
+        n: bit(once, instead::ONCE)
+            | bit(your_turn, instead::YOUR_TURN)
+            | bit(first, instead::FIRST),
+        filter: counting(spells, Site::SpellCost, st, needs::OPERANDS)?,
     })
 }
 
-/// Compiles the cost of each [`Change::CostInstead`] of `changes` into a record of the face (CR 118.9), in the
-/// order of the rules that name them.
+/// Compiles the cost of each [`Change::CostInstead`] and [`Change::CastCost`] of `changes` into a record of the face
+/// (CR 118.8, 118.9), in the order of the rules that name them ([`gx_prog::player_rule::names_cost`]).
 pub(crate) fn given_costs(
     changes: &[Change],
     st: &Subtypes,
     rows: &mut crate::casting::Rows,
 ) -> Result<(), Refusal> {
     for c in changes {
-        if let Change::CostInstead { cost, .. } = c {
-            crate::casting::given(cost, st, rows)?;
+        match c {
+            Change::CostInstead { cost, .. } => crate::casting::given((cost, false), st, rows)?,
+            Change::CastCost { cost, added } => crate::casting::given((cost, *added), st, rows)?,
+            _ => {}
         }
     }
     Ok(())
@@ -202,6 +208,7 @@ pub(crate) fn given_costs(
 fn from_exile_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     let Change::PlayFromExile {
         cards,
+        spells,
         lands,
         casts,
         any_mana_type,
@@ -211,14 +218,44 @@ fn from_exile_rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         return instead_rule(c, st);
     };
     let bit = |on: &bool, bit: u8| if *on { bit } else { 0 };
+    let (kind, filter) = match &**spells {
+        gx_ir::filter::Filter::Any => (kind::PLAY_FROM_EXILE, exiled(cards, st)?),
+        // Wrong compile (CR 601.3e): every card of them can be cast.
+        _ if crate::toggle::on("exile-permit-spells-unread") => {
+            (kind::PLAY_FROM_EXILE, exiled(cards, st)?)
+        }
+        // CR 305.9: a land is no spell of some kind.
+        _ if *lands => return Err("engine:play permission cards".into()),
+        f => (kind::CAST_EXILED, exiled(&narrowed(cards, f)?, st)?),
+    };
     Ok(PlayerRule {
-        kind: kind::PLAY_FROM_EXILE,
+        kind,
         n: bit(lands, from_exile::LANDS)
             | bit(casts, from_exile::CASTS)
             | bit(any_mana_type, from_exile::ANY_MANA)
             | bit(flash, from_exile::FLASH),
-        filter: exiled(cards, st)?,
+        filter,
     })
+}
+
+/// Those of `cards` that pass `spells` too (CR 601.3e); a set that no zone gives has no filter to join, and refuses.
+fn narrowed(
+    cards: &gx_ir::filter::ObjSet,
+    spells: &gx_ir::filter::Filter,
+) -> Result<gx_ir::filter::ObjSet, Refusal> {
+    use gx_ir::filter::{Filter, ObjSet};
+    let mut out = cards.clone();
+    let ObjSet::Zone { filter, .. } = &mut out else {
+        return Err("engine:play permission cards".into());
+    };
+    let mut all = match core::mem::replace(filter, Filter::Any) {
+        Filter::Any => Vec::new(),
+        Filter::AllOf(all) => all,
+        f => vec![f],
+    };
+    all.push(spells.clone());
+    *filter = Filter::AllOf(all);
+    Ok(out)
 }
 
 /// The cards in exile a permission or a look names (CR 607.2a): [`Filter::ANY`](gx_prog::filter::Filter::ANY)
@@ -281,18 +318,19 @@ fn limited_filter(
     filter: &gx_ir::filter::Filter,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    counting(filter, st, crate::filter::fills::PERMITTED)
+    counting(filter, Site::Other, st, crate::filter::fills::PERMITTED)
 }
 
-/// Compiles a permission's filter at a site that fills `fills`, whose numbers are the counters of the
+/// Compiles a permission's filter, or that of the spells a cost is for, at a site that fills `fills`, whose numbers are the counters of the
 /// permission's source or one count of objects (CR 122.1, 107.1a, 601.3): `top_permit::passes_as` reads no other.
 fn counting(
     filter: &gx_ir::filter::Filter,
+    site: Site,
     st: &Subtypes,
     fills: u16,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
     use gx_prog::filter::operand::kind;
-    let f = crate::filter::compile_with(filter, Site::Other, st, fills)?;
+    let f = crate::filter::compile_with(filter, site, st, fills)?;
     let ops = || f.ops.iter().take(usize::from(f.ops_n));
     if ops().any(|o| !matches!(o.kind, kind::COUNTERS_OF | kind::COUNT))
         || ops().filter(|o| o.kind == kind::COUNT).count() > 1
@@ -316,6 +354,7 @@ mod tests {
             spells: Box::new(Filter::Type(CardType::Enchantment)),
             once,
             your_turn,
+            first: false,
         };
         let life = of(GivenCost::LifeOfManaValue, true, true);
         let free = of(GivenCost::Parts(Box::default()), false, false);
@@ -333,7 +372,7 @@ mod tests {
             let Change::CostInstead { cost, .. } = c else {
                 panic!("a cost")
             };
-            crate::casting::given(cost, &st, &mut rows).expect("a record");
+            crate::casting::given((cost, false), &st, &mut rows).expect("a record");
         }
         let got: Vec<_> = (rows.records.iter())
             .map(|c| (c.given(), c.alternative(), c.alt.kind, c.of_mana_value()))

@@ -407,8 +407,14 @@ fn face_down_codes<
     use gx_state::event::emit::cast_as::FACE_DOWN;
     let own = permitted && exile_permit::face_down(cx, seat, slot)
         || recorded && given::given_down(cx, (slot, card), gx_prog::casting::Casting::yard);
-    if own
-        && super::facedown::castable(cx, seat, (slot, card), memo)
+    // CR 601.2f: by a permission whose spells cost more, that much beside the {3}.
+    let more = (permitted && !own)
+        .then(|| exile_permit::beside(cx, seat, slot))
+        .flatten();
+    let more = more.is_some_and(|c| {
+        top_permit::down_for_cost(cx, seat, (slot, card), memo, c).unwrap_or(false)
+    });
+    if (more || own && super::facedown::castable(cx, seat, (slot, card), memo))
         && !sink.push(code(class::CAST, operand(slot, 0, FACE_DOWN)))
     {
         return false;
@@ -649,29 +655,10 @@ pub(in crate::control::cast) fn testable<
     printed_cost: bool,
     face: u8,
 ) -> Result<bool, StepError> {
-    testable_any(cx, seat, at, spell, (printed_cost, false), face)
-}
-
-/// [`testable`] with `any_type`: mana of any type may be spent to pay the cost (CR 609.4b).
-pub(in crate::control::cast) fn testable_any<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    at: (u16, u16),
-    spell: &Spell<'_>,
-    (printed_cost, any_type): (bool, bool),
-    face: u8,
-) -> Result<bool, StepError> {
     macro_rules! run {
         ($m:expr, $f:expr) => {{
             let mut l = Listing::<$m, $f>::new();
-            if any_type {
-                l.held = spend::Spend::Type;
-            }
+            l.held = top_permit::let_by_effect(cx);
             if printed_cost {
                 let at = (at.0, at.1, face);
                 return Ok(own_ways(cx, seat, at, spell, &mut l));
@@ -696,6 +683,7 @@ pub(in crate::control::cast) fn testable_any<
 /// 118.3, 118.8, 118.9d), a legal candidate for every target (CR 601.2c) and
 /// a total payable from the pool and what could be made (CR 601.2g), under
 /// the battlefield's cost modifiers (CR 601.2f).
+#[inline(always)]
 fn printed_testable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -815,13 +803,77 @@ pub(super) fn printed_testable_for<
         return Ok(false);
     };
     let as_kicked = if branch.1 == 0 { 2 } else { branch.1 };
-    super::kick::any_paid(cx, seat, at, &bare, memo, (branch.0, as_kicked))
+    let was = core::mem::replace(&mut memo.kicked, true);
+    let ok = super::kick::any_paid(cx, seat, at, &bare, memo, (branch.0, as_kicked));
+    memo.kicked = was;
+    ok
 }
 
 /// [`printed_testable_for`] of `spell` as it stands.
 /// A card cast from `seat`'s own graveyard is held back from the cost legs of
 /// its mana abilities while it is tested ([`Listing::hold`], CR 601.2a).
 pub(super) fn testable_from<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    branch: (bool, u8),
+) -> Result<bool, StepError> {
+    let here = cx.g.regions().slots.get(usize::from(at.0)).map(|s| s.zone);
+    // Branch 2 is the printed cost with a kicker; for another cost the caller has said so.
+    let kicked = memo.kicked || branch.1 == 2;
+    // A cast from the caster's own graveyard by a way of its own is asked about as that way ([`Way::Yard`]).
+    let own = match memo.way {
+        // Engine point (CR 601.2g, 601.2h): wrong, nobody asks about a cast from the hand.
+        None => {
+            !escape::unasked()
+                && (here != Some(zone::hand(usize::from(seat)))
+                    || !gx_state::mutant::on("hand-cast-price-unasked"))
+        }
+        Some(super::Way::Yard(..)) => false,
+        Some(_) => kicked,
+    };
+    let was = memo.placed;
+    if own || here.is_some_and(|z| super::twice::unpriced(cx.g, seat, z)) {
+        // CR 601.2g, 601.2h: the payment is one question wherever the card is, at the price it has here.
+        memo.placed = Some(super::Placed::of(spell, branch.0, kicked));
+    }
+    let ok = testable_there(cx, seat, at, spell, memo, branch);
+    memo.placed = was;
+    ok
+}
+
+/// The part that is no mana of the kicker that a cast is asked about with, whose mana beside its cost is `more` (CR 702.33a): one kicker of a face has
+/// such a part, and with two of them the mana says which it is.
+#[cold]
+pub(super) fn kick_part(
+    prog: &dyn gx_view::derive::Program,
+    (card, face): (u16, u8),
+    more: &Pips,
+) -> Option<gx_prog::spell::Leg> {
+    let kicks = || chars::casting_active(prog, card, face).filter(|c| c.is_kick());
+    let own = prog.spell(card, face)?.additional;
+    let paid = |c: &&gx_prog::casting::Casting| {
+        let mut left = more.iter().zip(own).zip(c.pips);
+        kicks().count() == 1 || left.all(|((s, o), p)| *s >= o.saturating_add(p))
+    };
+    kicks()
+        .filter(|c| c.alt.kind != 0)
+        .find(paid)
+        .map(|c| c.alt)
+}
+
+/// [`testable_from`] with the price of the cast noted.
+#[inline(always)]
+fn testable_there<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -942,6 +994,13 @@ fn testable_way<
         }
     };
     let spell = own.as_ref().unwrap_or(spell);
+    // CR 118.8: a cost beside the spell's own is in one question with it, whichever way it is cast.
+    if ok
+        && cx.env.cost_for.is_some()
+        && let Some(paid) = top_permit::cost::beside_paid(cx, memo, id, (spell, way, printed_cost))?
+    {
+        return Ok(paid);
+    }
     let twice = |cx| super::twice::elsewhere(cx, memo, id, (spell, way, printed_cost));
     Ok(ok && !twice(cx))
 }
@@ -1008,7 +1067,7 @@ fn walk_pays<
                 &t,
                 admit,
             )?)
-        || ((printed_cost || memo.way.is_some())
+        || ((memo.way.is_some() || memo.placed.is_some())
             && super::list_help::judged(cx, memo, seat, (slot, card, face, 0), (&t, admit, false))))
 }
 

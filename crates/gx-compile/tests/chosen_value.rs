@@ -408,7 +408,7 @@ fn static_chosen_colour_compiles_and_pool_cards_compile() {
         assert_eq!(compile(&card, &st).map(|_| ()), Ok(()), "{id}");
     })
     .expect("faces decode");
-    assert_eq!(seen, 3);
+    assert_eq!(seen, COMPILE_IDS.len());
 }
 
 /// CR 607.2d, 603.2: a step's row names the chosen player with a seat byte of its own, and the

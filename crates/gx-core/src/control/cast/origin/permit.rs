@@ -36,6 +36,7 @@ use gx_state::zone;
 use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::super::{SlotWalk, costmods};
+use super::ruled::RecAt;
 use super::spend::Spend;
 use crate::control::land::land_faces;
 use crate::control::{Ctx, GameStore, StepError, step};
@@ -268,6 +269,10 @@ pub(super) struct Terms {
     pub free: bool,
     /// For {2} rather than its mana cost, which is then its own cost (CR 701.65a).
     pub two: bool,
+    /// For another cost rather than its mana cost, life equal to the mana value (CR 118.9), or for mana beside its own
+    /// (CR 601.2f): the front end reads no other (`gx-front::lower::player_rule::named`). Known gap: of two such
+    /// permissions for one card the first is listed.
+    pub cost: Option<RecAt>,
 }
 
 /// The slot and card of `owner` while it is still the same object in exile or a graveyard (CR 400.7).
@@ -458,6 +463,7 @@ fn paid(mode: u8, how: u16, free: bool) -> Option<u8> {
         (HELD_CAST_AS, _) | (_, frame::ANY_TYPE) => Some(price::ANY_TYPE),
         (HELD_CAST_AS_COLOUR, _) | (_, frame::ANY_COLOUR) => Some(price::ANY_COLOUR),
         (HELD_CAST_AS_TWO, _) | (_, frame::TWO) => Some(price::TWO),
+        (_, frame::COST) => Some(price::COST),
         _ => Some(price::OWN),
     }
 }
@@ -492,25 +498,34 @@ const fn eff_price(p: &Permit) -> u8 {
     }
 }
 
-/// The row that `seat` uses up by playing the card in `slot`, still where the permission names it, as its
-/// face `face`: that of a permission to play one card of several (CR 601.3). `cast` is how a cast is paid
-/// for (its mode, the frame's price, free), `None` for a land play. No row where a permission without a count allows the
-/// same play: that one is used, since nobody is asked and it costs its player nothing.
+/// The permission that a play is by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::control) struct By {
+    /// Its row, where the play uses it up: a permission to play one card of several (CR 601.3).
+    pub one: Option<u16>,
+    /// A land played by it enters tapped (CR 614.1d).
+    pub tapped: bool,
+}
+
+/// The permission by which `seat` plays the card in `slot`, still where the permission names it, as its
+/// face `face`. `cast` is how a cast is paid for (its mode, the frame's price, free), `None` for a land play. Nobody is
+/// asked: it is one that costs its player least, one without a count that has no land enter tapped, then without a count,
+/// then the first.
 pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face): (u16, u8),
     cast: Option<(u8, u16, bool)>,
-) -> Option<u16> {
+) -> By {
     let prog = cx.env.derive.prog;
     if prog.side_flags() & gx_prog::side::flag(gx_prog::side::PERMIT) == 0
         || !crate::marks::any_mark(cx.g, PLAY_PERMIT)
-        || gx_state::mutant::on("one-of-permit-never-used-up")
     {
-        return None;
+        return By::default();
     }
+    let kept = gx_state::mutant::on("one-of-permit-never-used-up");
     let pays = cast.map(|(mode, how, free)| paid(mode, how, free));
-    let mut one = None;
+    let mut best: Option<By> = None;
     for i in 0..cx.g.regions().links.len() {
         let Some((p, owner)) = held(cx, seat, i) else {
             continue;
@@ -528,15 +543,24 @@ pub(in crate::control) fn used<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             Some(Some(how)) => eff_price(p) == how && covers(cx, p, seat, (slot, card, face)),
         };
         // Engine point (CR 601.3): wrong, any play of the card uses the permission for one up.
-        let any = gx_state::mutant::on("one-of-permit-used-up-by-any-play");
-        match (by || any && p.one, p.one) {
-            (true, true) if any => return u16::try_from(i).ok(),
-            (true, false) if !any => return None,
-            (true, true) => one = one.or(u16::try_from(i).ok()),
-            _ => {}
+        let any = p.one && gx_state::mutant::on("one-of-permit-used-up-by-any-play");
+        if !by && !any {
+            continue;
+        }
+        let this = By {
+            one: (p.one && !kept).then_some(i as u16),
+            tapped: p.tapped && cast.is_none(),
+        };
+        if any {
+            return this;
+        }
+        let rank = |b: &By| (b.one.is_some(), b.tapped);
+        if best.is_none_or(|b| rank(&this) < rank(&b)) {
+            best = Some(this);
         }
     }
-    one.filter(|_| !ruled(cx, seat, (slot, face), cast, pays))
+    best.filter(|_| !ruled(cx, seat, (slot, face), cast, pays))
+        .unwrap_or_default()
 }
 
 /// Whether a permission without a count that is no row of this file allows the play of [`used`], paid for
@@ -554,7 +578,7 @@ fn ruled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(how) = pays else {
         return super::exile_rule::plays_land(cx, seat, slot);
     };
-    how != Some(price::FREE) && super::exile_rule::terms(cx, seat, slot).is_some()
+    how != Some(price::FREE) && super::exile_rule::terms(cx, seat, (slot, face)).is_some()
         || how == Some(price::OWN)
             && cast.is_some_and(|c| c.0 != super::EXILE_PERMIT)
             // Engine point (CR 601.3): wrong, the cast by the rule uses the permission up.
@@ -630,6 +654,12 @@ pub(super) fn terms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 t.two = true;
                 Spend::No
             }
+            // Engine point (CR 118.9): wrong, the card is cast for its mana cost.
+            price::COST if !gx_state::mutant::on("permit-row-cost-unread") => {
+                let row = cx.g.regions().links.get(i).map(|rec| parts(rec.value).1);
+                t.cost = t.cost.or(row.map(RecAt::of_permit));
+                continue;
+            }
             price::ANY_TYPE => Spend::Type,
             price::ANY_COLOUR => Spend::Colour,
             _ => Spend::No,
@@ -663,7 +693,7 @@ pub(super) fn both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             && covers(cx, p, seat, (slot, card, face))
         {
             match p.price {
-                price::FREE => {}
+                price::FREE | price::COST => {}
                 price::OWN | price::ADVENTURE if p.into_exile => exiling = true,
                 price::OWN | price::ADVENTURE => plain = true,
                 // The cost of the cast is read as this one's, whichever is used.
@@ -715,7 +745,8 @@ fn exiles_now<G: GameStore>(g: &mut G, prog: &dyn Program, seat: u8, o: ObjRef) 
     };
     let by = |p: &Permit| match paid {
         FACE => true,
-        u8::MAX => eff_price(p) != price::FREE,
+        u8::MAX => p.price != price::FREE,
+        price::OWN => matches!(eff_price(p), price::OWN | price::COST),
         _ => eff_price(p) == paid,
     };
     r.links.iter().any(|rec| {

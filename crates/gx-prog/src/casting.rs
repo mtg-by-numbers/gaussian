@@ -23,6 +23,40 @@ pub mod exiled_gains {
     pub const FORETOLD: u16 = 32;
 }
 
+/// The face of the place of a cost that a permission names (`Program::permit`): its card is the permission's row.
+pub const OF_PERMIT: u8 = 15;
+
+/// The face of the place of a cost that belongs to an ability an effect gives a player: its card is the ability
+/// (`Program::granted_static`).
+pub const OF_GIVEN: u8 = 14;
+
+/// The place of the `n`-th cost beside a spell's own that the permissions in `permits` and the faces of `cards` give
+/// ([`Casting::added`]), and those of the abilities in `given` that effects give players, each with the number of its
+/// ability: those of the permissions first, each card's in the order of its faces, and the abilities' last. The place is
+/// the card, the face and which of its given costs it is.
+pub fn added_at<'a>(
+    n: u8,
+    permits: impl Iterator<Item = &'a crate::side::Permit>,
+    cards: impl Iterator<Item = u16>,
+    records: impl Fn(u16, u8) -> &'a [Casting],
+    given: impl Iterator<Item = (u16, &'a Casting)>,
+) -> Option<(u16, u8, u8)> {
+    let rows = (0u16..).zip(permits).filter(|(_, p)| p.cost.added());
+    let rows = rows.map(|(i, _)| (i, OF_PERMIT, 0));
+    let faces = cards.flat_map(|c| (0..FACES).map(move |f| (c, f)));
+    let all = faces.flat_map(|(c, f)| {
+        let given = records(c, f).iter().filter(|r| r.given());
+        let nth = (0u8..).zip(given).filter(|(_, r)| r.added());
+        nth.map(move |(i, _)| (c, f, i))
+    });
+    let given = given.filter(|(_, c)| c.added());
+    let given = given.map(|(i, _)| (i, OF_GIVEN, 0));
+    rows.chain(all).chain(given).nth(n.into())
+}
+
+/// The faces of a card.
+const FACES: u8 = 3;
+
 /// Bits of [`Casting::flags`].
 pub mod flag {
     /// CR 702.34a: it may be cast from its owner's graveyard, and is exiled
@@ -113,7 +147,8 @@ pub mod flag {
     /// 118.9): the spell stays on the normal path off the stack.
     pub const YARD_COST: u32 = 16777216;
     /// The cost in [`super::Casting::pips`] and [`super::Casting::alt`] is one this face gives to other spells
-    /// (CR 118.9, `player_rule::kind::COST_INSTEAD`), never a way to cast the card itself.
+    /// (CR 118.9, `player_rule::names_cost`), never a way to cast the card itself. With [`PRINTED`] it is paid
+    /// beside their own cost (CR 118.8).
     pub const GIVEN: u32 = 4096;
     /// With [`GIVEN`]: the life of [`super::Casting::alt`], or with no such leg the generic mana, is the mana value
     /// of the spell cast (CR 119.4, 202.3).
@@ -443,6 +478,9 @@ impl Casting {
     pub const MAYHEM: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
     pub const DISTURB: u16 = 2;
+    /// The `subtype` of a [`flag::YARD_COST`] record that is no way to cast the card, but the second part, that is no
+    /// mana, of the cost of the record before it (CR 118.8, 601.2h).
+    pub const BESIDE: u16 = 3;
     /// The `subtype` of a [`Self::yard_own`] record that is for the card's mutate cost alone (CR 702.140a).
     pub const MUTATE: u16 = 1;
     /// The `subtype` of a [`Self::yard_own`] record that is for the card's blitz or warp cost alone (CR 702.152a, 702.185a).
@@ -519,6 +557,13 @@ impl Casting {
     /// other part (CR 601.3, 118.9).
     pub const fn yard_cost(&self) -> bool {
         self.flags & flag::YARD_COST != 0
+    }
+
+    /// Whether this is the second part, that is no mana, of what the graveyard cast of its face costs
+    /// ([`Self::BESIDE`]).
+    #[inline]
+    pub const fn beside(&self) -> bool {
+        self.yard_cost() && self.subtype == Self::BESIDE
     }
 
     /// Whether this is a mayhem permission, which holds only for a card its owner discarded
@@ -678,6 +723,12 @@ impl Casting {
     /// Whether this record is a cost the face gives to other spells ([`flag::GIVEN`], CR 118.9).
     pub const fn given(&self) -> bool {
         self.flags & flag::GIVEN != 0
+    }
+
+    /// Whether this [`Self::given`] cost is paid beside the spell's own, not rather than its mana cost: with
+    /// [`flag::PRINTED`] (CR 118.8, 118.9).
+    pub const fn added(&self) -> bool {
+        self.given() && self.flags & flag::PRINTED != 0
     }
 
     /// Whether the life of this record's leg, or with no leg its generic mana, is the mana value of the spell cast,

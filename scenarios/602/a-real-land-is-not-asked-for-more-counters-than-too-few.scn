@@ -1,0 +1,36 @@
+# A spell costs {9} and the land has ten counters: seven and eight leave it unpaid and are not offered (CR 602.2b).
+scenario a-real-land-is-not-asked-for-more-counters-than-too-few
+cites 602.2b 601.2g 107.3a
+source cr-rule 602.2b
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Fern Store" oracle ccb2f92e-69c0-415c-81cd-52c384b3b233
+def "Nine" oracle 19409704-09c4-4a4b-a5a7-f95120b425db
+
+[setup]
+card p1 battlefield "Fern Store" as @l counter storage 10
+card p1 hand "Nine" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s pay @l 1
+
+[expect]
+offered mode 9
+offered mode 10
+not-offered mode 8
+not-offered mode 7
+
+[actions]
+p1 choose 9
+
+[expect]
+zone @s stack
+counter @l storage 1
+decision p1 priority

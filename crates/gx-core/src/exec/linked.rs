@@ -93,6 +93,18 @@ pub(crate) fn origin(from: Choices<'_>, (q, source): (u32, u32)) -> u32 {
     origin_of((from.slots, from.links, from.links_free, 0), q)
 }
 
+/// The row `id` that says the object `obj` comes from `origin`, if one does (`Exec::stage_origin`).
+pub(crate) fn origin_mark(obj: u32, (id, origin): (u16, u32)) -> Option<Event> {
+    use crate::marks::link::{LINK_ORIGIN, MADE_UNLINKED};
+    let copied = origin & COPIED != 0;
+    if origin == 0 || copied && id != LINK_ORIGIN {
+        return None;
+    }
+    let id = if copied { MADE_UNLINKED } else { id };
+    let ev = Event::new(K::LinkSet, 0);
+    Some(ev.with_a(obj).with_b(u32::from(id) | origin << 16))
+}
+
 /// Whether the ability `by`, or one linked to it, exiled the card in `slot`, its source still there or
 /// gone (CR 607.2a, 400.7): a member of what its `LINKED_SET` finds.
 pub(crate) fn exiled_by(cells: Cells<'_>, by: Asker, slot: u16) -> bool {
@@ -206,19 +218,10 @@ impl Exec<'_> {
         (id, origin): (u16, u32),
         pc: u16,
     ) -> Result<(), ExecError> {
-        let copied = origin & COPIED != 0;
-        if origin == 0 || copied && id != crate::marks::link::LINK_ORIGIN {
-            return Ok(());
+        match origin_mark(obj, (id, origin)) {
+            Some(ev) => self.stage(ev, pc),
+            None => Ok(()),
         }
-        let id = if copied {
-            crate::marks::link::MADE_UNLINKED
-        } else {
-            id
-        };
-        let ev = Event::new(K::LinkSet, 0)
-            .with_a(obj)
-            .with_b(u32::from(id) | origin << 16);
-        self.stage(ev, pc)
     }
 
     /// `LINKED_SET a, b`: register `a` = the cards the resolving ability's

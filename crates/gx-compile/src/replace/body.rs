@@ -6,7 +6,7 @@
 //! and the program build puts the token's card id in its place. The engine runs the steps right
 //! after the damage is replaced (`gx-core::replace::body`).
 
-use super::{ProgFilters, ReplDef, flags, routine};
+use super::{ProgFilters, ReplDef, filter, flags, routine};
 use crate::filter::{Refusal, Subtypes};
 use crate::routine::counter;
 use crate::routine::m1p::dmgrepl_any;
@@ -104,8 +104,7 @@ pub(super) fn behind_move(
     } else {
         super::row(moved, out, pf)?;
     }
-    let exile = routine::code(routine::REDIRECT, routine::ZONE_EXILE);
-    let moved = out.last_mut().filter(|d| d.routine == exile);
+    let moved = out.last_mut().filter(|d| d.routine == EXILED);
     let moved = moved.ok_or("engine:replaced move destination")?;
     let named = number(false, steps, &[], pf)?;
     moved.routine = gx_prog::repl::body::moved((routine::arg(named) & 0xFF) as u8);
@@ -164,6 +163,53 @@ pub(crate) fn plus_kept(pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
         ..Step::NONE
     };
     push(body, BODY, pf)
+}
+
+/// Whether the text of `r` itself links what it moves ([`links`]).
+pub(crate) fn links_itself(r: &gx_ir::ability::Repl) -> bool {
+    matches!(r, gx_ir::ability::Repl::MovedThen { then, .. } if then.iter().any(links))
+}
+
+/// The routine of "exile it instead" with nothing else.
+const EXILED: u16 = routine::code(routine::REDIRECT, routine::ZONE_EXILE);
+
+/// Whether the row `d` sends a move to exile instead.
+pub(crate) fn exiles(d: &ReplDef) -> bool {
+    d.routine == EXILED || routine::form(d.routine) == routine::EXILE_RIDER
+}
+
+/// Has the rows `out` that send a move to exile instead say what the card is exiled with, on a face that reads it
+/// (CR 607.2a): one more step behind the move.
+pub(crate) fn link(out: &mut [ReplDef], pf: &mut ProgFilters<'_>) -> Result<(), Refusal> {
+    use gx_prog::repl::body::{is_moved, moved, row};
+    let Some(what) = crate::routine::linked::written() else {
+        return Ok(());
+    };
+    let step = Step {
+        act: act::LINK,
+        on: on::AFFECTED,
+        fixed: 1,
+        what: what.into(),
+        ..Step::NONE
+    };
+    for d in out.iter_mut().filter(|d| exiles(d)) {
+        // A card that is exiled in place of its own move is not one of those it exiles.
+        if matches!(d.affected, filter::SELF | filter::SELF_ANYWHERE) {
+            return Err("engine:linked exile of a replacement".into());
+        }
+        if d.routine == EXILED {
+            let mut body = Body::of(false);
+            body.steps[0] = step;
+            d.routine = moved((routine::arg(push(body, BODY, pf)?) & 0xFF) as u8);
+        } else if let Some(k) = row(d.routine).filter(|_| is_moved(d.routine)) {
+            let body = pf.bodies.as_mut().and_then(|b| b.get_mut(usize::from(k)));
+            let free = body.and_then(|b| b.steps.iter_mut().find(|s| s.act == act::NONE));
+            *free.ok_or("engine:replacement body steps")? = step;
+        } else {
+            return Err("engine:linked exile of a replacement".into());
+        }
+    }
+    Ok(())
 }
 
 /// The routine of a new body row that has the routine of the given trigger `k` run in place of a draw

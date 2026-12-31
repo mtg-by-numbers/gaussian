@@ -1,0 +1,45 @@
+# {X}{G/P}: three storage counters pay for X = 3 while 2 life pay the Phyrexian symbol, and no more (CR 107.3a, 107.4f).
+scenario a-real-x-beside-a-phyrexian-symbol-takes-counters-and-life
+cites 107.4f
+source cr-rule 107.4f
+seats 4
+format commander
+tag cost mana counters oracle multiplayer
+def "Stand-in Hold" oracle 4a6625bd-3dd2-45f1-8dc9-034c833fa90c
+def "Stand-in Gale" oracle 6143073f-4110-4a37-bc0c-89fbda2fc839
+
+[setup]
+card p1 battlefield "Stand-in Hold" as @l counter storage 3
+card p1 hand "Stand-in Gale" as @c
+life p1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+
+[expect]
+offered choose 3
+not-offered choose 4
+
+[actions]
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+
+[actions]
+p1 choose 1
+p1 activate @l
+p1 choose 3
+
+[expect]
+zone @c stack
+life p1 1
+counter @l storage 0

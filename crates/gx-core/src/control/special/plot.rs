@@ -34,7 +34,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{affordable_legs, land};
+use super::{Afford, affordable, land};
 use crate::control::cast::origin::top_permit;
 use crate::control::step::id::{MAIN1, MAIN2};
 
@@ -152,7 +152,7 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, given): (u16, bool),
-    pot: &mut Option<crate::mana::Supply>,
+    pot: &mut Option<Afford>,
 ) -> Result<bool, StepError> {
     let (card, zone, ok) = {
         let r = cx.g.regions();
@@ -182,7 +182,7 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let Some((cost, legs)) = (if ok { cost_of(prog, card, given) } else { None }) else {
         return Ok(false);
     };
-    affordable_legs(cx, (seat, key_of(given)), (slot, cost, legs), pot)
+    affordable(cx, (seat, key_of(given)), (slot, cost, legs), pot)
 }
 
 /// Whether `seat` may plot the card in `slot` as the top card of its library (CR 116.2k), and with `given` a rule

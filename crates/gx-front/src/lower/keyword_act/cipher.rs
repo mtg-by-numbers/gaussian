@@ -67,6 +67,7 @@ fn trigger() -> Ability {
         copies: (!on("cipher-casts-the-card")).then_some(Value::Fixed(1)),
         by: PlayerRef::You,
         free: true,
+        instead: None,
         count: 1,
         into_exile: None,
         plays: false,

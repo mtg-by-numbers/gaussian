@@ -129,6 +129,7 @@ fn free_cast_from_hand_lowers() {
             by: gx_ir::filter::PlayerRef::You,
             set: expected_set,
             free: true,
+            instead: None,
             count: 1,
             into_exile: None,
             plays: false,
@@ -161,6 +162,21 @@ fn a_normal_cost_is_paid_and_another_cost_refuses() {
         lower::lower(&face_rec(&spell(&other))).err().as_deref(),
         Some("shape:play cards cost")
     );
+}
+
+/// CR 118.9: "by paying .. rather than paying its mana cost" is the cost of the cast.
+#[test]
+fn a_cost_rather_than_the_mana_cost_is_read() {
+    for (part, read) in [
+        ("LifeEqualToOwnManaValue", "Some(LifeOfManaValue)"),
+        ("EnergyEqualToOwnManaValue", "Some(EnergyOfManaValue)"),
+    ] {
+        let cost = format!(r#"{{"Alternate":{{"kind":"Cost","args":{{"parts":["{part}"]}}}}}}"#);
+        let body = FREE_HAND_MV5.replace("\"Free\"", &cost);
+        let card = lower::lower(&face_rec(&spell(&body))).expect("lowers");
+        let s = format!("{:?}", card.abilities[0]);
+        assert!(s.contains("free: false") && s.contains(&format!("instead: {read}")), "{s}");
+    }
 }
 
 /// A term beside the cost (the operation that was `PlayWith`) stays refused.

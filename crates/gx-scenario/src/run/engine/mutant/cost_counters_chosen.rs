@@ -26,6 +26,12 @@ group! {
     KindsNotAsked,
     /// A kind of which the last counter was said may be said again (wrong, CR 118.3).
     KindSaidTooOften,
+    /// Of a cost of counters from among permanents each gives one at most (wrong, CR 118.3).
+    AmongOneFromEach,
+    /// A permanent that gave its last counter for such a cost is listed again (wrong, CR 118.3).
+    AmongAgainFromNone,
+    /// Only an untapped permanent gives counters for such a cost: one that tapped for its mana does not (wrong, CR 602.2b).
+    AmongNeedsUntapped,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -37,6 +43,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyKindFirstOnly, "remove-counters-any-first-kind-only"),
     (M::KindsNotAsked, "cost-counter-kinds-not-asked"),
     (M::KindSaidTooOften, "cost-counter-kind-said-too-often"),
+    (M::AmongOneFromEach, "counters-among-one-from-each"),
+    (M::AmongAgainFromNone, "counters-among-again-from-none"),
+    (M::AmongNeedsUntapped, "counters-among-needs-untapped"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -77,12 +86,35 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-cost-of-two-counters-takes-two-of-one-kind",
             "a-real-cost-of-one-counter-asks-which-kind-goes",
             "a-real-counter-off-another-permanent-is-of-the-kind-its-player-says",
+            "three-counters-of-any-kind-off-real-creatures-are-each-named",
         ],
     ),
     (
         M::KindSaidTooOften,
         &["118.3"],
         &["a-real-cost-of-two-counters-asks-which-kinds-go"],
+    ),
+    (
+        M::AmongOneFromEach,
+        &["118.3"],
+        &[
+            "two-counters-off-one-real-artifact-pay-one-cost",
+            "counters-on-a-source-that-its-own-cost-gives-up-pay-first",
+            "a-real-wurm-takes-the-counters-of-a-creature-that-taps-for-its-mana",
+        ],
+    ),
+    (
+        M::AmongAgainFromNone,
+        &["118.3"],
+        &[
+            "two-counters-off-two-real-artifacts-pay-one-cost",
+            "three-counters-of-any-kind-off-real-creatures-are-each-named",
+        ],
+    ),
+    (
+        M::AmongNeedsUntapped,
+        &["602.2b"],
+        &["a-creature-tapped-for-mana-still-gives-its-counters-for-the-cost"],
     ),
 ];
 
@@ -95,4 +127,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyKindFirstOnly, "gx-core::control::activate::costs"),
     (M::KindsNotAsked, "gx-core::control::activate::costs"),
     (M::KindSaidTooOften, "gx-core::control::activate::costs"),
+    (M::AmongOneFromEach, "gx-core::control::activate::costs"),
+    (M::AmongAgainFromNone, "gx-core::control::activate::costs"),
+    (M::AmongNeedsUntapped, "gx-core::control::question"),
 ];

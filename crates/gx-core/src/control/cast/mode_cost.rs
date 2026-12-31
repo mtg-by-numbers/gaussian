@@ -97,6 +97,15 @@ pub(super) fn list<
             let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
             any = plain(cx, memo, seat, (slot, card, face), (&with, &red), command)?;
         }
+        // CR 118.8: the part that a permission has beside the cost is in one question with the mode's.
+        let id = (seat, slot, card, face);
+        if any
+            && cx.env.cost_for.is_some()
+            && let Some(paid) =
+                origin::top_permit::cost::beside_paid(cx, memo, id, (&with, 0, true))?
+        {
+            any = paid;
+        }
         if any {
             break;
         }

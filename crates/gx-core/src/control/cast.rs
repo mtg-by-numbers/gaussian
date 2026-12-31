@@ -109,6 +109,7 @@ pub use faces::{arg as operand, split};
 pub use list_help::list;
 pub(in crate::control) use list_help::{Reads, list_with_afford, relist_moved, walk_of};
 pub(crate) use origin::inactive_alt_mask;
+pub(in crate::control) use origin::{ruled::RecAt, spend::Spend};
 pub(super) use required_cost::additional_leg;
 pub use required_cost::{UNSAID, nth_way, way_of};
 pub(crate) use targets::code_of;
@@ -187,17 +188,23 @@ fn spell_of<'p, G: EmitStore>(
 }
 
 /// [`spell_of`] for the frame's context: the madness `{X}` read only when the
-/// program has a madness card (`Env::has_madness`).
+/// program has a madness card (`Env::has_madness`), and with what its permission has it cost more.
+#[inline(always)]
 fn spell_for<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &'p dyn gx_view::derive::Program,
+    f: FrameRef,
     slot: u16,
 ) -> Option<Spell<'p>> {
-    if cx.env.has_madness {
+    let mut spell = if cx.env.has_madness {
         spell_of(cx.g, prog, slot)
     } else {
         plain_spell_of(cx.g, prog, slot)
+    };
+    if let Some(s) = &mut spell {
+        origin::top_permit::cost::raise(cx, f, s);
     }
+    spell
 }
 
 /// The frame's spell: at `stage::PROPOSE` the face named by `face` (601.2a).
@@ -209,7 +216,7 @@ fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Option<Spell<'p>> {
     let prog = cx.env.derive.prog;
     if f.pc != stage::PROPOSE {
-        spell_for(cx, prog, slot)
+        spell_for(cx, prog, f, slot)
     } else if cx.env.has_madness {
         origin::madness::spell_at(cx.g, prog, slot, face)
     } else {
@@ -312,10 +319,11 @@ static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::
 
 /// A way to cast that is not the printed cast from a hand.
 #[derive(Clone, Copy)]
-enum Way {
+pub(in crate::control) enum Way {
     /// The face's alternative cost.
     Alternative,
-    /// The cost at that place, which a rule gives (CR 118.9): the `.1`-th of them, counted from 1.
+    /// The cost at that place, which a rule gives (CR 118.9): the `.1`-th of them, counted from 1; 0 for the one of
+    /// the permission the card is cast by.
     Given(origin::ruled::RecAt, u8),
     /// A permission of a graveyard card: the face and the mode of its cast code (CR 702.34a, 702.127a).
     Yard(u8, u8),
@@ -369,7 +377,41 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     way: Option<Way>,
     /// How the permission of the cast being tested lets mana be spent on it (CR 609.4b): one that is held on
     /// a card in exile; the rules over the seat's casts are asked beside it (`top_permit::listed`).
-    held: origin::spend::Spend,
+    held: Spend,
+    /// The mana that the permission of the cast being tested has it cost more, for whichever of the card's costs
+    /// (CR 118.9d, 601.2f).
+    more: Pips,
+    /// The price of the cast being tested where the judge finds none itself: from a zone it does not read, kicked, or as
+    /// something resolves ([`twice::placed`]).
+    placed: Option<Placed>,
+    /// The cast is tested with a kicker paid, for whatever cost (CR 702.33d).
+    kicked: bool,
+}
+
+/// What a cast costs, as its test has it ([`Listing::placed`]).
+#[derive(Clone, Copy)]
+struct Placed {
+    /// The cost of the way it is cast, and what is beside it.
+    cost: Pips,
+    more: Pips,
+    /// Whether that is the printed cost.
+    printed: bool,
+    /// The cost has an X, whose least value with a target the judge does not know.
+    x: bool,
+    /// Whether it is kicked: the part of the kicker that is no mana is [`origin::kick_part`].
+    kicked: bool,
+}
+
+impl Placed {
+    fn of(spell: &Spell<'_>, printed: bool, kicked: bool) -> Self {
+        Self {
+            cost: spell.cost,
+            more: spell.additional,
+            printed,
+            x: spell.x != 0,
+            kicked,
+        }
+    }
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -394,7 +436,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             shared: None,
             helped: false,
             way: None,
-            held: origin::spend::Spend::No,
+            held: Spend::No,
+            more: [0; 8],
+            placed: None,
+            kicked: false,
         }
     }
 
@@ -965,7 +1010,7 @@ fn chosen_at_cursor<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return None;
     }
     let (o, i) = (obj(cx, f), cx.read(f.at as usize + CURSOR, 1) as usize);
-    chooser::place(prog, &spell_for(cx, prog, o.slot)?, o, i)
+    chooser::place(prog, &spell_for(cx, prog, f, o.slot)?, o, i)
 }
 
 /// The seats the caster may name to choose the target at `at`, while it is to name one.
@@ -990,7 +1035,7 @@ fn offer_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
-    let Some(spell) = spell_for(cx, prog, o.slot) else {
+    let Some(spell) = spell_for(cx, prog, f, o.slot) else {
         return Ok(());
     };
     // CR 115.7a: another legal target, and no answer that keeps the one it has.
@@ -1088,7 +1133,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let a = arg_of(action);
     let v = candidates::answered(cx, a, o.slot)?;
     let prog = cx.env.derive.prog;
-    let spell = spell_for(cx, prog, o.slot);
+    let spell = spell_for(cx, prog, f, o.slot);
     let spec = splice::spec_at(cx.g, prog, o, spell.as_ref(), usize::from(i));
     let Some(spec) = spec else {
         return Err(StepError::OutOfRange);

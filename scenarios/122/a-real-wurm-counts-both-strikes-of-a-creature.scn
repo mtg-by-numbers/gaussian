@@ -1,0 +1,40 @@
+# A creature with double strike deals 1 damage and gets a counter, then deals 2 and gets two more (CR 122.6, 702.4b).
+scenario a-real-wurm-counts-both-strikes-of-a-creature
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag cost counters oracle multiplayer
+def "Stand-in Wurm" oracle 01635d21-aeda-4754-9d94-68fcd0cd6556
+def "Stand-in Twin" oracle 2f810936-2ba6-4c2b-84a0-ff4c1deb026b
+
+[setup]
+card p1 battlefield "Stand-in Wurm" as @w
+card p1 battlefield "Stand-in Twin" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+counter @a +1/+1 3
+life p2 37

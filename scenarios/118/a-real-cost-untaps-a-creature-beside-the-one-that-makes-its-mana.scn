@@ -1,0 +1,33 @@
+# 36a9de4c with a tapped creature and one that taps for {W}: the {W} comes from the one, the other untaps.
+scenario a-real-cost-untaps-a-creature-beside-the-one-that-makes-its-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 36a9de4c-8073-475d-8679-e50844eef09e
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Bird" oracle d3a0b660-358c-41bd-9cd2-41fbf3491b1a
+
+[setup]
+card p1 battlefield "Card A" as @f
+card p1 battlefield "Card C" as @s
+card p1 battlefield "Card B" as @t tapped
+card p1 battlefield "Stand-in Bird" as @u
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @f 0
+not-offered activate @f 1
+
+[actions]
+p1 activate @f ability 0
+
+[expect]
+decision p1 choose

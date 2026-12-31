@@ -79,6 +79,9 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if l.part().gives() {
         return super::evidence::payable(cx, l, w);
     }
+    if l.part().among() {
+        return super::among::payable(cx, l, w);
+    }
     let need = i64::from(l.n);
     if l.part().takes != Takes::Sum {
         let mut have = 0i64;

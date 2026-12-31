@@ -640,6 +640,7 @@ impl Pay {
                     inc,
                     red,
                     only,
+                    admit: by.admit(x.into(), self.admit),
                     by_x: None,
                     ..*self
                 }

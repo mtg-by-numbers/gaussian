@@ -578,6 +578,12 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
+    /// The place of the `n`-th cost that a permission of the program asks for beside a spell's own
+    /// (`gx_prog::casting::added_at`; CR 118.8). `None` by default.
+    fn added_cost(&self, n: u8) -> Option<(u16, u8, u8)> {
+        let _ = n;
+        None
+    }
     /// Whether any mana a program produces carries a restriction on how it
     /// may be spent (CR 106.12). False by default.
     fn has_restricted_mana(&self) -> bool {

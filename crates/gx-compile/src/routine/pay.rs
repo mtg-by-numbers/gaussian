@@ -159,7 +159,7 @@ fn leg(
     // No X is announced, nothing is activated, and no spell is cast (CR 118.12, 107.3a, 602.5b, 606.3).
     let no_payment = p.has(flag::SPELL)
         || p.unpaid()
-        || p.takes == Takes::PickX
+        || matches!(p.takes, Takes::PickX | Takes::Group)
         || matches!(p.does, Does::Loyalty | Does::Unknown);
     // CR 113.10: only the cost of the ability itself knows what gave it.
     if no_payment || spell::names_the_giver(&l.filter) {

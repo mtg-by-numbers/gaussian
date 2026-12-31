@@ -1,0 +1,24 @@
+# 36a9de4c with one tapped creature, which alone can be sacrificed for the {W}: it cannot untap then, so nothing is offered.
+scenario a-real-cost-untaps-no-creature-that-its-own-mana-takes
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 36a9de4c-8073-475d-8679-e50844eef09e
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+
+[setup]
+card p1 battlefield "Card A" as @f
+card p1 battlefield "Card C" as @s
+card p1 battlefield "Card B" as @t tapped
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @f

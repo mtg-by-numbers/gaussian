@@ -450,6 +450,9 @@ macro_rules! forward_program {
         fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
             $inner.casting(card, face)
         }
+        fn added_cost(&$s, n: u8) -> Option<(u16, u8, u8)> {
+            $inner.added_cost(n)
+        }
         fn has_restricted_mana(&$s) -> bool {
             $inner.has_restricted_mana()
         }
@@ -623,6 +626,9 @@ macro_rules! forward_program {
         }
         fn gives_replacement(&$s) -> bool {
             $inner.gives_replacement()
+        }
+        fn gives_spell_cost(&$s) -> bool {
+            $inner.gives_spell_cost()
         }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)

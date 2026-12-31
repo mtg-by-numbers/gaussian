@@ -477,6 +477,11 @@ fn supported_alt_part(part: &CostPart) -> bool {
         } => *count > 0,
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => u16::try_from(*n).is_ok(),
         CostPart::RevealHand | CostPart::CollectEvidence(_) | CostPart::PayEnergy(_) => true,
+        CostPart::RemoveCounters {
+            from: ObjSet::Zone { .. },
+            count: gx_ir::value::Value::Fixed(n),
+            ..
+        } => *n > 0,
         _ => false,
     }
 }
@@ -495,12 +500,39 @@ fn alt_part_kind(k: &str, a: &Value) -> bool {
 /// zone sacrifice, non-random discard, fixed life payment, zone move,
 /// revealing your hand, energy or evidence).
 pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
+    parts_of(cost, false)
+}
+
+/// A cost paid beside a card's own (CR 118.8): as [`alternative`], and with `Life` beside its one part that is no mana,
+/// and counters taken from among permanents (CR 122.1) as such a part.
+pub(super) fn beside_own(cost: &Value) -> Result<Casting, Refusal> {
+    parts_of(cost, true)
+}
+
+/// The part `p`, named `k` with the arguments `a`, that is no mana, of such a cost ([`parts_of`]).
+fn no_mana(p: &Value, (k, a): (&str, &Value)) -> Result<Option<CostPart>, Refusal> {
+    if k == "ChangeTapState" {
+        return tap_part(a).map(Some);
+    }
+    let part = super::ability::cost_part(p)?;
+    if !supported_alt_part(&part) {
+        return Err(shape("alternative cost parts"));
+    }
+    // CR 118.9, 601.2h: wrong compile drops non-mana alternative-cost legs.
+    let dropped = crate::toggle::on("alternative-cost-non-mana-dropped");
+    Ok((!dropped).then_some(part))
+}
+
+/// [`alternative`], and with `beside` [`beside_own`].
+fn parts_of(cost: &Value, beside: bool) -> Result<Casting, Refusal> {
     let parts = cost
         .get("parts")
         .and_then(Value::arr)
         .ok_or_else(|| shape("alternative cost parts"))?;
     let mut out = Vec::with_capacity(parts.len());
     let mut non_mana = 0u8;
+    let life = |p: &&Value| matches!(only(p), Some(("Life", _)));
+    let mut spare = parts.iter().filter(life).count() == 1 && beside;
     for p in parts {
         match only(p) {
             Some(("Mana", syms)) => out.push(CostPart::Mana(super::ability::mana_cost(syms)?)),
@@ -508,26 +540,18 @@ pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
             Some(("ManaCostOf", of)) if kind(of) == Some("Source") => {
                 out.push(CostPart::ManaCostOf(gx_ir::filter::ObjRef::Source));
             }
-            Some(("ChangeTapState", a)) => {
-                non_mana = non_mana.saturating_add(1);
+            Some((k, a))
+                if k == "ChangeTapState"
+                    || alt_part_kind(k, a)
+                    || beside && k == "RemoveCounters" =>
+            {
+                if !(k == "Life" && core::mem::take(&mut spare)) {
+                    non_mana = non_mana.saturating_add(1);
+                }
                 if non_mana > 1 {
                     return Err(shape("alternative cost parts"));
                 }
-                out.push(tap_part(a)?);
-            }
-            Some((k, a)) if alt_part_kind(k, a) => {
-                non_mana = non_mana.saturating_add(1);
-                if non_mana > 1 {
-                    return Err(shape("alternative cost parts"));
-                }
-                let part = super::ability::cost_part(p)?;
-                if !supported_alt_part(&part) {
-                    return Err(shape("alternative cost parts"));
-                }
-                // CR 118.9, 601.2h: wrong compile drops non-mana alternative-cost legs.
-                if !crate::toggle::on("alternative-cost-non-mana-dropped") {
-                    out.push(part);
-                }
+                out.extend(no_mana(p, (k, a))?);
             }
             _ => return Err(shape("alternative cost parts")),
         }

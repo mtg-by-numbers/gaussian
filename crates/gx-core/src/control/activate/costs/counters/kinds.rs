@@ -51,7 +51,7 @@ pub(in super::super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 }
 
 /// What a visit of the part comes to.
-pub(super) enum Said {
+pub(in super::super) enum Said {
     /// The kinds are known: these rows, `(kind, amount)`.
     Pay([(u8, u8); 2]),
     /// A question stands above the frame.
@@ -103,7 +103,7 @@ pub(in crate::control) fn left<G: EmitStore + ?Sized>(
 }
 
 /// Asks for the next of the `amount` kinds off `src` ([`OF_COST`] or [`OF_PICK`]), or says them when all are known.
-pub(super) fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in super::super) fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (src, on): (ObjRef, u8),

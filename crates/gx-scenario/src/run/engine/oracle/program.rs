@@ -604,6 +604,7 @@ impl Program for OracleBook {
         fn has_alt_riders(&self) -> bool;
         fn alt_rider(&self, card: u16, face: u8) -> u8;
         fn casting(&self, card: u16, face: u8) -> &[Casting];
+        fn added_cost(&self, n: u8) -> Option<(u16, u8, u8)>;
         fn has_restricted_mana(&self) -> bool;
         fn mana_only(&self) -> &[gx_prog::mana_only::Row];
         fn mana_tells_copies_apart(&self) -> bool;
@@ -620,6 +621,7 @@ impl Program for OracleBook {
         fn gives_wide_rule(&self) -> bool;
         fn gives_replacement(&self) -> bool;
         fn effects_bar_targets(&self) -> bool;
+        fn gives_spell_cost(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_loyalty_grants(&self) -> bool;
         fn has_retain_mana(&self) -> bool;

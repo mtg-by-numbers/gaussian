@@ -6,7 +6,7 @@ use gx_core::mana::typed;
 use gx_core::payment::board::Board;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{
-    FEES, Fee, Goes, OBJS, Own, Plain, Play, Row, Seat, State, Sum, Yield, Zone, flag, how,
+    FEES, Fee, Goes, OBJS, Own, Plain, Play, Row, Seat, Set, State, Sum, Yield, Zone, flag, how,
 };
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
@@ -32,6 +32,24 @@ pub struct Table {
     most: u8,
     pub keep: u32,
     pub taps_only: bool,
+}
+
+/// Whether the objects `set` go together for `p` and pay it.
+pub fn meets(p: &Sum, set: Set) -> bool {
+    let beside = |x: usize| set >> x & 1 == 0 || set & !p.with[x] & !(1 << x) == 0;
+    p.pays(set) && (0..OBJS).all(beside)
+}
+
+/// Whether some of the objects `set` pay `p`.
+fn can(p: &Sum, set: Set) -> bool {
+    let mut x = set;
+    while !meets(p, x) {
+        if x == 0 {
+            return false;
+        }
+        x = (x - 1) & set;
+    }
+    true
 }
 
 /// Numbers from a seed (splitmix64).
@@ -187,6 +205,8 @@ impl Table {
         if let Some(p) = &mut t.sum {
             p.set = set(p.set);
             p.of[..n as usize].reverse();
+            p.with[..n as usize].reverse();
+            p.with.iter_mut().for_each(|w| *w = set(*w));
         }
         t.near = t.near.map(|(of, k)| (set(of), k));
         a.slots[..n as usize].reverse();
@@ -626,8 +646,28 @@ impl Table {
                 set: d.some(self.seat.objs) | d.some(self.seat.objs),
                 from: if taps { Zone::Field } else { Zone::Yard },
                 goes: if taps { Goes::Stays } else { Goes::Away },
+                taps: taps && d.often(60),
                 need: 1 + u16::from(d.below(5)),
                 of: [(); OBJS].map(|()| d.below(4)),
+                with: [Set::MAX; OBJS],
+            });
+        } else if d.often(8) {
+            // So many that go together, as cards with different names do.
+            let mut with = [0; OBJS];
+            for (x, y) in (0..OBJS).flat_map(|x| (0..x).map(move |y| (x, y))) {
+                if d.often(55) {
+                    with[x] |= 1 << y;
+                    with[y] |= 1 << x;
+                }
+            }
+            self.sum = Some(Sum {
+                set: d.some(self.seat.objs) | d.some(self.seat.objs),
+                from: [Zone::Field, Zone::Hand, Zone::Yard][usize::from(d.below(3))],
+                goes: Goes::Away,
+                taps: false,
+                need: 2 + u16::from(d.below(2)),
+                of: [1; OBJS],
+                with,
             });
         }
         if d.often(6) {
@@ -683,7 +723,8 @@ impl Table {
             *(if stays { &mut taps } else { &mut gone }) |= take;
             p.n != 0
         });
-        self.sum = (self.sum).filter(|p| p.pays(p.there(&s) & !if p.taps() { taps } else { gone }));
+        self.sum = (self.sum)
+            .filter(|p| can(p, p.there(&s) & !if p.taps { taps } else if p.spares() { 0 } else { gone }));
         let near = |n: &(u32, u8)| (n.0 & (s.field | s.hand)).count_ones() >= n.1.into();
         self.near = self.near.filter(near);
         self.state = at;

@@ -4,22 +4,24 @@
 use super::*;
 
 /// What keeps `effects` from being a mana ability's, if anything: a choice
-/// made on resolution, or a pick for each of a count, which is a loop and a
-/// mana ability keeps no register across a pick (CR 605.3b). Mana of different
-/// colours is one pick, so it is one (`routine::mana::different`).
+/// made on resolution (CR 605.3b).
 fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     if has_mana_choice(effects) {
         return Some("engine:may in a mana ability");
     }
     use gx_ir::effect::Effect;
-    crate::walk::all(effects).iter().find_map(|e| match e {
-        Effect::AddManaCountedEach { .. } => Some("engine:counted pick in a mana ability"),
-        // The mana potential reads no mana a loop over the players adds, so the controller's own share of it
-        // would not be offered for all it pays for (CR 106.4, 605.3a).
+    // "Each player adds" is the controller's own mana first, which a payment reads (`routine::mana::each_player`).
+    let shared = |e: &&Effect| matches!(e, Effect::ForEachPlayer(x) if crate::routine::mana::for_each(x).is_some());
+    let why = |e: &Effect| match e {
+        // The mana potential reads no other mana a loop over the players adds, so the controller's own share of
+        // it would not be offered for all it pays for (CR 106.4, 605.3a).
         Effect::AddManaFor(..) => Some("compile:mana for another player in a mana ability"),
         Effect::AddManaPersists(..) => Some("compile:mana persists in a mana ability"),
         _ => None,
-    })
+    };
+    let read = effects.iter().filter(|e| !shared(e));
+    read.flat_map(|e| crate::walk::all(std::slice::from_ref(e)))
+        .find_map(why)
 }
 
 fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
@@ -157,7 +159,8 @@ pub(crate) fn ability_row(
     }
     parts::check_announced(&legs, mana, paid)?;
     parts::check_untap(&legs, tap, mana)?;
-    parts::check_counter_pick(&legs)?;
+    parts::check_counter_pick(&legs, mana)?;
+    parts::check_group(&legs, mana)?;
     // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());
@@ -571,7 +574,12 @@ fn repl_row(
         &mut row.repl_bodies,
     );
     pf.run = run;
-    crate::replace::row(r, &mut row.repl, &mut pf)
+    let from = row.repl.len();
+    crate::replace::row(r, &mut row.repl, &mut pf)?;
+    if crate::replace::body::links_itself(r) {
+        return Ok(());
+    }
+    crate::replace::body::link(row.repl.get_mut(from..).unwrap_or_default(), &mut pf)
 }
 
 /// Links a face's `ExertedAsAttacks` trigger index onto its preceding

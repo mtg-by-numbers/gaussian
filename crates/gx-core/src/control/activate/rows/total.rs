@@ -30,16 +30,23 @@ pub(in crate::control) fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
 ) -> Touch {
+    l.filter.touch(zone_bit::BATTLEFIELD).and(sizes(cx))
+}
+
+/// What could change the power of a permanent.
+pub(super) fn sizes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> Touch {
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
     let counted = ce::entries(&v).any(|e| {
         let part = prog.part(e.routine, e.part);
         part.is_none_or(|p| p.op.is_pt_count() || p.op == Op::GrantStatic)
     });
     if counted {
-        return Touch::ALL;
+        Touch::ALL
+    } else {
+        Touch::of(facet::COUNTERS)
     }
-    let each = l.filter.touch(zone_bit::BATTLEFIELD);
-    each.and(Touch::of(facet::COUNTERS))
 }
 
 /// Whether a step of this payment could change condition `l`, a `REQUIRES_POWER_SUM` of the object at

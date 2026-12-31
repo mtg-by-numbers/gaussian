@@ -66,6 +66,7 @@ pub(super) fn ripple_body(n: i32, of: ObjRef) -> Body {
             copies: None,
             by: gx_ir::filter::PlayerRef::You,
             free: true,
+            instead: None,
             count: u8::MAX,
             into_exile: None,
             plays: false,

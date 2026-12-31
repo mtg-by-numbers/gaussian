@@ -362,12 +362,10 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             any_colour,
             grant,
             ..
-        } => (
-            21,
-            i32::from(*look),
-            two(any_mana_type, any_colour),
-            Some(grant.clone()),
-        ),
+        } => {
+            let any = two(any_mana_type, any_colour);
+            (21, i32::from(*look), any, Some(grant.clone()))
+        }
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),
         // The filter holds no bits in the key, as the other permissions'.
         Change::PlayLandsFromGraveyard(_) => (23, 0, 0, None),
@@ -402,7 +400,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::GainLoyaltyOf(_) => (37, 0, 0, None),
         Change::PlayRevealed { hand, alone } => (30, i32::from(*hand), i32::from(*alone), None),
         Change::PlayFromExile { .. } => (31, terms(c), 0, None),
-        Change::CostInstead { .. } => (38, terms(c), 0, None),
+        Change::CostInstead { .. } | Change::CastCost { .. } => (38, terms(c), 0, None),
         Change::LookFaceDown => (32, 0, 0, None),
         Change::CantHaveKeyword(k) => (33, 0, 0, Some(k.clone())),
         Change::CastEnters { .. } => (34, terms(c), 0, None),
@@ -432,8 +430,12 @@ fn terms(c: &Change) -> i32 {
             flash,
         } => of(&[*flash, *heard, *tapped, *finality, *exiled]),
         Change::CostInstead {
-            once, your_turn, ..
-        } => of(&[*once, *your_turn]),
+            once,
+            your_turn,
+            first,
+            ..
+        } => of(&[*first, *once, *your_turn]),
+        Change::CastCost { added, .. } => of(&[true, *added, false]),
         _ => 0,
     }
 }

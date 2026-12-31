@@ -9,6 +9,8 @@ use gx_core::payment::search::Ask;
 use gx_core::payment::table::{Fee, Goes, Own, Row, Seat, Set, State, Zone, flag, how};
 use gx_state::event::mana;
 
+use super::deal::meets;
+
 /// What trying everything shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slow {
@@ -321,13 +323,18 @@ impl Try<'_> {
         if i == play.own.len()
             && let Some(p) = play.sum
         {
-            let left = p.there(s) & !if p.taps() { taps } else { gone };
-            let left = left | if p.taps() { 0 } else { p.set & came };
+            if p.spares() {
+                // They go before the object does, and it is tapped or not.
+                return meets(p, p.there(s)) && self.parts(s, i + 1, taps, (gone, came));
+            }
+            let left = p.there(s) & !if p.taps { taps } else { gone };
+            let yard = matches!(p.from, Zone::Yard);
+            let left = left | if yard { p.set & came } else { 0 };
             // Every set of them, the empty one too.
             let mut x = left;
             loop {
-                let (t, g) = if p.taps() { (x, 0) } else { (0, x) };
-                if p.pays(x) && self.parts(s, i + 1, taps | t, (gone | g, came & !g)) {
+                let (t, g) = if p.taps { (x, 0) } else { (0, x) };
+                if meets(p, x) && self.parts(s, i + 1, taps | t, (gone | g, came & !g)) {
                     return true;
                 }
                 if x == 0 {

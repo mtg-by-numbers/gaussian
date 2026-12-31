@@ -110,7 +110,10 @@ impl Row {
         {
             return Ok(self);
         }
-        if !own && !crafted {
+        // What a replacement of the face exiles has a step of its body that links it.
+        let mut steps = self.repl_bodies.iter().flat_map(|b| &b.steps);
+        let replaced = steps.any(|s| s.act == gx_prog::repl::body::act::LINK);
+        if !own && !crafted && !replaced {
             return Err("engine:exiled with the source by no instruction of its face".into());
         }
         let exiles = |l: &spell::Leg| {

@@ -220,12 +220,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             mode,
         }) => {
             let kept = (regs, pc, [u64::from(iter), u64::from(aux)]);
-            begin_cast(
-                cx,
-                (f, kept),
-                (caster, ObjRef::from_u32(card), flags),
-                (face, mode),
-            )
+            let card = ObjRef::from_u32(card);
+            cx.env.cost_for = crate::exec::cast_flag::cost_of(aux)
+                .map(|row| (card.slot, super::cast::RecAt::of_permit(row)));
+            let begun = begin_cast(cx, (f, kept), (caster, card, flags), (face, mode));
+            cx.env.cost_for = None;
+            begun
         }
         Err(e) => {
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)

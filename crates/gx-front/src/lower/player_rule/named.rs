@@ -9,10 +9,11 @@
 //! | `duration` `EndOfTurn`, `UntilEndOfNextTurn`, `UntilNext` (`EndStepBegins`, `UpkeepBegins`), `UntilNextTurn`, `DuringNextTurn`, `EndOfCombatOnNextTurn`, `UntilAnotherExiled`, `WhileControlled` of the source, `WhileExiled`, `WhileAnyExiled`, of the player | `until` | 611.2a, 502.4, 511.3, 400.7 |
 //! | `condition` that the player attacked with the source this turn | `until` `TurnsExilerAttacked` | 508.1k |
 //! | `action` `CastSpell`, `Either`; `PlayLand`, whose `spells` are the lands: none | `cast_only` | 305.1, 305.9 |
-//! | `cost` `Normal` or `Free`, `spend_as` | `price` | 118.9, 609.4b |
+//! | `cost` `Normal`, `Free` or generic mana beside its own, `spend_as` | `price` | 118.9, 601.2f, 609.4b |
 //! | `filter` | `spells` | 601.3e |
 //! | `into_exile` | `into_exile` | 614.1a |
 //! | `may_look` | `look` | 406.3 |
+//! | `effects` "enters tapped", of lands alone | `tapped` | 614.1d |
 //!
 //! A player's look at cards that are exiled face down, said before the exile, after it or beside the
 //! permission, is a term of the permission: [`super::looked`].
@@ -51,7 +52,7 @@ use crate::lower::statics::check_keys;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant, PlayTerms};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation};
 
 pub(super) fn deny() -> Refusal {
     shape("permission to play named cards")
@@ -599,7 +600,9 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
             if kept && crate::toggle::on("picked-permission-this-turn") {
                 return Some(GrantUntil::EndOfTurn);
             }
-            (kept || same()?).then_some(match exiler_attacked(p) {
+            // Or those among the cards in exile that the permission is for, said again.
+            let again = cards.get(AS_IT_IS).is_some() && among_exiled(x) && args(x) == args(cards);
+            (kept || again || same()?).then_some(match exiler_attacked(p) {
                 true => GrantUntil::TurnsExilerAttacked,
                 false => GrantUntil::WhileThere,
             })
@@ -625,6 +628,32 @@ fn exiler_attacked(p: &Value) -> bool {
     read() == Some(true)
 }
 
+/// Whether a land played by the permission `p`, for land plays alone, enters tapped and no more is said of it (CR 614.1d).
+fn tapped(p: &Value) -> bool {
+    let t = p.get("terms").filter(|t| !t.is_null());
+    p.get("action").and_then(Value::str) == Some("PlayLand")
+        && t.is_some_and(|t| super::permit::entering(t) == Ok(Some((true, Vec::new()))))
+}
+
+/// The generic mana that the cost `v` of a permission is beside the spell's own ("a spell cast this way costs {2} more",
+/// CR 601.2f); `None` for any other cost.
+fn generic_more(v: &Value) -> Option<u8> {
+    let c = v.get("Additional").filter(|c| kind(c) == Some("Cost"))?;
+    let [part] = args(c).get("parts")?.arr()? else {
+        return None;
+    };
+    let ("Mana", mana) = only(part)? else {
+        return None;
+    };
+    let [sym] = mana.arr()? else {
+        return None;
+    };
+    let ("Generic", n) = only(sym)? else {
+        return None;
+    };
+    u8::try_from(n.int()?).ok().filter(|n| *n > 0)
+}
+
 /// The price of a permission's terms, whether they exile its spell and whether they let the player look; `None` for any other term
 /// but the condition, which [`condition`] reads.
 fn terms(p: &Value) -> Option<(GrantPrice, bool, bool)> {
@@ -633,6 +662,7 @@ fn terms(p: &Value) -> Option<(GrantPrice, bool, bool)> {
     };
     let (mut free, mut adventure, mut spend, mut into_exile, mut look) =
         (false, false, None, false, false);
+    let mut instead = None;
     for (k, _) in t.obj()? {
         let v = t.get(k)?;
         let inert =
@@ -643,20 +673,32 @@ fn terms(p: &Value) -> Option<(GrantPrice, bool, bool)> {
             ("condition" | "limit", _) => {}
             ("cost", Some("Normal")) => {}
             ("into_exile", _) if v == &Value::Bool(true) => into_exile = true,
+            // Each caller reads it: [`tapped`].
+            ("effects", _) if tapped(p) => {}
             ("may_look", _) if v == &Value::Bool(true) => look = true,
             ("cost", Some("Free")) => free = true,
             ("cost", None) if v.get("Using").and_then(Value::str) == Some("Adventure") => {
                 adventure = true;
+            }
+            ("cost", None) => {
+                let more = generic_more(v).map(GrantPrice::More);
+                let given = || {
+                    Some(GrantPrice::Instead(Box::new(super::permit::cost_instead(
+                        p,
+                    )?)))
+                };
+                instead = Some(more.or_else(given)?);
             }
             ("spend_as", Some("AnyColor")) => spend = Some(GrantPrice::AnyColour),
             ("spend_as", Some("AnyType")) => spend = Some(GrantPrice::AnyType),
             _ => return None,
         }
     }
-    let price = match (free, adventure, spend) {
-        (true, false, None) => GrantPrice::Free,
-        (false, true, None) => GrantPrice::Adventure,
-        (false, false, s) => s.unwrap_or(GrantPrice::Own),
+    let price = match (free, adventure, spend, instead) {
+        (true, false, None, None) => GrantPrice::Free,
+        (false, true, None, None) => GrantPrice::Adventure,
+        (false, false, s, None) => s.unwrap_or(GrantPrice::Own),
+        (false, false, None, Some(c)) => c,
         _ => return None,
     };
     Some((price, into_exile, look))
@@ -731,7 +773,10 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
         (_, f) => f,
     };
     Ok(PlayTerms {
-        player: player_ref(who)?,
+        player: match owner_of_it(who, p) {
+            Some(r) => r,
+            None => player_ref(who)?,
+        },
         until,
         cast_only: match action {
             Some("Either" | "PlayLand") => false,
@@ -742,12 +787,103 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
         spells,
         cond: condition(a, p)?,
         into_exile,
+        tapped: tapped(p),
         look,
         count: count(p).ok_or_else(deny)?,
     })
 }
 
+/// The owner of the one card that the permission `p` is for, when `who` is that player: "its owner may play it" (CR 108.3).
+fn owner_of_it(who: &Value, p: &Value) -> Option<PlayerRef> {
+    let of = moved(args(who)).filter(|_| kind(who) == Some("OwnerOf"))?;
+    let cards = p.get("cards")?;
+    let own = cards_of(cards).or_else(|| moved(args(cards).get("objects")?))?;
+    let (ObjSet::Moved(k) | ObjSet::MovedWhere(k, _)) = set(cards).ok()? else {
+        return None;
+    };
+    (own == of).then_some(PlayerRef::OwnerOf(ObjRef::Moved(k)))
+}
+
+/// The permission `p` without its one term that a spell cast by an opponent of the ability's controller costs {`n`} more,
+/// and that `n` (CR 601.2f).
+fn dearer_for_opponents(p: &Value) -> Option<(Value, u8)> {
+    let t = p.get("terms")?;
+    let [list] = t.get("effects")?.arr()? else {
+        return None;
+    };
+    let term = |v: &Value, (family, form): (&str, &str)| {
+        let a = args(v);
+        let says = |key: &str| a.get(key).and_then(Value::str);
+        let is =
+            kind(v) == Some("Term") && (says("family"), says("form")) == (Some(family), Some(form));
+        is.then(|| a.get("operands")?.arr().map(<[_]>::to_vec))?
+    };
+    let [one] = args(list).arr().filter(|_| kind(list) == Some("List"))? else {
+        return None;
+    };
+    let ops = term(one, ("SpellEffect", "If"))?;
+    let [when, then] = ops.as_slice() else {
+        return None;
+    };
+    let is = args(when);
+    let by = args(is).get("filter").filter(|f| kind(f) == Some("Cast"))?;
+    let who = args(by).get("by")?;
+    let of = kind(when) == Some("Condition")
+        && kind(is) == Some("ObjectMatches")
+        && args(is).get("object").and_then(kind) == Some("Scoped")
+        && null(args(by).get("from"))
+        && (kind(who), kind(args(who))) == (Some("OpponentsOf"), Some("AbilityController"));
+    let more = term(then, ("SpellEffect", "IncreaseManaCost")).filter(|_| of)?;
+    let [cost] = more.as_slice() else {
+        return None;
+    };
+    let n = term(cost, ("ManaSymbol", "ManaCostGeneric"))?;
+    let [n] = n.as_slice() else {
+        return None;
+    };
+    let n = args(n).int().filter(|_| kind(n) == Some("Integer"))?;
+    let plain = with(t, "effects", Value::Arr(Vec::new()));
+    Some((with(p, "terms", plain), u8::try_from(n).ok()?))
+}
+
+/// The grant of the permission `p` for one card, whose spell costs {`n`} more where its owner, who may play it, is an
+/// opponent (CR 102.3, 601.2f): which of the two it is does not change.
+fn grant_by_owner(a: &Value, p: &Value, n: u8) -> Result<Effect, Refusal> {
+    let Effect::PlayGrant(own) = grant(a, p)? else {
+        return Err(deny());
+    };
+    let (ObjSet::Moved(k) | ObjSet::MovedWhere(k, _)) = own.cards else {
+        return Err(deny());
+    };
+    let it = ObjRef::Moved(k);
+    let plain = own.play.price == GrantPrice::Own && !own.play.cast_only;
+    if !plain || own.play.spells != Filter::Any || own.play.player != PlayerRef::OwnerOf(it) {
+        return Err(deny());
+    }
+    let mut cast = own.clone();
+    (cast.play.cast_only, cast.play.price) = (true, GrantPrice::More(n));
+    let mut land = own.clone();
+    land.play.spells = Filter::Type(CardType::Land);
+    let (then, otherwise) = (
+        vec![Effect::PlayGrant(cast), Effect::PlayGrant(land)],
+        vec![Effect::PlayGrant(own)],
+    );
+    // Wrong lowering (scenario mutant, CR 601.2f): it costs its caster more, whoever that is.
+    let relation = match crate::toggle::on("dearer-for-an-opponent-is-for-each") {
+        true => Filter::Any,
+        false => Filter::Owner(Relation::Opponent),
+    };
+    Ok(Effect::If {
+        cond: gx_ir::flow::Cond::Is(it, relation),
+        then,
+        otherwise,
+    })
+}
+
 fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
+    if let Some((plain, n)) = dearer_for_opponents(p) {
+        return grant_by_owner(a, &plain, n);
+    }
     let mut play = play(a, p)?;
     let exile =
         matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
@@ -779,7 +915,7 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
 }
 
 /// How many cards the permission `p` is for: its term `limit`, none of which means each of them.
-fn count(p: &Value) -> Option<GrantCount> {
+pub(super) fn count(p: &Value) -> Option<GrantCount> {
     match p.get("terms").and_then(|t| t.get("limit")) {
         n if null(n) => Some(GrantCount::Each),
         Some(n) => {
@@ -984,7 +1120,7 @@ fn grant_from_source(a: &Value, p: &FromSource<'_>) -> Result<Effect, Refusal> {
     let live = a.get("evaluation").and_then(Value::str) == Some("LiveObjects");
     let turn = a.get("duration").and_then(Value::str) == Some("EndOfTurn");
     let who = player(a).ok_or_else(deny)?;
-    let (price, into_exile, look) = terms(p.of).ok_or_else(deny)?;
+    let (price, into_exile, look) = terms(p.of).filter(|_| !tapped(p.of)).ok_or_else(deny)?;
     let cond = p.of.get("terms").and_then(|t| t.get("condition"));
     if !live || !turn || into_exile || look || !null(cond) {
         return Err(deny());

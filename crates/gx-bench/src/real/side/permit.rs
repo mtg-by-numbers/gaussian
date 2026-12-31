@@ -70,6 +70,11 @@ impl Permits {
         self.rows.get(usize::from(at))
     }
 
+    /// Whether some permission is for a cost of its own rather than the mana cost (CR 118.9).
+    pub fn any_cost(&self) -> bool {
+        self.rows.iter().any(|p| p.price == side::price::COST)
+    }
+
     /// Whether it has no row.
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()

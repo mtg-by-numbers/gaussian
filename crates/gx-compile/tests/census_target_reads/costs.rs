@@ -22,7 +22,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::CollectEvidence(_) => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Announced { part, .. } => cost(&Cost { parts: vec![(**part).clone()] }, seen),
+            CostPart::Announced { part, .. } | CostPart::Together { part, .. } => cost(&Cost { parts: vec![(**part).clone()] }, seen),
             CostPart::Sacrifice { set, .. }
             | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }

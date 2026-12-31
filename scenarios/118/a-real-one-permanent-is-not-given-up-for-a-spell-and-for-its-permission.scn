@@ -1,0 +1,45 @@
+# The top card asks for an artifact or a creature, and the permission for a nonland permanent: the first given up is
+# never the one that alone can pay for the other.
+scenario a-real-one-permanent-is-not-given-up-for-a-spell-and-for-its-permission
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Rel" oracle dca7102e-c020-4fdc-9b59-f186e3e615a5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pit" as @src
+card p1 battlefield "Stand-in Myr" as @own
+card p1 battlefield "Stand-in Forest" as @land
+card p1 library "Stand-in Rel" as @t
+card p2 battlefield "Stand-in Bear" as @theirs
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @t top-limited
+
+[actions]
+p1 cast @t as top-limited
+
+[expect]
+not-offered choose @own
+offered choose @src
+
+[actions]
+p1 choose @src
+p1 choose @own
+
+[expect]
+zone @t stack
+zone @own graveyard

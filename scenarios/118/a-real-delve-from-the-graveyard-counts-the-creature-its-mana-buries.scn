@@ -1,0 +1,36 @@
+# The creature given up for mana is a card to exile from the graveyard for the same spell (CR 601.2g, 702.66a).
+scenario a-real-delve-from-the-graveyard-counts-the-creature-its-mana-buries
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle
+def "C0" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "C1" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "C2" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "C5" oracle 8a83ecee-092b-456c-803f-a9aaa17c4da9
+def "C6" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "C7" oracle dd2f698c-b3b4-4dc8-9950-9be03ca7dc9e
+
+[setup]
+card p1 battlefield "C5" as @o0 counter charge 8
+card p1 battlefield "C6" as @o1
+card p1 battlefield "C7" as @o2
+card p1 battlefield "C6" as @o3
+card p1 battlefield "C6" as @o4
+card p1 battlefield "C6" as @o5
+card p1 graveyard "C0" as @s
+card p1 hand "C1" as @h0
+card p1 hand "C1" as @h1
+card p2 battlefield "C1" as @tg
+card p2 battlefield "C2" as @tl
+life p1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s grave-limited

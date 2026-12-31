@@ -1134,6 +1134,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayRevealed { .. }
         | Change::PlayFromExile { .. }
         | Change::CostInstead { .. }
+        | Change::CastCost { .. }
         | Change::LookFaceDown
         | Change::LookExiled(_)
         | Change::CastEnters { .. }

@@ -172,7 +172,7 @@ fn exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     .slots
                     .get(usize::from(slot))
                     .map_or(0, |s| u32::from(s.known));
-                if known & want != want && names(cx, seat, (&r, src), slot) {
+                if known & want != want && names(cx, seat, (&r, src.obj), slot) {
                     show(cx, Some(slot), want, batch)?;
                 }
             }

@@ -52,6 +52,37 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ask_as(cx, seat, of, Terms::ANY)
 }
 
+/// [`ask`] of the cost `ab` that an instruction makes of `seat` with the source in `slot`, for the restricted mana
+/// that `admit` has, its hybrid and Phyrexian symbols paid as `symbols` says (CR 118.12, 601.2g, 601.2h).
+pub(in crate::control) fn ask_made<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (ab, admit, symbols): (&Ability<'_>, u128, u16),
+) -> Result<(Said, Option<Way>), Left> {
+    let said = Announced {
+        from: None,
+        ability: Some(*ab),
+    };
+    ask_said(
+        cx,
+        seat,
+        (
+            Of::Made {
+                slot,
+                admit,
+                symbols,
+            },
+            said,
+        ),
+        Terms::ANY,
+    )
+}
+
 /// [`ask`] for a plan that keeps to `terms`, at their price if they have one.
 pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -59,11 +90,28 @@ pub fn ask_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     of: Of,
     terms: Terms,
 ) -> Result<(Said, Option<Way>), Left> {
+    ask_said(cx, seat, (of, Announced::default()), terms)
+}
+
+/// [`ask_as`], `said` what is known of the play already.
+fn ask_said<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (of, said): (Of, Announced<'_>),
+    terms: Terms,
+) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
-    fill(cx, seat, of, terms.price, &mut b)?;
+    fill_under(
+        cx,
+        seat,
+        (of, said),
+        (terms.price, Known::default()),
+        &mut b,
+    )?;
     let (left, out) = terms.apply(cx, &mut b);
     let said = real::within(cx, |cx| {
         let mut steps = Steps::new(cx, (seat, of, terms), (&b, out));
+        steps.said.ability = said.ability;
         let (play, mut plan) = (b.play(), Plan::EMPTY);
         let ask = Ask {
             seat: &b.seat,
@@ -346,10 +394,12 @@ struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     /// The permanents that no step may give up ([`Board::keep`]). The board that is read after a step does
     /// not have one that is gone, so it can't say that one of them left.
     keep: [u32; SLOT_WORDS],
+    /// What stays of the play once it is announced: its ability is read before the first step.
+    said: Announced<'u>,
 }
 
-impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
-    Steps<'c, 'a, 'e, '_, J, L, G, C>
+impl<'c, 'a, 'e: 'u, 'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
+    Steps<'c, 'a, 'e, 'u, J, L, G, C>
 {
     /// No step made yet of the payment `of` of `seat`, which stands as `b` says.
     fn new(
@@ -382,6 +432,10 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             last: *b,
             under: &[],
             keep,
+            said: Announced {
+                from: card.map(|c| c.1),
+                ability: None,
+            },
         }
     }
 
@@ -406,8 +460,8 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if !noted || log.push(rec).is_none() || self.run(&log)? != Went::Done {
             return Ok(false);
         }
-        let price = self.terms.price;
-        if fill(self.cx, self.seat, self.of, price, to).is_err() || log.seal(to).is_none() {
+        let (of, at) = ((self.of, self.said), (self.terms.price, Known::default()));
+        if fill_under(self.cx, self.seat, of, at, to).is_err() || log.seal(to).is_none() {
             return Ok(false);
         }
         (to.total, to.admit) = self.total;
@@ -426,6 +480,16 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     /// Makes the way `log` from the start of the question.
     fn run(&mut self, log: &Log) -> Result<Went, StepError> {
         self.undo()?;
+        // CR 602.2b: the ability is announced before any mana is made.
+        if self.said.ability.is_none()
+            && let Of::Play { code, .. } = self.of
+            && let Action::Activate { slot, ability } | Action::Mana { slot, ability } =
+                decode(code)
+        {
+            self.cx.pull(ViewId::Chars)?;
+            let prog = self.cx.env.derive.prog;
+            self.said.ability = activate::ability_of(self.cx.g, &*self.cx.d, prog, slot, ability);
+        }
         self.stands = Some(guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?);
         if let Some(((slot, face), _)) = self.card
             && !cast::on_stack::stay(self.cx, (slot, self.seat, face))?
@@ -506,8 +570,9 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             // Short: its cost needs a window of its own, which a step does not open.
             Went::Short | Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
         }
-        let of = (self.of, self.card.map(|c| c.1));
-        if fill_under(self.cx, self.seat, of, (self.terms.price, None), to).is_err() {
+        let of = (self.of, self.said);
+        let at = (self.terms.price, Known::default());
+        if fill_under(self.cx, self.seat, of, at, to).is_err() {
             return Ok(Made::Unseen);
         }
         log.out = self.terms.apply(self.cx, to).1;
@@ -535,8 +600,8 @@ impl<'c, 'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 }
 
-impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
-    for Steps<'_, '_, '_, '_, J, L, G, C>
+impl<'e: 'u, 'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
+    for Steps<'_, '_, 'e, 'u, J, L, G, C>
 {
     fn make(
         &mut self,
@@ -696,6 +761,29 @@ impl<'r> Says<'r> {
         }
     }
 
+    /// The entry of `list` for the X that the ability in frame `f` announces (CR 107.3a), or for the type of the
+    /// mana of a trigger that hears its tap (CR 605.4a); `None` where it asks for neither.
+    fn told(&mut self, f: FrameRef, list: &[u32]) -> Option<Option<u32>> {
+        if f.pc == activate::stage::ANNOUNCE {
+            let c = code(class::CHOOSE, self.rec.x.into());
+            return Some(list.contains(&c).then_some(c));
+        }
+        if f.pc != activate::stage::FOR_MANA {
+            return None;
+        }
+        let mut words = [0; mana::TYPES];
+        let types = (0..mana::TYPES as u8).filter(|t| self.rec.mask >> t & 1 != 0);
+        for (w, t) in words.iter_mut().zip(types) {
+            *w = mana::word(mana::key(0, t, 0), 1);
+        }
+        let n = self.rec.mask.count_ones() as usize;
+        let same = n == list.len();
+        Some(
+            same.then(|| self.colour(words.get(..n).unwrap_or(&[]), list))
+                .flatten(),
+        )
+    }
+
     /// The code that answers what frame `top` asks.
     fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
@@ -727,18 +815,10 @@ impl<'r> Says<'r> {
             }
         } else if top.pc == activate::stage::PAY && top.kind == FrameKind::Activate {
             return spends(cx, top, list, self.log.pays(self.i));
-        } else if self.rec.way.is_none() && of.is_some_and(|f| f.pc == activate::stage::FOR_MANA) {
-            // A trigger that hears the tap asks for the type of its mana (CR 605.4a).
-            let mut words = [0; mana::TYPES];
-            let types = (0..mana::TYPES as u8).filter(|t| self.rec.mask >> t & 1 != 0);
-            for (w, t) in words.iter_mut().zip(types) {
-                *w = mana::word(mana::key(0, t, 0), 1);
-            }
-            let n = self.rec.mask.count_ones() as usize;
-            let same = n == list.len();
-            return Ok(same
-                .then(|| self.colour(words.get(..n).unwrap_or(&[]), list))
-                .flatten());
+        } else if self.rec.way.is_none()
+            && let Some(said) = of.and_then(|f| self.told(f, list))
+        {
+            return Ok(said);
         } else if let Some(f) = of
             && (self.rec.way.is_none() || self.rec.mask.count_ones() > 1)
             && let Some((_, words, n)) = unit_pick::words(cx, f)

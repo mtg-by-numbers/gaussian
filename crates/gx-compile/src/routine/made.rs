@@ -253,6 +253,12 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
         pf.run = Some(given_part(t)?);
     }
     crate::replace::row(&x.repl, &mut rows, &mut pf)?;
+    // What an effect's replacement exiles has no link but one its own text writes: the effect is of an object that may
+    // be gone.
+    use crate::replace::body::{exiles, links_itself};
+    if rows.iter().any(exiles) && !links_itself(&x.repl) {
+        super::linked::refuse_unlinked("a replacement")?;
+    }
     let mut form = ends(&x.until)?;
     if x.once {
         form |= SHIELD_BODY_ONCE;
@@ -272,17 +278,7 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
             to_each(&Recipient::Objects(ObjSet::One(o)), c, t, op)?;
             continue;
         }
-        let seat = match (def.affected, &x.on) {
-            (filter::YOU, None) => true,
-            (filter::OPPONENT, Some(_)) => {
-                def.affected = filter::YOU;
-                true
-            }
-            (filter::ANY | filter::ENTERING_OPPONENT_CREATURE, None) => false,
-            (filter::OPPONENT, None) if def.kind == crate::replace::kind::ZONE_MOVE => false,
-            (code, None) if code >= filter::PROGRAM => false,
-            _ => return Err("engine:made replacement recipients".into()),
-        };
+        let seat = of_seat(&mut def, x.on.as_ref())?;
         source_read(&def, seat)?;
         let form = form | u16::from(c.push_shield(def)?);
         let op = |o: &str| format!("SHIELD {o}, #{SHIELD_ALL}, #{form}");
@@ -296,6 +292,22 @@ pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Re
         }
     }
     Ok(())
+}
+
+/// Whether the row `def` is of a player, the maker or the one that `on` names, and not of what it filters: then
+/// its code is `YOU`, the player that the shield row keeps.
+fn of_seat(def: &mut ReplDef, on: Option<&PlayerRef>) -> Result<bool, Refusal> {
+    Ok(match (def.affected, on) {
+        (filter::YOU, None) => true,
+        (filter::OPPONENT, Some(_)) => {
+            def.affected = filter::YOU;
+            true
+        }
+        (filter::ANY | filter::ENTERING_OPPONENT_CREATURE, None) => false,
+        (filter::OPPONENT, None) if def.kind == crate::replace::kind::ZONE_MOVE => false,
+        (code, None) if code >= filter::PROGRAM => false,
+        _ => return Err("engine:made replacement recipients".into()),
+    })
 }
 
 /// Refuses a row `def` that asks for a source, but for who puts counters on something: that is asked of the

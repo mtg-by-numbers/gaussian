@@ -19,9 +19,10 @@
 use core::mem::offset_of;
 use core::ops::ControlFlow;
 
-use gx_prog::casting::Casting;
-use gx_prog::player_rule::{instead, kind};
-use gx_prog::spell::{FlexPip, GENERIC};
+use gx_prog::casting::{Casting, OF_GIVEN, OF_PERMIT};
+use gx_prog::player_rule::{instead, kind, names_cost};
+use gx_prog::side::price;
+use gx_prog::spell::{FlexPip, GENERIC, Leg, tally};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
@@ -34,9 +35,9 @@ use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 use super::exile_permit;
 use super::top_permit::each_turn::{bit, write_row};
 use super::top_permit::faces::at_own_cost;
-use super::top_permit::{Src, each_walk, entry_as, passes_from, spent_of};
+use super::top_permit::{Src, each_bound, entry_as, passes_from, spent_of};
 use crate::control::cast::{FROM, PLAN, header_byte};
-use crate::control::player_rules::rules_of;
+use crate::control::player_rules::{GRANTED_FACE, rules_of};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
 /// The plan's `alt` byte in a `Cast` frame.
@@ -46,9 +47,10 @@ const CARD_AT: usize = PLAN + 12;
 /// The costs without a limit that [`nth`] tells apart.
 const SEEN: usize = 8;
 
-/// Where a given cost stands in the program: the `nth` [`Casting::given`] record of a face.
+/// Where a given cost stands in the program: the `nth` [`Casting::given`] record of a face, or the cost of a
+/// permission or an ability that an effect gives ([`Permit::cost`](gx_prog::side::Permit::cost)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::control::cast) struct RecAt {
+pub(in crate::control) struct RecAt {
     card: u16,
     face: u8,
     nth: u8,
@@ -57,24 +59,51 @@ pub(in crate::control::cast) struct RecAt {
 impl RecAt {
     /// The record.
     pub(in crate::control::cast) fn of(self, prog: &dyn Program) -> Option<&Casting> {
+        if self.face == OF_PERMIT {
+            let row = prog.permit(self.card);
+            return row.filter(|p| p.price == price::COST).map(|p| &p.cost);
+        }
+        if self.face == OF_GIVEN {
+            return prog
+                .granted_static(self.card)?
+                .casting
+                .filter(|c| c.given());
+        }
         let given = prog.casting(self.card, self.face).iter();
         given.filter(|c| c.given()).nth(usize::from(self.nth))
     }
 
-    /// The record of the rule `s`: the rules of its face before it have those before.
-    fn named_by(prog: &dyn Program, s: &Src) -> Self {
-        let rules = rules_of(prog, s.card, s.face).iter();
-        let before = rules.take(usize::from(s.idx));
+    /// The record of the rule at `idx` of face `face` of `card`: the rules before it have those before.
+    pub(super) fn named_by(prog: &dyn Program, (card, face): (u16, u8), idx: usize) -> Self {
+        let before = rules_of(prog, card, face).iter().take(idx);
         Self {
-            card: s.card,
-            face: s.face,
-            nth: before.filter(|r| r.what() == kind::COST_INSTEAD).count() as u8,
+            card,
+            face: if face == GRANTED_FACE { OF_GIVEN } else { face },
+            nth: before.filter(|r| names_cost(r)).count() as u8,
         }
     }
 
-    /// The `alt` byte of the plan; `None` for a face or an ordinal past four bits.
+    /// The cost of the permission in row `row`.
+    pub(in crate::control) const fn of_permit(row: u16) -> Self {
+        Self {
+            card: row,
+            face: OF_PERMIT,
+            nth: 0,
+        }
+    }
+
+    /// Its place as `Program::added_cost` gives it, and back.
+    pub(super) const fn parts(self) -> (u16, u8, u8) {
+        (self.card, self.face, self.nth)
+    }
+
+    pub(super) const fn from_parts((card, face, nth): (u16, u8, u8)) -> Self {
+        Self { card, face, nth }
+    }
+
+    /// The `alt` byte of the plan; `None` for a face or an ordinal that it can't hold.
     const fn place(self) -> Option<u8> {
-        if self.face < 15 && self.nth < 16 {
+        if self.face <= OF_PERMIT && self.nth < 15 {
             Some((self.face << 4 | self.nth) + 1)
         } else {
             None
@@ -132,15 +161,23 @@ fn each_way<G: EmitStore + Source + ?Sized, B>(
     Cast { id, entry, from }: Cast,
     mut each: impl FnMut(RecAt, ObjRef, Option<u16>) -> ControlFlow<B>,
 ) -> ControlFlow<B> {
-    each_walk(
+    // CR 601.2i: a spell being cast now is not cast yet, so it is none of these.
+    let cast = g.regions().history.get(usize::from(seat));
+    let cast = cast.and_then(|r| r.get(usize::from(tally::CASTS)));
+    // Engine point (wrong): each spell counts as the first.
+    let later = cast.is_some_and(|&n| n != 0) && !gx_state::mutant::on("given-cost-first-unread");
+    let no = if mine { 0 } else { instead::YOUR_TURN } | if later { instead::FIRST } else { 0 };
+    let barred = |n: u8| n & no;
+    each_bound(
         prog,
         g,
         v,
-        seat,
-        |r| r.what() == kind::COST_INSTEAD && (mine || r.n & instead::YOUR_TURN == 0),
+        (seat, true),
+        |r| r.what() == kind::COST_INSTEAD && barred(r.n) == 0,
         |g, s| match unspent(g, s) {
             Some(row) if passes_from(prog, g, seat, (id, from), entry, s) => {
-                each(RecAt::named_by(prog, s), s.obj, row)
+                let at = RecAt::named_by(prog, (s.card, s.face), usize::from(s.idx));
+                each(at, s.obj, row)
             }
             _ => ControlFlow::Continue(()),
         },
@@ -187,7 +224,8 @@ fn from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The `n`-th cost that a rule lets `seat` pay now rather than the mana cost of the card in `slot`, cast as `face`,
 /// and the permanent that gives it (CR 118.9); `f` is the frame of the cast once it has begun. The same cost of two
 /// permanents is one, unless each has a use of its own. A bestowed spell has an alternative cost already (CR 118.9a,
-/// 702.103a).
+/// 702.103a). While the cast is asked about for the cost of a permission or of an effect
+/// ([`Env::cost_for`](crate::control::Env::cost_for)) that cost is the only one.
 pub(in crate::control::cast) fn nth<
     J: Journal,
     L: FullLog + ?Sized,
@@ -200,6 +238,11 @@ pub(in crate::control::cast) fn nth<
     n: u8,
 ) -> Result<Option<(RecAt, ObjRef)>, StepError> {
     let prog = cx.env.derive.prog;
+    if f.is_none()
+        && let Some(at) = asked_for(cx, slot, false)
+    {
+        return Ok((n == 0).then_some((at, ObjRef::NONE)));
+    }
     if !any(prog) || !prog.has_casting() || face == 1 && at_own_cost(prog, card, true) {
         return Ok(None);
     }
@@ -234,6 +277,36 @@ pub(in crate::control::cast) fn nth<
         ControlFlow::Break(way) => Some(way),
         ControlFlow::Continue(()) => None,
     })
+}
+
+/// The cost of a permission or of an effect that the card in `slot` is asked about for now
+/// ([`Env::cost_for`](crate::control::Env::cost_for)): one beside its own if `added`, else one rather than its mana cost.
+fn asked_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    added: bool,
+) -> Option<RecAt> {
+    let (_, at) = cx.env.cost_for.filter(|c| c.0 == slot)?;
+    let rec = at.of(cx.env.derive.prog)?;
+    (rec.added() == added).then_some(at)
+}
+
+/// The part of the cost beside the card's own while a cast is asked about: what a permission asks for (CR 118.8), or the
+/// alternative cost it is cast for ([`Env::leg_for`](crate::control::Env::leg_for)).
+pub(in crate::control::cast) fn beside<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Option<Leg> {
+    if let Some((_, l)) = cx.env.leg_for.filter(|l| l.0 == slot) {
+        return Some(l);
+    }
+    let rec = asked_for(cx, slot, true)?.of(cx.env.derive.prog)?;
+    (rec.alt.kind != 0).then_some(rec.alt)
 }
 
 /// The cost at `at` for the card `id`, cast as that face: where it reads the spell's mana value, that is filled in

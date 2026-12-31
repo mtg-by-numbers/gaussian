@@ -31,6 +31,8 @@ pub struct PlayTerms {
     pub cond: Option<Cond>,
     /// A spell cast this way is exiled instead of being put into a graveyard (CR 614.1a).
     pub into_exile: bool,
+    /// A land played this way enters tapped (CR 614.1d).
+    pub tapped: bool,
     /// The player may look at the cards while they are face down in exile (CR 406.3).
     pub look: bool,
     /// How many of the cards it lets the player play.
@@ -48,6 +50,7 @@ impl PlayTerms {
             spells: Filter::Any,
             cond: None,
             into_exile: false,
+            tapped: false,
             look: false,
             count: GrantCount::Each,
         }
@@ -93,7 +96,7 @@ pub enum GrantUntil {
 }
 
 /// What a cast by a permission costs (CR 118.9, 609.4b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GrantPrice {
     /// The card's mana cost.
     Own,
@@ -105,4 +108,8 @@ pub enum GrantPrice {
     Free,
     /// The Adventure face's own mana cost, casting the card as an Adventure alone (CR 716.3).
     Adventure,
+    /// The card's own cost, and this much generic mana more (CR 601.2f).
+    More(u8),
+    /// This rather than the mana cost (CR 118.9).
+    Instead(Box<crate::change::GivenCost>),
 }

@@ -1,0 +1,37 @@
+# Two other cards are in the graveyard: the creature card itself is on the stack as the cost is paid, so it is no third
+# one, and there is no Food. With a third card there it can be cast.
+scenario a-real-adept-does-not-forage-with-the-card-that-is-cast
+cites 701.61a
+source cr-rule 701.61a
+seats 2
+format duel
+tag cast cost graveyard oracle
+def "Stand-in Adept" oracle 791cbb7c-7935-4902-b050-9ea9d030e9fa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Adept" as @src
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Growth" as @x
+card p1 graveyard "Stand-in Growth" as @y
+card p1 hand "Stand-in Growth" as @z
+mana p1 {G}{G}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+
+[expect]
+not-castable-as @bear grave-limited
+
+[actions]
+p1 op MOVE @z graveyard
+
+[expect]
+castable-as @bear grave-limited

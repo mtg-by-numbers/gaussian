@@ -326,7 +326,9 @@ pub struct Own {
 }
 
 /// A part of the play's own cost that takes any number of objects with enough of a number together: it taps
-/// creatures by their power (CR 702.194a), or exiles cards of the graveyard by their mana value (CR 701.59a).
+/// creatures by their power (CR 702.194a), or exiles cards of the graveyard by their mana value (CR 701.59a). Or one
+/// that takes so many objects which go together, as with different names: each adds 1, and [`Self::with`] says which.
+/// Or one that takes so many counters off permanents, which stay as they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sum {
     /// What fits.
@@ -335,10 +337,14 @@ pub struct Sum {
     pub from: Zone,
     /// What becomes of it.
     pub goes: Goes,
+    /// Whether it is tapped for it.
+    pub taps: bool,
     /// The total that it asks for.
     pub need: u16,
     /// What each object adds to it; nothing for one below 0, which is left out (CR 107.1b).
     pub of: [u8; OBJS],
+    /// The objects that can pay it beside each: all of them for a total.
+    pub with: [Set; OBJS],
 }
 
 impl Own {
@@ -363,22 +369,24 @@ impl Sum {
         matches!(self.from, Zone::Yard)
     }
 
-    /// Whether it taps what it takes.
-    pub const fn taps(&self) -> bool {
-        matches!(self.goes, Goes::Stays)
+    /// Whether it does nothing to an object but to take its counters: the object can pay for something else too.
+    pub const fn spares(&self) -> bool {
+        matches!(self.goes, Goes::Stays) && !self.taps
     }
 
     /// What can pay it in `s`.
     pub const fn there(&self, s: &State) -> Set {
         let there = self.set & s.there(self.from);
-        if self.taps() {
-            there & !s.tapped
-        } else {
-            there
-        }
+        if self.taps { there & !s.tapped } else { there }
     }
 
-    /// Whether the objects `set` pay it.
+    /// Whether the objects `x` and `y` can pay it beside the same others.
+    pub fn alike(&self, x: usize, y: usize) -> bool {
+        let with = |x: usize| self.with.get(x).copied().unwrap_or(0);
+        (with(x) ^ with(y)) & !(1 << x | 1 << y) == 0
+    }
+
+    /// Whether the objects `set`, which go together, pay it.
     pub fn pays(&self, set: Set) -> bool {
         let all = self.of.iter().enumerate();
         let sum: u32 = all.map(|(x, &n)| (set >> x & 1) * u32::from(n)).sum();

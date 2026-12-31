@@ -3,6 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+use gx_prog::filter::seats;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx as Of, Instr, Opcode};
 use gx_state::event::mana as unit;
@@ -52,6 +53,37 @@ fn added(op: Op) -> Option<Instr> {
 /// or that of one who is chosen as the ability resolves, pays nothing of theirs (CR 106.4, 601.2g).
 pub(super) fn pays_you(ins: &Instr) -> bool {
     matches!(ins.args.first(), Some(Arg::Ctx(Of::Controller)))
+}
+
+/// The index just past the loop at `head`, where that does no more than add mana for each opponent: whatever they get,
+/// it pays nothing of the controller's (CR 106.4, 601.2g).
+pub(in crate::control::activate) fn others_mana(ops: &[Op], head: usize) -> Option<usize> {
+    let h = ops.get(head).filter(|o| o.is(Opcode::ForEachSeat))?;
+    let [who, Arg::Imm(seats::OPPONENTS), Arg::Imm(end)] = Instr::decode(*h).ok()?.args else {
+        return None;
+    };
+    // Engine point (CR 605.3b, wrong): mana for the others too hides the controller's own.
+    if gx_state::mutant::on("others-mana-hides-yours") {
+        return None;
+    }
+    let end = usize::from(end);
+    let (last, body) = ops.get(head + 1..end)?.split_last()?;
+    let back = Instr::decode(*last).ok()?;
+    let back = back.op == Opcode::Next && back.args.first() == Some(&Arg::Imm(head as u16));
+    let theirs = |op: &Op| added(*op).is_some_and(|i| i.args.first() == Some(&who));
+    (back && body.iter().all(theirs)).then_some(end)
+}
+
+/// `ops` without the loops that only add mana for others ([`others_mana`]).
+pub(in crate::control::activate) fn own_ops(ops: &[Op]) -> impl Iterator<Item = Op> {
+    let mut pc = 0;
+    core::iter::from_fn(move || {
+        while let Some(end) = others_mana(ops, pc) {
+            pc = end;
+        }
+        pc += 1;
+        ops.get(pc - 1).copied()
+    })
 }
 
 /// The word that the `ADD_MANA` `ins` adds, unless it is computed.

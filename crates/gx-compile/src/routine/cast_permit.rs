@@ -21,7 +21,7 @@ use super::{Compiled, Text, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, ExiledGain, GrantCount, GrantPrice, GrantUntil, PlayGrant, PlayTerms};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Relation};
 use gx_ir::library::{Library, PlayUntil};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::exiled_gains;
@@ -30,7 +30,7 @@ use gx_prog::side::{ONE_ROWS, Permit, price, until};
 use gx_prog::spell::{Cond, turn_history};
 
 /// The number of permission `row` in its routine (`Compiled::permits`).
-pub(super) fn made(row: Permit, c: &mut Compiled) -> Result<u8, Refusal> {
+pub(crate) fn made(row: Permit, c: &mut Compiled) -> Result<u8, Refusal> {
     // The loop fingerprint tells apart what its condition does (CR 104.4b, 733.4).
     c.tally.row(&row.cond);
     let i = u8::try_from(c.permits.len()).map_err(|_| "engine:play permissions of a routine")?;
@@ -78,7 +78,7 @@ fn holds(k: &gx_ir::flow::Cond, c: &mut Compiled, t: &Text<'_>) -> Result<Cond, 
 pub(super) fn terms(x: &PlayTerms, c: &mut Compiled, t: &Text<'_>) -> Result<Permit, Refusal> {
     let one = x.count == GrantCount::One;
     // Which of two prices a card is cast at names the permission that is used up.
-    if one && !matches!(x.price, GrantPrice::Own | GrantPrice::Free) {
+    if one && matches!(x.price, GrantPrice::AnyType | GrantPrice::AnyColour) {
         return Err("engine:permission for one card with other mana".into());
     }
     Ok(Permit {
@@ -96,12 +96,18 @@ pub(super) fn terms(x: &PlayTerms, c: &mut Compiled, t: &Text<'_>) -> Result<Per
             GrantUntil::WhileSourceControlled => until::ITS_EXILER_IS_CONTROLLED,
         },
         cast_only: x.cast_only,
-        price: match x.price {
+        price: match &x.price {
             GrantPrice::Own => price::OWN,
             GrantPrice::AnyType => price::ANY_TYPE,
             GrantPrice::AnyColour => price::ANY_COLOUR,
             GrantPrice::Free => price::FREE,
             GrantPrice::Adventure => price::ADVENTURE,
+            GrantPrice::Instead(_) | GrantPrice::More(_) => price::COST,
+        },
+        cost: match &x.price {
+            GrantPrice::Instead(cost) => crate::casting::record_of(cost, t.st)?,
+            GrantPrice::More(n) => crate::casting::more(*n),
+            _ => Permit::PLAIN.cost,
         },
         spells: match &x.spells {
             Filter::Any => None,
@@ -112,6 +118,8 @@ pub(super) fn terms(x: &PlayTerms, c: &mut Compiled, t: &Text<'_>) -> Result<Per
             None => Cond::NONE,
         },
         into_exile: x.into_exile,
+        // Wrong compile (scenario mutant, CR 614.1d): the land enters untapped.
+        tapped: x.tapped && !crate::toggle::on("permit-land-enters-untapped"),
         one,
         ..Permit::PLAIN
     })
@@ -179,7 +187,7 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
     let i = made_for(Permit { one, ..row }, c)?;
     // Wrong compile (scenario mutant, CR 601.3): the controller may play them, whoever the text names.
     let who = if crate::toggle::on("play-grant-to-the-controller") {
-        super::value::player(&gx_ir::filter::PlayerRef::You, t)?
+        super::value::player(&PlayerRef::You, t)?
     } else {
         super::value::player(&x.play.player, t)?
     };
@@ -188,9 +196,35 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
             format!("LOOK_AT {o}, {who}")
         })?;
     }
-    super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
-        format!("PERMIT {o}, {who}, #{i}")
+    let Some(cards) = own_of(&x.cards, x.play.player) else {
+        return super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
+            format!("PERMIT {o}, {who}, #{i}")
+        });
+    };
+    let own = t.reg()?;
+    super::each_obj::each_obj_ops(&cards, (false, false, false), t, c, |o, lines| {
+        // Wrong compile (scenario mutant, CR 601.3): each player may play the cards of all.
+        if !crate::toggle::on("play-grant-to-each-for-all") {
+            lines.push(format!("GET r{own}, {o}, #{}", prop::OWNER));
+            lines.push(format!("EQ r{own}, r{own}, {who}"));
+            lines.push(format!("JUMP_IF_NOT r{own}, #{}", lines.len() + 2));
+        }
+        lines.push(format!("PERMIT {o}, {who}, #{i}"));
     })
+}
+
+/// The set `cards` without the test that the player `who` of a loop over players owns each, when it has that test: "each
+/// opponent ... may play that card" is about the player's own (CR 608.2c).
+fn own_of(cards: &ObjSet, who: PlayerRef) -> Option<ObjSet> {
+    let (ObjSet::MovedWhere(k, f), PlayerRef::Bound(n)) = (cards, who) else {
+        return None;
+    };
+    let Filter::AllOf(all) = &**f else {
+        return None;
+    };
+    let is = |f: &&Filter| **f == Filter::Owner(Relation::Bound(n));
+    let rest: Vec<Filter> = all.iter().filter(|f| !is(f)).cloned().collect();
+    (rest.len() + 1 == all.len()).then(|| ObjSet::MovedWhere(*k, Box::new(Filter::AllOf(rest))))
 }
 
 /// [`grant`] over the cards exiled with the source under `link`: one mark names the source (there or
@@ -239,7 +273,7 @@ pub(super) fn gains(
         // Wrong compile (scenario mutant, CR 406.3): the player may not look at the cards.
         ExiledGain::Look if crate::toggle::on("exiled-cards-unseen") => return Ok(()),
         ExiledGain::Look => {
-            let who = super::value::player(&gx_ir::filter::PlayerRef::You, t)?;
+            let who = super::value::player(&PlayerRef::You, t)?;
             return super::each_obj::each_obj(set, false, false, t, c, |o| {
                 format!("LOOK_AT {o}, {who}")
             });

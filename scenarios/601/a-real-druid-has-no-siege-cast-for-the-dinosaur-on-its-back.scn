@@ -1,0 +1,34 @@
+# The creature lets p1 cast Dinosaur creature spells from among the cards it exiled. A Siege with a Dinosaur on its back
+# is cast as a battle, so it is not offered (CR 601.3e, 712.8c).
+scenario a-real-druid-has-no-siege-cast-for-the-dinosaur-on-its-back
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast exile oracle multiplayer
+def "Stand-in Druid" oracle d6026309-aae9-43e7-938b-69db7af7139c
+def "Stand-in Siege" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+turn p1 main1
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 graveyard "Stand-in Siege" as @inv
+card p1 library "Plain Field" x 5
+card p2 library "Plain Field" x 5
+card p3 library "Plain Field" x 5
+card p4 library "Plain Field" x 5
+mana p1 {2}{1}{G}
+autopay
+
+[actions]
+p1 activate @druid ability 5
+p1 choose @inv
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @inv exile
+not-castable-impulse @inv

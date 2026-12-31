@@ -133,6 +133,7 @@ pub use potential::{
 pub(crate) use sacrifice::judged::{next as judged_next, pays as judged_pays};
 pub use sacrifice::list_paying_for;
 pub(crate) use sacrifice::losing::{Eats, Listed, all as all_eats, one as one_eats};
+pub(in crate::control) use sacrifice::losing::{same_printed, under_way};
 pub(crate) use sacrifice::{try_list_paying_for_tap_pay, try_lists};
 pub(crate) use tap_cost::{TapCost, needs as needs_source};
 pub(in crate::control) use targets::stack_obj;
@@ -143,6 +144,7 @@ pub(crate) use walk::{controlled, each, every_mana_mask, mana_mask, try_controll
 use walk::{walk, walk_lazy};
 pub(crate) use xcost::of_cost_paid as x_of_cost_paid;
 pub(crate) use xcost::of_turn_up as x_of_turn_up;
+pub(in crate::control) use xcost::said as x_said;
 
 const H: usize = FrameHeader::SIZE;
 pub(in crate::control) const OBJ: usize = offset_of!(CastFrame, obj);
@@ -746,6 +748,8 @@ pub struct Ready {
     parts: bool,
     /// A step of a plan ([`flag::PLANNED`]).
     planned: bool,
+    /// The stage a mana ability starts at: that of its X, if it has one (CR 107.3a, 602.2b).
+    first: u16,
     /// A mana ability whose source carries the Snow supertype (CR 205.4g).
     source_snow: bool,
     /// What a mana ability's source answers to `Program::mana_sources` ([`ROW`]).
@@ -810,6 +814,14 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         parts: !ab.costs.is_empty() || afford::fed::begins(cx, (seat, slot), &ab)?,
         source_snow,
         source_from: source_answers(cx, ab.mana, slot),
+        first: if ab.mana
+            && xcost::announces(&ab)
+            && !gx_state::mutant::on("mana-ability-x-not-announced")
+        {
+            stage::ANNOUNCE
+        } else {
+            stage::TOTAL
+        },
         planned: false,
     })
 }
@@ -862,13 +874,13 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if r.mana && (!r.parts || room::late(cx)) {
         let planned = if r.planned { flag::PLANNED } else { 0 };
         put(&mut body, FLAGS - H, &[flag::NO_STACK | snow | planned]);
-        cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
+        cx.push(FrameKind::Activate, r.first, &body)?;
         return Ok(());
     }
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     let (fl, pc) = if r.mana {
-        (flag::NO_STACK | flag::MARKED | snow, stage::TOTAL)
+        (flag::NO_STACK | flag::MARKED | snow, r.first)
     } else {
         (0, stage::PROPOSE)
     };

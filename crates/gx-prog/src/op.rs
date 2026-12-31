@@ -188,6 +188,14 @@ const _: () = assert!(OPTION_DRAWS & (OPTION_BASE | OPTION_LIVE | choose_option:
 /// 608.2d): bit `OPTION_BARRED + i` for option `i`, above the seat. They are not listed, and with
 /// one option left or none nothing is asked.
 pub const OPTION_BARRED: u32 = 8;
+
+/// Whether `ops` add one mana of a type that the permanent tapped for mana produced (CR 106.12a), and do nothing else:
+/// they start from the types in `ctx.event_b`, a bit for each, which no other routine reads.
+pub fn adds_of_tap(ops: &[d02_ir_program_filters::Op]) -> bool {
+    ops.first()
+        .and_then(|o| Instr::decode(*o).ok())
+        .is_some_and(|i| i.args.contains(&Arg::Ctx(Ctx::EventB)))
+}
 /// How many options, from the first, can be left out, and the most that a choice of several has: a frame holds one
 /// byte of them.
 pub const OPTION_BARS: u16 = 8;

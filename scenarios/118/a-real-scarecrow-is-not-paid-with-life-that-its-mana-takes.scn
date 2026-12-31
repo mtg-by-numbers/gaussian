@@ -1,0 +1,41 @@
+# With 2 life the only source of the last mana takes 1 life: 1 is left, and the 2 life of the cost cannot be paid. With 3
+# they can.
+scenario a-real-scarecrow-is-not-paid-with-life-that-its-mana-takes
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost graveyard oracle
+def "Stand-in Scarecrow" oracle 730d02c7-2f8a-47d3-99f0-e4ada7f6255c
+def "Blood Altar" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Stand-in Lens" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+life p1 2
+card p1 graveyard "Stand-in Scarecrow" as @c
+card p1 battlefield "Blood Altar" as @altar
+card p1 battlefield "Stand-in Lens" as @a
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @c yard-cost
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+castable-as @c yard-cost
+
+[actions]
+p1 cast @c as yard-cost
+p1 activate @altar ability 2
+p1 choose @a
+
+[expect]
+zone @c stack
+zone @a graveyard
+life p1 0

@@ -399,7 +399,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         owed: 0,
         spare: 0,
         reserved: ab.tap.then_some(src),
-        outer_reserved: Outer::source(&ab, src),
+        outer_reserved: Outer::of_frame(cx, f, (&ab, src)),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
     };
     let mut bar = bar.inside(&around);

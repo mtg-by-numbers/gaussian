@@ -147,6 +147,7 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         copies: crate::lower::play::times(a)?,
         by: PlayerRef::You,
         free,
+        instead: None,
         count: 1,
         into_exile,
         plays: false,

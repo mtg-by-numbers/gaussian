@@ -14,6 +14,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FramePriority;
 use gx_view::derive::Program;
 
+use super::potential::each::{Counted, counted};
 use super::{
     CURSOR, MARK, MAX_MANA_OPS, PART, PLAN, X_AT, costs, flex, identity, mana_trigger, marked,
     stage, targets, xcost,
@@ -58,7 +59,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 605.3a: a mana ability begun with priority, or let in by a window,
     // that the pool does not pay has a window of its own ([`super::afford::fed`]).
     let pays = cost != [0; 8] || (!ab.mana && zero_mana(cx.env.derive.prog, ab));
-    let next = if (!ab.mana && windowed(cx, f, seat, pays)?)
+    let next = if (!ab.mana && windowed(cx, (f, seat), pays)?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
         || (ab.mana
             && cost != [0; 8]
@@ -107,8 +108,7 @@ fn zero_mana(prog: &dyn Program, ab: &Ability<'_>) -> bool {
 /// the window then, as it does for a cost paid while something resolves.
 fn windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
+    (f, seat): (FrameRef, u8),
     mana: bool,
 ) -> Result<bool, StepError> {
     if !mana {
@@ -119,7 +119,13 @@ fn windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let asks = resolving
         || crate::control::cast::autopay::autopay_on(cx.g)
         || gx_state::mutant::on("pool-skips-activation-window");
-    Ok(!asks || !crate::control::pay::pool_pays(cx, f, seat)?)
+    if !asks {
+        return Ok(true);
+    }
+    // The question is about a payment that stands at its window.
+    cx.set_pc(f.at, stage::MANA)?;
+    let f = cx.frame(f.at).unwrap_or(f);
+    Ok(!crate::control::pay::pool_pays(cx, f, seat)?)
 }
 
 /// 602.2a: the ability becomes a stack object on the lowest free slot,
@@ -368,16 +374,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         crate::control::special::end_effect::end(cx, (seat, src))?;
         return finish(cx, f, seat, src);
     }
-    let mut ctx = Context::seats(seat, active);
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
-        *s = src.to_u32();
-    }
-    // CR 107.3a, 400.7j: `ctx.x` is the X the activation recorded, which for
-    // a mana ability is the frame's cost plan `x` rather than a stack
-    // object's `cast_x` (605.3b: a mana ability never becomes one).
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
-        *s = cx.read(at + X_AT, 2) as u32;
-    }
+    let ctx = context(cx, at, (seat, active, src));
     let rt = Routine {
         ops: ab.effect.ops,
         consts: ab.effect.consts,
@@ -385,6 +382,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let source_snow = cx.read(at + super::FLAGS, 1) as u8 & super::flag::SOURCE_SNOW != 0;
     let source_from = cx.read(at + super::ROW, 1) as u8;
     let (answer, earlier) = resumed(cx, at)?;
+    let more = units_left(cx, at, ab, pc);
     let env = &mut *cx.env;
     let mut ex = Exec::new(
         ctx,
@@ -400,7 +398,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     ex.pc = pc;
     ex.iter = iter;
     // The answer to the option this run goes on from, if it stopped for one.
-    if let Some((reg, v)) = answer {
+    for (reg, v) in answer.into_iter().chain(more) {
         ex.set(gx_prog::op::Arg::Reg(reg), v);
     }
     ex.source_snow = Some(source_snow);
@@ -411,6 +409,9 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     ex.explicit_routine = Some(ab.effect.routine);
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256);
     let (pc, iter) = (ex.pc, ex.iter);
+    if let Some(n) = units_now(ab, pc, &ex.regs.r) {
+        cx.set(at + X_AT, 2, u64::from(n))?;
+    }
     match r {
         Ok(_) => {}
         // A replacement choice (07): the `Replace` frame finishes the batch,
@@ -452,6 +453,47 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     finish(cx, f, seat, src)
+}
+
+/// The context of the effect of the mana ability of `src` in the frame at `at`.
+fn context<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    (seat, active, src): (u8, u8, ObjRef),
+) -> Context {
+    let mut ctx = Context::seats(seat, active);
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
+        *s = src.to_u32();
+    }
+    // CR 107.3a, 400.7j: `ctx.x` is the X the activation recorded, which for
+    // a mana ability is the frame's cost plan `x` rather than a stack
+    // object's `cast_x` (605.3b: a mana ability never becomes one).
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
+        *s = cx.read(at + X_AT, 2) as u32;
+    }
+    ctx
+}
+
+/// The loop of `ab` that adds a unit at a time (CR 106.1), if it has begun before op `pc`.
+fn begun(ab: &Ability<'_>, pc: u16) -> Option<Counted> {
+    let units = (pc != 0).then(|| counted(ab, false)).flatten();
+    units.filter(|c| usize::from(pc) > c.head)
+}
+
+/// The register of such a loop and the units it has still to add, which the frame at `at` keeps in place of the X.
+fn units_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    ab: &Ability<'_>,
+    pc: u16,
+) -> Option<(u8, u32)> {
+    let c = begun(ab, pc).filter(|_| !gx_state::mutant::on("mana-pick-loop-ends-early"))?;
+    Some((c.left, cx.read(at + X_AT, 2) as u32))
+}
+
+/// What the registers `regs` have of them where `ab` stopped before op `pc`.
+fn units_now(ab: &Ability<'_>, pc: u16, regs: &[u32]) -> Option<u32> {
+    regs.get(usize::from(begun(ab, pc)?.left)).copied()
 }
 
 /// The "tapped for mana" rows that heard the tap of the mana ability in `f`

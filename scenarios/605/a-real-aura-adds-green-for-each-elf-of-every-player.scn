@@ -1,0 +1,42 @@
+# 8d6b94d5-bb53-4941-8c6b-7ebef764c1ce adds {G} for each Elf on the battlefield, whoever controls
+# it, as the mana ability resolves (CR 605.4a, 106.12a): three for p1 and none once they are gone.
+scenario a-real-aura-adds-green-for-each-elf-of-every-player
+cites 605.4a
+source cr-rule 605.4a
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Vines" oracle 8d6b94d5-bb53-4941-8c6b-7ebef764c1ce
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @land
+card p1 battlefield "Stand-in Wood" as @land2
+card p1 battlefield "Stand-in Vines" as @aura attached @land
+card p1 battlefield "Stand-in Vines" as @aura2 attached @land2
+card p1 battlefield "Stand-in Elf" as @e1
+card p3 battlefield "Stand-in Elf" as @e2
+card p4 battlefield "Stand-in Elf" as @e3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land
+
+[expect]
+pool p1 4
+pool p3 0
+
+[actions]
+p1 op DESTROY @e1
+p1 op DESTROY @e2
+p1 op DESTROY @e3
+p1 activate @land2
+
+[expect]
+pool p1 5

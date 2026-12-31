@@ -17,7 +17,9 @@ mod modes;
 pub(in crate::control) use listed::{beside, listed, prices, spell};
 pub(in crate::control) use modes::{alternative, named, other, symbols};
 
-use super::super::question::{Asked, Skip, Without, how, keyed, measures, mixed, passive};
+use super::super::question::{
+    Asked, Skip, Without, how, keyed, measures, mixed, passive, stays_put,
+};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore, commander};
 use super::{convoke, costs, flex};
@@ -90,13 +92,6 @@ pub(in crate::control) fn announced<
     window(cx, seat, f, a)
 }
 
-/// Whether `l` shows what the caster picks, or puts counters on it: it stays where it is, tapped or not (CR
-/// 701.4a, 701.68a).
-fn stays(l: &Leg) -> bool {
-    let p = l.part();
-    p.picked() && matches!(p.does, Does::Show | Does::Put)
-}
-
 /// What fits part `l` of the cost of `o`, as objects of the question.
 fn fitting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -137,18 +132,11 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if l.part().takes == Takes::Sum && (a.packed || a.without != Without::Unknown) {
         let fits = costs::fitting(cx, (o, seat), l)?;
-        return a.add_sum(cx, (o.slot, l), &fits);
+        return a.add_sum(cx, (seat, o.slot, l), &fits);
     }
-    if a.packed && stays(l) {
-        // One such part has room.
-        if a.near.is_some() {
-            return Err(Skip::Leg(l.kind));
-        }
+    if a.packed && stays_put(l.kind) {
         let from = fitting(cx, seat, o, l, a)?;
-        a.measured |= measures(l);
-        a.keyed |= keyed(l);
-        a.near = Some((from, u8::try_from(l.picks()).map_err(|_| Skip::Room)?));
-        return Ok(());
+        return a.add_near(l, (from, 0));
     }
     let how = match how(l.kind) {
         // What a cost paid from two zones does to the permanent (CR 701.61a).

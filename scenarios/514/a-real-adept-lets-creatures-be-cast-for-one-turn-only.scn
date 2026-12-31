@@ -1,0 +1,50 @@
+# The permission to cast creature spells from the graveyard is for the turn: in p1's next turn, with the same cards and
+# the same lands, nothing is offered until the ability is used again. The damage marked in that turn is gone too.
+scenario a-real-adept-lets-creatures-be-cast-for-one-turn-only
+cites 514.2
+source cr-rule 514.2
+seats 2
+format duel
+tag cast cost graveyard oracle
+def "Stand-in Adept" oracle 791cbb7c-7935-4902-b050-9ea9d030e9fa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Adept" as @src
+card p1 battlefield "Stand-in Land" as @l1
+card p1 battlefield "Stand-in Land" as @l2
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Growth" as @x
+card p1 graveyard "Stand-in Growth" as @y
+card p1 graveyard "Stand-in Growth" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+
+[expect]
+castable-as @bear grave-limited
+
+[actions]
+p1 op DEAL_DAMAGE @l1 @src 1
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+damage @src 0
+not-castable-as @bear grave-limited
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+
+[expect]
+castable-as @bear grave-limited

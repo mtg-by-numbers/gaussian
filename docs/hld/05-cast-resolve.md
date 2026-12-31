@@ -168,7 +168,8 @@ An `Activate` frame also has stage 9, the same window (`control::pay`;
 the stage numbers are 0 propose, 2 targets, 5 total, 9 mana window, 7 pay, 6
 costs, 8 commit). The window lists the caster's mana abilities that keep the
 locked total payable ("Mana potential", *Payment agrees with the listing*),
-then `DONE` (operand 0, pay now) once the pool pays the locked total, and it
+then `DONE` (operand 0, pay now) once the pool pays the locked total and no other part waits for life
+or a graveyard card that a mana ability has still to bring (`pay::awaits`, CR 118.3), and it
 accepts an answer only if it lists it. A caster can spend mana the
 total needed (a filter that turns `{R}` into `{G}`): when neither the pool nor
 the abilities it could still activate (the listing's potential) can pay, the
@@ -696,7 +697,8 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   among a set and a count of others of a type are loops of the routine. One that holds no `ADD_MANA`
   and cannot be left early runs to its end whatever the board holds, so what stands beside it is added
   as without it (CR 605.3b, 608.2c; `potential::branch::silent`). A loop that adds mana itself can run
-  no times and still guarantees nothing. `gx-bench`'s `single_sources` test puts every permanent of the
+  no times and still guarantees nothing. "Each player adds" is compiled as the controller's own mana and a loop over
+  the others, whose mana pays nothing of the controller's (CR 106.4; `potential::word::others_mana`). `gx-bench`'s `single_sources` test puts every permanent of the
   release with a mana ability alone on the battlefield and asks for the spells it pays for.
 - **Multi-unit alternatives (exact counted buckets).** A source whose two or
   more cost-free ready mana abilities add several units, unequal amounts, or
@@ -956,6 +958,9 @@ what it pays), the announcement and its answer. X can matter through a target fi
 that reads it, a word of X targets, a cost leg, and the spell's own mana value (202.3e)
 against protection from a mana value (702.16a). In the last case the legal X need not
 begin at 0 nor lie together, so each is judged by itself, with the mana value it gives.
+What restricted mana pays for can read the mana value too (106.6): where a row of `Program::mana_only` does, each X
+up to the one from which no row changes is priced with the mana that it admits (`costmods::by_x::ByX::admit`), in the
+listing and in the announcement; an X that is paid in objects or life besides is priced as X = 0 (a known limit).
 This runs only while such a permanent is on the battlefield; without one, a spell with
 `{X}` and a target pays one walk over the battlefield. A spell with a mode whose target filter reads X is judged the same
 way always (`feasible::x::of_modes`; 700.2a): an X is possible when as many modes as the spell needs have their
@@ -1110,7 +1115,7 @@ cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
   `Env::hand_kept` by `Listing::with_leg`): the card itself while it is still in the hand, and as many
   of the cards that can pay the spell's own discard or exile as that cost takes;
 - the activation or special action a listing tests (`afford::pays_with_admit`,
-  `special::affordable`): its own card when it is worked from the hand, and the
+  `cost_only::ready_in`): its own card when it is worked from the hand, and the
   same count for its cost;
 - else the payment open on the frame stack, below any mana ability's frame: a
   spell on the stack has left the hand, so only its cost still counts;
@@ -1121,6 +1126,11 @@ of that walk looked at is walked again with them kept (`held::differs`); every
 other test reads the shared walk. Two sources that want the same hand card are
 given it in slot order, so a payable play may go unlisted when only the later one
 pays; `offers --boards --hands` counts these.
+
+The cost of a special action, "unless you pay" and "you may pay" are asked about in one place,
+`activate::cost_only::ready_in`: with the count first and, where a mana ability can give more than was counted
+(`afford::worth`, the same gate as an ability's), with the search (`question::offered::made`; CR 116.2, 118.12,
+605.3a). A card in the hand that a special action works from is kept there in the search too.
 
 The omission is reported, never a stall. A walk that has no room for a source,
 or counts it narrower than it is, bumps `env.mana_approx`
@@ -1256,7 +1266,8 @@ to divide it: a yes to one is a yes, and only a no to all is a no.
 **Mana spent as though it were of another type** (CR 609.4b) changes no cost. Every total of a cast, in a
 listing and on the stack, for its X, its kicker and its modes, asks one function how the seat may spend
 mana on this card (`cast::origin::top_permit::any_type::how`; a listing asks `listed`, which keeps the
-rules it walked): a rule over the spell, asked of the face that is cast, or the permission it is cast by.
+rules it walked): a rule over the spell, asked of the face that is cast, the permission it is cast by, or the
+effect that lets it be cast as it resolves (`Env::spend_for`, set while that cast is asked about; CR 608.2g).
 The total stays as it was determined (CR 601.2f), so {G}{G} with {1} less is still two mana. How it may be
 paid goes with the mask that says which restricted mana may (`admit`), as one of two bits (`mana::any`): any
 mana pays as any colour, or as any type. So whoever is told a total and its mask is told this: the listing,
@@ -1438,6 +1449,9 @@ priority list leaves out all of a source that the cost taps, so there the list a
 the play's own cost removes from that source are not there for its mana ability, in the list and in the window;
 a no is noted where the two name different kinds. Left out and noted where another mana ability of the source puts some on or removes some
 beside `{T}`, and, as above, where a counter could change what the question reads.
+A counter that the play takes from one permanent of its payer's choice (`Asked::add_near`) can be one that a mana
+ability leaves: the permanent has to be there with it at the end. Only +1/+1 and -1/-1 counters are asked about so,
+as what they are taken from is read again after each step; other kinds are left out and noted.
 
 **An alternative cost that taps permanents** (CR 118.9) is asked about when the walk without those
 permanents cannot pay: one of them can have a mana ability with no `{T}`, used before it is tapped.
@@ -1887,7 +1901,11 @@ ability) and `payment::table::State` (120 bytes, the position).
 - A triggered mana ability resolves at once (CR 605.4a), so what it adds is part of the row that it
   hears (CR 106.12a; `rows::heard`). Which ones hear a tap is asked with `mana_trigger::hears`, as
   the rules code does. The row takes the mana where the trigger adds fixed units, or units of a
-  chosen type. It is open beside a trigger that does anything else, that hears one type of a choice,
+  chosen type. "One mana of any type that land produced" is one more unit of the type that the row makes, and
+  where the row picks among types, of the one picked: a land for {R} or {G} makes {R}{R} or {G}{G}
+  (`heard::of_tap`). The count of the list leaves that unit out where the type hangs on a choice and notes the
+  source, so that the search is asked (`manatrig::chosen_with`, `Met::left_out`). As it resolves, its routine
+  reads the types made from `ctx.event_b`. It is open beside a trigger that does anything else, that hears one type of a choice,
   whose mana is another player's, or whose filter reads what a cost can change; and, where one hears a
   sacrifice (CR 605.1b), if the ability gives anything up. Where a cost can take the trigger's own source,
   the step that takes it is open (`Triggers::hears`) and every source has rows, for a tap adds less after
@@ -1895,6 +1913,8 @@ ability) and `payment::table::State` (120 bytes, the position).
   A source that its own cost gives up is gone when the ability resolves. The rows that hear it as it
   last was (CR 113.7a, 608.2h) are pended as it leaves, with its image, and never reach the stack
   (`trigger::tapped`); a trigger whose own source is given up so hears nothing (CR 603.10).
+  One that adds mana of the colour its source chose, or for each of some permanents, is read as the board is now
+  (`ForMana::words`); where a step could change that count the source is an open step (`rows::heard::counts`).
 - A condition and a counted amount are read once, when the table is built (`rows::reads`). The row
   stays closed only where every thing they read is named there and no step in the table changes it:
   a counted permanent none of which a cost can take, counters that no mana ability moves, what left
@@ -1918,6 +1938,8 @@ ability) and `payment::table::State` (120 bytes, the position).
 - A condition leaves the steps open that change what its row says it looks at, and no others
   (`gx_prog::touch`).
 - An open step is for the rules code ([Real steps inside a listing](#real-steps-inside-a-listing)).
+  What the play costs is read again on the board after it, of the ability as it was announced before the step
+  (`packed::Announced`): what gave it may be gone, and its place be another ability's (CR 602.2b, 113.7a).
 
 The abilities are walked once and the board once (`question::steady::felt`), and only for what some
 cost or effect in the table can bring about. An object that no row can make leave has no bit in
@@ -1950,6 +1972,12 @@ a mode), the judge's answer stands. An ability with `{X}` is asked about at the 
 targets legal (`question_listed::least_x`; CR 107.3a, 601.2c). Each question may cost the same, however
 many the list asks, and no answer is kept, so what it says of a play does not depend on the others. A mana
 ability that costs mana is still the judge's question, out of one budget for the listing (#7517).
+
+A card in exile, in a library or in a graveyard is asked about at the price its own test has
+(`cast::twice::placed`): the cost of the way it is cast, the mana and the part that the permission adds, and each way of a
+choice of its costs (CR 601.2a, 601.2f, 118.9d). A way to cast that the graveyard card itself has, as flashback, is asked
+about as that way. With an X in the cost the count's answer stands, and so it does where the
+judge has none.
 
 A spell whose own cost takes more life than there is can still be cast if a mana ability gives enough life
 first, and only a total with mana in it lets one be used (CR 119.4, 601.2g). So a cast for no mana is
@@ -1995,6 +2023,13 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   tries the object that adds the most for it first, and leaves one for the mana or for another part only with all
   that could do the same there. A part that shows a card or puts counters on a creature asks only that so many are
   still there (`Play::near`; CR 701.4a, 701.68a). A question has room for one part of each of the two kinds.
+- **A part whose objects go together.** "Discard three cards with different names", "exile two cards from a single
+  graveyard" is a part of its own kind (`Takes::Group` in `crates/gx-prog/src/part.rs`), with the relation that every two of its objects
+  stand in (`flag::TOGETHER`; CR 201.2a, 201.2b, 404.2). One function says it of two objects
+  (`control::choose::rule::together`). The pick list offers an object only while it and what is picked are among
+  as many as the part takes (`rule::completes`), so no pick is a dead end. The search has it as a part by total to which
+  each object adds 1 and which knows what goes together with each (`Sum::with`). The compiler takes up to four
+  objects, and refuses such a part in a mana ability or beside another part that takes objects.
 - **Several parts at once.** A cast can ask for more than one part that is no mana: the cost paid in place of
   its mana cost, what retrace, jump-start or escape asks for, a required cost, a kicker (CR 118.8, 118.9d).
   `costs::own_legs` lists them, and the question holds them all, so no object pays for two (CR 118.3). They are
@@ -2135,6 +2170,12 @@ goes with the last pick. Craft writes two exiles, which are two actions (702.167
 The objects of a batch go in ascending slot order, as those of any other batch do, not in the order of
 the picks. Still one at a time: a part that taps or untaps, one that puts or takes counters, and
 `spell_legs::PUT_FROM_HAND_TOP`, whose picks are the order of the cards.
+
+So many counters from among permanents (`spell_legs::REMOVE_COUNTERS_AMONG`, 118.3) are one list too, a
+pick for each counter: it goes at once, and its permanent stays on the list while it has one more
+(`activate::costs::among`). A spell's own cost and one beside it (118.8) are paid by the same list. A cast is
+listed only when the counters are there before its mana is made: those that a mana ability of the same payment
+would put on a permanent are not counted (a known limit).
 
 A save made between two picks by an engine that moved each object at its pick holds no list and has
 the picks counted in the frame that pays (`cursor`, or `part` bits 4 to 7). The list opens at the
@@ -2433,6 +2474,19 @@ battlefield (608.3) and a countered one goes to its owner's graveyard. A
 listing whose graveyard holds such a card pulls `chars` once and walks the
 battlefield once per card with a yard record.
 
+**A permission whose spells cost something** (CR 118.8, 118.9; `origin::top_permit::cost`). Beside the
+rule `PLAY_LIMITED` stands one that names a cost record of the same face, found by counting the rules
+before it that name one. The listing offers the card where a permission without a cost covers it and
+it can be cast for its own, or where one with a cost covers it and both can be paid; the player says
+which permission is used before the card moves (601.2a). A cost rather than the mana cost goes the
+way of a cost that a rule gives for every spell (`origin::ruled`), and no other alternative cost is
+asked for (118.9a). A cost beside the spell's own is one part that is no mana, and one byte of the
+plan says which (0 for none): it is paid with the other parts at `COSTS`.
+Whether either can be paid is one question of the packed search, with every part of the cast, its mana, what helps and
+each way of a choice of costs in it. While it is asked `Env::cost_for` names the cost: one rather than the mana cost is
+the only one that `ruled::nth` finds, one beside it is one more part (`ruled::beside`). A spell that is cast face down
+has no part of its card's, and takes no cost rather than its {3}, which is an alternative cost itself (118.9a, 708.4).
+
 A third graveyard permission is a fact of the game, not of the program (CR 601.3). For one card
 ("you may cast that card from your graveyard this turn") it is a `PERMIT` mark, the same as for a
 card in exile. For every spell of a kind it is a rule of the turn, one `marks::link::TURN_RULE` row:
@@ -2453,6 +2507,16 @@ half, the inset, the card bestowed or prototyped, but never a fused cast (CR
 is the hand cast's, face and mode, as the spell is the same; a permission that
 changes what is paid (mana of any type, {2}) offers face 0 only, since its own
 cast-as mode is what says so.
+
+A permission of an effect whose spells cost something rather than their mana cost (CR 118.9; "pay life equal
+to its mana value") has the record of that cost in its own row (`side::Permit::cost`, price `price::COST`); one
+that a permanent gives while it stands, or that a player has until a time, has it where a rule for every spell
+has its own. All go the way of such a rule (`origin::ruled`, whose face number says which of the three the
+record is of), so X is 0, no other alternative cost is asked for (118.9a), and what the spell costs besides
+stays. The operand is face nibble 7 of the exile permission, and 14 or 15 for a further face. Those two are {2}'s
+as well: a card is exiled by one effect, and none gives both. The one entry stands for one cost, so the front
+end reads no such cost over exile but life equal to the mana value, and two permissions never differ in it;
+another cost is refused until the operand can tell them apart.
 
 A flashback a card was GIVEN (`cast::origin::given`, CR 702.34a, 113.10) is read from the card's own
 given statics (`GrantedStatic::casting`) while it lies in its owner's graveyard, and is listed beside
@@ -2656,7 +2720,9 @@ you do, [effect]" compiles to two `PAY_COST` ops over one result register (the
 synthetic cost entry (`Program::cost_ability`, never listed on a face) keyed
 by the resolving routine and the payment's number. The question is asked only
 when the payer can pay now (118.12: a cost that cannot be paid cannot be
-chosen); a yes pays inside an undo mark through an `Activate` frame flagged
+chosen; where a part takes a card that only a mana ability of the same payment
+puts into the graveyard, the payment search says so, and the mana window opens
+even if the pool pays); a yes pays inside an undo mark through an `Activate` frame flagged
 `COST_ONLY`, with no stack object and no priority.
 
 ![ASK and PAY ops: a yes or no Choose, a cost-only Activate frame, and a register that records the outcome.](img/05-ask-pay.svg)
@@ -2950,7 +3016,7 @@ frame runs stages 0 to 8 as usual with its own undo mark, skips the 601.3 timing
 test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 
 <details>
-<summary>Full numbers: flags of the CAST op, 6 rows</summary>
+<summary>Full numbers: flags of the CAST op, 7 rows</summary>
 
 | `CAST` flag | Meaning | CR |
 |---|---|---|
@@ -2960,6 +3026,7 @@ test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 | any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
 | instant or sorcery face, permanent face | "cast an instant or sorcery spell" and "cast a creature spell" test the face being cast, not the card: an adventurer creature card is offered as its instant Adventure by the first and never by the second (`cast_flag::INSTANT_FACE`, `SORCERY_FACE`, `PERMANENT_FACE`); a "mana value N or less" beside it is the op's cap, on the same face; any other test ("shares a card type with it", "mana value equal to ...") is a filter in the cap's place that each face has to pass (`FACE_FILTER`) | 601.3e, 715.3a, 709.3a |
 | exiled, exiled if | the spell is exiled instead of being put into a graveyard (`cast_flag::INTO_EXILE`). With `EXILE_FILTER`, the last free bit, only a spell that passes a filter is: its words stand behind those of the filter of the face, and it asks the face as it is cast ("if an instant or sorcery spell cast this way ...") | 614.1a, 715.3a |
+| for a cost | the madness cost; with operand c a number, the cost of that permission of the routine (`side::Permit::cost`, price `price::COST`), which the effect names rather than the mana cost. The frame keeps the permission's row in `aux` while the cast is asked for, so the offer and the cast read the one cost | 702.35a, 118.9 |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
 
 </details>

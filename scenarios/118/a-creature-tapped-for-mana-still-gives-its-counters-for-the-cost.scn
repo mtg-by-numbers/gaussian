@@ -1,0 +1,45 @@
+# A real artifact creature (Oracle id ebe988c1) draws a card for {1} and three counters taken off the creatures of its
+# player. The creature that taps for that mana (Oracle id 68954295) holds them: it stays, tapped, and its counters pay
+# (CR 118.3, 602.2b).
+scenario a-creature-tapped-for-mana-still-gives-its-counters-for-the-cost
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Tinker" oracle ebe988c1-96e0-4a99-86b5-d948837545de
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Stand-in Tinker" as @a
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Elf" as @elf counter +1/+1 3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+decision p1 choose
+offered activate @elf 0
+
+[actions]
+p1 activate @elf ability 0
+p1 choose done
+p1 choose @elf
+p1 choose @elf
+p1 choose @elf
+
+[expect]
+tapped @elf
+counter @elf +1/+1 0
+decision p1 priority

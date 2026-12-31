@@ -10,7 +10,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
-use gx_prog::filter::Filter;
+use gx_prog::filter::{Filter, prop};
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, leg};
@@ -105,7 +105,7 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             return Ok(None);
         };
         let changes = match (ins.op, ins.args) {
-            (Opcode::Count | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
+            (Opcode::Count | Opcode::CountDistinct | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
                 let f = ab.effect.consts.get(usize::from(k)..);
                 match f.and_then(Filter::decode) {
                     Some(f) => count(cx, at, &f, b),
@@ -120,7 +120,11 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                 mark(&mut me, at.1);
                 !trial::forgets(Forgets::CountedCounters) && (b.far || marks(cx, at.0, &me, true)?)
             }
-            // A size: what is in it is not named here (CR 613.4).
+            // The powers of the permanents that are counted, as for a total of them.
+            (Opcode::Get, [_, Arg::Reg(_), Arg::Imm(p)]) if p == u16::from(prop::POWER) => {
+                total::sizes(cx).meets(b.does)
+            }
+            // Another size: what is in it is not named here (CR 613.4).
             (Opcode::Get, _) => true,
             // What left or died this turn.
             (Opcode::GetTally, _) => !trial::forgets(Forgets::CountedHistory) && b.leaves,

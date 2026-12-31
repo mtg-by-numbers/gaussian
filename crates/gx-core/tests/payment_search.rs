@@ -11,7 +11,7 @@
 gx_alloc::install!();
 
 use gx_core::payment::search::{Answer, Plan, Why, search};
-use gx_core::payment::table::Feeds;
+use gx_core::payment::table::{Feeds, Set};
 
 #[path = "payment_search/deal.rs"]
 mod deal;
@@ -74,10 +74,10 @@ fn more(t: &Table) -> bool {
 }
 
 /// Whether the records of `t` may leave open if two abilities can be begun before their sources leave,
-/// one inside the other.
+/// one inside the other; or, for a part that asks for a group, what goes with the rest of it.
 fn vague(t: &Table) -> bool {
     let rows = t.seat.rows().iter().filter(|r| slow::alone(&t.seat, r));
-    rows.count() > 1
+    rows.count() > 1 || t.sum.as_ref().is_some_and(|p| p.with.iter().any(|w| *w != Set::MAX))
 }
 
 /// Whether the plan for `t` has a step that it can do without, paid as it is.
@@ -230,5 +230,6 @@ fn it_goes_on_after_steps_that_the_records_do_not_hold() {
          after one"
     );
     let n = n as u32;
-    assert!(yes > n / 5 && no > n / 5 && limit < n / 20 && made > n / 5 && after > n / 50);
+    // A part that asks for a group is more often left open: a step nobody told of may bring what goes with the rest.
+    assert!(yes > n / 5 && no > n / 5 && limit < n / 16 && made > n / 5 && after > n / 50);
 }

@@ -66,7 +66,10 @@ macro_rules! items {
                         || self.side_flags() & gx_prog::side::flag(gx_prog::side::GIVEN_RULES) != 0,
                     r::PLAY_EXILE,
                 )
-                | flag(ruled(rule::gives_cost), r::COST_INSTEAD)
+                | flag(
+                    ruled(rule::gives_cost) || self.gives_spell_cost(),
+                    r::COST_INSTEAD,
+                )
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
                 | flag(self.reads_counters_put(), r::COUNTERS_PUT)
                 | flag(self.reads_fought(), r::FOUGHT)

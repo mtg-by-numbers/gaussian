@@ -80,8 +80,8 @@ pub const TARGET_BAN: u32 = 1 << 19;
 /// CR 601.3, 305.1), or the program has player rules and cannot say which.
 pub const PLAY_EXILE: u32 = 1 << 23;
 
-/// Some permanent lets a player pay another cost than the mana cost of spells
-/// ([`crate::player_rule::kind::COST_INSTEAD`]; CR 118.9), or the program has player rules and cannot say which.
+/// Some permanent, or a permission that an effect gives ([`crate::side::price::COST`]), lets a player pay another cost
+/// than the mana cost of spells ([`crate::player_rule::kind::COST_INSTEAD`]; CR 118.9), or the program has player rules and cannot say which.
 pub const COST_INSTEAD: u32 = 1 << 31;
 
 /// Some filter asks what blocks the source of its ability, or what that source blocks (CR 509.1g,

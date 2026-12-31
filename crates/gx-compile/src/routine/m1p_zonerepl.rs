@@ -110,7 +110,6 @@ fn dies_instead(
         Destination::Hand => routine::ZONE_HAND,
         _ => return Err("engine:zonerepl dies destination".into()),
     };
-    crate::routine::linked::refuse_unlinked("a replacement")?;
     let affected = dying(objects, pf)?;
     Ok((
         crate::replace::DIE,
@@ -213,7 +212,6 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());
             }
-            crate::routine::linked::refuse_unlinked("a replacement")?;
             (
                 zq,
                 routine::code(routine::REDIRECT, routine::ZONE_EXILE),

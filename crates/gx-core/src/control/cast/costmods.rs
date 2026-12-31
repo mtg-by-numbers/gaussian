@@ -1236,7 +1236,7 @@ fn pays_total<
                 total,
                 admit,
             )?)
-        || ((opt.printed_cost || memo.way.is_some())
+        || ((opt.printed_cost || memo.way.is_some() || memo.placed.is_some())
             && opt.face_down.is_none()
             && super::list_help::judged(cx, memo, seat, at, (total, admit, told))))
 }

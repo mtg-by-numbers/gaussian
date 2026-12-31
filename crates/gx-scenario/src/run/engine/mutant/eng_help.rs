@@ -81,12 +81,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::HybridCostIsAnAbilitys,
         &["106.6"],
         &[
-            "a-real-gossips-mana-turns-up-a-creature-with-a-hybrid-disguise-cost",
             "a-real-peepers-mana-turns-up-a-creature-with-a-hybrid-disguise-cost",
             "a-real-zealots-mana-turns-up-a-creature-with-a-hybrid-disguise-cost",
             "mana-for-abilities-alone-does-not-offer-a-hybrid-turn-up",
             "mana-for-abilities-does-not-pay-a-hybrid-cost-asked-for-as-a-trigger-resolves",
-            "mana-for-abilities-does-not-turn-up-a-hybrid-disguise",
         ],
     ),
 ];

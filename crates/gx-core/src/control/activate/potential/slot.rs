@@ -798,6 +798,8 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
         if super::coupled::shaped(&ab) || super::coupled::pooled(&ab) {
             super::coupled::note(cx, slot, 1 << u8::from(!ab.tap));
+        } else if ab.mana && (super::super::xcost::announces(&ab) || super::each::counts(&ab)) {
+            super::coupled::uncounted(cx, slot, &ab);
         }
     }
     false

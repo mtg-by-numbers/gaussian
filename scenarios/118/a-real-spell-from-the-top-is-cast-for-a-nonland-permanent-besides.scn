@@ -1,0 +1,59 @@
+# p1 may cast the top card of the library for its cost and one nonland permanent: the land is not offered for it,
+# and the spell costs its mana too.
+scenario a-real-spell-from-the-top-is-cast-for-a-nonland-permanent-besides
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Pit" as @src
+card p1 battlefield "Stand-in Bear" as @own
+card p1 battlefield "Stand-in Forest" as @land
+card p2 battlefield "Stand-in Bear" as @theirs
+card p1 library "Stand-in Bear" as @t
+card p1 library "Stand-in Bear" as @u
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @t top-limited
+not-castable-as @t top
+
+[actions]
+p1 cast @t as top-limited
+
+[expect]
+offered choose @own
+offered choose @src
+not-offered choose @land
+not-offered choose @theirs
+
+[actions]
+p1 choose @own
+
+[expect]
+zone @own graveyard
+zone @t stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+zone @src battlefield
+# The land's one mana is left, and the next card costs two.
+not-castable-as @u top-limited

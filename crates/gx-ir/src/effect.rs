@@ -972,6 +972,10 @@ pub enum Effect {
         /// The counter kind put on each chosen permanent.
         counter: Counter,
     },
+    // SIGN: gx-d99c (appended)
+    /// One mana of a type that the permanent just tapped for mana produced; where that is several types, the
+    /// player who gets it chooses (CR 106.1b, 106.12a). Only in an ability that triggers on such a tap.
+    AddManaOfTap,
 }
 
 /// Dice that one player rolls in one instruction ([`Effect::RollDice`]).

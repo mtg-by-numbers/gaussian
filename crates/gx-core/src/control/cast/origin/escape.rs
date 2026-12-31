@@ -72,7 +72,7 @@ pub(in crate::control::cast) fn cast_with<G: GameStore>(
 /// The face's escape record, or its graveyard cast for a cost of mana and one
 /// other part, if its permission is active (CR 702.138a, 601.3, 118.9).
 pub(super) fn record(prog: &dyn Program, card: u16, face: u8) -> Option<&Casting> {
-    chars::casting_active(prog, card, face).find(|c| c.legged() && !c.disturb())
+    chars::casting_active(prog, card, face).find(|c| c.legged() && !c.disturb() && !c.beside())
 }
 
 /// The exile leg for `slot` when cast with escape (CR 702.138a, 406.2).
@@ -94,6 +94,21 @@ pub(in crate::control::cast) fn leg<G: EmitStore>(
     record(prog, card, face)
         .filter(|c| !c.mayhem())
         .map(|c| c.alt)
+}
+
+/// The second part ([`Casting::beside`]), that is no mana, of what the spell in `slot` costs where it was cast from its owner's graveyard
+/// for more than its own cost (CR 118.8, 601.2h).
+pub(in crate::control::cast) fn second<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+) -> Option<Leg> {
+    let s = g.regions().slots.get(usize::from(slot))?;
+    if s.cast_as != CAST_AS {
+        return None;
+    }
+    let recs = prog.casting(s.card, s.face);
+    recs.iter().find(|c| c.beside()).map(|c| c.alt)
 }
 
 /// Whether `seat` may cast the graveyard card `(slot, card)` with escape now:
@@ -128,15 +143,18 @@ pub(super) fn castable<
     }
     let spell = rec.price(spell);
     let way = (FACE, YARD);
-    castable_as(
-        cx,
-        seat,
-        (slot, card, 0),
-        (&spell, &rec.alt),
-        way,
-        rec.escape(),
-        memo,
-    )
+    let (id, one) = ((slot, card, 0), (&spell, &rec.alt));
+    let ok = castable_as(cx, seat, id, one, way, rec.escape(), memo)?;
+    // CR 118.3, 601.2g: both parts and the mana can want the same thing, and a mana ability can give the life that is
+    // wanting, so the search says. Engine point (wrong): the card is listed by the first part alone.
+    let second = prog.casting(card, 0).iter().any(Casting::beside);
+    if !ok || !second || unasked() || gx_state::mutant::on("yard-cost-second-part-unasked") {
+        return Ok(ok);
+    }
+    memo.way = Some(Way::Yard(way.0, way.1));
+    let lost = memo.denied(cx, (seat, slot, 0));
+    memo.way = None;
+    Ok(!lost)
 }
 
 /// Whether `seat` may cast face `face` of the graveyard card `(slot, card)` for the cost in `spell` and the
@@ -173,7 +191,13 @@ pub(super) fn castable_as<
         n: leg.n.saturating_add(less),
         ..*leg
     };
-    let have = costs::count(cx, o, seat, &both)?.saturating_sub(less) + more;
+    // CR 118.3: a part that takes a total is asked for all of it at once.
+    let have = if leg.part().among() {
+        let there = costs::enough(cx, (o, seat), leg, leg.n)?;
+        if there { leg.n } else { 0 }
+    } else {
+        costs::count(cx, o, seat, &both)?.saturating_sub(less) + more
+    };
     let yard = leg.kind == spell_legs::EXILE_FROM_GRAVEYARD;
     // The cards still to come, walked once and only for an exile leg.
     let mut come = None;
@@ -186,7 +210,8 @@ pub(super) fn castable_as<
     // CR 601.2h, 118.3: a card the escape cost exiles pays no mana ability's
     // exile too, so the mana test holds `n` of those cards back, less the
     // cards a mana ability's own sacrifice puts there first (CR 601.2g).
-    let mut leans = false;
+    // CR 601.2g: a permanent given up for mana takes its counters along, which the walk does not see.
+    let mut leans = leg.part().among();
     if yard {
         let come = match come {
             Some(c) => c,
@@ -278,7 +303,7 @@ fn now_only() -> bool {
 }
 
 /// Engine point (wrong): the walk alone says what an escape cost can be paid with.
-fn unasked() -> bool {
+pub(super) fn unasked() -> bool {
     gx_state::mutant::on("escape-cast-judge-unasked")
 }
 

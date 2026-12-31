@@ -107,7 +107,9 @@ pub(in crate::control) type Legs = [Option<Leg>; OWN];
 
 /// The parts of the cost of the cast in frame `f` that are no mana, without those of cards spliced onto it:
 /// the cost paid in place of its mana cost, what the way it is cast asks for, a required cost and a kicker
-/// (CR 118.8, 118.9d, 601.2b, 601.2f, 702.33a). One that leaves its objects where they are comes first, as
+/// (CR 118.8, 118.9d, 601.2b, 601.2f, 702.33a). The first of them has a second meaning: where a card is cast from its
+/// owner's graveyard for two parts beside its own cost, no cost stands in place of that, and the place holds the second
+/// part ([`second`](super::origin::escape::second)). One that leaves its objects where they are comes first, as
 /// another can take them after it, one that takes any object after one that does not, and one that takes cards of the
 /// graveyard last, as another can put them there (CR 601.2h).
 pub(in crate::control) fn own_legs<
@@ -130,6 +132,7 @@ pub(in crate::control) fn own_legs<
         (c.alt.kind != 0).then_some(c.alt)
     } else if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
         flashback_leg(cx.g, prog, o.slot)
+            .or_else(|| super::origin::escape::second(cx.g, prog, o.slot))
     } else {
         alt_leg(cx.g, prog, o.slot)
     };
@@ -157,6 +160,22 @@ pub(in crate::control) fn own_legs<
     parts
 }
 
+/// Whether the cast in frame `f` can cost anything besides mana: a part of [`each_leg`], or life for a symbol.
+pub(in crate::control) fn beyond_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    let o = obj(cx, f);
+    cx.env.has_casting
+        && (!no_record(cx, f, o) || super::super::resolve::splice::count(cx.g, o) != 0)
+        || cx.env.flex_pips && super::flex::owed_life(cx, f) != 0
+}
+
 /// Whether the spell in frame `f` has no casting record of its own, none that a rule gives, and no way it is cast
 /// that asks for something ([`way_leg`]): most spells.
 fn no_record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -171,6 +190,7 @@ fn no_record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     as_ != super::origin::JUMP_START
         && cx.env.derive.prog.casting(card, face).is_empty()
         && !super::price::asks(cx, f.at.into())
+        && !super::origin::top_permit::cost::asks(cx, f)
         && super::origin::ruled::of_frame(cx, f).is_none()
 }
 
@@ -183,7 +203,7 @@ fn in_turn(parts: &Legs) -> Legs {
     let later = !gx_state::mutant::on("given-escape-exiles-first");
     let turn = |l: &Leg| match l.part().does {
         _ if !later && l.part().draws(from::YARD) => 0u8,
-        Does::Tap | Does::Show | Does::Put => 0,
+        Does::Tap | Does::Show | Does::Put | Does::Take => 0,
         _ => 1 + u8::from(l.filter == pf::Filter::ANY) + 2 * u8::from(l.part().draws(from::YARD)),
     };
     let sorted = (0..5u8).flat_map(|t| parts.iter().flatten().filter(move |l| turn(l) == t));
@@ -194,7 +214,8 @@ fn in_turn(parts: &Legs) -> Legs {
 }
 
 /// What the way that the spell in frame `f` is cast asks for beside its cost: the card discarded for retrace or
-/// jump-start, those exiled for escape (CR 702.81a, 702.133a, 702.138a).
+/// jump-start, those exiled for escape, what the permission it is cast by costs (CR 118.8, 702.81a, 702.133a,
+/// 702.138a).
 pub(super) fn way_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -204,6 +225,7 @@ pub(super) fn way_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
         .or_else(|| super::price::how(cx, f.at.into())?.leg())
         .or_else(|| super::origin::escape::leg(cx.g, cx.env.derive.prog, o.slot))
+        .or_else(|| super::origin::top_permit::cost::leg(cx, f))
 }
 
 /// Whether what the part `l` takes leaves the payer's hand.
@@ -307,6 +329,7 @@ fn leg_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let life = |l: Option<Leg>| l.map_or(0, |l| u32::from(l.kind == leg::LIFE) * u32::from(l.n));
     let own = (prog.casting(card, face).iter())
         .any(|c| matches!(c.alt.kind, leg::LIFE | spell_legs::LIFE_X))
+        || super::origin::top_permit::cost::asks(cx, f)
         || super::origin::ruled::of_frame(cx, f).is_some();
     let mut n = 0u32;
     if own {
@@ -933,6 +956,10 @@ pub(super) fn enough<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     l: &Leg,
     owes: u16,
 ) -> Result<bool, StepError> {
+    if l.part().among() {
+        let set = fitting(cx, (o, seat), l)?;
+        return Ok(costs::among::there_are(cx, &set, l.n));
+    }
     if costs::several::by_total(l) {
         let set = fitting(cx, (o, seat), l)?;
         return Ok(costs::evidence::enough(cx, &set, l));

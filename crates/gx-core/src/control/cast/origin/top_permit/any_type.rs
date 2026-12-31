@@ -46,7 +46,7 @@ pub(in crate::control::cast) fn how<
     let by = if cast {
         exile_permit::paid_any(cx.g, slot)
     } else {
-        exile_permit::held_any(cx, seat, (slot, face))
+        exile_permit::held_any(cx, seat, (slot, face)).max(let_by_effect(cx))
     };
     let prog = cx.env.derive.prog;
     if by == Spend::Type || !prog.has_play_permits() {
@@ -59,6 +59,23 @@ pub(in crate::control::cast) fn how<
         fold_spend(prog, g, seat, of, s, &mut out)
     });
     Ok(out)
+}
+
+/// How the effect that lets a card be cast as it resolves lets mana be spent on it, while that cast is asked about (CR
+/// 608.2g, 609.4b).
+pub(in crate::control::cast) fn let_by_effect<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> Spend {
+    // Engine point (CR 609.4b): wrong, an effect that lets a card be cast so leaves its mana as it is.
+    if gx_state::mutant::on("effect-leave-to-spend-forgotten") {
+        return Spend::No;
+    }
+    cx.env.spend_for
 }
 
 /// The spell `(slot, card, face)` of `seat` as a rule about mana asks for it.

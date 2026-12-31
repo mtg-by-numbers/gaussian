@@ -27,6 +27,7 @@ use core::mem::offset_of;
 use core::ops::ControlFlow;
 
 use gx_prog::player_rule::{kind, permit};
+use gx_prog::spell::Spell;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
@@ -37,11 +38,13 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::derive::Program;
 
+use super::super::ruled::RecAt;
 use super::{
-    Kinds, Src, TYPES_OF, each_listed, each_turn, header_byte, open_types_listed, passes, passes_as,
+    Kinds, Src, TYPES_OF, cost, each_listed, each_turn, header_byte, open_types_listed, passes,
+    passes_as,
 };
 use crate::control::cast::{Listing, costmods, facedown, operand};
-use crate::control::{Ctx, GameStore};
+use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
 /// Pushes the face-down cast of the library's top card `(slot, card)` when a
@@ -52,6 +55,9 @@ use crate::legal::{Sink, class, code};
 /// A permission that grants a keyword to what is cast by it is not read: the
 /// grant is the cast's mode ([`super::grant`]), which here is `FACE_DOWN`. Its
 /// one card asks for power 4 or greater, which no face-down spell has.
+///
+/// A once-each-turn rule, or one whose spells cost something, has the operand's face nibble [`TURN_FACE`], as from the
+/// graveyard.
 pub(super) fn push<
     J: Journal,
     L: FullLog + ?Sized,
@@ -65,6 +71,7 @@ pub(super) fn push<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
+    kinds: Kinds,
 ) -> bool {
     let prog = cx.env.derive.prog;
     // Engine point (CR 708.4, wrong): the top card is offered no face-down cast.
@@ -75,28 +82,85 @@ pub(super) fn push<
     // Engine point (CR 601.3e, wrong): the permission is asked about the
     // printed face, not the face-down spell.
     let printed = gx_state::mutant::on("top-permit-face-down-reads-printed");
-    let covered = each_listed(
-        cx,
-        memo,
-        seat,
-        |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE == 0,
-        |g, s| {
-            let ok = if printed {
-                passes(prog, g, seat, card, None, s)
-            } else {
-                passes_down(prog, g, seat, (card, would), s)
-            };
-            if ok {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            }
-        },
-    )
-    .is_break();
-    !covered
-        || !facedown::castable(cx, seat, (slot, card), memo)
-        || sink.push(code(class::CAST, operand(slot, 0, cast_as::FACE_DOWN)))
+    let covered = kinds.has(Kinds::TOP)
+        && each_listed(
+            cx,
+            memo,
+            seat,
+            |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE == 0,
+            |g, s| {
+                let ok = if printed {
+                    passes(prog, g, seat, card, None, s)
+                } else {
+                    passes_down(prog, g, seat, (card, would), s)
+                };
+                if ok {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            },
+        )
+        .is_break();
+    let (own, by_turn) = castable(cx, seat, (slot, card), memo, (kinds, covered));
+    let down = |face| code(class::CAST, operand(slot, face, cast_as::FACE_DOWN));
+    (!(own && covered) || sink.push(down(0))) && (!by_turn || sink.push(down(TURN_FACE)))
+}
+
+/// The face-down spell of `card`, for {3}.
+pub(super) fn spell(prog: &dyn Program, card: u16) -> Option<Spell<'_>> {
+    let mut s = facedown::spell_of(prog, card, 0)?;
+    (s.cost, s.additional) = (facedown::COST, [0; 8]);
+    Some(s)
+}
+
+/// Whether the card `(slot, card)` can be cast face down for {3} and the cost `c` of a permission ([`cost::castable`]).
+pub(in crate::control::cast::origin) fn for_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    memo: &mut Listing<MODS, FLEX>,
+    c: RecAt,
+) -> Result<bool, StepError> {
+    let Some(spell) = spell(cx.env.derive.prog, card) else {
+        return Ok(false);
+    };
+    let test = |cx: &mut Ctx<'_, '_, J, L, G, C>, memo: &mut Listing<MODS, FLEX>, _: &Spell<'_>| {
+        facedown::castable(cx, seat, (slot, card), memo)
+    };
+    cost::castable(cx, seat, (slot, card, 0), (&spell, true), memo, (c, test))
+}
+
+/// Whether the card can be cast face down for {3}, asked where a permission `covered` it for that or one of `kinds`
+/// does, and whether it can by such a one, for that or for more.
+fn castable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16),
+    memo: &mut Listing<MODS, FLEX>,
+    (kinds, covered): (Kinds, bool),
+) -> (bool, bool) {
+    let by = kinds
+        .has(Kinds::LIMITED)
+        .then(|| each_turn::down_offers(cx, memo, seat, at));
+    let turn = by.is_some_and(|b| b.own);
+    let own = (covered || turn) && facedown::castable(cx, seat, at, memo);
+    let more = !(own && turn) && by.is_some_and(|b| b.any(|c| for_cost(cx, seat, at, memo, c)));
+    (own, own && turn || more)
 }
 
 /// The operand's face nibble, under mode `FACE_DOWN`, of a cast from the
@@ -271,11 +335,8 @@ pub(in crate::control::cast::origin) fn yard<
     } else {
         0
     };
-    let by_turn =
-        kinds.has(Kinds::LIMITED) && each_turn::covers_down_listed(cx, memo, seat, (slot, card));
-    if (open == 0 && !by_turn) || !facedown::castable(cx, seat, (slot, card), memo) {
-        return true;
-    }
+    let (own, by_turn) = castable(cx, seat, (slot, card), memo, (kinds, open != 0));
+    let open = if own { open } else { 0 };
     let down = |face| code(class::CAST, operand(slot, face, cast_as::FACE_DOWN));
     let creature = open & 1 << (CREATURE - 1) != 0 || open != 0 && reads_printed();
     if creature && !sink.push(down(TYPE_FACE)) || by_turn && !sink.push(down(TURN_FACE)) {

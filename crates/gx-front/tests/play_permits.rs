@@ -432,10 +432,10 @@ fn a_look_at_others_face_down_creatures_lowers() {
     }
 }
 
-/// CR 118.8, 601.2f: a permission to cast from the graveyard "by paying 1 life in addition" is not one
-/// at the cards' own costs. The reader refuses it itself, whatever the lists of kinds hold.
+/// CR 118.8, 601.2f: a permission to cast from the graveyard "by paying 1 life in addition" says so beside it. A cost of
+/// instructions and not of parts refuses by its name.
 #[test]
-fn an_additional_cost_of_a_permission_refuses_by_its_name() {
+fn an_additional_cost_of_a_permission_lowers_beside_it() {
     let lower = |card: &str| {
         let card = json::parse(card.as_bytes()).expect("sample JSON parses");
         let all = card.get("abilities").and_then(json::Value::arr).expect("abilities");
@@ -446,7 +446,15 @@ fn an_additional_cost_of_a_permission_refuses_by_its_name() {
     let life = r#"{"Additional":{"args":{"parts":[{"Life":{"args":1,"kind":"Constant"}}]},"kind":"Cost"}}"#;
     let more = plain.replacen(r#""cost":"Normal""#, &format!(r#""cost":{life}"#), 1);
     assert_ne!(plain, more);
-    assert_eq!(lower(&more).err().as_deref(), Some("PlayCost::Additional"));
+    let Ok(gx_ir::ability::Ability::Static(s)) = lower(&more) else {
+        panic!("a static: {:?}", lower(&more));
+    };
+    let [Change::PlayLimited { free: false, .. }, Change::CastCost { cost, added: true }] = s.changes.as_slice() else {
+        panic!("a permission and its cost: {:?}", s.changes);
+    };
+    assert!(matches!(cost, gx_ir::change::GivenCost::Parts(c) if c.parts.len() == 1), "{cost:?}");
+    let odd = more.replacen(r#""kind":"Cost""#, r#""kind":"Program""#, 1);
+    assert_eq!(lower(&odd).err().as_deref(), Some("PlayCost::Additional"));
 }
 
 /// A spell: look at the top two cards of a target opponent's library and exile them face down; the
@@ -506,6 +514,7 @@ fn a_permission_over_the_cards_exiled_with_this_lowers() {
             assert_eq!(scope, you());
             let want = Change::PlayFromExile {
                 cards: cards.clone(),
+                spells: Box::new(Filter::Any),
                 lands,
                 casts,
                 any_mana_type,
@@ -527,6 +536,26 @@ fn a_permission_over_the_cards_exiled_with_this_lowers() {
     let once = exiled(with, "CastSpell", ("null", false, r#"{"EachTurn":1}"#));
     let why = judge(&once).expect("the release is there").err();
     assert_eq!(why, Some(vec!["shape:play permission limit".to_owned()]));
+}
+
+/// CR 118.9: what a spell cast from exile by a permission costs rather than its mana cost is read where it is life equal
+/// to its mana value. The listing holds one such cost for a card, so another one refuses.
+#[test]
+fn a_card_in_exile_is_cast_for_life_equal_to_its_mana_value_alone() {
+    use gx_ir::change::GivenCost;
+    let with = r#"{"args":{"kind":"Source"},"kind":"ExiledWith"}"#;
+    let own = exiled(with, "CastSpell", ("null", false, "null"));
+    let rather = |part: &str| {
+        let cost = format!(r#""cost":{{"Alternate":{{"args":{{"parts":[{part}]}},"kind":"Cost"}}}}"#);
+        own.replacen(r#""cost":"Normal""#, &cost, 1)
+    };
+    let Some((_, got)) = the_static(&rather(r#""LifeEqualToOwnManaValue""#)) else {
+        return;
+    };
+    let cost = Change::CastCost { cost: GivenCost::LifeOfManaValue, added: false };
+    assert!(matches!(&got[..], [Change::PlayFromExile { .. }, c] if *c == cost), "{got:?}");
+    let why = judge(&rather(r#"{"Life":{"args":2,"kind":"Constant"}}"#)).expect("the release is there").err();
+    assert_eq!(why, Some(vec!["shape:play permission terms".to_owned()]));
 }
 
 /// "This spell has flash as long as you control a Merfolk" (4c3f87d7, CR 601.3d, 702.8a): the permission to

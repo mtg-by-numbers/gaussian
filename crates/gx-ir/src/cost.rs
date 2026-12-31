@@ -393,6 +393,26 @@ pub enum CostPart {
     /// The object becomes unattached and stays (CR 118.3, 602.2b, 701.3d). It cannot be paid while the object is
     /// attached to nothing; who controls the object is not asked.
     Unattach(ObjRef),
+    /// `part`, paid with objects that go together so: "with different names", "from a single graveyard".
+    Together {
+        /// What is paid.
+        part: Box<CostPart>,
+        /// How the objects go together.
+        how: Together,
+    },
+}
+
+/// What the objects of a [`CostPart::Together`] have in common, or add up to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Together {
+    /// Each has a name, and no two have one in common (CR 201.2b).
+    DifferentNames,
+    /// They have a name in common (CR 201.2a).
+    SameName,
+    /// They have one owner: cards of a single graveyard (CR 404.2).
+    OneOwner,
+    /// Their total mana value is this at least (CR 202.3).
+    ManaValue(u8),
 }
 
 /// The number of a [`CostPart::Announced`].

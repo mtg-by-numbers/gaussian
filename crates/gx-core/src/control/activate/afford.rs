@@ -189,7 +189,11 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let own = |l: &Leg| {
         matches!(
             l.kind,
-            leg::LIFE | leg::FLEX_PIP | leg::REMOVE_COUNTERS_SELF | spell_legs::MANA_COST_OF_SOURCE
+            leg::LIFE
+                | leg::FLEX_PIP
+                | leg::REMOVE_COUNTERS_SELF
+                | spell_legs::REMOVE_COUNTERS_FROM
+                | spell_legs::MANA_COST_OF_SOURCE
         ) || (looked && question::mixed::takes(l.kind))
     };
     (met.life_tight
@@ -225,8 +229,11 @@ fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let (symbols, n) = super::flex::own_symbols(ab);
     let symbols = symbols.get(..n).unwrap_or(&[]);
-    // Counters that a mana ability of the same source could remove too.
-    let marks = ab.costs.iter().any(|l| l.kind == leg::REMOVE_COUNTERS_SELF) && beside(cx, slot);
+    // Counters that a mana ability of the same source, or of the permanent they are taken from, could remove too.
+    let marks = ab.costs.iter().any(|l| match l.kind {
+        leg::REMOVE_COUNTERS_SELF => beside(cx, slot),
+        k => k == spell_legs::REMOVE_COUNTERS_FROM,
+    });
     // What its own cost takes could also make the mana that a mana ability costs (CR 118.3, 601.2g).
     let feeds = takes.n != 0 && af.pot.as_ref().is_some_and(|(pot, _)| pot.coupled.len != 0);
     let shared = marks || feeds || takes.and_symbols(symbols).shared(cx, seat, Some(met));
@@ -285,35 +292,53 @@ pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
-    let told = af.told;
-    let Some((pot, met)) = af.pot.as_mut().filter(|_| !ab.mana) else {
+    if ab.mana || af.pot.is_none() {
         return false;
-    };
+    }
     // CR 601.2f: the total is what is asked about.
     let Ok(t) = costs::reduce::total(cx, seat, slot, ab) else {
         return false;
     };
+    worth(cx, (seat, slot), ab, (&t, None), af)
+        && offered::activation(cx, seat, (slot, i))
+            .unwrap_or_else(|| ask::activation(cx, seat, (slot, i)))
+}
+
+/// Whether the search could know better than the count in `af`, which found no mana for the total `t` of `ab` of the
+/// object in `slot`: the one gate for a cost that is asked about, an ability's or one that something makes. `admit`:
+/// which restricted mana it admits, where that is not the ability's.
+pub(super) fn worth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    (t, admit): (&gx_prog::spell::Pips, Option<u128>),
+    af: &mut Afford,
+) -> bool {
+    let told = af.told;
+    let Some((pot, met)) = af.pot.as_mut() else {
+        return false;
+    };
     let takes = ab.costs.iter().any(|l| question::mixed::takes(l.kind));
     let coupled = pot.coupled.len != 0;
-    let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
+    (ask::worth(met) && reach::within(cx, (pot, met, 0), t))
         || (takes || coupled || ab.tap) && {
             // The walk's own test has told it, but for a supply that dropped a unit.
             let told = told.unwrap_or_else(|| {
                 // CR 106.6: mana that may not pay for it is none.
-                let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
-                mana::told(pot, &t, admit.unwrap_or(mana::any::BARE))
+                let admit = admit.map_or_else(
+                    || crate::control::admit::listing(cx, seat, slot, Some(ab)),
+                    Ok,
+                );
+                mana::told(pot, t, admit.unwrap_or(mana::any::BARE))
             });
             // An own cost that takes nothing needs the judge only where the walk's search ended early,
             // or where the walk leaves out a source that its `{T}` taps and that pays all the same.
             // One that takes something needs it too where the count lacks mana, but a source that costs
             // mana could make enough: the count gives up nothing for that which both could use.
-            told == mana::Told::Lacks && takes && feeds(pot, &t)
+            told == mana::Told::Lacks && takes && feeds(pot, t)
                 || told != mana::Told::Lacks
                     && (takes || coupled && told == mana::Told::Open || ab.tap && beside(cx, slot))
-        };
-    worth
-        && offered::activation(cx, seat, (slot, i))
-            .unwrap_or_else(|| ask::activation(cx, seat, (slot, i)))
+        }
 }
 
 /// Whether `pot` has sources that cost mana, and all they add and what else it holds are as many units

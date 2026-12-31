@@ -93,6 +93,7 @@ The one compiled card of 106.10 adds `{2}` only behind a ticket-counter cost, wh
 | The same land with no land beside it: the ability that adds nothing is offered and taps it; with a Plains beside it, only the one for {W} (four seats) | 106.7 |
 | Unspent mana empties at the end of the step | 106.4, 500.4 |
 | An artifact's "whenever you tap a permanent for {C}, add an additional {C}": the {C} is in the potential, arrives at once, and a tap for {G} or by an opponent adds nothing | 106.12a, 605.1b, 605.4a |
+| "One mana of any type that land produced": a land for {R} or {G} makes {R}{R} or {G}{G}, never {R}{G}; one that makes both adds the one its player picks | 106.12a, 601.2g |
 | Two such permanents both fire for one tap, and a row that hears only an opponent's tap adds nothing to its controller's potential | 106.12a, 605.4a |
 | The same artifact in a payment: one {C} land alone pays a {2} spell | 106.12a, 601.2g |
 

@@ -7,7 +7,7 @@
 //! | The permission's `terms.cost` | IR | CR |
 //! |---|---|---|
 //! | none, or `Normal` | `Casting::OwnFrom` with no parts | 601.3 |
-//! | `Additional` | `Casting::OwnFrom` of those parts | 118.8 |
+//! | `Additional`: mana, one other part, and life beside that | `Casting::OwnFrom` of those parts | 118.8 |
 //! | `Alternate`, of the graveyard | `Casting::YardCost` | 118.9 |
 //! | `Using` `Mutate`, of the graveyard | `Casting::YardMutate` | 702.140a |
 //!
@@ -251,7 +251,11 @@ fn way((from, entry): (Zone, bool), terms: &Value) -> Result<Casting, Refusal> {
     if kind(parts) != Some("Cost") {
         return Err(deny());
     }
-    match super::casting::alternative(args(parts))? {
+    let cost = match added {
+        true => super::casting::beside_own(args(parts))?,
+        false => super::casting::alternative(args(parts))?,
+    };
+    match cost {
         Casting::AlternativeCost(c) if added => Ok(Casting::OwnFrom(from, c)),
         Casting::AlternativeCost(c) if from == Zone::Graveyard => Ok(Casting::YardCost(c)),
         _ => Err(deny()),

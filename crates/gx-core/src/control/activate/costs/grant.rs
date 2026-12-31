@@ -240,6 +240,26 @@ pub(in crate::control::activate) fn with_giver<
     out
 }
 
+/// The first object attached to the permanent in `me`, for a wrong engine alone.
+#[cold]
+fn first_attached<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+) -> u32 {
+    let host = super::event::object(cx.g, usize::from(me)).to_u32();
+    let on = (cx.g.regions().slots.iter()).position(|s| s.attached == host);
+    on.map_or(0, |si| super::event::object(cx.g, si).to_u32())
+}
+
+/// The object that gave the ability of the `Activate` frame `f`, where its cost takes it ([`keep_giver`]).
+pub(super) fn of_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: crate::control::FrameRef,
+) -> u32 {
+    let on = cx.read(usize::from(f.at) + super::super::targets::STACK_OBJ, 4) as u32;
+    crate::trigger::beside(cx.g, on, gx_prog::filter::prop::GIVEN_BY).unwrap_or(0)
+}
+
 /// The object that a cost part of an ability of the permanent in `me` takes because it gave the ability (CR
 /// 113.10, 201.5a, 602.2b): what the ability on the stack keeps ([`keep_giver`]) while its cost is paid, and
 /// before that what [`with_giver`] found. 0, which nothing is, where neither is known.
@@ -247,6 +267,10 @@ pub(super) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u16,
 ) -> u32 {
+    // Engine point (CR 201.5a, 400.7): wrong, the first object attached to the one with the ability is taken.
+    if gx_state::mutant::on("giver-cost-takes-the-first-attached") {
+        return first_attached(cx, me);
+    }
     let prog = cx.env.derive.prog;
     let mut next = cx.top();
     while let Some(f) = next {
@@ -259,8 +283,7 @@ pub(super) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             && (prog.ability_by_routine(routine))
                 .is_some_and(|ab| gx_prog::spell::takes_giver(ab.costs))
         {
-            let on = cx.read(at + super::super::targets::STACK_OBJ, 4) as u32;
-            return crate::trigger::beside(cx.g, on, gx_prog::filter::prop::GIVEN_BY).unwrap_or(0);
+            return of_frame(cx, f);
         }
         next = cx.frame(f.below);
     }

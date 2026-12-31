@@ -1,0 +1,29 @@
+# A taxed spell with life for a symbol is not offered where the land that pays takes that life.
+scenario library-cast-phyrexian-life-land-tax-not-offered
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Top Perm" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Test Imp" oracle 64cf5d59-7bcd-4b0b-a160-c8468d4c0f60
+def "Land A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Pain Land" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Tax Art" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 battlefield "Top Perm"
+card p1 battlefield "Land A"
+card p1 battlefield "Pain Land"
+card p2 battlefield "Tax Art"
+card p1 library "Test Imp" as @sp
+life p1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @sp top

@@ -129,7 +129,8 @@ impl Like {
             || !sets.iter().all(|&s| both(s))
             || !play.own.iter().all(|p| both(p.set))
             || !play.near.is_none_or(|n| both(n.0))
-            || !(play.sum).is_none_or(|p| both(p.set) && at(&p.of, x) == at(&p.of, y))
+            || !(play.sum)
+                .is_none_or(|p| both(p.set) && at(&p.of, x) == at(&p.of, y) && p.alike(x, y))
         {
             return false;
         }

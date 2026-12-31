@@ -28,6 +28,15 @@ group! {
     ExileOwnFaceDown,
     /// A permission to cast a card from a graveyard holds in exile too (CR 113.6b).
     ExileOwnByYards,
+    /// The life that such a cast costs beside its other part is not paid (CR 601.2h).
+    SecondPartDropped,
+    /// A card is listed as castable from the graveyard by the one part of the cost, and not by the life beside it
+    /// (CR 118.3).
+    SecondPartUnasked,
+    /// A permission to cast the cards its player owns among those exiled with it is for the others too (CR 108.3).
+    ExiledOwnerUnread,
+    /// A permission to cast creature spells from among those cards is for each of them (CR 601.3e).
+    ExiledSpellsUnread,
 }
 
 /// The engine points: `gx-state::facts` reads the first, `cast/origin/escape.rs` the second, `cast/origin/yard.rs` the exile
@@ -39,6 +48,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExileOwnAnybodys, "exile-own-anybodys"),
     (M::ExileOwnFaceDown, "exile-own-face-down"),
     (M::ExileOwnByYards, "exile-own-by-yards"),
+    (M::SecondPartUnasked, "yard-cost-second-part-unasked"),
+    (M::ExiledOwnerUnread, "exile-rule-owner-unread"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -51,6 +62,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AddedInsteadOfManaCost => Some("yard-own-cost-dropped"),
         M::ConditionDropped => Some("yard-condition-dropped"),
         M::ExileOwnAnybodys | M::ExileOwnFaceDown | M::ExileOwnByYards => None,
+        M::SecondPartDropped => Some("yard-cost-second-part-dropped"),
+        M::ExiledSpellsUnread => Some("exile-permit-spells-unread"),
+        M::SecondPartUnasked | M::ExiledOwnerUnread => None,
     }
 }
 
@@ -75,6 +89,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-in-a-graveyard-is-cast-for-its-own-cost-and-a-discard",
             "a-real-creature-in-a-graveyard-is-cast-by-exiling-another-creature-card",
         ],
+    ),
+    (
+        M::SecondPartDropped,
+        &["601.2h"],
+        &[
+            "a-real-scarecrow-in-a-graveyard-is-cast-for-two-life-and-an-artifact",
+            "a-real-card-in-a-graveyard-is-cast-for-life-and-a-discard",
+        ],
+    ),
+    (
+        M::SecondPartUnasked,
+        &["118.3"],
+        &["a-real-scarecrow-in-a-graveyard-is-not-cast-with-one-life"],
+    ),
+    (
+        M::ExiledOwnerUnread,
+        &["607.2a"],
+        &["a-real-elf-has-creature-cards-of-its-player-cast-that-it-exiled"],
+    ),
+    (
+        M::ExiledSpellsUnread,
+        &["607.2a"],
+        &["a-real-elf-has-creature-cards-of-its-player-cast-that-it-exiled"],
     ),
     (
         M::ConditionDropped,
@@ -147,4 +184,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExileOwnAnybodys, "gx-core::control::cast::origin::yard"),
     (M::ExileOwnFaceDown, "gx-core::control::cast::origin::yard"),
     (M::ExileOwnByYards, "gx-core::control::cast::origin::yard"),
+    (M::SecondPartDropped, "gx-compile::casting::yard"),
+    (M::ExiledOwnerUnread, "gx-core::control::cast::origin::exile_rule"),
+    (M::ExiledSpellsUnread, "gx-compile::routine::m1p_permit"),
+    (M::SecondPartUnasked, "gx-core::control::cast::origin::escape"),
 ];

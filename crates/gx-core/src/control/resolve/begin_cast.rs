@@ -175,13 +175,14 @@ pub(crate) fn filter_options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 /// Whether `card` has at least one face castable under `flags` and mana-value
 /// cap `cap` (`0xFFFF` none) that `seat` can legally and affordably cast now
 /// (CR 601.2, 608.2g). Used by `exec::choice::set_resolve` so `CAST` with
-/// `ONE | MAY` never offers a card whose cast cannot begin.
+/// `ONE | MAY` never offers a card whose cast cannot begin. With `row` the cost of that permission is paid
+/// rather than the mana cost (CR 118.9).
 pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: ObjRef,
     flags: u16,
-    cap: u32,
+    (cap, row): (u32, Option<u16>),
 ) -> Result<bool, StepError> {
     let mask = if flags & cast_flag::TRANSFORMED != 0 {
         1
@@ -209,7 +210,10 @@ pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         }
         m
     };
-    Ok(filter_options(cx, (seat, card, flags), mask, false)? != 0)
+    cx.env.cost_for = row.map(|r| (card.slot, crate::control::cast::RecAt::of_permit(r)));
+    let left = filter_options(cx, (seat, card, flags), mask, false);
+    cx.env.cost_for = None;
+    Ok(left? != 0)
 }
 
 /// Suspends `f` after zeroing `PICK_REG` and writing `aux` (CR 608.2g).

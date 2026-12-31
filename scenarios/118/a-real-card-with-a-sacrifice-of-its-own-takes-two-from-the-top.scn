@@ -1,0 +1,45 @@
+# The top card asks for a creature, and the permission for a nonland permanent: two are given up.
+scenario a-real-card-with-a-sacrifice-of-its-own-takes-two-from-the-top
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Demon" oracle 2e0b838d-c858-4aa5-999e-c4ef9d29571b
+
+[setup]
+card p1 battlefield "Stand-in Pit" as @src
+card p1 battlefield "Stand-in Bear" as @own
+card p1 battlefield "Stand-in Forest" as @land
+card p1 library "Stand-in Demon" as @t
+mana p1 {B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @t top-limited
+
+[actions]
+p1 cast @t as top-limited
+
+[expect]
+offered choose @src
+not-offered choose @own
+not-offered choose @land
+
+[actions]
+p1 choose @src
+p1 choose @own
+
+[expect]
+zone @own graveyard
+zone @src graveyard
+zone @t stack
+zone @land battlefield

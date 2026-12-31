@@ -173,8 +173,8 @@ fn a_place_names_a_given_record_and_reads_back() {
         FIRST,
         SECOND,
         RecAt {
-            face: 14,
-            nth: 15,
+            face: OF_PERMIT,
+            nth: 14,
             ..FIRST
         },
     ] {
@@ -182,6 +182,6 @@ fn a_place_names_a_given_record_and_reads_back() {
         assert_ne!(place, 0);
         assert_eq!(RecAt::read(place, GIVER), Some(at));
     }
-    assert_eq!(RecAt { face: 15, ..FIRST }.place(), None);
+    assert_eq!(RecAt { nth: 15, ..FIRST }.place(), None);
     assert_eq!(RecAt::read(0, GIVER), None);
 }

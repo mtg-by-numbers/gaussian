@@ -216,6 +216,9 @@ pub use crate::part::MAX_PER_TURN;
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
 /// 118.3, 602.2b).
 pub use crate::part::PAY_ENERGY;
+/// Remove so many counters from among the permanents of the filter, the payer saying how many come off each (CR
+/// 118.3, 602.2b): `n` as [`REMOVE_COUNTERS_FROM`] packs it, the amount being that of all together.
+pub use crate::part::REMOVE_COUNTERS_AMONG;
 /// Remove counters from one permanent the activator controls and chooses, as a
 /// cost (CR 118.3, 602.2b, 122.8): one `Choose` decision over the permanents
 /// passing the filter that hold the counters. `n` is the amount in bits 0 to 7

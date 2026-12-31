@@ -1023,6 +1023,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
                 cond: None,
             }));
         }
+        if let Some(first) = permit::first_each(affected, changes) {
+            return first;
+        }
         let who = match changes.iter().all(decides_how) {
             true => decider(affected)?,
             false => who(affected)?,

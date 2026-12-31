@@ -953,6 +953,10 @@ it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::d
   has a row of its own for each object that moves (`replace::body::behind_move`; CR 614.6, 603.12a). The row names
   the card in exile, not the object that left (CR 400.7), so a text can return it later. A text that asks what the
   object was, or how many there were, is not read.
+- An object that goes to exile instead is exiled with the source of the effect (CR 607.2a). On a face with an ability
+  that reads those cards, the row of the move has one more step, which writes the link behind the move and what the
+  source has the ability from (CR 607.5): the link is there though the source left at that time. A replacement that an
+  effect makes, and one of an object's own move, is refused on such a face.
 - What a text moves in place of a loss could die at the same time, and then a player chooses where it goes: such a
   text is not read.
 - What is done *instead* of damage is part of that event (CR 614.6) and is never such a row: the front end refuses

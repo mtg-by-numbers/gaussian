@@ -34,6 +34,11 @@ group! {
     /// The mana potential lets a "tapped for mana" trigger hear a counted amount
     /// of none (wrong, CR 605.4a, 106.12a).
     CountedTapOfNoneHeard,
+    /// One more mana "of any type that land produced" can be of any type (wrong, CR 106.12a).
+    TappedTypeAny,
+    /// A payment takes that mana to be of any type that the land could make, whichever it is tapped for (wrong,
+    /// CR 106.12a, 601.2g).
+    TappedTypeUntied,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +52,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ForManaChoiceUncounted, "for-mana-choice-uncounted"),
     (M::CountedTapHeardByNone, "counted-tap-heard-by-none"),
     (M::CountedTapOfNoneHeard, "counted-tap-of-none-heard"),
+    (M::TappedTypeAny, "tapped-type-any"),
+    (M::TappedTypeUntied, "tapped-type-untied"),
 ];
 
 /// No point is rule-wide: each is claim-scoped to its scenario.
@@ -55,6 +62,19 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: the one CR id and the scenario stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::TappedTypeAny,
+        &["106.12"],
+        &["a-real-enchantment-of-another-player-adds-for-whoever-taps"],
+    ),
+    (
+        M::TappedTypeUntied,
+        &["106.12"],
+        &[
+            "a-real-enchantment-adds-the-type-that-the-land-was-tapped-for",
+            "two-real-enchantments-each-add-the-type-that-the-land-made",
+        ],
+    ),
     (
         M::ForManaTriggerAnySeat,
         &["605.4"],
@@ -126,4 +146,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ForManaChoiceUncounted, "gx-core::control::activate::potential"),
     (M::CountedTapHeardByNone, "gx-core::control::activate::potential"),
     (M::CountedTapOfNoneHeard, "gx-core::control::activate::potential"),
+    (M::TappedTypeAny, "gx-core::control::activate::mana_trigger"),
+    (M::TappedTypeUntied, "gx-core::control::activate::potential"),
 ];

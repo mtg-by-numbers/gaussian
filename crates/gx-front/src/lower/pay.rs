@@ -33,7 +33,7 @@ use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::pay::{Pay, PayBy};
 
@@ -154,7 +154,7 @@ pub(in crate::lower) fn act(ins: &[Value], at: usize) -> Option<Result<Vec<Effec
     let since = crate::fields::mark();
     let mut done = x.steps.clone();
     done.extend(x.then.iter().cloned());
-    let res = act_effects(&x, &done);
+    let res = act_effects(&x, &done, looked(ins, at, &x.steps));
     if res.is_ok() && crate::fields::is_armed() {
         let steps = &done[x.steps.len()..];
         (x.then.iter().zip(steps)).for_each(|(o, n)| crate::fields::read_rewritten(since, o, n));
@@ -162,10 +162,41 @@ pub(in crate::lower) fn act(ins: &[Value], at: usize) -> Option<Result<Vec<Effec
     Some(res)
 }
 
-fn act_effects(x: &Act<'_>, done: &[Value]) -> Result<Vec<Effect>, Refusal> {
+/// Whether the act `steps` begins with the look at a hand that the instruction before `at` is: the card data says it
+/// twice, and it is one look (CR 701.20e).
+fn looked(ins: &[Value], at: usize, steps: &[Value]) -> bool {
+    let of = |x: &Value| field(args(x), "operation").clone();
+    let before = at.checked_sub(1).and_then(|i| ins.get(i)).map(of);
+    before.is_some_and(|b| kind(&b) == Some("LookAt") && steps.first().map(of) == Some(b))
+}
+
+/// The act `then` as one choice of up to one card, where it is one card picked and moved and nothing after it is about
+/// anything but that card: "you may exile a card from it" asks for the card and not for a yes first (CR 608.2d).
+fn one_list(then: &mut [Effect]) -> bool {
+    let [Effect::Pick(x), Effect::Kept(k, put), rest @ ..] = then else {
+        return false;
+    };
+    let of = matches!(&**put, Effect::Move(ObjSet::Moved(p), _) if *p == x.keep);
+    let about = |e: &Effect| {
+        matches!(e, Effect::PlayGrant(g)
+            if matches!(&g.cards, ObjSet::Moved(r) | ObjSet::MovedWhere(r, _) if r == k))
+    };
+    let one = of && !x.up_to && x.n == Some(gx_ir::value::Value::Fixed(1));
+    if !one || rest.is_empty() || !rest.iter().all(about) {
+        return false;
+    }
+    x.up_to = true;
+    true
+}
+
+/// `seen`: its first step was done before it ([`looked`]).
+fn act_effects(x: &Act<'_>, done: &[Value], seen: bool) -> Result<Vec<Effect>, Refusal> {
     use super::ability::instructions;
     use crate::toggle::on;
-    let then = instructions(done)?;
+    let mut then = instructions(done)?;
+    if seen && matches!(then.first(), Some(Effect::LookAtHand(_))) {
+        then.remove(0);
+    }
     // Wrong lowerings (scenario mutants): what "if they don't" says is lost, nobody is asked, or the
     // controller is asked in place of the player.
     let declined = match on("pay-by-doing-else-dropped") {
@@ -174,6 +205,9 @@ fn act_effects(x: &Act<'_>, done: &[Value]) -> Result<Vec<Effect>, Refusal> {
     };
     let asked = x.asked && !on("pay-by-doing-not-asked");
     let who = x.who.filter(|_| !on("pay-by-doing-asks-controller"));
+    if asked && who.is_none() && declined.is_empty() && one_list(&mut then) {
+        return Ok(then);
+    }
     let first = then.first().ok_or_else(|| shape("act of nothing"))?;
     // A transfer of control, or a payment with more beside it, stays refused: no card has one, so no board
     // plays it.

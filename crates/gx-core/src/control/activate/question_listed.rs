@@ -3,7 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::spell::{Ability, leg};
+use gx_prog::spell::{self, Ability, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -23,6 +23,12 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> Result<(), Skip> {
     let prog = cx.env.derive.prog;
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(Skip::NoPlay)?;
+    // CR 113.10, 201.5a: a part that takes the object that gave the ability has to know which one that is.
+    if spell::takes_giver(ab.costs) {
+        return costs::with_giver(cx, (slot, i.saturating_add(1)), &ab, |cx| {
+            of(cx, (seat, slot), &ab, a)
+        });
+    }
     of(cx, (seat, slot), &ab, a)
 }
 
@@ -31,6 +37,18 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+    priced(cx, (seat, slot), ab, admit, a)
+}
+
+/// [`of`], for the restricted mana that `admit` has.
+pub(in crate::control) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    admit: u128,
     a: &mut Asked,
 ) -> Result<(), Skip> {
     if ab
@@ -44,7 +62,6 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let mut total = costs::reduce::total(cx, seat, slot, ab)?;
     xcost::add(ab, least, &mut total);
     a.add_symbols(flex::symbol_legs(ab), &mut total)?;
-    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
     a.set_total(total, admit);
     let mut spent = costs::spent(cx, (seat, slot), ab);
     if spent && costs::could_tap_own(ab) {

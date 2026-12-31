@@ -1,0 +1,49 @@
+# Four lands and five cards of the graveyard pay {6}{B} and the {2} beside it; three lands do not.
+scenario a-real-cleric-has-a-delve-spell-cost-two-more
+cites 601.2f 702.66a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost permission oracle
+def "Stand-in Cleric" oracle 8c4d7cbc-9cfc-4f0a-8844-e458ab806056
+def "Stand-in Delver" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Cleric" as @c
+card p2 hand "Stand-in Delver" as @a
+mana p1 {W}{W}{W}
+card p2 battlefield "Stand-in Swamp" as @f1
+card p2 battlefield "Stand-in Swamp" as @f2
+card p2 battlefield "Stand-in Swamp" as @f3
+card p2 battlefield "Stand-in Swamp" as @f4
+card p2 graveyard "Filler Card" x 5
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 pass-to p2 main1
+
+[expect]
+castable-as @a held-cost
+
+[actions]
+p2 op TAP @f1
+
+[expect]
+not-castable-as @a held-cost

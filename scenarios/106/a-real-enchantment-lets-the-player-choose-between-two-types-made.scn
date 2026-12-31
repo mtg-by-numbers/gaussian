@@ -1,0 +1,42 @@
+# A land that makes {R}{G} at once: one more of the two, as its player chooses.
+scenario a-real-enchantment-lets-the-player-choose-between-two-types-made
+cites 106.12
+source cr-rule 106.12
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Doubler" oracle 852657c0-18a4-4b28-b9ae-7728acdb5044
+def "Stand-in Bridge" oracle 23bbd091-f6ff-4514-97aa-42c08164b4eb
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Chain" oracle 0342b085-be20-475a-bc38-59b9cb6012e8
+def "Stand-in Blaze" oracle a14dc46f-b790-458e-8821-0c5646188680
+def "Stand-in Beast" oracle df7f697e-6886-4897-a024-61ae225c1b34
+
+[setup]
+card p1 battlefield "Stand-in Doubler" as @src
+card p1 battlefield "Stand-in Bridge" as @l
+card p1 battlefield "Stand-in Peak" as @m
+card p1 hand "Stand-in Chain" as @a
+card p1 hand "Stand-in Blaze" as @b
+card p1 hand "Stand-in Beast" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+castable @c
+not-castable @b
+
+[actions]
+p1 activate @m
+p1 activate @l
+p1 choose 4
+
+[expect]
+pool p1 4
+castable @c
+not-castable @a

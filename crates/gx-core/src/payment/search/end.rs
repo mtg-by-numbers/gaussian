@@ -109,9 +109,16 @@ impl<'a> End<'a> {
         })
     }
 
+    /// [`Self::tappers`] beside `took` for the part that asks for a total: what that taps is tapped for nothing
+    /// else, and what it gives up can be tapped before.
+    pub fn tappers_beside(&self, s: &State, took: Set) -> impl Iterator<Item = (usize, u16)> {
+        let taps = took & !self.gone(took);
+        self.tappers(s).filter(move |t| taps >> t.0 & 1 == 0)
+    }
+
     /// Those of `took`, what pays the part that asks for a total, that leave with it.
     fn gone(&self, took: Set) -> Set {
-        if self.play.sum.is_none_or(Sum::taps) {
+        if self.play.sum.is_none_or(|p| matches!(p.goes, Goes::Stays)) {
             0
         } else {
             took
@@ -165,7 +172,7 @@ impl<'a> End<'a> {
             return false;
         }
         there.add(serves(1 << GENERIC), self.delve(s, took));
-        for (_, w) in self.tappers(s).filter(|t| took >> t.0 & 1 == 0) {
+        for (_, w) in self.tappers_beside(s, took) {
             there.add(w, 1);
         }
         debug_assert!(!there.full);
@@ -177,13 +184,15 @@ impl<'a> End<'a> {
     pub fn sum(&self, s: &State, there: There) -> Option<Set> {
         match self.play.sum {
             None => self.counted(s, there, 0).then_some(0),
+            // Its counters are theirs whatever else they do ([`Self::owed`] asks for them).
+            Some(p) if p.spares() => self.counted(s, there, 0).then_some(0),
             Some(p) => self.most(s, &there, p, (p.there(s), 0)),
         }
     }
 
     /// What else object `x`, which could pay the part `p`, could do at the end, a bit each.
     fn others(&self, s: &State, p: &Sum, x: usize) -> u16 {
-        if p.taps() {
+        if p.taps {
             return self.tappers(s).find(|t| t.0 == x).map_or(0, |t| t.1);
         }
         let parts = self.leaving(s, false, 0).part.into_iter().map(|p| p.0);
@@ -191,8 +200,10 @@ impl<'a> End<'a> {
         fits.fold(0, |m, (i, set)| m | ((set >> x & 1) as u16) << i)
     }
 
-    /// [`Self::sum`] with `took` taken for it already, and more of `fits` alone. What adds the most goes next.
-    /// Where it is left for something else, so is each that could do the same: the two could change places.
+    /// [`Self::sum`] with `took` taken for it already, and more of `fits` alone, each of which goes together with
+    /// those. What adds the most goes next. Where it is left for something else, so is each that could do the same
+    /// and goes together with the same: the two could change places. It is not left for nothing, unless it keeps
+    /// others out.
     fn most(&self, s: &State, there: &There, p: &Sum, (fits, took): (Set, Set)) -> Option<Set> {
         if p.pays(took) {
             return self.counted(s, *there, took).then_some(took);
@@ -202,11 +213,13 @@ impl<'a> End<'a> {
         }
         let x = bits(fits.into()).max_by_key(|&x| at(&p.of, x))?;
         let mine = self.others(s, p, x);
-        let with = self.most(s, there, p, (fits & !(1 << x), took | 1 << x));
-        if with.is_some() || mine == 0 {
+        let beside = fits & !(1 << x) & at(&p.with, x);
+        let with = self.most(s, there, p, (beside, took | 1 << x));
+        if with.is_some() || mine == 0 && beside | 1 << x == fits {
             return with;
         }
-        let rest = bits(fits.into()).filter(|&y| self.others(s, p, y) != mine);
+        let same = |y: usize| p.alike(x, y) && self.others(s, p, y) == mine;
+        let rest = bits(fits.into()).filter(|&y| y != x && !same(y));
         let rest = rest.fold(0, |m, y| m | 1 << y);
         self.most(s, there, p, (rest, took))
     }

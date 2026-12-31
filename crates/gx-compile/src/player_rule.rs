@@ -76,9 +76,13 @@ const fn of_kind(kind: u8, n: u8) -> PlayerRule {
     }
 }
 
-/// What the permanents cast by the permission beside it enter with (CR 614.1c, 614.1d).
+/// What goes with a spell cast by the permission beside it: what its permanent enters with (CR 614.1c, 614.1d), and
+/// that it has a cost ([`gx_prog::player_rule::names_cost`]).
 fn enters_rule(c: &Change) -> PlayerRule {
     use gx_prog::player_rule::enters;
+    if matches!(c, Change::CastCost { .. }) {
+        return of_kind(kind::PLAY_LIMITED_ENTERS, enters::COST);
+    }
     let Change::CastEnters {
         tapped,
         finality,
@@ -218,7 +222,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             n: gx_prog::player_rule::shown::EXILED | gx_prog::player_rule::shown::ALONE,
             filter: crate::routine::m1p::permit::exiled(cards, st)?,
         },
-        Change::CastEnters { .. } => enters_rule(c),
+        Change::CastEnters { .. } | Change::CastCost { .. } => enters_rule(c),
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
@@ -700,6 +704,11 @@ fn in_all(c: &gx_ir::statics::StaticCond) -> Vec<&gx_ir::statics::StaticCond> {
     }
 }
 
+/// Whether `r` is a permission that a cost beside it, or what its spells enter with, goes with (CR 118.8, 614.1c).
+fn one_permission(r: &PlayerRule) -> bool {
+    r.what() == kind::PLAY_LIMITED || kind::is_from_exile(r.what())
+}
+
 /// Compiles player rules that hold under a condition ("as long as this attacked this turn, you
 /// may play the top card of your library"; CR 611.3a, 601.3) into `face`, each with the place of the
 /// condition in `repl_conds` ([`gx_prog::player_rule::gate`]).
@@ -717,7 +726,7 @@ fn permit_while(
     if s.cond == Some(StaticCond::DuringCombat) {
         return in_combat(&free, st, face);
     }
-    let rider = |c: &Change| matches!(c, Change::CastEnters { .. });
+    let rider = |c: &Change| matches!(c, Change::CastEnters { .. } | Change::CastCost { .. });
     if !free.changes.iter().all(|c| rider(c) || takes_condition(c)) {
         return refused();
     }
@@ -730,15 +739,18 @@ fn permit_while(
         row(&free, st, &mut face.player_rules)?;
         return Ok(());
     }
-    // What the permanents enter with is kept under no other condition: its rule has no gate.
-    if free.changes.iter().any(rider) {
-        return refused();
-    }
     let from = face.player_rules.len();
     row(&free, st, &mut face.player_rules)?;
+    // What goes with a permission's spells is read through it, for the face: its rule needs no gate, and one
+    // permission alone.
+    let limited = face.player_rules.iter().filter(|r| one_permission(r));
+    if free.changes.iter().any(rider) && limited.count() != 1 {
+        return refused();
+    }
     let made = face.player_rules.get_mut(from..).unwrap_or_default();
     // "During your turn" is a bit of a permission over exile, beside another condition or alone.
-    let own_turn = made.iter().all(|r| r.kind == kind::PLAY_FROM_EXILE)
+    let own = |r: &PlayerRule| r.kind == kind::PLAY_LIMITED_ENTERS;
+    let own_turn = made.iter().all(|r| kind::is_from_exile(r.kind) || own(r))
         && s.cond
             .as_ref()
             .is_some_and(|c| in_all(c).contains(&&StaticCond::DuringYourTurn));
@@ -746,7 +758,8 @@ fn permit_while(
         .filter(|c| !own_turn || **c != StaticCond::DuringYourTurn)
         .collect();
     if own_turn {
-        made.iter_mut().for_each(|r| r.n |= from_exile::YOUR_TURN);
+        let made = made.iter_mut().filter(|r| !own(r));
+        made.for_each(|r| r.n |= from_exile::YOUR_TURN);
     }
     // Whom the source attacks is no fact of a rule about a player.
     if rest.iter().any(|c| crate::combat::gated::of_defender(c)) {
@@ -759,12 +772,13 @@ fn permit_while(
     let Some(c) = all.first() else {
         return if own_turn { Ok(()) } else { refused() };
     };
-    for x in &free.changes {
+    for x in free.changes.iter().filter(|c| !rider(c)) {
         if !counts(x, c, st)? {
             return Err(HAND_SIZE_NUMBER.to_owned());
         }
     }
-    for r in face.player_rules.iter_mut().skip(from) {
+    let gated = face.player_rules.iter_mut().skip(from);
+    for r in gated.filter(|r| r.what() != kind::PLAY_LIMITED_ENTERS) {
         r.n = gx_prog::player_rule::gate::with(r.n, face.repl_conds.len())
             .ok_or("engine:conditional replacement rows")?;
     }
@@ -1297,6 +1311,7 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
             | kind::CANT_ACTIVATE
             | kind::ATTACKS_WITH_ONE
             | kind::DECIDES_BLOCKS
+            | kind::COST_INSTEAD
     );
     // CR 607.2d, 109.5: the reader of these rules fills what the filter asks of the permanent.
     let filled = rule.kind == kind::CANT_ACTIVATE;
@@ -1370,13 +1385,13 @@ pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Resul
     if out.len() > MAX_PER_FACE {
         return Err("engine:player rules".to_owned());
     }
-    flash_alone(out)?;
+    goes_with_one(out)?;
     Ok(true)
 }
 
-/// Refuses a face where "as though it had flash" would reach more than its own permission: what goes with a spell cast
-/// by a permission is read for the face (CR 601.3e).
-fn flash_alone(rules: &[PlayerRule]) -> Result<(), Refusal> {
+/// Refuses a face where "as though it had flash" or a cost would reach more than its own permission: what goes with a
+/// spell cast by a permission is read for the face (CR 118.8, 601.3e). A cost beside a free cast is refused too.
+fn goes_with_one(rules: &[PlayerRule]) -> Result<(), Refusal> {
     use gx_prog::player_rule::enters;
     let goes = |r: &&PlayerRule| r.what() == kind::PLAY_LIMITED_ENTERS;
     let permits = |r: &&PlayerRule| matches!(r.what(), kind::PLAY_FROM_TOP | kind::PLAY_LIMITED);
@@ -1388,6 +1403,20 @@ fn flash_alone(rules: &[PlayerRule]) -> Result<(), Refusal> {
         ) != (1, 1)
     {
         return Err("engine:flash beside another play permission".to_owned());
+    }
+    let limited = |r: &&PlayerRule| one_permission(r);
+    let costs = (rules.iter().filter(goes))
+        .filter(|r| gx_prog::player_rule::names_cost(r))
+        .count();
+    let free = |r: &PlayerRule| {
+        r.what() == kind::PLAY_LIMITED && r.n & gx_prog::player_rule::limited::FREE != 0
+    };
+    if costs != 0
+        && (costs, rules.iter().filter(limited).count()) != (1, 1)
+        // CR 118.9a: only one other cost is paid for a spell.
+        || costs != 0 && rules.iter().filter(limited).any(free)
+    {
+        return Err("engine:cost of a play permission".to_owned());
     }
     Ok(())
 }

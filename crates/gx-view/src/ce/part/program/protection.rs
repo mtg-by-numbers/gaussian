@@ -98,6 +98,12 @@ macro_rules! items {
         fn gives_replacement(&self) -> bool {
             false
         }
+        /// Whether an effect lets a player cast spells for a cost of its own (CR 118.9): some
+        /// [`granted_static`](Self::granted_static) names one ([`gx_prog::player_rule::gives_cost`]), or some permission
+        /// ([`gx_prog::side::price::COST`]).
+        fn gives_spell_cost(&self) -> bool {
+            false
+        }
     };
 }
 

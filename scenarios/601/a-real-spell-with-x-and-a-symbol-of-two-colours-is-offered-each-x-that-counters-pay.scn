@@ -1,0 +1,39 @@
+# A land with four storage counters pays {X} and a symbol of two colours with an X of up to 3 (CR 107.4e, 601.2g).
+scenario a-real-spell-with-x-and-a-symbol-of-two-colours-is-offered-each-x-that-counters-pay
+cites 601.2g 107.4e
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Gain Husk" oracle 4db813f4-3bd1-4177-9cf7-6c9799a343c5
+def "Store" oracle ccb2f92e-69c0-415c-81cd-52c384b3b233
+
+[setup]
+card p1 hand "Gain Husk" as @s
+card p1 battlefield "Store" as @a counter storage 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+[actions]
+p1 cast @s
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 3
+p1 choose 0
+p1 activate @a ability 1
+p1 choose 4
+
+[expect]
+zone @s stack
+counter @a storage 0
+decision p1 priority

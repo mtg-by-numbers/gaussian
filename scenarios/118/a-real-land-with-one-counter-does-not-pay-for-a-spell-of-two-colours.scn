@@ -1,0 +1,24 @@
+# One storage counter makes one mana: a spell for {G}{W} isn't offered (CR 118.3).
+scenario a-real-land-with-one-counter-does-not-pay-for-a-spell-of-two-colours
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Twin Store" oracle 021e4165-2f02-4bd4-86ca-cb7bf4c9e23d
+def "Twin Bear" oracle 01d70534-7c26-4a54-9eca-d0ebbefc2159
+def "River Adept" oracle 001c6369-df13-427d-89df-718d5c09f382
+
+[setup]
+mana p1 {C}
+card p1 battlefield "Twin Store" as @l counter storage 1
+card p1 hand "Twin Bear" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s

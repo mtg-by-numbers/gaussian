@@ -46,7 +46,7 @@ pub mod asof;
 mod attach;
 mod attackers;
 mod carries;
-mod cast_permit;
+pub(crate) mod cast_permit;
 mod choose_act;
 mod choose_among;
 pub(crate) mod choose_type;

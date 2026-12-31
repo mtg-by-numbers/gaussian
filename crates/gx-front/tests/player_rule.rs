@@ -478,6 +478,7 @@ fn a_cost_instead_keeps_its_cost_its_spells_and_its_terms() {
                 spells,
                 once,
                 your_turn,
+                first: false,
             },
         ] => {
             assert_eq!(**spells, IrFilter::Type(CardType::Enchantment));
@@ -536,6 +537,7 @@ fn a_cost_instead_reads_the_zone_its_spell_is_cast_from() {
                 spells,
                 once,
                 your_turn,
+                first: false,
             },
         ] => (cost.clone(), (**spells).clone(), *once, *your_turn),
         other => panic!("not one cost: {other:?}"),
@@ -832,5 +834,32 @@ fn the_top_card_of_the_library_is_plotted() {
     assert_eq!(changes(&statics(YOU, &[&access("Plot", "Library")])), vec![seat_rule(of)]);
     for wrong in [access("Foretell", "Library"), access("Plot", "Hand")] {
         assert_eq!(refused(&statics(YOU, &[&wrong])), "shape:keyword access");
+    }
+}
+
+/// CR 118.9, 102.1: the first spell of each player in their own turn is every player's rule for that spell alone; the
+/// second spell, or a set of other players, is none.
+#[test]
+fn a_cost_for_the_first_spell_of_each_turn_is_every_players() {
+    let who = |least: u8, first: &str| {
+        format!(
+            r#"{{"Players":{{"kind":"Intersection","args":[{{"kind":"One","args":{{"kind":"{first}"}}}},{{"kind":"Matching","args":{{"binding":0,"condition":{{"kind":"Not","args":{{"kind":"Compare","args":{{"left":{{"kind":"EventHistory","args":{{"event":{{"Spell":{{"event":"Cast","players":{{"kind":"One","args":{{"kind":"Bound","args":0}}}},"spells":{{"kind":"Any"}}}}}},"measure":"Occurrences","window":"ThisTurn"}}}},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":{least}}}}}}}}}}}}}}}}}]}}}}"#
+        )
+    };
+    let free = player_rule_change(
+        r#"{"SpellCost":{"modifier":{"Alternate":{"cost":"Free","limit":null}},"spells":{"kind":"Any"}}}"#,
+    );
+    let Ok(Ability::Static(s)) =
+        gx_front::lower::statics::by_family(&statics(&who(1, "Active"), &[&free]))
+    else {
+        panic!("a rule of every player");
+    };
+    assert_eq!(s.scope, Scope::Players(PlayerSet::All));
+    assert!(matches!(
+        s.changes.as_slice(),
+        [Change::CostInstead { once: false, your_turn: true, first: true, .. }]
+    ));
+    for bad in [who(2, "Active"), who(1, "AbilityController")] {
+        assert!(!refused(&statics(&bad, &[&free])).is_empty(), "{bad}");
     }
 }

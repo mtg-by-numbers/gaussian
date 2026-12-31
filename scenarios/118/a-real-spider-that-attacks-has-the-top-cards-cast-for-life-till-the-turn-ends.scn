@@ -1,0 +1,90 @@
+# After the attack the top card of the library may be played: a spell for life equal to its mana value, a land for nothing.
+# In the next turn it may not.
+scenario a-real-spider-that-attacks-has-the-top-cards-cast-for-life-till-the-turn-ends
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Suit" oracle c48cf135-b280-4e9f-a9d9-225104870741
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Suit" as @src
+card p1 library "Stand-in Bear" as @a
+card p1 library "Stand-in Forest" as @l
+card p1 library "Stand-in Ring" as @r
+card p1 library "Stand-in Bear" as @b
+card p1 library "Stand-in Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a top-limited
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 pass-to p1 main2
+
+[expect]
+castable-as @a top-limited
+not-castable-as @a top
+known @a p1
+not-known @a p2
+life p1 44
+not-castable-as @r top-limited
+
+[actions]
+p1 cast @a as top-limited
+
+[expect]
+life p1 42
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+playable @l
+
+[actions]
+p1 play @l
+p1 cast @r as top-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r battlefield
+castable-as @b top-limited
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+zone @b hand
+not-castable-as @c top-limited
+not-castable-as @c top

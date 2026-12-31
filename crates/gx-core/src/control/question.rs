@@ -31,6 +31,7 @@ use gx_state::zone::{self, ZoneClass, ZoneKind, status};
 use gx_view::ce;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
+use gx_view::sba_cand::counter;
 
 mod act;
 pub(super) mod after;
@@ -151,17 +152,19 @@ pub enum Without {
 }
 
 /// A part of a cost that takes any number of objects with enough power or mana value together (CR 701.59a,
-/// 702.194a).
+/// 702.194a), or so many that go together (`part::Takes::Group`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Total {
     /// What adds to it.
     pub from: u32,
-    /// The total it asks for.
+    /// Its number: the total it asks for, or how many.
     pub need: u16,
     /// Its kind.
     pub kind: u8,
     /// The slot of what it is paid for.
     pub host: u16,
+    /// What it takes of the cards that a mana ability puts into the graveyard.
+    pub want: Want,
 }
 
 /// A question that holds every cost and limit of the payment, with the arrays it borrows and the
@@ -179,11 +182,15 @@ pub struct Asked {
     m: usize,
     /// The packed search asks, which holds the two parts below; the judge holds neither.
     pub(super) packed: bool,
+    /// The X that a cast which is not begun has (CR 107.3a).
+    pub(super) x: u8,
     /// A part of the play's own cost that asks for a total.
     pub(super) sum: Option<Total>,
     /// One that does something to objects which stay where they are: what fits, and how many (CR 701.4a,
     /// 701.68a).
     pub(super) near: Option<(u32, u8)>,
+    /// The objects that it could pick as well once they are tapped (CR 701.26b).
+    pub(super) untapped: u32,
     /// The objects that help to pay by a waterbend cost alone, and how many generic pips they may pay
     /// together (CR 701.67b).
     pub(super) capped: (u32, u8),
@@ -237,8 +244,9 @@ pub struct Asked {
     pub(super) stays: u32,
     /// A graveyard cost takes only some cards ([`Self::picks`]).
     pub(super) picky: bool,
-    /// The card types it wants, where it is the one such cost and asks for nothing else ([`types_of`]).
-    kind: Option<(u16, u16)>,
+    /// The cards that each part of the play's own cost wants of a graveyard, and what was read for the next one.
+    wants: [Want; OWN],
+    pub(super) want: Want,
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
     held: i64,
     owed: u32,
@@ -386,8 +394,10 @@ impl Asked {
             own: [Take::default(); OWN],
             m: 0,
             packed: false,
+            x: 0,
             sum: None,
             near: None,
+            untapped: 0,
             capped: (0, u8::MAX),
             itself: 0,
             mixed: None,
@@ -417,7 +427,8 @@ impl Asked {
             unmarked: (0, 0, 0),
             stays: 0,
             picky: false,
-            kind: None,
+            wants: [Want::Any; OWN],
+            want: Want::Any,
             held: 0,
             owed: 0,
             energy: 0,
@@ -744,8 +755,25 @@ impl Asked {
     pub(super) fn add_own(&mut self, t: Take) -> Result<(), Skip> {
         if t.n != 0 {
             *self.own.get_mut(self.m).ok_or(Skip::Room)? = t;
+            if let Some(w) = self.wants.get_mut(self.m).filter(|_| t.how == How::Yard) {
+                *w = core::mem::take(&mut self.want);
+            }
             self.m += 1;
         }
+        Ok(())
+    }
+
+    /// The part `l` of the play's own cost, which leaves what it picks where it is ([`stays_put`]): it can pick from
+    /// `now`, and from `then` too once they are tapped.
+    pub(super) fn add_near(&mut self, l: &Leg, (now, then): (u32, u32)) -> Result<(), Skip> {
+        // One such part has room, and none of counters that the search spends by itself.
+        if self.near.is_some() || l.part().does == part::Does::Take && !read_again(l) {
+            return Err(Skip::Leg(l.kind));
+        }
+        self.measured |= measures(l);
+        self.keyed |= keyed(l);
+        self.near = Some((now, u8::try_from(l.picks()).map_err(|_| Skip::Room)?));
+        self.untapped = then;
         Ok(())
     }
 
@@ -756,19 +784,33 @@ impl Asked {
         self.add_own(t)
     }
 
-    /// Adds the part `l` of the cost of what is in `host` that asks for a total: `fits` can pay it.
+    /// Adds the part `l` of the cost of `seat` for what is in `host` that asks for a total: `fits` can pay it.
     pub(super) fn add_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        (host, l): (u16, &Leg),
+        (seat, host, l): (u8, u16, &Leg),
         fits: &[u32; SLOT_WORDS],
     ) -> Result<(), Skip> {
         // The judge has no word for a total, the search for one.
+        let p = l.part();
         if !self.packed || self.sum.is_some() {
             return Err(Skip::Leg(l.kind));
         }
+        let mut fits = *fits;
+        if p.has(part::flag::ANYONE) {
+            match activate::costs::own_yard(cx, l, seat, &fits) {
+                Some(own) => fits = own,
+                // CR 118.3: no mana ability of its player changes what is there.
+                None => return Ok(()),
+            }
+        }
+        let mut want = Want::Any;
+        if p.draws(part::from::YARD) {
+            self.picks(&l.filter, false);
+            want = core::mem::take(&mut self.want);
+        }
         let mut from = 0;
-        for si in activate::costs::power::adding(cx, fits, (host, l.kind)) {
+        for si in activate::costs::power::adding(cx, &fits, (host, (l.kind, l.n))) {
             from |= 1 << self.obj(si as u16)?;
         }
         // Counters change a power and no mana value (CR 122.1a, 202.3).
@@ -779,6 +821,7 @@ impl Asked {
             need: l.n,
             kind: l.kind,
             host,
+            want,
         });
         Ok(())
     }
@@ -849,14 +892,28 @@ pub(super) fn any_card(f: &Filter, cast: bool) -> bool {
 }
 
 impl Asked {
-    /// Notes that a cost takes cards `f` from the graveyard ([`any_card`]).
+    /// Notes that a cost takes cards `f` from the graveyard ([`any_card`]), and what the part of it that is added next
+    /// wants there.
     pub(super) fn picks(&mut self, f: &Filter, cast: bool) {
-        if any_card(f, cast) {
-            return;
-        }
-        self.kind = if self.picky { None } else { types_of(f) };
-        self.picky = true;
+        let any = any_card(f, cast);
+        self.picky |= !any;
+        self.want = match types_of(f) {
+            _ if any => Want::Any,
+            Some((mask, want)) => Want::Types(mask, want),
+            None => Want::Told,
+        };
     }
+}
+
+/// Which cards a part of a cost takes from a graveyard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Want {
+    #[default]
+    Any,
+    /// Those whose types under the first mask are the second ([`types_of`]).
+    Types(u16, u16),
+    /// Those that its filter says, which is asked of a card once it is there.
+    Told,
 }
 
 /// The card types that `f` looks at and those of them it wants, where it asks nothing else of a card.
@@ -907,6 +964,24 @@ pub(in crate::control) fn how(k: u8) -> Option<How> {
         (Does::Give, To::Hand | To::Exile) if !p.draws(from::YARD) => Some(How::Exile),
         _ => None,
     }
+}
+
+/// Whether what the payer picks for a part of kind `k` stays where it is, tapped or not while the mana is paid: it is shown, gets
+/// or loses counters, untaps or comes off its creature (CR 701.3d, 701.4a, 701.68a, 701.26b, 122.8).
+pub(in crate::control) fn stays_put(k: u8) -> bool {
+    use part::Does;
+    let p = part::of(k);
+    // Engine point (wrong): nobody asks whether an Equipment that is unattached is still there then.
+    let off = p.does == Does::Unattach && !gx_state::mutant::on("unattach-cost-not-kept");
+    p.picked() && (off || matches!(p.does, Does::Show | Does::Put | Does::Take | Does::Untap))
+}
+
+/// Whether the counters that the part `l` removes from one permanent are +1/+1 or -1/-1 counters: each step that takes
+/// one is read again from the board (`rows::parts`), so no counter pays for both (CR 118.3).
+fn read_again(l: &Leg) -> bool {
+    // Engine point (CR 601.2g, 601.2h, wrong): the part is asked about apart from the mana.
+    [counter::PLUS_ONE, counter::MINUS_ONE].contains(&activate::costs::amount_kind(l.n).1)
+        && !gx_state::mutant::on("counter-cost-asked-apart")
 }
 
 /// Whether a leg of kind `k` is no payment: a limit or a change of the total the caller has read.

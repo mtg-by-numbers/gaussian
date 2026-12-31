@@ -247,13 +247,36 @@ fn priced(
     let (Some(own), None) = (own, when) else {
         return Err("engine:yard cost".into());
     };
+    // CR 601.2h: life beside another part is a part of its own.
+    let life = |p: &CostPart| matches!(p, CostPart::PayLife(_));
+    let (lives, mut one): (Vec<_>, Vec<_>) = added.parts.iter().cloned().partition(life);
+    let second = match (&lives[..], &one[..]) {
+        ([life], [_, ..]) => Some(life.clone()),
+        _ => {
+            one.clone_from(&added.parts);
+            None
+        }
+    };
     let mut parts = vec![CostPart::Mana(*own)];
     // Wrong compile (CR 118.8): the parts are paid in place of the mana cost.
     if crate::toggle::on("yard-own-cost-dropped") {
         parts.clear();
     }
-    parts.extend(added.parts.iter().cloned());
-    yard_cost(&gx_ir::cost::Cost { parts }, st, rows, 0)
+    parts.extend(one);
+    yard_cost(&gx_ir::cost::Cost { parts }, st, rows, 0)?;
+    // Wrong compile (CR 601.2h): the life is not paid.
+    match second.filter(|_| !crate::toggle::on("yard-cost-second-part-dropped")) {
+        Some(p) => {
+            let c = gx_ir::cost::Cost { parts: vec![p] };
+            let r = prog::Casting {
+                flags: flag::YARD_COST,
+                subtype: prog::Casting::BESIDE,
+                ..alternative(&c, st)?
+            };
+            push_unique(rows, r)
+        }
+        None => Ok(()),
+    }
 }
 
 /// CR 601.3, 702.140a: the permission to cast the card from its owner's graveyard for its mutate cost. The

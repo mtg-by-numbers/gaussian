@@ -86,7 +86,7 @@ pub(super) fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 /// Whether the payer has less life than the rest of the cost of frame `f` takes.
-fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,

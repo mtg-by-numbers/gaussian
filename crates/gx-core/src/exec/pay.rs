@@ -724,7 +724,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             scaled(ab, mid)
         };
         let ok = match units {
-            Some(s) => activate::cost_only::ready(cx, seat, me, &s)?,
+            Some(s) => activate::cost_only::ready_any(cx, seat, me, &s)?,
             None => false,
         };
         if ok {

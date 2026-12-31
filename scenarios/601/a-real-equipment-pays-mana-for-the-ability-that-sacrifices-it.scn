@@ -1,0 +1,56 @@
+# Mana abilities are used before the cost is paid (CR 601.2g, 602.2b), so the Equipment that gave the
+# ability (Oracle id fa5aefaf-432f-41d0-8e54-0e8b7bc7ba98) can be tapped for mana and then be sacrificed. An
+# enchantment gives each other permanent of p1 a mana ability (Oracle id
+# fd230ab5-874e-4827-9b5c-6d39d079cee6). p2 has the same Equipment and creature, and as the only mana ability one
+# that sacrifices an artifact (Oracle id 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f): the Equipment can't pay for
+# both, so p2 isn't offered the ability. Four seats.
+scenario a-real-equipment-pays-mana-for-the-ability-that-sacrifices-it
+cites 601.2g 602.2b 118.3 201.5a
+source cr-rule 601.2g
+seats 4
+format commander
+tag grant activate cost oracle attach multiplayer
+def "Stand-in Dart" oracle fa5aefaf-432f-41d0-8e54-0e8b7bc7ba98
+def "Stand-in Works" oracle fd230ab5-874e-4827-9b5c-6d39d079cee6
+def "Stand-in Smelter" oracle 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Dart" as @dart attached @bear
+card p1 battlefield "Stand-in Works" as @works
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Dart" as @far attached @foe
+card p2 battlefield "Stand-in Smelter" as @smelter
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bear 0
+
+[actions]
+p1 activate @bear ability 0 target p3
+p1 activate @dart ability 1
+p1 choose @dart
+
+[expect]
+zone @dart graveyard
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @foe 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @far battlefield

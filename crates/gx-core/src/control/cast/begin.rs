@@ -83,7 +83,7 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && super::origin::permit::may_be_by(r.from, faces::split(arg).2, in_own_yard(cx, seat, r))
     {
         let how = (r.cast_as, r.price, r.flags & super::flag::FREE != 0);
-        r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how));
+        r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how)).one;
     }
     // CR 122.1h, 614.1c: finality counter rider of a standing exile permission (covering printed,
     // multi-face, prototype, adventure, and face-down casts from exile, excluding unrelated exile
@@ -97,7 +97,7 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 | super::origin::exile_permit::HELD_CAST_AS_TWO
                 | super::origin::MADNESS
         )
-        && super::origin::exile_rule::finality(cx, seat, r.obj.slot)
+        && super::origin::exile_rule::finality(cx, seat, (r.obj.slot, r.face))
     {
         r.enters |= gx_prog::player_rule::enters::FINALITY;
     }
@@ -132,8 +132,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (face, burn, flags, cast_as) = super::origin::top_permit::faces::begin(cx, seat, at);
     // CR 702.170d: a plotted card's cast (face nibble 2 under the impulse
     // mode), without paying its mana cost.
-    let (face, cast_as, free, price) =
-        super::origin::faced::begin(cx.env.derive.prog, cx.g, (slot, face, cast_as));
+    let (face, cast_as, free, price) = super::origin::faced::begin(cx, seat, (slot, face, cast_as));
     let flags = flags | free;
     // CR 611.2c: a permission that gives the spell haste.
     let (burn, price) = super::origin::top_permit::grant::begin(burn, price);
@@ -212,6 +211,18 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
+    }
+    // CR 118.9: the cost that a permission over exile names, while the card still lies there.
+    if super::price::for_cost(r.price) {
+        super::origin::exile_permit::take_cost(cx, r.seat, (r.obj.slot, r.face))?;
+    }
+    // CR 118.9, 608.2g: or the cost that the effect names which has the card cast. Engine point: wrong, it is cast for
+    // its mana cost.
+    if let Some((slot, at)) = cx.env.cost_for
+        && slot == r.obj.slot
+        && !gx_state::mutant::on("named-cost-is-the-mana-cost")
+    {
+        super::origin::exile_permit::take_at(cx, at)?;
     }
     // CR 601.3: the allowance a graveyard permission spends, under the cast's mark.
     super::origin::top_permit::burn(cx, r.seat, r.obj, r.burn)?;

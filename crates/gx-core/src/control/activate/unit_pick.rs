@@ -174,7 +174,10 @@ pub(in crate::control) fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let flags = cx.read(at + FLAGS, 1) as u8;
     let ab = frame_ability(cx, f).filter(|_| flags & flag::NO_STACK != 0)?;
     let snow = flags & flag::SOURCE_SNOW != 0;
-    let e = each::shape(&ab, snow);
+    let counted = each::counted(&ab, snow);
+    let more = cx.read(at + X_AT, 2) as u8;
+    let more = counted.is_some().then(|| more.saturating_sub(1));
+    let e = counted.map(|c| c.unit).or_else(|| each::shape(&ab, snow));
     // `CURSOR` is past the question asked: the choices after it are the units to come, the
     // mana ops up to the next are what each option adds, in option order.
     let next = usize::from(cx.read(at + CURSOR, 1) as u8);
@@ -182,7 +185,7 @@ pub(in crate::control) fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let to_come = e.as_ref().map(|e| Yield {
         key: e.key,
         mask: e.mask,
-        n: rest.iter().filter(|o| o.is(Opcode::ChooseValue)).count() as u8,
+        n: more.unwrap_or_else(|| rest.iter().filter(|o| o.is(Opcode::ChooseValue)).count() as u8),
         ..Yield::default()
     });
     let src = (u16::from(unit::NO_TYPE), snow);

@@ -1,0 +1,36 @@
+# Two lands for {R} or {G} make two mana of a type each: {R}{R}{G}{G} is there, and {R}{G} is castable with both.
+scenario a-real-enchantment-adds-the-type-of-each-of-two-lands
+cites 106.12
+source cr-rule 106.12
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Doubler" oracle 852657c0-18a4-4b28-b9ae-7728acdb5044
+def "Stand-in Glade" oracle 9b64c0f4-b917-4a0d-b033-30ab71aab807
+def "Stand-in Chain" oracle 0342b085-be20-475a-bc38-59b9cb6012e8
+def "Stand-in Pair" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Stand-in Doubler" as @src
+card p1 battlefield "Stand-in Glade" as @l
+card p1 battlefield "Stand-in Glade" as @k
+card p1 hand "Stand-in Chain" as @a
+card p1 hand "Stand-in Pair" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+castable @c
+
+[actions]
+p1 activate @l ability 1
+
+[expect]
+pool p1 2
+not-castable @a
+castable @c
