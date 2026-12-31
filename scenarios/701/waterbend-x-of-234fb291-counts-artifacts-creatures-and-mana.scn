@@ -1,0 +1,63 @@
+# Its own body, a creature that came this turn, an artifact and one land pay for an X of 4. A tapped creature and another player's do not. X is no 0.
+scenario waterbend-x-of-234fb291-counts-artifacts-creatures-and-mana
+cites 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card K" oracle 234fb291-0b62-4092-9071-81311c71bd53
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card K" as @c
+card p1 battlefield "Stand-in Bear" as @b sick
+card p1 battlefield "Stand-in Relic" as @r
+card p1 battlefield "Black Land" as @l
+card p1 battlefield "Stand-in Bear" as @t tapped
+card p2 battlefield "Stand-in Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+not-offered choose 0
+offered choose 1
+offered choose 2
+offered choose 3
+offered choose 4
+not-offered choose 5
+
+[actions]
+p1 choose 4
+p1 activate @l
+p1 convoke
+p1 choose @c
+p1 choose @b
+p1 choose @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @c 4 4
+stats @b 4 4
+stats @t 4 4
+stats @o 2 2
+tapped @c
+tapped @b
+tapped @r
+tapped @l

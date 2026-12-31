@@ -279,11 +279,10 @@ pub use crate::part::TAP_POWER_PLAIN;
 /// its power were 2 greater" bonus (CR 702.122a), which is crew's alone.
 pub use crate::part::TAP_POWER_SADDLE;
 
-/// Pay life equal to the X the caster announces for a spell, though no `{X}`
-/// of its mana cost shows it (CR 107.3a, 601.2b, 119.4): an additional cost of
-/// a spell. Read at the cost stage as a [`crate::spell::leg::LIFE`] of that
-/// many; `n` unused.
-pub const LIFE_X: u8 = LIFE_VALUE;
+/// Pay life equal to the X that is announced for a spell or an ability (CR 107.3a, 601.2b, 602.2b, 119.4): an
+/// additional cost of a spell, whether or not an `{X}` of its mana cost shows it, or a part of an activation
+/// cost. Read at the cost stage as a [`crate::spell::leg::LIFE`] of that many; `n` is 1.
+pub use crate::part::LIFE_X;
 
 /// Discard as many cards as the X the caster announces for a spell, though no
 /// `{X}` of its mana cost shows it (CR 107.3a, 601.2b, 701.9a): an additional
@@ -300,6 +299,13 @@ pub use crate::part::EXILE_GY_X;
 /// the whole cost, which its mana is part of, the payer may tap an untapped artifact or creature they
 /// control rather than pay that mana. The filter is unused.
 pub use crate::part::HELPED;
+
+/// The number of a [`HELPED`] part of an ability by which an untapped creature is tapped for any mana of the total,
+/// as convoke has it for a spell (CR 702.51a), and nothing else helps.
+pub const EACH_MANA: u16 = 0x00FF;
+
+/// Waterbend {X} (CR 107.3a, 701.67a): a [`HELPED`] of `n` times the X that is announced.
+pub use crate::part::HELPED_X;
 
 /// Reveals every card in the caster's hand at once as a casting cost, asking
 /// nothing; an empty hand pays it (CR 118.3, 118.9, 601.2b, 701.16a).
@@ -360,9 +366,9 @@ pub const ANYONE: u16 = 0x0200;
 
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,
-/// or permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record).
+/// permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record), or mana with helpers ([`HELPED_X`]).
 pub const fn pays_x(k: u8) -> bool {
-    k == LIFE_X || k == DISCARD_X || k == EXILE_GY_X || k == SACRIFICE_X
+    k == HELPED_X || k == LIFE_X || k == DISCARD_X || k == EXILE_GY_X || k == SACRIFICE_X
 }
 
 /// Whether `k` is a tap-for-total-power leg: crew's, saddle's or another ability's (CR 702.122a,

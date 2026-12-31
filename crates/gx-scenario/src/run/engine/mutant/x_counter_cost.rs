@@ -17,6 +17,9 @@ group! {
     XRevealShowsOne,
     /// A cost of X energy takes one, whatever X is (CR 107.3a, 107.14).
     XEnergyPaysOne,
+    /// An ability that costs X life takes 1, whatever X is (CR 107.3a, 119.4). Engine point
+    /// `x-life-of-an-ability-pays-one`.
+    XLifeOfAnAbilityPaysOne,
     /// A card shown for a cost can be shown for it again (CR 118.10).
     CardIsShownTwice,
     /// A payment of energy equal to a number is offered with less energy than that (CR 118.3).
@@ -35,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::XExileTakesOne, "x-exile-takes-one"),
     (M::XRevealShowsOne, "x-reveal-shows-one"),
     (M::XEnergyPaysOne, "x-energy-pays-one"),
+    (M::XLifeOfAnAbilityPaysOne, "x-life-of-an-ability-pays-one"),
     (M::CardIsShownTwice, "card-is-shown-twice"),
     (M::EnergyValueOfferedShort, "energy-value-offered-short"),
     (M::NoEnergyAsksForSome, "no-energy-asks-for-some"),
@@ -85,6 +89,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-shows-x-blue-cards-and-asks-for-x"],
     ),
     (
+        M::XLifeOfAnAbilityPaysOne,
+        &["602.2b", "118.3"],
+        &[
+            "a-real-cleric-pays-x-life-with-its-x-mana",
+            "a-real-cleric-asks-for-no-more-x-than-its-player-has-life",
+        ],
+    ),
+    (
         M::XEnergyPaysOne,
         &["107.14"],
         &["a-real-creature-draws-for-the-energy-paid-as-x"],
@@ -126,6 +138,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::XExileTakesOne, "gx-core::control::activate::xcost"),
     (M::XRevealShowsOne, "gx-core::control::activate::xcost"),
     (M::XEnergyPaysOne, "gx-core::control::activate::xcost"),
+    (M::XLifeOfAnAbilityPaysOne, "gx-core::control::activate::xcost"),
     (M::CardIsShownTwice, "gx-core::control::activate::costs::several"),
     (M::EnergyValueOfferedShort, "gx-core::exec::pay"),
     (M::NoEnergyAsksForSome, "gx-core::exec::pay"),

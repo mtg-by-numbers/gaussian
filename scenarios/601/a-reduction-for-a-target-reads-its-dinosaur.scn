@@ -1,0 +1,32 @@
+# Of two creatures of its caster only one makes the spell cheap enough.
+scenario a-reduction-for-a-target-reads-its-dinosaur
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card Spell" oracle 2ecda58d-9aa9-4857-bdc5-b6b7b70a79c0
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dinosaur" oracle 2da32ec3-f42f-4edc-b5b3-e5f39fcf370c
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Dinosaur" as @q
+card p2 battlefield "Stand-in Bear" as @x
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered target @q
+not-offered target @b

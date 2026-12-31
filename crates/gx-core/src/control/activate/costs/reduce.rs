@@ -187,10 +187,10 @@ fn settle(
 }
 
 /// The generic mana that `added` more by X leaves in the cost of `ab`: the reductions its price carried come off
-/// the whole, the floor met (CR 107.3a, 601.2f).
-pub(in super::super) fn with_added(ab: &Ability<'_>, added: u8) -> u8 {
+/// the whole, the floor met (CR 107.3a, 601.2f). Beside it, what the floor still keeps from its reduction.
+pub(in super::super) fn with_added(ab: &Ability<'_>, added: u8) -> (u8, u8) {
     let mut out = ab.cost;
-    settle(
+    let (_, kept, _, _) = settle(
         &mut out,
         ab.cost[GENERIC],
         usize::from(added),
@@ -199,7 +199,30 @@ pub(in super::super) fn with_added(ab: &Ability<'_>, added: u8) -> u8 {
         (ab.floor(), ab.hybrids()),
         false,
     );
-    out[GENERIC]
+    (out[GENERIC], kept)
+}
+
+/// Takes off `total`, the cost of `ab` with its symbols added as they are paid, what the floor of a reduction kept
+/// from it before: a Phyrexian symbol paid with mana is mana of the cost too (CR 107.4f, 601.2b, 601.2f).
+/// `ab` is [`super::super::xcost::said`] for an ability with `{X}`.
+#[inline]
+pub(in super::super) fn refloor(ab: &Ability<'_>, total: &mut Pips) {
+    if ab.floor_cut() != 0 {
+        again(ab, total);
+    }
+}
+
+/// [`refloor`] where the floor kept something.
+#[cold]
+#[inline(never)]
+fn again(ab: &Ability<'_>, total: &mut Pips) {
+    // Engine point (CR 601.2f): wrong, the floor is met before the symbols are.
+    if gx_state::mutant::on("ability-cost-floor-forgets-phyrexian-mana") {
+        return;
+    }
+    let floor = (ab.floor(), ab.hybrids());
+    let n = total[GENERIC];
+    settle(total, n, 0, 0, ab.floor_cut().into(), floor, false);
 }
 
 /// The total mana cost of `ab` of the object in `slot`, activated by `seat` (CR 601.2f, 602.2b). Before its

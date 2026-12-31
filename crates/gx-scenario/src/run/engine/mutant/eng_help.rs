@@ -28,6 +28,18 @@ group! {
     /// A special action's cost, or one asked for as something resolves, is an ability's when it has a hybrid symbol
     /// (CR 106.6, 116.2b). Engine point `hybrid-cost-is-an-abilitys`.
     HybridCostIsAnAbilitys,
+    /// X of a waterbend cost is announced as if mana alone paid it (CR 107.3a, 701.67a). Engine point
+    /// `announced-x-without-helpers`.
+    AnnouncedXWithoutHelpers,
+    /// Permanents pay for one generic mana of a waterbend cost of X, whatever X is (CR 107.3a, 701.67a). Engine point
+    /// `x-helped-for-one`.
+    XHelpedForOne,
+    /// The X of an additional cost of a spell, which permanents may pay, is not in the total (CR 601.2f, 701.67a).
+    /// Engine point `helped-x-of-a-spell-costs-nothing`.
+    HelpedXOfASpellCostsNothing,
+    /// An artifact is tapped too for a mana of an ability that creatures alone pay for (CR 602.2b). Engine point
+    /// `artifacts-help-for-each-mana`.
+    ArtifactsHelpForEachMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +51,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ResolvingCostTakesNoHelp, "resolving-cost-takes-no-help"),
     (M::ResolvingCostTakesManaForAbilities, "resolving-cost-takes-mana-for-abilities"),
     (M::HybridCostIsAnAbilitys, "hybrid-cost-is-an-abilitys"),
+    (M::AnnouncedXWithoutHelpers, "announced-x-without-helpers"),
+    (M::XHelpedForOne, "x-helped-for-one"),
+    (M::HelpedXOfASpellCostsNothing, "helped-x-of-a-spell-costs-nothing"),
+    (M::ArtifactsHelpForEachMana, "artifacts-help-for-each-mana"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -87,7 +103,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "mana-for-abilities-does-not-pay-a-hybrid-cost-asked-for-as-a-trigger-resolves",
         ],
     ),
+    (M::AnnouncedXWithoutHelpers, &["701.67a"], X_HELPED),
+    (M::XHelpedForOne, &["701.67a"], X_HELPED),
+    (
+        M::ArtifactsHelpForEachMana,
+        &["602.2b"],
+        &["an-ability-of-43037ef5-is-paid-by-creatures-and-no-artifact"],
+    ),
+    (
+        M::HelpedXOfASpellCostsNothing,
+        &["701.67a"],
+        &["waterbend-x-of-285046f6-is-none-where-nothing-helps"],
+    ),
 ];
+
+/// A waterbend cost of X that permanents pay.
+const X_HELPED: &[&str] = &["waterbend-x-of-234fb291-counts-artifacts-creatures-and-mana"];
 
 /// A cost that is paid as something resolves, with permanents.
 const RESOLVING: &[&str] = &[
@@ -125,6 +156,10 @@ const HELPED: &[&str] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::AnnouncedXWithoutHelpers, "gx-core::control::activate::xcost"),
+    (M::XHelpedForOne, "gx-core::control::activate::xcost"),
+    (M::HelpedXOfASpellCostsNothing, "gx-core::control::cast::x_leg"),
+    (M::ArtifactsHelpForEachMana, "gx-core::control::cast::convoke::grant"),
     (M::HelpersForgotten, "gx-core::control::cast::convoke::grant"),
     (M::WaterbendPaysAnyGeneric, "gx-core::control::cast::convoke::grant"),
     (M::WaterbendLimitsWhatImprovises, "gx-core::control::cast::convoke::grant"),

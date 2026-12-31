@@ -834,7 +834,9 @@ fn x_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose. Beside mana it is
     // what both leave ([`x_judged`]).
     if spell.x == 0 && super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        let alone = fl & flag::FREE != 0 || !super::x_leg::takes(cx.g, cx.env.derive.prog, o.slot);
+        let prog = cx.env.derive.prog;
+        let free = fl & flag::FREE != 0 && super::x_leg::mana(cx.g, prog, o.slot) == 0;
+        let alone = free || !super::x_leg::takes(cx.g, prog, o.slot);
         return alone.then(|| super::x_leg::most(cx, o, seat).into());
     }
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
@@ -901,6 +903,24 @@ fn x_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (units.min(cap) as u16, cap)
 }
 
+/// What the cast in frame `f` pays before its X, the tax and any change (CR 601.2f): nothing where it is cast without
+/// paying its mana cost, and what flash asks for; `None` where there is no such cost.
+fn x_base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> Option<Pips> {
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    let mut own = if fl & flag::FREE != 0 {
+        [0; 8]
+    } else {
+        super::origin::base(cx, f, o, spell)?
+    };
+    super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut own);
+    Some(own)
+}
+
 /// The largest X `seat` can pay on top of `spell`'s total and the commander
 /// tax (CR 107.3a, 601.2f, 903.8; 05 "X max"): payability is monotone in the
 /// generic count, so a binary search over the units the pool and its mana
@@ -932,11 +952,9 @@ fn x_walked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
-    let Some(mut own) = super::origin::base(cx, f, o, spell) else {
+    let Some(own) = x_base(cx, f, o, spell) else {
         return Ok(0.into());
     };
-    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
-    super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut own);
     let generic = u16::from(own.get(GENERIC).copied().unwrap_or(0)) + u16::from(tax);
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
@@ -948,7 +966,8 @@ fn x_walked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let more_adds = [kick_sum, more, chosen];
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol. The same X is also paid in
     // life or objects, when the cost says so.
-    let per = u32::from(spell.x);
+    let more_x = super::x_leg::mana(cx.g, cx.env.derive.prog, o.slot);
+    let per = u32::from(spell.x) + u32::from(more_x);
     let objects = super::x_leg::takes(cx.g, cx.env.derive.prog, o.slot);
     let with = |x: u16| {
         let g = u16::try_from(u32::from(generic) + u32::from(x) * per).ok()?;

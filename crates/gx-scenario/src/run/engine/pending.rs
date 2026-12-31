@@ -897,6 +897,7 @@ impl<G: Layout> Game<G> {
             l::REMOVE_COUNTERS_SELF_X,
             l::SACRIFICE_X,
             l::TAP_UNTAPPED_X,
+            l::LIFE_X,
         ];
         self.ability_is(handle, index, |ab| {
             ab.costs.iter().any(|c| counted.contains(&c.kind))

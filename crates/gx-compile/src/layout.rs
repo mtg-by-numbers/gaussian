@@ -940,7 +940,7 @@ fn compile_rows(
         // puts it onto the battlefield (CR 608.3).
         parts::own_routine(&mut row, &Body::default(), st)?;
     }
-    routine::m1p::costred::one_target(&row)?;
+    routine::m1p::costred::has_targets(&row)?;
     crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
     riders::finish(st, &mut row)?;

@@ -1,0 +1,44 @@
+# The spell costs {2} less if it targets a legendary creature of its caster. With one mana the first target must be that one, and the second is any.
+scenario a-reduction-for-a-target-reads-the-first-of-two
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card Spell" oracle 4940783f-2534-41c1-b614-5dabb0dff405
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Chief" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Chief" as @q
+card p2 battlefield "Stand-in Bear" as @x
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered target @q
+not-offered target @b
+
+[actions]
+p1 choose target @q
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+pool p1 0

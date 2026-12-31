@@ -88,7 +88,7 @@ mod tap_cost;
 pub(in crate::control) mod targets;
 pub(crate) mod unit_pick;
 mod walk;
-mod xcost;
+pub(in crate::control) mod xcost;
 
 pub(in crate::control) use afford::Afford;
 pub(crate) use bar::try_frame_bar;

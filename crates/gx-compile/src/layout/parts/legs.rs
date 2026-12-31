@@ -821,8 +821,8 @@ pub(crate) fn move_set_reason(set: &ObjSet, to: Destination) -> &'static str {
 /// A life cost as a leg (CR 119.4): a fixed number; CR 903.4, 903.4f the
 /// colours in the activator's commanders' colour identity, which the engine
 /// pays from the seat's identity (`gx-core::control::activate::costs::
-/// identity_life`); or half the activator's life rounded up (CR 107.1a), read
-/// as the cost is paid. Any other amount is refused.
+/// identity_life`); half the activator's life rounded up (CR 107.1a), read
+/// as the cost is paid; or the announced X. Any other amount is refused.
 fn life_leg(v: &Value) -> Result<spell::Leg, Refusal> {
     use gx_ir::arith::Expr;
     let any = |kind, n| spell::Leg {
@@ -839,6 +839,8 @@ fn life_leg(v: &Value) -> Result<spell::Leg, Refusal> {
             Ok(any(spell::leg::LIFE_IDENTITY, 0))
         }
         v if is_half_life(v) => Ok(any(gx_prog::spell_legs::LIFE_HALF, 0)),
+        // CR 107.3a: as much as the X that is announced.
+        Value::X => Ok(any(gx_prog::spell_legs::LIFE_X, 1)),
         _ => Err("engine:cost life activation".into()),
     }
 }
@@ -961,14 +963,44 @@ pub(crate) fn helpers(part: &CostPart) -> Result<Option<spell::Leg>, Refusal> {
         Filter::Controller(Relation::You),
     ]);
     let n = super::super::pips(mana)[spell::GENERIC];
-    if *by != who || mana.x != 0 || !mana.flex.is_empty() || n == 0 {
+    // CR 107.3a: each generic mana of the X counts, but not beside a number.
+    let (kind, n) = match (n, mana.x) {
+        (0, x) if x != 0 => (gx_prog::spell_legs::HELPED_X, x),
+        (n, 0) if n != 0 => (gx_prog::spell_legs::HELPED, n),
+        _ => return Err(part_reason(part).into()),
+    };
+    if *by != who || !mana.flex.is_empty() {
         return Err(part_reason(part).into());
     }
     Ok(Some(spell::Leg {
-        kind: gx_prog::spell_legs::HELPED,
+        kind,
         n: n.into(),
         filter: gx_prog::filter::Filter::ANY,
     }))
+}
+
+/// [`helpers`] of the mana part `part` of an ability, which may also let a creature be tapped for each mana that it
+/// costs (CR 602.2b), where that is generic mana alone.
+pub(crate) fn ability_helpers(part: &CostPart) -> Result<Option<spell::Leg>, Refusal> {
+    let whole = Filter::AllOf(vec![
+        Filter::Type(gx_ir::filter::CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    match part {
+        CostPart::Helped { mana, by } if *by == whole => {
+            let mut pips = super::super::pips(mana);
+            let generic = std::mem::take(&mut pips[spell::GENERIC]);
+            if generic == 0 || pips != [0; 8] || mana.x != 0 || !mana.flex.is_empty() {
+                return Err(part_reason(part).into());
+            }
+            Ok(Some(spell::Leg {
+                kind: gx_prog::spell_legs::HELPED,
+                n: gx_prog::spell_legs::EACH_MANA,
+                filter: gx_prog::filter::Filter::ANY,
+            }))
+        }
+        _ => helpers(part),
+    }
 }
 
 /// [`helpers`] of `part` beside the other leg `leg` of the cost, which has room for one.

@@ -1,0 +1,30 @@
+# Each land asks 1 life for its mana. With 4 life an X of 1 takes 2 for the mana and 1 for X; an X of 2 would take 5.
+scenario a-real-cleric-s-x-leaves-the-life-that-its-lands-ask-for
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card C" oracle 65a7fb13-77b9-44ea-9e0e-34daef82eb69
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Life Land" oracle 8ed932ff-986c-4592-ad70-53b3fac80d69
+
+[setup]
+life p1 4
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Life Land" x 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+not-offered choose 2

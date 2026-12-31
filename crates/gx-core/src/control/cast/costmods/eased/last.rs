@@ -28,13 +28,13 @@ use crate::legal::Sink;
 
 /// Whether the cast in `f` reads what its targets take off: not for new targets of a copy or a
 /// changed target, which cost nothing (CR 115.7, 707.10c), and not beside a modifier that gives
-/// the spell another way to pay.
+/// the spell another way to pay. `own`: its own words take something off for a target.
 fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    active: &Active,
+    (active, own): (&Active, bool),
     f: FrameRef,
 ) -> bool {
-    active.eases()
+    (own || active.eases())
         && active.by_target & taxed::GRANTS == 0
         && cx.read(usize::from(f.at) + FLAGS, 1) as u8 & flag::NEW_TARGETS == 0
         // Engine point (CR 601.2c, 601.2h, wrong): every legal target is offered.
@@ -78,7 +78,7 @@ pub(in crate::control::cast) fn short<
     at: (&[Target], usize, bool),
     (taxed, done): (&Option<Set>, bool),
 ) -> Result<Option<Out>, StepError> {
-    if !asks(cx, active, f) || end(cx, (o, spell, at.0)) != Some(at.1 + 1) {
+    if !asks(cx, (active, false), f) || end(cx, (o, spell, at.0)) != Some(at.1 + 1) {
         return Ok(None);
     }
     let (out, left) = refused(cx, active, (f, o, spell), at, taxed)?;
@@ -103,7 +103,8 @@ pub(in crate::control::cast) fn offer_done<
     if !upto::optional(upto::mask_of(cx, o.slot), i) {
         return Ok(true);
     }
-    if cx.env.derive.prog.has_cost_mods() && unpaid_without(cx, f, (o, spell), i)? {
+    let reads = cx.env.has_casting || cx.env.derive.prog.has_cost_mods();
+    if reads && unpaid_without(cx, f, (o, spell), i)? {
         return Ok(true);
     }
     upto::offer_done(cx, o.slot, i, sink)
@@ -121,8 +122,11 @@ fn unpaid_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let prog = cx.env.derive.prog;
     let seat = controller(cx.g, o);
     let mut active = Active::NONE;
+    // CR 601.2f: the spell may say itself what a target takes off.
+    let slot = cx.g.regions().slots.get(usize::from(o.slot)).copied();
+    let own = slot.is_some_and(|s| records(prog, s.card, s.face).n != 0);
     // More modifiers than are kept is a stall counted where the total is set.
-    if Active::collect(cx, seat, &mut active).is_err() || !asks(cx, &active, f) {
+    if Active::collect(cx, seat, &mut active).is_err() || !asks(cx, (&active, own), f) {
         return Ok(false);
     }
     let specs = active_targets(cx.g, spell, o);

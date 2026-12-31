@@ -28,6 +28,8 @@ group! {
     AbilityCostFloorRaisesZero,
     /// A floored reduction is lost instead of taking its mana off first (CR 601.2f).
     AbilityCostFloorReductionLost,
+    /// The floor of a reduction is met before a Phyrexian symbol is paid with mana (CR 107.4f, 601.2f).
+    AbilityCostFloorForgetsPhyrexianMana,
     /// A power that counts an ability's cost is taken once (CR 601.2f, 208.1).
     AbilityCostNumberOnce,
     /// A {X} ability loses the reduction with a floor instead of carrying it to X (CR 601.2f, 107.3a).
@@ -50,6 +52,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AbilityCostFloorUnread, "ability-cost-floor-unread"),
     (M::AbilityCostFloorRaisesZero, "ability-cost-floor-raises-zero"),
     (M::AbilityCostFloorReductionLost, "ability-cost-floor-reduction-lost"),
+    (
+        M::AbilityCostFloorForgetsPhyrexianMana,
+        "ability-cost-floor-forgets-phyrexian-mana",
+    ),
     (M::AbilityCostNumberOnce, "ability-cost-number-once"),
     (M::AbilityCostFloorXLost, "ability-cost-floor-x-lost"),
 ];
@@ -69,6 +75,7 @@ pub(super) const fn toggle(m: M) -> Option<&'static str> {
         | M::AbilityCostFloorUnread
         | M::AbilityCostFloorRaisesZero
         | M::AbilityCostFloorReductionLost
+        | M::AbilityCostFloorForgetsPhyrexianMana
         | M::AbilityCostNumberOnce
         | M::AbilityCostFloorXLost => None,
     }
@@ -154,6 +161,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-ability-cost-floor-orders-the-reductions-f398d222"],
     ),
     (
+        M::AbilityCostFloorForgetsPhyrexianMana,
+        &["601.2f"],
+        &[
+            "a-floor-counts-phyrexian-mana-leaves-a-third-mana",
+            "a-floor-counts-phyrexian-mana-x-up-to-two",
+        ],
+    ),
+    (
         M::AbilityCostNumberOnce,
         &["601.2f"],
         &["a-real-ability-cost-power-scale-f398d222"],
@@ -204,6 +219,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::AbilityCostFloorReductionLost,
+        "gx-core::control::activate::costs::reduce",
+    ),
+    (
+        M::AbilityCostFloorForgetsPhyrexianMana,
         "gx-core::control::activate::costs::reduce",
     ),
     (

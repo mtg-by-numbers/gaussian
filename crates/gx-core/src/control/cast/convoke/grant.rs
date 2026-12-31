@@ -4,7 +4,7 @@ use gx_prog::casting::{Casting, MAX_PER_FACE, flag as cast_flag};
 use gx_prog::costmod::{CostMod, flag as mod_flag, grant};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{GENERIC, Leg};
-use gx_prog::spell_legs::HELPED;
+use gx_prog::spell_legs::{EACH_MANA, HELPED, HELPED_X};
 use gx_state::{
     event::emit::Regions,
     journal::{FullLog, Journal},
@@ -78,10 +78,14 @@ impl TapPay {
     pub(crate) fn ability(help: u8, (slot, taps): (u16, bool)) -> Self {
         // Engine point (CR 602.2b, wrong): that one helps too.
         let kept = taps && !gx_state::mutant::on("source-tapped-to-help-too");
+        // Engine point (CR 602.2b, wrong): artifacts help by such a part as well.
+        let each =
+            u16::from(help) == EACH_MANA && !gx_state::mutant::on("artifacts-help-for-each-mana");
+        let (grants, help) = if each { (grant::CONVOKE, 0) } else { (0, help) };
         Self {
             face: (0, 0),
             printed: false,
-            grants: 0,
+            grants,
             help,
             kept: kept.then_some(slot),
         }
@@ -144,11 +148,18 @@ impl TapPay {
     }
 }
 
-/// How many generic mana permanents may help to pay for the cost part `l` ([`HELPED`]), 0 for any other.
+/// How many generic mana permanents may help to pay for the cost part `l` ([`HELPED`]), 0 for any other, and
+/// [`EACH_MANA`] for that one alone.
 pub(in crate::control) fn helped(l: &Leg) -> u8 {
     // Engine point (CR 701.67a, wrong): nothing is tapped to help.
     if l.kind == HELPED && !gx_state::mutant::on("helpers-forgotten") {
-        l.n.min(255) as u8
+        // CR 107.3a: an X of so many is held one below that.
+        let most = if l.n == EACH_MANA && l.filter.is_any() {
+            EACH_MANA
+        } else {
+            EACH_MANA - 1
+        };
+        l.n.min(most) as u8
     } else {
         0
     }
@@ -169,7 +180,10 @@ pub(in crate::control::cast) fn due<
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(o.slot));
     let own = s.map_or(&[][..], |s| prog.casting(s.card, s.face));
-    if own.iter().all(|r| r.alt.kind != HELPED) {
+    if own
+        .iter()
+        .all(|r| ![HELPED, HELPED_X].contains(&r.alt.kind))
+    {
         return 0;
     }
     let legs = costs::own_legs(cx, f, o);
@@ -397,8 +411,13 @@ pub(super) fn frame_info<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: FrameRef,
     pull: bool,
 ) -> Result<Option<TapPay>, StepError> {
-    if f.kind == FrameKind::Activate && f.pc == activate::stage::MANA {
-        let help = total::help(cx.g.regions().frames, f);
+    if f.kind == FrameKind::Activate {
+        let help = match f.pc {
+            activate::stage::MANA => total::help(cx.g.regions().frames, f),
+            // CR 107.3a: as many as an X would be that is not announced yet.
+            activate::stage::ANNOUNCE => activate::xcost::helped(cx, f),
+            _ => 0,
+        };
         if help == 0 {
             return Ok(None);
         }

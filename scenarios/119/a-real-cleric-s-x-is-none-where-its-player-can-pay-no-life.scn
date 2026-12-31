@@ -1,0 +1,30 @@
+# A life total that can't change pays no life: X is 0.
+scenario a-real-cleric-s-x-is-none-where-its-player-can-pay-no-life
+cites 119.8
+source cr-rule 119.8
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card C" oracle 65a7fb13-77b9-44ea-9e0e-34daef82eb69
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+
+[setup]
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Stand-in Golem"
+card p1 battlefield "Black Land" x 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered choose 0
+not-offered choose 1

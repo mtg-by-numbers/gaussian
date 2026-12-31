@@ -8,7 +8,8 @@
 //! the caster can pay ([`most`]: the life they can lose, the cards in their
 //! hand that pass the filter, the cards in their graveyard that do); a face
 //! with an `{X}` of its own shares that one X, which the mana and the leg both
-//! bound. The mana total counts only the `{X}` symbols. Stage `COSTS` reads the
+//! bound. The mana total counts only the `{X}` symbols, and the X of a [`spell_legs::HELPED_X`] leg ("waterbend
+//! {X}", CR 701.67a), which is mana that permanents may pay ([`mana`]). Stage `COSTS` reads the
 //! leg as the plain leg of the announced X ([`resolve`]), so the payment is the
 //! one every life, discard or exile cost shares.
 //!
@@ -69,6 +70,18 @@ pub(super) fn takes<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) -> b
     leg_of(g, prog, slot).is_some()
 }
 
+/// How many generic mana each X of the additional cost of the spell in `slot` is ([`spell_legs::HELPED_X`], CR
+/// 107.3a, 701.67a). It is no `{X}` of the mana cost: a cast without paying that cost pays it (CR 118.9d), and the
+/// mana value has none of it (CR 202.3e).
+pub(super) fn mana<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) -> u8 {
+    let l = leg_of(g, prog, slot).filter(|l| l.kind == spell_legs::HELPED_X);
+    // Engine point (CR 107.3a, 701.67a): wrong, nothing is paid for that X.
+    if gx_state::mutant::on("helped-x-of-a-spell-costs-nothing") {
+        return 0;
+    }
+    l.map_or(0, |l| l.n as u8)
+}
+
 /// The X leg of the spell in `slot`.
 fn leg_of<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) -> Option<Leg> {
     let s = g
@@ -93,6 +106,10 @@ pub(super) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> u16 {
     let prog = cx.env.derive.prog;
     let l = leg_of(cx.g, prog, o.slot);
+    // Mana bounds it, and what helps to pay that.
+    if l.is_some_and(|l| l.kind == spell_legs::HELPED_X) {
+        return u16::MAX - 2;
+    }
     if let Some(l) = l.filter(|l| l.kind != spell_legs::LIFE_X) {
         return cards(cx, o, seat, l);
     }
@@ -181,6 +198,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         spell_legs::DISCARD_X => leg::DISCARD,
         spell_legs::SACRIFICE_X => leg::SACRIFICE,
         spell_legs::EXILE_GY_X => spell_legs::EXILE_FROM_GRAVEYARD,
+        spell_legs::HELPED_X => spell_legs::HELPED,
         _ => return l,
     };
     let x = cx.x_of(f);
