@@ -583,6 +583,7 @@ fn behind_move<G: EmitStore + Source + ?Sized>(
                 // The effects on counters are about permanents and players, not a card in exile (CR 110.1).
                 rows.insert_final(at, put(there))?;
             }
+            (act::LINK, _) => linked(g, rows, (at, ev), (e.source, s.what, there))?,
             // Each object that moves has a text of its own, which waits behind all that goes on at that time.
             (act::RUN, _) => {
                 let text = super::drawn::after_damage(ev.batch, (maker(g, e), s.what), 1, you);
@@ -605,6 +606,29 @@ fn behind_move<G: EmitStore + Source + ?Sized>(
         }
     }
     Ok(())
+}
+
+/// What moves with row `at` is exiled with the source of the effect, there or gone (CR 607.2a): `there` is the card in
+/// exile and `link` the ability of the source that reads it.
+fn linked<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    (source, link, there): (u32, u16, u32),
+) -> Result<(), ReplError> {
+    // Engine point (CR 607.2a, wrong): no ability of the source knows the card.
+    if gx_state::mutant::on("replaced-move-unlinked") {
+        return Ok(());
+    }
+    let origin = crate::exec::origin(crate::chosen::choices(&g.regions()), (0, source));
+    let from = (crate::marks::link::LINK_ORIGIN, origin);
+    if let Some(mut o) = crate::exec::origin_mark(there, from) {
+        o.batch = ev.batch;
+        rows.insert_final(at, o)?;
+    }
+    let by = u32::from(crate::trigger::link::tag(source));
+    let row = Event::new(K::LinkSet, ev.batch).with_a(there);
+    rows.insert_final(at, row.with_b(u32::from(link) | by << 16))
 }
 
 /// Whether what routine `id` names is done to the permanent it belongs to, so that two of them are

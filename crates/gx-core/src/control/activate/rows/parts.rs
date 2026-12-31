@@ -6,7 +6,7 @@
 
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::part::{Does, Part, Takes, To, from};
+use gx_prog::part::{Does, Part, Takes, To, flag as part_flag, from};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_prog::touch::Touch;
@@ -116,16 +116,92 @@ enum Held {
     Never,
 }
 
-/// How many ways there are to pay the cost parts of `ab`, each a row of its own: a forage gives up one
-/// permanent or exiles cards of the graveyard (CR 701.61a).
-pub(super) fn ways(ab: &Ability<'_>) -> u8 {
-    1 + u8::from(ab.costs.iter().any(|l| l.part().to == To::Forage))
+/// The most counters fewer than all of them that have a way of their own ([`ways`]). More mana than a cost
+/// takes does no harm (CR 106.4), so all of them pays whatever a number between pays.
+const FEWER: u32 = 6;
+
+/// Whether part `p` removes a number of counters from its source that is announced or all of them (CR 107.3a, 601.2b).
+fn counts(p: Part) -> bool {
+    p.does == Does::Take && p.has(part_flag::KEEPS_X)
+}
+
+/// The part of `ab` that [`counts`].
+fn of_x<'a>(ab: &Ability<'a>) -> Option<&'a Leg> {
+    (ab.costs.iter()).find(|l| counts(l.part()))
+}
+
+/// The counters there are for part `l`.
+fn there<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    l: &Leg,
+) -> u32 {
+    costs::have(cx, slot, costs::amount_kind(l.n).1).min(u8::MAX.into())
+}
+
+/// `x` counters and all that they leave, for `ab` of the object in `slot`, where [`ways`] has no way for them.
+pub(super) fn between<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    x: u8,
+) -> [Option<u8>; 2] {
+    let Some(l) = of_x(ab).filter(|l| !spell_legs::takes_all_counters(l)) else {
+        return [None; 2];
+    };
+    let all = there(cx, slot, l) as u8;
+    let own = |x: u8| (u32::from(x) > FEWER && x < all).then_some(x);
+    let left = all.checked_sub(x).filter(|&left| left != x);
+    [own(x), left.and_then(own)]
+}
+
+/// How many ways there are to pay the cost parts of `ab` of the object in `slot`, each a row of its own: a forage
+/// gives up one permanent or exiles cards of the graveyard (CR 701.61a), and any number of counters can be removed
+/// ([`x`]).
+pub(super) fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> u8 {
+    match of_x(ab) {
+        Some(l)
+            if spell_legs::takes_all_counters(l)
+                || gx_state::mutant::on("mana-ability-x-is-all") =>
+        {
+            1
+        }
+        Some(l) => 1 + there(cx, slot, l).min(FEWER + 1) as u8,
+        None => 1 + u8::from(ab.costs.iter().any(|l| l.part().to == To::Forage)),
+    }
+}
+
+/// The X that the `way`-th of [`ways`] announces: all the counters there are, then none, one and so on.
+pub(super) fn x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    (ab, way): (&Ability<'_>, u8),
+) -> Option<u8> {
+    let l = of_x(ab)?;
+    Some(match way.checked_sub(1) {
+        Some(n) => n,
+        None if gx_state::mutant::on("mana-ability-x-is-none") => 0,
+        None => there(cx, slot, l) as u8,
+    })
 }
 
 /// Part `l` as the `way`-th of [`ways`] pays it, where that is another part than `l`. No other part is
 /// copied: what is kept of a test is kept by the place of its part ([`costs::payable_at`]).
-fn paid(l: &Leg, way: u8) -> Option<Leg> {
-    if l.part().to != To::Forage {
+fn paid(l: &Leg, (way, x): (u8, Option<u8>)) -> Option<Leg> {
+    let p = l.part();
+    if let Some(x) = x.filter(|_| counts(p)) {
+        let n = l.n & 0xFF00 | u16::from(x);
+        return Some(Leg {
+            kind: p.plain,
+            n,
+            ..*l
+        });
+    }
+    if p.to != To::Forage {
         return None;
     }
     Some(match way {
@@ -142,19 +218,26 @@ fn paid(l: &Leg, way: u8) -> Option<Leg> {
     })
 }
 
-/// Puts the cost parts of `ab` of the object in `slot`, paid the `way`-th way, into `row`, and sets
+/// Puts the cost parts of `ab` of the object in `slot`, paid the `way`-th way with `x` as its X, into `row`, and sets
 /// `open` where the row cannot hold them or a step does more than a position holds; `false` where that
 /// is of no use in this payment.
 pub(super) fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (u8, u16),
-    (ab, way): (&Ability<'_>, u8),
+    (ab, way, x): (&Ability<'_>, u8, Option<u8>),
     board: &Board,
     b: &mut Built,
     (row, open): (&mut Row, &mut bool),
 ) -> Result<bool, StepError> {
+    if of_x(ab).is_some_and(|l| x < Some(spell_legs::least_x(l))) {
+        return Ok(false);
+    }
     for l in ab.costs {
-        let paid = paid(l, way);
+        let paid = paid(l, (way, x));
+        // CR 122.1: none are removed.
+        if x == Some(0) && paid.is_some() {
+            continue;
+        }
         match part(cx, at, (ab, paid.as_ref().unwrap_or(l)), board, b, row)? {
             Held::Yes => {}
             Held::Open => *open = true,

@@ -21,7 +21,7 @@ pub(super) struct Told {
     pub pays: bool,
     /// Of some answer the search does not know, and the older tests list it.
     pub maybe: bool,
-    /// Some mana ability costs mana.
+    /// Some mana ability costs mana and does not take its `{T}`.
     pub fees: bool,
 }
 
@@ -242,7 +242,7 @@ pub(in crate::control) fn inside<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 }
 
 /// Whether the payment of frame `f` offers the way out; `None` where the older tests say it. They do too where
-/// a mana ability costs mana: while every way to finish spends mana on one, the way out stays listed.
+/// a mana ability costs mana and no `{T}`: while every way to finish spends mana on one, the way out stays listed.
 pub(super) fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

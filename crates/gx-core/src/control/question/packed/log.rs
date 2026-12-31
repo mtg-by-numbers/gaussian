@@ -33,6 +33,8 @@ pub(super) struct Rec {
     /// The types its units can have, and how many units get each; any for the rest.
     pub mask: u8,
     pub types: [u8; mana::TYPES],
+    /// The X it announces, if it has one.
+    pub x: u8,
     /// How it answers what else it asks, for a step that the records do not hold.
     pub way: Option<u16>,
     /// Whether what it picks leaves, and its source does.
@@ -118,6 +120,7 @@ impl Log {
             n: 0,
             mask: 0,
             types: [0; mana::TYPES],
+            x: 0,
             way: None,
             goes: (false, false),
             early: false,
@@ -222,6 +225,7 @@ impl Log {
             ability: r.ability,
             mask,
             types: m.types,
+            x: r.uses,
             way,
             goes: (
                 !matches!(r.picked(), Goes::Stays),

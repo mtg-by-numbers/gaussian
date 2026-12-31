@@ -15,7 +15,9 @@ mod could;
 mod craft_leg;
 mod legs;
 mod xtarget;
-pub(super) use legs::{announced, check_announced, check_counter_pick, check_untap, least_x};
+pub(super) use legs::{
+    announced, check_announced, check_counter_pick, check_group, check_untap, least_x,
+};
 pub(crate) use legs::{
     helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason, self_leaving_last,
     with_helpers, x_of,

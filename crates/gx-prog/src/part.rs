@@ -65,8 +65,12 @@ pub enum Takes {
     Pick,
     /// As many as the announced X (CR 107.3a): paid as the part [`Part::plain`] of that many.
     PickX,
-    /// Any number of objects the payer picks whose power or mana value totals `n`.
+    /// Any number of objects the payer picks whose power or mana value totals `n`; of a [`Does::Take`] part so many
+    /// counters, any number off each.
     Sum,
+    /// `n` objects the payer picks, every two of which stand in the relation of [`flag::TOGETHER`]
+    /// that the part has.
+    Group,
     /// `n` objects no one picks (CR 701.9b).
     Random,
     /// All of them at once; none at all pays it.
@@ -129,6 +133,14 @@ pub mod flag {
     pub const UNASKED: u16 = 1 << 9;
     /// The cost stage of a cast pays it as an additional cost (CR 601.2h).
     pub const CAST: u16 = 1 << 10;
+    /// No two of a [`super::Takes::Group`] have a name in common, and each has one (CR 201.2b).
+    pub const DIFFERENT_NAMES: u16 = 1 << 11;
+    /// Every two have a name in common (CR 201.2a).
+    pub const SAME_NAME: u16 = 1 << 12;
+    /// Every two have one owner: the cards of a single graveyard (CR 404.2).
+    pub const ONE_OWNER: u16 = 1 << 13;
+    /// The relations of a group.
+    pub const TOGETHER: u16 = DIFFERENT_NAMES | SAME_NAME | ONE_OWNER;
 }
 
 /// A cost part's kind.
@@ -165,14 +177,21 @@ impl Part {
     #[inline]
     #[must_use]
     pub const fn picked(self) -> bool {
-        matches!(self.takes, Takes::Pick | Takes::Sum)
+        matches!(self.takes, Takes::Pick | Takes::Sum | Takes::Group)
     }
 
     /// Whether it takes a fixed number of objects the payer picks, and does more than tap them.
     #[inline]
     #[must_use]
     pub const fn chosen(self) -> bool {
-        matches!(self.takes, Takes::Pick) && !matches!(self.does, Does::Tap)
+        matches!(self.takes, Takes::Pick | Takes::Group) && !matches!(self.does, Does::Tap)
+    }
+
+    /// Whether what pays it depends on the objects together: their total, or how they stand to one another.
+    #[inline]
+    #[must_use]
+    pub const fn joint(self) -> bool {
+        matches!(self.takes, Takes::Sum | Takes::Group)
     }
 
     /// Whether an ability's X is announced for it (CR 107.3a, 602.2b): it is paid as [`Part::plain`] of that X.
@@ -222,6 +241,24 @@ impl Part {
     #[must_use]
     pub const fn picks(self, n: u16) -> u16 {
         if self.has(flag::ONE) { 1 } else { n }
+    }
+
+    /// The total that a [`Takes::Sum`] part of number `n` asks for: one that takes counters has their kind there too.
+    #[inline]
+    #[must_use]
+    pub const fn total(self, n: u16) -> u16 {
+        if matches!(self.does, Does::Take) {
+            n & 0xff
+        } else {
+            n
+        }
+    }
+
+    /// Whether it takes counters off several permanents, so many in all, however the payer divides them.
+    #[inline]
+    #[must_use]
+    pub const fn among(self) -> bool {
+        matches!((self.does, self.takes), (Does::Take, Takes::Sum))
     }
 
     /// Whether it takes objects from any zone of `from`.
@@ -275,9 +312,12 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 83;
+pub const COUNT: usize = 84;
 
-use flag::{ANYONE, CAST, CREW, KEEPS_X, MANA_VALUE, ONE, OTHER, POWER, SPELL, TOUGHNESS, UNASKED};
+use flag::{
+    ANYONE, CAST, CREW, DIFFERENT_NAMES, KEEPS_X, MANA_VALUE, ONE, ONE_OWNER, OTHER, POWER,
+    SAME_NAME, SPELL, TOUGHNESS, UNASKED,
+};
 use from::{FIELD, HAND, YARD};
 
 parts! {
@@ -358,7 +398,13 @@ parts! {
     BEHOLD_EXILE = 73: Give Pick FIELD | HAND, Exile, CAST;
     REVEAL_X = 74: Show PickX HAND, Stays, KEEPS_X, as REVEAL;
     PAY_ENERGY_X = 75: Energy PickX 0, Stays, KEEPS_X, as PAY_ENERGY;
+    DISCARD_DIFFERENT = 76: Give Group HAND, Discarded, DIFFERENT_NAMES;
+    DISCARD_SAME = 77: Give Group HAND, Discarded, SAME_NAME;
+    SACRIFICE_DIFFERENT = 78: Give Group FIELD, Sacrificed, DIFFERENT_NAMES;
+    EXILE_FROM_ONE_GRAVEYARD = 79: Give Group YARD, Exile, ANYONE | ONE_OWNER;
+    EXILE_GY_VALUE = 80: Give Sum YARD, Exile, 0;
     UNATTACH = 82: Unattach Pick FIELD, Stays, ANYONE;
+    REMOVE_COUNTERS_AMONG = 83: Take Sum FIELD, Stays, CAST;
 }
 
 /// The entry of kind `k`; [`NONE`] for a number that names none.

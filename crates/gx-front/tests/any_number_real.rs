@@ -177,7 +177,7 @@ fn real_cast_of_any_number_lowers() {
             let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
             let s = format!("{:?}", low.card);
             assert!(s.contains("Kept(129, Library(Put { from: Selected(0), to: Zone(Exile)"), "{id}: {s}");
-            assert!(s.contains("PlayCards { set: Moved(129), copies: None, free: true, by: You, count: 255"), "{id}: {s}");
+            assert!(s.contains("PlayCards { set: Moved(129), copies: None, free: true, instead: None, by: You, count: 255"), "{id}: {s}");
         }
     }
     assert_eq!(seen, 2, "both cards are in the release");

@@ -1,0 +1,41 @@
+scenario a-real-spell-from-the-top-is-cast-for-another-cost-and-a-permanent
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cast
+def "Hungry Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Sweeping Blast" oracle 3567c3c8-b3c7-45b7-935b-b1fdbc973720
+def "Mana Rock" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Hungry Pit" as @k
+card p1 battlefield "Mana Rock" as @r tapped
+card p1 library "Sweeping Blast" as @s
+mana p1 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s top-limited
+
+[actions]
+p1 cast @s as top-limited
+
+[expect]
+zone @s stack
+decision p1 choose
+offered choose @r
+offered choose @k
+
+[actions]
+p1 choose @r
+
+[expect]
+zone @r graveyard
+zone @k battlefield
+pool p1 0

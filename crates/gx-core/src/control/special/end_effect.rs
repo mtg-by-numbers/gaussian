@@ -24,7 +24,7 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, resolve};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{affordable_legs, land};
+use super::{affordable, land};
 use crate::legal::{class, code};
 
 /// Synthetic cost-ability key of the special action, from the engine mark registry.
@@ -170,7 +170,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         let cost = object(cx.g, slot).and_then(|o| mine(prog, cx.g, (seat, o)));
         if let Some((_, cost)) = cost
-            && affordable_legs(cx, (seat, COST_KEY_END_EFFECT), (slot, cost, &[]), &mut pot)?
+            && affordable(cx, (seat, COST_KEY_END_EFFECT), (slot, cost, &[]), &mut pot)?
         {
             *out.get_mut(*n).ok_or_else(super::suspend::full)? = at;
             *n += 1;
@@ -186,7 +186,7 @@ pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 ) -> Result<(), StepError> {
     let src = object(cx.g, slot).ok_or(StepError::OutOfRange)?;
     let (_, cost) = mine(cx.env.derive.prog, cx.g, (seat, src)).ok_or(StepError::OutOfRange)?;
-    if !affordable_legs(
+    if !affordable(
         cx,
         (seat, COST_KEY_END_EFFECT),
         (slot, cost, &[]),

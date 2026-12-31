@@ -79,6 +79,7 @@ fn cast(set: ObjSet) -> Effect {
         by: gx_ir::filter::PlayerRef::You,
         set,
         free: true,
+        instead: None,
         count: 1,
         into_exile: None,
         plays: false,

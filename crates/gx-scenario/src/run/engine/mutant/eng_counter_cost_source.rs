@@ -28,7 +28,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CounterCostSourceGivenUp,
         &["118.3"],
-        &["a-creature-whose-counter-is-the-cost-is-not-sacrificed-for-its-mana"],
+        &[
+            "a-creature-whose-counter-is-the-cost-is-not-sacrificed-for-its-mana",
+            "a-real-creature-is-not-given-up-for-the-mana-of-a-cost-that-unattaches-its-equipment",
+        ],
     ),
     (
         M::CounterCostSourceLeaves,

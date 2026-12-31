@@ -1,0 +1,41 @@
+# A Food is the other way to forage: with no other card in the graveyard it is given up. The permission is the
+# player's for the turn, so it holds after the creature that gave it has left.
+scenario a-real-adept-has-a-creature-cast-by-giving-up-a-food
+cites 701.61a
+source cr-rule 701.61a
+seats 2
+format duel
+tag cast cost graveyard oracle
+def "Stand-in Adept" oracle 791cbb7c-7935-4902-b050-9ea9d030e9fa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Snack" oracle 10b8d4c7-7553-4d76-b643-d98b80701e13
+
+[setup]
+card p1 battlefield "Stand-in Adept" as @src
+card p1 battlefield "Stand-in Snack" as @food
+card p1 battlefield "Stand-in Snack" as @more
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Bear" as @other
+mana p1 {G}{G}{1}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p1 op DESTROY @src
+
+[expect]
+castable-as @bear grave-limited
+
+[actions]
+p1 cast @bear as grave-limited
+p1 choose @food
+
+[expect]
+zone @bear stack
+zone @food graveyard
+zone @more battlefield

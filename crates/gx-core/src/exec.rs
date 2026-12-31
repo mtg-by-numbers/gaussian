@@ -68,7 +68,7 @@ pub(crate) use route::prepare::remake as remake_prepared_copy;
 pub(crate) use route::{
     asked_before, chosen_by, crown_can_be_barred, entered_attacker, entered_blocker,
 };
-pub(crate) use route::{exiled_by, is_over, origin, origin_is_over};
+pub(crate) use route::{exiled_by, is_over, origin, origin_is_over, origin_mark};
 mod seat_ops;
 mod sets;
 mod shield;

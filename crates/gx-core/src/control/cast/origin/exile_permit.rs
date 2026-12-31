@@ -20,7 +20,7 @@
 //! Cost: nothing when the links pool holds no such row (one bitmap test per listing); else one pass
 //! over the pool's used rows.
 
-use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::spell::{GENERIC, Pips, Spell};
 use gx_state::event::emit::cast_as;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -31,7 +31,9 @@ use gx_state::zone;
 
 use super::super::{Listing, SlotWalk, operand, price};
 use super::permit::{Point, Turned};
+use super::ruled::RecAt;
 use super::spend::Spend;
+use super::top_permit::cost;
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
 use crate::marks::link::{FORETOLD, PLAY_PERMIT, PLOTTED, PREPARED_COPY, WARPED};
@@ -48,6 +50,10 @@ pub const HELD_CAST_AS_COLOUR: u8 = 23;
 /// The same for an airbent card's cast, which pays {2} (CR 701.65a).
 pub const HELD_FACE_TWO: u8 = 6;
 pub const HELD_CAST_AS_TWO: u8 = 26;
+
+/// The same for a cast for the cost that the permission names (CR 118.9). It keeps the permission's mode, and its frame
+/// says the cost ([`price::COST`]).
+pub const HELD_FACE_COST: u8 = 7;
 
 /// How a cast in the mode `mode` of a face with a mode of its own is paid for ([`price`]); any other
 /// mode says it itself.
@@ -236,9 +242,10 @@ fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let marked = (crate::marks::any_mark(cx.g, PLAY_PERMIT))
         .then(|| super::permit::terms(cx, seat, at))
         .flatten();
-    match super::exile_rule::terms(cx, seat, at.0) {
+    match super::exile_rule::terms(cx, seat, at) {
         Some(ruled) => Some(super::permit::Terms {
             own: ruled.own.max(marked.and_then(|t| t.own)),
+            cost: marked.and_then(|t| t.cost).or(ruled.cost),
             ..marked.unwrap_or_default()
         }),
         None => marked,
@@ -310,9 +317,15 @@ pub(super) fn push<
         if row.is_some_and(|t| t.free) && !super::plot::free(cx, seat, (slot, card), sink, memo) {
             return false;
         }
-        if !names(cx, seat, (slot, 0)) && !warped(cx, seat, slot) {
-            return true;
+        if !for_cost(cx, seat, (slot, card), (HELD_FACE_COST, 0), sink, memo) {
+            return false;
         }
+    }
+    // CR 601.3e, 712.8c: what else the card is, it is cast as this face, so the permission is asked of this one.
+    // Engine point: wrong, the card is offered for a face that it isn't cast as.
+    let other = row.is_none() && gx_state::mutant::on("permit-asks-any-face");
+    if !names(cx, seat, (slot, 0)) && !warped(cx, seat, slot) && !other {
+        return true;
     }
     let prog = cx.env.derive.prog;
     let Some(mut spell) = prog.spell(card, 0) else {
@@ -347,6 +360,95 @@ pub(super) fn push<
     sink.push(code(class::CAST, operand(slot, face, super::EXILE_PERMIT)))
 }
 
+/// The cost rather than its mana cost, or beside it, that a permission names for the card in `slot` as its face `face`
+/// (CR 118.8, 118.9).
+pub(super) fn cost_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u8),
+) -> Option<RecAt> {
+    rows(cx, seat, at)?.cost
+}
+
+/// Pushes the cast of `(slot, card)` as its face `face`, with the face nibble `nibble`, for the cost that a permission
+/// names, when it is castable now (CR 118.9, 601.3); `false` when the sink is full. A card with no mana cost is cast so
+/// too (CR 118.6a).
+pub(super) fn for_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    (nibble, face): (u8, u8),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let Some(at) = cost_of(cx, seat, (slot, face)) else {
+        return true;
+    };
+    let Some(spell) = prog.spell(card, face) else {
+        return true;
+    };
+    let id = (slot, card, face);
+    let own = |cx: &mut Ctx<'_, '_, J, L, G, C>,
+               memo: &mut Listing<MODS, FLEX>,
+               spell: &Spell<'_>| { super::own_ways(cx, seat, id, spell, memo) };
+    let castable = cost::castable(
+        cx,
+        seat,
+        (slot, card, face),
+        (&spell, false),
+        memo,
+        (at, own),
+    );
+    !castable.unwrap_or(false)
+        || sink.push(code(
+            class::CAST,
+            operand(slot, nibble, super::EXILE_PERMIT),
+        ))
+}
+
+/// Writes in the new `Cast` frame at the top the cost of the permission that `seat` casts the card in `slot` by, as its
+/// face `face` ([`price::COST`]).
+#[cold]
+#[inline(never)]
+pub(in crate::control::cast) fn take_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u8),
+) -> Result<(), StepError> {
+    let cost = cost_of(cx, seat, at).ok_or(StepError::OutOfRange)?;
+    let f = cx.top().ok_or(StepError::OutOfRange)?;
+    cost::take(cx, f, cost)
+}
+
+/// Writes in the new `Cast` frame at the top the cost at `at`.
+#[cold]
+#[inline(never)]
+pub(in crate::control::cast) fn take_at<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: RecAt,
+) -> Result<(), StepError> {
+    let f = cx.top().ok_or(StepError::OutOfRange)?;
+    cost::take(cx, f, at)
+}
+
 /// Whether a permission lets `seat` cast the card in `slot`, which has morph or disguise, face down (CR
 /// 702.37c, 708.4: from wherever it may be cast, at a face-down spell's timing). A cast for {2}
 /// (CR 701.65a) names its own cost and offers none.
@@ -358,17 +460,29 @@ pub(super) fn face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     // Engine point (CR 702.37c): a card in exile cast by a permission is
     // offered no face-down cast.
     !gx_state::mutant::on("exile-permit-face-down-unoffered")
-        && !held_two(cx, seat, slot)
+        && !held_two(cx, seat, (slot, 0))
         && names(cx, seat, (slot, 0))
 }
 
-/// Whether a permission on the card in `slot` lets `seat` cast it for {2} (CR 701.65a).
-pub(super) fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The cost beside its own of a cast of the card in `slot` by the only permission `seat` has for it (CR 601.2f); `None`
+/// where one lets it be cast for its own cost alone.
+pub(super) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+) -> Option<RecAt> {
+    let at = cost_of(cx, seat, (slot, 0))?;
+    let added = at.of(cx.env.derive.prog).is_some_and(|c| c.added());
+    (added && !names(cx, seat, (slot, 0))).then_some(at)
+}
+
+/// Whether a permission on the card in `slot` lets `seat` cast it as its face `face` for {2} (CR 701.65a).
+pub(super) fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u8),
 ) -> bool {
-    rows(cx, seat, (slot, 0)).is_some_and(|t| t.two)
+    rows(cx, seat, at).is_some_and(|t| t.two)
 }
 
 /// How the permissions on the card in `slot` let `seat` spend mana to cast it as its face `face` (CR

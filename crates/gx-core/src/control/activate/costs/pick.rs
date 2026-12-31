@@ -8,7 +8,7 @@
 //! payment does each candidate ask for them again (CR 614.17b).
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::part::{Does, Part, To, flag};
+use gx_prog::part::{Does, Part, Takes, To, flag};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, Regions};
@@ -19,6 +19,7 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, View, ViewId};
 
+use super::super::super::choose::rule;
 use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ctx, FrameKind, GameStore, player_rules};
 use super::super::SLOT_WORDS;
@@ -125,7 +126,8 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let spent = if taps { 0 } else { tapped_to_pay(cx, l) };
     let further = around(cx, me, l);
-    let exclude_me = no_me || p.has(flag::OTHER);
+    // CR 601.2h: its counters are paid before the source is given up.
+    let exclude_me = no_me && !p.among() || p.has(flag::OTHER);
     FitCtx {
         fx,
         n,
@@ -328,7 +330,11 @@ fn window<M>(
         return 0;
     }
     // CR 701.3d: only what is attached becomes unattached.
-    if fcx.p.does == Does::Unattach && s.attached == ObjRef::NONE.to_u32() {
+    // Engine point (CR 701.3d): wrong, only who controls it can unattach it.
+    if fcx.p.does == Does::Unattach
+        && (s.attached == ObjRef::NONE.to_u32()
+            || e.controller() != seat && gx_state::mutant::on("unattach-cost-needs-control"))
+    {
         return 0;
     }
     // CR 122.8, 602.2b: only a permanent holding the counters can pay.
@@ -540,6 +546,7 @@ pub(in super::super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 }
 
 /// Whether the single chosen leg `l` has enough fitting objects for `who`.
+#[inline(always)]
 pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
@@ -550,12 +557,63 @@ pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     {
         return true;
     }
+    if l.part().takes == Takes::Group {
+        return group_ok(cx, l, who);
+    }
     let mut k = 0u16;
     each_unordered(cx, l, who, |_| {
         k += 1;
         k < super::kw::picks(l)
     });
     k >= super::kw::picks(l)
+}
+
+/// [`one_ok`] for a leg that takes a group.
+#[cold]
+#[inline(never)]
+fn group_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+) -> bool {
+    let set = fit_set(cx, l, who);
+    group(cx, l, (&set, &[0; SLOT_WORDS])) != [0; SLOT_WORDS]
+}
+
+/// Those of `set` that can be the next to pay the [`Takes::Group`] leg `l` beside the objects `taken`, so that
+/// all of it can be paid (CR 118.3). Expects `chars` pulled.
+pub(super) fn group<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    of: (&SlotSet, &SlotSet),
+) -> SlotSet {
+    let v = cx.d.view();
+    rule::completes(cx.g, &v, (l.part(), l.n.into()), of)
+}
+
+/// Those of `fits`, which can pay the leg `l` of `seat` out of a single graveyard, whoever's, that are in the
+/// graveyard of `seat`; `None` where another one has enough (CR 118.3, 404.2). Expects `chars` pulled.
+pub(in crate::control) fn own_yard<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    seat: u8,
+    fits: &SlotSet,
+) -> Option<SlotSet> {
+    let (mine, mut own) = (zone::graveyard(usize::from(seat)), *fits);
+    let mut others = *fits;
+    for si in members(fits, 0) {
+        let there = (cx.g.regions().slots.get(si)).is_some_and(|s| s.zone == mine);
+        let out = if there { &mut others } else { &mut own };
+        if let Some(w) = out.get_mut(si / 32) {
+            *w &= !(1 << (si % 32));
+        }
+    }
+    (group(cx, l, (&others, &[0; SLOT_WORDS])) == [0; SLOT_WORDS]).then_some(own)
 }
 
 /// Parts of one cost that take different objects (CR 118.3): what fits each, and how many it takes.

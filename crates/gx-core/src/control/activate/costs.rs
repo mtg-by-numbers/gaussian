@@ -43,6 +43,7 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+pub(in crate::control) mod among;
 pub(crate) mod could;
 pub(in crate::control) mod counters;
 mod discard_hand;
@@ -54,8 +55,9 @@ mod taphost;
 pub(super) use energy::{held as energy, most as energy_most};
 pub(super) use taphost::host;
 mod grant;
+pub(in crate::control) use counters::amount_kind;
 pub(in crate::control) use counters::have;
-pub(super) use counters::{amount_kind, remove_reps};
+pub(super) use counters::remove_reps;
 pub(super) use grant::{KEY as GRANT_KEY, named_giver, with_giver};
 mod identity_life;
 mod kw;
@@ -90,7 +92,7 @@ pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{any_time, cant as cant_loyalty, counters as loyalty_counters};
 pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
-pub(in crate::control) use pick::{Apart, each_unordered};
+pub(in crate::control) use pick::{Apart, each_unordered, own_yard};
 pub(super) use pick::{Who, fit_set, x_window};
 use pick::{each, fits, pool_ok};
 pub(super) use requires::{outlasts, stays_off};
@@ -177,13 +179,20 @@ pub(super) fn needs_priority(ab: &Ability<'_>) -> bool {
 }
 
 /// What the object in `si` adds to the total that a part of `kind` of the cost of what is in `host` asks for: its power
-/// where it is tapped (CR 702.122a, 702.194a), its mana value where it goes (CR 202.3, 701.59a). `chars` must be pulled.
+/// where it is tapped (CR 702.122a, 702.194a), its mana value where it goes (CR 202.3, 701.59a), its counters where they
+/// do ([`among`]), 1 to a group. `n` is the number of the part. `chars` must be pulled.
 pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (si, host): (usize, u16),
-    kind: u8,
+    (kind, n): (u8, u16),
 ) -> i64 {
-    if part::of(kind).gives() {
+    let p = part::of(kind);
+    if p.takes == Takes::Group {
+        // Each is one of so many.
+        1
+    } else if p.among() {
+        among::there(cx, si, n)
+    } else if p.gives() {
         evidence::value(cx, si)
     } else {
         tap::power(cx, (si, host), kind)
@@ -576,7 +585,7 @@ fn can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 tap::payable(cx, l, (who.0, who.1, who.2 || ab.tap, who.3, who.4))
             }
             Takes::Pick if p.to == To::Forage => kw::forage_payable(cx, who, l),
-            Takes::Pick | Takes::Sum => {
+            Takes::Pick | Takes::Sum | Takes::Group => {
                 owes.picks += 1;
                 true
             }
@@ -717,12 +726,14 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 let w = who(cx, f, ab);
                 if p.gives() {
                     evidence::run(cx, f, w, l, (part, nx))
+                } else if p.among() {
+                    among::run(cx, f, w, l)
                 } else {
                     power::run(cx, f, w, l, (part, nx))
                 }
             }
-            Takes::Pick if k >= kw::picks(l) => counters::after_picks(cx, f, l, nx),
-            Takes::Pick => ask(cx, f, ab, (l, k), seat),
+            Takes::Pick | Takes::Group if k >= kw::picks(l) => counters::after_picks(cx, f, l, nx),
+            Takes::Pick | Takes::Group => ask(cx, f, ab, (l, k), seat),
         },
     }
 }
@@ -786,7 +797,7 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         have += 1;
         have < need
     });
-    if have < need {
+    if have < need || l.part().takes == Takes::Group && !pick::one_ok(cx, l, w) {
         return Ok(Paid::Fail);
     }
     // CR 603.2c, 603.10a: the objects of one part are picked first and move together.

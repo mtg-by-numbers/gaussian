@@ -809,7 +809,7 @@ fn at_pick<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let o = super::obj(cx, f);
     let prog = cx.env.derive.prog;
-    let spell = super::spell_for(cx, prog, o.slot)?;
+    let spell = super::spell_for(cx, prog, f, o.slot)?;
     let run = of_obj(cx, (o, &spell), f.at as usize).ok()??;
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
     (i >= run.start).then_some((o, spell, run, i))

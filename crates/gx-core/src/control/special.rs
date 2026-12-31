@@ -46,12 +46,11 @@ use gx_view::act_sets;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::activate::{self, flag, stage};
+use super::activate::{self, Afford, flag, stage};
 use super::cast::SlotWalk;
 use super::land;
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
-use crate::mana::{self, Supply};
 
 pub mod end_effect;
 pub mod foretell;
@@ -406,82 +405,19 @@ fn mana_way(made: bool) -> bool {
     made || gx_state::mutant::on("face-down-put-turns-up-for-mana")
 }
 
-/// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
-/// or mana potential (cached across a listing in `pot`). A turn-face-up is a
-/// special action, no activated ability: what restricted mana pays for it the key `key` of its cost
-/// says (CR 106.6, 116.2b, 708.7),
-/// as the cost-only frame that pays it (`admit::cost_only`).
+/// Whether `seat` can pay the cost of a special action for the object in `slot`: `cost` with the parts `legs`
+/// (plot's, suspend's, a turn-up's). A special action is no activated ability: what restricted mana pays for it the
+/// key `key` of its cost says (CR 106.6, 116.2, 708.7), and every one is asked about as the cost-only frame that pays it
+/// ([`activate::cost_only::ready_in`]; CR 107.4e, 118.3, 602.2b). The card that it works from pays for no mana (CR
+/// 601.2h). `af`: the count of the listing.
 fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, key): (u8, u16),
-    (slot, cost): (u16, Pips),
-    pot: &mut Option<Supply>,
-) -> Result<bool, StepError> {
-    let admit = super::admit::cost_only(cx, (slot, key), &cost);
-    let cells = mana::pool(cx.g, seat);
-    if mana::plan(&cells, &cost, admit).is_some() {
-        return Ok(true);
-    }
-    let s = match pot.as_ref() {
-        Some(s) => s,
-        None => {
-            let s = pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
-            activate::try_potential_into(cx, seat, s)?;
-            s
-        }
-    };
-    if !mana::pays(s, &cost, admit) {
-        return Ok(false);
-    }
-    pays_from_hand(cx, seat, (slot, cost, admit))
-}
-
-/// Whether `cost` is still payable while the card in `slot` stays in `seat`'s
-/// hand: no mana ability's cost takes the card a special action works from
-/// there (CR 116.2, 601.2h, 118.3; `activate::held`). True at once for any
-/// other object.
-fn pays_from_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    (slot, cost, admit): (u16, Pips, u128),
-) -> Result<bool, StepError> {
-    let ab = ability_for(cost, COST_KEY, &[], false);
-    let Some(h) = activate::held::for_ability(cx, seat, slot, &ab)? else {
-        return Ok(true);
-    };
-    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::held::keeping(cx, (slot, Some(h)), |cx| {
-        activate::try_potential_into(cx, seat, &mut s)
-    })?;
-    Ok(mana::pays(&s, &cost, admit))
-}
-
-/// [`affordable`] for a turn-up: a cost with hybrid, Phyrexian, `{X}`, or
-/// non-mana parts (`legs`) is checked through the one `cost_only` path
-/// (CR 107.4e, 118.3, 602.2b, 702.37e).
-fn turn_up_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, key): (u8, u16),
     (slot, cost, legs): (u16, Pips, &[Leg]),
-    pot: &mut Option<Supply>,
+    af: &mut Option<Afford>,
 ) -> Result<bool, StepError> {
-    affordable_legs(cx, (seat, key), (slot, cost, legs), pot)
-}
-
-/// [`affordable`] for a special action's cost with cost parts (`legs`: plot's,
-/// suspend's, a turn-up's): checked through [`activate::cost_only::ready_any`]
-/// (CR 107.4e, 602.2b, 118.3).
-fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, key): (u8, u16),
-    (slot, cost, legs): (u16, Pips, &[Leg]),
-    pot: &mut Option<Supply>,
-) -> Result<bool, StepError> {
-    if legs.is_empty() {
-        return affordable(cx, (seat, key), (slot, cost), pot);
-    }
     let ab = ability_for(cost, key, legs, false);
-    activate::cost_only::ready_any(cx, seat, slot, &ab)
+    activate::cost_only::ready_in(cx, (seat, slot), &ab, af.get_or_insert_with(Afford::new))
 }
 
 /// Copies the current battlefield face-down set into a `SlotWalk`.
@@ -507,7 +443,7 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    pot: &mut Option<Supply>,
+    pot: &mut Option<Afford>,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
     for (by_mana, kind) in [
@@ -523,7 +459,7 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
-        if turn_up_affordable(cx, (seat, key), (slot, cost, legs), pot)?
+        if affordable(cx, (seat, key), (slot, cost, legs), pot)?
             && !sink.push(code(class::SPECIAL, land::operand(slot, kind as u8)))
         {
             return Ok(false);
@@ -620,7 +556,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let by_mana = u32::from(kind) == land::action::TURN_FACE_UP_BY_MANA;
     let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
     let (cost, legs) = turn_up_cost(cx, seat, (slot, by_mana))?.ok_or(StepError::OutOfRange)?;
-    if !turn_up_affordable(cx, (seat, key), (slot, cost, legs), &mut None)? {
+    if !affordable(cx, (seat, key), (slot, cost, legs), &mut None)? {
         return Err(StepError::OutOfRange);
     }
     let inc =

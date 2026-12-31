@@ -149,6 +149,8 @@ pub const CAST_PLAY: u16 = 512;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
 /// choice when there are two or more (`gx_core::exec::cast_flag::ONE`; CR 608.2g, 608.2d).
 pub const CAST_ONE: u16 = 64;
+/// `CAST` flag: for the cost of permission `c` of the routine (`cast_flag::MADNESS`; CR 118.9).
+pub const CAST_FOR_COST: u16 = 128;
 /// `CAST`'s `b` bit: any number, one pick list per cast (`gx_core::exec::cast_flag::ANY`; CR 107.1c).
 pub const CAST_ANY: u16 = 8;
 /// `CAST`'s `b` bit: a face that is an instant (`gx_core::exec::cast_flag::INSTANT_FACE`; CR 601.3e).
@@ -407,6 +409,7 @@ fn parts(
                 | Change::NoLifeLoss
                 | Change::LookFaceDown
                 | Change::LookExiled(_)
+                | Change::CastCost { .. }
                 | Change::CastEnters { .. } => return m1p::small::not_built(),
                 Change::CantHaveKeyword(_) => return Err("engine:can't have for a duration".into()),
                 Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,

@@ -1,0 +1,31 @@
+# A storage counter of a land pays the {U} to unlock a door (CR 116.2m, 605.3a).
+scenario a-real-door-is-unlocked-with-a-counter-of-a-real-land
+cites 116.2m 605.3a
+source cr-rule 116.2m
+seats 4
+format commander
+tag mana cost oracle multiplayer
+def "Stand-in Cove" oracle f7dda04a-c9c6-4952-9bbc-87e3c7480347
+def "Stand-in Room" oracle b9ac4856-5cdb-479f-b0f5-7fa0b232a5ff
+
+[setup]
+card p1 battlefield "Stand-in Cove" as @l counter storage 1
+card p1 battlefield "Stand-in Room" as @f
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @f unlock-left
+
+[actions]
+p1 play @f unlock-left
+p1 activate @l ability 1
+p1 choose 1
+
+[expect]
+not-playable @f unlock-left
+counter @l storage 0

@@ -37,6 +37,7 @@
 //! activation.
 
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::op::Ctx as Slot;
 use gx_prog::spell::{On, Trigger, seat, this};
 use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::mana as unit;
@@ -144,7 +145,7 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // CR 603.2, 605.4a: every row that hears the tap runs, in index order.
     for (i, &row) in heard.iter().enumerate().take(total).skip(done) {
         let go = (i == done).then_some(resume).flatten();
-        if let Some(flow) = run_row(cx, Some(f), seat, row, go)? {
+        if let Some(flow) = run_row(cx, Some((f, produced)), seat, row, go)? {
             cx.set(usize::from(f.at) + super::ROW, 1, i as u64)?;
             return Ok(Some(flow));
         }
@@ -334,12 +335,12 @@ fn at_once<G: EmitStore + ?Sized>(g: &mut G, i: usize) -> Option<Pending> {
 /// The row's routine, at once and with no stack (CR 605.4a): its controller
 /// is the trigger's, and the tapper rides `ctx.event_a` (D-M5), as in
 /// `control::resolve`. A choice of a mana type (CR 106.1b) stops it for the
-/// option of the `Activate` frame `f` (`Some` flow); `resume` is the pc and the
+/// option of the `Activate` frame `f` (`Some` flow), which comes with the types that the tap made; `resume` is the pc and the
 /// register and answer of the option it stopped for. A row run for a sacrifice
 /// has no frame and no choice.
 fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: Option<FrameRef>,
+    f: Option<(FrameRef, u8)>,
     seat: u8,
     (routine, ctl, source): (u16, u8, u32),
     resume: Option<Resume>,
@@ -361,11 +362,20 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ctl
     };
     let mut ctx = Context::seats(you, active);
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
+    if let Some(s) = ctx.slots.get_mut(Slot::Source as usize) {
         *s = source;
     }
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
+    if let Some(s) = ctx.slots.get_mut(Slot::EventA as usize) {
         *s = u32::from(seat);
+    }
+    // CR 106.12a: "any type that land produced": the types that the tap made.
+    if let (Some(s), Some((_, made))) = (ctx.slots.get_mut(Slot::EventB as usize), f) {
+        // Engine point (CR 106.12a): wrong, the mana can be of any type.
+        *s = if gx_state::mutant::on("tapped-type-any") {
+            (1 << unit::TYPES) - 1
+        } else {
+            made.into()
+        };
     }
     let rt = Routine {
         ops: sp.ops,
@@ -402,7 +412,7 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (Ok(_), _) => Ok(None),
         // CR 106.1b, 605.4a: the type of a mana is chosen as the row runs; the
         // frame asks, and the row goes on from the answer.
-        (Err(e @ ExecError::Choose { .. }), Some(f)) => {
+        (Err(e @ ExecError::Choose { .. }), Some((f, _))) => {
             crate::exec::choice::activate(cx, f, e, pc).map(Some)
         }
         // A replacement on the added mana, another choice, or a long routine

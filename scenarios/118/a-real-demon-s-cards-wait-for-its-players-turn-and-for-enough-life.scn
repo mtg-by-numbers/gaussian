@@ -1,0 +1,56 @@
+# In another player's turn the cards exiled with the creature are not cast, an instant neither; in its player's turn none that
+# costs more life than there is.
+scenario a-real-demon-s-cards-wait-for-its-players-turn-and-for-enough-life
+cites 118.3 601.3b
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Eater" oracle cae3ec72-436d-4086-9dcb-17b3d92ad5c4
+def "Stand-in Mill" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Eater" as @src
+card p1 hand "Stand-in Mill" as @mill
+card p2 library "Stand-in Bolt" as @i
+card p2 library "Stand-in Giant" as @g
+card p2 library "Stand-in Ring" as @r
+mana p1 {U}
+life p1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mill target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @i held-cost
+castable-as @r held-cost
+not-castable-as @g held-cost
+castable-as @g held-cost-other
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-as @i held-cost

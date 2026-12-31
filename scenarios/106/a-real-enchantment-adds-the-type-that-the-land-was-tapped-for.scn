@@ -1,0 +1,41 @@
+# One more mana of any type that the land produced: a land for {R} or {G} makes {R}{R} or {G}{G}. So a spell for
+# {R}{R} and one for {G}{G} can be cast with it, and one for {R}{G} can not.
+scenario a-real-enchantment-adds-the-type-that-the-land-was-tapped-for
+cites 106.12
+source cr-rule 106.12
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Doubler" oracle 852657c0-18a4-4b28-b9ae-7728acdb5044
+def "Stand-in Glade" oracle 9b64c0f4-b917-4a0d-b033-30ab71aab807
+def "Stand-in Raider" oracle 10849bbb-50ca-4194-a7cb-fa872272b29b
+def "Stand-in Beast" oracle df7f697e-6886-4897-a024-61ae225c1b34
+def "Stand-in Pair" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Stand-in Doubler" as @src
+card p1 battlefield "Stand-in Glade" as @l
+card p1 hand "Stand-in Raider" as @a
+card p1 hand "Stand-in Beast" as @b
+card p1 hand "Stand-in Pair" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+castable @b
+not-castable @c
+
+[actions]
+p1 activate @l ability 1
+
+[expect]
+tapped @l
+pool p1 2
+castable @b
+not-castable @a
+not-castable @c

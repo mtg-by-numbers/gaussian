@@ -1,0 +1,31 @@
+# For {1} a land removes X storage counters and adds X mana, each {G} or {W} as its player says (CR 605.3b).
+scenario a-real-land-makes-each-mana-of-its-counters-of-either-of-two-colours
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Twin Store" oracle 021e4165-2f02-4bd4-86ca-cb7bf4c9e23d
+
+[setup]
+mana p1 {C}
+card p1 battlefield "Twin Store" as @l counter storage 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l ability 2
+p1 choose 3
+p1 choose 0
+p1 choose 1
+p1 choose 1
+
+[expect]
+decision p1 priority
+pool p1 3
+counter @l storage 0
+count p1 stack 0

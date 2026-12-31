@@ -76,6 +76,8 @@ pub(in crate::control) fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     match p.does {
         Does::Tap => Some(Event::tap(0, o.to_u32())),
         Does::Untap => Some(untapping(cx, o)),
+        // Engine point (CR 701.3d): wrong, it stays attached.
+        Does::Unattach if mutant::on("unattach-cost-does-nothing") => None,
         // CR 701.3d: it stays where it is.
         Does::Unattach => Some(Event::new(EventKind::Unattach, 0).with_a(o.to_u32())),
         Does::Give => moved(cx, p, o, by),

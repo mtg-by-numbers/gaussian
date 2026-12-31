@@ -698,7 +698,7 @@ pub(in crate::control) fn refuses<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: (FrameRef, u8),
     cost: (Pips, u128),
-) -> Option<impl Fn(Pips) -> bool> {
+) -> Option<impl Fn(Pips) -> bool + use<J, L, G, C>> {
     // Engine point (wrong): what the cost takes besides mana is counted as mana too.
     if stands_down() || gx_state::mutant::on("x-paid-by-what-the-cost-takes") {
         return None;

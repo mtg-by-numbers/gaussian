@@ -2,8 +2,8 @@
 # p1 chooses for each different power among p1's creatures. Powers 2, 2 and 3 are two different
 # ones, so it adds two mana, all of the one color (CR 106.4), and that pays for a spell of two.
 scenario mana-of-a-chosen-color-for-each-different-power-counts-each-power-once
-cites 106.4 605.3b 208.1
-source cr-rule 106.4
+cites 605.3b 208.1
+source cr-rule 605.3b
 seats 2
 format duel
 tag mana oracle

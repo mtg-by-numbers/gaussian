@@ -58,6 +58,9 @@ const _: () = assert!(MAX_PER_FACE < 1 << (u16::BITS - WAY_AT));
 /// The way of a cost choice that is not announced.
 pub const UNSAID: u8 = u8::MAX;
 
+/// The way of a spell that is cast face down: it has no cost of its face's own (CR 708.4).
+pub(in crate::control) const DOWN: u8 = UNSAID - 1;
+
 /// What `addl` holds once the `way`-th way is announced.
 const fn said(way: u8) -> u16 {
     (way as u16 + 1) << WAY_AT
@@ -179,7 +182,7 @@ pub(in crate::control) fn leg_of<G: EmitStore>(
     (slot, face): (u16, u8),
     way: u8,
 ) -> Option<Leg> {
-    let (card, _) = card_of(g, slot)?;
+    let (card, _) = card_of(g, slot).filter(|_| way != DOWN)?;
     of_face(prog, card, face, way)
 }
 
@@ -264,7 +267,7 @@ pub(super) fn together<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 /// search says.
 #[cold]
 #[inline(never)]
-fn refilled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn refilled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     l: &Leg,
@@ -433,7 +436,7 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(false);
         }
         let said = match ask {
-            None => offered::cast(cx, seat, (slot, face, 0)),
+            None => offered::cast(cx, seat, (slot, face, 0), offered::With::default()),
             // CR 118.9d: a cast for another cost, or from another zone, pays it too.
             Some(symbols) => {
                 offered::spell(cx, seat, (slot, card, face), (spell, symbols, way, false))
@@ -457,14 +460,19 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 
 /// `spell` with the mana of the way `c` to pay its cost choice in its total (CR 601.2f, 118.8).
 pub(super) fn with_mana<'p>(spell: &Spell<'p>, c: &Casting) -> Spell<'p> {
+    with_pips(spell, &c.pips)
+}
+
+/// `spell` with the mana `more` in its total beside its cost (CR 601.2f).
+pub(super) fn with_pips<'p>(spell: &Spell<'p>, more: &Pips) -> Spell<'p> {
     let mut s = *spell;
-    for (a, p) in s.additional.iter_mut().zip(c.pips) {
-        *a = a.saturating_add(p);
+    for (a, p) in s.additional.iter_mut().zip(more) {
+        *a = a.saturating_add(*p);
     }
     s
 }
 
-fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> ObjRef {
@@ -692,7 +700,7 @@ fn tap_ok<
 }
 
 /// [`tap_ok`] for the leg `l` alone.
-fn leg_leaves_mana<
+pub(super) fn leg_leaves_mana<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,

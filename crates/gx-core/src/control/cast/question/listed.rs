@@ -37,7 +37,7 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let s = cx.g.regions().slots.get(usize::from(slot)).copied();
     let s = s.ok_or(Skip::NoPlay)?;
     let (card, (hand, _, command)) = (s.card, super::cast_from(cx.g, seat, slot, a));
-    if !hand && !command && super::elsewhere_unasked() {
+    if !hand && !command && cx.env.cost_for.is_none() && super::elsewhere_unasked() {
         return Err(Skip::Special);
     }
     let recs = prog.casting(card, face);
@@ -96,6 +96,16 @@ pub(in crate::control) fn spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 ) -> Result<u8, Skip> {
     let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (slot, face), way);
     let id = (slot, card, face);
+    // A creature spell with none of its card's costs: what the board helps it with is not read (CR 708.4).
+    if way == required_cost::DOWN {
+        let down = Some(cx.env.derive.prog.face_down_profile(card));
+        let grants = total_of(cx, seat, id, (spell, 0, Some(price)), down, a)?;
+        return if grants == 0 {
+            Ok(0)
+        } else {
+            Err(Skip::Special)
+        };
+    }
     priced(cx, seat, id, (spell, 0, Some(price)), (&[own], false), a)
 }
 
@@ -121,9 +131,12 @@ pub(in crate::control) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let own = required_cost::leg_of(cx.env.derive.prog, cx.g, (id.0, id.2), way);
-    if let Some(l) = &own {
-        let o = at(cx.g, id.0);
+    let o = at(cx.g, id.0);
+    for l in [own, origin::ruled::beside(cx, id.0)].iter().flatten() {
         super::own(cx, seat, o, l, a)?;
+    }
+    if way == required_cost::DOWN {
+        return Ok(());
     }
     helped(cx, seat, id, &[own], a)
 }
@@ -153,6 +166,35 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     (own, moved): (&[Option<Leg>], bool),
     a: &mut Asked,
 ) -> Result<u8, Skip> {
+    let id = (slot, card, face);
+    let grants = total_of(cx, seat, id, (spell, tax, price), None, a)?;
+    let more = origin::ruled::beside(cx, slot);
+    if more.is_some() || own.iter().any(Option::is_some) {
+        let mut read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+            let o = at(cx.g, slot);
+            let mut legs = own.iter().flatten().chain(more.as_ref());
+            legs.try_for_each(|l| super::own(cx, seat, o, l, a))
+        };
+        // Engine point (wrong): what the cost takes is read with the card still in the hand.
+        if moved && !gx_state::mutant::on("listing-judge-own-cost-in-hand") {
+            let there = on_stack::with(cx, (slot, seat, face), read)?;
+            there.ok_or(Skip::NoPlay)??;
+        } else {
+            read(cx)?;
+        }
+    }
+    helped(cx, seat, (slot, card, face, grants), own, a).map(|()| grants)
+}
+
+/// The total alone of [`priced`], for a face-down spell of profile `down` too; says what the board grants the spell.
+fn total_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    (spell, tax, price): (&Spell<'_>, u8, Option<Price>),
+    down: Option<u8>,
+    a: &mut Asked,
+) -> Result<u8, Skip> {
     let mut mods = costmods::Active::NONE;
     costmods::Active::collect(cx, seat, &mut mods)?;
     let (more, less) = mods.by_targets();
@@ -164,7 +206,9 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let (hits, by) = price.unwrap_or_default();
     mods.hits = hits;
-    let base = total::with_generic(spell.cost, tax);
+    // CR 107.3a: X once for each `{X}`.
+    let more = tax.saturating_add(a.x.saturating_mul(spell.x));
+    let base = total::with_generic(spell.cost, more);
     let off = if let Some(by) = by {
         by
     } else if cx.env.has_casting {
@@ -173,30 +217,15 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         [0; 8]
     };
     let id = (slot, card, face);
-    let (inc, red, only, grants) = costmods::apply_active(cx, Some(&mods), seat, id, None, off);
+    let (inc, red, only, grants) = costmods::apply_active(cx, Some(&mods), seat, id, down, off);
     let t = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     // CR 609.4b: other mana may pay for some of it.
     let any = origin::top_permit::how(cx, seat, (slot, face))?;
     a.set_total(
         t,
-        admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit(),
+        admit::spell_to_be(cx, seat, (slot, card, face), down) | any.admit(),
     );
-    if own.iter().any(Option::is_some) {
-        let mut read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
-            let o = at(cx.g, slot);
-            own.iter()
-                .flatten()
-                .try_for_each(|l| super::own(cx, seat, o, l, a))
-        };
-        // Engine point (wrong): what the cost takes is read with the card still in the hand.
-        if moved && !gx_state::mutant::on("listing-judge-own-cost-in-hand") {
-            let there = on_stack::with(cx, (slot, seat, face), read)?;
-            there.ok_or(Skip::NoPlay)??;
-        } else {
-            read(cx)?;
-        }
-    }
-    helped(cx, seat, (slot, card, face, grants), own, a).map(|()| grants)
+    Ok(grants)
 }
 
 /// The object in `slot`.

@@ -4,7 +4,7 @@
 //! announced mana cost adds (CR 107.3a, 107.4e). Split out of `parts` with no
 //! change of behaviour; `parts` re-exports what its callers use.
 
-use gx_ir::cost::{Cost, CostPart, Many, PowerTap};
+use gx_ir::cost::{Cost, CostPart, Many, PowerTap, Together};
 use gx_ir::effect::{Destination, Mana};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
@@ -364,6 +364,48 @@ fn evidence_leg(n: u8) -> spell::Leg {
     }
 }
 
+/// `part` paid with objects that go together as `how` says. The engine looks for up to four of them at a time;
+/// a name in common to more than two is no question about each two of them (CR 201.2a).
+fn together_leg(part: &CostPart, how: Together, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    use gx_prog::part;
+    let (one, total) = match (part, how) {
+        (
+            CostPart::Announced {
+                many: Many::Least(_),
+                part,
+            },
+            Together::ManaValue(n),
+        ) => (&**part, Some(n)),
+        (_, Together::ManaValue(_)) => return Err("engine:cost of a group".into()),
+        _ => (part, None),
+    };
+    let l = leg_inner(one, st)?;
+    let kind = match (l.kind, how) {
+        (part::DISCARD, Together::DifferentNames) => part::DISCARD_DIFFERENT,
+        (part::DISCARD, Together::SameName) if l.n == 2 => part::DISCARD_SAME,
+        (part::SACRIFICE, Together::DifferentNames) => part::SACRIFICE_DIFFERENT,
+        (part::EXILE_FROM_ANY_GRAVEYARD, Together::OneOwner) => part::EXILE_FROM_ONE_GRAVEYARD,
+        (part::EXILE_FROM_GRAVEYARD, Together::ManaValue(_)) => part::EXILE_GY_VALUE,
+        _ => return Err("engine:cost of a group".into()),
+    };
+    if total.is_none() && !(2..=4).contains(&l.n) {
+        return Err("engine:cost of a group".into());
+    }
+    let n = total.map_or(l.n, u16::from);
+    Ok(spell::Leg { kind, n, ..l })
+}
+
+/// A part whose objects go together is held beside no other that takes objects, and in no mana ability: a cost
+/// with one refuses by name. No card has one.
+pub(crate) fn check_group(legs: &[spell::Leg], mana: bool) -> Result<(), Refusal> {
+    let group = |l: &&spell::Leg| l.part().takes == gx_prog::part::Takes::Group;
+    let takes = legs.iter().filter(|l| l.part().picked()).count();
+    if legs.iter().any(|l| group(&l)) && (mana || takes > 1) {
+        return Err("engine:cost of a group beside another".into());
+    }
+    Ok(())
+}
+
 /// [`leg_x`] for a site whose engine fills no announced X (an alternative cost,
 /// a payment during a resolution): a leg whose filter reads X is refused.
 pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
@@ -401,6 +443,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::Sacrifice { set, count } => sacrifice_leg(set, u16::from(*count), st)?,
         CostPart::Unattach(ObjRef::GrantingObject) => giver_leg(gx_prog::part::UNATTACH, st)?,
         CostPart::Announced { many, part } => announced_leg(*many, part, st)?,
+        CostPart::Together { part, how } => together_leg(part, *how, st)?,
         CostPart::SacrificeAll { set } => sacrifice_all_leg(set, st)?,
         CostPart::Discard {
             count,
@@ -456,11 +499,17 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             counter,
             count: Value::Fixed(n),
         } => remove_self_leg(*counter, *n, st)?,
-        // CR 118.3: how many come off each is the payer's choice, a decision no leg has.
+        // CR 118.3, 602.2b: how many come off each is the payer's choice.
         CostPart::RemoveCounters {
-            from: ObjSet::Zone { .. },
-            ..
-        } => return Err("engine:counters among".into()),
+            from:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter,
+                },
+            counter,
+            count: Value::Fixed(n),
+        } => remove_among_leg(filter, *counter, *n, st)?,
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
@@ -598,6 +647,27 @@ fn remove_from_leg(
     })
 }
 
+/// A cost of removing `count` counters from among the permanents of `f` (CR 118.3, 602.2b), packed as
+/// [`remove_from_leg`] packs its own.
+fn remove_among_leg(
+    f: &Filter,
+    counter: Option<gx_ir::effect::Counter>,
+    count: i32,
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
+    let kind = match counter {
+        Some(c) => counter_id(c, st)?,
+        None => gx_prog::filter::atom::ANY_COUNTER,
+    };
+    let count = u8::try_from(count).ok().filter(|&n| n != 0);
+    let count = count.ok_or("compile:counter count")?;
+    Ok(spell::Leg {
+        kind: gx_prog::part::REMOVE_COUNTERS_AMONG,
+        n: u16::from(count) | u16::from(kind) << 8,
+        filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
+    })
+}
+
 /// Whether the choice of costs `opts` is a forage (CR 701.61a): the permanent given up is a Food.
 pub(crate) fn is_forage(opts: &[gx_ir::cost::Cost], st: &Subtypes) -> bool {
     use gx_ir::filter::Filter;
@@ -705,7 +775,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Exert => "engine:cost part exert",
         CostPart::TapHost => "engine:cost part tap host",
         CostPart::Unattach(_) => "engine:cost part unattach",
-        CostPart::Announced { part, .. } => part_reason(part),
+        CostPart::Announced { part, .. } | CostPart::Together { part, .. } => part_reason(part),
         CostPart::Sacrifice { .. } | CostPart::SacrificeAll { .. } => "engine:cost part sacrifice",
         CostPart::Discard { .. } => "engine:cost part discard",
         CostPart::DiscardHand => "engine:cost part discard hand",
@@ -829,7 +899,7 @@ pub(crate) fn least_x(parts: &[CostPart], legs: &mut [spell::Leg]) -> Result<(),
 }
 
 /// Refuses announced legs the `Activate` frame cannot take: a mana ability
-/// announces nothing, resolving inside a payment (CR 605.3b); eight flex
+/// announces a number of its source's counters alone, inside a payment (CR 605.3b); eight flex
 /// symbols fill the frame's choices; a sacrificed power's X takes no second
 /// X (CR 107.3a).
 pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Result<(), Refusal> {
@@ -853,10 +923,12 @@ pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
     let counters = |l: &spell::Leg| l.kind == gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X;
     let two = legs.iter().any(gx_prog::spell_legs::takes_all_counters)
         && legs.iter().filter(|l| announces(l)).count() > 1;
-    if legs.iter().any(counters) && (mana || paid || two) {
+    if legs.iter().any(counters) && (paid || two) {
         return Err(COUNT.into());
     }
-    if legs.iter().any(announces) && (mana || paid) {
+    // CR 605.3b, 122.1: of a mana ability the counters alone, which no other cost can want.
+    let alone = legs.iter().filter(|l| announces(l)).all(counters);
+    if legs.iter().any(announces) && (mana && !alone || paid) {
         return Err("engine:activated X".into());
     }
     Ok(())
@@ -994,22 +1066,34 @@ pub(crate) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<
 
 /// A counter of no named kind off a permanent its payer picks keeps that permanent in the word of the cost plan
 /// where a part that counts higher than a nibble, or adds up, keeps its number (`gx-core`
-/// `activate::costs`, `PICKS_AT`): a cost with both refuses by name. No card has one.
-pub(crate) fn check_counter_pick(legs: &[spell::Leg]) -> Result<(), Refusal> {
+/// `activate::costs`, `PICKS_AT`): a cost with both refuses by name. No card has one. One that takes counters from
+/// among permanents keeps it there too; it is paid before the source goes, which can hold some of them, and no
+/// `mana` ability has it: the payment search does not know what those counters are worth to another cost.
+pub(crate) fn check_counter_pick(legs: &[spell::Leg], mana: bool) -> Result<(), Refusal> {
     use gx_prog::part::{Does, Takes};
     let unnamed = |l: &spell::Leg| {
         let p = l.part();
         p.does == Does::Take
             && p.takes == Takes::Pick
             && l.n >> 8 == u16::from(gx_prog::filter::atom::ANY_COUNTER)
+            || p.among()
     };
     let counts = |l: &spell::Leg| match l.part().takes {
-        Takes::PickX | Takes::Sum => true,
+        Takes::PickX => true,
+        Takes::Sum => !l.part().among(),
         Takes::Pick => l.n > 15 && l.part().does != Does::Take,
         _ => false,
     };
     if legs.iter().any(unnamed) && legs.iter().any(counts) {
         return Err("engine:cost counter pick with a counted part".into());
+    }
+    let among = |l: &spell::Leg| l.part().among();
+    if mana && legs.iter().any(among) {
+        return Err("engine:counters among in a mana ability".into());
+    }
+    let gone = legs.iter().skip_while(|l| !l.part().gives_source());
+    if gone.into_iter().any(among) {
+        return Err("engine:counters among after its source".into());
     }
     Ok(())
 }

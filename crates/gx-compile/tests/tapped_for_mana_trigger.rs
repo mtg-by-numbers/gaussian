@@ -218,3 +218,25 @@ fn chosen_colour_tapped_for_mana_compiles() {
     );
     assert_eq!(t.adds, vec![(gx_ir::effect::Mana::Chosen as u8, 1)]);
 }
+
+/// CR 106.12a: "add one mana of any type that land produced" reads the types that the tap made and picks among them,
+/// for a tap of any type; the row that hears one type adds that type, never this.
+#[test]
+fn one_more_of_a_type_that_the_tap_made_reads_those_types() {
+    let made = r#"{"kind":"AddMana","args":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+        "restriction":null,"mana":"SameTypeAsProduced"}}"#;
+    let none = r#"{"per_turn":null,"total":null}"#;
+    let hears = card(made, none, "[]");
+    assert_eq!(
+        compile(&hears).err().as_deref(),
+        Some("engine:tapped for mana shape")
+    );
+    let from = hears.find(r#"{"TappedForManaOf""#).expect("the event");
+    let to = hears.find(r#""announcement""#).expect("what follows it");
+    let event = r#"{"Player":{"event":"TapsForMana","objects":{"kind":"Any"},
+        "players":{"kind":"One","args":{"kind":"AbilityController"}}}},"#;
+    let row = compile(&format!("{}{event}{}", &hears[..from], &hears[to..])).expect("it compiles");
+    let t = &row.triggers[0];
+    assert!(gx_prog::op::adds_of_tap(&t.ops));
+    assert_ne!(t.this & this::FOR_MANA_TAPPER, 0, "for whoever taps");
+}

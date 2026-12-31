@@ -51,6 +51,7 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
         by: PlayerRef::You,
         set: hand_mv5(),
         free: true,
+        instead: None,
         count: 1,
         into_exile: None,
         plays: false,
@@ -94,6 +95,7 @@ fn paid_play_cards_clears_free_flag() {
         by: PlayerRef::You,
         set: hand_mv5(),
         free: false,
+        instead: None,
         count: 1,
         into_exile: None,
         plays: false,
@@ -110,6 +112,27 @@ fn paid_play_cards_clears_free_flag() {
     assert_eq!(cast.args[1], Arg::Imm(CAST_ONE), "ONE only, no FREE");
 }
 
+/// CR 118.9: a cost that the effect names has the operand which else holds a mana value cap, so both refuse.
+#[test]
+fn a_named_cost_beside_a_mana_value_cap_refuses() {
+    let card = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
+        copies: None,
+        by: PlayerRef::You,
+        set: hand_mv5(),
+        free: false,
+        instead: Some(gx_ir::change::GivenCost::LifeOfManaValue),
+        any_mana_type: false,
+        spell_filter: None,
+        count: 1,
+        into_exile: None,
+        plays: false,
+    })));
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default()).err().as_deref(),
+        Some("engine:play cards for another cost")
+    );
+}
+
 #[test]
 fn refuses_a_count_past_four_and_a_set_of_no_zone() {
     let bad_count = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
@@ -117,6 +140,7 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
         by: PlayerRef::You,
         set: hand_mv5(),
         free: true,
+        instead: None,
         count: 5,
         into_exile: None,
         plays: false,
@@ -136,6 +160,7 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
         by: PlayerRef::You,
         set: ObjSet::One(ObjRef::AttachedToSource),
         free: true,
+        instead: None,
         count: 1,
         into_exile: None,
         plays: false,
@@ -162,6 +187,7 @@ fn a_type_is_asked_of_the_face_being_cast() {
                 filter,
             },
             free: true,
+            instead: None,
             count: 1,
             into_exile: None,
             plays: false,
@@ -208,6 +234,7 @@ fn another_player_casts_where_nothing_caps_the_spell() {
             by: PlayerRef::ActivePlayer,
             set,
             free: true,
+            instead: None,
             count: 1,
             into_exile: None,
             plays: false,
@@ -252,6 +279,7 @@ fn a_cast_that_exiles_some_of_its_spells_has_two_filters() {
                 filter: types(&[CardType::Artifact, some[0], some[1]]),
             },
             free: true,
+            instead: None,
             count: 1,
             plays: false,
         any_mana_type: false,

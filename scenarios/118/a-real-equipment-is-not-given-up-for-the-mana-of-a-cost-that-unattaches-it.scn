@@ -1,0 +1,27 @@
+# An Equipment sacrificed for mana can not be unattached: with one outlet and a tax of {4} the ability is not offered (CR 118.3).
+scenario a-real-equipment-is-not-given-up-for-the-mana-of-a-cost-that-unattaches-it
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle attach grant cost multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Powder" oracle 75e13f7f-aded-405c-97ce-124fa0cb1929
+def "Stand-in Field" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Stand-in Forge" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Powder" as @e attached @c
+card p1 battlefield "Stand-in Field" as @sf
+card p1 battlefield "Stand-in Field" as @sg
+card p1 battlefield "Stand-in Forge" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 0

@@ -665,6 +665,12 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(&[], |r| r.casting.as_slice())
     }
+    fn added_cost(&self, n: u8) -> Option<(u16, u8, u8)> {
+        let permits = (0..u16::MAX).map_while(|i| self.permit(i));
+        let cards = self.bound.keys().copied();
+        let given = core::iter::empty();
+        gx_prog::casting::added_at(n, permits, cards, |c, f| self.casting(c, f), given)
+    }
     #[rustfmt::skip]
     fn has_entries(&self) -> bool { self.has.entries }
     #[rustfmt::skip]

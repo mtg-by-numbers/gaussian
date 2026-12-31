@@ -71,7 +71,7 @@ pub(super) fn timely<
         down: None,
     };
     Ok(memo.sorcery_ok(cx, seat, asked)?
-        || super::origin::exile_rule::flash(cx, seat, slot)
+        || super::origin::exile_rule::flash(cx, seat, (slot, card_face.1))
         || (records && listed(cx, (seat, slot), card_face, spell, own)?))
 }
 
@@ -139,7 +139,7 @@ pub(super) fn begin_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if open
         || !alone
             && (super::flash::ok(cx, seat, (slot, card, face))?
-                || super::origin::exile_rule::flash(cx, seat, slot)
+                || super::origin::exile_rule::flash(cx, seat, (slot, face))
                 || top && super::origin::top_permit::grant::flash(cx, seat, (slot, card, face))?)
     {
         return Ok(0);

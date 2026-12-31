@@ -120,7 +120,7 @@ fn cast_object(
             Ok(())
         });
     }
-    let (by, cap) = crate::effects::cast_by(x, may, NO_CAP.into(), t)?;
+    let (by, cap) = crate::effects::cast_by(x, may, NO_CAP.into(), c, t)?;
     let pick = if any {
         sacrifice::free_pair(t, "play cards")?
     } else {
@@ -187,7 +187,7 @@ pub(super) fn cast(
             (cap, crate::effects::asked_flags(x, true)? | CAST_ONE)
         }
     };
-    let (by, cap) = crate::effects::cast_by(x, may, cap, t)?;
+    let (by, cap) = crate::effects::cast_by(x, may, cap, c, t)?;
     if let Some(card) = one {
         t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
         t.lines.push(format!("SET_ADD s{pick}, r{card}, #0"));

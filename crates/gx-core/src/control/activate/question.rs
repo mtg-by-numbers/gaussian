@@ -12,7 +12,7 @@ use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::part::Takes;
+use gx_prog::part::Does;
 use gx_prog::spell::{Ability, Leg, Pips, Timing, leg};
 use gx_prog::spell_legs;
 use gx_prog::touch::Touch;
@@ -28,14 +28,14 @@ use super::super::cast::{convoke, question::help};
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{self, conditional, reads_counters};
 use super::super::question::{
-    Asked, Skip, Without, begin, condition, finish, given, holding, how, keyed, left, measures,
-    mixed, passive, turn,
+    Asked, Skip, Want, Without, begin, condition, finish, given, holding, how, keyed, left,
+    measures, mixed, passive, stays_put, turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
-use super::potential::{chosen_ty, each as units, ways, yield_chosen, yield_raw};
+use super::potential::{chosen_ty, each as units, own_ops, ways, yield_chosen, yield_raw};
 use super::{Ctx, FrameRef, GameStore, SLOT_WORDS, StepError};
-use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
+use super::{ability_of, each, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
@@ -57,9 +57,7 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let ab = frame_ability(cx, f).ok_or(Skip::Frame)?;
-    let flags = cx.read(f.at as usize + super::FLAGS, 1) as u8;
-    let all = a.without == Without::Nothing;
-    if all && (ab.mana && paid_mana(cx, f).is_none() || flags & flag::COST_ONLY != 0) {
+    if a.without == Without::Nothing && ab.mana && paid_mana(cx, f).is_none() {
         return Err(Skip::Frame);
     }
     for i in 0..ab.costs.len() {
@@ -238,10 +236,23 @@ fn others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let there = |s: u16| slots.get(usize::from(s)).is_some_and(|s| s.zone == yard);
             a.add_mixed(k, t, a.bits(there))
         }
-        _ if l.part().takes == Takes::Sum => {
+        _ if l.part().joint() => {
             cx.pull(gx_view::derive::ViewId::Chars)?;
             let fits = costs::fit_set(cx, l, who);
-            a.add_sum(cx, (who.1, l), &fits)
+            a.add_sum(cx, (who.0, who.1, l), &fits)
+        }
+        _ if a.packed && stays_put(l.kind) => {
+            let now = take(cx, who, l, How::Tap, a)?.from;
+            let then = if l.part().does == Does::Untap {
+                let tap = Leg {
+                    kind: leg::TAP_UNTAPPED,
+                    ..*l
+                };
+                take(cx, who, &tap, How::Tap, a)?.from
+            } else {
+                0
+            };
+            a.add_near(l, (now, then))
         }
         k => {
             let how = how(k).ok_or(Skip::Leg(k))?;
@@ -274,7 +285,7 @@ fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let read = matches!(l.kind, leg::DISCARD_RANDOM | leg::REMOVE_COUNTERS_SELF)
         || mixed::field(l.kind).is_some()
-        || l.part().takes == Takes::Sum;
+        || l.part().joint();
     Ok(a.without == Without::Others || how(l.kind).is_none() && !read)
 }
 
@@ -302,7 +313,7 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.keyed |= keyed(l);
     Ok(Take {
         from,
-        n: u8::try_from(l.n).map_err(|_| Skip::Room)?,
+        n: u8::try_from(l.picks()).map_err(|_| Skip::Room)?,
         how,
     })
 }
@@ -1090,6 +1101,8 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     return Ok(None);
                 };
                 *t = take(cx, who, l, how, a)?;
+                // What it wants of a graveyard is no part of the play's own cost.
+                a.want = Want::Any;
                 parts += 1;
             }
         }
@@ -1267,7 +1280,7 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let src = (chosen_ty(cx, slot), snow);
     let (mut cells, mut hurts) = ([0u32; unit::CELLS], 0u16);
     let (mut adds, mut only) = (false, None);
-    for &op in ab.effect.ops {
+    for op in own_ops(ab.effect.ops) {
         match yield_chosen(op, ab.effect.consts, src) {
             Some(w) => {
                 adds = true;

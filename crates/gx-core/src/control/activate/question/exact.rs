@@ -21,7 +21,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::ce::part::zone_bit;
 
-use super::super::potential::{fold_end, others_end, resolved};
+use super::super::potential::{fold_end, others_end, picked, resolved};
 use super::super::{Ctx, GameStore};
 use super::counted::of_cards;
 use super::lost;
@@ -89,6 +89,15 @@ pub(in crate::control::activate) fn whole<
     at: (u8, u16),
     ab: &Ability<'_>,
 ) -> Option<(Yield, u16, Gives)> {
+    if let Some(e) = picked(cx, at, ab) {
+        let add = Yield {
+            key: e.key,
+            mask: e.mask,
+            n: e.n,
+            ..Yield::default()
+        };
+        return Some((add, 0, Gives::default()));
+    }
     let (ops, consts) = (ab.effect.ops, ab.effect.consts);
     let (mut hurts, mut gives) = (0u16, None);
     let mut give = |g: Gives| gives.replace(g).is_none().then_some(());
@@ -167,7 +176,7 @@ fn stays(op: Op, consts: &[u32], yard: bool) -> bool {
             | Opcode::Le,
             _,
         ) => true,
-        (Opcode::Count | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
+        (Opcode::Count | Opcode::CountDistinct | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
             let f = consts.get(usize::from(k)..).and_then(Filter::decode);
             f.is_some_and(|f| kept(&f) || yard && of_cards(&f))
         }

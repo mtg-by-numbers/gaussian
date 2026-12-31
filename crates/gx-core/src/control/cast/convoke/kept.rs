@@ -69,7 +69,7 @@ impl Want {
             return Ok(Some(cx.read_plan(f.at as usize)));
         }
         let o = super::super::obj(cx, f);
-        let Some(spell) = super::super::spell_for(cx, cx.env.derive.prog, o.slot) else {
+        let Some(spell) = super::super::spell_for(cx, cx.env.derive.prog, f, o.slot) else {
             return Ok(None);
         };
         super::super::total::locked(cx, f, o, &spell, &[0; 8])

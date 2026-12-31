@@ -101,6 +101,16 @@ impl Exec<'_> {
         if done.is_ok() {
             self.caster = None;
         }
+        // CR 118.9: the frame gets the row whose cost is paid beside the question or the cast.
+        let row = match ins.args[..] {
+            [_, Arg::Imm(f), Arg::Imm(c)]
+                if f & cast_flag::MADNESS != 0 && c != 0xFFFF && done.is_err() =>
+            {
+                self.permit_row(g, c).map(|p| p.1)
+            }
+            _ => None,
+        };
+        self.aux = cast_flag::with_cost(self.aux, row);
         done
     }
 
@@ -537,6 +547,9 @@ impl Exec<'_> {
         self.aux &= !cast_flag::EXILES;
         if let Some(cap) = named {
             return Ok(Some((cap, None)));
+        }
+        if flags & cast_flag::MADNESS != 0 {
+            return Ok(Some((0xFFFF, None)));
         }
         if flags & cast_flag::FACE_FILTER != 0 {
             let f = self.face_filter(g, d, routine, c, pc, op)?;

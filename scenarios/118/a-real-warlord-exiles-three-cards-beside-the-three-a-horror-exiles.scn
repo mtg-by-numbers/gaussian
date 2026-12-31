@@ -1,0 +1,32 @@
+# The creature card asks for three creature cards of the graveyard itself, and the way it is cast for three more: with six
+# others it can be cast, with five it can't.
+scenario a-real-warlord-exiles-three-cards-beside-the-three-a-horror-exiles
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+engine-only "the op takes a card in the graveyard away between two listings: what is offered is what is asked, and the same casts are played in the boards beside this one"
+def "Stand-in Warlord" oracle 0177b410-b559-491f-b393-ac3ed774653c
+def "Stand-in Horror" oracle 83734824-1cad-4649-87ae-a5c338771c4c
+def "Stand-in Bear" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Warlord"
+card p1 graveyard "Stand-in Horror" as @a
+card p1 graveyard "Stand-in Bear" x 3
+card p1 graveyard "Stand-in Ring" x 2
+card p1 graveyard "Stand-in Ring" as @c
+mana p1 {U}{U}{C}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+
+[actions]
+p1 op EXILE @c
+
+[expect]
+not-castable-as @a grave-limited

@@ -1,0 +1,49 @@
+# Spells cost {1} more. An instant from the graveyard costs that, its own cost, its kicker and one life; the next has no mana
+# for all of it.
+scenario a-real-instant-from-the-graveyard-is-kicked-and-taxed-beside-one-life
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Ember" oracle 2de138b0-3159-4a0c-a474-a4e5600b2e51
+def "Stand-in Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Pump" oracle 0611beb7-a38d-4fbf-af9b-ee2a5b9a2896
+
+[setup]
+card p1 battlefield "Stand-in Ember" as @src
+card p2 battlefield "Stand-in Sphere" as @sphere
+card p1 battlefield "Stand-in Bear" as @own
+card p1 graveyard "Stand-in Pump" as @a
+card p1 graveyard "Stand-in Pump" as @b
+mana p1 {G}{R}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+
+[actions]
+p1 cast @a as grave-limited
+p1 choose 1
+p1 choose target @own
+
+[expect]
+life p1 39
+pool p1 0
+not-castable-as @b grave-limited
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @own 6
+zone @a exile

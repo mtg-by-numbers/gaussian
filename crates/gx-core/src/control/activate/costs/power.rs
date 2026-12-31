@@ -82,7 +82,7 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 pub(in crate::control) fn adding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     set: &SlotSet,
-    (host, kind): (u16, u8),
+    (host, kind): (u16, (u8, u16)),
 ) -> impl Iterator<Item = usize> {
     // Engine point (wrong): each takes a place where it adds nothing.
     let all = gx_state::mutant::on("a-creature-without-power-takes-room");

@@ -20,6 +20,8 @@ group! {
     PileCountersOnOne,
     /// One kind of the counters under a condition comes without it (CR 614.12).
     PairWithoutTest,
+    /// What a replacement exiles is not exiled with the source of it (CR 607.2a).
+    MoveUnlinked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastExileAsksCard, "cast-exile-asks-the-card"),
     (M::PileCountersOnOne, "pile-counters-on-one-card"),
     (M::PairWithoutTest, "enter-pair0-if-ignored"),
+    (M::MoveUnlinked, "replaced-move-unlinked"),
 ];
 
 /// No engine point is rule-wide.
@@ -50,6 +53,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CastExileAsksCard, &["614.1a"], &["a-card-a-real-thief-casts-is-exiled-when-countered-only-if-it-was-cast-as-a-sorcery"]),
     (M::PileCountersOnOne, &["713.8c"], &["both-cards-of-a-dying-melded-permanent-are-exiled-with-a-counter-of-a-real-knife"]),
     (M::PairWithoutTest, &["614.12"], &["a-real-spirit-enters-with-two-kinds-of-counters-not-with-four-untapped-lands"]),
+    (M::MoveUnlinked, &["607.2a"], &["a-real-demon-casts-the-cards-it-exiled-for-life-equal-to-their-mana-value", "a-real-artifact-returns-one-creature-of-those-it-exiled", "a-real-wizard-returns-every-creature-it-exiled-at-its-players-upkeep"]),
 ];
 
 /// The module each engine point breaks.
@@ -62,4 +66,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastExileAsksCard, "gx-core::exec::sets::cast"),
     (M::PileCountersOnOne, "gx-core::act::quiet"),
     (M::PairWithoutTest, "gx-core::act::entering::own"),
+    (M::MoveUnlinked, "gx-core::replace::body"),
 ];

@@ -1,0 +1,47 @@
+# Two storage counters of a land pay the {2} for an attack on a player (CR 508.1h, 508.1i, 605.3a).
+scenario a-real-attack-is-paid-with-counters-of-a-real-land
+cites 508.1h 605.3a
+source cr-rule 508.1h
+seats 4
+format commander
+tag mana cost oracle multiplayer
+def "Stand-in Hold" oracle 4a6625bd-3dd2-45f1-8dc9-034c833fa90c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spirit" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+
+[setup]
+card p1 battlefield "Stand-in Hold" as @l counter storage 2
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Spirit" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a p2
+offered attack @a p3
+
+[actions]
+p1 attack @a p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @l
+p1 choose 2
+
+[expect]
+counter @l storage 0
+attacking @a

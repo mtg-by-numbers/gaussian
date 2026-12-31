@@ -11,12 +11,14 @@
 
 use core::mem::offset_of;
 
+use gx_prog::part::Takes;
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone;
 
+use super::afford::Afford;
 use crate::control::question::offered;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
@@ -25,23 +27,23 @@ use crate::control::{Ctx, FrameRef, GameStore, StepError};
 /// paid and its mana cost's total is payable. A cost-only frame is no
 /// activated ability, so no "only" restriction admits a unit for it; a
 /// prohibition of spells does (CR 106.6, 116.2b, 118.12, 708.7).
-pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
+    af: &mut Afford,
 ) -> Result<bool, StepError> {
     if !parts_payable(cx, seat, slot, ab) {
-        return Ok(false);
+        return comes(cx, seat, slot, ab);
     }
     let admit = crate::control::admit::cost_only(cx, (slot, ab.effect.routine), &ab.cost);
-    let mut af = super::afford::Afford::new();
-    if super::afford::pays_with_admit(cx, seat, slot, ab, &mut af, admit)? {
+    if super::afford::pays_with_admit(cx, seat, slot, ab, af, admit)? {
         return Ok(true);
     }
     // CR 701.67a: what is tapped to help pays too.
     let Some(n) = super::stages::helps(ab) else {
-        return Ok(false);
+        return Ok(past_the_count(cx, (seat, slot), (ab, admit), af));
     };
     // Wrong engines: nothing helps here; mana that is for abilities alone pays (CR 106.6).
     if gx_state::mutant::on("resolving-cost-takes-no-help") {
@@ -53,6 +55,62 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         admit
     };
     Ok(offered::asked_for(cx, seat, (ab.cost, admit, n)))
+}
+
+/// Whether the search surely says that `seat` can pay `ab`, for which the count in `af` finds no mana: asked where a
+/// mana ability can give more than the count has, as for an ability (CR 118.3, 601.2g, 605.3a).
+fn past_the_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    (ab, admit): (&Ability<'_>, u128),
+    af: &mut Afford,
+) -> bool {
+    // Engine point (CR 601.2g, 605.3a): wrong, a cost that no spell and no ability has is paid with counted mana alone.
+    !gx_state::mutant::on("cost-made-asks-the-count-alone")
+        // While a wrong engine of the count is on, the count answers alone: its scenarios test it.
+        && !crate::control::question::ask::stands_down()
+        && super::afford::worth(cx, at, ab, (&ab.cost, Some(admit)), af)
+        && searched(cx, at, ab, admit)
+}
+
+/// What the search says of `ab`, a cost that an instruction or a special action makes ([`offered::made`]).
+#[cold]
+#[inline(never)]
+fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+    admit: u128,
+) -> bool {
+    let was = core::mem::replace(&mut cx.env.made_cost, true);
+    let said = offered::made(cx, at, ab, admit);
+    cx.env.made_cost = was;
+    said
+}
+
+/// Whether `seat` can pay `ab`, whose parts cannot be paid as the board is, once a mana ability has put a card into the
+/// graveyard for one of them: the search says it (CR 118.12, 601.2g, 601.2h). Nobody chooses to collect evidence that
+/// the graveyard does not hold as it is (CR 701.59b).
+#[cold]
+#[inline(never)]
+fn comes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    let evidence = ab.costs.iter().any(|l| l.part().takes == Takes::Sum);
+    // Engine point (CR 601.2g, 118.12): wrong, a cost made as something resolves takes what is there before its mana.
+    let now = gx_state::mutant::on("resolving-cost-takes-what-is-there");
+    if ab.cost == [0; 8] || evidence || now {
+        return Ok(false);
+    }
+    let digs = ab.costs.iter().any(super::potential::digs);
+    if !digs || !super::potential::buries(cx, seat)? {
+        return Ok(false);
+    }
+    let admit = crate::control::admit::cost_only(cx, (slot, ab.effect.routine), &ab.cost);
+    Ok(searched(cx, (seat, slot), ab, admit))
 }
 
 /// Whether `seat` can pay the parts of `ab`, a cost that an instruction makes: what they take is caused by what
@@ -99,17 +157,21 @@ pub(crate) fn units_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 
 /// [`ready`] for a cost with hybrid or Phyrexian symbols: some assignment of
 /// them pays (CR 107.4e, 602.2b, 118.3).
-pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
+    af: &mut Afford,
 ) -> Result<bool, StepError> {
     if !parts_payable(cx, seat, slot, ab) {
-        return Ok(false);
+        return comes(cx, seat, slot, ab);
     }
-    let mut af = super::afford::Afford::new();
-    super::flex::pays(cx, seat, slot, (ab, true), &mut af)
+    if super::flex::pays(cx, seat, slot, (ab, true), af)? {
+        return Ok(true);
+    }
+    let admit = crate::control::admit::cost_only(cx, (slot, ab.effect.routine), &ab.cost);
+    Ok(past_the_count(cx, (seat, slot), (ab, admit), af))
 }
 
 /// [`ready`], or [`ready_flex`] when `ab` has a hybrid or Phyrexian symbol.
@@ -119,10 +181,25 @@ pub(crate) fn ready_any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
+    ready_in(cx, (seat, slot), ab, &mut Afford::new())
+}
+
+/// [`ready_any`] with the count of a listing.
+pub(in crate::control) fn ready_in<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     if is_flex(ab) {
-        ready_flex(cx, seat, slot, ab)
+        ready_flex(cx, seat, slot, ab, af)
     } else {
-        ready(cx, seat, slot, ab)
+        ready(cx, seat, slot, ab, af)
     }
 }
 

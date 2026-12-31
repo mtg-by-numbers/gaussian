@@ -1,0 +1,51 @@
+# Mana for a spell of mana value 4 or more pays for an {X} spell with the X that makes it one.
+scenario restricted-mana-for-mv-four-counts-x-in-cast
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Test Maker" oracle 31fc5d8b-94bc-4688-8a84-f15800e717a8
+def "X Spell" oracle ed743b88-0866-4f88-9f30-d49d2cf36b99
+def "Test Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Test Maker" as @m back-face
+card p1 battlefield "Test Peak" x 2
+card p1 hand "X Spell" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+offered cast @x
+
+[actions]
+p1 cast @x
+
+[expect]
+offered amount 0
+not-offered amount 1
+offered amount 2
+not-offered amount 3
+decision p1 choose

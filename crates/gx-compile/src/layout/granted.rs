@@ -485,15 +485,6 @@ fn giver_fits(r: &AbilityRow) -> Result<(), Refusal> {
     {
         return Err("engine:granting object beside another named object".into());
     }
-    // CR 118.3, 601.2f, 601.2g: a tax adds mana to any cost, and the payment search does not know a part that
-    // unattaches (`gx-core` `control::question`).
-    if r.legs.iter().any(|l| l.kind == gx_prog::part::UNATTACH) {
-        return Err("engine:cost unattach where a tax can add mana".into());
-    }
-    // CR 118.3, 602.2b: nor does it hold back the giver or the object with the ability, which may make mana themselves.
-    if gx_prog::spell::takes_giver(&r.legs) {
-        return Err("engine:cost takes the giver beside a given mana ability".into());
-    }
     Ok(())
 }
 

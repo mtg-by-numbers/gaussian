@@ -117,6 +117,18 @@ pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     reg_value(cx, ops, consts, who, r, at, DEPTH)
 }
 
+/// What register `r` of the routine of `ab` of the object in `slot` holds at the op `at`, as the board is.
+pub(super) fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &gx_prog::spell::Ability<'_>,
+    (r, at): (u8, usize),
+) -> Option<u32> {
+    (cx.env.cond_read, cx.env.cond_always) = (true, true);
+    let who = (seat, Some(slot), None, ab.tap);
+    reg_value(cx, ab.effect.ops, ab.effect.consts, who, r, at, DEPTH)
+}
+
 /// The value register `r` holds when the op at `at` reads it: the nearest
 /// preceding op that writes it, and no control flow in between (see the
 /// module doc for why the range is straight-line).
@@ -387,6 +399,8 @@ fn arg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Arg::Imm(v) => Some(u32::from(v)),
         Arg::Const(k) => consts.get(usize::from(k)).copied(),
         Arg::Reg(r) => reg_value(cx, ops, consts, who, r, at, depth),
+        // CR 107.3a: the X that is announced, or supposed, for the ability.
+        Arg::Ctx(OpCtx::X) if cx.cost_x != pf::X_UNANNOUNCED => u32::try_from(cx.cost_x).ok(),
         Arg::None | Arg::Ctx(_) => None,
     }
 }
@@ -414,6 +428,22 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return None;
             };
             count_matches(cx, consts, who, usize::from(k))
+        }
+        // CR 305.6, 105.2: the different values among them, as the op counts them.
+        Opcode::CountDistinct => {
+            let (Arg::Imm(k), Arg::Imm(index)) = (ins.args[1], ins.args[2]) else {
+                return None;
+            };
+            let asked = pf::values::read(index).filter(|a| !a.other && a.set.is_none())?;
+            let prog = cx.env.derive.prog;
+            let mut seen = chars::values::Values::new(asked.prop);
+            let mut all = Some(());
+            scan(cx, consts, who, usize::from(k), |e| {
+                all = all.and_then(|()| seen.add(prog, e, false));
+            })?;
+            // Engine point (wrong): it counts none.
+            let blind = gx_state::mutant::on("mana-potential-distinct-unread");
+            all.filter(|()| !blind).map(|()| seen.number())
         }
         Opcode::Add
         | Opcode::Sub
@@ -494,6 +524,7 @@ pub(super) fn pure(op: &Op) -> bool {
         Opcode::Lt,
         Opcode::Le,
         Opcode::Count,
+        Opcode::CountDistinct,
         Opcode::CountCounters,
         Opcode::Get,
         Opcode::GetTally,
@@ -702,7 +733,8 @@ pub(super) fn steady_count(ab: &gx_prog::spell::Ability<'_>) -> bool {
             if ctrs && (op.is(Opcode::CountCounters) || op.is(Opcode::Get)) {
                 return false;
             }
-            if !(op.is(Opcode::Count) || op.is(Opcode::ForEachObj)) {
+            if !(op.is(Opcode::Count) || op.is(Opcode::CountDistinct) || op.is(Opcode::ForEachObj))
+            {
                 return true;
             }
             Instr::decode(*op).ok().is_some_and(|ins| {

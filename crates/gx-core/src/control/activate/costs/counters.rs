@@ -62,7 +62,7 @@ pub(in crate::control::activate) fn remove_reps<
 }
 
 /// The amount (bits 0 to 7) and counter kind (bits 8 to 15) of a leg's number `n`.
-pub(in crate::control::activate) const fn amount_kind(n: u16) -> (u8, u8) {
+pub(in crate::control) const fn amount_kind(n: u16) -> (u8, u8) {
     ((n & 0xff) as u8, (n >> 8) as u8)
 }
 
@@ -152,14 +152,33 @@ fn cant_self<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return amount > 0 && cant(cx, K::RemoveCounters, at, word);
     }
     // Of any kind: those that can be taken have to be enough.
-    let mut left = u32::from(amount);
-    for id in 1..ANY_COUNTER {
+    free(cx, at, kind) < u32::from(amount)
+}
+
+/// The counters of `kind`, [`ANY_COUNTER`] for all, on the object in `si` that a cost of `seat` can take, those left
+/// out that an effect says can't go (CR 614.17b).
+pub(super) fn free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (si, seat): (usize, u8),
+    kind: u8,
+) -> u32 {
+    let slot = si as u16;
+    if !watched(cx) {
+        return have(cx, slot, kind);
+    }
+    let ids = if kind == ANY_COUNTER {
+        1..ANY_COUNTER
+    } else {
+        kind..kind + 1
+    };
+    let mut n = 0;
+    for id in ids {
         let there = have(cx, slot, id);
-        if there > 0 && !cant(cx, K::RemoveCounters, at, u32::from(id) | 1 << 8) {
-            left = left.saturating_sub(there);
+        if there > 0 && !cant(cx, K::RemoveCounters, (si, seat), u32::from(id) | 1 << 8) {
+            n += there;
         }
     }
-    left > 0
+    n
 }
 
 /// Whether `seat` can pay leg `l` of the source in `slot` now (CR 602.2b, 122.6): a remove
@@ -283,7 +302,7 @@ fn take_picked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The rows that take or put `amount` counters of `kind` on `src`: one row, or for
 /// `ANY_COUNTER`, where all go, one per kind in id order until the amount is out (CR 122.1).
 /// `false` when a replacement drops a row.
-fn take_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn take_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,

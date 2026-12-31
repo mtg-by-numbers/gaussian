@@ -558,7 +558,34 @@ pub(super) fn tapped_no_mana_back(x: &Value, ev: &Value) -> Option<Value> {
     Some(one("Activated", event))
 }
 
-/// `lower` of `x`, the body of a trigger on `ev`, with "its controller" read as
+/// `v` with "that player adds" read as "you add": the player who is the event's subject.
+fn adder_is_you(v: &Value) -> Value {
+    match v {
+        Value::Obj(m) if kind(v) == Some("AddMana") => {
+            let players = field(args(v), "players");
+            let that = kind(players) == Some("One") && kind(args(players)) == Some("EventSubject");
+            let you = Value::Obj(vec![(
+                "kind".into(),
+                Value::Str("AbilityController".into()),
+            )]);
+            let you = crate::lower::anyof::with(players, "args", &you);
+            let made = crate::lower::anyof::with(args(v), "players", &you);
+            match that {
+                true => crate::lower::anyof::with(v, "args", &made),
+                false => Value::Obj(m.clone()),
+            }
+        }
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), adder_is_you(x)))
+                .collect(),
+        ),
+        Value::Arr(a) => Value::Arr(a.iter().map(adder_is_you).collect()),
+        other => other.clone(),
+    }
+}
+
+/// `lower` of `x`, the body of a trigger on `ev`, with "its controller" or "that player" read as
 /// "you" when `ev` is a permanent being tapped for mana (CR 106.12a, 605.4a): the row runs for the
 /// seat that tapped, so the one who adds the mana is the ability's controller.
 /// Once the rewritten copy lowers, each member of `x` is read where the
@@ -569,16 +596,18 @@ pub(in crate::lower) fn tapper_lowered<T, E>(
     ev: &Value,
     lower: impl FnOnce(&Value) -> Result<T, E>,
 ) -> Result<T, E> {
-    if field(field(ev, "Object"), "event").str() != Some("TappedForMana") {
-        return lower(x);
-    }
+    let said = |of: &str, what: &str| field(field(ev, of), "event").str() == Some(what);
+    // "Its controller adds", or "that player adds" where the event names who taps.
+    let read = match (
+        said("Object", "TappedForMana"),
+        said("Player", "TapsForMana"),
+    ) {
+        (true, _) => crate::lower::enter::subject_is_you,
+        (_, true) => adder_is_you,
+        _ => return lower(x),
+    };
     let items = x.obj().unwrap_or_default();
-    let copy = Value::Obj(
-        items
-            .iter()
-            .map(|(k, v)| (k.clone(), crate::lower::enter::subject_is_you(v)))
-            .collect(),
-    );
+    let copy = Value::Obj(items.iter().map(|(k, v)| (k.clone(), read(v))).collect());
     let since = crate::fields::mark();
     let lowered = lower(&copy);
     if lowered.is_ok() {

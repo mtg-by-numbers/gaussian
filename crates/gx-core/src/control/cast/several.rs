@@ -19,6 +19,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::ViewId;
 
 use super::super::activate::SLOT_WORDS;
+use super::super::activate::costs::among;
 use super::super::activate::costs::event::{self, By};
 use super::super::activate::costs::evidence;
 use super::super::activate::costs::random;
@@ -37,6 +38,10 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (o, seat): (ObjRef, u8),
     l: &Leg,
 ) -> Result<bool, StepError> {
+    if l.part().among() {
+        let cands = costs::fitting(cx, (o, seat), l)?;
+        return among::open(cx, f, (seat, l.n), &cands).map(|()| true);
+    }
     if !takes_several(l) {
         if !by_total(l) {
             return Ok(false);
@@ -102,6 +107,7 @@ pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         Some(l) if l.kind == spell_legs::FORAGE => {
             list::forage(cx, at, si, super::forage_leg::mixes())
         }
+        Some(l) if l.part().among() => among::picked(cx, (at, f), si),
         Some(l) if by_total(&l) => {
             stop_at_total(cx, at, &l)?;
             let seat = cx.read(usize::from(f.at) + SEAT, 1) as u8;
@@ -140,6 +146,10 @@ pub(in crate::control) fn deliver<
     let l = costs::cost_leg(cx, f, o).ok_or(StepError::BadFrame(f.at))?;
     let set = list::picked(cx, usize::from(picks.at));
     cx.pop()?;
+    // Each counter went as it was picked.
+    if l.part().among() {
+        return cx.set(usize::from(f.at) + CURSOR, 1, l.part().total(l.n).into());
+    }
     give(cx, f, (o, seat), &l, &set)
 }
 

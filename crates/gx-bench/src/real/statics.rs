@@ -310,6 +310,11 @@ impl Statics {
         self.rules.iter().any(|(_, r)| r.iter().any(wide))
     }
 
+    /// Whether some given static names a cost that a player pays rather than a mana cost (CR 118.9).
+    pub fn any_given_spell_cost(&self) -> bool {
+        (self.rules.iter()).any(|(_, r)| gx_prog::player_rule::gives_cost(r))
+    }
+
     /// Whether some given static changes what spells cost (CR 601.2f, 611.2a).
     pub fn any_given_costs(&self) -> bool {
         !self.costs.is_empty()
@@ -318,6 +323,11 @@ impl Statics {
     /// Whether some given static is a way to cast its card.
     pub fn any_way(&self) -> bool {
         !self.ways.is_empty()
+    }
+
+    /// The abilities given that have a casting record, in the order of their routines, and those records.
+    pub fn ways(&self) -> impl Iterator<Item = (u16, &gx_prog::casting::Casting)> {
+        self.ways.iter().map(|(r, c)| (*r, c))
     }
 
     /// The condition code and argument of static `i` of card id `card`.

@@ -37,7 +37,7 @@ use gx_state::store::ObjRef;
 
 use super::super::{
     FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, Way, affinity, ask, candidates, costmods, costs,
-    flag, kick, total, turn_bound,
+    flag, kick, required_cost, total, turn_bound,
 };
 use super::{alt_record, face_of, printed_testable_for, ruled};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander, stall};
@@ -92,6 +92,7 @@ pub(in crate::control::cast) fn alt_castable<
 }
 
 /// [`alt_castable`] for the alternative cost of the face's own.
+#[inline(always)]
 pub(super) fn own_castable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -151,7 +152,7 @@ pub(super) fn own_castable<
 
 /// Whether the face can be cast now for the cost of `rec`, which the search knows as `way`, instead of its mana
 /// cost.
-fn at_cost<
+pub(super) fn at_cost<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -185,6 +186,10 @@ fn at_cost<
     // CR 118.9: the alternative cost replaces the mana cost, including `{X}`.
     spell = rec.price(spell);
     spell.cost = total::with_generic(spell.cost, tax);
+    // Engine point (CR 118.9d): wrong, only the mana cost has the permission's mana beside it.
+    if memo.more != [0; 8] && !gx_state::mutant::on("permit-mana-beside-the-mana-cost-alone") {
+        spell = required_cost::with_pips(&spell, &memo.more);
+    }
     if instant {
         spell.timing = Timing::Instant;
     }
@@ -192,6 +197,25 @@ fn at_cost<
     let ok = pays(cx, seat, (slot, card, face), &spell, &rec.alt, memo);
     memo.way = None;
     ok
+}
+
+/// Whether the card can be cast now for the cost `at` that an effect names which has it cast as it resolves (CR 118.9):
+/// the timing is not asked (CR 608.2g).
+pub(super) fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    id: (u8, u16, u16, u8),
+    at: ruled::RecAt,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some(rec) = ruled::cost(prog, at, (id.2, id.3)) else {
+        return Ok(false);
+    };
+    let way = (&rec, Way::Given(at, 0));
+    if prog.has_cost_mods() {
+        at_cost(cx, id, way, false, &mut Listing::<true, true>::new(), true)
+    } else {
+        at_cost(cx, id, way, false, &mut Listing::<false, true>::new(), true)
+    }
 }
 
 /// Whether it is `seat`'s own declare blockers step (CR 509, 702.190a).
@@ -251,7 +275,12 @@ fn pays<
     // A walk without what the leg taps leaves out its abilities with no `{T}`, and those that give up
     // another permanent for them (CR 601.2g).
     let tap = l.kind == leg::TAP_UNTAPPED && memo.contested();
-    Ok(tap && memo.asks(cx, (seat, slot, face), None))
+    // Engine point (CR 118.9, 601.2g): wrong, such a cost takes the cards that are there before its mana.
+    let now = gx_state::mutant::on("alternative-cost-takes-what-is-there");
+    // CR 701.59b: nobody chooses to collect evidence that the graveyard does not hold as it is.
+    let waits = !now && l.part().takes != gx_prog::part::Takes::Sum;
+    let more = tap || waits && super::super::required_cost::refilled(cx, seat, l)?;
+    Ok(more && memo.asks(cx, (seat, slot, face), None))
 }
 
 /// Whether a flashback cost's non-mana leg `l` can be paid beside `spell`'s

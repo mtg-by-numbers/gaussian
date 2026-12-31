@@ -29,7 +29,7 @@ pub(super) fn line(
             colours,
             amount,
             identity: false,
-        } => pick(colours, *amount, class, c, t),
+        } => pick(colours, *amount, class, None, c, t),
         Effect::AddManaCounted { mana, per, count } => {
             super::counted(*mana, *per, count, class, c, t)
         }
@@ -53,12 +53,32 @@ fn word(m: Mana, n: u8, class: u8, c: &mut Compiled) -> Result<usize, Refusal> {
     Ok(off)
 }
 
+/// One mana of a type that the tap made (CR 106.12a): a choice among the six, where those it did not make can't be
+/// chosen ([`gx_prog::op::OPTION_BARRED`]), so that one type left is asked of nobody. `ctx.event_b` has a bit for
+/// each type made.
+pub(super) fn of_tap(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    use Mana::{B, C, G, R, U, W};
+    if !t.trigger {
+        return Err("compile:mana of the tapped type".into());
+    }
+    let r = t.reg()?;
+    t.lines.push(format!("SUB r{r}, #63, ctx.event_b"));
+    t.lines.push(format!(
+        "MUL r{r}, r{r}, #{}",
+        1u32 << gx_prog::op::OPTION_BARRED
+    ));
+    t.lines.push(format!("ADD r{r}, r{r}, {}", t.mana_seat()));
+    pick(&[W, U, B, R, G, C], 1, 0, Some(r), c, t)
+}
+
 /// One choice among `colours`, as the effect resolves (CR 106.1, 608.2d): `CHOOSE_VALUE`, then
-/// per option an `EQ`, a `JUMP_IF_NOT` over its `ADD_MANA`, and a `JUMP` to the end.
+/// per option an `EQ`, a `JUMP_IF_NOT` over its `ADD_MANA`, and a `JUMP` to the end. The register `barred` holds the
+/// chooser and the options that can't be chosen.
 pub(super) fn pick(
     colours: &[Mana],
     amount: u8,
     class: u8,
+    barred: Option<u8>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -71,10 +91,10 @@ pub(super) fn pick(
         .map(|&m| word(m, amount, class, c))
         .collect::<Result<Vec<_>, _>>()?;
     let (d, e) = (t.reg()?, t.reg()?);
+    let who = barred.map_or_else(|| t.mana_seat().to_string(), |r| format!("r{r}"));
     t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, {}",
+        "CHOOSE_VALUE r{d}, #{}, {who}",
         gx_prog::op::OPTION_BASE + n,
-        t.mana_seat()
     ));
     let mut ends = Vec::new();
     for (i, off) in offs.iter().enumerate() {

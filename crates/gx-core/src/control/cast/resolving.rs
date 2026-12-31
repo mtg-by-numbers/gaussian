@@ -141,22 +141,20 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let from =
         crate::target::code_of(slot.zone, cx.g.regions().n).unwrap_or(crate::exec::zone_code::HAND);
     let any_type = !free && flags & cast_flag::ANY_TYPE != 0;
-    super::ban::casting(
+    let leave = super::Spend::of(any_type, false);
+    let was = core::mem::replace(&mut cx.env.spend_for, leave);
+    let said = super::ban::casting(
         cx,
         seat,
         (card.slot, slot.card, face, mode, from),
         spell.x != 0,
         |cx| {
-            super::origin::testable_any(
-                cx,
-                seat,
-                (card.slot, slot.card),
-                &spell,
-                (!free, any_type),
-                face,
-            )
+            let at = (card.slot, slot.card);
+            super::origin::testable(cx, seat, at, &spell, !free, face)
         },
-    )
+    );
+    cx.env.spend_for = was;
+    said
 }
 
 /// Casts `card` transformed during a resolution (CR 310.12b, 712.8a, 608.2g):
@@ -195,7 +193,8 @@ pub fn begin_resolving_transformed<
 /// 118.9; 608.2g: no timing test). The cast-as mode [`super::origin::MADNESS`]
 /// makes stage `TOTAL` lock that cost (`origin::base`). A card whose cost, with
 /// its targets, cannot be paid is not cast (05 "no dead end"), and the
-/// trigger then puts it into its owner's graveyard.
+/// trigger then puts it into its owner's graveyard. So is a card cast for the cost that an effect names
+/// ([`Env::cost_for`](super::super::Env::cost_for)), which `begin::open` writes into the frame.
 pub fn begin_resolving_madness<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -212,10 +211,10 @@ pub fn begin_resolving_madness<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     }
     let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;
     // A half or an inset keeps its own mode, and the frame says what it is cast for.
-    if mode == cast_as::NORMAL {
-        r.cast_as = super::origin::MADNESS;
-    } else {
-        r.price |= super::price::MIRACLE;
+    match cx.env.cost_for {
+        Some(_) => {}
+        None if mode == cast_as::NORMAL => r.cast_as = super::origin::MADNESS,
+        None => r.price |= super::price::MIRACLE,
     }
     begin::open(cx, r)
 }

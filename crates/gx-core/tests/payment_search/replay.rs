@@ -4,6 +4,7 @@ use gx_core::payment::search::{Ask, Move, Plan, Use};
 use gx_core::payment::table::{Goes, OWN, Own, Row, Set, State, Sum, Zone, flag, how};
 use gx_state::event::mana;
 
+use super::deal::meets;
 use super::slow::{affords, alone, unit_pays};
 
 macro_rules! must {
@@ -248,13 +249,19 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
             gone |= x;
         }
     }
-    let there = |p: &Sum| p.there(&s) & !if p.taps() { taps } else { gone };
+    let there = |p: &Sum| p.there(&s) & !if p.taps { taps } else { gone };
+    // Counters: the plan names no objects for them, all that is there gives its own.
+    let spares = play.sum.filter(|p| p.spares());
     must!(
-        plan.sum & !play.sum.map_or(0, there) == 0 && play.sum.is_none_or(|p| p.pays(plan.sum)),
+        spares.is_none_or(|p| meets(p, p.there(&s))),
+        "the counters are not there"
+    );
+    must!(
+        spares.is_some() && plan.sum == 0 || plan.sum & !play.sum.map_or(0, there) == 0 && play.sum.is_none_or(|p| meets(p, plan.sum)),
         "the total is not there: {:b}",
         plan.sum
     );
-    if play.sum.is_some_and(|p| !p.taps()) {
+    if play.sum.is_some_and(|p| !p.taps) {
         gone |= plan.sum;
     }
     let near = |(set, n): (u32, u8)| (set & (s.field | s.hand)).count_ones() >= n.into();

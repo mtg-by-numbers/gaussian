@@ -112,6 +112,17 @@ pub(in crate::control) fn without<
     Ok(left >= u32::from(owed(cx, at)))
 }
 
+/// Takes the pick of the object in `si` off the list at `at`, which counts it: it can be picked again.
+pub(in crate::control) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    si: usize,
+) -> Result<(), StepError> {
+    let bit = at + SET + si / 8;
+    let b = cx.read(bit, 1);
+    cx.set(bit, 1, b & !(1 << (si % 8)))
+}
+
 /// How many more the list at `at` has to pick.
 pub(in crate::control) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -184,6 +195,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<Flow, StepError> {
     super::pull_chars(cx)?;
     let at = usize::from(f.at);
+    if activate::costs::among::settle(cx, (at, paid))? {
+        return Ok(Flow::Continue);
+    }
     if cx.read(at + PICKED, 1) < cx.read(at + MAX, 1) && open_set(cx, at).iter().any(|&w| w != 0) {
         let seat = cx.read(at + super::SEAT, 1) as u8;
         return Ok(Flow::Decide(Ask {

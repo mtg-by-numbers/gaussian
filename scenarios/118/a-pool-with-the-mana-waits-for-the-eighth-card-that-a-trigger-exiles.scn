@@ -1,0 +1,80 @@
+# A pool holds the mana that a trigger asks for beside eight cards of the graveyard (Oracle id 70773879), which
+# has seven. An artifact (Oracle id 8d02b297) sacrifices a creature for mana nobody needs, which is the eighth.
+scenario a-pool-with-the-mana-waits-for-the-eighth-card-that-a-trigger-exiles
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost mana oracle
+def "Stand-in Sorceress" oracle 70773879-b773-4e81-99ca-8f4bba478962
+def "Stand-in Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "BlueLand" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "BlackLand" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Sorceress" as @u
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "BlueLand" as @u1
+card p1 battlefield "BlueLand" as @u2
+card p1 battlefield "BlackLand" as @b1
+card p1 battlefield "BlackLand" as @b2
+card p1 battlefield "Plain Field" as @w1
+card p1 battlefield "Plain Field" as @w2
+card p1 battlefield "Plain Field" as @w3
+card p1 battlefield "Plain Field" as @w4
+card p1 graveyard "Plain Field" as @g1
+card p1 graveyard "Plain Field" as @g2
+card p1 graveyard "Plain Field" as @g3
+card p1 graveyard "Plain Field" as @g4
+card p1 graveyard "Plain Field" as @g5
+card p1 graveyard "Plain Field" as @g6
+card p1 graveyard "Plain Field" as @g7
+card p1 library "Plain Field" x 8
+card p2 library "Plain Field" x 8
+card p3 library "Plain Field" x 8
+card p4 library "Plain Field" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 activate @u1
+p1 activate @u2
+p1 activate @b1
+p1 activate @b2
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 activate @w4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 activate @altar ability 0
+p1 choose @bear
+p1 choose done
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 choose @g6
+p1 choose @g7
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @u
+zone @bear exile

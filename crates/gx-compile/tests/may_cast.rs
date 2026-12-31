@@ -49,6 +49,7 @@ fn hand_cast(free: bool) -> Effect {
         by: gx_ir::filter::PlayerRef::You,
         set,
         free,
+        instead: None,
         count: 1,
         into_exile: None,
         plays: false,

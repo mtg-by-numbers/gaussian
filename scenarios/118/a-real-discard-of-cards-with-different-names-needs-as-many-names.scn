@@ -1,0 +1,26 @@
+# The Sphinx's cost has its player discard three cards with different names. Four cards in the hand have two names
+# between them, so the ability can't be activated (CR 118.3).
+scenario a-real-discard-of-cards-with-different-names-needs-as-many-names
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost discard names oracle multiplayer
+def "Test Sphinx" oracle 06d60b71-a9f9-4a7f-ad69-15d760b6e5c3
+def "Test Bear" oracle bb52b3c3-09f0-4506-b7c0-250ab0b91866
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+mana p1 {U}{U}{C}
+card p1 battlefield "Test Sphinx" as @s
+card p1 hand "Test Bear" x 2
+card p1 hand "Test Shambler" x 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @s

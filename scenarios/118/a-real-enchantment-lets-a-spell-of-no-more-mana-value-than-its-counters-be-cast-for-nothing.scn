@@ -1,0 +1,44 @@
+# Two time counters: one spell of mana value 2 can be cast for {0} each turn, so can a card without a mana cost,
+# whose mana value is 0, and one of mana value 4 can not. The use is gone then.
+scenario a-real-enchantment-lets-a-spell-of-no-more-mana-value-than-its-counters-be-cast-for-nothing
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost cast oracle multiplayer
+def "Stand-in Clock" oracle e4b3e0af-5caa-47c1-b5be-c56a875cbb15
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Relic" oracle 867f0cdf-cf75-40f0-bf1e-ccb92e55e9a3
+
+[setup]
+card p1 battlefield "Stand-in Clock" as @src counter time 2
+card p1 hand "Stand-in Bear" as @a
+card p1 hand "Stand-in Bear" as @b
+card p1 hand "Stand-in Giant" as @c
+card p1 hand "Stand-in Relic" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+castable @b
+castable @d
+not-castable @c
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+not-castable @b
+not-castable @c
+not-castable @d

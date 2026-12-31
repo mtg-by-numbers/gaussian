@@ -1,0 +1,68 @@
+# Two permanents let p1 cast artifact spells from the graveyard, one of them for three life more: p1 says which is used.
+# At two life the cast is by the other, and nothing is asked.
+scenario a-real-permission-with-a-cost-is-named-only-while-it-can-be-paid
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Prince" oracle 2d44bdd2-aa31-415a-be71-d9e98ef12334
+def "Stand-in Engine" oracle 75348d55-99cd-4dab-97be-1f818c43a69d
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Prince" as @src
+card p1 battlefield "Stand-in Engine" as @other
+card p1 graveyard "Stand-in Myr" as @a
+card p1 graveyard "Stand-in Ring" as @b
+mana p1 {G}{G}{G}
+life p1 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a as grave-limited
+
+[expect]
+decision p1 choose
+offered choose @src
+offered choose @other
+
+[actions]
+p1 choose @src
+
+[expect]
+life p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+counter @a finality 1
+untapped @a
+
+[actions]
+p1 cast @b as grave-limited
+
+[expect]
+zone @b stack
+life p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+counter @b finality 0

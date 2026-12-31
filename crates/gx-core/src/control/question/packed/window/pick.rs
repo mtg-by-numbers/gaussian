@@ -30,7 +30,15 @@ pub(in crate::control) fn dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         part,
         done: u8::try_from(done).ok()?,
     };
-    let w = Window::read_under(cx, f, Some(rest)).ok()?;
+    let w = Window::read_under(
+        cx,
+        f,
+        Known {
+            rest: Some(rest),
+            said: None,
+        },
+    )
+    .ok()?;
     if w.b.rest == 0 {
         return None;
     }

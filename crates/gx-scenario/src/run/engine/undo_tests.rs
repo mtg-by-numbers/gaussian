@@ -63,6 +63,7 @@ mod given_keyword;
 mod given_suspend;
 mod giver_cost;
 mod granted_limit;
+mod hand_price;
 mod harmonize;
 mod held_while_out;
 mod how_it_came;

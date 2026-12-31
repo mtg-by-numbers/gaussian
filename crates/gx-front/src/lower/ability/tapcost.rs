@@ -10,6 +10,7 @@
 //! | `ChangeTapState { tapped: false, selections: [a set, choose: Exactly(Constant n)] }` | `UntapTapped { count, set }` (CR 701.26b) |
 //! | `ChangeTapState { tapped: true, selections: [`One(AttachedTo(Source))`, choose: null] }` | `TapHost` ("tap enchanted creature", CR 701.26a) |
 //! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set, of: Neither }`, or `Crew` in a crew ability ([`crewed`]) |
+//! | `Constrained { constraints: [different names, a common name or owner, or one total mana value >= N], part }` | `Together { part, how }` |
 //! | `Teamwork(N)` | `TapPower { power: N, set: creatures you control, of: Neither }` (CR 702.194a) |
 //! | `Mechanic { mechanic: Saddle, amount: N }` ([`saddle`]) | an activated ability at sorcery speed: `TapPower { power: N, set: other creatures you control, of: Saddle }`, then `BecomeSaddled` |
 //!
@@ -30,7 +31,7 @@ use super::super::filter::set;
 use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits};
-use gx_ir::cost::{Cost, CostPart, PowerTap};
+use gx_ir::cost::{Cost, CostPart, PowerTap, Together};
 use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
@@ -41,7 +42,7 @@ pub(super) fn part(k: &str, a: &Value) -> Option<Result<CostPart, Refusal>> {
         // `tapped: false` of the source is the shared arm's "untap this" (CR 107.6).
         "ChangeTapState" if taps(a) => Some(tap(a)),
         "ChangeTapState" => untap(a),
-        "Constrained" => Some(power(a)),
+        "Constrained" => Some(together(a).unwrap_or_else(|| power(a))),
         // CR 702.194a: teamwork N taps creatures the caster controls.
         "Teamwork" => Some(
             (a.int().and_then(|n| u8::try_from(n).ok()))
@@ -210,6 +211,31 @@ pub(super) fn crewed(a: Ability, crew: bool) -> Ability {
         }
         a => a,
     }
+}
+
+/// A cost part whose objects have to go together in one way; `None` for what [`power`] reads.
+fn together(a: &Value) -> Option<Result<CostPart, Refusal>> {
+    let [c] = field(a, "constraints").arr()? else {
+        return None;
+    };
+    let how = match (c.str(), c.obj()) {
+        (Some("DifferentNames"), _) => Together::DifferentNames,
+        (_, Some([(k, of)])) if k == "CommonProperty" => match of.str() {
+            Some("Names") => Together::SameName,
+            Some("Owners") => Together::OneOwner,
+            _ => return None,
+        },
+        (_, Some([(k, t)]))
+            if k == "TotalProperty"
+                && field(t, "property").str() == Some("ManaValue")
+                && field(t, "comparison").str() == Some("GreaterOrEqual") =>
+        {
+            Together::ManaValue(constant(field(t, "amount"))?)
+        }
+        _ => return None,
+    };
+    let part = super::costs::cost_part(field(a, "part")).map(Box::new);
+    Some(part.map(|part| CostPart::Together { part, how }))
 }
 
 /// Crew N's cost (CR 702.122a): "tap any number of untapped objects of the

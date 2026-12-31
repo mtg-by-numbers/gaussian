@@ -373,6 +373,7 @@ fn earlier_exiled_effect(seat: PlayerRef, until: Duration) -> Effect {
             scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
             changes: vec![Change::PlayFromExile {
                 cards: Box::new(cards),
+                spells: Box::new(Filter::Any),
                 lands: true,
                 casts: true,
                 any_mana_type: false,

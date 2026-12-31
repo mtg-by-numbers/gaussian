@@ -70,6 +70,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Scenario | Proves |
 |---|---|
 | A cost that taps three untapped permanents: the source counts itself, a tapped one cannot pay, a sick creature can | 602.2b |
+| An ability that an Equipment gave and whose cost sacrifices it is not offered where only that Equipment can make the mana, whatever other ability the creature then has in its place | 602.2b |
 | A cost that returns an artifact you control to its owner's hand: you choose it, it moves as the cost is paid, an opponent's does not count | 602.2b |
 | A cost that exiles a creature you control: you choose it, it is exiled as the cost is paid | 602.2b, 406.2 |
 | A cost that exiles two creature cards from your graveyard: three between two graveyards are not enough, with two you choose them and they are exiled as the cost is paid | 602.2b, 406.2 |

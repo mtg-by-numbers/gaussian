@@ -16,9 +16,8 @@
 //! end:
 //! ```
 //!
-//! A mana ability refuses it (`engine:counted pick in a mana ability`,
-//! `layout::abilities`): its frame keeps no register across a pick, so the
-//! loop would not end. The mana potential therefore never meets this layout.
+//! A mana ability keeps the units left past each pick (`gx-core` `control::activate::stages`), and its mana
+//! is read back from this layout (`potential::each::counted`): the loop is the last thing the ability does.
 
 use super::{GENERIC, MOST};
 use crate::filter::Refusal;

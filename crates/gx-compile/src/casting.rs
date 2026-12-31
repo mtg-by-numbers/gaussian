@@ -239,6 +239,12 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
             | CostPart::RevealHand
             | CostPart::PayEnergy(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::RemoveCounters {
+                from: ObjSet::Zone { .. },
+                ..
+            }
+            // CR 701.61a: a forage, the one choice of costs that is a part.
+            | CostPart::OneOf(_)
                 if !has_leg =>
             {
                 alt = xlife::at_cast(part, st, "engine:alternative cost")?;
@@ -280,34 +286,62 @@ fn check_symbols(row: &crate::layout::Row) -> Result<(), Refusal> {
 /// Adds to `rows` a cost the face gives to other spells (CR 118.9): what an alternative cost of its own
 /// would be, under a flag that no way to cast the card has.
 pub(crate) fn given(
-    c: &gx_ir::change::GivenCost,
+    (c, added): (&gx_ir::change::GivenCost, bool),
     st: &Subtypes,
     rows: &mut Rows,
 ) -> Result<(), Refusal> {
-    use gx_ir::change::GivenCost;
-    let r = match c {
-        GivenCost::Parts(c) => prog::Casting {
-            flags: flag::GIVEN,
-            ..alternative(c, st)?
-        },
-        GivenCost::LifeOfManaValue => prog::Casting {
-            flags: flag::GIVEN | flag::MANA_VALUE,
-            alt: gx_prog::spell::Leg {
-                kind: leg::LIFE,
-                ..prog::Casting::NONE.alt
-            },
-            ..Default::default()
-        },
-        GivenCost::ManaOfManaValue => prog::Casting {
-            flags: flag::GIVEN | flag::MANA_VALUE,
-            ..Default::default()
-        },
-    };
+    let mut r = record_of(c, st)?;
+    if added {
+        // CR 118.8: such a cost is one part that is no mana, the same for every spell.
+        if r.of_mana_value() || r.alt.kind == 0 || r.pips != [0; 8] || r.x != 0 {
+            return Err("engine:cost beside a spell's own".into());
+        }
+        r.flags |= flag::PRINTED;
+    }
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
     }
     rows.records.push(r);
     Ok(())
+}
+
+/// The record of a cost that is given to a spell rather than its mana cost (CR 118.9).
+pub(crate) fn record_of(
+    c: &gx_ir::change::GivenCost,
+    st: &Subtypes,
+) -> Result<prog::Casting, Refusal> {
+    use gx_ir::change::GivenCost;
+    let of_value = |kind| prog::Casting {
+        flags: flag::GIVEN | flag::MANA_VALUE,
+        alt: gx_prog::spell::Leg {
+            kind,
+            ..prog::Casting::NONE.alt
+        },
+        ..Default::default()
+    };
+    Ok(match c {
+        GivenCost::Parts(c) => prog::Casting {
+            flags: flag::GIVEN,
+            ..alternative(c, st)?
+        },
+        GivenCost::LifeOfManaValue => of_value(leg::LIFE),
+        GivenCost::EnergyOfManaValue => of_value(gx_prog::spell_legs::PAY_ENERGY),
+        GivenCost::ManaOfManaValue => of_value(prog::Casting::NONE.alt.kind),
+    })
+}
+
+/// The record of `n` generic mana that a spell costs more than its own cost (CR 601.2f).
+pub(crate) fn more(n: u8) -> prog::Casting {
+    let mut r = prog::Casting {
+        flags: flag::GIVEN | flag::PRINTED,
+        ..Default::default()
+    };
+    // Wrong compile (scenario mutant, CR 601.2f): the spell costs one mana more, whatever the text says.
+    r.pips[gx_prog::spell::GENERIC] = match crate::toggle::on("permit-costs-one-more") {
+        true => 1,
+        false => n,
+    };
+    r
 }
 
 /// Compiles the way to cast `x` of a face with the mana cost `own` into `row`: that cost is a part

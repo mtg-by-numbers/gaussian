@@ -123,7 +123,10 @@ fn without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if met.triggers {
         // What the "tapped for mana" rows added for this source goes with it.
-        for w in manatrig::alone(cx, seat, slot)? {
+        let Some(alone) = manatrig::alone(cx, seat, slot)? else {
+            return Ok(None);
+        };
+        for w in alone {
             if !(0..unit::count(w)).all(|_| unmerge_unit(&mut s.cells, unit::key_of(w))) {
                 return Ok(None);
             }

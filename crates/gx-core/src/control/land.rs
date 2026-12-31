@@ -26,6 +26,7 @@
 //!   zero, and CR 117.5's loop runs again before the next decision.
 
 use gx_prog::player_rule::{gate, kind};
+use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -555,9 +556,13 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .get(usize::from(slot))
         .is_some_and(|s| s.zone == exile)
     {
+        let by = permit::used(cx, seat, at, None);
+        // CR 614.1d: a permission may say that its land enters tapped.
+        if by.tapped {
+            ev = ev.with_b(ev.b | enter_face::TAPPED);
+        }
         // CR 601.3, 305.1: a permission to play one card is used up by the land.
-        let one = permit::used(cx, seat, at, None);
-        permit::use_up(cx, one)?;
+        permit::use_up(cx, by.one)?;
     }
     priority::after_action(cx, f)?;
     // Engine point (CR 405.6d): the land play is put on the stack.

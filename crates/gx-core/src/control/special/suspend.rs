@@ -30,7 +30,7 @@ use gx_state::zone;
 use gx_view::sba_cand::counter;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{affordable_legs, land};
+use super::{Afford, affordable, land};
 use crate::legal::{Sink, class, code};
 
 /// Synthetic cost-ability key of suspend's special action, from the engine
@@ -152,14 +152,14 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    pot: &mut Option<crate::mana::Supply>,
+    pot: &mut Option<Afford>,
 ) -> Result<Option<Pips>, StepError> {
     let Some(cost) = crate::control::cast::suspend::could_begin(cx, seat, slot)? else {
         return Ok(None);
     };
     let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
     let legs = card.map_or(&[][..], |c| cx.env.derive.prog.suspend_flex(c));
-    Ok(affordable_legs(cx, (seat, COST_KEY_SUSPEND), (slot, cost, legs), pot)?.then_some(cost))
+    Ok(affordable(cx, (seat, COST_KEY_SUSPEND), (slot, cost, legs), pot)?.then_some(cost))
 }
 
 /// Collects the hand slots that may hold a suspend, foretell, or plot card in

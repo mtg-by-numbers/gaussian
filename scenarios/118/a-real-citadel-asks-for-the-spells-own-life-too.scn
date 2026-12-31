@@ -1,0 +1,31 @@
+# Life equal to the mana value, 5, is paid rather than the mana cost, and the 3 life the spell asks for as well: 8 life pays
+# both, 7 does not.
+scenario a-real-citadel-asks-for-the-spells-own-life-too
+cites 118.3 118.9d
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+engine-only "the op takes a life away between two listings: what is offered is what is asked, and the same casts are played in the boards beside this one"
+def "Stand-in Citadel" oracle 2bd111bb-ce02-414c-b5b7-e0e037d8d96b
+def "Stand-in Boon" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Stand-in Bear" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Citadel"
+card p1 library "Stand-in Boon" as @a
+card p2 battlefield "Stand-in Bear"
+card p2 battlefield "Stand-in Forest"
+life p1 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a top-limited
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+not-castable-as @a top-limited

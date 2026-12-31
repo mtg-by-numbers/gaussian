@@ -27,7 +27,9 @@ pub(crate) use class::spells;
 use super::{Compiled, Text};
 use crate::filter::{Refusal, RiderKey};
 use gx_ir::effect::{Effect, Mana};
+use gx_ir::filter::PlayerRef;
 use gx_ir::mana::{Gives, ManaMore, Mark};
+use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 
 /// The five colours in W U B R G order (CR 105.1).
@@ -89,7 +91,7 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     let class = class::of(x.only.as_ref(), t.st)?;
     if let [(Mana::Any, n)] = x.mana[..] {
         // One colour for all of it, chosen as the effect resolves (CR 106.1, 608.2d).
-        return classed::pick(&FIVE, n, class, c, t);
+        return classed::pick(&FIVE, n, class, None, c, t);
     }
     if any_units > 1 {
         return each_unit(any_units, class, c, t);
@@ -292,7 +294,36 @@ pub(super) fn is_line(e: &Effect) -> bool {
             | Effect::AddManaOnly(..)
             | Effect::AddManaMarked(..)
             | Effect::AddManaFor(..)
+            | Effect::AddManaOfTap
     )
+}
+
+/// The constant mana that `x` adds for every player alike, where it does no more (CR 106.4).
+pub(crate) fn for_each(x: &ForEach) -> Option<&Effect> {
+    let [Effect::AddManaFor(PlayerRef::Bound(b), made)] = &x.body[..] else {
+        return None;
+    };
+    (x.seats == Seats::All && *b == x.binding && matches!(**made, Effect::AddMana(_)))
+        .then_some(&**made)
+}
+
+/// Compiles "each player adds" ([`for_each`]) as the controller's own mana and a loop over the others: a payment reads
+/// the first and passes the second over (CR 106.4, 605.3b). The pools fill at once, whoever is first.
+pub(super) fn each_player(
+    x: &ForEach,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<bool, Refusal> {
+    let Some(made) = for_each(x) else {
+        return Ok(false);
+    };
+    line_of(made, c, t)?;
+    let others = ForEach {
+        seats: Seats::Opponents,
+        ..x.clone()
+    };
+    super::players::line(&others, c, t)?;
+    Ok(true)
 }
 
 /// Mana-producing effects (CR 106.1, 106.3, 106.6).
@@ -319,6 +350,7 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             classed::line(made, class::of(Some(only), t.st)?, c, t)?;
         }
         // CR 106.4: that player's pool, and that player's choice of the type.
+        Effect::AddManaOfTap => classed::of_tap(c, t)?,
         Effect::AddManaFor(who, made) => {
             let to = super::value::player(who, t)?;
             t.mana_to = (!crate::toggle::on("mana-for-the-controller")).then_some(to);

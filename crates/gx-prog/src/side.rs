@@ -10,6 +10,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::casting::Casting;
 use crate::filter::Filter;
 use crate::spell::{Cond, CountRead, Leg};
 
@@ -137,12 +138,17 @@ pub struct Permit {
     pub cast_only: bool,
     /// What the cast costs ([`price`]).
     pub price: u8,
+    /// The cost that is paid rather than the mana cost, of a permission of [`price::COST`]
+    /// ([`Casting::given`](crate::casting::Casting::given)).
+    pub cost: Casting,
     /// The spells it covers; `None` for any.
     pub spells: Option<Filter>,
     /// It holds only while this does, with its player as "you"; [`Cond::NONE`] for always.
     pub cond: Cond,
     /// A spell cast by it is exiled instead of being put into a graveyard (CR 614.1a).
     pub into_exile: bool,
+    /// A land played by it enters tapped (CR 614.1d).
+    pub tapped: bool,
     /// It covers each card exiled with the object its mark names, now and later (CR 607.2a, 611.2c);
     /// else that object itself.
     pub exiled_with: bool,
@@ -161,9 +167,11 @@ impl Permit {
         until: until::END_OF_TURN,
         cast_only: false,
         price: price::OWN,
+        cost: Casting::NONE,
         spells: None,
         cond: Cond::NONE,
         into_exile: false,
+        tapped: false,
         exiled_with: false,
         one: false,
     };
@@ -212,4 +220,6 @@ pub mod price {
     pub const TWO: u8 = 4;
     /// Its Adventure face's own mana cost, and as an Adventure alone (CR 716.3).
     pub const ADVENTURE: u8 = 5;
+    /// Another cost rather than its mana cost ([`Permit::cost`](super::Permit::cost); CR 118.9).
+    pub const COST: u8 = 6;
 }

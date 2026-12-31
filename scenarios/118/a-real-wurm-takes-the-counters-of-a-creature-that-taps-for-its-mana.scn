@@ -1,0 +1,36 @@
+# The last green mana comes from the creature that holds the six counters. It taps, stays, and its counters pay.
+scenario a-real-wurm-takes-the-counters-of-a-creature-that-taps-for-its-mana
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost counters graveyard oracle
+def "Stand-in Wurm" oracle 01635d21-aeda-4754-9d94-68fcd0cd6556
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 graveyard "Stand-in Wurm" as @wurm
+card p1 battlefield "Stand-in Elf" as @elf counter +1/+1 6
+mana p1 {G}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @wurm yard-cost
+
+[actions]
+p1 cast @wurm as yard-cost
+p1 activate @elf ability 0
+p1 choose @elf
+p1 choose @elf
+p1 choose @elf
+p1 choose @elf
+p1 choose @elf
+p1 choose @elf
+
+[expect]
+zone @wurm stack
+tapped @elf
+counter @elf +1/+1 0

@@ -1,0 +1,48 @@
+# 36a9de4c with two tapped creatures: one is sacrificed for the {W}, and the last one is kept to untap.
+scenario a-real-cost-keeps-the-last-tapped-creature-it-untaps
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 36a9de4c-8073-475d-8679-e50844eef09e
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+
+[setup]
+card p1 battlefield "Card A" as @f
+card p1 battlefield "Card C" as @s
+card p1 battlefield "Card B" as @t tapped
+card p1 battlefield "Card B" as @u tapped
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @f 0
+
+[actions]
+p1 activate @f ability 0
+
+[expect]
+offered activate @s
+
+[actions]
+p1 activate @s
+p1 choose @u
+
+[expect]
+not-offered activate @s
+tapped @t
+
+[actions]
+p1 choose done
+p1 choose @t
+
+[expect]
+untapped @t
+zone @u graveyard
+tapped @f

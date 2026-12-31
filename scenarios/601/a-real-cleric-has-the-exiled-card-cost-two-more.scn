@@ -1,0 +1,84 @@
+# A card taken from a hand costs its owner {2} more for as long as it is in exile: {1}{G} is paid with four lands, not with three.
+scenario a-real-cleric-has-the-exiled-card-cost-two-more
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost permission oracle
+def "Stand-in Cleric" oracle 8c4d7cbc-9cfc-4f0a-8844-e458ab806056
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Cleric" as @c
+card p2 hand "Stand-in Bear" as @a
+card p2 hand "Stand-in Forest" as @l
+mana p1 {W}{W}{W}
+card p2 battlefield "Stand-in Forest" as @f1
+card p2 battlefield "Stand-in Forest" as @f2
+card p2 battlefield "Stand-in Forest" as @f3
+card p2 battlefield "Stand-in Forest" as @f4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+not-offered choose @l
+offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a exile
+not-castable-as @a held-cost
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+castable-as @a held-cost
+
+[actions]
+p2 op TAP @f1
+
+[expect]
+not-castable-as @a held-cost
+
+[actions]
+p2 op UNTAP @f1
+p2 activate @f1
+p2 activate @f2
+p2 activate @f3
+p2 activate @f4
+p2 cast @a as held-cost
+
+[expect]
+zone @a stack
+pool p2 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a battlefield
+controller @a p2

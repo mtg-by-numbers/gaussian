@@ -333,6 +333,7 @@ impl super::Mutation {
         match self {
             Self::EngMutate(m) => super::eng_mutate::toggle(m),
             Self::WhenYouDoAct(m) => Some(super::when_you_do_act::toggle(m)),
+            Self::GiverCost(m) => super::giver_cost::toggle(m),
             Self::EngCaused(m) => super::eng_caused::toggle(m),
             Self::EngEarlierTurns(m) => super::eng_earlier_turns::toggle(m),
             Self::EngWatchRecords(m) => super::eng_watch_records::toggle(m),

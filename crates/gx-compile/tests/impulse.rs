@@ -252,7 +252,7 @@ fn a_held_permission_says_how_it_is_cast() {
         ((true, AnyType), price::ANY_TYPE),
         ((false, AnyColour), price::ANY_COLOUR),
     ] {
-        let b = held((PlayerRef::You, PlayerRef::You), GrantUntil::WhileThere, terms);
+        let b = held((PlayerRef::You, PlayerRef::You), GrantUntil::WhileThere, terms.clone());
         let want = Permit { until: until::WHILE_THERE, cast_only: terms.0, price, ..Permit::PLAIN };
         assert_eq!(window(&b), (w::CONTROLLER.put(1), want), "{terms:?}");
         assert!(impulse(&b).expect("compiles").1);
@@ -283,9 +283,9 @@ fn hidden(owner: PlayerRef, until: GrantUntil, terms: (bool, GrantPrice)) -> Bod
 fn face_down_and_any_colour_are_told_apart() {
     let you = PlayerRef::You;
     let (none, colour) = ((false, GrantPrice::Own), (false, GrantPrice::AnyColour));
-    for (flags, price) in [(none, price::OWN), (colour, price::ANY_COLOUR)] {
+    for (flags, price) in [(none.clone(), price::OWN), (colour, price::ANY_COLOUR)] {
         for (down, b) in [
-            (0, held((you, you), GrantUntil::WhileThere, flags)),
+            (0, held((you, you), GrantUntil::WhileThere, flags.clone())),
             (1, hidden(you, GrantUntil::WhileThere, flags)),
         ] {
             let (win, p) = window(&b);

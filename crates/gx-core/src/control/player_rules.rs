@@ -48,9 +48,9 @@ pub(crate) struct Found {
     /// The full `ObjRef` word of the permanent, or of the effect's source (`CeRecord::src`).
     pub(crate) obj: u32,
     /// Whether the seat controls that permanent, or is the player whom the effect gave the rules.
-    own: bool,
+    pub(crate) own: bool,
     /// The card and face whose rules count ([`rules_of`]).
-    at: (u16, u8),
+    pub(crate) at: (u16, u8),
     /// The timestamp of the rules (CR 613.7a, 613.7b): the permanent's or the effect's. For rules that
     /// something gives the permanent it is exact only for a hand size ([`given_since`]), the one kind
     /// whose order matters (CR 613.11).

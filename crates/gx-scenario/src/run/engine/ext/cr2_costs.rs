@@ -100,6 +100,8 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         "yard" => return Some((YARD, 0)),
         // CR 702.37c, 702.168a: face down by the same, and with retrace.
         "yard-face-down" => return Some((cast_as::FACE_DOWN, 0)),
+        // CR 708.4, 601.3: by a permission that is spent or has a cost (`top_permit::down::TURN_FACE`).
+        "limited-face-down" => return Some((cast_as::FACE_DOWN, 8)),
         "retrace-face-down" => return Some((cast_as::FACE_DOWN, 14)),
         "retrace-left" | "retrace-other" => return Some((YARD, 7)),
         "retrace-right" => return Some((YARD, 8)),
@@ -156,6 +158,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 701.65a: an airbent card's cast for {2}
         // (`exile_permit::HELD_FACE_TWO`, face nibble 6).
         "airbent" => Some((IMPULSE, 6)),
+        // CR 118.9: a permission's cast for a cost of its own rather than the mana cost
+        // (`exile_permit::HELD_FACE_COST`, face nibble 7).
+        "held-cost" => Some((IMPULSE, 7)),
         // CR 702.81a: a retrace card's cast from its owner's graveyard
         // (`gx_core::control::cast::origin::retrace::FACE`, face nibble 1).
         "retrace" => Some((YARD, 1)),

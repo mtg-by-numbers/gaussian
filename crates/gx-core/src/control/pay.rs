@@ -34,6 +34,7 @@ use gx_view::repl_index;
 use super::cast::reserve::{set_stuck, stuck_bit};
 use super::cast::{stage, tap_leg};
 use super::question::after::After;
+use super::question::packed::window as packed;
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
@@ -101,18 +102,19 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // (CR 702.51a, 702.126a), or a graveyard card to delve (CR 702.66a) the
     // payer decides; with none the pool pays as it is.
     // Where all that is left is a source `bar` keeps, the judge may still need it.
+    let paid = pool_pays(cx, f, seat)?;
     if activate::try_any_mana_bar(cx, seat, bar)?
         || super::cast::convoke::any(cx, f, seat)?
         || super::cast::delve::any(cx, f, seat)?
-        || (!pool_pays(cx, f, seat)? && judged(cx, f, seat)?)
-        || ((finish::inside(cx, f) || !pool_pays(cx, f, seat)?)
-            && finish::pays(cx, f, seat)? == Some(true))
+        || (!paid && judged(cx, f, seat)?)
+        || ((finish::inside(cx, f) || !paid) && finish::pays(cx, f, seat)? == Some(true))
     {
         // One `stuck` run per posing: `window` and `answer` read the bit.
-        let on = !pool_pays(cx, f, seat)?
+        let on = !paid
             && match finish::stuck(cx, f, seat)? {
                 Some(on) => on,
-                None => stuck(cx, f, seat, &bar)?,
+                // The older tests know of mana alone.
+                None => awaits(cx, f, seat)? || stuck(cx, f, seat, &bar)?,
             };
         set_stuck(cx, f, on)?;
         return Ok(Flow::Decide(Ask {
@@ -324,7 +326,8 @@ pub(super) fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx.read(f.at as usize + SEAT, 1) as u8
 }
 
-/// Whether `seat`'s pool pays the frame's locked total now (601.2h).
+/// Whether the cost of frame `f` can be paid now (601.2h): the pool of `seat` pays the locked total, and no
+/// other part still waits for what a mana ability brings ([`awaits`]).
 pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -333,7 +336,38 @@ pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let t = cx.read_plan(f.at as usize);
     let cells = mana::pool(cx.g, seat);
     let admit = super::admit::admit(cx, f)?;
-    Ok(mana::plan(&cells, &t, admit).is_some())
+    Ok(mana::plan(&cells, &t, admit).is_some() && !awaits(cx, f, seat)?)
+}
+
+/// Whether the cost of frame `f` takes life or cards of the graveyard that are not there yet. A mana ability
+/// can bring those (CR 118.3, 119.4, 601.2g), so that a pool with the mana does not pay the cost before it.
+fn awaits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    // Engine point (CR 118.3, 601.2g): wrong, a pool that has the mana pays the whole cost.
+    if gx_state::mutant::on("pool-with-the-mana-pays-all") {
+        return Ok(false);
+    }
+    // Most casts cost mana alone.
+    if f.kind == FrameKind::Cast && !super::cast::costs::beyond_mana(cx, f) {
+        return Ok(false);
+    }
+    if auto::short(cx, f, seat) {
+        return Ok(true);
+    }
+    let digs = match f.kind {
+        FrameKind::Activate => {
+            activate::frame_ability(cx, f).is_some_and(|ab| ab.costs.iter().any(activate::digs))
+        }
+        FrameKind::Cast if cx.env.has_casting => {
+            !super::cast::costs::each_leg(cx, f, |_, l| Ok(!activate::digs(l)))?
+        }
+        _ => false,
+    };
+    // Another part of the cost can put the card there too, as a discard does: the search says it.
+    Ok(digs && !rest::payable(cx, f, seat)? && packed::payable(cx, f) == Some(false))
 }
 
 /// Answers the window: a mana ability pushes its `Activate` frame above this

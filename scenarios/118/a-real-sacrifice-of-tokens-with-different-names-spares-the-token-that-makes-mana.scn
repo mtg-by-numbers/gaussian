@@ -1,0 +1,63 @@
+# The Font's cost is {3}, {T} and three artifact tokens with different names. Two mana are there, so the Petal has to make
+# the third: the three others are given up (CR 201.2b, 118.3), and no second Statue can be picked after the first.
+scenario a-real-sacrifice-of-tokens-with-different-names-spares-the-token-that-makes-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost sacrifice names token oracle multiplayer
+def "Test Font" oracle a68e57f3-f138-4c26-b8d5-55d1adec44a8
+def "Test Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Test Rod" oracle 7810915f-df4d-445a-8ba8-fe6ed3abf1ae
+def "Test Demon" oracle 325b4288-fe1b-4e29-ae13-72924b4db3dd
+def "Test Statue" oracle 53390f91-a159-482f-9f64-f5adc812680b
+def "Test Golem" oracle a8b9e29d-e757-4758-8c5e-7013853e2e92
+
+[setup]
+mana p1 {C}{C}
+card p1 battlefield "Test Font" as @font
+card p1 library "Test Golem" as @golem
+card p1 battlefield "Test Petal" token as @petal
+card p1 battlefield "Test Rod" token as @rod
+card p1 battlefield "Test Demon" token as @demon
+card p1 battlefield "Test Statue" token as @statue
+card p1 battlefield "Test Statue" token as @statue2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @font 1
+
+[actions]
+p1 activate @font ability 1
+
+[expect]
+decision p1 choose
+offered activate @petal
+
+[actions]
+p1 activate @petal
+
+[expect]
+tokens p1 4
+offered choose @statue2
+
+[actions]
+p1 choose @statue
+
+[expect]
+not-offered choose @statue2
+offered choose @rod
+
+[actions]
+p1 choose @rod
+p1 choose @demon
+
+[expect]
+pool p1 0
+tokens p1 1
+decision p1 priority

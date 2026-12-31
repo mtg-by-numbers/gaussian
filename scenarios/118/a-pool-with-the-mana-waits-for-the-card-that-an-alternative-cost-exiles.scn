@@ -1,0 +1,37 @@
+# A pool holds the mana of an alternative cost that exiles a creature card (Oracle id b6b4c459), and there is
+# none. An artifact (Oracle id 8d02b297) sacrifices a creature for mana nobody needs, which is the card.
+scenario a-pool-with-the-mana-waits-for-the-card-that-an-alternative-cost-exiles
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost mana oracle
+def "Stand-in Angel" oracle b6b4c459-9c8b-4b95-8706-05d972b8daea
+def "Stand-in Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Angel" as @s
+mana p1 {1}{W}
+card p1 library "Plain Field" x 8
+card p2 library "Plain Field" x 8
+card p3 library "Plain Field" x 8
+card p4 library "Plain Field" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+p1 activate @altar ability 0
+p1 choose @bear
+p1 choose @bear
+
+[expect]
+zone @s stack
+zone @bear exile

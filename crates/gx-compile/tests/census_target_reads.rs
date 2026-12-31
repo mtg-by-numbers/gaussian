@@ -1133,6 +1133,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
         }
+        Effect::AddManaOfTap => {}
         Effect::AddManaPersists(inner, _) | Effect::AddManaOnly(inner, _) | Effect::AddManaMarked(inner, _) => {
             effect(inner, seen)
         }

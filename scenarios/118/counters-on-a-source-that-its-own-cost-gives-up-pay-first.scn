@@ -1,0 +1,49 @@
+# A real artifact (Oracle id 38347ab3) deals 10 damage for its tap, ten oil counters taken off the permanents of its player
+# and its own sacrifice. Its own counters pay before it goes (CR 118.3, 602.2b).
+scenario counters-on-a-source-that-its-own-cost-gives-up-pay-first
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Vessel" oracle 38347ab3-ae43-4d10-b665-8520ace0eb76
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Vessel" as @a counter oil 6
+card p1 battlefield "Stand-in Bear" as @b counter oil 4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 2
+
+[actions]
+p1 activate @a ability 2 target p2
+p1 choose @a
+p1 choose @a
+p1 choose @a
+p1 choose @a
+p1 choose @a
+p1 choose @a
+
+[expect]
+decision p1 choose
+counter @a oil 0
+not-offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @b
+p1 choose @b
+p1 choose @b
+p1 choose @b
+
+[expect]
+counter @b oil 0
+zone @a graveyard
+decision p1 priority

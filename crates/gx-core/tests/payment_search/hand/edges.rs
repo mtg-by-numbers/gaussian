@@ -4,7 +4,7 @@
 use gx_core::mana::typed;
 use gx_core::payment::search::{Answer, Ask, Plan, Why, search};
 use gx_core::payment::table::{
-    FEES, Goes, Own, Plain, Play, Row, Seat, State, Sum, Yield, Zone, flag, how,
+    FEES, Goes, OBJS, Own, Plain, Play, Row, Seat, Set, State, Sum, Yield, Zone, flag, how,
 };
 use gx_state::event::mana;
 
@@ -920,8 +920,10 @@ fn a_part_by_power_leaves_what_the_mana_needs() {
             set: 0b111,
             from: Zone::Field,
             goes: Goes::Stays,
+            taps: true,
             need,
             of: std::array::from_fn(|x| [3, 2, 1].get(x).copied().unwrap_or(0)),
+            with: [Set::MAX; OBJS],
         };
         let play = Play {
             sum: Some(&sum),
@@ -977,8 +979,10 @@ fn a_part_by_mana_value_leaves_what_the_mana_needs() {
             set: 0b1110,
             from: Zone::Yard,
             goes: Goes::Away,
+            taps: false,
             need,
             of: std::array::from_fn(|x| [0, 3, 2, 1].get(x).copied().unwrap_or(0)),
+            with: [Set::MAX; OBJS],
         };
         let play = Play {
             sum: Some(&sum),

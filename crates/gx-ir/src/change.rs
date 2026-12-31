@@ -180,6 +180,8 @@ pub enum Change {
     PlayFromExile {
         /// The cards.
         cards: Box<crate::filter::ObjSet>,
+        /// What a card is cast as (CR 601.3e): one face of it can pass and another not.
+        spells: Box<crate::filter::Filter>,
         /// Lands may be played.
         lands: bool,
         /// Spells may be cast.
@@ -218,6 +220,14 @@ pub enum Change {
     /// The affected player may look at these cards in exile at any time (CR 406.3, 607.2a). Appended under
     /// D-LABEL.
     LookExiled(Box<crate::filter::ObjSet>),
+    /// What a spell cast by the permission beside this one, a [`Change::PlayLimited`], costs (CR 118.8, 118.9,
+    /// 601.2b). Appended under D-LABEL.
+    CastCost {
+        /// What is paid.
+        cost: GivenCost,
+        /// In addition to the spell's other costs, and not rather than its mana cost.
+        added: bool,
+    },
     /// The affected player may pay `cost` rather than the mana cost of a spell they cast (CR 118.9, 601.2b), from
     /// wherever they may cast it. Appended under D-LABEL.
     CostInstead {
@@ -229,19 +239,24 @@ pub enum Change {
         once: bool,
         /// Only during their own turns.
         your_turn: bool,
+        /// Only for the first spell they cast in the turn.
+        first: bool,
     },
     /// Layer 6: has every loyalty ability of the objects of the set, read anew as it changes
     /// (CR 113.10, 606.2, 613.1f, 611.3a). Appended under D-LABEL.
     GainLoyaltyOf(Box<crate::filter::ObjSet>),
 }
 
-/// The cost of a [`Change::CostInstead`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The cost of a [`Change::CostInstead`], a [`Change::CastCost`] or a permission
+/// ([`GrantPrice::Instead`](crate::effect::GrantPrice::Instead)).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GivenCost {
     /// The same for every spell; no part is "without paying its mana cost".
     Parts(Box<crate::cost::Cost>),
     /// Life equal to the spell's mana value (CR 119.4, 202.3).
     LifeOfManaValue,
+    /// Energy equal to it (CR 107.14, 202.3).
+    EnergyOfManaValue,
     /// Generic mana equal to it (CR 202.3).
     ManaOfManaValue,
 }

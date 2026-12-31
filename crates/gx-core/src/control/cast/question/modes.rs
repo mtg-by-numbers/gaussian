@@ -83,7 +83,9 @@ fn by(
         }
         (2, origin::AFTERMATH) if yard && origin::aftermath::has(prog, card) => (None, 2, true),
         (f, origin::given::CAST_AS) if yard => (None, f, true),
-        (f, origin::escape::CAST_AS) if yard => (Some(active(f, Casting::legged)?), f, false),
+        (f, origin::escape::CAST_AS) if yard => {
+            (Some(active(f, |c| c.legged() && !c.beside())?), f, false)
+        }
         (f, cast_as::TRANSFORMED) if yard => {
             let c = origin::disturb::record(prog, card).ok_or(Skip::NoPlay)?;
             (Some(*c), f, false)
@@ -182,6 +184,10 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(c) = rec {
         spell = c.price(spell);
         own[1] = part(&c);
+        // CR 601.2h: the second part of a cost with two; nothing else is beside such a cast.
+        if c.yard_cost() {
+            own[0] = more.iter().find(|c| c.beside()).and_then(part);
+        }
     }
     spell = chosen(more, choice, spell)?;
     let symbols = symbols(cx, seat, (slot, from.0, from.1), 0).ok_or(Skip::NoPlay)?;
@@ -257,7 +263,11 @@ pub(in crate::control) fn alternative<
     let (face, as_) = named(face, mode);
     let beside = beside(cx, (slot, card), as_)?;
     // Where a permission lets it be cast it can be cast for this cost (CR 118.9, 118.9d): the caller has seen one.
-    let here = hand || command || yard && beside.is_some() || !super::elsewhere_unasked();
+    let here = hand
+        || command
+        || yard && beside.is_some()
+        || origin::ruled::beside(cx, slot).is_some()
+        || !super::elsewhere_unasked();
     let rec = if let Some(n) = nth.checked_sub(1) {
         let id = (slot, card, face);
         let way = origin::ruled::nth(cx, (seat, None), id, n)?;
@@ -269,11 +279,11 @@ pub(in crate::control) fn alternative<
     };
     let rec = rec.ok_or(Skip::NoPlay)?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
-    // Another part of the cost, or one that depends on the targets, is not read beside it.
+    // Another part of the cost, or one that depends on the targets, is not read beside it. Targets that go with this cost
+    // alone (CR 702.96b) change no price: [`priced`] says what a target can do to one.
     let special = record::FLASH_FOR | record::PER_TARGET;
     let recs = prog.casting(card, face);
     if recs.iter().any(|c| c.flags & special != 0)
-        || rec.has_alt_targets()
         || (cx.env.has_mode_costs && mode_cost::face(prog, card, face))
     {
         return Err(Skip::Special);

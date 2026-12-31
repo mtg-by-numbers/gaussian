@@ -24,8 +24,12 @@ group! {
     EarlyEndIsANo,
     /// A cast is given up as it begins where the judge does not know (wrong, CR 601.2g).
     DoubtGivesTheCastUp,
+    /// Two parts of a cost that take graveyard cards want the same kind of card (wrong, CR 118.3, 601.2h).
+    GraveyardPartsShareAKind,
     /// A cast from elsewhere than a hand is asked about only for the cost that something names (wrong, CR 601.2a, 601.2g).
     FromElsewhereUnasked,
+    /// A cost of a counter is asked about apart from the mana (wrong, CR 601.2g, 601.2h).
+    CounterCostAskedApart,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -48,7 +52,9 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::EarlyEndIsANo, "listing-early-end-is-a-no"),
     (M::DoubtGivesTheCastUp, "announced-search-unasked"),
+    (M::GraveyardPartsShareAKind, "graveyard-parts-share-a-kind"),
     (M::FromElsewhereUnasked, "cast-from-elsewhere-unasked"),
+    (M::CounterCostAskedApart, "counter-cost-asked-apart"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -72,6 +78,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "the-one-creature-card-is-the-cost-or-the-mana-of-a-cast-from-the-library",
             "the-last-life-is-the-cost-or-the-mana-of-a-cast-from-a-graveyard",
             "the-last-life-is-the-one-cost-or-the-mana-of-a-cast-from-a-graveyard",
+            "a-real-cleric-has-no-spell-for-three-creatures-that-make-its-mana",
+            "a-real-exiled-card-that-asks-for-a-creature-is-not-paid-with-the-one-given-up-for-mana",
         ],
     ),
     (
@@ -115,9 +123,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DoubtGivesTheCastUp,
         &["601.2g"],
-        &["a-real-spell-begun-while-no-life-can-be-paid-goes-on-the-stack"],
+        &["a-real-spell-begun-while-no-life-can-be-paid-goes-on-the-stack", "a-real-kicker-beside-x-is-offered-where-a-lands-counters-pay-it"],
     ),
+    (M::GraveyardPartsShareAKind, &["118.3"], &["a-noncreature-given-up-for-mana-is-one-of-any-three-cards-beside-three-creatures"]),
     (M::FromElsewhereUnasked, &["601.2g"], &["a-real-spell-on-the-library-is-paid-with-what-a-mana-ability-puts-in-the-graveyard"]),
+    (M::CounterCostAskedApart, &["601.2g"], &["a-real-creature-given-up-for-mana-takes-a-minus-counter-from-another-one"]),
 ];
 
 /// The module each engine point breaks.
@@ -134,5 +144,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenUpSourceStillTaps, "gx-core::control::cast::twice"),
     (M::EarlyEndIsANo, "gx-core::control::cast::list_help"),
     (M::DoubtGivesTheCastUp, "gx-core::control::cast::kick"),
+    (M::GraveyardPartsShareAKind, "gx-core::control::question::packed"),
     (M::FromElsewhereUnasked, "gx-core::control::cast::question"),
+    (M::CounterCostAskedApart, "gx-core::control::question"),
 ];

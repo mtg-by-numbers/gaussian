@@ -55,7 +55,9 @@ pub(in crate::control) fn takes_from(p: Part, o: &Slot, seat: u8, n: usize) -> b
 pub(super) fn controlled(p: Part, z: u8, n: usize) -> bool {
     z == zone::battlefield(n)
         && !p.has(flag::ANYONE)
-        // Mutants: a blight takes a creature of any seat, a craft any seat's permanent.
+        // Mutants: a sacrifice takes any seat's permanent, a blight a creature of any seat, a craft any
+        // seat's permanent.
+        && !(p.to == To::Sacrificed && gx_state::mutant::on("sacrifice-cost-takes-anyones"))
         && !(p.does == Does::Put && gx_state::mutant::on("blight-opponents-creatures"))
         && !(p.to == To::Exile
             && p.draws(from::YARD)

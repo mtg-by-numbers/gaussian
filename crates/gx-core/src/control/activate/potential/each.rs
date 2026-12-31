@@ -14,7 +14,7 @@
 //! three) mana of different colours" is picks lowest first in nested arms
 //! ([`Distinct`]); [`read`] tells the two apart.
 
-use gx_prog::op::Opcode;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 
@@ -28,10 +28,10 @@ use super::{Ctx, GameStore, has_legged_free, yield_chosen};
 
 /// The units an each-unit ability adds: `n` units of the restriction key
 /// `key` (type nibble clear), each paying as any type in `mask`.
-pub(in crate::control::activate) struct Each {
-    pub(in crate::control::activate) key: u16,
-    pub(in crate::control::activate) mask: u8,
-    pub(in crate::control::activate) n: u8,
+pub(in crate::control) struct Each {
+    pub(in crate::control) key: u16,
+    pub(in crate::control) mask: u8,
+    pub(in crate::control) n: u8,
 }
 
 /// Reads `ab` as `n >= 1` independent choices of one unit among several types
@@ -129,6 +129,55 @@ pub(in crate::control::activate) fn one_of_each(ab: &Ability<'_>, snow: bool) ->
         mask |= ty;
     }
     Some((key?, mask))
+}
+
+/// Units of any type of a mask, as many as a register holds when their loop starts (`gx-compile`
+/// `routine::mana::each`; CR 106.1).
+pub(in crate::control) struct Counted {
+    /// One unit.
+    pub(in crate::control) unit: Each,
+    /// The first op of the loop, which leaves it once [`Self::left`] is 0.
+    pub(in crate::control) head: usize,
+    /// The register with the units still to add.
+    pub(in crate::control) left: u8,
+}
+
+/// Whether `ab` adds units as [`Counted`] says.
+#[inline]
+pub(super) fn counts(ab: &Ability<'_>) -> bool {
+    counted(ab, false).is_some()
+}
+
+/// The loop that ends `ab`, if it is one of [`Counted`].
+#[inline]
+pub(in crate::control) fn counted(ab: &Ability<'_>, snow: bool) -> Option<Counted> {
+    // The shortest such loop, with two types to pick from.
+    let long = ab.effect.ops.len() >= 9;
+    long.then(|| read_loop(ab, snow)).flatten()
+}
+
+#[cold]
+#[inline(never)]
+fn read_loop(ab: &Ability<'_>, snow: bool) -> Option<Counted> {
+    let ops = ab.effect.ops;
+    let ins = |pc: usize| Instr::decode(*ops.get(pc)?).ok();
+    let end = ops.iter().rposition(|o| !o.is(Opcode::Ret))?;
+    let (Opcode::Jump, [Arg::Imm(head), ..]) = ins(end).map(|i| (i.op, i.args))? else {
+        return None;
+    };
+    let head = usize::from(head);
+    let (Opcode::JumpIfNot, [Arg::Reg(left), Arg::Imm(out), _]) =
+        ins(head).map(|i| (i.op, i.args))?
+    else {
+        return None;
+    };
+    let one = ins(end.checked_sub(1)?)?;
+    let less = [Arg::Reg(left), Arg::Reg(left), Arg::Imm(1)];
+    if usize::from(out) != end + 1 || one.op != Opcode::Sub || one.args != less {
+        return None;
+    }
+    let unit = shape_of(ops.get(head + 1..end - 1)?, ab.effect.consts, snow)?;
+    (unit.n == 1).then_some(Counted { unit, head, left })
 }
 
 fn read_of(

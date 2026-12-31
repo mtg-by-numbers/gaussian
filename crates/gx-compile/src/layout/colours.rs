@@ -304,6 +304,10 @@ fn granted_colours(changes: &[gx_ir::change::Change]) -> u8 {
         gx_ir::change::Change::CostInstead {
             cost: gx_ir::change::GivenCost::Parts(c),
             ..
+        }
+        | gx_ir::change::Change::CastCost {
+            cost: gx_ir::change::GivenCost::Parts(c),
+            ..
         } => id | parts_colours(&c.parts),
         _ => id,
     })

@@ -203,6 +203,8 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// leg's amount of its kind, or of any kind together.
 pub(super) fn holds(l: &Leg, pool: &[CounterCell], s: &Slot) -> bool {
     let (amount, kind) = super::counters::amount_kind(l.n);
+    // One of them can give any number, one at least.
+    let amount = if l.part().among() { 1 } else { amount };
     // Mutant: a permanent with no counter is offered.
     if gx_state::mutant::on("remove-counters-from-needs-none") {
         return true;

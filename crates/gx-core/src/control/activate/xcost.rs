@@ -9,8 +9,7 @@
 //! pool `stack_word::X`, which `resolve` reads into `ctx.x`), and onto the
 //! frame's cost plan `x`. Stage `TOTAL` adds `n` times X to the generic part
 //! (CR 601.2f), or, where only mana of one colour may be spent on X, to the part of that colour
-//! ([`pays_as`]). A mana ability never compiles with the leg (it has no
-//! announcement stage, CR 605.3b).
+//! ([`pays_as`]). A mana ability never compiles with the leg.
 //!
 //! A `-X` loyalty cost ([`spell_legs::LOYALTY_REMOVE_X`], CR 606.4, 107.3k)
 //! announces X the same way, with no `{X}` symbol: the leg removes `n` times X
@@ -24,6 +23,8 @@
 //! [`leg::SACRIFICE`] of that X. A removal of X counters from the source
 //! ([`spell_legs::REMOVE_COUNTERS_SELF_X`], CR 122.8) is too, X at most what the source has; of
 //! all its counters nobody announces a number: it is counted and kept as the part is paid ([`keep`]).
+//! A mana ability has this X alone ("remove any number of storage counters"): its frame starts at the
+//! announcement and keeps the number, as no object of its own is on the stack (CR 605.3b).
 //!
 //! Cost: an ability without the leg pays one scan of its legs.
 
@@ -38,6 +39,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::cast::candidates::feasible::x;
+use super::super::question::packed::window;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::afford::Afford;
 use super::{PLAN, X_AT, flex, targets};
@@ -128,6 +130,15 @@ pub(super) fn tap_x(ab: &Ability<'_>) -> bool {
 /// Whether the activator announces an X for `ab` (CR 107.3a, 107.3k, 602.2b).
 pub(super) fn announces(ab: &Ability<'_>) -> bool {
     count(ab) > 0 || loyalty_x(ab) || tap_x(ab) || reads_x(ab)
+}
+
+/// The X of the ability `ab` of frame `f`, if it has one that is announced.
+pub(in crate::control) fn said<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+) -> Option<u8> {
+    (announces(ab) && !pending(cx, f, ab)).then(|| announced(cx, f))
 }
 
 /// `costs::NIBBLE`: most legs in a cost.
@@ -405,6 +416,13 @@ fn pays_begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     x: u8,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
+    // CR 602.2b, 605.3a: the list has asked for the mana of a mana ability, and it can be made after the X is said.
+    let late = !gx_state::mutant::on("mana-ability-x-asks-for-its-mana");
+    if ab.mana && count(ab) == 0 && late {
+        return Ok(resolved(ab, x, |r| {
+            super::costs::payable(cx, seat, slot, r)
+        }));
+    }
     let made = cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::COST_ONLY != 0;
     let counted = pays_at_as(cx, (seat, slot), (ab, made), x, af)?;
     let sure = resolved(ab, x, |r| {
@@ -468,7 +486,7 @@ fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let seat = cx.read(at + super::SEAT, 1) as u8;
     let src = cx.read(at + super::OBJ, 4) as u32;
-    let me = match targets::stack_obj(cx, f) {
+    let me = match on_stack(cx, f) {
         ObjRef::NONE => u16::MAX,
         o => o.slot,
     };
@@ -484,6 +502,18 @@ fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 601.2b: "one or more" and "X can't be 0" are no 0.
     if !gx_state::mutant::on("x-counters-offers-none") {
         xs.and(0, !0 << (least(ab) & 63));
+    }
+    // CR 601.2g: nor one with which the payment that a mana ability is for can't be finished.
+    let asks = ab.mana && !cx.env.planned;
+    if asks && !gx_state::mutant::on("mana-ability-x-too-small-is-offered") {
+        let mut left = xs;
+        window::Window::no_x(cx, f, hi, |x| {
+            left.and(u16::from(x) / 64, !(1 << (x % 64)));
+        });
+        // The ability is under way: it has some X.
+        if (0..=hi).any(|x| left.has(x.into())) {
+            xs = left;
+        }
     }
     Ok(xs)
 }
@@ -582,6 +612,18 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     keep(cx, f, v)
 }
 
+/// The object on the stack of the ability of frame `f`: a mana ability has none (CR 605.3b).
+fn on_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> ObjRef {
+    let fl = cx.read(f.at as usize + super::FLAGS, 1) as u8;
+    if fl & super::flag::NO_STACK != 0 {
+        return ObjRef::NONE;
+    }
+    targets::stack_obj(cx, f)
+}
+
 /// Keeps `v` as the X of the ability of frame `f`: on the frame, and on its stack object, where its
 /// effect and a copy of it read the number (CR 107.3a, 707.10).
 pub(super) fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -590,7 +632,7 @@ pub(super) fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     v: u32,
 ) -> Result<(), StepError> {
     cx.set(f.at as usize + X_AT, 2, u64::from(v))?;
-    let o = targets::stack_obj(cx, f);
+    let o = on_stack(cx, f);
     if o == ObjRef::NONE {
         return Ok(());
     }

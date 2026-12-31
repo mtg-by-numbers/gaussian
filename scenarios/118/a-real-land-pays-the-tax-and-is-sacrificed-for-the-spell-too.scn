@@ -1,0 +1,43 @@
+# Spells cost {1} more. The land gives the mana of the tax and is then sacrificed for the permission, so the spell from the
+# graveyard is cast with one mana beside it.
+scenario a-real-land-pays-the-tax-and-is-sacrificed-for-the-spell-too
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Ship" oracle 8a83ecee-092b-456c-803f-a9aaa17c4da9
+def "Stand-in Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Faerie" oracle 109f7a7d-dc08-4c8f-8065-93c620a9194e
+
+[setup]
+card p1 battlefield "Stand-in Ship" as @src counter charge 8
+card p2 battlefield "Stand-in Sphere" as @sphere
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 graveyard "Stand-in Faerie" as @a
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+
+[actions]
+p1 activate @l1
+p1 cast @a as grave-limited
+p1 choose @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 graveyard
+zone @a battlefield
+counter @a +1/+1 0
+pool p1 0

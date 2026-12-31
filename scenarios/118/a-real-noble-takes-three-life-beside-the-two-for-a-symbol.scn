@@ -1,0 +1,27 @@
+# A Phyrexian symbol paid with 2 life and the 3 life for the permission are one cost: 5 life pays both, 4 does not.
+scenario a-real-noble-takes-three-life-beside-the-two-for-a-symbol
+cites 118.3 107.4f
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+engine-only "the op takes a life away between two listings: what is offered is what is asked, and the same casts are played in the boards beside this one"
+def "Stand-in Noble" oracle 2d44bdd2-aa31-415a-be71-d9e98ef12334
+def "Stand-in Metamorph" oracle 340bbe8b-e987-4c3e-ab4e-9dee63e57d4f
+
+[setup]
+card p1 battlefield "Stand-in Noble"
+card p1 graveyard "Stand-in Metamorph" as @a
+mana p1 {C}{C}{C}
+life p1 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+not-castable-as @a grave-limited

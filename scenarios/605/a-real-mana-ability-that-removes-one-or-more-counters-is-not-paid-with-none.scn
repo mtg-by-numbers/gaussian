@@ -1,0 +1,33 @@
+# "One or more" is no 0 (CR 601.2b): X runs from 1 to the three dream counters there are.
+scenario a-real-mana-ability-that-removes-one-or-more-counters-is-not-paid-with-none
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Dream Sage" oracle c16fd2b9-9147-43bc-aa08-6d1bddf1d3e8
+
+[setup]
+card p1 battlefield "Dream Sage" as @c counter dream 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 0
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode 1
+offered mode 3
+
+[actions]
+p1 choose 3
+
+[expect]
+pool p1 3
+counter @c dream 0

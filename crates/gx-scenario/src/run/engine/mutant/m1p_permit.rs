@@ -13,12 +13,18 @@ group! {
     /// A cost that a rule gives once each turn is there for a second spell (CR 118.9). Engine point
     /// `given-cost-use-unspent` in `gx-core::control::cast::origin::ruled`.
     GivenCostUseUnspent,
+    /// A cost given for the first spell of a turn is given for each (CR 118.9). Engine point
+    /// `given-cost-first-unread` in `gx-core::control::cast::origin::ruled`.
+    GivenCostFirstUnread,
     /// A cost that a rule gives for spells cast from one zone is given for those of every zone (CR 601.2a). Engine
     /// point `given-cost-zone-unread` in `gx-core::control::cast::origin::top_permit`.
     GivenCostZoneUnread,
     /// The X of a mana cost that is not paid is announced where an additional cost or the card's own alternative
     /// cost reads it (CR 107.3b). Engine point `given-cost-announces-x` in `gx-core::control::cast::announce`.
     GivenCostAnnouncesX,
+    /// A card that an effect has its player cast for a cost it names is cast for its mana cost (CR 118.9, 608.2g).
+    /// Engine point `named-cost-is-the-mana-cost` in `gx-core::control::cast::begin`.
+    NamedCostIsTheManaCost,
     /// The seat that may look at the top card of its library shows it to every
     /// seat, not that seat alone (CR 401.5). Engine point
     /// `permit-top-looked-by-all` in `gx-core::control::cast::origin::top_permit`.
@@ -162,14 +168,54 @@ group! {
     /// The number of objects a permission's filter compares with is taken for 0 (CR 601.3). Engine point
     /// `permit-count-reads-zero` in `gx-core::control::cast::origin::top_permit`.
     PermitCountReadsZero,
+    /// A spell cast by a permission with a cost costs what it always does (CR 118.8, 118.9 broken).
+    /// Engine point `permit-cost-unread` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitCostUnread,
+    /// The cost of a permission is asked about and never paid (CR 601.2h broken).
+    /// Engine point `permit-cost-unpaid` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitCostUnpaid,
+    /// What a permission asks for beside a spell's cost is paid beside its mana cost alone (CR 118.9 broken).
+    /// Engine point `permit-cost-beside-the-printed-alone` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitCostPrintedAlone,
+    /// What a permission asks for beside a spell's cost is asked about apart from the rest of it (CR 118.3 broken).
+    /// Engine point `permit-cost-asked-apart` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitCostAskedApart,
+    /// A card is offered by a permission whose spells cost more as if they did not (CR 601.2f broken). Engine point
+    /// `permit-mana-unasked` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitManaUnasked,
+    /// The mana that a permission has its spells cost more is never paid (CR 601.2f broken). Engine point
+    /// `permit-mana-unpaid` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitManaUnpaid,
+    /// The mana that a permission has its spells cost more is asked for beside the mana cost and not beside another cost
+    /// of the card (CR 118.9d broken). Engine point `permit-mana-beside-the-mana-cost-alone` in
+    /// `gx-core::control::cast::origin::alt_cast`.
+    PermitManaBesideTheManaCostAlone,
+    /// The other cost of a card that a permission has cost more is read as a foretold card's (CR 118.9d broken). Engine point
+    /// `permit-cost-back-face-is-foretold` in `gx-core::control::cast::origin::faced`.
+    PermitCostBackFaceIsForetold,
+    /// A spell cast for a permission's cost rather than its mana cost is asked for another such cost (CR 118.9a broken).
+    /// Engine point `permit-cost-asks-for-another` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitCostAsksAnother,
+    /// A card is cast face down for a cost paid rather than its mana cost (CR 118.9a broken).
+    /// Engine point `permit-cost-rather-than-three` in `gx-core::control::cast::origin::top_permit::cost`.
+    PermitCostRatherThanThree,
+    /// What a spell cast by a permission of an effect costs is left out: it is cast for its mana cost (CR 118.9).
+    PermitRowCostUnread,
+    /// A permission of an effect with a cost lists the printed face alone (CR 601.3e).
+    PermitCostListsPrintedFace,
+    /// A card in exile is offered as its front where a permission is of another face alone (CR 601.3e, 712.8c broken).
+    /// Engine point `permit-asks-any-face` in `gx-core::control::cast::origin::exile_permit`.
+    PermitAsksAnyFace,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::GivenCostNotListed, "given-cost-not-listed"),
     (M::GivenCostUseUnspent, "given-cost-use-unspent"),
+    (M::GivenCostFirstUnread, "given-cost-first-unread"),
     (M::GivenCostZoneUnread, "given-cost-zone-unread"),
     (M::GivenCostAnnouncesX, "given-cost-announces-x"),
+    (M::NamedCostIsTheManaCost, "named-cost-is-the-mana-cost"),
     (M::TopLookedByAll, "permit-top-looked-by-all"),
     (M::TopIgnoresFilter, "permit-top-ignores-filter"),
     (M::FreeKeepsCost, "permit-free-keeps-cost"),
@@ -216,6 +262,19 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PermitEntersForgotten, "permit-enters-forgotten"),
     (M::TopPermitNoFlash, "top-permit-no-flash"),
     (M::PermitCountReadsZero, "permit-count-reads-zero"),
+    (M::PermitCostUnread, "permit-cost-unread"),
+    (M::PermitCostUnpaid, "permit-cost-unpaid"),
+    (M::PermitCostPrintedAlone, "permit-cost-beside-the-printed-alone"),
+    (M::PermitCostAskedApart, "permit-cost-asked-apart"),
+    (M::PermitManaUnasked, "permit-mana-unasked"),
+    (M::PermitManaUnpaid, "permit-mana-unpaid"),
+    (M::PermitManaBesideTheManaCostAlone, "permit-mana-beside-the-mana-cost-alone"),
+    (M::PermitCostBackFaceIsForetold, "permit-cost-back-face-is-foretold"),
+    (M::PermitCostAsksAnother, "permit-cost-asks-for-another"),
+    (M::PermitCostRatherThanThree, "permit-cost-rather-than-three"),
+    (M::PermitRowCostUnread, "permit-row-cost-unread"),
+    (M::PermitCostListsPrintedFace, "permit-cost-lists-the-printed-face"),
+    (M::PermitAsksAnyFace, "permit-asks-any-face"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -234,6 +293,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::GivenCostFirstUnread,
+        &["118.9"],
+        &[
+            "a-first-spell-cast-for-its-mana-cost-leaves-none-to-cast-for-nothing",
+            "a-real-enchantment-lets-each-player-cast-the-first-spell-of-their-own-turn-for-nothing",
+        ],
+    ),
+    (
         M::GivenCostUseUnspent,
         &["118.9"],
         &[
@@ -245,6 +312,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::GivenCostZoneUnread,
         &["601.2a"],
         &["a-cost-that-a-real-artifact-gives-for-spells-from-the-hand-is-not-for-the-library"],
+    ),
+    (
+        M::NamedCostIsTheManaCost,
+        &["118.9"],
+        &[
+            "a-real-creature-has-the-first-nonland-card-cast-for-life-as-its-trigger-resolves",
+            "a-real-creature-has-the-first-nonland-card-cast-for-a-discarded-card",
+            "a-real-creature-has-the-first-nonland-card-cast-for-energy",
+            "a-copy-of-a-real-card-in-the-graveyard-of-a-defending-player-is-cast-for-three",
+        ],
     ),
     (
         M::GivenCostAnnouncesX,
@@ -545,19 +622,35 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::ExileRuleIgnoresLink, &["607.2a"], &["a-real-specters-permission-is-over-the-cards-it-exiled-and-ends-as-it-leaves"]),
     (M::ExileRuleIgnoresFilter, &["611.3a"], &["a-real-hoarder-plays-cards-of-others-with-its-counters-whoever-put-them-there", "a-real-frog-plays-the-cards-its-player-owns-with-a-croak-counter"]),
-    (M::ExileRuleAnyTurn, &["611.3a"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash"]),
+    (M::ExileRuleAnyTurn, &["611.3a"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash", "a-real-elf-has-cards-cast-in-its-players-turn-alone"]),
     (M::ExileRuleCastsLands, &["601.1a"], &["a-real-permission-to-cast-exiled-spells-plays-no-land-and-holds-in-any-turn"]),
     (M::ExileRuleOwnMana, &["609.4b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash", "a-real-hoarder-plays-cards-of-others-with-its-counters-whoever-put-them-there", "a-real-thief-casts-the-exiled-card-only-while-seven-cards-are-in-the-graveyard"]),
     (M::ExileRuleNoFlash, &["601.3b"], &["a-real-rogue-casts-the-exiled-card-of-another-player-as-though-it-had-flash"]),
     (M::TopPermitNoFlash, &["601.3b"], &["a-real-djinn-casts-a-sorcery-from-the-top-in-another-players-turn", "a-real-djinn-asks-no-more-for-a-top-card-that-sells-its-own-flash"]),
+    (M::PermitCostUnread, &["118.3"], &["a-real-spell-from-the-top-is-cast-for-a-nonland-permanent-besides", "a-real-artifact-from-the-graveyard-costs-three-life-and-is-marked"]),
+    (M::PermitCostUnpaid, &["118.3"], &["a-real-spell-from-the-top-is-cast-for-a-nonland-permanent-besides", "a-real-spell-from-the-top-costs-life-equal-to-its-mana-value"]),
+    (M::PermitCostAskedApart, &["118.3", "601.2g"], &["a-real-land-given-up-for-mana-is-not-given-up-for-the-permission-too", "a-real-sorcery-for-three-life-is-not-cast-with-one-life", "a-real-warlord-exiles-three-cards-that-delve-does-not-take", "a-real-warlord-exiles-three-cards-beside-the-three-a-horror-exiles", "a-real-noble-takes-three-life-beside-the-two-for-a-symbol", "a-real-noble-takes-three-life-beside-the-one-for-a-lands-mana", "a-real-chest-takes-one-life-beside-the-two-for-a-symbol", "a-real-pit-gives-itself-up-and-the-spell-asks-for-five-life", "a-real-elf-has-no-card-cast-with-counters-of-what-is-given-up-for-it"]),
+    (M::PermitCostPrintedAlone, &["118.9"], &["a-real-creature-from-the-graveyard-is-cast-for-another-cost-and-three-cards", "a-real-spell-from-the-top-is-cast-for-another-cost-and-a-permanent"]),
+    (M::PermitManaUnasked, &["601.2f"], &["a-real-cleric-has-the-exiled-card-cost-two-more", "a-real-cleric-has-a-face-down-spell-cost-two-more", "a-real-siege-has-the-exiled-card-cost-two-more", "a-real-angel-has-each-opponents-card-cost-one-more"]),
+    (M::PermitManaBesideTheManaCostAlone, &["601.2f"], &["a-real-cleric-has-an-evoke-cost-two-more"]),
+    (M::PermitManaUnpaid, &["601.2f"], &["a-real-cleric-has-the-exiled-card-cost-two-more", "a-real-cleric-has-a-face-down-spell-cost-two-more", "a-real-siege-has-the-exiled-card-cost-two-more", "a-real-angel-has-each-opponents-card-cost-one-more", "a-real-cleric-has-a-kicker-with-one-land-less-unasked"]),
+    (M::PermitCostBackFaceIsForetold, &["601.2f"], &["a-real-cleric-has-a-bestowed-spell-cost-two-more"]),
+    (M::PermitCostAsksAnother, &["118.9"], &["a-real-spell-for-life-from-the-top-has-no-other-alternative-cost"]),
+    (M::PermitCostRatherThanThree, &["702.37c"], &["a-real-face-down-spell-is-not-cast-for-life-equal-to-its-mana-value"]),
+    (M::PermitRowCostUnread, &["118.3"], &["a-real-sorcery-lets-cards-be-cast-this-turn-for-life-and-not-the-next", "a-real-sorcery-lets-spells-of-each-opponents-top-card-be-cast-for-life", "a-real-rat-lets-one-of-four-exiled-cards-be-played-for-life"]),
+    (M::PermitCostListsPrintedFace, &["118.3"], &["a-real-demon-asks-for-no-second-alternative-cost-and-lists-each-half", "a-real-demon-s-cards-wait-for-its-players-turn-and-for-enough-life"]),
+    (M::PermitCostUnpaid, &["118.3"], &["a-real-demon-casts-the-cards-it-exiled-for-life-equal-to-their-mana-value", "a-real-sorcery-lets-cards-be-cast-this-turn-for-life-and-not-the-next", "a-real-spider-that-attacks-has-the-top-cards-cast-for-life-till-the-turn-ends"]),
+    (M::PermitAsksAnyFace, &["601.3e"], &["a-real-druid-has-no-siege-cast-for-the-dinosaur-on-its-back", "a-real-elf-has-no-card-cast-for-the-creature-on-its-back"]),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::GivenCostNotListed, "gx-core::control::cast::origin::alt_cast"),
     (M::GivenCostUseUnspent, "gx-core::control::cast::origin::ruled"),
+    (M::GivenCostFirstUnread, "gx-core::control::cast::origin::ruled"),
     (M::GivenCostZoneUnread, "gx-core::control::cast::origin::top_permit"),
     (M::GivenCostAnnouncesX, "gx-core::control::cast::announce"),
+    (M::NamedCostIsTheManaCost, "gx-core::control::cast::begin"),
     (M::TopLookedByAll, "gx-core::control::cast::origin"),
     (M::TopIgnoresFilter, "gx-core::control::cast::origin"),
     (M::FreeKeepsCost, "gx-core::control::cast::origin"),
@@ -596,6 +689,19 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExileRuleNoFlash, "gx-core::control::cast::origin::exile_rule"),
     (M::TopPermitNoFlash, "gx-core::control::cast::origin::top_permit::each_turn"),
     (M::PermitCountReadsZero, "gx-core::control::cast::origin::top_permit"),
+    (M::PermitCostUnread, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitCostUnpaid, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitCostAskedApart, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitCostPrintedAlone, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitManaUnasked, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitManaBesideTheManaCostAlone, "gx-core::control::cast::origin::alt_cast"),
+    (M::PermitManaUnpaid, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitCostBackFaceIsForetold, "gx-core::control::cast::origin::faced"),
+    (M::PermitCostAsksAnother, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitCostRatherThanThree, "gx-core::control::cast::origin::top_permit::cost"),
+    (M::PermitRowCostUnread, "gx-core::control::cast::origin::permit"),
+    (M::PermitCostListsPrintedFace, "gx-core::control::cast::origin::faced"),
+    (M::PermitAsksAnyFace, "gx-core::control::cast::origin::exile_permit"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

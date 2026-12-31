@@ -195,6 +195,9 @@ pub mod act {
     /// effect right after the damage, whose amount is then its event's (CR 615.5). It is the one step of
     /// its body. In a compiled card `what` is the trigger's place on the face.
     pub const RUN: u8 = 13;
+    /// What moves to exile is exiled with the source of the effect: link `what` names it (CR 607.2a). A step
+    /// behind a move alone ([`MOVED`](super::MOVED)).
+    pub const LINK: u8 = 15;
 }
 
 /// The number an [`act::MORE`], [`act::PREVENT`] or [`act::SET`] step reads as the damage would be dealt; a

@@ -386,7 +386,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Delivers the chosen index (single-pick) or bitmask (multi-pick) into
 /// register `reg` of the destination `Resolve` frame, or into the mana
-/// ability's `Activate` frame, or a `Step` frame that ends; any other destination is `Unbuilt`. A seat that
+/// ability's `Activate` frame, the `Cast` frame whose cost takes counters, or a `Step` frame that ends; any other destination is `Unbuilt`. A seat that
 /// left before answering delivers nothing (CR 800.4a).
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -400,7 +400,8 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !matches!(
         kind,
         FrameKind::Resolve | FrameKind::Activate | FrameKind::Step
-    ) {
+    ) && !(kind == FrameKind::Cast && kinds_in(cx, at).is_some())
+    {
         return Err(StepError::Unbuilt(kind));
     }
     if !has(cx.live_mask(), seat) || byte(cx.g, at + PICKED) == 0 {
@@ -411,7 +412,8 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         // CR 616.1: the type that unspent mana becomes as the step ends.
         return crate::control::step::pool::answered(cx, dest, val);
     }
-    if kind == FrameKind::Activate {
+    if matches!(kind, FrameKind::Activate | FrameKind::Cast) {
+        // CR 601.2h, 602.2b: a cost asks which kind of counter goes, for a spell nothing else is asked so.
         return if kinds_in(cx, at).is_some() {
             crate::control::activate::counter_kinds::answered(cx, dest, val)
         } else {

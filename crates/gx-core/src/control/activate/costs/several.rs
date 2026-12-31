@@ -31,7 +31,8 @@ use super::super::super::step::{self, Proposed};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{SLOT_WORDS, frame_ability, xcost};
 use super::{
-    PART, Who, chosen_leg, dropped_pays, event, evidence, fit_set, fits, kw, power_x, together, who,
+    PART, Who, among, chosen_leg, dropped_pays, event, evidence, fit_set, fits, kw, pick, power_x,
+    together, who,
 };
 
 /// Whether leg `l` moves or shows two objects or more, each of the player's choice.
@@ -39,7 +40,10 @@ pub(in crate::control) fn takes_several(l: &Leg) -> bool {
     let p = l.part();
     // CR 701.20a: a card that is shown stays, so the list holds what is picked already.
     let one = p.does == Does::Show && !gx_state::mutant::on("card-is-shown-twice");
-    p.takes == Takes::Pick && (p.gives() || one) && p.to != To::Library && l.n > 1
+    matches!(p.takes, Takes::Pick | Takes::Group)
+        && (p.gives() || one)
+        && p.to != To::Library
+        && l.n > 1
 }
 
 /// Opens the pick list of leg `l` over the activation `f`, before the first pick, and says
@@ -65,6 +69,9 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if rest.iter().map(|w| w.count_ones()).sum::<u32>() >= u32::from(n) {
             cands = rest;
         }
+    }
+    if l.part().takes == Takes::Group {
+        cands = pick::group(cx, l, (&cands, &[0; SLOT_WORDS]));
     }
     list::open(cx, (f.at, who.0), &cands, Some(n)).map(|()| true)
 }
@@ -93,8 +100,27 @@ pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     match l.kind {
         spell_legs::FORAGE => list::forage(cx, at, si, kw::mixes()),
         _ if by_total(&l) => stop_at_total(cx, at, &l),
+        _ if l.part().among() => among::picked(cx, (at, f), si),
+        _ if l.part().takes == Takes::Group => keep_group(cx, at, &l),
         _ => Ok(()),
     }
+}
+
+/// After a pick of the list at `at`: it keeps the objects with which what is picked can still pay the group `l`.
+fn keep_group<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    l: &Leg,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars)?;
+    let (all, taken) = (list::marked(cx, at), list::picked(cx, at));
+    let keep = pick::group(cx, l, (&all, &taken));
+    let mut gone = all;
+    let kept = keep.iter().zip(&taken);
+    gone.iter_mut()
+        .zip(kept)
+        .for_each(|(g, (k, t))| *g &= !(k | t));
+    list::without(cx, at, &gone).map(|_| ())
 }
 
 /// Whether leg `l` moves any number of objects whose numbers total `n` (CR 701.59a).
@@ -170,7 +196,8 @@ pub(in crate::control) fn departed<
         }
         let (l, _) = chosen_leg(cx, f, ab).ok_or(StepError::BadFrame(f.at))?;
         // A list by total power counts what each creature had when it was picked.
-        if spell_legs::taps_power(l.kind) {
+        // Of a group, what is left may go together no more.
+        if spell_legs::taps_power(l.kind) || l.part().takes == Takes::Group {
             return Ok(false);
         }
         let w = who(cx, f, ab);
@@ -180,7 +207,12 @@ pub(in crate::control) fn departed<
         if gone.iter().zip(picked).any(|(g, p)| g & p != 0) {
             return Ok(false);
         }
-        list::without(cx, at, &gone)
+        let enough = list::without(cx, at, &gone)?;
+        Ok(if l.part().among() {
+            among::left(cx, at, l.n)
+        } else {
+            enough
+        })
     })?;
     if stays {
         return Ok(());

@@ -1,0 +1,42 @@
+# A real creature (Oracle id 84be8354) takes three counters of any kind off the creatures of its player, for {3}: a +1/+1, a
+# vigilance and an oil counter here, off three creatures (CR 118.3).
+scenario three-counters-of-three-kinds-off-three-real-creatures-pay-one-cost
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Beast" oracle 84be8354-0bfa-4df1-868a-13197bd49191
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @s counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @b counter vigilance 1
+card p1 battlefield "Stand-in Bear" as @c counter oil 1
+card p1 graveyard "Stand-in Bear" as @g
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+p1 choose @s
+p1 choose @b
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @g
+
+[expect]
+zone @g battlefield
+counter @b vigilance 0
+counter @c oil 0

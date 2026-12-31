@@ -1,0 +1,82 @@
+# A real creature (Oracle id d334717a-f3a8-4ffa-bdc9-44ae7bdcc772) makes an Equipment token whose given ability
+# sacrifices that token (CR 201.5a, 701.21a); its creature deals the damage. A copy of the ability
+# (Oracle id 1091c83a-a4b9-457f-a69a-9a44a7e10759) deals it again and has no cost to pay (CR 707.10). Four
+# seats.
+scenario a-real-token-equipment-is-sacrificed-for-the-ability-it-gave
+cites 201.5a 602.2b 707.10
+source cr-rule 201.5a
+seats 4
+format commander
+tag grant activate cost oracle attach copy token multiplayer
+def "Stand-in Tinker" oracle d334717a-f3a8-4ffa-bdc9-44ae7bdcc772
+def "Stand-in Echo" oracle 1091c83a-a4b9-457f-a69a-9a44a7e10759
+def "Stand-in Sloth" oracle 1c385880-3eea-45c8-8e89-330ad8ad92b1
+def "Card Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Tinker" as @gob
+card p1 battlefield "Stand-in Sloth" as @host
+card p1 battlefield "Stand-in Echo" as @echo
+card p1 hand "Card Forest" as @land
+await-ability @ab @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @rock "Equipment"
+
+[actions]
+p1 activate @rock target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @rock @host
+
+[actions]
+p1 activate @host ability 0 target p2
+p1 choose @rock
+
+[expect]
+tokens p1 0
+
+[actions]
+p1 activate @echo target @ab
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p2 40
+life p1 42
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p1 44

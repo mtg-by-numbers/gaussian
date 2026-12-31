@@ -1,0 +1,28 @@
+# The artifact creature is given up for red and the artifact gives itself up for two: the card on top costs {1}{R}.
+scenario a-real-top-card-is-paid-with-a-creature-and-an-artifact-given-up
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag cast cost permission oracle
+def "Stand-in Future" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Stand-in Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Engine" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Construct" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Dragon" oracle 3f48f6a7-906d-4287-8440-06bfabc93b89
+
+[setup]
+card p1 battlefield "Stand-in Future" as @u
+card p1 battlefield "Stand-in Altar" as @s
+card p1 battlefield "Stand-in Engine" as @e
+card p1 battlefield "Stand-in Construct" as @k
+card p1 library "Stand-in Dragon" as @a
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a top

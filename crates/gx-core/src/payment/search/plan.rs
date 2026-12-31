@@ -319,7 +319,7 @@ impl Search<'_, '_> {
         }
         out.sum = end.sum(s, there).unwrap_or(0);
         let sum = out.sum;
-        let tappers = || end.tappers(s).filter(|t| sum >> t.0 & 1 == 0);
+        let tappers = || end.tappers_beside(s, sum);
         there.push(serves(1 << GENERIC), end.delve(s, sum));
         for (_, wants) in tappers() {
             there.push(wants, 1);

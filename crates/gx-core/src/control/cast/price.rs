@@ -34,6 +34,9 @@ pub(super) const ANY_COLOUR: u16 = 2;
 pub(super) const TWO: u16 = 3;
 /// The cost of the miracle its card was given is paid in its place (CR 702.94a, 118.9).
 pub(super) const MIRACLE: u16 = 4;
+/// The cost that the permission names is paid in its place (CR 118.9): the plan of the frame says which
+/// (`origin::ruled`).
+pub(super) const COST: u16 = 5;
 
 /// Beside the price: the permanent the spell becomes gains haste until end of turn (CR 611.2c).
 pub(super) const GAINS_HASTE: u16 = 0x100;
@@ -112,6 +115,12 @@ pub(super) fn of<G: GameStore>(g: &mut G, slot: u16) -> u16 {
         return OWN;
     }
     word(g, slot).map_or(OWN, |w| w & PRICE)
+}
+
+/// Whether a cast at `price` is for the cost that its permission names ([`COST`]).
+#[inline]
+pub(super) const fn for_cost(price: u16) -> bool {
+    price & PRICE == COST
 }
 
 /// The word of the open cast frame of the spell in `slot`.

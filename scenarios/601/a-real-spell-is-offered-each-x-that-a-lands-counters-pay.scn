@@ -1,0 +1,37 @@
+# A land with four storage counters pays {X}{X} with an X of 2 and of no more: that X is offered (CR 601.2g).
+scenario a-real-spell-is-offered-each-x-that-a-lands-counters-pay
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Store" oracle 136596a0-b179-40be-b42d-c0b992621c95
+def "Twice Husk" oracle 4b515bb0-f275-4400-8032-3173b799ab40
+
+[setup]
+card p1 battlefield "Store" as @l counter storage 4
+card p1 hand "Twice Husk" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 activate @l ability 2
+p1 choose 4
+
+[expect]
+zone @s stack
+counter @l storage 0
+decision p1 priority

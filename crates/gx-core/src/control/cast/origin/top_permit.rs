@@ -4,7 +4,7 @@
 //! mana costs ([`FREE_HAND`]) and, each turn, play a land and cast one
 //! permanent spell of each permanent type from the graveyard
 //! ([`GRAVE_TYPE`]). A once-each-turn rule (`kind::PLAY_LIMITED`, module
-//! `each_turn`) casts one spell each turn from any of the three zones.
+//! `each_turn`) casts one spell each turn from any of the three zones, and may say what it costs (module `cost`).
 //!
 //! Each is a player rule (`gx_prog::player_rule::kind`) of a permanent the
 //! seat controls, found by a walk of the battlefield (`each_listed`, `each_walk`),
@@ -199,17 +199,17 @@ fn walk_raw<G: EmitStore + Source + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     v: &View<'_>,
-    seat: u8,
+    (seat, wide): (u8, bool),
     want: &impl Fn(&PlayerRule) -> bool,
     mut on: impl FnMut(usize, Src),
 ) -> usize {
     let (cut, mut seen, mut raw) = (cut_unasked(), 0usize, 0usize);
-    player_rules::walk(prog, g, v, seat, |slot, at, list| {
-        for (i, r) in list
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| kind::is_permit(r.kind))
-        {
+    let mut each = |(slot, own): (u16, bool), at: (u16, u8), list: &[PlayerRule]| {
+        let mine = |r: &PlayerRule| match wide {
+            true => kind::is_permit(r.what()) && r.binds(own),
+            false => kind::is_permit(r.kind),
+        };
+        for (i, r) in list.iter().enumerate().filter(|(_, r)| mine(r)) {
             if cut && raw >= MUTANT_CUT {
                 return;
             }
@@ -221,7 +221,16 @@ fn walk_raw<G: EmitStore + Source + ?Sized>(
                 seen += 1;
             }
         }
-    });
+    };
+    if wide {
+        player_rules::walk_all(prog, g, v, seat, |x, list| {
+            each((x.slot, x.own), x.at, list);
+        });
+    } else {
+        player_rules::walk(prog, g, v, seat, |slot, at, list| {
+            each((slot, true), at, list);
+        });
+    }
     seen
 }
 
@@ -234,10 +243,22 @@ pub(super) fn each_walk<G: EmitStore + Source + ?Sized, B>(
     v: &View<'_>,
     seat: u8,
     want: impl Fn(&PlayerRule) -> bool,
+    f: impl FnMut(&mut G, &Src) -> ControlFlow<B>,
+) -> ControlFlow<B> {
+    each_bound(prog, g, v, (seat, false), want, f)
+}
+
+/// [`each_walk`], `wide` with those that another player's permanent gives `seat` too (CR 109.5, 102.3).
+pub(super) fn each_bound<G: EmitStore + Source + ?Sized, B>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    (seat, wide): (u8, bool),
+    want: impl Fn(&PlayerRule) -> bool,
     mut f: impl FnMut(&mut G, &Src) -> ControlFlow<B>,
 ) -> ControlFlow<B> {
     let mut first = None;
-    let seen = walk_raw(prog, g, v, seat, &want, |k, s| {
+    let seen = walk_raw(prog, g, v, (seat, wide), &want, |k, s| {
         if k == 0 {
             first = Some(s);
         }
@@ -258,7 +279,7 @@ pub(super) fn each_walk<G: EmitStore + Source + ?Sized, B>(
     if seen <= 1 {
         ControlFlow::Continue(())
     } else {
-        each_walk_rest(prog, g, v, seat, &want, f)
+        each_walk_rest(prog, g, v, (seat, wide), &want, f)
     }
 }
 
@@ -268,14 +289,14 @@ fn each_walk_rest<G: EmitStore + Source + ?Sized, B>(
     prog: &dyn Program,
     g: &mut G,
     v: &View<'_>,
-    seat: u8,
+    (seat, wide): (u8, bool),
     want: &impl Fn(&PlayerRule) -> bool,
     mut f: impl FnMut(&mut G, &Src) -> ControlFlow<B>,
 ) -> ControlFlow<B> {
     let mut from = 1usize;
     loop {
         let (mut page, mut n) = ([Src::NONE; PAGE], 0usize);
-        let seen = walk_raw(prog, g, v, seat, want, |k, s| {
+        let seen = walk_raw(prog, g, v, (seat, wide), want, |k, s| {
             if let Some(d) = k.checked_sub(from).and_then(|j| page.get_mut(j)) {
                 *d = s;
                 n += 1;
@@ -818,10 +839,13 @@ fn push<
     let prog = cx.env.derive.prog;
     let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
     let n = usize::from(seat);
+    if z == Some(zone::library(n))
+        && kinds.has(Kinds::TOP | Kinds::LIMITED)
+        && !down::push(cx, seat, (slot, card), sink, memo, kinds)
+    {
+        return false;
+    }
     if z == Some(zone::library(n)) && kinds.has(Kinds::TOP) {
-        if !down::push(cx, seat, (slot, card), sink, memo) {
-            return false;
-        }
         let Some(spell) = prog.spell(card, 0) else {
             return true;
         };
@@ -1000,7 +1024,7 @@ pub(in crate::control::cast) fn burn<
 }
 
 mod down;
-pub(super) use down::yard as face_down;
+pub(super) use down::{for_cost as down_for_cost, yard as face_down};
 pub(in crate::control::cast) mod faces;
 pub(in crate::control::cast) mod grant;
 pub(crate) use grant::live_source;
@@ -1009,8 +1033,9 @@ pub(in crate::control) use lands::{land_ok, lands, spend_land, uses};
 mod look;
 pub(in crate::control) use look::{look, look_between};
 mod any_type;
+pub(in crate::control::cast) mod cost;
 pub(in crate::control::cast) mod each_turn;
-pub(in crate::control::cast) use any_type::{how, listed, on_stack};
+pub(in crate::control::cast) use any_type::{how, let_by_effect, listed, on_stack};
 
 #[cfg(test)]
 mod tests;

@@ -159,3 +159,16 @@ fn mana_that_shields_its_spell_and_a_count_of_two_colours_are_undone_saved_and_l
         each_action_undone_and_forked(name);
     }
 }
+
+/// A "tapped for mana" trigger whose mana is of a chosen colour or counted (`gx-core::control::activate::mana_trigger`;
+/// CR 605.4a, 607.2d, 734.1).
+#[test]
+fn mana_that_a_trigger_adds_as_a_land_is_tapped_is_undone_saved_and_loaded() {
+    for name in [
+        "605/a-real-growths-chosen-colour-is-added-for-the-lands-controller",
+        "605/a-real-bloom-adds-the-colour-chosen-as-it-entered",
+        "605/a-real-aura-adds-green-for-each-elf-of-every-player",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

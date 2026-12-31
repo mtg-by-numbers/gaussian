@@ -296,6 +296,8 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         way: if alt { packed::OTHER } else { 0 },
         // The total has the symbols, and the life for them comes with it.
         symbols: Some(0),
+        // And X.
+        x: 0,
     };
     let of = (!recs.iter().any(|c| c.choice())).then_some((seat, of));
     // CR 601.2a: the targets are those of the card on the stack, and what is read of a hand or of a condition is asked

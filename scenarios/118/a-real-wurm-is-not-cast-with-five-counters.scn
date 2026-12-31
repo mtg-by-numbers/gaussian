@@ -1,0 +1,44 @@
+# Six counters are the cost, and the creatures of p1 hold five: the card is not offered, though an opponent's creature has
+# more. With a sixth it is.
+scenario a-real-wurm-is-not-cast-with-five-counters
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost counters graveyard oracle
+def "Stand-in Wurm" oracle 01635d21-aeda-4754-9d94-68fcd0cd6556
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Stand-in Wurm" as @wurm
+card p1 battlefield "Moss Bear" as @a counter +1/+1 3
+card p1 battlefield "Moss Bear" as @b counter +1/+1 2
+card p2 battlefield "Moss Bear" as @c counter +1/+1 9
+mana p1 {G}{G}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @wurm yard-cost
+
+[actions]
+p1 op ADD_COUNTERS @b +1/+1 1
+
+[expect]
+castable-as @wurm yard-cost
+
+[actions]
+p1 cast @wurm as yard-cost
+p1 choose @a
+p1 choose @a
+p1 choose @a
+p1 choose @b
+p1 choose @b
+p1 choose @b
+
+[expect]
+zone @wurm stack
+counter @a +1/+1 0
+counter @b +1/+1 0

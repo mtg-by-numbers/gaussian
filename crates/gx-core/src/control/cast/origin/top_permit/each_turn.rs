@@ -13,7 +13,8 @@
 //! that left and came back is a new object with a new row (CR 400.7). Two
 //! sources give two uses, and where rules that differ both cover a card the
 //! player announces which one they use ([`burn`], CR 601.2a). A rule for any
-//! number of spells (`limited::ANY_NUMBER`) spends nothing.
+//! number of spells (`limited::ANY_NUMBER`) spends nothing. A rule whose spells cost something (module `cost`) is one
+//! the player announces so too, among those they can pay for.
 //!
 //! A [`kind::PLAY_FROM_YARDS`] rule is the same for one spell each turn out of every player's graveyard,
 //! at its mana cost.
@@ -22,6 +23,7 @@ use core::mem::offset_of;
 use core::ops::ControlFlow;
 
 use gx_prog::player_rule::{PlayerRule, enters, kind, limited, yards};
+use gx_prog::spell::Spell;
 use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -33,12 +35,13 @@ use gx_state::zone;
 use gx_view::ce::part::layout;
 use gx_view::derive::{Buffer, Program, ViewId};
 
+use super::super::ruled::RecAt;
 use super::{
-    FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk,
+    FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, cost, down, each_listed, each_walk,
     entry_as, faces, header_byte, passes_at, spent_of,
 };
 use crate::act::acts_on;
-use crate::control::cast::{Listing, OBJ, PART, SEAT, flag, operand, price};
+use crate::control::cast::{Listing, OBJ, PART, SEAT, facedown, flag, operand, price};
 use crate::control::step::propose_one;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
@@ -95,10 +98,14 @@ fn zone_of(z: u8, seat: u8, seats: usize) -> Option<(u8, u8)> {
 
 /// What the permanents cast by the permission of `s` enter with (`gx_prog::player_rule::enters`).
 fn enters_of(prog: &dyn Program, s: &Src) -> u8 {
-    crate::control::player_rules::rules_of(prog, s.card, s.face)
-        .iter()
-        .find(|r| r.kind == kind::PLAY_LIMITED_ENTERS)
-        .map_or(0, |r| r.n)
+    all_of(prog, s) & !(enters::FLASH | enters::COST)
+}
+
+/// All that the rules beside the permission of `s` say goes with its spells.
+fn all_of(prog: &dyn Program, s: &Src) -> u8 {
+    let rules = crate::control::player_rules::rules_of(prog, s.card, s.face).iter();
+    let beside = rules.filter(|r| r.kind == kind::PLAY_LIMITED_ENTERS);
+    beside.fold(0, |n, r| n | r.n)
 }
 
 /// Whether a trigger of the permanent of `s` hears that its permission is used.
@@ -125,7 +132,7 @@ pub(super) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// Whether a spell cast from the top of the library by the permission of `s` may be cast as though it had flash
 /// (CR 601.3e).
 pub(super) fn flashes(prog: &dyn Program, s: &Src) -> bool {
-    enters_of(prog, s) & enters::FLASH != 0 && !gx_state::mutant::on("top-permit-no-flash")
+    all_of(prog, s) & enters::FLASH != 0 && !gx_state::mutant::on("top-permit-no-flash")
 }
 
 /// The wrong engine offers the cast on any turn.
@@ -171,11 +178,79 @@ fn usable<G: EmitStore + ?Sized>(
     ok.then_some(row)
 }
 
-/// Whether a rule with an unspent use lets `seat` cast `card` face down from
-/// a graveyard for a cost, now (CR 601.3, 708.4). A rule that lets a card be
-/// cast without paying its mana cost is none: that and the {3} of the
-/// face-down cast are both alternative costs (CR 118.9a).
-pub(super) fn covers_down_listed<
+/// What the rules with an unspent use that cover a card let it be cast for: its own cost, and the costs of those whose
+/// spells have one ([`cost`]), each that differs once.
+#[derive(Clone, Copy)]
+pub(super) struct Offers {
+    pub(super) own: bool,
+    costs: [Option<RecAt>; MOST_COSTS],
+}
+
+/// The most costs of permissions that [`Offers`] tells apart: past them the card is offered for the first.
+const MOST_COSTS: usize = 8;
+
+impl Offers {
+    const NONE: Self = Self {
+        own: false,
+        costs: [None; MOST_COSTS],
+    };
+
+    /// Those of the rules for the zone `zbits`, `free` or not, for the spell `at` with its entry, `face_down` or not.
+    fn of<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+        const MODS: bool,
+        const FLEX: bool,
+    >(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        memo: &mut Listing<MODS, FLEX>,
+        seat: u8,
+        (at, entry, face_down): ((u16, u16, u8), Option<ChEntry>, bool),
+        (zbits, free): (u8, bool),
+    ) -> Self {
+        let prog = cx.env.derive.prog;
+        let mut out = Self::NONE;
+        let (mine, any) = (
+            header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
+            any_turn(),
+        );
+        let costs = &mut out.costs;
+        let own = each_listed(
+            cx,
+            memo,
+            seat,
+            |r| want_limited(r, zbits, free, mine, any),
+            |g, s| {
+                if usable((prog, g), seat, (at, entry), face_down, s).is_none() {
+                    return ControlFlow::Continue(());
+                }
+                let Some(c) = cost::of(prog, s) else {
+                    return ControlFlow::Break(());
+                };
+                let same = |x: &Option<RecAt>| x.is_none_or(|x| x.of(prog) == c.of(prog));
+                if let Some(to) = costs.iter_mut().find(|x| same(x)) {
+                    to.get_or_insert(c);
+                }
+                ControlFlow::Continue(())
+            },
+        );
+        out.own = own.is_break();
+        out
+    }
+
+    /// Whether `test`, which gets each cost in turn, holds of one.
+    pub(super) fn any(&self, mut test: impl FnMut(RecAt) -> Result<bool, StepError>) -> bool {
+        let mut costs = self.costs.iter().flatten();
+        costs.any(|c| test(*c).unwrap_or(false))
+    }
+}
+
+/// What the rules with an unspent use let `seat` cast `card` face down for, now (CR 601.3,
+/// 708.4). A rule that lets a card be cast without paying its mana cost is none: that and the {3} of the face-down cast
+/// are both alternative costs (CR 118.9a). So is a cost rather than the mana cost: [`super::cost::castable`] says so.
+pub(super) fn down_offers<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -187,32 +262,15 @@ pub(super) fn covers_down_listed<
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card): (u16, u16),
-) -> bool {
-    let prog = cx.env.derive.prog;
+) -> Offers {
     let r = cx.g.regions();
     let z = r.slots.get(usize::from(slot)).map(|s| s.zone);
     let Some((zbits, _)) = z.and_then(|z| zone_of(z, seat, r.n)) else {
-        return false;
+        return Offers::NONE;
     };
     let entry = down::entry(cx, seat, (slot, card));
-    let (mine, any) = (
-        header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
-        any_turn(),
-    );
-    each_listed(
-        cx,
-        memo,
-        seat,
-        |r| want_limited(r, zbits, false, mine, any),
-        |g, s| {
-            if usable((prog, g), seat, ((slot, card, 0), entry), true, s).is_some() {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            }
-        },
-    )
-    .is_break()
+    let id = ((slot, card, 0), entry, true);
+    Offers::of(cx, memo, seat, id, (zbits, false))
 }
 
 /// Pushes the limited casts of the offered card `(slot, card)` (CR 118.9,
@@ -301,31 +359,12 @@ fn face<
         return true;
     };
     let entry = entry_as(cx, seat, (slot, f));
-    let (mine, any) = (
-        header_byte(cx.g, offset_of!(SeatHeader, active)) == seat,
-        any_turn(),
-    );
     for (free, nibble) in [(false, Some(codes.0)), (true, codes.1)] {
         let Some(nibble) = nibble else {
             continue;
         };
-        let covered = each_listed(
-            cx,
-            memo,
-            seat,
-            |r| want_limited(r, zbits, free, mine, any),
-            |g, s| {
-                if usable((prog, g), seat, ((slot, card, f), entry), false, s).is_some() {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            },
-        )
-        .is_break();
-        if !covered {
-            continue;
-        }
+        let id = (slot, card, f);
+        let offers = Offers::of(cx, memo, seat, (id, entry, false), (zbits, free));
         // CR 118.9: no mana cost is paid; additional costs still apply. A card with no mana cost may be cast so
         // too (CR 118.6a). Engine point: wrong, it may not.
         let mut priced = spell;
@@ -337,13 +376,55 @@ fn face<
             }
             priced.cost = [0; 8];
         }
-        if castable(cx, seat, (slot, card, f), &priced, memo, !free)
+        if (offers.own && own_castable(cx, seat, id, (&priced, free), memo)
+            || offers.any(|c| for_cost(cx, seat, id, &priced, memo, c)))
             && !sink.push(code(class::CAST, operand(slot, nibble, mode)))
         {
             return false;
         }
     }
     true
+}
+
+/// Whether the card can be cast for its own cost, `spell`, or `free`.
+fn own_castable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    id: (u16, u16, u8),
+    (spell, free): (&Spell<'_>, bool),
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    castable(cx, seat, id, spell, memo, !free)
+}
+
+/// Whether the card can be cast for the cost `c` of a permission ([`cost::castable`]).
+fn for_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    c: RecAt,
+) -> Result<bool, StepError> {
+    let test =
+        |cx: &mut Ctx<'_, '_, J, L, G, C>, memo: &mut Listing<MODS, FLEX>, spell: &Spell<'_>| {
+            own_castable(cx, seat, id, (spell, false), memo)
+        };
+    cost::castable(cx, seat, id, (spell, false), memo, (c, test))
 }
 
 /// The most sources one question names.
@@ -360,6 +441,8 @@ struct Use {
     row: Option<u16>,
     /// What the spell's permanent enters with (`player_rule::enters`).
     enters: u8,
+    /// What the spell costs, if not its own cost alone ([`cost`]).
+    cost: Option<RecAt>,
 }
 
 impl Use {
@@ -368,6 +451,7 @@ impl Use {
         nth: 0,
         row: None,
         enters: 0,
+        cost: None,
     };
 
     /// What `CHOOSE` names it by: the source as an object is named, and above
@@ -430,10 +514,13 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         |r| want_limited(r, zbits, free, mine, any),
         |g, s| {
             if let Some(row) = usable((prog, g), seat, ((obj.slot, card, f), entry), face_down, s) {
-                let enters = enters_of(prog, s) & !enters::FLASH;
+                let enters = enters_of(prog, s);
+                let cost = cost::of(prog, s);
+                let costs = |u: &Use| u.cost.map(|c| c.of(prog)) == cost.map(|c| c.of(prog));
                 let held = list.get(..n).unwrap_or_default();
                 let nth = held.iter().filter(|u| u.src == s.obj).count() as u8;
-                let same = |u: &Use| u.enters == enters && u.row.is_none() && row.is_none();
+                let same =
+                    |u: &Use| u.enters == enters && u.row.is_none() && row.is_none() && costs(u);
                 if !held.iter().any(same)
                     && let Some(to) = list.get_mut(n)
                 {
@@ -442,6 +529,7 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                         nth,
                         row,
                         enters,
+                        cost,
                     };
                     n += 1;
                 }
@@ -450,7 +538,54 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         },
     );
     n = drop_dominated(&mut list, n);
+    if n > 1 && list.iter().any(|u| u.cost.is_some()) {
+        n = drop_unpaid(
+            cx,
+            seat,
+            ((obj.slot, card, f), face_down, free),
+            &mut list,
+            n,
+        );
+    }
     Ok((list, n))
+}
+
+/// The first `n` of `list` without those whose cost, or the spell's own, cannot be paid (CR 601.2b, 118.3): their
+/// number.
+#[cold]
+#[inline(never)]
+fn drop_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (id, face_down, free): ((u16, u16, u8), bool, bool),
+    list: &mut [Use; MOST],
+    n: usize,
+) -> usize {
+    let prog = cx.env.derive.prog;
+    let spell = match face_down {
+        true => down::spell(prog, id.1),
+        false => prog.spell(id.1, id.2),
+    };
+    let Some(mut spell) = spell else { return n };
+    if free {
+        spell.cost = [0; 8];
+    }
+    let mut kept = 0;
+    for i in 0..n {
+        let Some(&u) = list.get(i) else { break };
+        let memo = &mut Listing::<true, true>::new();
+        let ok = match (u.cost, face_down) {
+            (None, true) => facedown::castable(cx, seat, (id.0, id.1), memo),
+            (None, false) => own_castable(cx, seat, id, (&spell, free), memo),
+            (Some(c), true) => down::for_cost(cx, seat, (id.0, id.1), memo, c).unwrap_or(false),
+            (Some(c), false) => for_cost(cx, seat, id, &spell, memo, c).unwrap_or(false),
+        };
+        if ok && let Some(to) = list.get_mut(kept) {
+            *to = u;
+            kept += 1;
+        }
+    }
+    kept
 }
 
 /// The first `n` of `list` without those that spend a use for what another
@@ -459,7 +594,7 @@ fn drop_dominated(list: &mut [Use; MOST], n: usize) -> usize {
     let mut kept = 0;
     for i in 0..n {
         let Some(&u) = list.get(i) else { break };
-        let free = |o: &Use| o.row.is_none() && o.enters == u.enters;
+        let free = |o: &Use| o.row.is_none() && (o.enters, o.cost) == (u.enters, u.cost);
         if u.row.is_some() && list.iter().take(n).any(free) {
             continue;
         }
@@ -484,6 +619,10 @@ fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if u.enters & enters::HEARD != 0 {
         heard(cx, seat, (u.src, card.to_u32()))?;
+    }
+    if let Some(c) = u.cost {
+        let f = cx.top().ok_or(StepError::OutOfRange)?;
+        cost::take(cx, f, c)?;
     }
     let Some(row) = u.row else {
         return Ok(());

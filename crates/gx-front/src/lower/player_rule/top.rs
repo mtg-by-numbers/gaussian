@@ -23,7 +23,8 @@
 //! exile from the loop's player's library, then the permission over the
 //! `Transition` of its result (the cards of every pass): each card gets its own
 //! mark, so one permission over all and one per card are the same rule (CR
-//! 611.2a, 400.7). With any other instruction in the body the pair is not matched.
+//! 611.2a, 400.7). "You may play one of those cards" is one permission over all of them, which [`named`]
+//! reads after the loop. With any other instruction in the body the pair is not matched.
 //!
 //! "You may play them" with no window (CR 611.2a: it lasts), which the release writes
 //! as a `PlayCards` of any number of the exiled cards, at their cost, lasts while they stay
@@ -42,7 +43,7 @@ use crate::lower::lanes::m1_thisway::body_map_with;
 use crate::lower::lanes::{Answer, fold_credit, m1p_delayed};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, GrantUntil, PlayTerms};
+use gx_ir::effect::{Effect, GrantCount, GrantUntil, PlayTerms};
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::Library;
 
@@ -154,9 +155,15 @@ fn pair(ins: &[Value], i: usize) -> Result<Option<(Value, usize)>, Refusal> {
     let (first, used) = (&ins[i], 2 + usize::from(chose));
     let of = args(next).get("operation").map_or(&Value::Null, args);
     let lasts = until(&top, of)? == GrantUntil::WhileThere;
-    // Of each pass's cards one permission names all.
-    if kind(first) == Some("ForEachPlayer") && names_one(of) {
-        return Err(named::deny());
+    if kind(first) == Some("ForEachPlayer") {
+        // Of each pass's cards one permission names all.
+        if names_one(of) {
+            return Err(named::deny());
+        }
+        // CR 608.2c, 611.2a: one of the cards of every pass is no permission for each pass.
+        if of_all(of) && !crate::toggle::on("one-of-the-exiled-tops-is-one-of-each") {
+            return Ok(None);
+        }
     }
     let wrapped = kind(first) != Some("Effect");
     // CR 406.1, 608.2d: a pick is one card of the own library, timed.
@@ -242,6 +249,11 @@ fn looks(p: &Value, look: Option<&Value>) -> Result<bool, Refusal> {
 /// Whether the permission of the effect `of` names one card of its result.
 fn names_one(of: &Value) -> bool {
     changes(of).is_some_and(|(p, _)| p.get("cards").and_then(kind) == Some("One"))
+}
+
+/// Whether the permission of the effect `of` is for a number of its cards together, not for each of them.
+fn of_all(of: &Value) -> bool {
+    changes(of).is_some_and(|(p, _)| named::count(p) != Some(GrantCount::Each))
 }
 
 /// Whether `inst` is a permission over the cards the result `r` of the move before it is.

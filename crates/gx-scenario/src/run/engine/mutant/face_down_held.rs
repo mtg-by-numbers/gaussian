@@ -21,6 +21,14 @@ group! {
     LookTakeFaceDownUnseen,
     /// What another player may play is the controller's to play (CR 601.3).
     PlayGrantToTheController,
+    /// Spells cast by a permission cost one mana more, whatever its text says (wrong, CR 601.2f).
+    PermitCostsOneMore,
+    /// What costs an opponent more costs the ability's controller more too (wrong, CR 601.2f).
+    DearerForAnOpponentIsForEach,
+    /// Of the cards that each player exiled, every one of them may play them all (wrong, CR 601.2f: each pays for their own).
+    PlayGrantToEachForAll,
+    /// A land that a permission has enter tapped enters untapped (wrong, CR 614.1d).
+    PermitLandEntersUntapped,
     /// Nobody may look at a card exiled face down that its exiler may look at without playing it (CR 406.3).
     ExiledCardsUnseen,
     /// "That player" of a trigger in an opponent's turn is its own controller (wrong lowering, CR 102.1).
@@ -105,6 +113,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["406.3"],
         &["a-real-look-hides-two-cards-and-casts-a-noncreature-spell-of-them"],
     ),
+    (M::PlayGrantToEachForAll, &["601.2f"], &["a-real-angel-has-each-opponents-card-cost-one-more"]),
+    (M::DearerForAnOpponentIsForEach, &["601.2f"], &["a-real-partition-costs-its-caster-nothing-more"]),
+    (M::PermitCostsOneMore, &["601.2f"], &["a-real-cleric-has-the-exiled-card-cost-two-more", "a-real-siege-has-the-exiled-card-cost-two-more"]),
+    (M::PermitLandEntersUntapped, &["305.1"], &["a-real-angel-has-the-land-of-an-opponent-enter-tapped"]),
     (M::PlayGrantToTheController, &["406.3"], &["a-real-spell-lets-two-players-play-what-each-of-them-exiled"]),
     (
         M::ExiledCardsUnseen,
@@ -194,6 +206,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FaceDownExileShownToItsOwner, "gx-core::exec::m1p_impulse"),
     (M::LookTakeFaceDownUnseen, "gx-compile::routine::m1p_look"),
     (M::PlayGrantToTheController, "gx-compile::routine::cast_permit"),
+    (M::PermitCostsOneMore, "gx-compile::casting"),
+    (M::DearerForAnOpponentIsForEach, "gx-front::lower::player_rule::named"),
+    (M::PlayGrantToEachForAll, "gx-compile::routine::cast_permit"),
+    (M::PermitLandEntersUntapped, "gx-compile::routine::cast_permit"),
     (M::ExiledCardsUnseen, "gx-compile::routine::cast_permit"),
     (M::TheirTurnNamesYou, "gx-front::lower::atkdef"),
     (M::ExiledLookedAtByAll, "gx-core::control::cast::origin::top_permit::look"),
@@ -216,6 +232,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::TokensForTheFirstPlayerOnly => Some("tokens-for-the-first-player-only"),
         M::LookTakeFaceDownUnseen => Some("look-take-face-down-unseen"),
         M::PlayGrantToTheController => Some("play-grant-to-the-controller"),
+        M::PlayGrantToEachForAll => Some("play-grant-to-each-for-all"),
+        M::DearerForAnOpponentIsForEach => Some("dearer-for-an-opponent-is-for-each"),
+        M::PermitCostsOneMore => Some("permit-costs-one-more"),
+        M::PermitLandEntersUntapped => Some("permit-land-enters-untapped"),
         M::ExiledCardsUnseen => Some("exiled-cards-unseen"),
         M::TheirTurnNamesYou => Some("their-turn-names-you"),
         M::LinkedExilePropertyZero => Some("linked-exile-property-zero"),

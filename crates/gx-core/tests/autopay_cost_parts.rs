@@ -145,7 +145,7 @@ fn part_of(k: u8, of: Use) -> Leg {
         part::ADD_COUNTERS_SELF | part::REMOVE_COUNTERS_SELF => 1 | u16::from(counter::PLUS_ONE) << 8,
         // One or more of them.
         part::REMOVE_COUNTERS_SELF_X => 1 | u16::from(counter::PLUS_ONE) << 8,
-        part::REMOVE_COUNTERS_FROM => 1 | (atom::ANY_COUNTER as u16) << 8,
+        part::REMOVE_COUNTERS_FROM | part::REMOVE_COUNTERS_AMONG => 1 | (atom::ANY_COUNTER as u16) << 8,
         // A change of the total by nothing: where its number is counted, or none.
         part::MANA_CHANGE => 1 + u16::from(of == Use::Inside),
         part::LESS_BY_OWN_COST | part::RECORD_PAID => 0,
@@ -164,7 +164,7 @@ fn part_of(k: u8, of: Use) -> Leg {
         kind: k,
         n,
         filter: match k {
-            part::REMOVE_COUNTERS_FROM => CREATURE_ONLY,
+            part::REMOVE_COUNTERS_FROM | part::REMOVE_COUNTERS_AMONG => CREATURE_ONLY,
             _ => Filter::ANY,
         },
     }
@@ -611,7 +611,7 @@ const NONE_SUCH: [(Use, &[u8]); 6] = [
     // ability has.
     (Use::Added, &[part::UNATTACH, part::SACRIFICE_SELF, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::LIFE_HALF, part::ONCE_EVER, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::EXERT_SELF, part::MAX_PER_TURN, part::TAP_HOST, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::REVEAL_X, part::PAY_ENERGY_X, part::REMOVE_COUNTERS_SELF_X]),
     // An alternative cost with a part of another kind is not compiled, and the engine reads none there.
-    (Use::Other, &[part::UNATTACH, part::SACRIFICE_SELF, part::SACRIFICE_OTHER, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::SACRIFICE_OTHER_POWER, part::TAP_POWER, part::MANA_CHANGE, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::SACRIFICE_POWER, part::SACRIFICE_TOUGHNESS, part::SACRIFICE_OTHER_TOUGHNESS, part::SACRIFICE_MANA_VALUE, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::BEHOLD, part::LIFE_HALF, part::ONCE_EVER, part::SACRIFICE_OTHER_MANA_VALUE, part::LESS_BY_OWN_COST, part::RECORD_PAID, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::SACRIFICE_X, part::COLLECT_EVIDENCE, part::BLIGHT, part::FORAGE, part::EXERT_SELF, part::REMOVE_COUNTERS_FROM, part::MAX_PER_TURN, part::TAP_HOST, part::TAP_POWER_SADDLE, part::LIFE_VALUE, part::DISCARD_X, part::EXILE_GY_X, part::PUT_FROM_HAND_TOP, part::CRAFT_EXILE, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::HELPED, part::REVEAL_X, part::PAY_ENERGY_X, part::REMOVE_COUNTERS_SELF_X]),
+    (Use::Other, &[part::UNATTACH, part::REMOVE_COUNTERS_AMONG, part::SACRIFICE_SELF, part::SACRIFICE_OTHER, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::SACRIFICE_OTHER_POWER, part::TAP_POWER, part::MANA_CHANGE, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::SACRIFICE_POWER, part::SACRIFICE_TOUGHNESS, part::SACRIFICE_OTHER_TOUGHNESS, part::SACRIFICE_MANA_VALUE, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::BEHOLD, part::LIFE_HALF, part::ONCE_EVER, part::SACRIFICE_OTHER_MANA_VALUE, part::LESS_BY_OWN_COST, part::RECORD_PAID, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::SACRIFICE_X, part::COLLECT_EVIDENCE, part::BLIGHT, part::FORAGE, part::EXERT_SELF, part::REMOVE_COUNTERS_FROM, part::MAX_PER_TURN, part::TAP_HOST, part::TAP_POWER_SADDLE, part::LIFE_VALUE, part::DISCARD_X, part::EXILE_GY_X, part::PUT_FROM_HAND_TOP, part::CRAFT_EXILE, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::HELPED, part::REVEAL_X, part::PAY_ENERGY_X, part::REMOVE_COUNTERS_SELF_X]),
     // CR 606.1: a loyalty cost is that of an ability of its permanent.
     (Use::Resolving, &[part::UNATTACH, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::LOYALTY_REMOVE_X, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, ]),
     // CR 118.3, 400.7: what is gone can't be tapped, untapped, given up or marked, and "its mana cost" is asked

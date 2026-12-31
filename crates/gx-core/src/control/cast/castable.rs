@@ -230,6 +230,55 @@ fn one_moved<
     again
 }
 
+/// Whether the listing pays a commander's cast from the command zone, `cost` and its tax (CR 903.8).
+#[inline]
+fn pays_taxed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    cost: gx_prog::spell::Pips,
+) -> Result<bool, StepError> {
+    // One flag-gated admission mask read (0 with no restricted mana, #791).
+    let admit = admit::spell_to_be(cx, seat, (slot, card, face), None);
+    let t = total::with_generic(cost, commander::tax(cx.g, slot));
+    let any = origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
+    let admit = admit | any.admit();
+    list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit)
+}
+
+/// Whether an X can be paid for a spell with `{X}` where what restricted mana pays for differs with X
+/// (CR 106.6, 202.3e): it can be payable at a higher X alone. `None` where nothing differs.
+#[cold]
+#[inline(never)]
+fn each_x<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
+    (command, casting): (bool, bool),
+) -> Result<Option<bool>, StepError> {
+    let opt = costmods::PayOpt {
+        command,
+        ..costmods::PayOpt::PRINTED
+    };
+    let how = (opt, None, casting);
+    costmods::by_x::listed(cx, memo, seat, (slot, card, face), spell, how)
+}
+
 /// The cost-modifier listing's pay test for a spell (601.2f, 118.7): the total is
 /// the battlefield's.
 #[inline(always)]
@@ -456,9 +505,58 @@ fn printed<
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
     }
+    if command || spell.x != 0 && cx.env.restricted_mana {
+        return pays_apart(cx, memo, id, &spell, (command, CASTING));
+    }
+    pays(cx, memo, id, &spell, false)
+}
+
+/// [`pays`] of a commander, or of a spell whose X says what may pay for it ([`each_x`]).
+#[cold]
+#[inline(never)]
+fn pays_apart<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    id: (u8, u16, u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
+    how: (bool, bool),
+) -> Result<bool, StepError> {
+    if spell.x != 0
+        && cx.env.restricted_mana
+        && let Some(ok) = each_x(cx, memo, id, spell, how)?
+    {
+        return Ok(ok);
+    }
+    pays(cx, memo, id, spell, how.0)
+}
+
+/// Whether the listing pays the printed cost of `spell` with nothing on the battlefield that changes it.
+#[inline(always)]
+fn pays<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    id: (u8, u16, u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
+    command: bool,
+) -> Result<bool, StepError> {
+    let (seat, slot, card, face) = id;
     let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
     if FLEX {
-        let cost = (&spell, prog.flex_pips(card, face));
+        let cost = (spell, cx.env.derive.prog.flex_pips(card, face));
         let id = (slot, card, face);
         if let Some(ok) = flex::listing_plain(cx, memo, seat, id, cost, &red, Some(command)) {
             return Ok(ok);
@@ -467,15 +565,9 @@ fn printed<
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
-        // One flag-gated admission mask read (0 with no restricted mana, #791).
-        let admit = admit::spell_to_be(cx, seat, (slot, card, face), None);
-        let tax = commander::tax(cx.g, slot);
-        let t = total::with_generic(locked_total(&spell, &red), tax);
-        let any = origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
-        let admit = admit | any.admit();
-        return list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit);
+        return pays_taxed(cx, memo, id, locked_total(spell, &red));
     }
-    list_help::pays_plain(cx, memo, seat, (slot, card, face), &spell, &red)
+    list_help::pays_plain(cx, memo, seat, (slot, card, face), spell, &red)
 }
 
 /// Fast pre-spell refusal for a face without casting records: sorcery-timed in

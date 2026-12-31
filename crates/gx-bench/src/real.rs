@@ -249,6 +249,9 @@ impl Program for RealBook {
     fn gives_wide_rule(&self) -> bool {
         self.statics.any_given_wide_rule()
     }
+    fn gives_spell_cost(&self) -> bool {
+        self.statics.any_given_spell_cost() || self.side.permits.any_cost()
+    }
     fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
         self.spell_row(self.dfc.row_of(card, f))
     }
@@ -604,13 +607,19 @@ impl Program for RealBook {
         self.casting.plot(self.dfc.row_of(card, 0))
     }
     fn has_casting(&self) -> bool {
-        self.casting.any() || self.statics.any_way()
+        self.casting.any() || self.statics.any_way() || self.side.permits.any_cost()
     }
     fn has_when_attacked(&self) -> bool {
         self.casting.any_when_attacked()
     }
     fn casting(&self, card: u16, f: u8) -> &[gx_prog::casting::Casting] {
         self.casting.of_card(self.dfc.row_of(card, f))
+    }
+    fn added_cost(&self, n: u8) -> Option<(u16, u8, u8)> {
+        let permits = (0..u16::MAX).map_while(|i| self.permit(i));
+        let cards = (1..=u16::MAX).take(self.rows.len());
+        let given = self.statics.ways();
+        gx_prog::casting::added_at(n, permits, cards, |c, f| self.casting(c, f), given)
     }
     fn has_alt_riders(&self) -> bool {
         self.casting.any_rider()

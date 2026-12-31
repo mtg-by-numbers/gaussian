@@ -141,6 +141,13 @@ pub(in crate::control::cast) fn payable<
     }) else {
         return Ok(false);
     };
+    if let Some((_, at)) = cx.env.cost_for.filter(|c| c.0 == slot) {
+        let id = (seat, slot, card, face);
+        let asked = (slot, card, face, mode, from);
+        return super::super::ban::casting(cx, seat, asked, false, |cx| {
+            super::alt_cast::resolving(cx, id, at)
+        });
+    }
     // Only a given miracle is for more than the face the card shows (CR 702.94a, 709.3a, 715.3a).
     if mode != cast_as::NORMAL && miracle::given_cost(cx.g, prog, slot).is_none() {
         return Ok(false);

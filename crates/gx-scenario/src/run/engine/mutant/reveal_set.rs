@@ -35,6 +35,8 @@ group! {
     RestOfALookStays,
     /// The controller's library loses its top card too (wrong, CR 406.1).
     ExiledTopsOfEveryPlayer,
+    /// "One of those cards" is one of each player's (wrong, CR 611.2a).
+    OneOfTheExiledTopsIsOneOfEach,
     /// Hand cards revealed by a multi-card or chosen reveal are dropped from the kept set (wrong, CR 701.20a).
     ShownHandRevealDropped,
 }
@@ -56,6 +58,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::TwoKindsMoveOne => "two-kinds-move-one",
         M::RestOfALookStays => "rest-of-a-look-stays",
         M::ExiledTopsOfEveryPlayer => "exiled-tops-of-every-player",
+        M::OneOfTheExiledTopsIsOneOfEach => "one-of-the-exiled-tops-is-one-of-each",
         M::ShownHandRevealDropped => "shown-hand-reveal-dropped",
     }
 }
@@ -86,6 +89,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TwoKindsMoveOne, &["608.2h"], &["a-real-hit-puts-the-last-two-cards-of-a-library-down-together"]),
     (M::RestOfALookStays, &["608.2h"], &["a-real-look-puts-a-land-down-and-a-creature-card-in-hand", "a-real-look-that-takes-nothing-puts-all-five-under-the-library"]),
     (M::ExiledTopsOfEveryPlayer, &["406.1"], &["a-real-exile-of-each-opponents-top-card-lets-its-controller-cast-them"]),
+    (M::OneOfTheExiledTopsIsOneOfEach, &["118.3"], &["a-real-rat-lets-one-of-four-exiled-cards-be-played-for-life"]),
     (
         M::ShownHandRevealDropped,
         &["701.20a", "701.20b"],
@@ -113,5 +117,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TwoKindsMoveOne, "gx-compile::routine::pick"),
     (M::RestOfALookStays, "gx-compile::routine::each_obj"),
     (M::ExiledTopsOfEveryPlayer, "gx-front::lower::lanes::exiled_tops"),
+    (M::OneOfTheExiledTopsIsOneOfEach, "gx-front::lower::player_rule::top"),
     (M::ShownHandRevealDropped, "gx-compile::routine::reveal_set"),
 ];

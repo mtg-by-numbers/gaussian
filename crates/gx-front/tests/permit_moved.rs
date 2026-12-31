@@ -221,7 +221,7 @@ fn an_effect_of_two_permissions_gives_both() {
     let grants: Vec<_> = got
         .iter()
         .filter_map(|e| match e {
-            Effect::PlayGrant(g) => Some((g.play.cast_only, g.play.price, g.play.spells.clone())),
+            Effect::PlayGrant(g) => Some((g.play.cast_only, g.play.price.clone(), g.play.spells.clone())),
             _ => None,
         })
         .collect();

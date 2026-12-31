@@ -1,0 +1,58 @@
+# A creature that deals combat damage to a player has them exile cards from the top of their library until one is
+# no land, and its player may cast that card for life equal to its mana value rather than its mana cost, as the
+# ability resolves. The 2/2 for {1}{G} is cast for 2 life, with no mana there and in no main phase.
+scenario a-real-creature-has-the-first-nonland-card-cast-for-life-as-its-trigger-resolves
+cites 118.9 608.2g
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Hunger Stand-in" oracle 12b859f8-36f3-43cd-b537-6e07857b247e
+def "Bear Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Flat Stand-in" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Hunger Stand-in" as @a
+card p2 library "Flat Stand-in" as @land
+card p2 library "Bear Stand-in" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @bear exile
+life p1 40
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear stack
+life p1 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+controller @bear p1
+zone @land exile

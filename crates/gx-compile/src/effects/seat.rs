@@ -21,7 +21,8 @@ use gx_ir::effect::{Effect, SeatAbility};
 use gx_ir::filter::{Filter, ObjRef, Prop};
 use gx_ir::statics::Scope;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::player_rule::{ban, kept, kind, ward};
+use gx_prog::casting::Casting;
+use gx_prog::player_rule::{ban, enters, kept, kind, ward};
 
 /// The ability of `x` in two: the events that it says can't happen to the players ("can't gain life", "can't
 /// lose the game", CR 101.2, 104.3a, 119.7), and what else it says. The engine asks no static for the first, so
@@ -197,6 +198,7 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
             crate::player_rule::seat_static(s, st, &mut face)?;
         }
         Ability::Static(s) => {
+            crate::routine::m1p::permit::given_costs(&s.changes, st, &mut face.casting)?;
             crate::player_rule::row(s, st, &mut face.player_rules)?;
         }
         // CR 608.2h, 611.2d: a number is found once, as the effect is made ([`Kept::Amount`]).
@@ -217,6 +219,7 @@ fn row(x: &SeatAbility, kept: Option<Kept>, st: &Subtypes) -> Result<StaticRow, 
         return Err("engine:seat ability tally".into());
     }
     Ok(StaticRow {
+        casting: given_cost(&face.casting.records)?,
         player_rules: face.player_rules,
         cost_mods: face.cost_mods.mods,
         ..StaticRow::default()
@@ -256,10 +259,27 @@ fn known_rule(r: &gx_prog::player_rule::PlayerRule) -> bool {
         kind::EXTRA_LANDS | kind::PLAY_FROM_TOP | kind::PLAY_LANDS_FROM_GRAVE => true,
         // CR 601.3, 607.2a, 611.2a: a temporary permission to play cards exiled with the source.
         kind::PLAY_FROM_EXILE => gx_prog::player_rule::gate::index(r.n).is_none(),
-        // CR 708.5, 611.2a: a temporary permission to look at others' face-down creatures.
-        kind::SHOWN => r.n & gx_prog::player_rule::shown::FACE_DOWN != 0,
+        // "You may look at the top card of your library any time" (CR 401.5), the seat's own card alone; and a
+        // temporary permission to look at others' face-down creatures (CR 708.5, 611.2a).
+        kind::SHOWN => {
+            r.n == gx_prog::player_rule::shown::ALONE
+                || r.n & gx_prog::player_rule::shown::FACE_DOWN != 0
+        }
+        // What its spells cost is the ability's one record; a finality counter is kept with the spell, and nothing else
+        // goes with a permission here.
+        kind::PLAY_LIMITED_ENTERS => r.n & !(enters::COST | enters::FINALITY) == 0,
         kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,
         _ => false,
+    }
+}
+
+/// What the spells cast by a permission given to a player cost, rather than their mana cost or beside their own, the one
+/// record of its ability (CR 118.8, 118.9).
+fn given_cost(records: &[Casting]) -> Result<Option<Casting>, Refusal> {
+    match records {
+        [] => Ok(None),
+        [c] => Ok(Some(*c)),
+        _ => Err("engine:seat ability with a cost".into()),
     }
 }
 

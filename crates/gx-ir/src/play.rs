@@ -16,6 +16,8 @@ pub struct PlayCards {
     pub copies: Option<Value>,
     /// Without paying their mana costs (CR 118.9).
     pub free: bool,
+    /// For this cost rather than their mana costs (CR 118.9); never beside `free`.
+    pub instead: Option<crate::change::GivenCost>,
     /// Who casts, and is asked: the controller of the effect, or the player it names ("they may cast it").
     pub by: PlayerRef,
     /// How many objects to cast.
