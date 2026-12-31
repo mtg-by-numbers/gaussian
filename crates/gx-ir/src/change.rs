@@ -259,6 +259,9 @@ pub enum GivenCost {
     EnergyOfManaValue,
     /// Generic mana equal to it (CR 202.3).
     ManaOfManaValue,
+    /// A warp cost that a rule gives the cards of a hand (CR 702.185a): paid as [`Self::Parts`], and the spell is cast
+    /// for its warp cost. Appended under D-LABEL.
+    Warp(Box<crate::cost::Cost>),
 }
 
 /// The keywords of [`Change::GainKeywordsOf`].

@@ -257,7 +257,19 @@ fn union(modes: &Value) -> Result<(Value, Value), Refusal> {
         return Err(shape("implied retarget"));
     }
     let specs: Vec<Value> = specs.iter().map(|s| s.0.clone()).collect();
-    Ok((merged(kept.0, specs, player).ok_or_else(no)?, kept.2.clone()))
+    let mut spec = merged(kept.0, specs, player).ok_or_else(no)?;
+    // Wrong lowering (scenario mutant, CR 115.6): up to one target of two kinds must be chosen.
+    if crate::toggle::on("up-to-one-of-two-kinds-is-one")
+        && let Value::Obj(members) = &mut spec
+    {
+        for (k, v) in members.iter_mut() {
+            let n = v.get("UpTo").cloned();
+            if let ("count", Some(n)) = (k.as_str(), n) {
+                *v = Value::Obj(vec![("Exactly".to_owned(), n)]);
+            }
+        }
+    }
+    Ok((spec, kept.2.clone()))
 }
 
 /// The spec `kept` with the `Union` of `specs` as its kind and no filter of its own; of all
@@ -337,16 +349,18 @@ fn any_player(t: &Value) -> bool {
         && kind(field(t, "players")) == Some("All")
 }
 
-/// The one zone of a spec of exactly one object target; [`PLAYER`] of one player.
+/// The one zone of a spec of one object target, or of up to one (CR 115.6); [`PLAYER`] of one player.
 fn target_zone(t: &Value) -> Option<&str> {
-    let n = t.get("count")?.get("Exactly")?;
+    let count = t.get("count")?;
+    let one = |n: &Value| kind(n) == Some("Constant") && args(n).int() == Some(1);
     if any_player(t) {
-        return (kind(n) == Some("Constant") && args(n).int() == Some(1)).then_some(PLAYER);
+        return count.get("Exactly").is_some_and(one).then_some(PLAYER);
     }
+    let n = count.get("Exactly").or_else(|| count.get("UpTo"))?;
     let [z] = t.get("kind")?.get("Object")?.get("zones")?.arr()? else {
         return None;
     };
-    (kind(n) == Some("Constant") && args(n).int() == Some(1))
+    one(n)
         .then(|| z.str())
         .flatten()
 }

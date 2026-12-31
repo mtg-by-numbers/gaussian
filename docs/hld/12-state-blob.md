@@ -409,9 +409,15 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
     as cards that come together are stamped by their slots.
   - **When they came** (CR 708.6). Their timestamps fall into runs: a card put face down is stamped as it moves
     and as it is turned, so stamps at most two apart may be of one batch, and anything further apart had
-    something else stamped between, which all saw. Runs keep their order. Two cards that came one after the
-    other with nothing between are one run, and their order in the copy need not be the one they came in; two of
-    one batch with a third stamp between them (a counter as they enter) are two runs, in the order of their slots.
+    something else stamped between, which all saw. Runs keep their order.
+  - **One run.** Two cards manifested one after the other (CR 701.40e) and two put face down at once are
+    stamped alike, and the store says nothing else of when they came. The order of the first two is public; that
+    of the others follows their slots and is not. So within a run the order is by what the copy shows: it tells no
+    slot (a test holds this for two manifests, whatever then happens to one of them), but it may give two cards
+    that came one after the other the other way round, when something else tells them apart. Keeping their order
+    needs the engine to stamp the two kinds apart, which this rewrite cannot do.
+  - **Not covered.** Two cards put face down in one batch with a third stamp between them (a keyword counter or an
+    attachment as they enter; a +1/+1 counter is not stamped) are two runs, in the order of their slots.
   - **Timestamps.** Those of one zone and run are dealt out in the same order. This changes no play: a face-down card
     has no ability that a timestamp orders, and turned up it gets a new one (CR 613.7f).
   - **Names.** What names the card, or the spell it was, follows it. A name of another object that is gone

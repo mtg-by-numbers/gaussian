@@ -124,13 +124,16 @@ fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (hand, yard): (bool, bool),
 ) -> Result<How, Skip> {
     use origin::given::costed;
-    // An escape, harmonize or mayhem it was given, at its own mana cost.
+    // An escape, harmonize or mayhem it was given, at its own mana cost, or a flashback at a written one.
     if let Some((way, face)) = costed::split(from.0, from.1).filter(|_| yard) {
         let how = costed::how(cx, slot, way).ok_or(Skip::NoPlay)?;
+        let rec = (how == costed::How::Flashback)
+            .then(|| costed::written(cx, slot).map(|w| w.1))
+            .flatten();
         return Ok(How {
-            rec: None,
+            rec,
             face,
-            printed: true,
+            printed: rec.is_none(),
             beside: how.leg(),
             harmonize: how == costed::How::Harmonize,
         });
@@ -192,8 +195,14 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         }
     }
     spell = chosen(more, choice, spell)?;
-    let symbols = symbols(cx, seat, (slot, from.0, from.1), 0).ok_or(Skip::NoPlay)?;
-    a.add_symbols(symbols.iter().copied(), &mut spell.cost)?;
+    // A given cost has its own symbols, not those of the face.
+    match rec.filter(Casting::given) {
+        Some(c) => a.add_symbols(c.symbols.all().iter().copied(), &mut spell.cost)?,
+        None => {
+            let symbols = symbols(cx, seat, (slot, from.0, from.1), 0).ok_or(Skip::NoPlay)?;
+            a.add_symbols(symbols.iter().copied(), &mut spell.cost)?;
+        }
+    }
     let tax = if command {
         commander::tax(cx.g, slot)
     } else {

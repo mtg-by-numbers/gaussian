@@ -1,0 +1,50 @@
+# p1's creature (Oracle id 22f0dbbb) has all activated abilities of p1's creatures that do not have its name.
+# p1 makes a copy of it that is not legendary (Oracle id a3faf698) and casts an Aura (Oracle id 842bb10a) on
+# the copy. The first creature has the ability of p1's other creature (Oracle id 3f3b2c10) alone; the copy,
+# which has the Aura's ability itself, shares the name and gives it nothing.
+scenario a-real-artifact-creature-takes-nothing-from-one-of-its-own-name
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Toy Mimic" oracle 22f0dbbb-9d8d-42bc-8903-fc0b65e00952
+def "Leaf Adept" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Twin Making" oracle a3faf698-1dac-45ef-9c43-c8cead489ffc
+def "Sting Charm" oracle 842bb10a-f056-4db8-a341-2d20796b99ba
+
+[setup]
+card p1 battlefield "Toy Mimic" as @v
+card p1 battlefield "Leaf Adept" as @e
+await-copy @tok @v
+card p1 hand "Twin Making" as @t
+card p1 hand "Sting Charm" as @a
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @v 0
+not-offered activate @v 1
+
+[actions]
+p1 cast @a target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @v 0
+not-offered activate @v 1

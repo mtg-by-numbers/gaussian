@@ -61,6 +61,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-imprint-portal-fixes-x-to-exiled-mana-value",
             "a-real-imprint-foundry-fixes-x-to-exiled-creature-mv",
+            "a-real-imprint-counts-each-card-still-exiled-and-no-card-that-left",
         ],
     ),
 ];

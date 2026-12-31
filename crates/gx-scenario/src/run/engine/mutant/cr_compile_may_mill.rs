@@ -17,6 +17,8 @@ group! {
     /// "Tap or untap", "add or remove a counter" and "turn face up or put a counter" offer the
     /// action that can't be done now, and so do fabricate and endure and every "you may" (wrong, CR 608.2d).
     ImpossibleOptionOffered,
+    /// A card with bestow is an Aura wherever it is, not only as a spell cast bestowed (wrong, CR 702.103b).
+    BestowCardIsAnAura,
     /// "You may untap it and remove it from combat" is not asked about an untapped creature, though it can still be
     /// removed (wrong, CR 608.2d).
     OneImpossiblePartIsEnough,
@@ -87,16 +89,12 @@ const TAPPED: &str = "a-real-tap-or-untap-offers-only-what-can-be-done";
 
 const EQUIPMENT_GONE: &str = "a-real-equipment-that-has-left-gives-the-creature-nothing";
 const NO_HOST: &str = "a-real-optional-attach-is-not-asked-when-the-creature-has-left";
-const NO_AURA: &str = "a-real-aura-is-not-asked-to-return-when-its-creature-has-left";
 const NO_COUNTER: &str = "a-real-optional-counter-is-not-asked-when-the-source-has-left";
 const NO_COUNTERS: &str =
     "a-real-counter-for-a-creature-that-entered-is-not-asked-when-it-has-left";
 const NO_TAP: &str = "a-real-optional-tap-is-not-asked-on-a-tapped-creature";
 const NO_KIN: &str = "a-real-aura-is-not-returned-with-no-creature-of-the-type-that-died";
 const NO_FIT: &str = "a-real-aura-is-not-returned-to-a-creature-it-cannot-enchant";
-const NO_FIRE: &str = "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-3535";
-const NO_FEAR: &str = "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-c970";
-const NO_WINGS: &str = "a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-8527";
 const UNTAP_GONE: &str = "a-real-may-untap-is-not-asked-once-the-permanent-has-left";
 const PHASED: &str = "a-real-may-untap-is-not-asked-of-a-phased-out-creature";
 const NO_TRANSFORM: &str = "a-real-optional-transform-is-not-asked-when-the-source-has-left";
@@ -144,6 +142,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::MayMillAskedShort, &["608.2d"], &[NOT_ASKED]),
+    (
+        M::BestowCardIsAnAura,
+        &["702.103b"],
+        &["a-real-mill-put-offers-a-curse-and-a-bestow-creature-on-an-empty-battlefield"],
+    ),
     (M::DestroyIndestructibleAsks, &["608.2d"], &[DESTROY]),
     (M::MayPutNothingAsks, &["608.2d"], &[PUT]),
     (
@@ -161,7 +164,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             NO_ATTACKER,
             EQUIPMENT_GONE,
             NO_HOST,
-            NO_AURA,
             NO_COUNTER,
             NO_COUNTERS,
             NO_TAP,
@@ -178,7 +180,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ImpossibleOptionOffered,
         &["608.2d"],
-        &[NO_KIN, NO_FIT, NO_FIRE, NO_FEAR, NO_WINGS],
+        &[NO_KIN, NO_FIT],
     ),
     (
         M::OneImpossiblePartIsEnough,
@@ -260,6 +262,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DestroyIndestructibleAsks, "gx-compile::routine::flow"),
     (M::MayPutNothingAsks, "gx-compile::routine::flow"),
     (M::ImpossibleOptionOffered, "gx-compile::routine::flow"),
+    // The row of 702.103b names the function that makes only the face that is cast an Aura.
+    (M::BestowCardIsAnAura, "gx-compile::bestow::face"),
     (M::OneImpossiblePartIsEnough, "gx-compile::routine::flow"),
     (M::WhatHasLeftIsNotCopied, "gx-compile::routine::flow"),
     (M::AllOfNoneImpossible, "gx-compile::routine::flow"),
@@ -309,6 +313,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DestroyIndestructibleAsks => "may-destroy-indestructible-asks",
         M::MayPutNothingAsks => "may-put-nothing-asks",
         M::ImpossibleOptionOffered => "impossible-option-offered",
+        M::BestowCardIsAnAura => "bestow-card-is-an-aura",
         M::OneImpossiblePartIsEnough => "one-impossible-part-is-enough",
         M::WhatHasLeftIsNotCopied => "what-has-left-cannot-be-copied",
         M::AllOfNoneImpossible => "all-of-none-is-impossible",

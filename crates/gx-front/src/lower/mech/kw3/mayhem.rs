@@ -14,10 +14,24 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::filter::ObjRef;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: &[&str] = &["Mayhem", "Disturb", "Harmonize", "MoreThanMeetsTheEye"];
+pub const MECHANICS: &[&str] = &[
+    "Mayhem",
+    "BasicMayhem",
+    "Disturb",
+    "Harmonize",
+    "MoreThanMeetsTheEye",
+];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
+    // CR 702.187c: mayhem without a cost.
+    if name == "BasicMayhem" {
+        let bare = ["amount", "filter", "cost"].iter().all(|k| null(x.get(k)));
+        return Some(match bare {
+            true => Ok(Ability::Casting(Box::new(Casting::MayhemLand))),
+            false => Err(format!("engine:mechanic {name}")),
+        });
+    }
     let to = match name {
         "Mayhem" => Casting::Mayhem,
         "Disturb" => Casting::Disturb,

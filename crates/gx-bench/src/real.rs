@@ -710,8 +710,9 @@ impl Program for RealBook {
     }
     #[rustfmt::skip]
     fn has_player_rules(&self) -> bool { self.players.any() || self.rare.turn_rules }
+    // CR 702.187c: a land with mayhem is a permission to play it too.
     #[rustfmt::skip]
-    fn has_play_permits(&self) -> bool { self.players.permits() }
+    fn has_play_permits(&self) -> bool { self.players.permits() || self.casting.any_mayhem_land() }
     fn has_loyalty_grants(&self) -> bool {
         self.players.loyalty()
     }

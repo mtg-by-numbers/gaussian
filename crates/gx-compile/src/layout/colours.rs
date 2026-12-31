@@ -308,6 +308,10 @@ fn granted_colours(changes: &[gx_ir::change::Change]) -> u8 {
         | gx_ir::change::Change::CastCost {
             cost: gx_ir::change::GivenCost::Parts(c),
             ..
+        }
+        | gx_ir::change::Change::CostInstead {
+            cost: gx_ir::change::GivenCost::Warp(c),
+            ..
         } => id | parts_colours(&c.parts),
         _ => id,
     })
@@ -352,7 +356,8 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::FlashUntilCleanup
         | Casting::AltKeyword(_)
         | Casting::Retrace
-        | Casting::JumpStart => 0,
+        | Casting::JumpStart
+        | Casting::MayhemLand => 0,
         // CR 903.4: the alternative cost's mana symbols count, as they do
         // in the other cast costs above (the Bringer cycle's five colours).
         Casting::AlternativeCost(c)

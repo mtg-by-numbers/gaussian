@@ -138,7 +138,9 @@ const CAME_TOGETHER: u32 = 2;
 
 /// Lists in `w.edges`, ascending, the first timestamp of each run of the face-down cards hidden from `seat`;
 /// returns how many. A run is stamps with no more than [`CAME_TOGETHER`] from one to the next. Something else
-/// was stamped between two runs, so all saw which came first (CR 708.6); within one, nobody need have.
+/// was stamped between two runs, so all saw which came first (CR 708.6). Within one, the store does not say: two
+/// cards put face down at once, by their slots, and two manifested one after the other (CR 701.40e) are stamped alike.
+/// So a run is ordered by what the copy shows, which tells no slot and may give the second kind the other way round.
 fn runs(p: &Parts<'_>, w: &mut W<'_>, seat: u8) -> usize {
     let mut n = 0;
     for s in p.slots.iter().filter(|s| face_down(s, seat, p.n)) {

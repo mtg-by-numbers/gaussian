@@ -45,6 +45,8 @@ pub struct Castings {
     miracle: (Vec<bool>, bool),
     /// Whether each card gives miracle to others (`Program::gives_miracle`).
     gives_miracle: Vec<bool>,
+    /// Some card has mayhem without a cost (CR 702.187c).
+    mayhem_land: bool,
     /// The rider on each card's alternative cost (CR 702.109a, 702.152a), and
     /// whether some card has one.
     riders: (Vec<u8>, bool),
@@ -55,6 +57,8 @@ impl Castings {
     pub fn of(rows: &[Row]) -> Self {
         let by_card: Vec<Vec<Casting>> = rows.iter().map(|r| r.casting.records.clone()).collect();
         let any = by_card.iter().any(|v| !v.is_empty());
+        // CR 702.185a: a given keyword has its rider too.
+        let given_rider = by_card.iter().flatten().any(|c| c.given_keyword() != 0);
         let any_when_attacked = by_card.iter().flatten().any(Casting::when_attacked);
         let additional = by_card
             .iter()
@@ -77,7 +81,10 @@ impl Castings {
         };
         let plots_top = rows.iter().any(of_top);
         let morph: Vec<_> = rows.iter().map(|r| r.mech.morph).collect();
+        let free = |c: &Casting| c.mayhem() && c.flags & flag::PRINTED == 0 && c.pips == [0; 8];
+        let mayhem_land = by_card.iter().flatten().any(free);
         Self {
+            mayhem_land,
             morph: (morph.clone(), morph.iter().any(Option::is_some)),
             foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
             plot: (plot.clone(), plots_top || plot.iter().any(Option::is_some)),
@@ -106,7 +113,7 @@ impl Castings {
             gives_miracle: rows.iter().map(Row::gives_miracle).collect(),
             riders: (
                 rows.iter().map(|r| r.casting.rider).collect(),
-                rows.iter().any(|r| r.casting.rider != 0),
+                given_rider || rows.iter().any(|r| r.casting.rider != 0),
             ),
         }
     }
@@ -263,6 +270,11 @@ impl Castings {
             .checked_sub(1)
             .and_then(|k| self.gives_miracle.get(k))
             .is_some_and(|&m| m)
+    }
+
+    /// Whether some card has mayhem without a cost.
+    pub fn any_mayhem_land(&self) -> bool {
+        self.mayhem_land
     }
 
     /// Whether some card has a dash or blitz rider (`Program::has_alt_riders`).

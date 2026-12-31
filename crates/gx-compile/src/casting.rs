@@ -324,6 +324,12 @@ pub(crate) fn record_of(
             flags: flag::GIVEN,
             ..alternative(c, st)?
         },
+        // CR 702.185a: the record says which keyword it is, for the riders.
+        GivenCost::Warp(c) => prog::Casting {
+            flags: flag::GIVEN,
+            beyond: prog::alt::WARP,
+            ..alternative(c, st)?
+        },
         GivenCost::LifeOfManaValue => of_value(leg::LIFE),
         GivenCost::EnergyOfManaValue => of_value(gx_prog::spell_legs::PAY_ENERGY),
         GivenCost::ManaOfManaValue => of_value(prog::Casting::NONE.alt.kind),
@@ -425,6 +431,7 @@ pub(crate) fn row_with_watches(
         | Casting::YardMutate
         | Casting::YardAlt
         | Casting::Mayhem(_)
+        | Casting::MayhemLand
         | Casting::Disturb(_)
         | Casting::MoreThanMeetsTheEye(_)
         | Casting::DashRider
@@ -509,6 +516,7 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             crate::routine::m1p::castcond::noted(cost, k, st, rows)
         }
         Casting::Retrace => yard::retrace(rows),
+        Casting::MayhemLand => yard::mayhem_land(rows),
         Casting::JumpStart => yard::jump_start(rows),
         Casting::Escape(c) => yard::escape(c, st, rows),
         Casting::YardCost(c) => yard::yard_cost(c, st, rows, 0),

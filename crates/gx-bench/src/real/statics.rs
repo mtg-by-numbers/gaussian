@@ -313,6 +313,8 @@ impl Statics {
     /// Whether some given static names a cost that a player pays rather than a mana cost (CR 118.9).
     pub fn any_given_spell_cost(&self) -> bool {
         (self.rules.iter()).any(|(_, r)| gx_prog::player_rule::gives_cost(r))
+            // A way to cast with a written cost is such a cost too (CR 118.9).
+            || (self.ways.iter()).any(|(_, c)| c.given() && !c.added())
     }
 
     /// Whether some given static changes what spells cost (CR 601.2f, 611.2a).

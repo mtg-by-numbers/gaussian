@@ -99,14 +99,7 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    if !any(cx)
-        || !has(
-            cx.env.derive.prog,
-            &cx.d.view(),
-            slot,
-            Casting::flashback_keyword,
-        )
-    {
+    if !any(cx) || !has(cx.env.derive.prog, &cx.d.view(), slot, own_cost_flashback) {
         return true;
     }
     let prog = cx.env.derive.prog;
@@ -135,6 +128,13 @@ pub(super) fn push<
         }
     }
     true
+}
+
+/// A flashback for the card's own mana cost; one for a written cost is [`costed`]'s.
+fn own_cost_flashback(c: &Casting) -> bool {
+    // Engine point (CR 702.34a): wrong, a written one is offered at the mana cost too.
+    c.flashback_keyword()
+        && (!c.given() || gx_state::mutant::on("given-flashback-written-cost-at-mana-cost"))
 }
 
 /// A way to cast a card: its cast-as mode, the test of the ability, and the face nibbles of the card's

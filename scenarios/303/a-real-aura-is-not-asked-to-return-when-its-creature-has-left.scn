@@ -2,8 +2,8 @@
 # it. The creature is destroyed before the trigger resolves. The Aura would have nothing to be attached to and would
 # stay where it is (CR 303.4i), so nothing is asked (CR 608.2d).
 scenario a-real-aura-is-not-asked-to-return-when-its-creature-has-left
-cites 608.2d
-source cr-rule 608.2d
+cites 303.4i
+source cr-rule 303.4i
 seats 4
 format commander
 tag choice trigger oracle

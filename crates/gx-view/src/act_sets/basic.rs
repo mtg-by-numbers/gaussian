@@ -76,6 +76,12 @@ pub const fn basic_ability_by_routine(routine: u16) -> Option<Ability<'static>> 
     }
 }
 
+/// The ability of a granted routine: a built-in basic-land one, which the program does not hold, or its own. A
+/// permanent is granted a built-in one by an effect that gives it what another permanent has (CR 305.6, 113.10).
+pub fn given_ability(prog: &dyn Program, routine: u16) -> Option<Ability<'_>> {
+    basic_ability_by_routine(routine).or_else(|| prog.ability_by_routine(routine))
+}
+
 fn subtype_basic_mask(basics: [u16; 5], subtypes: &[u16]) -> u8 {
     basics.iter().enumerate().fold(0u8, |m, (c, &id)| {
         m | if id != 0 && subtypes.contains(&id) {

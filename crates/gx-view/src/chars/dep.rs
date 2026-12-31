@@ -638,6 +638,8 @@ struct Gate {
     removes: u64,
     writes: u64,
     reads: u64,
+    /// The groups that give what the permanents of a set have.
+    sets: u64,
 }
 
 impl Gate {
@@ -646,6 +648,7 @@ impl Gate {
             removes: 0,
             writes: 0,
             reads: 0,
+            sets: 0,
         };
         if entries.first().is_none_or(|e| e.ce.layer != layer::L6) {
             g.removes = u64::MAX;
@@ -656,6 +659,7 @@ impl Gate {
                 g.removes |= u64::from(p.op == Op::RemoveAll) << gi;
                 g.writes |= u64::from(writes_keywords(p) != 0) << gi;
                 g.reads |= u64::from(reads_keywords(prog, ce, p) != 0) << gi;
+                g.sets |= u64::from(abilities::takes_from_the_set(p)) << gi;
             };
             for e in entries.get(usize::from(lo)..usize::from(hi)).unwrap_or(&[]) {
                 let Some(p) = &e.part else { continue };
@@ -672,11 +676,13 @@ impl Gate {
     }
 
     /// Whether group `gy` can possibly provide group `gx`: `gy` removes
-    /// abilities, or `gy` writes keywords and `gx` reads them.
+    /// abilities, `gy` writes keywords and `gx` reads them, or both give what a set has.
     fn may(&self, gy: usize, gx: usize) -> bool {
         let yb = 1u64 << gy;
         let xb = 1u64 << gx;
-        self.removes & yb != 0 || (self.writes & yb != 0 && self.reads & xb != 0)
+        self.removes & yb != 0
+            || (self.writes & yb != 0 && self.reads & xb != 0)
+            || (self.sets & yb != 0 && self.sets & xb != 0)
     }
 }
 

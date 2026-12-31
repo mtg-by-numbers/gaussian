@@ -1,0 +1,38 @@
+# p1's creature (Oracle id 1d8c8c71) has all activated abilities of p1's legendary creatures, and is newer than
+# p1's legendary creature (Oracle id 93cfa771), which has those of each other creature with a +1/+1 counter,
+# as p2's creature (Oracle id 5e961d15) is. The first has the ability of p2's creature too.
+scenario a-real-creature-newer-than-the-one-it-takes-from-takes-all
+cites 613.8a
+source cr-rule 613.8a
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Hired Band" oracle 1d8c8c71-d569-450d-adc1-1a1b9aea0123
+def "Study Ooze" oracle 93cfa771-067f-44ed-9e29-6caf698ee9aa
+def "Spark Caller" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+
+[setup]
+card p1 battlefield "Study Ooze" as @k
+card p1 battlefield "Hired Band" as @m
+card p2 battlefield "Spark Caller" as @q counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @m 1
+
+[actions]
+p1 activate @m ability 1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+tapped @m
+untapped @k

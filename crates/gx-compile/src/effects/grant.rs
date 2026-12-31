@@ -30,6 +30,15 @@ pub(super) fn grant_part(
     granted: &mut Vec<Granted>,
     more: &mut Vec<EffectPart>,
 ) -> Result<EffectPart, Refusal> {
+    // CR 118.9: a written flashback cost is given by a static only; one given by an effect is not offered yet.
+    if let Ability::Casting(c) = a
+        && matches!(
+            **c,
+            gx_ir::casting::Casting::Flashback(gx_ir::casting::FlashCost::Mana(_))
+        )
+    {
+        return Err("engine:granted flashback cost".into());
+    }
     let was = granted.len();
     let mut ops = crate::layout::granted::grant_all(a, st, granted)?.into_iter();
     if lasts != Duration::WhileSourceInExile {

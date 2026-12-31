@@ -271,6 +271,9 @@ pub enum Casting {
     /// CR 118.8b, 601.2b, 601.2f: an optional additional cost paid any number of times, and what the spell costs less
     /// for each ("you may sacrifice any number of creatures; this spell costs {2} less for each"). It is no kicker.
     OptionalEach(Box<crate::cost::Cost>, Pips),
+    /// Mayhem without a cost (CR 702.187c): its owner may play the card from their graveyard if they discarded it
+    /// this turn. Appended under D-LABEL.
+    MayhemLand,
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

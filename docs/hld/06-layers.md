@@ -257,6 +257,15 @@ card's first. Its use mark has the timestamp of the card, so "only once each
 turn" stays with the card while others come and go (CR 602.5b). A face-down card
 gives nothing, nor does an ability that works from another zone.
 
+The set may be one of permanents on the battlefield (`SET_BATTLEFIELD`): of a card type, a subtype and supertypes,
+under a controller, other than the source, with no name of the source's (CR 201.2a) or with a +1/+1 counter. Such a
+permanent gives what it has, printed, copied, given and by its basic land types alone (CR 305.6). The part therefore
+depends on every effect that gives or takes what a member has (CR 613.8a): its static sorts behind them in layer 6,
+and among themselves such a static waits for another whose holder is in its set, two that wait for each other going by
+their timestamps (613.8a, 613.8b; `chars::dep::abilities`). The other must have an ability to give as the
+walk stands, asked through the function that gives. Nothing looks further: what a third static may
+hand it later is asked again after each effect applied (613.8c). A walk asks this only in a game with two such parts.
+
 An ability of the set that is linked to another of its card stays linked to that one alone (CR 607.5),
 apart from the same text of another card and from the receiver's own. The walk tells the card it is of.
 As such an ability goes on the stack, a `LINK_ORIGIN` row keeps the tag of that card beside it, and one

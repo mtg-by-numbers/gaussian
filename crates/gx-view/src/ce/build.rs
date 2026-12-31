@@ -49,6 +49,8 @@ pub(super) struct Builder<'b> {
     /// Whether any pushed entry is `Op::GrantKeywordsOf` (gates `delta::keyword_reached`
     /// even when no scope filter reads keywords, CR 613.8a).
     pub(super) has_l6_kw_of: bool,
+    /// The pushed parts that give what the permanents of a set have: two may depend on each other (CR 613.8a).
+    pub(super) sets_given: u8,
 }
 
 impl Builder<'_> {
@@ -63,6 +65,11 @@ impl Builder<'_> {
         let op = part.map(|p| p.op);
         if op == Some(part::Op::GrantKeywordsOf) {
             self.has_l6_kw_of = true;
+        }
+        if part.is_some_and(|p| {
+            p.op == part::Op::GrantActivatedOf && p.arg & gx_prog::count::SET_BATTLEFIELD != 0
+        }) {
+            self.sets_given = self.sets_given.saturating_add(1);
         }
         if let Some(p) = part
             && crate::chars::is_basic_land_set(prog, p)

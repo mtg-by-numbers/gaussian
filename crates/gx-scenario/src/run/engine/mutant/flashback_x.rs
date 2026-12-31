@@ -43,6 +43,16 @@ group! {
     GivenMayhemOfAnyCard,
     /// A spell cast for the cost of a given ability may pay another alternative cost (wrong, CR 118.9a).
     GivenCostAndAnother,
+    /// The frame does not keep the written flashback cost a card was given: the mana cost is paid (wrong, CR 118.9).
+    GivenWrittenCostUnkept,
+    /// A written flashback a card was given is offered at the card's mana cost too (wrong, CR 702.34a).
+    GivenWrittenCostAtManaCost,
+    /// Nothing says that a spell was cast for the keyword cost a rule gave (wrong, CR 702.185a).
+    GivenKeywordCostNotMarked,
+    /// Only a rider the card prints acts, so a given warp never exiles (wrong, CR 702.185a).
+    GivenWarpRiderUnread,
+    /// A land with mayhem is played though it was not discarded this turn (wrong, CR 702.187c).
+    MayhemLandOfAnyCard,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -65,6 +75,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GivenEscapeNotMarked, "given-escape-not-marked"),
     (M::GivenMayhemOfAnyCard, "given-mayhem-of-any-card"),
     (M::GivenCostAndAnother, "given-cost-and-another"),
+    (M::GivenWrittenCostUnkept, "given-flashback-written-cost-unkept"),
+    (M::GivenWrittenCostAtManaCost, "given-flashback-written-cost-at-mana-cost"),
+    (M::GivenKeywordCostNotMarked, "given-keyword-cost-not-marked"),
+    (M::GivenWarpRiderUnread, "given-warp-rider-unread"),
+    (M::MayhemLandOfAnyCard, "mayhem-land-of-any-card"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -172,6 +187,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::GivenEscapeNotMarked, &["702.138b"], &["a-real-creature-that-prints-escape-has-escaped-with-the-one-it-was-given-too"]),
     (M::GivenMayhemOfAnyCard, &["702.187b"], &["a-real-creature-gives-nonland-cards-mayhem-the-turn-they-are-discarded"]),
     (M::GivenCostAndAnother, &["702.138a"], &["a-spell-with-given-escape-has-no-other-alternative-cost"]),
+    (M::MayhemLandOfAnyCard, &["702.187c"], &["a-real-land-with-mayhem-is-played-from-the-graveyard-the-turn-it-is-discarded"]),
+    (M::GivenKeywordCostNotMarked, &["702.185a"], &["a-real-given-warp-is-one-choice-beside-the-mana-cost-and-a-countered-spell-is-not-exiled-later"]),
+    (M::GivenWarpRiderUnread, &["702.185a"], &["a-real-pilot-gives-artifact-and-red-creature-cards-in-hand-warp"]),
+    (M::GivenWrittenCostUnkept, &["118.9"], &["a-real-lotus-gives-instant-and-sorcery-cards-flashback-and-lessons-one-for-one"]),
+    (M::GivenWrittenCostAtManaCost, &["702.34a"], &["a-real-lotus-gives-instant-and-sorcery-cards-flashback-and-lessons-one-for-one"]),
 ];
 
 /// The module each wrong engine breaks.
@@ -197,4 +217,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenEscapeNotMarked, "gx-core::control::cast::origin"),
     (M::GivenMayhemOfAnyCard, "gx-core::control::cast::origin"),
     (M::GivenCostAndAnother, "gx-core::control::cast::origin"),
+    (M::GivenWrittenCostUnkept, "gx-core::control::cast::origin"),
+    (M::GivenWrittenCostAtManaCost, "gx-core::control::cast::origin"),
+    (M::GivenKeywordCostNotMarked, "gx-core::control::cast::origin"),
+    (M::GivenWarpRiderUnread, "gx-core::control::cast::origin"),
+    (M::MayhemLandOfAnyCard, "gx-core::control::land"),
 ];

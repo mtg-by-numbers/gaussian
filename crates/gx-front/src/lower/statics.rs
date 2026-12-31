@@ -287,12 +287,20 @@ pub(super) fn gain_of(a: &Value) -> Result<Change, Refusal> {
     match single_form(kinds) {
         Some("ActivatedAbility") => {
             let of = super::filter::the_exiled(objects).unwrap_or(objects);
+            if let Some(set) = other_names(of)? {
+                return Ok(Change::GainActivatedOf(Box::new(set)));
+            }
             match super::filter::set(of)? {
                 s @ gx_ir::filter::ObjSet::Zone {
                     zone: gx_ir::filter::Zone::Exile | gx_ir::filter::Zone::Graveyard,
                     ..
                 } => Ok(Change::GainActivatedOf(Box::new(s))),
-                s @ gx_ir::filter::ObjSet::Top(_) => Ok(Change::GainActivatedOf(Box::new(s))),
+                s @ (gx_ir::filter::ObjSet::Top(_)
+                | gx_ir::filter::ObjSet::Zone {
+                    zone: gx_ir::filter::Zone::Battlefield,
+                    players: None,
+                    ..
+                }) => Ok(Change::GainActivatedOf(Box::new(s))),
                 _ => Err("Change::GainAbilitiesOf set".to_owned()),
             }
         }
@@ -331,6 +339,62 @@ pub(super) fn gain_of(a: &Value) -> Result<Change, Refusal> {
                 },
             )))
         }
+    }
+}
+
+/// "[Permanents] that don't have the same name as this creature" (CR 201.2a): the set `of` without that test, with
+/// the test as a filter of the source's name. `None` for a set that says nothing of the kind.
+fn other_names(of: &Value) -> Result<Option<gx_ir::filter::ObjSet>, Refusal> {
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+    let test = |v: &Value| {
+        let named = (kind(v) == Some("Not")).then(|| args(v))?;
+        let one = (kind(named) == Some("SharesNameWithAny")).then(|| args(named))?;
+        (kind(one) == Some("One") && kind(args(one)) == Some("Source")).then_some(())
+    };
+    let (Some(a), Some("Zone")) = (of.get("args"), kind(of)) else {
+        return Ok(None);
+    };
+    let filter = a.get("filter").filter(|f| kind(f) == Some("AllOf"));
+    let Some(all) = filter.and_then(|f| args(f).arr()) else {
+        return Ok(None);
+    };
+    let rest: Vec<Value> = all.iter().filter(|v| test(v).is_none()).cloned().collect();
+    if rest.len() + 1 != all.len() {
+        return Ok(None);
+    }
+    let since = crate::fields::mark();
+    let narrowed = replaced(of, filter, &rest);
+    let set = super::filter::set(&narrowed)?;
+    crate::fields::read_rewritten(since, of, &narrowed);
+    let ObjSet::Zone {
+        zone: zone @ Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Ok(None);
+    };
+    let other = Filter::Not(Box::new(Filter::SharesNameWith(ObjRef::Source)));
+    Ok(Some(ObjSet::Zone {
+        zone,
+        players: None,
+        filter: Filter::AllOf(vec![filter, other]),
+    }))
+}
+
+/// `v` with the arguments of the node `at` in it replaced by the list `with`.
+fn replaced(v: &Value, at: Option<&Value>, with: &[Value]) -> Value {
+    match v {
+        Value::Obj(_) if Some(v) == at => Value::Obj(vec![
+            ("kind".into(), Value::Str("AllOf".into())),
+            ("args".into(), Value::Arr(with.to_vec())),
+        ]),
+        Value::Obj(all) => Value::Obj(
+            all.iter()
+                .map(|(k, v)| (k.clone(), replaced(v, at, with)))
+                .collect(),
+        ),
+        other => other.clone(),
     }
 }
 

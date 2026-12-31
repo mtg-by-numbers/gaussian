@@ -7,12 +7,13 @@
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
+use gx_view::ce::part::attach;
 use gx_view::derive::{Buffer, Source};
 use gx_view::repl_index;
 
 use super::super::counters::movable_counters;
 use super::super::library::put_enter_spec;
-use super::super::{Exec, Routine, amount};
+use super::super::{Exec, Onto, Routine, amount};
 
 impl Exec<'_> {
     /// The kinds of counter in `kinds` that the pick of a kind into `reg` at `pc` can't take, a bit for each of the
@@ -93,10 +94,6 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let prog = self.work.derive.prog;
-        if !prog.has_cant_move() && !prog.has_cant_enter() {
-            return false;
-        }
         let body = pc.saturating_add(1);
         let jump = routine.ops.get(usize::from(body));
         match jump.and_then(|&w| Instr::decode(w).ok()) {
@@ -276,20 +273,32 @@ impl Exec<'_> {
                 Some(!self.may_be_put(g, d, to, id as u8))
             }
             _ if let Some((seat_arg, flags)) = put_enter_spec(ins) => {
-                if !self.work.derive.prog.has_cant_enter() {
+                // Without a card that keeps one out, only an Aura card can be barred (CR 303.4g).
+                let cant = self.work.derive.prog.has_cant_enter();
+                let obj = self.val(routine, ins.args[0], pc, ins.op).ok()?;
+                let si = obj.and_then(|o| self.find_for_action(g, o));
+                let sl = si.and_then(|si| g.regions().slots.get(si).copied());
+                let aura = sl.is_some_and(|sl| {
+                    self.work.derive.prog.face(sl.card, sl.face).attach == attach::AURA
+                });
+                if !cant && !aura {
                     return Some(false);
                 }
-                let obj = self.val(routine, ins.args[0], pc, ins.op).ok()??;
-                let si = self.find_for_action(g, obj)?;
-                let sl = g.regions().slots.get(si).copied()?;
+                let (si, sl) = (si?, sl?);
                 if sl.zone == zone::battlefield(g.regions().n) {
                     return None;
                 }
                 let s = self.val(routine, seat_arg, pc, ins.op).ok()??;
                 let (s, flags) = super::super::library::put_seat_flags(ins.op, s, flags);
                 let seat = Self::put_seat(g, s, sl.owner(), flags, pc).ok()?;
+                let onto = if ins.op == Opcode::PutAttached {
+                    Onto::Host(self.val(routine, ins.args[2], pc, ins.op).ok()?)
+                } else {
+                    Onto::Any
+                };
+                let who = (si, seat, flags);
                 Some(
-                    super::super::entering_barred(g, d, &mut self.work.derive, (si, seat, flags))
+                    super::super::entering_barred(g, d, &mut self.work.derive, who, onto)
                         .unwrap_or(false),
                 )
             }

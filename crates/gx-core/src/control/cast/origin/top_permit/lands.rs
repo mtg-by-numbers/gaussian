@@ -26,7 +26,7 @@ use gx_view::derive::{Buffer, Program, View, ViewId};
 
 use super::{LAND_BIT, Src, TYPES, each_turn, each_walk, passes_at, spent_of};
 use crate::control::cast::SlotWalk;
-use crate::control::land::{back_kept, land_faces};
+use crate::control::land::{back_kept, discarded_at, land_faces, mayhem};
 use crate::control::{Ctx, GameStore, StepError};
 
 /// Adds to `walk` the lands `seat` may play by a static permission: the
@@ -38,7 +38,36 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     seat: u8,
     walk: &mut SlotWalk,
 ) -> Result<(), StepError> {
+    discards(cx, seat, walk);
     offered(cx, seat, FACES, walk)
+}
+
+/// Adds to `walk` the lands with mayhem that `seat` discarded this turn (CR 702.187c).
+fn discards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut SlotWalk,
+) {
+    let prog = cx.env.derive.prog;
+    if !prog.has_casting() {
+        return;
+    }
+    let mut at = SlotWalk::empty();
+    {
+        let r = cx.g.regions();
+        let yard = zone::graveyard(usize::from(seat));
+        for s in zone::cards(r.order, r.zones, r.index, r.slots, (yard, r.n)) {
+            at.insert(s);
+        }
+    }
+    while let Some(slot) = at.pop() {
+        let was = discarded_at(cx.g, slot);
+        let s = cx.g.regions().slots.get(usize::from(slot));
+        if s.is_some_and(|s| mayhem(prog, s, seat, was) && land_faces(prog, false, s.card) & 1 != 0)
+        {
+            walk.insert(slot);
+        }
+    }
 }
 
 /// Both faces of a card ([`land_faces`]).

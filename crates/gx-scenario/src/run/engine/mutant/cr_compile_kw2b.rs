@@ -193,6 +193,12 @@ group! {
     EmbalmCostKept,
     /// The embalm that an effect gives a graveyard card, at its own mana cost, costs no mana (wrong, CR 702.128a).
     GrantedEmbalmCostFree,
+    /// The written flashback that a static gives graveyard cards costs no mana (wrong, CR 702.34a, 118.9).
+    GrantedFlashbackCostFree,
+    /// Every card of the hand has the warp that a static gives some of them (wrong, CR 113.10).
+    GrantedWarpOfAnyCard,
+    /// A land with mayhem has no mayhem (wrong, CR 702.187c).
+    MayhemLandDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -441,6 +447,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-eternalized-card-makes-a-black-four-four-zombie-copy"],
     ),
     (
+        M::GrantedFlashbackCostFree,
+        &["702.34a"],
+        &["a-real-lotus-gives-instant-and-sorcery-cards-flashback-and-lessons-one-for-one"],
+    ),
+    (
+        M::GrantedWarpOfAnyCard,
+        &["702.185a"],
+        &["a-real-pilot-gives-artifact-and-red-creature-cards-in-hand-warp"],
+    ),
+    (
+        M::MayhemLandDropped,
+        &["702.187c"],
+        &["a-real-land-with-mayhem-is-played-from-the-graveyard-the-turn-it-is-discarded"],
+    ),
+    (
         M::GrantedEmbalmCostFree,
         &["702.128a"],
         &[
@@ -659,6 +680,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EternalizeSizeKept, "gx-front::lower::mech::kw3::embalm"),
     (M::EmbalmCostKept, "gx-front::lower::mech::kw3::embalm"),
     (M::GrantedEmbalmCostFree, "gx-compile::cycling"),
+    (M::GrantedFlashbackCostFree, "gx-compile::layout::granted"),
+    (
+        M::GrantedWarpOfAnyCard,
+        "gx-front::lower::player_rule::permit",
+    ),
+    (M::MayhemLandDropped, "gx-compile::casting::yard"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -728,5 +755,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::EternalizeSizeKept => "eternalize-size-kept",
         M::EmbalmCostKept => "embalm-cost-kept",
         M::GrantedEmbalmCostFree => "granted-embalm-cost-free",
+        M::GrantedFlashbackCostFree => "granted-flashback-cost-free",
+        M::GrantedWarpOfAnyCard => "granted-warp-of-any-card",
+        M::MayhemLandDropped => "mayhem-land-dropped",
     }
 }

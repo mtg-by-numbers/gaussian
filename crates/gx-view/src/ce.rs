@@ -607,13 +607,24 @@ pub const fn finds(p: &part::Part) -> bool {
     p.from_regs && matches!(p.op, part::Op::AddKeywords)
 }
 
+/// Added to the timestamp of a part that gives what the permanents of a set have.
+const AFTER_WHAT_IS_GIVEN: u32 = 1 << 31;
+
 /// The timestamp the entry of a static's part `p` sorts by, `ts` being the static's: no effect,
 /// newer or not, gives a keyword past one that says its objects can't have it, so that one comes
-/// last in its layer (CR 113.11).
+/// last in its layer (CR 113.11). One that gives the abilities of the permanents of a set depends on
+/// every effect that gives or takes theirs (CR 613.8a), so it comes behind them; two of them keep
+/// their order (613.8b).
 pub(crate) fn static_ts(p: &part::Part, ts: u32) -> u32 {
     // Engine point (CR 113.11, wrong): a keyword given later is there.
     if bars(p) && !gx_state::mutant::on("barred-keyword-given-later") {
         u32::MAX
+    } else if p.op == part::Op::GrantActivatedOf
+        && p.arg & gx_prog::count::SET_BATTLEFIELD != 0
+        // Engine point (CR 613.8a, wrong): what a member is given later is not there to give.
+        && !gx_state::mutant::on("set-read-before-what-its-members-are-given")
+    {
+        ts | AFTER_WHAT_IS_GIVEN
     } else {
         ts
     }
@@ -728,6 +739,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16
         grants_static: false,
         has_l6_scope: false,
         has_l6_kw_of: false,
+        sets_given: 0,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     statics::add(r.facts, r.prog, &mut b, first, effects)?;
@@ -750,6 +762,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16
     if (special & head::special::REMOVE_ALL != 0
         && (b.grants_static || delta::ability_reached(r.facts, r.prog, b.out, b.n)))
         || kw_reached
+        || b.sets_given > 1
     {
         special |= head::special::ABILITY_REACHED;
     }

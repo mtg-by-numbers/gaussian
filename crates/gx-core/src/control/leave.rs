@@ -645,19 +645,29 @@ fn during_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 fn give_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
-    let waits = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
-        cx.top()
-            .is_some_and(|t| t.kind == super::FrameKind::Replace)
-    };
     // Engine point (CR 800.4a): wrong, only once the cast is over.
     if !gx_state::mutant::on("departed-control-lasts-through-the-cast") {
         super::follow::sync(cx)?;
     }
-    // Engine point (CR 610.3): wrong, only once the cast is over.
-    if !gx_state::mutant::on("departed-exile-lasts-through-the-cast") {
-        while !waits(cx) && super::trigger::until_returns(cx)? {}
-    }
+    give_back_exiled(cx)?;
     super::activate::several::departed(cx)
+}
+
+/// The cards exiled until a leaver's permanent left are back (CR 610.3): a one-shot effect right
+/// after the departure, so before the next question, which may be asked with nobody holding
+/// priority (another player's choice as a spell resolves). Not while a replacement choice waits.
+#[cold]
+fn give_back_exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    // Engine point (CR 610.3): wrong, only before the next priority.
+    if gx_state::mutant::on("departed-exile-lasts-through-the-cast") {
+        return Ok(());
+    }
+    while cx.top().is_none_or(|t| t.kind != super::FrameKind::Replace)
+        && super::trigger::until_returns(cx)?
+    {}
+    Ok(())
 }
 
 /// The seats a departure of seats `mask` makes leave, of `n` (CR 104.3a).
@@ -706,6 +716,14 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::step::departed(cx)?;
     if done {
         drop_mana_abilities(cx)?;
+    }
+    // A state-based check that asks goes on first: what it was asking about is read again.
+    if done
+        && !owed(cx)
+        && header_flags(cx) & super::GAME_OVER_FLAG == 0
+        && cx.top().is_none_or(|t| t.kind != super::FrameKind::Sba)
+    {
+        give_back_exiled(cx)?;
     }
     Ok(())
 }

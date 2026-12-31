@@ -10,6 +10,7 @@
 //!
 //! | The payment, by the ability's controller | In the copy |
 //! |---|---|
+//! | "you may blight N" | the payment stays, its part the blight (CR 701.68a); each read is a `Transition` marked with its effect index |
 //! | optional, one sacrifice | the payment stays ([`gx_ir::effect::Effect::Pay`], one pick list with a decline); each read is a `Transition` marked with its effect index: `ObjSet::Moved(i)`, a test `ObjSet::MovedBefore(i, f)` |
 //! | mandatory, one sacrifice | a plain `Sacrifice` instruction with the payment's result id (CR 701.21a), the reads its `Transition`; a condition on the payment asks whether it moved one (CR 609.3) |
 //! | a move of one object | the move itself (`crate::lower::pay::moved`) |
@@ -162,6 +163,8 @@ struct Took {
     optional: bool,
     /// Whether `Recorded(r)` is also rewritten to `Query(0, Transition(Before, r))`.
     recorded: bool,
+    /// Whether the object stays on the battlefield, so that a token may be a copy of it.
+    stays: bool,
 }
 
 fn rewrite(ins: &[Value], lead: usize, mark_sac: bool) -> Swap<Vec<Value>> {
@@ -182,7 +185,12 @@ fn rewrite_sacrifice(
     lead: usize,
     mark_sac: bool,
 ) -> Result<bool, crate::lower::Refusal> {
-    let Some((r, new)) = payment(&out[i]) else {
+    // CR 701.68a: "you may blight N" keeps the creature picked, and the payment stays.
+    let blight = as_blight(&out[i]);
+    let Some((r, new)) = (match &blight {
+        Some((r, _)) => Some((*r, None)),
+        None => payment(&out[i]),
+    }) else {
         return Ok(false);
     };
     let recorded = new.is_none() && has_move_part(&out[i]);
@@ -195,6 +203,11 @@ fn rewrite_sacrifice(
         None
     };
     let optional = new.is_none();
+    let stays = blight.is_some();
+    if let Some((_, blight)) = blight {
+        crate::fields::read(&out[i]);
+        out[i] = blight;
+    }
     if let Some(new) = new {
         out[i] = new;
         for x in &mut out[i + 1..] {
@@ -206,6 +219,7 @@ fn rewrite_sacrifice(
         idx,
         optional,
         recorded,
+        stays,
     };
     for x in &mut out[i + 1..] {
         *x = marked(x, &took);
@@ -321,6 +335,37 @@ fn payment(inst: &Value) -> Option<(i64, Option<Value>)> {
     None
 }
 
+/// `inst`, a "you may blight N" spelled as an action of the controller, with the blight as the part of
+/// a cost it is (CR 701.68a, 118.12): then the creature picked is what the payment took.
+fn as_blight(inst: &Value) -> Option<(i64, Value)> {
+    let op = field(args(inst), "operation");
+    let a = args(op);
+    if kind(op) != Some("PayCost") || field(a, "optional") != &Value::Bool(true) {
+        return None;
+    }
+    let cost = field(a, "cost");
+    let [part] = field(cost, "parts").arr()? else {
+        return None;
+    };
+    let pa = part.get("PlayerAction")?;
+    let [one] = field(field(pa, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let act = field(args(one), "operation");
+    let you = |v| kind(v) == Some("AbilityController");
+    let actor = field(args(act), "actor");
+    let alone = kind(one) == Some("Effect") && kind(actor) == Some("One");
+    if !alone || kind(act) != Some("Keyword") || !you(field(pa, "player")) || !you(args(actor)) {
+        return None;
+    }
+    let amount = field(args(act), "action").get("Blight")?.get("amount")?;
+    let keyword = obj(vec![("action", Value::Str("Blight".into())), ("amount", amount.clone())]);
+    let parts = Value::Arr(vec![obj(vec![("Keyword", keyword)])]);
+    let new = with(op, "args", with(a, "cost", with(cost, "parts", parts)));
+    let r = field(args(inst), "result").int()?;
+    Some((r, with(inst, "args", with(args(inst), "operation", new))))
+}
+
 /// `v` with each read of what `took` names as the set it moved, in the
 /// instructions of an `If`'s arms too, but not in a body of its own (a delayed
 /// or reflexive trigger, CR 603.7c), whose reads stay and refuse.
@@ -356,11 +401,37 @@ fn marked(v: &Value, took: &Took) -> Value {
         }
         Value::Obj(m) => Value::Obj(
             m.iter()
-                .map(|(k, x)| (k.clone(), marked(x, took)))
+                .map(|(k, x)| match copy_of_it(k, x, took) {
+                    Some(each) => {
+                        // The recipe's `Copy` is read here and lowered under its new name.
+                        v.get(k).iter().for_each(|x| crate::fields::read(x));
+                        ("CopyEach".to_owned(), each)
+                    }
+                    None => (k.clone(), marked(x, took)),
+                })
                 .collect(),
         ),
         _ => v.clone(),
     }
+}
+
+/// A token copy of the one object a blight picked is a copy of each of that set of one (CR 707.2), with
+/// the exceptions it names. The token is put onto the battlefield as the text says.
+fn copy_of_it(k: &str, x: &Value, took: &Took) -> Option<Value> {
+    let of = field(x, "object");
+    if k != "Copy" || !took.stays || kind(of) != Some("Query") || field(args(of), "index").int() != Some(0) {
+        return None;
+    }
+    let mut objects = set(field(args(of), "objects"), took, "Before")?;
+    // Wrong lowering (scenario mutant, CR 701.68a): the token is a copy of the source, not of what was picked.
+    if crate::toggle::on("paid-copy-is-of-source") {
+        objects = node("One", node("Source", Value::Null));
+    }
+    crate::fields::read(of);
+    Some(obj(vec![
+        ("exceptions", marked(field(x, "exceptions"), took)),
+        ("objects", objects),
+    ]))
 }
 
 /// `CostObjects` of `took` in `phase` as the `Transition` of its result.

@@ -1,0 +1,91 @@
+# A real creature (Oracle id ee8e6ef3-eb96-48bd-8619-8a9112b3d4f0) gives its controller's graveyard, during their turn,
+# flashback at its own mana cost to each instant and sorcery card that is no Lesson, and flashback for {1} to each
+# Lesson card (CR 702.34a, 113.10). The written cost is paid rather than the mana cost (118.9), with no other
+# alternative cost, and the spell is exiled as it leaves the stack, though the creature is gone by then.
+scenario a-real-lotus-gives-instant-and-sorcery-cards-flashback-and-lessons-one-for-one
+cites 702.34a 118.9 611.3a
+source cr-rule 702.34a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Lotus" oracle ee8e6ef3-eb96-48bd-8619-8a9112b3d4f0
+def "Mend" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Drill" oracle 19963c90-e7b2-4935-adcd-d41f0faf401a
+def "Wither" oracle 043dd2e5-21e4-49b9-90b2-831e587b2238
+def "Shot" oracle 02e2dbde-2373-4f29-bd9d-787f1805b061
+def "Old Vision" oracle 0fcfef04-a954-4423-82b0-c70dc64a8fbc
+def "Deny" oracle 7d00fb28-ea6c-49a9-b4af-ffb38860a9a7
+
+[setup]
+autopay
+card p1 battlefield "Lotus" as @lotus
+card p1 graveyard "Mend" as @mend
+card p1 graveyard "Drill" as @drill
+card p1 graveyard "Wither" as @wither
+card p1 graveyard "Shot" as @shot
+card p1 graveyard "Old Vision" as @vision
+card p2 graveyard "Mend" as @theirs
+card p2 hand "Deny" as @deny
+mana p1 {C}{W}{C}{C}{R}
+mana p2 {U}{U}{C}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @mend face 4 cast-as 9
+not-offered cast @mend face 13 cast-as 8
+offered cast @drill face 13 cast-as 8
+not-offered cast @drill face 4 cast-as 9
+not-offered cast @shot as flashback
+offered cast @shot face 4 cast-as 9
+not-offered cast @vision face 4 cast-as 9
+not-offered cast @vision face 13 cast-as 8
+
+# The Lesson for {1}: one mana of the five is spent, and it is countered.
+[actions]
+p1 cast @drill as given-written-flashback target @lotus
+
+[expect]
+stack 1
+pool p1 4
+
+[actions]
+p1 pass
+p2 cast @deny target @drill
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @drill exile
+power @lotus 5
+
+# The other for its own mana cost, {1}{W}; the creature that gave it leaves, and the spell is exiled all the same.
+[actions]
+p1 cast @mend as given-flashback
+
+[expect]
+pool p1 2
+
+[actions]
+p1 op DESTROY @lotus
+
+[expect]
+not-offered cast @wither face 13 cast-as 8
+not-offered cast @shot face 4 cast-as 9
+not-offered cast @shot as flashback
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mend exile
+life p1 45

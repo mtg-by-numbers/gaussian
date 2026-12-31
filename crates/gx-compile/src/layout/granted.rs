@@ -170,7 +170,7 @@ fn grant_equip(
     Ok(vec![Op::GrantActivated(k)])
 }
 
-/// The ways to cast a card that may be given to it (CR 613.1f): flashback at its own mana cost (CR 702.34a),
+/// The ways to cast a card that may be given to it (CR 613.1f): flashback at its own mana cost or a written one (CR 702.34a),
 /// retrace (702.81a), jump-start (702.133a), or its own mana cost from its owner's graveyard (601.3). `None`
 /// for any other. The spell keeps nothing of the ability, so a cost written in it could not be read once the
 /// card is on the stack: refused.
@@ -183,6 +183,19 @@ fn way(c: &Casting) -> Option<Result<gx_prog::casting::Casting, Refusal>> {
     Some(match c {
         Casting::Flashback(gx_ir::casting::FlashCost::Printed) => {
             Ok(by(flag::FLASHBACK | flag::PRINTED))
+        }
+        // CR 118.9, 702.34a: a written cost is kept with the record, as a cost given to a spell is, and the cast
+        // frame says where it stands.
+        Casting::Flashback(gx_ir::casting::FlashCost::Mana(m)) => {
+            crate::casting::pips_of(m).map(|pips| gx_prog::casting::Casting {
+                // Wrong compile (scenario mutant, CR 118.9): the written cost is {0}.
+                pips: if crate::toggle::on("granted-flashback-cost-free") {
+                    [0; 8]
+                } else {
+                    pips
+                },
+                ..by(flag::FLASHBACK | flag::GIVEN)
+            })
         }
         Casting::Flashback(_) => Err("engine:granted flashback cost".into()),
         Casting::Retrace => Ok(by(flag::RETRACE)),

@@ -153,7 +153,7 @@ pub(crate) fn fits<B: ?Sized>(
 /// the battlefield face up with no `Attach` row for the object it makes: the
 /// moves [`outcome`] tests (CR 303.4g). A face-down entry is a 2/2 creature,
 /// no Aura (CR 708.2a).
-pub(super) fn is_entry<G: EmitStore + ?Sized>(
+pub(crate) fn is_entry<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     events: &[Event],
@@ -196,6 +196,23 @@ pub(super) fn is_entry<G: EmitStore + ?Sized>(
     !events
         .iter()
         .any(|r| kind_of(r.kind) == Some(K::Attach) && r.a == me)
+}
+
+/// Whether the Aura that the entry `ev` ([`is_entry`]) puts onto the battlefield would stay where it is, with
+/// nothing to enchant (CR 303.4g): asked of a card that is offered for such a put, before the pick.
+pub(crate) fn stays<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    Ok(matches!(
+        decide(g, d, pcx, ev, None)?,
+        Outcome::Stay | Outcome::To(_)
+    ))
 }
 
 /// What staging does with row `ev` of `events` (CR 303.4g): [`Outcome::Keep`]

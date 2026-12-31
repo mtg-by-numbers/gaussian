@@ -299,20 +299,44 @@ fn join(v: &mut Value) {
     }
 }
 
-/// The triggered ability `a` of a permanent that becomes monstrous, its X the event's amount (CR 701.37c):
+/// The triggered ability `a` of a permanent that becomes monstrous or is turned face up, its X the
+/// event's amount (CR 701.37c, 107.3, 702.37e):
 /// a trigger announces none, and refers to the X of the ability that made it monstrous.
 pub(in crate::lower) fn monstrous_x(a: &Value) -> Option<Value> {
     let mut out = a.clone();
     let x = inner(&mut out)?;
     let ev = raw(raw(raw(x, "args")?, "event")?, "Object")?;
+    let turned = raw(ev, "event")?.str()? == "TurnsFaceUp";
     let own = raw(ev, "objects")?;
     (raw(x, "kind")?.str()? == "Triggered"
-        && raw(ev, "event")?.str()? == "BecomesMonstrous"
+        && matches!(raw(ev, "event")?.str()?, "BecomesMonstrous" | "TurnsFaceUp")
         && raw(own, "kind")?.str()? == "SameObject"
         && raw(raw(own, "args")?, "kind")?.str()? == "Source"
         && names(x, "AnnouncedX"))
-    .then(|| event_x(&mut out))?;
+    .then(|| {
+        // Wrong lowering (scenario mutant, CR 702.168e): the X of the cost paid to turn it face up is 1.
+        if turned && crate::toggle::on("face-up-x-is-one") {
+            one_x(&mut out);
+        }
+        event_x(&mut out);
+    })?;
     Some(out)
+}
+
+/// Every announced X in `v` made 1, a wrong lowering of [`monstrous_x`].
+fn one_x(v: &mut Value) {
+    if raw(v, "kind").and_then(Value::str) == Some("AnnouncedX") {
+        *v = Value::Obj(vec![
+            ("kind".into(), Value::Str("Constant".into())),
+            ("args".into(), Value::Int(1)),
+        ]);
+        return;
+    }
+    match v {
+        Value::Obj(m) => m.iter_mut().for_each(|(_, x)| one_x(x)),
+        Value::Arr(xs) => xs.iter_mut().for_each(one_x),
+        _ => {}
+    }
 }
 
 /// Every announced X in `v` made the amount of the event.
@@ -329,6 +353,14 @@ fn event_x(v: &mut Value) {
 }
 
 fn ability(a: &Value) -> Answer<Ability> {
+    if let Some(one) = super::m1p_implied::one_limit(a) {
+        let since = crate::fields::mark();
+        let lowered = ability(&one)?;
+        if lowered.is_ok() {
+            crate::fields::read_rewritten(since, a, &one);
+        }
+        return Some(lowered);
+    }
     if let Some(copy) = monstrous_x(a) {
         let since = crate::fields::mark();
         let lowered = crate::lower::ability::ability(&copy);

@@ -619,6 +619,52 @@ fn word_dest(arm: &Effect) -> Option<Result<(u16, u16, bool), Refusal>> {
     }
 }
 
+/// The word `k` moved as one set, its own, when a later instruction reads what arrived (CR 608.2c) or
+/// another ability reads the cards exiled (CR 607.2a): a link row written while the batch is open
+/// names a card that hasn't moved yet. `None` when the word is moved member by member.
+fn as_one_set(
+    arm: &Effect,
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    let links = matches!(arm, Effect::Move(_, d) if super::linked::writes(*d))
+        // Scoped wrong compile (CR 607.2a): each pick is linked inside the batch that moves it.
+        && !crate::toggle::on("word-exile-linked-in-batch");
+    let once = t.word.as_ref().and_then(|w| w.once.get(k)) == Some(&true);
+    if links && !once {
+        return Some(Err("engine:linked exile in a batch".into()));
+    }
+    let dest = word_dest(arm)?;
+    (once && (links || t.this_way.read())).then(|| move_set(dest, k, c, t))
+}
+
+/// [`as_one_set`]'s move to `dest`: the set keeps the cards that arrived, and they are linked.
+fn move_set(
+    dest: Result<(u16, u16, bool), Refusal>,
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (zone, cause, lib) = dest?;
+    let cause = cause | t.this_way.lki_flag();
+    let reg = super::sacrifice::free_set(t, "move")?;
+    let tag = format!("s@W{k}@");
+    for l in t.lines.iter_mut() {
+        *l = l.replace(&tag, &format!("s{reg}"));
+    }
+    c.library |= lib;
+    super::sacrifice::capture(reg, true, t)?;
+    // Scoped wrong compile (CR 610.3, 608.2c): the word's cards never move.
+    if crate::toggle::on("moved-word-never-moves") {
+        super::sacrifice::record_this_way_reg(t, reg);
+        return Ok(());
+    }
+    t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
+    super::sacrifice::record_this_way(t);
+    super::linked::moved(reg, zone, t)
+}
+
 fn each(
     arm: &Effect,
     first: u8,
@@ -645,29 +691,8 @@ fn each(
         t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
         return Ok(());
     }
-    // CR 608.2c: a move a later instruction reads moves the word's own set at
-    // once, and that set keeps the cards that arrived.
-    if let Some(dest) = word_dest(arm)
-        && t.this_way.read()
-        && t.word.as_ref().and_then(|w| w.once.get(k)) == Some(&true)
-    {
-        let (zone, cause, lib) = dest?;
-        let cause = cause | t.this_way.lki_flag();
-        let reg = super::sacrifice::free_set(t, "move")?;
-        let tag = format!("s@W{k}@");
-        for l in t.lines.iter_mut() {
-            *l = l.replace(&tag, &format!("s{reg}"));
-        }
-        c.library |= lib;
-        super::sacrifice::capture(reg, true, t)?;
-        // Scoped wrong compile (CR 610.3, 608.2c): the word's cards never move.
-        if crate::toggle::on("moved-word-never-moves") {
-            super::sacrifice::record_this_way_reg(t, reg);
-            return Ok(());
-        }
-        t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
-        super::sacrifice::record_this_way(t);
-        return super::linked::moved(reg, zone, t);
+    if let Some(done) = as_one_set(arm, k, c, t) {
+        return done;
     }
     // A move or destroy another instruction reads as "this way" collects its own set.
     if matches!(arm, Effect::Move(..) | Effect::Destroy(_)) && t.this_way.read() {

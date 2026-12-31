@@ -251,7 +251,9 @@ it does not go back: the departure is written inside the open mark, the
 frame runs again and asks for another name, and the leaver's objects are no
 candidates any more. Before that question what the leaver had taken is its
 player's again and what was exiled until the leaver's permanent left is back
-(CR 800.4a, 610.3; `leave::give_back`). A target already chosen that the
+(CR 800.4a, 610.3; `leave::give_back`). The exiled cards are back at once
+after every departure that is whole, whatever is asked next, but at a choice
+of a state-based check, which goes on first. A target already chosen that the
 departure made illegal does not take the cast back: it is seen as the spell
 resolves (608.2b). What triggered on the departure triggers again when the
 cast goes back after all (`leave::back_to`). The `SeatLeaves` is also written as a keep record of

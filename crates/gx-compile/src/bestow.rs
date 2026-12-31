@@ -47,6 +47,10 @@ pub fn keyword(m: &ManaCost, c: &Card, row: &mut Row) -> Result<(), Refusal> {
         return Err("engine:bestow variant".into());
     }
     row.bestow = Some(of(m));
+    // Wrong compile (toggle `bestow-card-is-an-aura`, CR 702.103b): the card is an Aura wherever it is.
+    if crate::toggle::on("bestow-card-is-an-aura") {
+        (row.mech.attach, row.mech.enchant) = (attach::AURA, types::CREATURE);
+    }
     Ok(())
 }
 

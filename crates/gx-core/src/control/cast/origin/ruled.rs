@@ -83,6 +83,15 @@ impl RecAt {
         }
     }
 
+    /// The cost written in the way to cast that the ability `routine` gives its card (CR 113.10, 118.9).
+    pub(super) const fn of_given(routine: u16) -> Self {
+        Self {
+            card: routine,
+            face: OF_GIVEN,
+            nth: 0,
+        }
+    }
+
     /// The cost of the permission in row `row`.
     pub(in crate::control) const fn of_permit(row: u16) -> Self {
         Self {
@@ -339,6 +348,15 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let place = place.ok_or(StepError::OutOfRange)?;
     cx.set(to + PLACE_AT, 1, u64::from(place))?;
     cx.set(to + CARD_AT, 2, at.map_or(0, |a| u64::from(a.card)))
+}
+
+/// [`put`] into the `Cast` frame at the top.
+pub(super) fn put_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: RecAt,
+) -> Result<(), StepError> {
+    let f = top_cast(cx.g).ok_or(StepError::OutOfRange)?;
+    put(cx, f, Some(at))
 }
 
 /// Keeps the answers of the question that frame `f` asks, no given cost taken yet: bits of `alt_cast`'s.

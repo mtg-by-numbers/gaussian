@@ -1,0 +1,49 @@
+# CR 303.4i, 608.2d: a creature (Oracle id df2d2c52) may put an Aura card from the hand onto the battlefield
+# attached to it. An Aura for lands could not be, though a land is there.
+scenario a-real-put-attached-offers-only-an-aura-that-can-enchant-that-creature
+cites 303.4i
+source cr-rule 303.4i
+seats 4
+format duel
+def "Researchers" oracle df2d2c52-475b-4057-9cf8-7886700f0fae
+def "Presence" oracle 3d8ac41c-0566-48b2-a744-39db2f72272c
+def "Skull" oracle 4415b65d-5473-4b19-94f7-e5cf4ce64d5e
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 hand "Researchers" as @r
+mana p1 {1}{U}{U}
+card p1 hand "Presence" as @presence
+card p1 hand "Skull" as @skull
+card p1 battlefield "Woods" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @skull
+not-offered choose @presence
+
+[actions]
+p1 choose @skull
+
+[expect]
+attached @skull @r
+zone @presence hand
+decision p1 choose

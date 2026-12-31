@@ -39,6 +39,9 @@ group! {
     ListedOwnerUnread,
     /// A property of a card exiled with the source reads as 0 (wrong lowering, CR 607.2a, 607.3).
     LinkedExilePropertyZero,
+    /// Of several cards exiled with the source one card's mana value is taken, not their sum (wrong lowering,
+    /// CR 607.3).
+    LinkedExileManaValueOfOne,
     /// `TAKE_TOP` with `TAKE_GRAVEYARD` reads the library instead of the graveyard (CR 404.2).
     TakeGraveyardReadsLibrary,
     /// `TAKE_TOP` with bottom flag reads from the top instead of the bottom (CR 401.1, 404.2).
@@ -146,11 +149,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-makes-another-players-hidden-card-castable-with-one-mana-less"],
     ),
     (
+        M::LinkedExileManaValueOfOne,
+        &["607.3"],
+        &[
+            "a-real-imprint-counts-each-card-still-exiled-and-no-card-that-left",
+            "a-real-imprint-of-two-creature-cards-costs-the-sum-of-their-mana-values",
+            "a-real-imprint-of-two-creature-cards-is-not-offered-for-the-larger-mana-value",
+            "a-real-leaver-makes-one-token-the-size-of-both-cards-it-exiled",
+            "a-real-second-imprint-artifact-counts-only-the-card-it-exiled",
+            "a-real-token-copy-of-a-leaver-is-sized-by-its-own-exiled-card-only",
+        ],
+    ),
+    (
         M::LinkedExilePropertyZero,
         &["607.2a"],
         &[
             "a-real-vampire-exiles-until-it-leaves-and-pumps-by-exiled-power",
             "a-real-saga-exiles-a-graveyard-permanent-and-reads-its-mana-value",
+            "a-real-imprint-of-one-creature-card-costs-its-mana-value",
         ],
     ),
     (
@@ -222,6 +238,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledLookedAtByAll, "gx-core::control::cast::origin::top_permit::look"),
     (M::ListedOwnerUnread, "gx-core::control::cast::costmods"),
     (M::LinkedExilePropertyZero, "gx-front::lower::arith"),
+    (M::LinkedExileManaValueOfOne, "gx-front::lower::arith"),
     (M::TakeGraveyardReadsLibrary, "gx-core::exec::sets"),
     (M::TakeBottomReadsTop, "gx-core::exec::sets"),
     (M::TakeFilteredOnlyChecksTopCard, "gx-compile::routine::each_obj"),
@@ -247,6 +264,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::ExiledCardsUnseen => Some("exiled-cards-unseen"),
         M::TheirTurnNamesYou => Some("their-turn-names-you"),
         M::LinkedExilePropertyZero => Some("linked-exile-property-zero"),
+        M::LinkedExileManaValueOfOne => Some("linked-exile-mana-value-of-one"),
         M::TakeFilteredOnlyChecksTopCard => Some("take-filtered-only-checks-top-card"),
         M::SearchExileFaceDownIsFaceUp => Some("search-exile-face-down-is-face-up"),
         M::FaceDownExileShownToItsOwner

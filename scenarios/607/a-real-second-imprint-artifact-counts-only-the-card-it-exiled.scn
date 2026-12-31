@@ -1,0 +1,94 @@
+# CR 607.3, 607.2a, 607.5: two imprint artifacts. The first one's trigger is copied and it exiles
+# creature cards of mana value 2 and 4 (X is 6); the second exiles one card of mana value 3 (X is 3).
+scenario a-real-second-imprint-artifact-counts-only-the-card-it-exiled
+cites 607.3 607.2a
+source cr-rule 607.3
+seats 4
+format commander
+tag oracle multiplayer linked exile imprint
+def "Stand-in Foundry" oracle 47068c31-d07d-473c-aa89-6de8625f74df
+def "Stand-in Echoer" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Courser" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Stand-in Foundry" as @f
+card p1 battlefield "Stand-in Echoer" as @echo1
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Giant" as @giant
+card p1 hand "Stand-in Foundry" as @g
+card p1 hand "Stand-in Courser" as @courser
+await-ability @imprint @f
+mana p1 {4}{4}{4}{4}{3}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @echo1
+p1 choose target @imprint
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @giant
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @courser
+
+[expect]
+zone @bear exile
+zone @giant exile
+zone @courser exile
+offered activate @g
+
+[actions]
+p1 activate @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @g
+pool p1 6
+offered activate @f
+
+[actions]
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @f
+pool p1 0
+count p1 battlefield 6

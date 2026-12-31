@@ -1,0 +1,42 @@
+# Four seats. A real sorcery (Oracle id 6e13c619-706d-4c77-bc7d-187df0fd054a) reveals as many cards as its
+# controller has lands of different names, puts every permanent card among them onto the battlefield and
+# the rest on the bottom in a random order. One is an Aura that enchants creatures (Oracle id
+# 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330) and no creature is on the battlefield: it can't enter (CR 303.4g),
+# so it was not put there and goes to the bottom with the rest (CR 608.2c, 401.4).
+scenario a-real-put-of-every-permanent-leaves-an-aura-with-nothing-to-enchant-with-the-rest
+cites 401.4
+source cr-rule 303.4g
+seats 4
+format commander
+tag multiplayer oracle library reveal aura
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Aura" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Harvest" oracle 6e13c619-706d-4c77-bc7d-187df0fd054a
+
+[setup]
+card p1 hand "Stand-in Harvest" as @x
+card p1 battlefield "Woods" as @w
+card p1 battlefield "Pale Field" as @f
+mana p1 {6}{G}{G}
+tape pick 2 1
+card p1 library "Stand-in Aura" as @a
+card p1 library "Sudden End" as @s
+card p1 library "Moss Bear" as @t
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @x graveyard
+library p1 @t @s @a
+tape-empty

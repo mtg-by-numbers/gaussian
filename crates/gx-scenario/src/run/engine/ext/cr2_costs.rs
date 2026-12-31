@@ -69,7 +69,7 @@ fn mode_castable<G: Layout>(g: &mut Game<G>, h: &str, mode: u8, want: bool) -> O
     }
 }
 
-/// The nibble under `FLASHBACK` of a cast with an escape, harmonize or mayhem the card was given, as its printed
+/// The nibble under `FLASHBACK` of a cast with an escape, harmonize, mayhem or written flashback the card was given, as its printed
 /// face, its face 1 (`-left`, `-other`) or its face 2 (`-right`)
 /// (`gx_core::control::cast::origin::given::costed`, CR 113.10).
 fn costed(w: &str) -> Option<(u8, u8)> {
@@ -77,7 +77,13 @@ fn costed(w: &str) -> Option<(u8, u8)> {
         .into_iter()
         .find_map(|(end, f)| w.strip_suffix(end).map(|w| (w, f)))
         .unwrap_or((w, 0));
-    let ways = ["escape", "escape-more", "harmonize", "mayhem"];
+    let ways = [
+        "escape",
+        "escape-more",
+        "harmonize",
+        "mayhem",
+        "written-flashback",
+    ];
     let way = way.strip_prefix("given-")?;
     let i = ways.iter().position(|x| *x == way)?;
     Some((FLASHBACK, 1 + 3 * i as u8 + face))

@@ -273,11 +273,19 @@ impl<G: Layout> Game<G> {
             // An object choice candidate: `CHOOSE | slot` for a library search (701.23a),
             // `CHOOSE | OBJECT_BASE + slot` for all object choices (#642 option A).
             [Arg::Word(w), Arg::Handle(h)] if w == "choose" => {
+                let slot = self.chosen_slot(h)?;
+                // A question of what is attacked numbers its defenders (CR 508.4), as the action
+                // `choose @h` reads it; one that is not on the list is never listed.
+                match self.defender_code(slot) {
+                    Ok(Some(c)) => return Some([c, c]),
+                    Err(_) => return Some([code(class::CHOOSE, u32::from(u16::MAX)); 2]),
+                    Ok(None) => {}
+                }
                 let base = match self.pending().ok().flatten().map(|d| d.topic) {
                     Some(Topic::Library) => 0,
                     _ => OBJECT_BASE,
                 };
-                code(class::CHOOSE, base + self.chosen_slot(h)? as u32)
+                code(class::CHOOSE, base + slot as u32)
             }
             // A seat candidate of a mixed or seat choice (701.34a, 310.12a).
             [Arg::Word(w), Arg::Seat(s)] if w == "choose" => self.offered_player(s.0)?,

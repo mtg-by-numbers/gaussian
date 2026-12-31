@@ -32,10 +32,10 @@
 
 mod basic;
 mod source_cost;
-use basic::basic_abilities;
+pub(crate) use basic::basic_abilities;
 pub use basic::{
     BASIC_MANA_ROUTINE_BASE, basic_ability, basic_ability_by_routine, basic_mana_mask,
-    printed_lost, printed_lost_at,
+    given_ability, printed_lost, printed_lost_at,
 };
 pub use source_cost::{has_source_cost, with_source_cost};
 
@@ -322,7 +322,7 @@ pub fn granted_abilities<'p>(
     si: usize,
 ) -> impl Iterator<Item = Ability<'p>> {
     let (head, count) = chars::grants_at(v.chars, si);
-    chars::granted_routines(v.chars_spill, head, count).filter_map(|r| prog.ability_by_routine(r))
+    chars::granted_routines(v.chars_spill, head, count).filter_map(|r| given_ability(prog, r))
 }
 
 /// Ability `i` of slot `si` in its one index space (see [`try_classify`]):
@@ -398,7 +398,7 @@ impl Reader {
             routines: [0; READER_MAX],
         };
         for r in chars::granted_routines(v.chars_spill, head, count) {
-            if prog.ability_by_routine(r).is_some() {
+            if given_ability(prog, r).is_some() {
                 *out.routines.get_mut(usize::from(out.n))? = r;
                 out.n += 1;
             }
@@ -426,7 +426,7 @@ impl Reader {
             .get(..usize::from(self.n))
             .and_then(|r| r.get(usize::from(j)))
         {
-            Some(&r) => (prog.ability_by_routine(r))
+            Some(&r) => (given_ability(prog, r))
                 .map(|ab| with_source_cost(prog, face, ab).at_place(i.saturating_add(1))),
             None => basic_abilities(self.basic).nth(usize::from(j.saturating_sub(self.n))),
         }

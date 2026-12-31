@@ -1,0 +1,92 @@
+# Four seats. A creature (4f452ce7-1166-4810-afed-ea5e156a6f52) turned face up with X = 10 (CR 702.168e):
+# ten targets, more than eight, five creatures and five creature cards of three players. All ten are
+# exiled, an eleventh card stays, and all ten return as it leaves (CR 607.2a).
+scenario a-real-turned-up-creature-exiles-ten-of-two-zones-and-returns-all-ten
+cites 607.2a 702.168e
+source cr-rule 702.168e
+seats 4
+format commander
+tag trigger target exile linked oracle
+def "Stand-in Angel" oracle 4f452ce7-1166-4810-afed-ea5e156a6f52
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @v face-down
+card p2 battlefield "Stand-in Bear" as @b0
+card p3 battlefield "Stand-in Bear" as @b1
+card p4 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Bear" as @b3
+card p3 battlefield "Stand-in Bear" as @b4
+card p2 graveyard "Stand-in Bear" as @g0
+card p3 graveyard "Stand-in Bear" as @g1
+card p4 graveyard "Stand-in Bear" as @g2
+card p2 graveyard "Stand-in Bear" as @g3
+card p3 graveyard "Stand-in Bear" as @g4
+card p4 graveyard "Stand-in Bear" as @left
+mana p1 {W}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v up
+p1 choose 10
+p1 choose @b0
+
+[expect]
+offered choose @b1
+
+[actions]
+p1 choose @b1
+p1 choose @b2
+p1 choose @b3
+p1 choose @b4
+p1 choose @g0
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b0 exile
+zone @b1 exile
+zone @b2 exile
+zone @b3 exile
+zone @b4 exile
+zone @g0 exile
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+zone @g4 exile
+zone @left graveyard
+
+[actions]
+p1 op DESTROY @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v graveyard
+zone @b0 hand
+zone @b1 hand
+zone @b2 hand
+zone @b3 hand
+zone @b4 hand
+zone @g0 hand
+zone @g1 hand
+zone @g2 hand
+zone @g3 hand
+zone @g4 hand
+zone @left graveyard
+count p2 hand 4
+count p3 hand 4
+count p4 hand 2

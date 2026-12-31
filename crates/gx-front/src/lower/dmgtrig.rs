@@ -121,8 +121,10 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Does(PlayerDeed::RollsADie | PlayerDeed::RollsToVisit, _) => AMOUNT,
         // CR 701.57b, 608.2h: the number they discovered for.
         TriggerEvent::Does(PlayerDeed::Discovers, _) => AMOUNT,
-        // CR 701.37c: the X of the ability that made it monstrous.
-        TriggerEvent::BecomesMonstrous(_) => AMOUNT,
+        // CR 701.37c, 107.3, 702.37e: the X of the ability that made it monstrous, or the morph cost paid.
+        TriggerEvent::BecomesMonstrous(_)
+        | TriggerEvent::TurnsFaceUp { .. }
+        | TriggerEvent::TurnedFaceUp(_) => AMOUNT,
         // CR 603.2c, 122.6: the counters one event puts on, or takes from, one object.
         TriggerEvent::CountersPut { .. } | TriggerEvent::CountersRemoved { each: false, .. } => {
             AMOUNT

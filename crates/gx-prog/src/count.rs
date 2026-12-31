@@ -61,6 +61,14 @@ pub const SET_BATTLEFIELD: u64 = 1 << 26;
 pub const SET_OTHER: u64 = 1 << 27;
 /// Bit 28 of a `GrantActivatedOf` word: read abilities of the top card of the controller's library (CR 401.5).
 pub const SET_TOP_LIBRARY: u64 = 1 << 28;
+/// Bit 29 of a `GrantActivatedOf` word: with [`SET_BATTLEFIELD`], only the permanents that share no name with the
+/// effect's source (CR 201.2a).
+pub const SET_OTHER_NAME: u64 = 1 << 29;
+/// Bit 30 of a `GrantActivatedOf` word: with [`SET_BATTLEFIELD`], only the permanents with a +1/+1 counter (CR 122.1).
+pub const SET_P1P1: u64 = 1 << 30;
+/// Where the supertypes are that a permanent of a [`SET_BATTLEFIELD`] word must have (CR 205.4a), as bits of
+/// [`EXT_SUPERTYPES`].
+pub const SET_SUPERS_SHIFT: u32 = 48;
 /// Any `GrantActivatedOf` mode bit that does not read cards exiled with the source.
 pub const SET_NON_LINKED: u64 = COUNT_YARD | SET_SOURCE | SET_BATTLEFIELD | SET_TOP_LIBRARY;
 

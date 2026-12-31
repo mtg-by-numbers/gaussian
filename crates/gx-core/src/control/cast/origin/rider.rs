@@ -229,16 +229,16 @@ pub(crate) fn paid<G: EmitStore + ?Sized>(
         let own = gx_state::facts::get(crate::facts::of(g, None, o), gx_state::facts::OWN_FLASH);
         return if own != 0 { kind } else { 0 };
     }
-    if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP) {
-        return 0;
-    }
+    let facts = crate::facts::of(g, None, o);
+    let cast_for = |r: u8| gx_state::facts::cast_for(facts, u64::from(alt::of_rider(r)));
+    let printed = matches!(kind, rider::DASH | rider::BLITZ | rider::WARP);
     // The wrong engine (scoped point `AltRiderIgnoresPayment`) applies the
     // rider to a spell cast for its mana cost.
-    let cost = u64::from(alt::of_rider(kind));
-    if !gx_state::facts::cast_for(crate::facts::of(g, None, o), cost)
-        && !gx_state::mutant::on("alt-rider-ignores-payment")
-    {
-        return 0;
+    if printed && (cast_for(kind) || gx_state::mutant::on("alt-rider-ignores-payment")) {
+        return kind;
     }
-    kind
+    // CR 702.185a: a warp cost that a rule gave has warp's rider on a card that prints none.
+    // Engine point: wrong, only a printed rider acts.
+    let given = cast_for(rider::WARP) && !gx_state::mutant::on("given-warp-rider-unread");
+    if given { rider::WARP } else { 0 }
 }

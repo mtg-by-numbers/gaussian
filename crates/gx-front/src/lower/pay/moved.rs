@@ -23,7 +23,8 @@
 //! Dropping the `If` is right only when nothing moved means nothing after it happens: each
 //! step reads what was moved, or the object is one the "may" asks for only while it is there
 //! (a target announced as exactly one, CR 608.2b; the card the trigger's own event made, CR
-//! 608.2d).
+//! 608.2d). Any other target keeps an `If`, on whether one was chosen: "return up to one target
+//! permanent. If you do" with no target gives nothing (CR 608.2c).
 //!
 //! Where something happens though nothing moved, or without a word of what moved (the source goes back to its
 //! owner's hand, or a card is drawn because no card was picked), the pick of a card that goes onto the battlefield
@@ -394,12 +395,12 @@ fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
     let follows = (0..then.len()).all(|i| reads(&then[i], m.r) || of_token(then, i, m.r));
     // With nothing read, the move of a card that is the source's own is a payment as any other.
     let read = then.iter().any(|x| reads(x, m.r));
-    let read = read || kind(args(m.objects)) == Some("Target") || (at.other && m.of_event());
-    if then.is_empty()
-        || !read
-        || !(follows || m.sure(at.exact))
-        || rest.iter().any(|x| reads(x, m.r))
-    {
+    let aimed = kind(m.objects) == Some("Targets");
+    let read = read || aimed || kind(args(m.objects)) == Some("Target");
+    let read = read || (at.other && m.of_event());
+    // A step that would happen though nothing moved asks first whether something did (CR 608.2c).
+    let asks = !(follows || m.sure(at.exact));
+    if then.is_empty() || !read || (asks && !aimed) || rest.iter().any(|x| reads(x, m.r)) {
         return None;
     }
     let after: Vec<Value> = then.iter().map(|x| step(x, &m)).collect();
@@ -429,6 +430,10 @@ fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
         (after, Vec::new())
     };
     body.extend(inside);
+    // Wrong lowering (scenario mutant, CR 608.2c): "if you do" holds though nothing was chosen.
+    if asks && !crate::toggle::on("paid-move-nothing-counts") {
+        body = vec![if_chosen(iff, body, m.objects)];
+    }
     if m.optional {
         let body = obj(vec![("instructions", Value::Arr(body))]);
         out.push(node(
@@ -440,6 +445,18 @@ fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
     }
     out.extend(outside);
     Some(out)
+}
+
+/// The `If` `iff` of a payment as one that runs `steps` where the target of `slot`, a `Targets` word, was
+/// chosen. Asked before the move: a commander that goes to the command zone instead has still been
+/// returned (CR 118.11, 903.9b).
+fn if_chosen(iff: &Value, steps: Vec<Value>, slot: &Value) -> Value {
+    let at = obj(vec![("index", Value::Int(0)), ("slot", args(slot).clone())]);
+    let any = obj(vec![("kind", Value::Str("Any".into()))]);
+    let test = obj(vec![("filter", any), ("object", node("Target", at))]);
+    let then = obj(vec![("instructions", Value::Arr(steps))]);
+    let a = with(args(iff), "condition", node("ObjectMatches", test));
+    with(iff, "args", with(&a, "then", then))
 }
 
 /// A `ChooseObjects` of `you`, the controller, from `objects`, `count` of them.

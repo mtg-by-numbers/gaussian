@@ -1,0 +1,117 @@
+# Four seats. A real creature (Oracle id 1f266fa4-6667-49db-9d24-dfbabf1449ca): at your end step, exile up
+# to one target creature card from an opponent's graveyard; if you do, a token that is a copy of this
+# creature (CR 118.12, 608.2c, 707.2). Turn one a card is exiled: one token. The next turn both sources
+# choose nothing: no token. The turn after the target leaves the graveyard in answer: no token.
+scenario a-real-exile-of-up-to-one-card-makes-a-copy-only-when-one-was-chosen
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger graveyard token oracle multiplayer
+def "Symbiote" oracle 1f266fa4-6667-49db-9d24-dfbabf1449ca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Symbiote" as @u
+card p2 graveyard "Moss Bear" as @d1
+card p3 graveyard "Moss Bear" as @d2
+card p1 graveyard "Moss Bear" as @mine
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+offered target @d1
+offered target @d2
+not-offered target @mine
+offered choose done
+[actions]
+p1 choose target @d1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @d1 exile
+tokens p1 1
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 trigger-order
+[actions]
+p1 order 0
+p1 choose done
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1
+count p1 stack 0
+zone @d2 graveyard
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 choose done
+p1 choose target @d2
+p1 op MOVE @d2 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1
+count p1 stack 0
+zone @d2 hand

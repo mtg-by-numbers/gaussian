@@ -428,6 +428,68 @@ fn no_seat_can_tell_which_card_of_a_hand_lies_face_down() {
     assert!(leaks.is_empty(), "{} leak(s):\n{}", leaks.len(), leaks.join("\n"));
 }
 
+/// p1 shuffles four equal cards and manifests two of them, one after the other; `$THEN` follows.
+const TWO_MANIFESTS: &str = "scenario two-manifests
+cites 701.40e
+source cr-rule 701.40e
+seats 4
+format commander
+tag token
+def \"Twin Veil\" sorcery cost {0} does \"SHUFFLE ctx.controller; MANIFEST r0, ctx.controller, #0; \
+MANIFEST r1, ctx.controller, #0$THEN; RET\"
+def \"Hidden Drake\" creature 3/3
+
+[setup]
+card p1 hand \"Twin Veil\" as @veil
+$WATCH
+card p1 library \"Hidden Drake\" x 4
+card p2 library \"Filler Card\" x 5
+card p3 library \"Filler Card\" x 5
+card p4 library \"Filler Card\" x 5
+turn p1 main1
+priority p1
+tape shuffle p1 $TAPE
+
+[actions]
+p1 cast @veil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+
+/// CR 701.40e, 708.6 (#7825): two cards manifested one right after the other came in an order that all saw, and a seat
+/// that may not look at them may tell them apart by it and by whatever happened to one. Which hidden cards of the
+/// library they are is told by none of that: whichever of the cards of the library the shuffle put on top and second,
+/// every other seat gets one copy. The controller, who may look (708.5), gets another for each.
+#[test]
+fn two_cards_manifested_one_after_the_other_tell_nothing_of_their_slots() {
+    let watch = "card p1 battlefield \"Stub Batch Enter Watch\" as @watch";
+    let thens = [
+        "",
+        "; ADD_COUNTERS r0, #1, #1",
+        "; ADD_COUNTERS r1, #1, #1",
+        "; TAP r0",
+        "; TAP r1",
+        "; LINK r0, #0",
+        "; LINK r0, #0; LINK r1, #0",
+    ];
+    for (then, watch) in thens.iter().flat_map(|t| [(t, ""), (t, watch)]) {
+        let play = |tape: &str| {
+            let text = TWO_MANIFESTS.replace("$THEN", then).replace("$WATCH", watch).replace("$TAPE", tape);
+            twin::seats(&dsl::parse(&text).expect("parses")).expect("plays")
+        };
+        let one = play("1 2 3 4");
+        for tape in ["2 1 3 4", "3 4 1 2", "4 3 2 1"] {
+            let other = play(tape);
+            assert!(one[0] != other[0], "{then} {watch} {tape}: p1 knows which cards they are");
+            for seat in 1..4 {
+                assert!(one[seat] == other[seat], "{then} {watch} {tape}: p{} can tell", seat + 1);
+            }
+        }
+    }
+}
+
 /// CR 401.2, 708.5 (#7825): p2 scries two cards that p1 knew, and puts the top one face down onto
 /// the battlefield. p1 knew both slots, and their copy does not tell which of the two lies there.
 #[test]

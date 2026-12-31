@@ -1,0 +1,43 @@
+# p1's creature (Oracle id 93cfa771) has all activated abilities of each other creature with a +1/+1 counter
+# on it: p2's creature (Oracle id 29b3cb3e) once it has one, and not before. Its own +1/+1 counter gives it
+# nothing more.
+scenario a-real-ooze-has-the-abilities-of-each-other-creature-with-a-counter
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Study Ooze" oracle 93cfa771-067f-44ed-9e29-6caf698ee9aa
+def "Spark Adept" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Study Ooze" as @k counter +1/+1 1
+card p2 battlefield "Spark Adept" as @q
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @k 0
+not-offered activate @k 1
+
+[actions]
+p1 op ADD_COUNTERS @q +1/+1 1
+
+[expect]
+offered activate @k 1
+
+[actions]
+p1 activate @k ability 1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+tapped @k
+untapped @q
