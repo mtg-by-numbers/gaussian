@@ -30,9 +30,9 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::casting::{Casting, MAX_PER_FACE, flag};
+use gx_prog::casting::{Casting, MAX_PER_FACE, flag, kick as record};
 use gx_prog::part::{Does, Takes};
-use gx_prog::spell::{FlexPip, Leg, Pips, Spell, leg};
+use gx_prog::spell::{FlexPip, GENERIC, Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EmitStore, mana::CELLS};
 use gx_state::journal::{FullLog, Journal};
@@ -42,6 +42,7 @@ use gx_view::derive::{Program, ViewId};
 
 use super::super::question::{offered, steady};
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::candidates::feasible::x;
 use super::{ADDL_AT, Listing, abandon, ask, blight_leg, costs, kick};
 use crate::control::activate::costs::{evidence, power};
 use crate::control::activate::{
@@ -51,7 +52,8 @@ use crate::control::real;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// Where the frame's `addl` word, past the kick flags (`kick::MASK`), holds the way a cost choice is paid:
-/// its number and one more, 0 while it is not announced (CR 601.2b, 118.8).
+/// its number and one more, 0 while it is not announced (CR 601.2b, 118.8). For a cost that is paid any number of
+/// times it holds 1, and the number stands where a multikicker's does ([`record::multi_count`]).
 const WAY_AT: u32 = 14;
 const _: () = assert!(MAX_PER_FACE < 1 << (u16::BITS - WAY_AT));
 
@@ -62,19 +64,45 @@ pub const UNSAID: u8 = u8::MAX;
 pub(in crate::control) const DOWN: u8 = UNSAID - 1;
 
 /// What `addl` holds once the `way`-th way is announced.
-const fn said(way: u8) -> u16 {
+const fn said(way: u8, often: bool) -> u16 {
+    if often {
+        return (1 << WAY_AT) | record::with_multi(0, way);
+    }
     (way as u16 + 1) << WAY_AT
 }
 
 /// The way that `addl` holds, or [`UNSAID`].
 pub const fn way_of(addl: u16) -> u8 {
-    ((addl >> WAY_AT) as u8).wrapping_sub(1)
+    match (addl >> WAY_AT) as u8 {
+        0 => UNSAID,
+        n => n - 1 + record::multi_count(addl),
+    }
+}
+
+/// The most times that an optional cost is paid any number of times: the ways past it have a sense of their own.
+const MOST: u8 = DOWN - 1;
+
+/// How many ways there are to pay the cost choice among `recs`, 0 without one.
+pub(super) fn ways(recs: &[Casting]) -> u8 {
+    let mut own = recs.iter().filter(|c| c.choice());
+    match own.next() {
+        // Engine point (CR 601.2b): wrong, it is paid once at most.
+        Some(c) if c.often() && gx_state::mutant::on("optional-cost-paid-once-at-most") => 2,
+        Some(c) if c.often() => MOST + 1,
+        Some(_) => 1 + own.count() as u8,
+        None => 0,
+    }
 }
 
 /// The `way`-th way to pay the cost choice among the casting records `recs`, in printed order; `None` past the
-/// last, and for a face without a choice (CR 601.2b, 118.8).
-pub fn nth_way(recs: &[Casting], way: u8) -> Option<&Casting> {
-    recs.iter().filter(|c| c.choice()).nth(way.into())
+/// last, and for a face without a choice (CR 601.2b, 118.8). An optional cost that is paid any number of times is
+/// paid `way` times.
+pub fn nth_way(recs: &[Casting], way: u8) -> Option<Casting> {
+    let mut own = recs.iter().filter(|c| c.choice());
+    match own.clone().next() {
+        Some(c) if c.often() => (way <= MOST).then(|| c.times(way)),
+        _ => own.nth(way.into()).copied(),
+    }
 }
 
 /// Whether `test` holds for the cast of the card in `slot` with the cost choice of its face paid one of its ways,
@@ -98,22 +126,46 @@ pub(super) fn any_way<
         u8,
     ) -> Result<bool, StepError>,
 ) -> Result<bool, StepError> {
-    let recs = cx.env.derive.prog.casting(card, face).iter();
-    let ways = recs.filter(|c| c.choice()).count() as u8;
+    let prog = cx.env.derive.prog;
+    let recs = prog.casting(card, face);
+    let ways = ways(recs);
     if ways == 0 {
         return test(cx, memo, 0);
     }
+    // CR 601.2f: once nothing generic is left of the price, one time more only takes more.
+    let often = recs.iter().any(Casting::often);
+    let price = if prog.spell(card, face).is_some_and(|s| s.x != 0) {
+        // CR 107.3a: X takes whatever is taken off.
+        u8::MAX
+    } else if often {
+        super::twice::at_most(cx, memo, (seat, slot, card, face), recs)[GENERIC]
+    } else {
+        0
+    };
     let kept = matches!(cx.env.hand_for, HandFor::Kept(_));
     // The wrong engine (point `cost-choice-first-way-only`) asks about no other way.
     let first = gx_state::mutant::on("cost-choice-first-way-only");
     for way in 0..if first { 1 } else { ways } {
-        let c = nth_way(cx.env.derive.prog.casting(card, face), way);
-        let ok = match c.map(|c| c.alt) {
-            Some(l) if !kept => {
-                memo.with_leg(cx, (seat, slot, face), &l, |cx, memo| test(cx, memo, way))?
+        let c = nth_way(recs, way);
+        if often && way != 0 {
+            let (Some(now), Some(before)) = (c, nth_way(recs, way - 1)) else {
+                break;
+            };
+            if before.pips[GENERIC] >= price || !there(cx, (slot, seat), &now)? {
+                break;
             }
-            _ => test(cx, memo, way)?,
-        };
+        }
+        let cheaper = recs.iter().any(Casting::cheaper);
+        if cheaper {
+            // The answer for the way before was for another price.
+            memo.clear_paid();
+        }
+        let ok = as_paid(cx, slot, (recs, way), |cx| match c.map(|c| c.alt) {
+            Some(l) if !kept => {
+                memo.with_leg(cx, (seat, slot, face), &l, |cx, memo| test(cx, memo, way))
+            }
+            _ => test(cx, memo, way),
+        })?;
         if ok {
             return Ok(true);
         }
@@ -121,12 +173,25 @@ pub(super) fn any_way<
     Ok(false)
 }
 
+/// Whether the part of `c` that is no mana can be paid for the card in `slot`, or can be once mana abilities are
+/// used (CR 118.3, 601.2g). Where so many objects are not there, nor are more.
+fn there<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
+    c: &Casting,
+) -> Result<bool, StepError> {
+    let slots = &cx.g.regions().slots;
+    let incarnation = slots.get(usize::from(slot)).map_or(0, |s| s.incarnation);
+    let o = ObjRef { slot, incarnation };
+    Ok(leg_payable(cx, o, seat, &c.alt)? || refilled(cx, seat, &c.alt)?)
+}
+
 /// The part that is no mana of the required additional cost of face `face` of `card`, if any, a choice being
 /// paid the `way`-th way.
 fn of_face(prog: &dyn Program, card: u16, face: u8, way: u8) -> Option<Leg> {
     let recs = prog.casting(card, face);
     let always = recs.iter().filter(|c| c.flags & flag::ADDITIONAL != 0);
-    let mut legs = always.chain(nth_way(recs, way)).map(|c| c.alt);
+    let mut legs = always.copied().chain(nth_way(recs, way)).map(|c| c.alt);
     legs.find(|l| l.kind != 0)
 }
 
@@ -201,28 +266,29 @@ pub(super) fn pips<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl:
         return [0; 8];
     }
     let recs = card_of(g, slot).map_or(&[][..], |(card, face)| prog.casting(card, face));
-    nth_way(recs, way).map_or([0; 8], |c| c.pips)
+    nth_way(recs, way).map_or([0; 8], |c| c.more())
 }
 
 /// Whether `seat` can pay for the spell `o` the `way`-th way `c` of its cost choice: its mana on top of the
-/// total, and beside that its part that is no mana and the symbols of the mana cost (CR 601.2b, 118.3). `p` is
-/// what there is to pay with.
+/// total, and beside that its part that is no mana and the symbols of the mana cost (CR 601.2b, 118.3), with `x` for the least X. `p` is
+/// what there is to pay with. `sure`: a way that costs nothing more can be paid, as the listing asked about it.
 fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, seat, o): (FrameRef, u8, ObjRef),
-    (way, c): (u8, &Casting),
+    (way, c, (sure, often, x)): (u8, &Casting, (bool, bool, u8)),
     p: Option<&kick::Pay>,
 ) -> Result<bool, StepError> {
+    let more = super::total::with_generic(c.more(), x);
     let mana = match p {
-        _ if c.pips == [0; 8] => true,
+        _ if sure && more == [0; 8] => true,
         // The wrong engine (scoped point `CostChoiceAskedByOneWalk`) looks once.
-        Some(p) if gx_state::mutant::on("cost-choice-asked-by-one-walk") => p.pays_extra(c.pips),
-        Some(p) => p.pays_total(cx, seat, c.pips)?,
+        Some(p) if gx_state::mutant::on("cost-choice-asked-by-one-walk") => p.pays_extra(more),
+        Some(p) => p.pays_total(cx, seat, more)?,
         None => false,
     };
     match p {
         _ if !mana || c.alt.kind == 0 => Ok(mana),
-        Some(p) => together(cx, (f, seat, o), (&c.alt, said(way)), (p, &c.pips)),
+        Some(p) => together(cx, (f, seat, o), (&c.alt, said(way, often)), (p, &more)),
         None => leg_payable(cx, o, seat, &c.alt),
     }
 }
@@ -294,6 +360,18 @@ fn pending<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     recs.iter().any(Casting::choice).then_some(recs)
 }
 
+/// The ways to pay a cost choice, a bit each.
+type Open = [u32; 8];
+
+/// The ways in `open`, in order.
+fn each_open(open: &Open) -> impl Iterator<Item = u8> {
+    let has = |way: &u8| {
+        let word = open.get(usize::from(*way) / 32);
+        word.is_some_and(|w| w >> (way % 32) & 1 != 0)
+    };
+    (0..=MOST).filter(has)
+}
+
 /// The ways, a bit each, in which `seat` can pay the cost choice of spell `o` in frame `f`; `None` where none
 /// is still to be announced (CR 601.2b, 118.8).
 fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -301,15 +379,45 @@ fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     (o, seat): (ObjRef, u8),
     spell: &Spell<'_>,
-) -> Result<Option<u32>, StepError> {
+) -> Result<Option<Open>, StepError> {
     let Some(recs) = pending(cx, f, o) else {
         return Ok(None);
     };
-    let p = kick::Pay::build(cx, f, seat, spell, (o, false))?;
-    let (mut way, mut out) = (0, 0);
-    while let Some(c) = nth_way(recs, way) {
-        out |= u32::from(pays(cx, (f, seat, o), (way, c), p.as_ref())?) << way;
-        way += 1;
+    let mut p = kick::Pay::build(cx, f, seat, spell, (o, false))?;
+    // The listing asks whether one of the ways can be paid: where one is cheaper it need not be this one.
+    // Engine point (CR 601.2b, 601.2f): wrong, the price without the optional cost is not asked about.
+    let sure = !recs.iter().any(Casting::cheaper)
+        || gx_state::mutant::on("whole-price-not-asked-beside-the-cut");
+    let often = recs.iter().any(Casting::often);
+    // CR 107.3a, 601.2c: what is not taken off X has to leave an X with legal targets.
+    // Engine point (CR 601.2c): wrong, a price that leaves no legal target is offered.
+    let blind = gx_state::mutant::on("cut-leaves-no-x-with-a-target");
+    let least = if often && spell.x != 0 && !blind {
+        let least = x::first(cx, spell, (o.slot, seat, 0), (false, false))?;
+        least.unwrap_or(0).saturating_mul(spell.x)
+    } else {
+        0
+    };
+    let mut out: Open = [0; 8];
+    for way in 0..ways(recs) {
+        let Some(c) = nth_way(recs, way) else {
+            break;
+        };
+        if often && way != 0 && !there(cx, (o.slot, seat), &c)? {
+            break;
+        }
+        if let Some(p) = p.as_mut() {
+            p.less(c.cut());
+        }
+        if pays(
+            cx,
+            (f, seat, o),
+            (way, &c, (sure, often, least)),
+            p.as_ref(),
+        )? && let Some(word) = out.get_mut(usize::from(way) / 32)
+        {
+            *word |= 1 << (way % 32);
+        }
     }
     Ok(Some(out))
 }
@@ -322,7 +430,15 @@ fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let at = f.at as usize + ADDL_AT;
     let addl = cx.read(at, 2);
-    cx.set(at, 2, addl | u64::from(said(way)))
+    let o = super::obj(cx, f);
+    let recs = card_of(cx.g, o.slot).map(|(card, face)| cx.env.derive.prog.casting(card, face));
+    let recs = recs.unwrap_or(&[]);
+    let often = recs.iter().any(Casting::often);
+    cx.set(at, 2, addl | u64::from(said(way, often)))?;
+    match bits(recs, way) {
+        0 => Ok(()),
+        bits => kick::say(cx, o, bits),
+    }
 }
 
 /// Whether the cast of `o` in frame `f` has a cost choice to announce.
@@ -346,9 +462,10 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let Some(open) = open(cx, f, (o, seat), spell)? else {
         return Ok(None);
     };
-    match open.count_ones() {
-        0 => abandon(cx, f).map(Some),
-        1 => say(cx, f, open.trailing_zeros() as u8).map(|()| None),
+    let mut ways = each_open(&open);
+    match (ways.next(), ways.next()) {
+        (None, _) => abandon(cx, f).map(Some),
+        (Some(way), None) => say(cx, f, way).map(|()| None),
         _ => Ok(Some(ask(seat))),
     }
 }
@@ -362,12 +479,11 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     spell: &Spell<'_>,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
-    let Some(mut left) = open(cx, f, (o, seat), spell)? else {
+    let Some(open) = open(cx, f, (o, seat), spell)? else {
         return Ok(false);
     };
-    while left != 0 && sink.push(code(class::CHOOSE, left.trailing_zeros())) {
-        left &= left - 1;
-    }
+    // The sink says when it is full.
+    let _ = each_open(&open).all(|way| sink.push(code(class::CHOOSE, way.into())));
     Ok(true)
 }
 
@@ -384,7 +500,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(false);
     };
     let way = arg_of(action);
-    if class_of(action) != class::CHOOSE || open.checked_shr(way).unwrap_or(0) & 1 == 0 {
+    if class_of(action) != class::CHOOSE || !each_open(&open).any(|w| u32::from(w) == way) {
         return Err(StepError::OutOfRange);
     }
     say(cx, f, way as u8).map(|()| true)
@@ -428,7 +544,7 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let prog = cx.env.derive.prog;
     let recs = prog.casting(card, face);
     if let Some(c) = nth_way(recs, way).filter(|c| c.pips != [0; 8]) {
-        *own = Some(with_mana(spell, c));
+        *own = Some(with_mana(spell, &c));
     }
     let Some(l) = of_face(prog, card, face, way) else {
         return Ok(true);
@@ -465,15 +581,52 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 
 /// `spell` with the mana of the way `c` to pay its cost choice in its total (CR 601.2f, 118.8).
 pub(super) fn with_mana<'p>(spell: &Spell<'p>, c: &Casting) -> Spell<'p> {
-    with_pips(spell, &c.pips)
+    with_pips(spell, &c.more())
+}
+
+/// What the word of a spell's optional costs holds once the cost choice among `recs` is announced the `way`-th way,
+/// where that makes the spell cost less (CR 601.2b, 601.2f).
+fn bits(recs: &[Casting], way: u8) -> u16 {
+    match nth_way(recs, way) {
+        Some(c) if c.cheaper() => {
+            if recs.iter().any(Casting::often) {
+                record::with_multi(0, way)
+            } else {
+                record::bit(0)
+            }
+        }
+        _ => 0,
+    }
+}
+
+/// `ask` about the card in `slot`, not a spell yet, with the cost choice among `recs` paid the `way`-th way: its price is
+/// less for an optional cost that makes it cheaper (CR 601.2f).
+pub(super) fn as_paid<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+    cx: &mut Ctx<'a, 'e, J, L, G, C>,
+    slot: u16,
+    (recs, way): (&[Casting], u8),
+    ask: impl FnOnce(&mut Ctx<'a, 'e, J, L, G, C>) -> R,
+) -> R {
+    if !recs.iter().any(Casting::cheaper) {
+        return ask(cx);
+    }
+    let was = cx.env.option_for.replace((slot, bits(recs, way)));
+    let out = ask(cx);
+    cx.env.option_for = was;
+    out
+}
+
+/// `sum` with `more` on top.
+pub(super) fn add(sum: &mut Pips, more: &Pips) {
+    for (a, p) in sum.iter_mut().zip(more) {
+        *a = a.saturating_add(*p);
+    }
 }
 
 /// `spell` with the mana `more` in its total beside its cost (CR 601.2f).
 pub(super) fn with_pips<'p>(spell: &Spell<'p>, more: &Pips) -> Spell<'p> {
     let mut s = *spell;
-    for (a, p) in s.additional.iter_mut().zip(more) {
-        *a = a.saturating_add(*p);
-    }
+    add(&mut s.additional, more);
     s
 }
 
@@ -907,12 +1060,11 @@ fn priced<
         return Ok(ok);
     }
     let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
-    let tax = if command {
-        super::super::commander::tax(cx.g, slot)
+    let t = if command {
+        super::castable::taxed_total(cx.g, slot, spell, &red)
     } else {
-        0
+        super::locked_total(spell, &red)
     };
-    let t = super::total::with_generic(super::locked_total(spell, &red), tax);
     Ok(m.pays(&t, admit)
         || super::convoke::pays_slow_skip(
             cx,

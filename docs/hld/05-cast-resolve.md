@@ -2021,6 +2021,13 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   what the way takes makes no mana for it (`cast::twice`). The announcement offers the ways the search says yes to, in printed order, before targets
   and X; where there is only one it asks nothing. The frame holds the number of the way
   (`required_cost::way_of`), and all that is paid later reads that record.
+- **An optional cost that makes the spell cheaper.** Bargain or evidence with "costs {2} less if" is a choice of two
+  ways, one that pays nothing and one with the part and what it takes off (`Casting::cheaper`). "Sacrifice any number of
+  creatures. This spell costs {2} less for each" is one record for every way (`Casting::often`): the way is the number of
+  times (CR 118.8b, 601.2b). Each way is asked about at its own price, so a way is offered only where it can be paid, and
+  with an `{X}` only where an X with a legal target can be. What is taken off is a reduction, after every increase, the
+  commander tax too (CR 601.2f, 903.8): before the card is a spell, the list says with which optional cost it asks
+  (`required_cost::as_paid`), after that the spell's own word of optional costs does.
 - **A part by total, and one that takes nothing away.** Teamwork taps creatures of a total power, evidence
   exiles cards of a total mana value (`Play::sum`; CR 702.194a, 701.59a). At the end of a way to pay, the search
   tries the object that adds the most for it first, and leaves one for the mana or for another part only with all

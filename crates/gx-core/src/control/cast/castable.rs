@@ -230,7 +230,25 @@ fn one_moved<
     again
 }
 
-/// Whether the listing pays a commander's cast from the command zone, `cost` and its tax (CR 903.8).
+/// What `spell` costs as a commander's cast from the command zone, the card in `slot`, less `red`, its own reduction: the
+/// tax is an increase, so what the spell takes off its price comes off it too (CR 601.2f, 903.8).
+pub(super) fn taxed_total<G: GameStore>(
+    g: &mut G,
+    slot: u16,
+    spell: &gx_prog::spell::Spell<'_>,
+    red: &gx_prog::spell::Pips,
+) -> gx_prog::spell::Pips {
+    let tax = commander::tax(g, slot);
+    // Engine point (CR 601.2f, 903.8): wrong, the tax is added to what is left.
+    if gx_state::mutant::on("command-tax-past-the-reduction") {
+        return total::with_generic(locked_total(spell, red), tax);
+    }
+    let mut taxed = *spell;
+    taxed.cost = total::with_generic(spell.cost, tax);
+    locked_total(&taxed, red)
+}
+
+/// Whether the listing pays a commander's cast from the command zone, `cost` with its tax in it (CR 903.8).
 #[inline]
 fn pays_taxed<
     J: Journal,
@@ -247,10 +265,9 @@ fn pays_taxed<
 ) -> Result<bool, StepError> {
     // One flag-gated admission mask read (0 with no restricted mana, #791).
     let admit = admit::spell_to_be(cx, seat, (slot, card, face), None);
-    let t = total::with_generic(cost, commander::tax(cx.g, slot));
     let any = origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
     let admit = admit | any.admit();
-    list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit)
+    list_help::pays_helped(cx, memo, seat, (slot, card, face), &cost, admit)
 }
 
 /// Whether an X can be paid for a spell with `{X}` where what restricted mana pays for differs with X
@@ -565,7 +582,8 @@ fn pays<
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
-        return pays_taxed(cx, memo, id, locked_total(spell, &red));
+        let cost = taxed_total(cx.g, slot, spell, &red);
+        return pays_taxed(cx, memo, id, cost);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), spell, &red)
 }

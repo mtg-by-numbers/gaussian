@@ -111,6 +111,9 @@ pub mod flag {
     /// [`super::Casting::alt`] leg ("sacrifice a creature or pay {3}{B}" is
     /// two records, each with one of them). The records stand in printed
     /// order. Never read as [`ADDITIONAL`], whose pips are always added.
+    /// With [`REDUCE`]: a way that makes the spell cost its pips less
+    /// ([`super::Casting::cut`]). With [`MULTI`] too, one record is every way: the
+    /// leg paid any number of times, the pips less for each ([`super::Casting::often`]).
     pub const CHOICE: u32 = 8192;
     /// With [`REDUCE`]: the reduction [`super::Casting::pips`] applies only
     /// while the spell's target 0 passes [`super::Casting::alt`]'s filter
@@ -608,7 +611,57 @@ impl Casting {
 
     /// Whether this record is a reduction of the spell's own cost.
     pub const fn reduces(&self) -> bool {
-        self.flags & flag::REDUCE != 0
+        self.flags & flag::REDUCE != 0 && !self.choice()
+    }
+
+    /// Whether this is the way of a cost choice that pays an optional cost and makes the spell cost less for it
+    /// ("costs {2} less if it's bargained", CR 118.8b, 601.2f): the bit of an optional cost says that it was paid.
+    pub const fn cheaper(&self) -> bool {
+        self.flags & flag::REDUCE != 0 && self.choice()
+    }
+
+    /// Whether this is an optional cost that is paid any number of times and makes the spell cost less each time.
+    pub const fn often(&self) -> bool {
+        self.cheaper() && self.flags & flag::MULTI != 0
+    }
+
+    /// The [`Self::often`] cost paid `n` times, as the way of a cost choice that takes so many objects.
+    #[must_use]
+    pub fn times(&self, n: u8) -> Self {
+        let mut one = *self;
+        one.flags &= !flag::MULTI;
+        one.pips = one.pips.map(|p| p.saturating_mul(n));
+        one.alt = if n == 0 {
+            Self::NONE.alt
+        } else {
+            Leg {
+                n: n.into(),
+                ..self.alt
+            }
+        };
+        one
+    }
+
+    /// What the optional cost takes off the total of a spell whose word of optional costs is `bits`.
+    pub fn taken_off(&self, bits: u16) -> Pips {
+        if self.often() {
+            return self.times(kick::multi_count(bits)).pips;
+        }
+        if bits & kick::bit(0) != 0 {
+            self.cut()
+        } else {
+            [0; 8]
+        }
+    }
+
+    /// The mana that the way `self` of a cost choice adds to the total (CR 118.8).
+    pub const fn more(&self) -> Pips {
+        if self.cheaper() { [0; 8] } else { self.pips }
+    }
+
+    /// The mana that the way `self` of a cost choice takes off the total ([`Self::cheaper`]).
+    pub const fn cut(&self) -> Pips {
+        if self.cheaper() { self.pips } else { [0; 8] }
     }
 
     /// Whether this record reduces cost per matching permanent its caster controls (CR 702.41a).
@@ -682,12 +735,12 @@ impl Casting {
 
     /// Whether this record is a multikicker cost (CR 702.33c).
     pub const fn multikicker(&self) -> bool {
-        self.flags & flag::MULTI != 0
+        self.flags & flag::MULTI != 0 && !self.choice()
     }
 
     /// Whether this record is either a kicker or multikicker cost (CR 702.33).
     pub const fn is_kick(&self) -> bool {
-        self.flags & (flag::KICK | flag::MULTI) != 0
+        self.flags & (flag::KICK | flag::MULTI) != 0 && !self.choice()
     }
 
     /// Whether this record is an entwine optional additional cost (CR 702.42a).

@@ -1,0 +1,53 @@
+# An artifact creature that was sacrificed earlier in the turn takes {2} off a creature for {6}{R}, not {4}: four lands do not pay
+# the five that are left, so the one creature there is has to be given up too.
+scenario a-real-artifact-creature-sacrificed-before-counts-once
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Titan" oracle 4229140f-fa5b-4727-a16a-cbbd756d979e
+def "Stand-in Pirate" oracle a2414a2d-0fd8-4084-8762-ace48f70c853
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 hand "Stand-in Titan" as @t
+card p1 hand "Stand-in Pirate" as @s
+card p1 battlefield "Stand-in Thopter" as @a
+card p1 exile "Stand-in Mountain" as @l0
+card p1 exile "Stand-in Mountain" as @l1
+card p1 exile "Stand-in Mountain" as @l2
+card p1 exile "Stand-in Mountain" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @l0 battlefield
+p1 op MOVE @l1 battlefield
+p1 op MOVE @l2 battlefield
+p1 op MOVE @l3 battlefield
+p1 cast @s
+p1 choose @t
+
+[expect]
+zone @s stack
+zone @a graveyard
+zone @t graveyard

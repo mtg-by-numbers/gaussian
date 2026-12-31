@@ -24,6 +24,7 @@ pub(super) struct Aside<'e> {
     judge: (bool, bool),
     hand_for: HandFor,
     hand_kept: Option<Held>,
+    option_for: Option<(u16, u16)>,
     read: (bool, bool, gx_state::event::chars_field::FieldMask, bool),
     left_out: Left,
     helpers: u32,
@@ -54,6 +55,7 @@ impl<'e> Aside<'e> {
             judge: env.judge.aside(),
             hand_for: replace(&mut env.hand_for, HandFor::Frame),
             hand_kept: env.hand_kept.take(),
+            option_for: env.option_for.take(),
             read: (
                 take(&mut env.cond_read),
                 take(&mut env.cond_always),
@@ -90,6 +92,7 @@ impl<'e> Aside<'e> {
         env.judge.back(self.judge);
         env.hand_for = self.hand_for;
         env.hand_kept = self.hand_kept.take();
+        env.option_for = self.option_for;
         (
             env.cond_read,
             env.cond_always,

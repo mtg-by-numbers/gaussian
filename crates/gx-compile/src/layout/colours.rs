@@ -358,6 +358,7 @@ fn casting_colours(c: &Casting) -> u8 {
         Casting::AlternativeCost(c)
         | Casting::KickerCost(c)
         | Casting::OptionalOr(c, _)
+        | Casting::OptionalEach(c, _)
         | Casting::AdditionalCost(c)
         | Casting::Entwine(c)
         | Casting::Escape(c)

@@ -268,6 +268,9 @@ pub enum Casting {
     /// CR 702.162a: More Than Meets the Eye — may cast this card converted (back face up) from any
     /// zone from which it may be played, by paying this mana cost rather than its mana cost.
     MoreThanMeetsTheEye(Box<crate::cost::Cost>),
+    /// CR 118.8b, 601.2b, 601.2f: an optional additional cost paid any number of times, and what the spell costs less
+    /// for each ("you may sacrifice any number of creatures; this spell costs {2} less for each"). It is no kicker.
+    OptionalEach(Box<crate::cost::Cost>, Pips),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

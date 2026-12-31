@@ -120,6 +120,9 @@ pub struct Env<'a, C> {
     /// The part that is no mana of the alternative cost that a card is asked about for, while the question names no other
     /// way than its own (`cast::twice::placed`; CR 118.9, 601.2h).
     pub(in crate::control) leg_for: Option<(u16, gx_prog::spell::Leg)>,
+    /// A card that is not a spell yet, and the word of optional costs (`cast_flags`) that it is asked about with
+    /// (`cast::required_cost::as_paid`; CR 601.2b, 601.2f).
+    pub(in crate::control) option_for: Option<(u16, u16)>,
     /// The hand cards kept while [`hand_for`](Self::hand_for) is `Kept`.
     pub(in crate::control) hand_kept: Option<super::activate::held::Held>,
     /// The packed search has the rules code make a step whose picks its plan names
@@ -261,6 +264,7 @@ macro_rules! core_scratch {
                     hand_for: $crate::control::activate::HandFor::Frame,
                     cost_for: None,
                     leg_for: None,
+                    option_for: None,
                     hand_kept: None,
                     planned: false,
                     made_cost: false,

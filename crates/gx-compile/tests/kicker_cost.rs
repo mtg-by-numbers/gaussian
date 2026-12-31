@@ -121,7 +121,8 @@ fn every_release_kicker_with_one_such_part_compiles() {
             row.casting
                 .records
                 .iter()
-                .any(|r| r.kicker() && r.alt.kind != 0),
+                // With a reduction for it, it is one way of a cost choice (CR 601.2f).
+                .any(|r| (r.kicker() || r.cheaper()) && r.alt.kind != 0),
             "{}: no kick record with the part",
             l.oracle_id
         );

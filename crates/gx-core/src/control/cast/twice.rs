@@ -72,7 +72,7 @@ fn refused<
         &[]
     };
     let chosen = required_cost::nth_way(recs, way);
-    let paid = recs.iter().filter(|c| !c.choice()).chain(chosen);
+    let paid = recs.iter().filter(|c| !c.choice()).chain(chosen.as_ref());
     let legs = paid.fold(Takes::default(), |t, c| t.and(&c.alt));
     // CR 119.4, 601.2g: a cost of more life than there is yet is paid only where the search says so.
     if twice::beyond(cx.g, seat, legs.life) {
@@ -264,14 +264,22 @@ pub(super) fn placed<
         l.is_none_or(|l| required_cost::leg_payable(cx, o, seat, &l).unwrap_or(false))
     };
     let of_way = there(cx, l);
-    let ways = recs.iter().filter(|c| c.choice()).count().max(1) as u8;
+    let ways = required_cost::ways(recs).max(1);
     let mut sure = true;
     for n in 0..ways {
-        let own = required_cost::nth_way(recs, n).map(|c| required_cost::with_mana(&spell, c));
+        let own = required_cost::nth_way(recs, n).map(|c| required_cost::with_mana(&spell, &c));
         let leg = required_cost::leg_of(prog, cx.g, (slot, face), n);
-        let all = of_way && there(cx, leg);
+        let own_there = there(cx, leg);
+        // So many objects are not there, nor are more.
+        if !own_there && n != 0 && recs.iter().any(Casting::often) {
+            break;
+        }
+        let all = of_way && own_there;
         let cost = (own.as_ref().unwrap_or(&spell), symbols, n, all);
-        match asked(cx, seat, (slot, card, face), cost, l) {
+        let said = required_cost::as_paid(cx, slot, (recs, n), |cx| {
+            asked(cx, seat, (slot, card, face), cost, l)
+        });
+        match said {
             Some(true) => return Some(true),
             Some(false) => {}
             None => sure = false,
@@ -411,7 +419,7 @@ fn at_each_price<
 
 /// The most mana the printed cost of the cast can come to: with either way to pay a choice of costs,
 /// and every increase but no reduction (CR 601.2f, 903.8).
-fn at_most<
+pub(super) fn at_most<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -440,7 +448,7 @@ fn at_most<
     add(&more);
     recs.iter()
         .filter(|c| c.choice())
-        .for_each(|c| add(&c.pips));
+        .for_each(|c| add(&c.more()));
     if commander::from_command(cx.g, seat, slot) {
         out[7] = out[7].saturating_add(commander::tax(cx.g, slot));
     }

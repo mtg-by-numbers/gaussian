@@ -151,12 +151,11 @@ fn plain<
         let admit =
             super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
         // Wrong engine (scoped point `ModeListingNoTax`): the tax is left out.
-        let tax = if gx_state::mutant::on("mode-listing-no-tax") {
-            0
+        let t = if gx_state::mutant::on("mode-listing-no-tax") {
+            super::locked_total(with, red)
         } else {
-            super::super::commander::tax(cx.g, slot)
+            super::castable::taxed_total(cx.g, slot, with, red)
         };
-        let t = super::total::with_generic(super::locked_total(with, red), tax);
         return super::convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), with, red)

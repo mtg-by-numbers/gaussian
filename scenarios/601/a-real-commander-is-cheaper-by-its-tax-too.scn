@@ -1,0 +1,62 @@
+# A commander for {6}{B}{B} that was cast once before costs {8}{B}{B}, and {2} less for each creature sacrificed: with two black
+# mana four of them pay, the tax as well.
+scenario a-real-commander-is-cheaper-by-its-tax-too
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Titan" oracle 4229140f-fa5b-4727-a16a-cbbd756d979e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+autopay
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}
+commander p1 "Stand-in Titan" as @s
+card p1 exile "Stand-in Bear" as @a
+card p1 exile "Stand-in Bear" as @b
+card p1 exile "Stand-in Bear" as @c
+card p1 exile "Stand-in Bear" as @d
+card p1 battlefield "Stand-in Petal" as @m
+card p1 battlefield "Stand-in Petal" as @n
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+pool p1 0
+
+[actions]
+p1 op MOVE @s command
+p1 op MOVE @a battlefield
+p1 op MOVE @b battlefield
+p1 op MOVE @c battlefield
+
+[expect]
+not-castable @s
+
+[actions]
+p1 op MOVE @d battlefield
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+p1 choose @a
+p1 choose @b
+p1 choose @c
+p1 choose @d
+
+[expect]
+zone @s stack
+zone @a graveyard
+zone @d graveyard
+zone @m graveyard
