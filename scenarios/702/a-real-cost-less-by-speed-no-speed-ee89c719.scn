@@ -1,0 +1,27 @@
+# CR 702.179a, 702.179f, 601.2f: with no speed the reduction is 0, so a
+# noncreature spell of {2}{U} is not castable with one colourless and one blue.
+scenario a-real-cost-less-by-speed-no-speed-ee89c719
+cites 702.179f 702.179a 601.2f
+source cr-rule 702.179f
+seats 4
+format commander
+tag oracle cost reduce speed multiplayer
+def "Stand-in ee89c719" oracle ee89c719-5ae8-4316-bfd0-cfe3684b5859
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Study" as @study
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+power @bear 2
+not-castable @study

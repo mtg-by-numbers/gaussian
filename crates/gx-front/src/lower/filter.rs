@@ -202,14 +202,43 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         Some("EventSubject") if super::evsubj::own_event() => Ok(ObjRef::Source),
         // CR 400.7j: the object an activated ability's cost moved (as paid, or
         // what the payment made of it).
-        Some("Query") => match paid_object(v, ("Before", "Inputs"))
-            .or_else(|| paid_object(v, ("After", "Performed")))
-        {
-            Some(k) => Ok(ObjRef::Paid(k)),
-            None => refuse("ObjectRef", v),
-        },
+        Some("Query") => query_ref(v),
         _ => refuse("ObjectRef", v),
     }
+}
+
+/// The object a `Query` names (CR 400.7j, 608.2h): the creature attached to the source, or the
+/// cost part that paid part `k` of this activated ability.
+fn query_ref(v: &Value) -> Result<ObjRef, Refusal> {
+    if attached_creature_query(v) {
+        return Ok(ObjRef::AttachedToSource);
+    }
+    paid_object(v, ("Before", "Inputs"))
+        .or_else(|| paid_object(v, ("After", "Performed")))
+        .map_or_else(|| refuse("ObjectRef", v), |k| Ok(ObjRef::Paid(k)))
+}
+
+/// The one creature attached to the source: `Query{index: 0, objects: Matching{objects:
+/// One(AttachedTo(Source)), filter: CardType Creature}}` (CR 301.5, 303.4, 608.2h).
+fn attached_creature_query(v: &Value) -> bool {
+    let a = args(v);
+    if a.get("index").and_then(Value::int) != Some(0) {
+        return false;
+    }
+    let Some(o) = a.get("objects") else {
+        return false;
+    };
+    let oa = args(o);
+    let Some(one) = oa.get("objects") else {
+        return false;
+    };
+    let f = oa.get("filter").unwrap_or(&Value::Null);
+    kind(o) == Some("Matching")
+        && kind(one) == Some("One")
+        && kind(args(one)) == Some("AttachedTo")
+        && kind(args(args(one))) == Some("Source")
+        && kind(f) == Some("CardType")
+        && args(f).str() == Some("Creature")
 }
 
 /// The object that `v` says another one is attached to (CR 301.5, 303.4).

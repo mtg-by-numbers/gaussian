@@ -1,0 +1,29 @@
+# CR 601.2f, 602.2b: in {X}{U} the floor is met by the blue symbol, so X = 1 can go down to nothing; one blue mana offers modes 0 and 1.
+scenario a-real-ability-cost-floor-x-coloured-f398d222
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activate cost reduce floor x
+def "Stand-in f398d222" oracle f398d222-f8e7-4983-9a77-267adef7f551
+def "Stand-in Aerostat" oracle 093daf01-d83b-4d49-a6b3-ec9a799b9582
+
+[setup]
+card p1 battlefield "Stand-in f398d222" as @agatha
+card p1 battlefield "Stand-in Aerostat" as @aero
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @aero
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2

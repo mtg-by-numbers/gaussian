@@ -235,15 +235,36 @@ fn counted_of(m: &CostMod, st: &Subtypes) -> Result<gx_prog::filter::Filter, Ref
     }
 }
 
+/// `m` without the floor of its scale, refused for a spell (CR 601.2f): a floor is only of an
+/// ability's cost.
+fn bare_spell(m: &CostMod) -> Result<CostMod, Refusal> {
+    let (bare, floor) = m.scale.bare();
+    if floor != 0 {
+        return Err("engine:cost modifier floor".into());
+    }
+    Ok(CostMod {
+        scale: bare.clone(),
+        ..m.clone()
+    })
+}
+
 /// The flag and the tally of a [`Scale::Number`]: the power of the source or a tally of this turn (CR
 /// 601.2f, 208.1, 500.4). None for any other scale.
-fn number_of(m: &CostMod) -> Result<(u16, u16), Refusal> {
-    let Scale::Number(v) = &m.scale else {
+pub(super) fn number_of(m: &CostMod) -> Result<(u16, u16), Refusal> {
+    let Scale::Number(v) = m.scale.bare().0 else {
         return Ok((0, 0));
     };
     let read = match v {
-        Value::Expr(e) if !m.increase && m.who == Who::You => match &**e {
+        Value::Expr(e) => match &**e {
             Expr::Of(Prop::Power, ObjRef::Source) => Some((flag::PER_NUMBER, 0)),
+            // CR 208.1, 702.179f: the power of the host, or the seat's speed; the fixed
+            // ids are the property codes (`gx_prog::filter::prop`).
+            Expr::Of(Prop::Power, ObjRef::AttachedToSource) => {
+                Some((flag::PER_NUMBER, u16::from(gx_prog::filter::prop::POWER)))
+            }
+            Expr::Speed(gx_ir::filter::PlayerRef::You) => {
+                Some((flag::PER_NUMBER, u16::from(gx_prog::filter::prop::SPEED)))
+            }
             Expr::TurnHistory(p, h) => {
                 crate::enter::spell_fact::tally(p, *h).map(|id| (flag::PER_TALLY, id))
             }
@@ -308,8 +329,12 @@ fn mod_filter(
     targeting: bool,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    let filter =
-        crate::filter::compile_with(spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
+    let filter = crate::filter::compile_with(
+        spells,
+        Site::SpellCost,
+        st,
+        crate::filter::fills::CHOICE | gx_prog::filter::needs::PRINTED,
+    )?;
     // A row is read from the battlefield, where "this spell" is no spell; a target may be "this".
     if filter
         .atoms
@@ -318,9 +343,6 @@ fn mod_filter(
         .any(|a| a.kind == atom::ATTACHED || a.kind == atom::SOURCE && !targeting)
     {
         return Err("engine:cost modifier of the spell itself".into());
-    }
-    if !targeting {
-        return crate::filter::refuse_face_down_spell(filter);
     }
     Ok(filter)
 }
@@ -349,6 +371,28 @@ fn nth_spell(
     Ok((*kind, n, tally))
 }
 
+/// The counter whose number a modifier takes, on the source or on the player (CR 122.1), 0 for none.
+fn per_counter_of(scale: &Scale, st: &Subtypes) -> Result<u8, Refusal> {
+    match *scale {
+        Scale::PerSourceCounter(k) => counter::of(k, st)
+            .ok()
+            .filter(|&id| id != 0)
+            .ok_or_else(|| "engine:cost modifier counter".to_owned()),
+        Scale::PerPlayerCounter(k) => counter::seat_of(k),
+        _ => Ok(0),
+    }
+}
+
+/// The way to pay that a modifier grants (CR 702.51a, 702.66a, 702.126a), 0 for none.
+fn grant_of(scale: &Scale) -> u8 {
+    match scale {
+        Scale::GrantConvoke => costmod::grant::CONVOKE,
+        Scale::GrantImprovise => costmod::grant::IMPROVISE,
+        Scale::GrantDelve => costmod::grant::DELVE,
+        _ => 0,
+    }
+}
+
 fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Result<(), Refusal> {
     if rows.mods.len() >= MAX_PER_FACE {
         return Err("engine:cost modifiers".into());
@@ -359,6 +403,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     if m.of != Priced::Spells {
         return abilities::row(m, command, st, rows);
     }
+    let m = &bare_spell(m)?;
     let pips = pips_of(m)?;
     let (spells, other) = if command {
         without_self(&m.spells)
@@ -366,6 +411,9 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         (m.spells.clone(), false)
     };
     let (spells, nth, nth_tally) = nth_spell(spells, m, &mut rows.watches, st)?;
+    if matches!(m.scale, Scale::Number(_)) && (m.increase || m.who != Who::You) {
+        return Err("engine:cost modifier number".into());
+    }
     let (by_number, tally) = number_of(m)?;
     if nth != 0 && by_number != 0 {
         return Err("engine:nth spell cast".into());
@@ -380,21 +428,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         0
     };
     let filter = mod_filter(&spells, targeting, st)?;
-    let per_counter = match m.scale {
-        Scale::Fixed => 0,
-        Scale::PerSourceCounter(k) => counter::of(k, st)
-            .ok()
-            .filter(|&id| id != 0)
-            .ok_or_else(|| "engine:cost modifier counter".to_owned())?,
-        Scale::PerPlayerCounter(k) => counter::seat_of(k)?,
-        Scale::PerControlled(_)
-        | Scale::PerCommanderCast
-        | Scale::GrantConvoke
-        | Scale::GrantImprovise
-        | Scale::GrantDelve
-        | Scale::PerCounted(_)
-        | Scale::Number(_) => 0,
-    };
+    let per_counter = per_counter_of(&m.scale, st)?;
     let counted = counted_of(m, st)?;
     let per_type = match m.scale {
         Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
@@ -404,12 +438,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         }
         _ => 0,
     };
-    let grant = match m.scale {
-        Scale::GrantConvoke => costmod::grant::CONVOKE,
-        Scale::GrantImprovise => costmod::grant::IMPROVISE,
-        Scale::GrantDelve => costmod::grant::DELVE,
-        _ => 0,
-    };
+    let grant = grant_of(&m.scale);
     if grant != 0 && (m.increase || m.coloured_only || pips != [0; 8]) {
         return Err("engine:cost modifier grant pips".into());
     }
@@ -429,6 +458,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         tally: tally | nth_tally,
         when: 0,
         which: 0,
+        floor: 0,
     });
     Ok(())
 }

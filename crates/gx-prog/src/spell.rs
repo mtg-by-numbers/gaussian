@@ -19,6 +19,12 @@ pub const SNOW: usize = 6;
 /// Index of the generic pip in [`Pips`].
 pub const GENERIC: usize = 7;
 
+/// The mana of `cost` that is not generic: every coloured, colourless and snow pip (CR 107.4, 601.2f).
+#[must_use]
+pub fn typed_mana(cost: &Pips) -> usize {
+    cost.iter().take(GENERIC).map(|&p| usize::from(p)).sum()
+}
+
 /// How many `{X}` symbols the number `n` of a [`leg::X_MANA`] counts: its low four bits.
 #[inline]
 #[must_use]
@@ -954,7 +960,10 @@ impl Ability<'_> {
     #[inline]
     #[must_use]
     pub const fn with_priced(mut self, bits: u8) -> Self {
-        [self.effect.additional[0], self.effect.additional[1]] = [bits, 0];
+        self.effect.additional[0] = bits;
+        self.effect.additional[1] = 0;
+        self.effect.additional[3] = 0;
+        self.effect.additional[4] = 0;
         self
     }
 
@@ -990,12 +999,80 @@ impl Ability<'_> {
         self
     }
 
-    /// What is left of `n` generic mana that is added to [`Self::cost`], by X or by the ability's own text, once
-    /// [`Self::cut_left`] is off it (CR 107.3a, 601.2f).
+    /// The floor of a reduction with one (CR 601.2f): 0 for none.
     #[inline]
     #[must_use]
-    pub const fn after_cut(&self, n: u8) -> u8 {
-        n.saturating_sub(self.cut_left())
+    pub const fn floor(&self) -> u8 {
+        self.effect.additional[3]
+    }
+
+    /// The same ability at another [`Self::floor`].
+    #[inline]
+    #[must_use]
+    pub const fn with_floor(mut self, n: u8) -> Self {
+        self.effect.additional[3] = n;
+        self
+    }
+
+    /// The reduction with a floor that did not come off [`Self::cost`] and is left to the mana that is added
+    /// later, by X or by the ability's own text (CR 107.3a, 601.2f).
+    #[inline]
+    #[must_use]
+    pub const fn floor_cut(&self) -> u8 {
+        self.effect.additional[4]
+    }
+
+    /// The same ability at another [`Self::floor_cut`].
+    #[inline]
+    #[must_use]
+    pub const fn with_floor_cut(mut self, n: u8) -> Self {
+        self.effect.additional[4] = n;
+        self
+    }
+
+    /// How many symbols of its cost are hybrid ones, which take mana however they are paid (CR 107.4e, 601.2f);
+    /// a Phyrexian one may be paid with life and is not counted (CR 107.4f).
+    #[must_use]
+    pub fn hybrids(&self) -> usize {
+        self.costs
+            .iter()
+            .filter(|l| {
+                l.kind == leg::FLEX_PIP
+                    && matches!(
+                        FlexPip::unpack(l.n).kind,
+                        FlexKind::Hybrid | FlexKind::TwoGeneric
+                    )
+            })
+            .count()
+    }
+
+    /// The generic mana `added` more to [`Self::cost`] after its carried reductions, the floor met by the
+    /// whole mana cost and never above what the cost has (CR 107.3a, 601.2f).
+    fn carried(&self, added: usize) -> usize {
+        let base = usize::from(self.cost[GENERIC]);
+        let typed = typed_mana(&self.cost) + self.hybrids();
+        let mut total = base.saturating_add(added);
+        let floored = usize::from(self.floor_cut());
+        if floored != 0 {
+            let after = total.saturating_sub(floored);
+            let mut kept = after;
+            if self.floor() > 0 {
+                let need = usize::from(self.floor()).saturating_sub(typed);
+                kept = kept.max(need.min(total));
+            }
+            total = kept;
+        }
+        total.saturating_sub(usize::from(self.cut_left()))
+    }
+
+    /// What is left of `n` generic mana that is added to [`Self::cost`], by X or by the ability's own text, once
+    /// [`Self::cut_left`] and [`Self::floor_cut`] are off it (CR 107.3a, 601.2f).
+    #[inline]
+    #[must_use]
+    pub fn after_cut(&self, n: u8) -> u8 {
+        let base = usize::from(self.cost[GENERIC]);
+        let total = self.carried(usize::from(n));
+        u8::try_from(total.saturating_sub(base)).unwrap_or(u8::MAX)
     }
 
     /// The word that an ability's `effect.additional` is for the bits `bits` of [`priced`].

@@ -389,10 +389,22 @@ fn mana(ab: &Ability<'_>, x: u8) -> u8 {
     ab.after_cut(count(ab).saturating_mul(x))
 }
 
+/// The generic mana X as `x` leaves in the cost of `ab`: the carried reductions come off it, the floor met
+/// and never above what the cost has (CR 107.3a, 601.2f); X itself when the reduction is lost.
+fn x_generic(ab: &Ability<'_>, x: u8) -> u8 {
+    let added = count(ab).saturating_mul(x);
+    if gx_state::mutant::on("ability-cost-floor-x-lost") {
+        return ab.cost[GENERIC].saturating_add(added);
+    }
+    super::costs::reduce::with_added(ab, added)
+}
+
 /// `ab`'s cost with X as `x` (CR 107.3a).
 pub(super) fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
     let mut c = ab.cost;
-    if let Some(g) = c.get_mut(pays_as(ab)) {
+    if pays_as(ab) == GENERIC {
+        c[GENERIC] = x_generic(ab, x);
+    } else if let Some(g) = c.get_mut(pays_as(ab)) {
         *g = g.saturating_add(mana(ab, x));
     }
     c
@@ -400,7 +412,12 @@ pub(super) fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
 
 /// `x` for each `{X}` of `ab` added to its part of `total` (CR 107.3a, 601.2f, [`pays_as`]).
 pub(super) fn add(ab: &Ability<'_>, x: u8, total: &mut Pips) {
-    if let Some(g) = total.get_mut(pays_as(ab)) {
+    if pays_as(ab) == GENERIC {
+        let base = i32::from(ab.cost[GENERIC]);
+        let cur = i32::from(total[GENERIC]);
+        let fin = i32::from(x_generic(ab, x));
+        total[GENERIC] = u8::try_from((cur - base + fin).max(0)).unwrap_or(u8::MAX);
+    } else if let Some(g) = total.get_mut(pays_as(ab)) {
         *g = g.saturating_add(mana(ab, x));
     }
 }

@@ -54,13 +54,10 @@ impl Active {
     ) -> Result<(), StepError> {
         let prog = cx.env.derive.prog;
         cx.pull(ViewId::Chars)?;
-        for row in a.rows.iter_mut().take(a.n).skip(first) {
-            if let Some(m) = row.of(prog).filter(|m| m.flags & flag::PER_TALLY != 0) {
-                row.scale = times(tally_of(cx.g, row.ctl, m.tally));
-            }
-        }
+        set_tallies(cx.g, prog, first, a);
         let v = cx.d.view();
         let r = cx.g.regions();
+        set_speeds(prog, &v, &r, first, a);
         let any_controller = gx_state::mutant::on("granted-affinity-counts-every-controller");
         let bf = zone::battlefield(r.n);
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
@@ -79,22 +76,14 @@ impl Active {
                     continue;
                 };
                 if row.of_power(m) && row.slot == si {
-                    row.scale = times(e.power.into());
+                    let Some(n) = number_of(m, &v, r.slots, r.seats, row.ctl, Some(s), Some(&e))
+                    else {
+                        continue;
+                    };
+                    row.scale = times(n);
                 }
                 let hit = if m.flags & flag::PER_FILTER != 0 {
-                    // CR 601.2f, 109.5: the filter's own "you" is the modifier's controller.
-                    let o = ObjRef {
-                        slot: si,
-                        incarnation: s.incarnation,
-                    };
-                    let fcx = FilterCx {
-                        controller: row.ctl,
-                        ..FilterCx::EMPTY
-                    };
-                    let mut c = chars::candidate(prog, &e, o.to_u32(), &m.counted, Some(s));
-                    crate::facts::fill_turn_history(&mut c, &m.counted, &r, usize::from(si));
-                    pf::test(&m.counted, &c, &fcx)
-                        || gx_state::mutant::on("filtered-cost-count-ignores-filter")
+                    filter_hit(prog, &r, row, m, si, s, &e)
                 } else {
                     m.per_type & types != 0 && (e.controller() == row.ctl || any_controller)
                 };
@@ -107,13 +96,121 @@ impl Active {
     }
 }
 
+/// Sets the scale of the rows from `first` whose modifier counts a tally of this turn (CR 500.4).
+fn set_tallies<G: GameStore>(g: &mut G, prog: &dyn Program, first: usize, a: &mut Active) {
+    for row in a.rows.iter_mut().take(a.n).skip(first) {
+        if let Some(m) = row.of(prog).filter(|m| m.flags & flag::PER_TALLY != 0) {
+            row.scale = times(tally_of(g, row.ctl, m.tally));
+        }
+    }
+}
+
+/// Sets the scale of the rows from `first` whose modifier counts the controller's speed (CR 702.179f).
+fn set_speeds<B: ?Sized>(
+    prog: &dyn Program,
+    v: &gx_view::derive::View<'_>,
+    r: &gx_state::event::Regions<'_, B>,
+    first: usize,
+    a: &mut Active,
+) {
+    for row in a.rows.iter_mut().take(a.n).skip(first) {
+        if let Some(m) = row.of(prog)
+            && m.flags & flag::PER_NUMBER != 0
+            && m.tally == u16::from(pf::prop::SPEED)
+        {
+            row.scale = number_of(m, v, r.slots, r.seats, row.ctl, None, None).map_or(0, times);
+        }
+    }
+}
+
+/// The number a modifier `m` counts (CR 208.1, 500.4, 601.2f, 702.179f): the power of the permanent at
+/// `e` (or of the creature `s` is attached to), or the speed of the seat `ctl`; None when its tally
+/// names a number not read here.
+pub(in crate::control) fn number_of(
+    m: &CostMod,
+    v: &gx_view::derive::View<'_>,
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    seats: &[gx_state::store::d01_store_identity_zones::Seat],
+    ctl: u8,
+    s: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+    e: Option<&gx_state::store::d06_layers::ChEntry>,
+) -> Option<i32> {
+    if m.flags & flag::PER_NUMBER == 0 {
+        return Some(1);
+    }
+    if m.tally == 0 {
+        e.map(|e| e.power.into())
+    } else if m.tally == u16::from(pf::prop::POWER) {
+        s.map(|s| host_power(v, slots, s))
+    } else if m.tally == u16::from(pf::prop::SPEED) {
+        Some(speed_of(seats, ctl))
+    } else {
+        None
+    }
+}
+
+/// Whether the counted filter of `m` holds for the permanent at `si` (CR 601.2f, 109.5).
+fn filter_hit<B: ?Sized>(
+    prog: &dyn Program,
+    r: &gx_state::event::Regions<'_, B>,
+    row: &super::Row,
+    m: &CostMod,
+    si: u16,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    e: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    let o = ObjRef {
+        slot: si,
+        incarnation: s.incarnation,
+    };
+    let fcx = FilterCx {
+        controller: row.ctl,
+        ..FilterCx::EMPTY
+    };
+    let mut c = chars::candidate(prog, e, o.to_u32(), &m.counted, Some(s));
+    crate::facts::fill_turn_history(&mut c, &m.counted, r, usize::from(si));
+    pf::test(&m.counted, &c, &fcx) || gx_state::mutant::on("filtered-cost-count-ignores-filter")
+}
+
+/// The speed of the seat `ctl` (CR 702.179f).
+fn speed_of(seats: &[gx_state::store::d01_store_identity_zones::Seat], ctl: u8) -> i32 {
+    if gx_state::mutant::on("cost-speed-number-unread") {
+        return 0;
+    }
+    seats
+        .get(usize::from(ctl))
+        .map_or(0, |s| i32::from(s.speed))
+}
+
+/// The power of the creature the source in `s` is attached to (CR 208.1, 301.5, 303.4):
+/// 0 when unattached or the host is phased out.
+fn host_power(
+    v: &gx_view::derive::View<'_>,
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> i32 {
+    if s.attached == 0 || gx_state::mutant::on("cost-host-power-unread") {
+        return 0;
+    }
+    let Some(hi) = gx_state::store::resolve(slots, ObjRef::from_u32(s.attached)) else {
+        return 0;
+    };
+    if slots
+        .get(usize::from(hi))
+        .is_none_or(|h| h.status & status::PHASED_OUT != 0)
+    {
+        return 0;
+    }
+    chars::get(v, usize::from(hi)).map_or(0, |e| e.power.into())
+}
+
 /// Whether how often the pips of `m` are taken is found by [`Active::count_typed`].
 pub(super) fn counted_later(m: &CostMod) -> bool {
     m.per_type != 0 || m.flags & (flag::PER_FILTER | flag::PER_TALLY | flag::PER_NUMBER) != 0
 }
 
 /// `n` as a number of times the pips of a modifier are taken: none for less than 0 (CR 107.1b).
-pub(super) fn times(n: i32) -> u8 {
+pub(in crate::control) fn times(n: i32) -> u8 {
     // Engine point (CR 601.2f): wrong, a number is taken once.
     if gx_state::mutant::on("cost-number-taken-once") {
         return 1;

@@ -1,0 +1,51 @@
+# CR 702.179b, 702.179f, 611.2c: an opponent's life loss on p1's turn raises
+# p1's speed from 1 to 2; the static power bonus and the spell reduction
+# follow it at once.
+scenario a-real-cost-less-by-speed-updates-ee89c719
+cites 702.179f 702.179b
+source cr-rule 702.179f
+seats 4
+format commander
+tag oracle cost reduce speed static multiplayer
+def "Stand-in ee89c719" oracle ee89c719-5ae8-4316-bfd0-cfe3684b5859
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Stand-in ee89c719" as @samut
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Study" as @study
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+power @bear 3
+not-castable @study
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+power @bear 4
+castable @study
+
+[actions]
+p1 cast @study
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @study graveyard

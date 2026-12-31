@@ -86,17 +86,39 @@ fn which(v: &Value) -> Result<Which, Refusal> {
     Ok(out)
 }
 
-/// The generic mana of a change, and whether it is added.
-fn amount(change: &Value) -> Result<(Pips, bool), Refusal> {
+/// The generic mana of a change, whether it is added, and how it scales.
+fn amount(change: &Value) -> Result<(Pips, bool, Scale), Refusal> {
     if let Some(n) = reduce_generic(change) {
-        return Ok((vec![(None, n)], false));
+        return Ok((vec![(None, n)], false, Scale::Fixed));
     }
     let refused = || shape("ability cost change");
+    if let Some(("ReduceX", v)) = only(change) {
+        // "cost {X} less ... where X is ...": one generic mana for each of the times.
+        let x = v
+            .get("amount")
+            .and_then(|a| (kind(a) == Some("List")).then(|| args(a).arr()).flatten())
+            .and_then(|a| match a {
+                [one] => {
+                    let t = args(one);
+                    (kind(one) == Some("Vocabulary")
+                        && t.get("family").and_then(Value::str) == Some("CostReductionSymbolX")
+                        && t.get("form").and_then(Value::str) == Some("CostReduceX"))
+                    .then_some(())
+                }
+                _ => None,
+            });
+        if x.is_none() {
+            return Err(refused());
+        }
+        let times = v.get("times").unwrap_or(&Value::Null);
+        let scale = super::scale(crate::lower::filter::number(times)?)?;
+        return Ok((vec![(None, 1)], false, scale));
+    }
     let Some(("Increase", v)) = only(change) else {
         return Err(refused());
     };
     if kind(v) == Some("Cost") {
-        return increases(args(v)).map(|p| (p, true));
+        return increases(args(v)).map(|p| (p, true, Scale::Fixed));
     }
     let t = args(v);
     let generic = kind(v) == Some("Term")
@@ -107,14 +129,32 @@ fn amount(change: &Value) -> Result<(Pips, bool), Refusal> {
         _ => None,
     };
     let n = n.and_then(|n| u8::try_from(n).ok()).filter(|n| *n > 0);
-    n.map(|n| (vec![(None, n)], true)).ok_or_else(refused)
+    n.map(|n| (vec![(None, n)], true, Scale::Fixed))
+        .ok_or_else(refused)
+}
+
+/// The floor of the change `rule` (CR 601.2f): 0 when absent, else a positive number of mana.
+fn floor_of(rule: &Value) -> Result<u8, Refusal> {
+    let v = rule.get("floor").unwrap_or(&Value::Null);
+    if crate::lower::statics::is_inert(v) {
+        return Ok(0);
+    }
+    v.uint()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| n > 0)
+        .ok_or_else(|| shape("ability cost floor"))
 }
 
 /// The ability of the one rule `rule` about the players `affected`.
 pub(super) fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
-    crate::lower::statics::check_keys(rule, &["abilities", "change"])?;
+    crate::lower::statics::check_keys(rule, &["abilities", "change", "floor"])?;
     let of = which(rule.get("abilities").unwrap_or(&Value::Null))?;
-    let (pips, increase) = amount(rule.get("change").unwrap_or(&Value::Null))?;
+    let (pips, increase, scale) = amount(rule.get("change").unwrap_or(&Value::Null))?;
+    let floor = floor_of(rule)?;
+    let scale = match floor {
+        0 => scale,
+        f => Scale::Floored(Box::new(scale), f),
+    };
     let spells = match (of.sources, of.targets) {
         (None, None) => Filter::Any,
         (Some(f), None) | (None, Some(f)) => f,
@@ -130,7 +170,7 @@ pub(super) fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> 
         spells,
         pips,
         increase,
-        scale: Scale::Fixed,
+        scale,
         coloured_only: false,
         cond: None,
     })))

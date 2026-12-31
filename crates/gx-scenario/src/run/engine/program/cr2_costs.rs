@@ -61,6 +61,7 @@ pub(super) fn row(
             nth: 0,
             tally: 0,
             when: 0,
+            floor: 0,
         });
     }
     row.gift = w.gift;

@@ -1,0 +1,37 @@
+# CR 602.2b, 601.2f, 208.1: Agatha's power 1 reduces a creature's {3}
+# activated ability to {2}; with exactly {2} it is offered.
+scenario a-real-ability-cost-power-plain-f398d222
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce power creature multiplayer
+def "Stand-in f398d222" oracle f398d222-f8e7-4983-9a77-267adef7f551
+def "Stand-in Duskworker" oracle 14d85a83-323b-4e42-88bf-71167a8174e3
+
+[setup]
+card p1 battlefield "Stand-in f398d222" as @agatha
+card p1 battlefield "Stand-in Duskworker" as @dusk
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+power @agatha 1
+offered activate @dusk 0
+
+[actions]
+p1 activate @dusk ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @dusk 3
+pool p1 0

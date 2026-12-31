@@ -308,6 +308,12 @@ impl Part {
             amount::LIFE | amount::LESS_MOST_LIFE => dyn_code::SEAT_LIFE,
             _ if gx_prog::count::counts_unspent(self.arg) => dyn_code::SEAT_POOL,
             w if amount_linked(w) => dyn_code::LINKED_CREATURE_CARD,
+            // CR 702.179f: the controller's speed follows the designation write.
+            _ if amount_of(self.arg) == amount::OF_IT
+                && self.arg as u8 == gx_prog::filter::prop::SPEED =>
+            {
+                dyn_code::SEAT_LIFE
+            }
             // A counted size follows cards, permanents and the players in the game by itself
             // (`chars::seed::unread::counts_moved`).
             _ => 0,

@@ -75,6 +75,18 @@ impl Walk<'_, '_> {
             of_it::COLOURS => {
                 (field(sig_of(&own), sig::COLOURS, 8) as u8 & 0x1F).count_ones() as i32
             }
+            // CR 702.179f: the speed of the effect's controller, the fixed id being the
+            // property code.
+            id if id == gx_prog::filter::prop::SPEED => {
+                if gx_state::mutant::on("speed-static-number-unread") {
+                    0
+                } else {
+                    self.f
+                        .seats
+                        .get(usize::from(ctl))
+                        .map_or(0, |s| i32::from(s.speed))
+                }
+            }
             _ => 0,
         }
     }

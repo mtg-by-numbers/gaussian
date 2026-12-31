@@ -29,15 +29,61 @@ pub(in crate::control) struct Change {
     pub(in crate::control) more: usize,
     /// The mana that comes off, after what is added (CR 601.2f).
     pub(in crate::control) less: usize,
+    /// The mana that a reduction with a floor takes off (CR 601.2f).
+    pub(in crate::control) floored: usize,
+    /// The floor of that reduction: 0 for none.
+    pub(in crate::control) floor: u8,
     /// A modifier asks about the target, and none was named.
     pub(in crate::control) by_target: bool,
 }
 
 impl Change {
-    fn count(&mut self, m: &CostMod) {
-        let n = usize::from(m.pips[GENERIC]);
+    /// The number of times the pips of `m` apply for the modifier at `row` (CR 601.2f, 208.1, 702.179f):
+    /// 1 for a constant, or the number its tally names, read as a spell reads it; at least 0.
+    fn times(
+        m: &CostMod,
+        row: &Row,
+        v: &View<'_>,
+        slots: &[gx_state::store::d01_store_identity_zones::Slot],
+        seats: &[gx_state::store::d01_store_identity_zones::Seat],
+    ) -> usize {
+        if m.flags & flag::PER_NUMBER == 0 {
+            return 1;
+        }
+        // Engine point (CR 601.2f): wrong, a number is taken once.
+        if mutant::on("ability-cost-number-once") {
+            return 1;
+        }
+        let e = chars::get(v, usize::from(row.slot));
+        let s = slots.get(usize::from(row.slot));
+        let n = crate::control::cast::costmods::typed::number_of(
+            m,
+            v,
+            slots,
+            seats,
+            row.ctl,
+            s,
+            e.as_ref(),
+        )
+        .unwrap_or(0);
+        crate::control::cast::costmods::typed::times(n).into()
+    }
+
+    fn count(
+        &mut self,
+        m: &CostMod,
+        row: &Row,
+        v: &View<'_>,
+        slots: &[gx_state::store::d01_store_identity_zones::Slot],
+        seats: &[gx_state::store::d01_store_identity_zones::Seat],
+    ) {
+        let n = usize::from(m.pips[GENERIC]).saturating_mul(Self::times(m, row, v, slots, seats));
         match m.flags & flag::INCREASE != 0 {
             true => self.more = self.more.saturating_add(n),
+            false if m.floor != 0 && !mutant::on("ability-cost-floor-unread") => {
+                self.floored = self.floored.saturating_add(n);
+                self.floor = self.floor.max(m.floor);
+            }
             false => self.less = self.less.saturating_add(n),
         }
     }
@@ -57,7 +103,8 @@ impl Change {
             if (holds || mutant::on("ability-cost-unconditional"))
                 && let Some(m) = row.of(prog)
             {
-                self.count(m);
+                let r = g.regions_ref();
+                self.count(m, row, v, r.slots, r.seats);
             }
         }
     }
@@ -112,7 +159,7 @@ pub(in crate::control) fn change<G: EmitStore + Source + ?Sized>(
             }
             if m.when == 0 {
                 if from == 0 {
-                    out.count(m);
+                    out.count(m, &row, v, r.slots, r.seats);
                 }
                 return Ok(());
             }

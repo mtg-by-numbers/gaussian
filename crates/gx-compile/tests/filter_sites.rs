@@ -642,18 +642,18 @@ fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
     );
 }
 
-/// Pre-cast spell sites (cost change, cast ban, flash grant, and library/cast
-/// permissions) refuse any filter that reads whether a spell is face down
+/// Pre-cast spell sites (cast ban, flash grant, and library/cast permissions)
+/// refuse any filter that reads whether a spell is face down
 /// (`Filter::FaceDown` or `Not(Filter::FaceDown)`), by name, because
-/// `face_candidate` does not carry `status::FACE_DOWN` while cost/payment
-/// changes are frozen (CR 708.4).
+/// `face_candidate` does not carry `status::FACE_DOWN` (CR 708.4). A cost change
+/// reads it: the casting says which way the card is cast
+/// (`scenarios/601/a-real-face-down-spell-costs-less-face-up-ff4b9723.scn`).
 #[test]
 fn face_down_spell_filters_refuse_at_pre_cast_sites() {
     use gx_compile::filter::FACE_DOWN_SPELL;
     use gx_ir::ability::{Ability, Repl};
     use gx_ir::card::Card;
     use gx_ir::change::Change;
-    use gx_ir::costred::{CostMod, Scale, Who};
     use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
     use gx_ir::keyword::Keyword;
     use gx_ir::statics::{Scope, StaticAbility};
@@ -666,20 +666,7 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
     ];
     for f in variants {
         let bf = || Box::new(f.clone());
-        let cases: [(&str, Ability); 7] = [
-            (
-                "cost change",
-                Ability::CostMod(Box::new(CostMod {
-                    of: gx_ir::costred::Priced::Spells,
-                    who: Who::You,
-                    spells: f.clone(),
-                    pips: vec![(None, 1)],
-                    increase: false,
-                    coloured_only: false,
-                    cond: None,
-                    scale: Scale::Fixed,
-                })),
-            ),
+        let cases: [(&str, Ability); 6] = [
             (
                 "cast ban",
                 Ability::Replacement(Repl::CantCast {

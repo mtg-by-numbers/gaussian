@@ -442,6 +442,7 @@ fn counted_op(base: &Value, (p, t): (i8, i8), st: &Subtypes) -> Option<(Op, u16)
         .or_else(|| cda::size_base(base, st))
         .or_else(|| counters_on_source(base, st))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
+        .or_else(|| speed(base).map(|a| (a, 0)))
         .or_else(|| {
             (p == 1 && t == 1)
                 .then(|| commander_mv(base).map(|a| (a, 0)))
@@ -501,6 +502,17 @@ fn commander_casts(v: &Value) -> Option<u64> {
         return None;
     };
     matches!(&**e, Expr::CommanderCasts(PlayerRef::You)).then_some(COUNT_CMDR_MV | COUNT_CMDR_CASTS)
+}
+
+/// The `arg` of the controller's speed (CR 702.179f, 604.3): an amount of the effect's
+/// controller, tagged with the fixed property id [`gx_prog::filter::prop::SPEED`].
+fn speed(v: &Value) -> Option<u64> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    matches!(&**e, Expr::Speed(PlayerRef::You)).then(|| {
+        gx_prog::count::amount_word(gx_prog::count::amount::OF_IT, gx_prog::filter::prop::SPEED)
+    })
 }
 
 /// The `arg` of "the counters of one kind its controller has" (CR 122.1, 604.3): the kind's
