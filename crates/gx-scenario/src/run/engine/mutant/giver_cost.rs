@@ -12,6 +12,9 @@ group! {
     /// The creature with the ability deals the damage of the object that gave it (CR 201.5a, 120.2). Compile
     /// toggle `giver-damage-is-the-holders`.
     DamageIsTheHolders,
+    /// The body of a given trigger that names its giver reads the ability's source instead of the
+    /// object that gave it (CR 201.5a, 113.10). Compile toggle `giver-body-is-the-source`.
+    BodyGiverIsTheSource,
     /// Only its controller can unattach it (CR 602.2b, 701.3d). Point `unattach-cost-needs-control`.
     UnattachNeedsControl,
     /// An unattached Equipment stays attached (CR 602.2b, 701.3d). Point `unattach-cost-does-nothing`.
@@ -40,6 +43,7 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::DamageIsTheHolders => Some("giver-damage-is-the-holders"),
+        M::BodyGiverIsTheSource => Some("giver-body-is-the-source"),
         _ => None,
     }
 }
@@ -66,6 +70,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DamageIsTheHolders,
         &["201.5a"],
         &["a-real-given-ability-sacrifices-the-equipment-that-gave-it-and-no-other"],
+    ),
+    (
+        M::BodyGiverIsTheSource,
+        &["201.5a"],
+        &[
+            "a-given-trigger-sacrifices-an-artifact-other-than-its-giver",
+            "a-given-trigger-may-sacrifice-another-copy-of-its-giver",
+            "a-given-trigger-only-its-giver-to-sacrifice-is-not-possible",
+            "a-given-trigger-no-sacrifice-asks-no-target",
+            "a-given-trigger-holder-gone-deals-its-last-known-power",
+            "a-given-trigger-equipment-unattached-in-response",
+            "a-given-trigger-holder-changes-controller-in-response",
+            "a-craft-returns-the-transformed-giver-and-it-triggers",
+        ],
     ),
     (
         M::UnattachNeedsControl,
@@ -106,6 +124,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TakesTheFirstAttached, "gx-core::control::activate::costs::grant"),
     (M::SacrificesAnyones, "gx-core::control::activate::costs::yard"),
     (M::DamageIsTheHolders, "gx-compile::routine::damage"),
+    (M::BodyGiverIsTheSource, "gx-compile::filter"),
     (M::UnattachNeedsControl, "gx-core::control::activate::costs::pick"),
     (M::UnattachDoesNothing, "gx-core::control::activate::costs::event"),
     (M::UnattachedGivenUp, "gx-core::control::question"),
