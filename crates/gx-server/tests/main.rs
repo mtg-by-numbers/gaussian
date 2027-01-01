@@ -52,6 +52,7 @@ files! {
     sbagent_choice = "sbagent_choice.rs",
     sbagent_wire = "sbagent_wire.rs",
     search_seat = "search_seat.rs",
+    seats = "seats.rs",
     seats_autopay = "seats_autopay.rs",
     seed_u64 = "seed_u64.rs",
     session = "session.rs",

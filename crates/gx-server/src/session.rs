@@ -63,7 +63,8 @@ pub const VERSION: i64 = 2;
 /// What a session is created from: the host's decks and table settings.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Setup {
-    /// One deck per seat, card ids of the program, top of library first.
+    /// One deck per seat, 2 to [`N`] seats, card ids of the program, top of
+    /// library first.
     pub decks: Vec<Vec<u16>>,
     /// Commanders per seat (CR 903.3); all empty for a game without them.
     pub commanders: Vec<Vec<u16>>,
@@ -274,8 +275,13 @@ impl<P: Program> Session<P> {
     /// `names`, sent only with a card a seat may see) and steps it to its
     /// first decision.
     pub fn new(prog: P, names: Vec<String>, setup: Setup) -> Result<Self, String> {
-        if setup.decks.len() != N {
-            return Err(format!("{N} decks needed, {} given", setup.decks.len()));
+        // A game of fewer seats than the layout holds plays the same rules
+        // (13, D30): the seats above its decks are never dealt in.
+        if !(2..=N).contains(&setup.decks.len()) {
+            return Err(format!(
+                "2 to {N} decks needed, {} given",
+                setup.decks.len()
+            ));
         }
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(setup.seed));

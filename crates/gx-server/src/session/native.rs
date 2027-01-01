@@ -12,6 +12,7 @@
 //! Design: `docs/hld/00-overview.md` (module map rows `gx-server`,
 //! `gx-policy`).
 
+use gx_core::legal::{class, class_of};
 use gx_encode::facts::CardFacts;
 use gx_policy::registry::Baseline;
 use gx_policy::{Attach, Ctx, Policy};
@@ -19,7 +20,11 @@ use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
-use super::{Answer, N, Session, State};
+use super::{Answer, N, Session, State, multi};
+use crate::view;
+
+/// The most ids one advised declaration holds.
+const ADVICE: usize = 256;
 
 impl<P: Program> Session<P> {
     /// Whether seat `seat` reads no wire line (a native seat the host muted,
@@ -107,5 +112,71 @@ impl<P: Program> Session<P> {
             tag,
             ids: vec![id?],
         })
+    }
+
+    /// What `policy` would answer for seat `seat` at the posed decision, as
+    /// the option ids that seat was told, which [`Session::answer`] takes:
+    /// one id, or those of a declaration as far as they are listed now, its
+    /// `done` last. The declaration is played on this session and taken back,
+    /// so the game, the record and the seats' lines do not change. `None`
+    /// when the decision is not that seat's, or asks for an amount of a
+    /// division the session puts in an order of its own (`session::divide`):
+    /// the policy answers the engine's order.
+    pub fn advise(
+        &mut self,
+        seat: u8,
+        policy: &mut Baseline,
+        facts: Option<&CardFacts>,
+    ) -> Option<Vec<u32>> {
+        let kind = self.posed()?.decision.kind;
+        if self.sharing().is_some_and(|s| s.own) {
+            return None;
+        }
+        let mut codes = self.native_choose_with(seat, policy, facts)?.ids;
+        if multi(kind) {
+            let snap = self.snap();
+            self.advise_rest(seat, policy, facts, &mut codes);
+            self.restore(snap);
+        }
+        let p = self.posed()?.clone();
+        let p = self.as_attacking(&p);
+        let listed = codes.iter().take_while(|&&c| p.index_of(c).is_some());
+        let codes: Vec<u32> = listed.copied().collect();
+        Some(view::ids_of(&mut self.g, &self.nums, seat, &p, &codes))
+    }
+
+    /// The rest of a declaration that begins with `codes`, one id after the
+    /// other on this session, which the caller restores.
+    fn advise_rest(
+        &mut self,
+        seat: u8,
+        policy: &mut Baseline,
+        facts: Option<&CardFacts>,
+        codes: &mut Vec<u32>,
+    ) {
+        // Attackers the session buffers are added to its own list: the
+        // engine would take them in slot order only (`session::attack`).
+        let buffered = self.attacking();
+        let Some(kind) = self.posed().map(|p| p.decision.kind) else {
+            return;
+        };
+        while let Some(&code) = codes.last().filter(|_| codes.len() < ADVICE) {
+            if buffered {
+                if class_of(code) == class::DONE {
+                    break;
+                }
+                self.attacks.push(code);
+            } else if self.apply_one(seat, kind, code).is_err() {
+                codes.pop();
+                break;
+            }
+            let same = matches!(&self.state, State::Posed(p)
+                if p.decision.answerer == seat && p.decision.kind == kind);
+            let next = same.then(|| self.native_choose_with(seat, policy, facts));
+            match next.flatten() {
+                Some(a) => codes.extend(a.ids),
+                None => break,
+            }
+        }
     }
 }
