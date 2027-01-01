@@ -1,0 +1,51 @@
+# Two copies of the source each have their own state trigger (CR 603.8), and
+# the ability that doubles a permanent's triggered abilities applies to each
+# copy's ability (CR 603.2d): four triggers are pended.
+scenario a-state-trigger-of-each-of-two-copies-pends-twice
+cites 603.2d 603.8
+source cr-rule 603.2d
+seats 4
+format duel
+tag trigger state
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+def "Echo Banner" artifact triggers-again "enchantment you-control"
+def "Lone Recruit" creature 1/1
+
+[setup]
+card p1 battlefield "Lone Shrine" as @first
+card p1 battlefield "Lone Shrine" as @second
+card p1 battlefield "Echo Banner" as @banner
+card p1 battlefield "Lone Recruit" as @recruit
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @recruit graveyard
+
+[expect]
+events TriggerPend 4
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+
+[expect]
+decision p1 priority main1
+count p1 stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p1 stack 3
+events TriggerPend 4

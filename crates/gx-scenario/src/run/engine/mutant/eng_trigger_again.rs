@@ -9,6 +9,8 @@ group! {
     /// The observe step reads no extra-trigger ability: an ability triggers
     /// once however many permanents make it trigger again (CR 603.2d).
     TriggersOnceOnly,
+    /// A state trigger never triggers an additional time (CR 603.2d, 603.8).
+    StateTriggersNeverAgain,
     /// Two extra-trigger permanents multiply their triggers instead of adding
     /// them (CR 603.2d).
     ExtraTriggersMultiply,
@@ -77,6 +79,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaSpentAgainstTheSourcesValue, "mana-spent-against-the-sources-value"),
     (M::CastTargetsUnread, "cast-trigger-targets-unread"),
     (M::TriggersOnceOnly, "extra-triggers-once-only"),
+    (M::StateTriggersNeverAgain, "state-triggers-never-again"),
     (M::ExtraTriggersMultiply, "extra-triggers-multiply"),
     (M::ExtraTriggerIgnoresCause, "extra-trigger-ignores-cause"),
     (M::ExtraCopiesCountAsMembers, "extra-copies-count-as-members"),
@@ -110,6 +113,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TriggersOnceOnly,
         &["603.2d"],
         &["an-extra-trigger-permanent-makes-an-enter-trigger-happen-once-more"],
+    ),
+    (
+        M::StateTriggersNeverAgain,
+        &["603.2d", "603.8"],
+        &["a-state-trigger-triggers-an-additional-time"],
     ),
     (
         M::ExtraTriggersMultiply,
@@ -214,6 +222,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ManaSpentAgainstTheSourcesValue, "gx-core::trigger::cond::arms"),
     (M::CastTargetsUnread, "gx-core::trigger::program"),
     (M::TriggersOnceOnly, "gx-core::trigger::again"),
+    (M::StateTriggersNeverAgain, "gx-core::trigger::again"),
     (M::ExtraTriggersMultiply, "gx-core::trigger::again"),
     (M::ExtraTriggerIgnoresCause, "gx-core::trigger::again"),
     (M::ExtraCopiesCountAsMembers, "gx-core::trigger::group"),

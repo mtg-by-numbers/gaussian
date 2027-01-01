@@ -681,6 +681,20 @@ where
     }
     let mut m = Matches::new();
     {
+        let again = pcx.prog.has_trigger_again();
+        let no_event = Event {
+            kind: 0xFF,
+            ..Event::ZERO
+        };
+        let at = Seen {
+            ev: &no_event,
+            rows: &[],
+            subject: 0,
+            from: 0,
+            ri: 0,
+            card: 0,
+            pile_comp: 0,
+        };
         for i in bits(&idx.live()) {
             let e = idx.entry(i);
             if e.flags & flags::STATE == 0 || program::state_held(g, &e) {
@@ -688,14 +702,20 @@ where
             }
             let ctl = controller_of(g, &*d, &e);
             if program::state_holds(g, &*d, pcx.prog, &e, ctl) {
-                m.push(Match {
+                let match_ = Match {
                     entry: i as u16,
                     row: 0,
                     from: zone::NONE,
                     ctl,
                     subject: 0,
                     amount: 0,
-                })?;
+                };
+                m.push(match_)?;
+                if again {
+                    for _ in 0..again::extra(g, d, pcx.prog, &e, &at) {
+                        m.push(match_)?;
+                    }
+                }
             }
         }
     }

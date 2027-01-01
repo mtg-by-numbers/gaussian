@@ -739,12 +739,13 @@ impl<B: MarkOps> Regions<'_, B> {
         let (src, ability) = (sl.stack_source, sl.stack_ability);
         // An activated ability's `stack_ability` is a routine id, never a
         // trigger row's ability: it holds no state-trigger mark (CR 603.8).
-        // A copy of a triggered ability (CR 707.10)
-        // carries the original's source and ability but not its mark, so
-        // popping the copy leaves the state-trigger mark alone while the
-        // original is still on the stack.
-        let skip_mark = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0
-            || sl.status & status::COPY != 0;
+        // A copy of the ability (CR 707.10) holds no state-trigger mark
+        // either, so popping one never clears the mark of an original still
+        // on the stack; another ability of the state trigger pending or on
+        // the stack does (CR 603.8, 603.2d).
+        let activated = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0;
+        let is_copy = sl.status & status::COPY != 0;
+        let skip_mark = activated || is_copy || self.state_elsewhere(src, ability, None, Some(si));
         let pop_patch = Self::cease_patch::<false>(zone::NONE, sl);
         let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;

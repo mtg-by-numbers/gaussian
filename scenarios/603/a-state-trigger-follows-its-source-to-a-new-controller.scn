@@ -1,0 +1,54 @@
+# The shrine changes controller while its state is false. It now belongs to a
+# player who controls no creatures, so its state trigger fires for that player
+# (CR 603.8), and the old controller's banner does not double it (CR 603.2d).
+scenario a-state-trigger-follows-its-source-to-a-new-controller
+cites 603.2d 603.8
+source cr-rule 603.8
+seats 4
+format duel
+tag trigger state
+engine-only "the control change and the removal are ops: the state the trigger waits for is the fact"
+
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+def "Echo Banner" artifact triggers-again "enchantment you-control"
+def "Lone Recruit" creature 1/1
+def "Plain Idol" artifact
+
+[setup]
+card p1 battlefield "Lone Shrine" as @shrine
+card p1 battlefield "Echo Banner" as @banner
+card p1 battlefield "Lone Recruit" as @recruit
+card p2 battlefield "Plain Idol" as @idol
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXCHANGE_CONTROL @shrine @idol
+p1 op MOVE @recruit graveyard
+
+[expect]
+events TriggerPend 1
+decision p1 priority main1
+count p2 stack 1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 1
+count p2 stack 1
+events TriggerPend 2
