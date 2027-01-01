@@ -143,9 +143,9 @@ class History(unittest.TestCase):
             if subprocess.run(["git", "-C", root, "cat-file", "-e", rev + "^{commit}"],
                               capture_output=True).returncode != 0:
                 self.skipTest("no history")
-        rc, out = run(root, "--base", "d6fea0dbd54", "--ref", "e4d0247170")
-        self.assertEqual(rc, 1)
-        self.assertEqual(onesource.re.findall(r"FAIL: `(.*)` rose, (\d+) -> (\d+)", out), [
+        # Count by count, not through `merge_base`: a runner can hold both commits and not what lies between.
+        before, after = (onesource.count(root, rev)[0] for rev in ("d6fea0dbd54", "e4d0247170"))
+        self.assertEqual([(name, str(old), str(now)) for name, old, now, _ in onesource.rises(before, after)], [
             ("lines in lane files", "23966", "25773"), ("consume(", "62", "77"), ("read_rewritten(", "187", "203"),
             ("Value::Obj( by hand", "829", "899"), ("member check accept lists", "19", "26"),
             ("pay: part kinds named in gx-core", "710", "758"), ("pay: condition codes in payment files", "0", "2"),
