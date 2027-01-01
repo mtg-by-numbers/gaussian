@@ -348,7 +348,7 @@ fn exile_group(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// else one pick list, one `MOVE_SET` to exile (`s0` keeps what moved, CR
 /// 608.2c), and one return record that holds them.
 fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err(REFUSED.into());
     }
     let a = t.reg()?;
@@ -374,7 +374,7 @@ fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
 /// cards that are still in a hand go to exile with a return to hand, and the others with a
 /// return to the battlefield.
 fn exile_picked(k: u8, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err(REFUSED.into());
     }
     let a = t.reg()?;
@@ -502,7 +502,7 @@ pub(super) fn exile_hand_cards(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty()
+    if c.in_mana_ability()
         || t.batched
         || x.to != Some(Destination::Exile)
         || !matches!(

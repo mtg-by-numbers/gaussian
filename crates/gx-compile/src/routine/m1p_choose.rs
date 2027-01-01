@@ -29,7 +29,7 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 
 /// Compiles `Discard::AnyNumber` into `t` (module docs).
 pub(crate) fn discard_any(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:discard any in a mana ability".into());
     }
     if t.batched {

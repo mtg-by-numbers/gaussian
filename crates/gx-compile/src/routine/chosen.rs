@@ -55,7 +55,7 @@ pub(super) fn choose(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:chosen up to in a mana ability".into());
     }
     if t.batched {

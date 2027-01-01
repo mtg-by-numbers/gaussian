@@ -43,7 +43,7 @@ fn looked(t: &Text<'_>) -> bool {
 /// The checks every hideaway makes: its own library, not in a mana ability,
 /// and no other library set in the body.
 fn guard(c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:hideaway in a mana ability".into());
     }
     let other = t

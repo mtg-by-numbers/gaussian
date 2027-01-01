@@ -42,7 +42,7 @@ pub(super) fn line(
     if set_filter_owner(set)?.event_group {
         return Err("compile:tap any number set".into());
     }
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err("engine:tap any number in a batch".into());
     }
     if free_set(t, "tap any number")? != 0 {

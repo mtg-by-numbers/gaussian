@@ -42,7 +42,7 @@ fn candidates() -> Filter {
 
 /// Compiles `Effect::Populate(p)` into `t`.
 pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:populate in a mana ability".into());
     }
     if t.batched {

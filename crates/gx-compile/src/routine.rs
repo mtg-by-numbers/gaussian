@@ -175,6 +175,9 @@ pub struct Compiled {
     pub asks: Option<(u16, u16)>,
     /// One `ADD_MANA` constant per entry: (mana type, amount).
     pub adds: Vec<(u8, u8)>,
+    /// False for an activated ability that is no mana ability (CR 605.1a), whatever it adds; true for
+    /// every other body, whose `adds` alone decide. The guards ask [`Compiled::in_mana_ability`].
+    pub mana_ability: bool,
     /// Constant words after the mana words: the encoded filters
     /// (`gx_prog::filter::Filter::encode`) its `filter` operands name.
     pub words: Vec<u32>,
@@ -233,6 +236,11 @@ pub struct Compiled {
 }
 
 impl Compiled {
+    /// Whether the body adds mana in a mana ability (CR 605.1a), as far as it is compiled.
+    pub const fn in_mana_ability(&self) -> bool {
+        self.mana_ability && !self.adds.is_empty()
+    }
+
     /// Appends one created body-shield definition and returns the `0..=0x7F`
     /// form index the `SHIELD` op writes into `source_filter` (07-shield.toml).
     pub(crate) fn push_shield(&mut self, def: crate::replace::ReplDef) -> Result<u8, Refusal> {
@@ -753,6 +761,8 @@ pub(crate) struct Kind<'a> {
     spell: bool,
     /// An activated ability's own, whose uses its cost can count ([`compile_activated`]).
     activated: bool,
+    /// The ability is a mana ability (CR 605.1a).
+    mana: bool,
     /// Compiled with a register of its own for each result ([`compile_tried`]).
     apart: bool,
     /// Lowered again with more registers than the engine has ([`fit`]).
@@ -798,6 +808,7 @@ pub fn compile_activated(
     let numbers = changes(cost)?;
     let kind = Kind {
         activated: true,
+        mana: mana::is_mana_ability(b, cost),
         numbers: &numbers,
         ..Kind::default()
     };
@@ -846,6 +857,7 @@ pub fn compile_paid_object(
         Kind {
             paid_object: Some(Zone::Battlefield),
             activated: true,
+            mana: mana::is_mana_ability(b, cost),
             numbers: &numbers,
             ..Kind::default()
         },
@@ -1040,6 +1052,16 @@ fn filter_at_base(l: String, base: usize) -> Result<String, Refusal> {
     Ok(format!("{}{}{}", &l[..at], base + off, &l[end..]))
 }
 
+/// A fresh routine for `b`: the target count it uses, and who answers the 605.1a
+/// mana question.
+fn fresh(b: &Body, kind: Kind<'_>) -> Compiled {
+    Compiled {
+        targets: targets::used(b),
+        mana_ability: !kind.activated || kind.mana,
+        ..Compiled::default()
+    }
+}
+
 /// One compile of the body; `regs`: the registers a body done again empties as a pass begins, as
 /// [`Compiled::regs`] has them.
 fn compile_pass(
@@ -1048,10 +1070,7 @@ fn compile_pass(
     (trigger, became, kind): (bool, Zone, Kind<'_>),
     (plan, regs): (Option<&word::Plan>, u8),
 ) -> Result<Compiled, Refusal> {
-    let mut c = Compiled {
-        targets: targets::used(b),
-        ..Compiled::default()
-    };
+    let mut c = fresh(b, kind);
     let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
     let mut t = new_text(b, st, base, (trigger, became, kind), plan);
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).

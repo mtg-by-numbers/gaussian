@@ -30,7 +30,7 @@ const UP_TO: u32 = sacrifice::CHOOSE_OBJ_UPTO;
 
 /// Compiles `Effect::ChooseRest(x)` into `t`.
 pub(super) fn line(x: &ChooseRest, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose rest in a mana ability".into());
     }
     if t.batched {

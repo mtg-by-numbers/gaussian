@@ -32,7 +32,7 @@ const SEATS: u8 = 8;
 
 /// Compiles `Effect::ChooseKinds(x)` into `t`.
 pub(super) fn line(x: &ChooseKinds, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose kinds in a mana ability".into());
     }
     if t.batched {

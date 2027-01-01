@@ -481,6 +481,7 @@ impl super::Mutation {
             // A real mana ability that uses the stack (CR 605.3b, 601.2g): the
             // 605.1a bit compiled clear, as for an ability that reads the library.
             Self::ManaBitIgnored => Some("mana-ability-on-stack"),
+            Self::AbilityWithoutStack => Some("ability-without-stack"),
             // The search mutants (CR 701.23a, 701.23c, 701.23d) break a real search the same way.
             Self::Cr701Search(m) => super::cr_701_search::compile_toggle(m),
             // "A scry does nothing" (CR 701.22a) breaks a real scry the same way.

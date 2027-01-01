@@ -282,6 +282,45 @@ fn counted_pick(
     Ok(())
 }
 
+/// Whether an activated ability with `cost` and `body` is a mana ability (CR 605.1a): it
+/// doesn't require a target, it could add mana when it resolves, it isn't a loyalty ability,
+/// and its cost and effect don't move any card to or from a library. Asked once by the routine
+/// compiler, not guessed beside each effect.
+pub(crate) fn is_mana_ability(b: &gx_ir::effect::Body, cost: &gx_ir::cost::Cost) -> bool {
+    use gx_ir::cost::CostPart;
+    if crate::toggle::on("ability-without-stack") {
+        return b.targets.is_empty();
+    }
+    let adds = crate::walk::all(&b.effects).iter().any(|e| is_line(e));
+    let loyalty = cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX));
+    let library_cost = cost.parts.iter().any(part_moves_library);
+    let library_effect = crate::walk::all(&b.effects)
+        .iter()
+        .any(|e| super::dest::reads_or_moves_library(e));
+    b.targets.is_empty() && adds && !loyalty && !library_cost && !library_effect
+}
+
+fn part_moves_library(p: &gx_ir::cost::CostPart) -> bool {
+    use gx_ir::cost::CostPart;
+    match p {
+        CostPart::Move { set, to, .. } | CostPart::MoveAll { set, to } => {
+            to.is_library() || super::dest::set_reads_library(set)
+        }
+        CostPart::OneOf(opts) => opts.iter().any(cost_moves_library),
+        CostPart::Announced { part, .. } | CostPart::Together { part, .. } => {
+            part_moves_library(part)
+        }
+        _ => false,
+    }
+}
+
+fn cost_moves_library(cost: &gx_ir::cost::Cost) -> bool {
+    cost.parts.iter().any(part_moves_library)
+}
+
 /// Whether `e` is a mana-producing effect [`line_of`] compiles.
 pub(super) fn is_line(e: &Effect) -> bool {
     matches!(

@@ -66,3 +66,22 @@ pub enum Destination {
     /// zone".
     CommandZone,
 }
+
+impl Destination {
+    /// Whether the move is to a library (CR 401.4, 605.1a).
+    #[must_use]
+    pub const fn is_library(self) -> bool {
+        matches!(
+            self,
+            Self::LibraryTop
+                | Self::LibraryBottom
+                | Self::LibraryFromTop(_)
+                | Self::LibraryShuffled
+                | Self::LibraryTopOrBottom
+                | Self::LibraryBottomRandom
+                | Self::LibraryTopYourOrder
+                | Self::LibraryTopOrBottomYours
+                | Self::LibraryBeneath(_)
+        )
+    }
+}

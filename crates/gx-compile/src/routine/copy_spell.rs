@@ -172,7 +172,7 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
 
 /// The refusals every copy shares.
 fn guards(spell: ObjRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:copy spell in a mana ability".into());
     }
     // CR 701.6a, 707.10: a spell already countered in this routine left the stack and has no held image.

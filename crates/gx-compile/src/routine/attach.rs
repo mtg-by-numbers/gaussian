@@ -129,7 +129,7 @@ pub(super) fn choose_host(
     else {
         return Ok(());
     };
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose host in a mana ability".into());
     }
     if t.batched {
@@ -348,7 +348,7 @@ pub(super) fn chosen(
     else {
         return Err("compile:keyword action routed to attach".into());
     };
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose host in a mana ability".into());
     }
     if t.batched {
@@ -691,7 +691,7 @@ fn put_on_chosen(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if t.batched || !c.adds.is_empty() {
+    if t.batched || c.in_mana_ability() {
         return Err("engine:choose host in a batch".into());
     }
     // Several would enter at once, each on a host of its own.

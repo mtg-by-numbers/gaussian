@@ -191,7 +191,7 @@ pub(super) fn each_own(
             each_mill((x.binding, code, only, n), c, t)?;
         }
         Sole::ExileTop { n, to } => {
-            if !c.adds.is_empty() {
+            if c.in_mana_ability() {
                 return Err("engine:exile top in a mana ability".into());
             }
             if let Value::Fixed(k) = n
@@ -206,7 +206,7 @@ pub(super) fn each_own(
             each_exile_top((x.binding, code, only, n), to, c, t)?;
         }
         Sole::ExileUntil(stop) => {
-            if !c.adds.is_empty() {
+            if c.in_mana_ability() {
                 return Err("engine:look in a mana ability".into());
             }
             c.library = true;

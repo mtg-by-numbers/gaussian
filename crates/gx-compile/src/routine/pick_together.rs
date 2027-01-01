@@ -44,7 +44,7 @@ pub(super) fn line(
     ) {
         return Err("engine:cards picked together in library order".into());
     }
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err("engine:choose cards in a batch".into());
     }
     // Scoped wrong compile (CR 608.2c, 603.2c): each pick moves by itself.

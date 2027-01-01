@@ -699,7 +699,7 @@ pub(in crate::routine) fn look_top(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:look in a mana ability".into());
     }
     let count = match n {
@@ -760,7 +760,7 @@ fn look_hand_inner(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:look in a mana ability".into());
     }
     let hand = gx_ir::filter::ObjSet::Zone {
@@ -790,7 +790,7 @@ pub(in crate::routine) fn look_objects_effect(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:look in a mana ability".into());
     }
     let reveal_all = crate::toggle::on("look-at-first-seat");
