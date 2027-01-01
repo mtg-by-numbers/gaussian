@@ -661,7 +661,7 @@ static_ci() {
 	step workflows-tests python3 -m unittest tools/ci/test_workflows.py
 	# The auto-rebase script is retired (D29) and its workflows are gone: its test stays until the script goes.
 	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
-	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py tools/ci/test_passed.py tools/ci/test_gate.py tools/ci/test_running.py
+	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py tools/ci/test_passed.py tools/ci/test_gate.py tools/ci/test_running.py tools/ci/test_coverage_split.py
 }
 
 static_ci_more() {

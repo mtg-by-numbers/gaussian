@@ -24,20 +24,24 @@
 #           the merges since the pin for the one that raised them, then files an issue naming it.
 #           Shard 1 also checks that no engine point name survives in the release binary it measured
 #           (tools/static/mutant_points.py; the 2-hourly gate on main no longer runs the bench group).
-#   coverage  self-hosted, no secrets: restores the ever-covered cache (`coverage-ever-<sha>`),
+#   coverage-build, coverage-run, coverage  self-hosted, no secrets: one job builds the instrumented drivers
+#           (tools/ci/coverage_split.py), six legs run a part each (five of the scenarios, one of the games), and
+#           `coverage` joins them: restores the ever-covered cache (`coverage-ever-<sha>`),
 #           measures corpus line coverage (`tools/coverage/coverage.py measure`, `report`, `ever`,
 #           `ratchet`, `row`, `page`), saves the ever cache, uploads the `coverage-<sha>` artifact
 #           (14-day retention; never raw profiles), and uploads `coverage.patch` (checked with
-#           `pins.py --only-ours`). `GX_COVERAGE_RATCHET` stays report-only when unset.
-#   evidence  self-hosted, no secrets, manual runs only (opsd's once a day): runs gx-ledger and writes the day's
+#           `pins.py --only-ours`). `GX_COVERAGE_RATCHET` stays report-only when unset. A failed build or leg
+#           fails `coverage`.
+#   evidence-ledger, evidence-games, evidence  self-hosted, no secrets, manual runs only (opsd's once a day): runs
+#           gx-ledger and the four-seat games in jobs of their own, and writes the day's
 #           evidence row and page (`tools/analytics/evidence.py append`, #2906), uploaded as `evidence.patch`.
 #   parity  self-hosted, no secrets, manual runs only (opsd's once a day): the standing lockstep run
 #           (tools/xengine/parity/standing.sh, #3436) rewrites docs/hld/spec/parity-latest.json, uploaded
 #           as `parity.patch`. A runner without the decks or the sister driver measures nothing. A
 #           `PARITY DROP` or `PARITY STALE` line still ships the number, then fails the job, so the
 #           run opsd dispatched is red the way the backstop reports red.
-#   deck-cost  self-hosted, no secrets, manual runs only (opsd's once a day, #4348): its build
-#           job builds release `play` when the day's table is due (`tools/bench/widecheck.py due`: 07:00 UTC
+#   deck-cost  self-hosted, no secrets, manual runs only (opsd's once a day, #4348): its deps
+#           and build jobs build release `play` when the day's table is due (`tools/bench/widecheck.py due`: 07:00 UTC
 #           passed and neither main's docs/bench/deck-cost.json nor the open bot/pins's has a run of this date,
 #           so opsd's 07:00 dispatch runs it and a re-run that day finds it done, merged or not), and the measure
 #           job plays the 12 precons' mirror tables (`widecheck.py daily`) and rewrites deck-cost.json and the
@@ -357,20 +361,119 @@ jobs:
         run: |
           grep '^bench-merge: ' .spike/merge.out | tail -n 1 || echo "bench-merge: no merge output"
 
-  coverage:
+  coverage-build:
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     outputs:
-      changed: ${{ steps.d.outputs.changed }}
+      measure: ${{ steps.d.outputs.measure }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0  # the backstop diffs against the last measured commit (#1575)
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: build the instrumented drivers
+        id: d
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          # push: skip a pins-only HEAD. schedule/dispatch: skip only when nothing but pins changed since
+          # the last measured commit (#1575); a pins-only HEAD over an unmeasured code commit measures.
+          if [ "$(python3 -I tools/ci/coverage_skip.py "$EVENT")" = skip ]; then
+            echo "coverage: nothing unmeasured since the last row; skipping"
+            echo "measure=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "measure=1" >> "$GITHUB_OUTPUT"
+          # Runners on one box share RUSTUP_HOME; two concurrent installs collide on the download rename.
+          flock "${RUSTUP_HOME:-$HOME/.rustup}/.gx-component.lock" sh -c "rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null"
+          # Kept beside the workspace, which each checkout cleans: a day's build recompiles only what changed.
+          timeout --signal=TERM --kill-after=20 540 python3 -I tools/ci/coverage_split.py build \
+            --bins .spike/coverage/bins --target "$RUNNER_WORKSPACE/.gx-cache/coverage-build"
+      - name: upload drivers
+        if: steps.d.outputs.measure == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-bins
+          path: .spike/coverage/bins
+          retention-days: 1
+
+  coverage-run:
+    needs: coverage-build
+    if: needs.coverage-build.outputs.measure == '1'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ["1/5", "2/5", "3/5", "4/5", "5/5", "games"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: card data
         run: tools/cards/fetch.sh
       - name: toolchain
         run: tools/toolchain.sh fetch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-bins
+          path: .spike/coverage/bins
+      - name: run this leg
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          # Runners on one box share RUSTUP_HOME; two concurrent installs collide on the download rename.
+          flock "${RUSTUP_HOME:-$HOME/.rustup}/.gx-component.lock" sh -c "rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null"
+          # the drivers may have been built in another runner's checkout: name this one's card data
+          export GX_ORACLE_DIR="$(realpath .cards/oracle-grammar)"
+          timeout --signal=TERM --kill-after=20 540 python3 -I tools/ci/coverage_split.py run --leg "$LEG" \
+            --bins .spike/coverage/bins --shares .spike/coverage/shares
+      - name: upload this leg
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-share-${{ strategy.job-index }}
+          path: .spike/coverage/shares
+          retention-days: 1
+
+  coverage:
+    needs: [coverage-build, coverage-run]
+    # also after a failed build or leg, to say so in its own job: a skipped job would hide that nothing was measured
+    if: always() && !cancelled() && (needs.coverage-build.result != 'success' || needs.coverage-build.outputs.measure == '1')
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - name: the build and every leg
+        if: needs.coverage-build.result != 'success' || needs.coverage-run.result != 'success'
+        env:
+          BUILD: ${{ needs.coverage-build.result }}
+          RUN: ${{ needs.coverage-run.result }}
+        run: |
+          echo "::error title=coverage not measured::the build ended $BUILD, the legs ended $RUN; no row today"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-bins
+          path: .spike/coverage/bins
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-share-*
+          path: .spike/coverage/shares
+          merge-multiple: true
       - name: restore ever cache
         id: ever-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -382,20 +485,11 @@ jobs:
       - name: measure coverage
         id: d
         env:
-          EVENT: ${{ github.event_name }}
           GX_COVERAGE_RATCHET: ${{ vars.GX_COVERAGE_RATCHET }}
         run: |
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
-          # push: skip a pins-only HEAD. schedule/dispatch: skip only when nothing but pins changed since
-          # the last measured commit (#1575); a pins-only HEAD over an unmeasured code commit measures.
-          if [ "$(python3 -I tools/ci/coverage_skip.py "$EVENT")" = skip ]; then
-            echo "coverage: nothing unmeasured since the last row; skipping"
-            echo "changed=0" >> "$GITHUB_OUTPUT"
-            echo "measured=0" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           # Runners on one box share RUSTUP_HOME; two concurrent installs collide on the download rename.
           flock "${RUSTUP_HOME:-$HOME/.rustup}/.gx-component.lock" sh -c "rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null"
           OUT="target/coverage/${GITHUB_SHA::10}"
@@ -409,7 +503,7 @@ jobs:
           echo "out=$OUT" >> "$GITHUB_OUTPUT"
           export OUT PREV_EVER
           timeout --signal=TERM --kill-after=20 540 bash -euo pipefail -c '
-            python3 -I tools/coverage/coverage.py measure --out "$OUT"
+            python3 -I tools/ci/coverage_split.py join --bins .spike/coverage/bins --shares .spike/coverage/shares --out "$OUT" --legs 5
             python3 -I tools/coverage/coverage.py report --out "$OUT"
             if [ -n "$PREV_EVER" ]; then
               python3 -I tools/coverage/coverage.py ever --out "$OUT" --ever "$PREV_EVER" --ever-out "$OUT/ever.json.gz"
@@ -456,12 +550,73 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  evidence:
+  evidence-ledger:
     # The evidence report's row (tools/analytics/evidence.py, #2906): the CR ledger from gx-ledger, the
     # census floors and the gated bench rows, kept one row a day in docs/hld/spec/evidence.json with its
     # page docs/compliance.md (its generated "Evidence over time" section). A scheduled or manual run only: a push run would only replace the day's row.
-    # A failed ledger run leaves that number "not yet measured"; the rest of the row still goes out.
+    # Three jobs, one for the ledger run, one for the games, one for the row: as one they passed 10 minutes. Without
+    # a ledger the rest of the row still goes out and the evidence job is red (it was green, "not yet measured").
     if: github.event_name != 'push'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: ledger run
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          mkdir -p .spike/evidence
+          # --checked: the real cards a wrong engine's kill checked, counted beside "compiled" (#6229).
+          timeout --signal=TERM --kill-after=20 540 cargo run -q -p gx-scenario --bin gx-ledger -- --out .spike/evidence/ledger.tsv --checked .spike/evidence/checked.txt
+      - name: upload ledger
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-ledger
+          path: .spike/evidence
+          retention-days: 1
+
+  evidence-games:
+    if: github.event_name != 'push'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: four-seat games
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          mkdir -p .spike/evidence-games
+          # The four-seat no-stall rate (#2942): the play runner over runs/evidence-nostall.toml, 1,600 games (the fast profile: only the games matter).
+          # A failed or timed-out run leaves that number "not yet measured"; the rest of the row still goes out.
+          if timeout --signal=TERM --kill-after=20 480 cargo run -q --profile fast -p gx-bench --bin play -- runs/evidence-nostall.toml > .spike/nostall.out; then
+            tail -n 1 .spike/nostall.out > .spike/evidence-games/nostall.json
+          else
+            echo "evidence: the no-stall run failed; the four-seat rate is not yet measured"; echo > .spike/evidence-games/none
+          fi
+      - name: upload games
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-games
+          path: .spike/evidence-games
+          retention-days: 1
+
+  evidence:
+    needs: [evidence-ledger, evidence-games]
+    if: always() && !cancelled() && github.event_name != 'push'
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     permissions:
@@ -474,8 +629,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0  # the first row's bench drift reads the baseline's previous version
-      - name: card data
-        run: tools/cards/fetch.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: evidence-*
+          path: .spike/in
+          merge-multiple: true
+        continue-on-error: true
       - name: toolchain
         run: tools/toolchain.sh fetch
       - name: evidence row
@@ -488,16 +647,8 @@ jobs:
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
           mkdir -p .spike
-          # --checked: the real cards a wrong engine's kill checked, counted beside "compiled" (#6229).
-          timeout --signal=TERM --kill-after=20 420 cargo run -q -p gx-scenario --bin gx-ledger -- --out .spike/ledger.tsv --checked .spike/checked.txt \
-            || { echo "evidence: the ledger run failed; the ledger is not yet measured"; rm -f .spike/ledger.tsv .spike/checked.txt; }
-          # The four-seat no-stall rate (#2942): the play runner over runs/evidence-nostall.toml, 1,600 games (the fast profile: only the games matter).
-          # A failed or timed-out run leaves that number "not yet measured"; the rest of the row still goes out.
-          if timeout --signal=TERM --kill-after=20 420 cargo run -q --profile fast -p gx-bench --bin play -- runs/evidence-nostall.toml > .spike/nostall.out; then
-            tail -n 1 .spike/nostall.out > .spike/nostall.json
-          else
-            echo "evidence: the no-stall run failed; the four-seat rate is not yet measured"; rm -f .spike/nostall.json
-          fi
+          # a number whose job failed is absent here and stays "not yet measured"
+          cp .spike/in/ledger.tsv .spike/in/checked.txt .spike/in/nostall.json .spike/ 2>/dev/null || true
           # The mutant kill rate over the day's changed code: the summaries of the report runs of the last 24 hours, summed (#2940).
           # A run without one, or a download that fails, adds nothing; with none the rate stays "not yet measured".
           since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
@@ -519,6 +670,11 @@ jobs:
           name: pins-patch-evidence
           path: evidence.patch
           retention-days: 1
+      # after the patch is up: the rest of the row still goes out, and the run is red
+      - name: the ledger is in the row
+        if: always()
+        run: |
+          [ -s .spike/ledger.tsv ] || { echo "::error title=evidence without a ledger::the ledger run gave no ledger; today's row lacks it"; exit 1; }
 
   parity:
     if: github.event_name != 'push'
@@ -627,9 +783,9 @@ jobs:
           path: m1-floors.patch
           retention-days: 1
 
-  deck-cost-build:
-    # The per-deck cost table (#4348, docs/bench/deck-cost.md), once a day: release `play` for the measure job.
-    # The target directory is kept beside the workspace, so a day's build recompiles only what changed.
+  deck-cost-deps:
+    # A cold release build of `play` passed 540 s; its libraries are built here first, into a target directory
+    # every runner of the box shares, and the build job links `play` over them.
     if: github.event_name != 'push'
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
@@ -650,12 +806,28 @@ jobs:
           due=$(python3 -I tools/bench/widecheck.py due --data docs/bench/deck-cost.json --data .spike/pending-deck-cost.json)
           echo "due=$due" >> "$GITHUB_OUTPUT"
           [ "$due" = 1 ] || echo "deck-cost: not due (before 07:00 UTC, or today's table is on main or in the open bot/pins)"
-      - name: build
+      - name: build the libraries
         if: steps.due.outputs.due == '1'
         run: |
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
-          export CARGO_TARGET_DIR="$RUNNER_WORKSPACE/.gx-cache/deck-cost-target"
+          export CARGO_TARGET_DIR="$HOME/.cache/gaussian/deck-cost-target"
+          timeout --signal=TERM --kill-after=20 540 cargo build -q --release -p gx-bench --lib
+
+  deck-cost-build:
+    needs: deck-cost-deps
+    if: needs.deck-cost-deps.outputs.due == '1'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          export CARGO_TARGET_DIR="$HOME/.cache/gaussian/deck-cost-target"
           rc=0
           timeout --signal=TERM --kill-after=20 540 cargo build -q --release -p gx-bench --bin play || rc=$?
           if [ "$rc" != 0 ]; then
@@ -665,7 +837,6 @@ jobs:
           fi
           cp "$CARGO_TARGET_DIR/release/play" play
       - name: upload play
-        if: steps.due.outputs.due == '1'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deck-cost-play
@@ -673,9 +844,9 @@ jobs:
           retention-days: 1
 
   deck-cost:
-    needs: deck-cost-build
+    needs: [deck-cost-deps, deck-cost-build]
     # also after a failed build, to say so in its own job: a skipped job would hide that no table was made
-    if: always() && !cancelled() && needs.deck-cost-build.outputs.due == '1'
+    if: always() && !cancelled() && needs.deck-cost-deps.outputs.due == '1'
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     outputs:
