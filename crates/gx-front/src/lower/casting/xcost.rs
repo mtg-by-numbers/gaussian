@@ -57,6 +57,10 @@ fn part(p: &Value) -> Option<Result<CostPart, Refusal>> {
             }))
         }
         "Move" => exile_x(a),
+        // CR 701.68a, 107.3a.
+        "Keyword" if field(a, "action").str() == Some("Blight") && is_x(field(a, "amount")) => {
+            Some(Ok(CostPart::times_x(CostPart::Blight(1))))
+        }
         _ => None,
     }
 }

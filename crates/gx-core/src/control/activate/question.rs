@@ -189,7 +189,7 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 how: How::Leave,
                 ..me
             })?,
-            spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
+            spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE | spell_legs::MOVE_SELF_BOTTOM => {
                 a.add_itself(Take { how: away, ..me })?
             }
             leg::LIFE => a.owes_life(l.n),
@@ -355,7 +355,10 @@ pub(super) fn in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 mark(&mut hand.leaves, who.1);
                 hand.buries = true;
             }
-            (spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE, _) => {
+            (
+                spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE | spell_legs::MOVE_SELF_BOTTOM,
+                _,
+            ) => {
                 mark(&mut hand.leaves, who.1);
             }
             (leg::LIFE, _) | (_, Some(How::Tap)) => {}
@@ -697,6 +700,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 leg::SACRIFICE_SELF,
                 spell_legs::MOVE_SELF,
                 spell_legs::MOVE_SELF_EXILE,
+                spell_legs::MOVE_SELF_BOTTOM,
                 spell_legs::UNTAP_SELF,
                 spell_legs::PAY_ENERGY,
             ];
@@ -1092,7 +1096,10 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut parts, mut limit) = (0, 0);
     for l in ab.costs {
         match l.kind {
-            leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
+            leg::SACRIFICE_SELF
+            | spell_legs::MOVE_SELF
+            | spell_legs::MOVE_SELF_EXILE
+            | spell_legs::MOVE_SELF_BOTTOM => {
                 (u.leaves, u.most) = (true, 1);
                 a.strays |= u32::from(l.kind != leg::SACRIFICE_SELF) << (u.obj & 31);
             }

@@ -139,7 +139,8 @@ pub(in crate::control) fn own_legs<
     let mut parts = [
         price,
         way_leg(cx, f, o),
-        super::required_cost::of_slot(cx.g, prog, o.slot, addl),
+        super::required_cost::of_slot(cx.g, prog, o.slot, addl)
+            .or_else(|| super::flash_for::leg(cx, f, o.slot)),
         super::kick::leg(cx.g, prog, o.slot, addl),
     ];
     // Most casts have none, and few more than one: only those are put in order.

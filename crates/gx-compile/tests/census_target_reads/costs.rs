@@ -8,6 +8,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
         match p {
             CostPart::Mana(_)
             | CostPart::ManaChosenX(_)
+            | CostPart::GetCounters { .. }
             | CostPart::Blight(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
@@ -51,7 +52,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                     cost(x, seen);
                 }
             }
-            CostPart::Behold(f) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
+            CostPart::Behold(f, _) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
         }
     }
 }

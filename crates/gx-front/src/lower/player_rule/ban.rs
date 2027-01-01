@@ -421,8 +421,8 @@ pub(super) fn form(a: &Value) -> Option<Repl> {
 }
 
 /// The abilities a `Prohibit` of `Activate` is about (CR 602.5) and what their sources are: "unless
-/// they're mana abilities" or "loyalty abilities", said of the sources one `Of` names, or cycling. A ban that would
-/// stop mana abilities too refuses: no payment asks it.
+/// they're mana abilities" or "loyalty abilities", said of the sources one `Of` names, or cycling; mana abilities
+/// too where the text excepts none.
 pub(in crate::lower) fn activated(v: &Value) -> Result<(Activated, Filter), Refusal> {
     if v.str() == Some("Cycling") {
         return Ok((Activated::Cycling, Filter::Any));
@@ -436,8 +436,7 @@ pub(in crate::lower) fn activated(v: &Value) -> Result<(Activated, Filter), Refu
     for t in terms {
         activated_term(t, &mut which, &mut of)?;
     }
-    let which = which.ok_or_else(|| shape("activation ban of mana abilities"))?;
-    Ok((which, of.unwrap_or(Filter::Any)))
+    Ok((which.unwrap_or(Activated::Every), of.unwrap_or(Filter::Any)))
 }
 
 fn activated_term(

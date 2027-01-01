@@ -49,7 +49,7 @@ pub(crate) fn of_chosen_type(word: u32) -> bool {
 }
 
 /// Compiles mana limited to creature spells of the type its source chose (CR 106.6,
-/// 205.3m), and maybe to abilities of creatures of it (`attr`, [`class::chosen`]): one
+/// 205.3m), and maybe to abilities of creatures of it (`attr`, the nibble [`class::chosen`] says): one
 /// `ADD_MANA` per type whose word has the class byte 1 `ADD_MANA` replaces with the rank
 /// of the chosen type.
 fn chosen_line(x: &ManaMore, attr: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -59,7 +59,6 @@ fn chosen_line(x: &ManaMore, attr: u16, c: &mut Compiled, t: &mut Text<'_>) -> R
     {
         return Err("compile:mana chosen type".into());
     }
-    let attr = GENERIC | attr;
     for &(m, n) in &x.mana {
         let ty = m as u8;
         let off = c.words.len();
@@ -75,7 +74,9 @@ fn chosen_line(x: &ManaMore, attr: u16, c: &mut Compiled, t: &mut Text<'_>) -> R
 /// Compiles a restricted production `x` into `t`: one `ADD_MANA` per type,
 /// each naming a raw word of the production's class (CR 106.6).
 pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Some(attr) = x.only.as_ref().and_then(class::chosen) {
+    if let Some(only) = &x.only
+        && let Some(attr) = class::chosen(only, t.st)?
+    {
         return chosen_line(x, attr, c, t);
     }
     let any_units = x.mana.iter().filter(|(m, _)| *m == Mana::Any).count();
@@ -114,7 +115,10 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
 /// colour each, is refused by name.
 fn different_more(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let n = u8::try_from(x.mana.len()).unwrap_or(0);
-    let chosen = x.only.as_ref().and_then(class::chosen).is_some();
+    let chosen = match &x.only {
+        Some(only) => class::chosen(only, t.st)?.is_some(),
+        None => false,
+    };
     if chosen || !(2..=3).contains(&n) || x.mana.iter().any(|&u| u != (Mana::Any, 1)) {
         return Err("compile:mana different colours restricted".into());
     }
@@ -344,7 +348,7 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         Effect::AddManaDifferentMore(x) => different_more(x, c, t)?,
         Effect::AddManaPersists(inner, d) => persist::line(inner, *d, c, t)?,
         Effect::AddManaOnly(made, only) => {
-            if class::chosen(only).is_some() {
+            if class::chosen(only, t.st)?.is_some() {
                 return Err("compile:mana chosen type".into());
             }
             classed::line(made, class::of(Some(only), t.st)?, c, t)?;

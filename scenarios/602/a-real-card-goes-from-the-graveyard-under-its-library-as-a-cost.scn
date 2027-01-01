@@ -1,0 +1,49 @@
+# 2e44a02f goes from its owner's graveyard to the bottom of the library as the cost of its own ability, before that
+# resolves: the card drawn next is another.
+scenario a-real-card-goes-from-the-graveyard-under-its-library-as-a-cost
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost graveyard library oracle multiplayer
+def "Stand-in Advisor" oracle 2e44a02f-af94-4696-b979-cdf68285c87a
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 graveyard "Stand-in Advisor" as @d
+card p1 hand "Stand-in Cantrip" as @c
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d
+
+[expect]
+zone @d library
+stack 1
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+zone @d library

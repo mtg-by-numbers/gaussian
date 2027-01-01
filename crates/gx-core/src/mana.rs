@@ -158,7 +158,7 @@ pub(crate) fn type_mask(key: u16) -> u8 {
 pub(crate) fn accepts(g: usize, key: u16, mask: u8) -> bool {
     match g {
         G_SNOW => gx_state::mutant::on("any-mana-pays-snow") || mana::attr(key) & mana::SNOW != 0,
-        G_GENERIC => mana::attr(key) & mana::GENERIC != 0,
+        G_GENERIC => mana::generic(mana::attr(key)),
         _ => (mask >> (g & 7)) & 1 != 0,
     }
 }
@@ -664,7 +664,7 @@ fn pays_cells_unrestricted(cells: &[u32; mana::CELLS], pips: &Pips) -> bool {
             if class != 0 && !rider::is_rider(class) {
                 continue;
             }
-            let is_gen = mana::attr(k) & mana::GENERIC != 0;
+            let is_gen = mana::generic(mana::attr(k));
             if !is_gen {
                 has_non_gen = true;
                 break;
@@ -707,7 +707,7 @@ fn pays_cells_general(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> b
             continue;
         }
         let t = usize::from(mana::ty(k));
-        let is_gen = mana::attr(k) & mana::GENERIC != 0 && spent::colour_pays_generic(t);
+        let is_gen = mana::generic(mana::attr(k)) && spent::colour_pays_generic(t);
         if let (Some(bt), Some(ng)) = (by_type.get_mut(t), non_gen.get_mut(t)) {
             *bt += n;
             if !is_gen {

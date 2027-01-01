@@ -130,7 +130,16 @@ pub(super) fn any_way<
     let recs = prog.casting(card, face);
     let ways = ways(recs);
     if ways == 0 {
-        return test(cx, memo, 0);
+        if !recs.iter().any(super::flash_for::beside) {
+            return test(cx, memo, 0);
+        }
+        // CR 601.3c: what the card's own permission asks for is held back like the part of a way.
+        return match super::flash_for::wanted(cx, memo, (seat, slot, card, face), recs)? {
+            Some(l) if !matches!(cx.env.hand_for, HandFor::Kept(_)) => {
+                memo.with_leg(cx, (seat, slot, face), &l, |cx, memo| test(cx, memo, 0))
+            }
+            _ => test(cx, memo, 0),
+        };
     }
     // CR 601.2f: once nothing generic is left of the price, one time more only takes more.
     let often = recs.iter().any(Casting::often);
@@ -187,8 +196,13 @@ fn there<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The part that is no mana of the required additional cost of face `face` of `card`, if any, a choice being
-/// paid the `way`-th way.
+/// paid the `way`-th way, as a listing asks about it: at the least X ([`super::x_leg::least`]).
 fn of_face(prog: &dyn Program, card: u16, face: u8, way: u8) -> Option<Leg> {
+    printed(prog, card, face, way).map(super::x_leg::least)
+}
+
+/// The same part as the card has it.
+fn printed(prog: &dyn Program, card: u16, face: u8, way: u8) -> Option<Leg> {
     let recs = prog.casting(card, face);
     let mut always = recs.iter().filter(|c| c.flags & flag::ADDITIONAL != 0);
     // A record is large and asked for with every listing: none is copied but for a choice.
@@ -208,7 +222,7 @@ pub(super) fn of_slot<G: EmitStore>(
 ) -> Option<Leg> {
     let (card, face) = card_of(g, slot)?;
     // CR 601.2c, 119.4: else a per-target record's life, for the targets chosen.
-    of_face(prog, card, face, way_of(addl)).or_else(|| {
+    printed(prog, card, face, way_of(addl)).or_else(|| {
         let o = ObjRef {
             slot,
             incarnation: 0,
@@ -220,7 +234,9 @@ pub(super) fn of_slot<G: EmitStore>(
 /// Whether the required additional cost of the spell in `slot` taps something or needs a permanent to stay, which
 /// then makes no mana for it, or none by leaving (CR 118.3).
 pub(super) fn takes<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl: u16) -> bool {
-    of_slot(g, prog, slot, addl).is_some_and(|l| l.kind == leg::TAP_UNTAPPED || uses_up(&l))
+    of_slot(g, prog, slot, addl)
+        .map(super::x_leg::least)
+        .is_some_and(|l| l.kind == leg::TAP_UNTAPPED || uses_up(&l))
 }
 
 /// Whether the caster picks permanents for the part `l` that have to be there still once the mana is made: to

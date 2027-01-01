@@ -6,6 +6,7 @@
 //! | `Require` of `Not` of the caster's turns begun being `1..=m` | `Casting::OnlyAfterTurn(1 + m)` | 601.3, 117.1a |
 //! | `Require` of the declare attackers step and "you've been attacked this step" | `Casting::OnlyWhenAttacked` | 601.3, 508.1 |
 //! | `Require` of a part of the turn ([`period::window`]) | `Casting::OnlyCombatWindow` | 500.1, 506.8 |
+//! | `Require` of X being at most the greatest toughness among your creatures | `Casting::XAtMostToughness` | 601.2b, 107.3a |
 //! | `Require` of any other condition | `Casting::OnlyIf`, the condition by `flow::condition` | 601.3 |
 //! | `If { condition, rule }` | `Casting::If`, the condition by `flow::condition` and the rule by [`super::ability`] | 601.2f, 118.7 |
 //! | `FlashIf(condition)` ([`flash_while`]) | `Casting::If` of `FlashFor` of nothing, and a static that gives the card flash | 601.3d, 702.8a |
@@ -19,6 +20,7 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, filter, flow, kind, period, shape};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
+use gx_ir::filter::{CardType, Filter, Relation};
 use gx_ir::flow::Cond;
 
 /// The value of a field, or null.
@@ -40,10 +42,38 @@ fn when_attacked(c: &Value) -> bool {
             if (step(a) && attacked(b)) || (attacked(a) && step(b)))
 }
 
+/// Whether `c` is "X can't be greater than the greatest toughness among creatures you control" (CR 107.3a, 601.2b).
+fn toughness_bounds_x(c: &Value) -> bool {
+    let test = field(args(c), "test");
+    let most = field(args(test), "value");
+    let of = field(args(most), "objects");
+    kind(c) == Some("Compare")
+        && kind(field(args(c), "left")) == Some("AnnouncedX")
+        && kind(test) == Some("Compare")
+        && field(args(test), "comparison").str() == Some("LessOrEqual")
+        && kind(most) == Some("Aggregate")
+        && field(args(most), "aggregation").str() == Some("Maximum")
+        && field(args(most), "property").str() == Some("Toughness")
+        && kind(of) == Some("Zone")
+        && field(field(args(of), "scope"), "Shared").str() == Some("Battlefield")
+        && filter::filter(field(args(of), "filter")).is_ok_and(|f| f == your_creatures())
+}
+
+/// A creature you control.
+fn your_creatures() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ])
+}
+
 /// `Require(condition)` (CR 601.3).
 pub(super) fn require(condition: &Value) -> Result<Casting, Refusal> {
     if when_attacked(condition) {
         return Ok(Casting::OnlyWhenAttacked);
+    }
+    if toughness_bounds_x(condition) {
+        return Ok(Casting::XAtMostToughness);
     }
     if let Some(w) = period::window(condition) {
         return Ok(Casting::OnlyCombatWindow(w));

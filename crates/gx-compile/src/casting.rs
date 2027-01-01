@@ -239,6 +239,7 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
             | CostPart::RevealHand
             | CostPart::PayEnergy(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::Behold(..)
             | CostPart::RemoveCounters {
                 from: ObjSet::Zone { .. },
                 ..
@@ -440,6 +441,7 @@ pub(crate) fn row_with_watches(
         | Casting::WarpRider
         | Casting::SneakRider
         | Casting::FlashUntilCleanup
+        | Casting::XAtMostToughness
         | Casting::OptionalOr(..)
         | Casting::OptionalEach(..)
         | Casting::AltKeyword(_) => return pushed(x, st, rows),
@@ -461,6 +463,7 @@ pub(crate) fn row_with_watches(
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
         // one permission a face.
         Casting::FlashFor(m) => flash_for(m, rows)?,
+        Casting::FlashWith(p) => flash_with(p, st, rows)?,
         Casting::OnlyAfterTurn(n) => after_turn(*n, rows)?,
         // CR 601.3, 508.1: a restriction that every way to cast the card reads.
         Casting::OnlyWhenAttacked => flag_only(flag::WHEN_ATTACKED, 0),
@@ -484,6 +487,7 @@ pub(crate) fn row_with_watches(
 /// 702.152a, 702.27a).
 fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     match x {
+        Casting::XAtMostToughness => xlife::at_most_toughness(rows),
         Casting::FlashUntilCleanup => flash_until_cleanup(rows),
         Casting::Convoke => tap_pay(
             rows,
@@ -540,6 +544,21 @@ fn flash_for(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Ref
         flags: flag::FLASH_FOR,
         pips: pips_of(m)?,
         ..Default::default()
+    })
+}
+
+/// [`flash_for`] with a part that is no mana, never beside a required one: a cast asks for one of the two there
+/// (`gx-core` `cast::costs::own_legs`).
+fn flash_with(part: &CostPart, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusal> {
+    let beside = |r: &prog::Casting| {
+        r.choice() || r.per_target() || r.flags & flag::ADDITIONAL != 0 && r.alt.kind != 0
+    };
+    if rows.records.iter().any(beside) {
+        return Err("engine:flash cost".into());
+    }
+    Ok(prog::Casting {
+        alt: crate::layout::parts::leg(part, st)?,
+        ..flash_for(&[], rows)?
     })
 }
 

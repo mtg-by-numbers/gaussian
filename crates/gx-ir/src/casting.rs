@@ -138,6 +138,12 @@ pub enum Casting {
     /// only when the permission is used ("You may cast this spell as though
     /// it had flash if you pay {2} more to cast it").
     FlashFor(Pips),
+    /// CR 601.2b, 107.3a: the X announced can't be greater than the greatest toughness among creatures its caster
+    /// controls.
+    XAtMostToughness,
+    /// CR 601.3c, 702.8a: [`FlashFor`](Self::FlashFor) for a cost that is no mana ("if you behold a Dragon as an
+    /// additional cost to cast it").
+    FlashWith(Box<crate::cost::CostPart>),
     // Rules chunk r33 (IR 199, D-LABEL)
     /// CR 702.109a: dash's rider on the face's one alternative cost: "If
     /// this spell's dash cost was paid, return the permanent this spell

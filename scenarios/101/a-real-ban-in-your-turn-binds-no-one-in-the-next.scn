@@ -1,0 +1,25 @@
+# In another player's turn the ban is over: that player activates what any player may, of whosever creature (CR 602.5,
+# 102.1).
+scenario a-real-ban-in-your-turn-binds-no-one-in-the-next
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate mana static oracle multiplayer
+def "Stand-in Ban" oracle c749f23c-40c0-4159-b84c-a70cbb062c14
+def "Stand-in Tusker" oracle 0a73b4da-9b5c-480e-b58b-6a82a52ea71e
+
+[setup]
+card p1 battlefield "Stand-in Ban" as @ban
+card p1 battlefield "Stand-in Tusker" as @mine
+mana p2 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+decision p2 priority
+offered activate @mine 0

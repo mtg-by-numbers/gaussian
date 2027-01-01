@@ -100,7 +100,7 @@ fn terms(key: u16) -> (Vec<String>, Vec<String>) {
     if class != 0 && !mana_rider::is_rider(class) {
         restrictions.push(format!("restricted, class {class}"));
     }
-    if mana::attr(key) & mana::GENERIC == 0 {
+    if !mana::generic(mana::attr(key)) {
         restrictions.push("not for generic costs".into());
     }
     if mana_rider::is_rider(class) && !mana_rider::persists(class) {

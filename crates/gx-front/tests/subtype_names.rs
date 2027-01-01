@@ -208,7 +208,7 @@ fn card_characteristics_and_other_subtype_sites_normalize() {
     assert!(creature.abilities.iter().any(|a| matches!(
         a,
         Ability::Activated { cost, .. }
-            if cost.parts.contains(&CostPart::Behold(Filter::Subtype("Time Lord".to_owned())))
+            if cost.parts.contains(&CostPart::Behold(Filter::Subtype("Time Lord".to_owned()), 1))
     )));
 
     let land = lower(&face(

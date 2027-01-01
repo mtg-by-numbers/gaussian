@@ -4,7 +4,7 @@
 //! the sacrificed object's power, toughness or mana value as the ability's X
 //! (CR 400.7j); a leg that may take the source lets it pay for itself unless
 //! its filter excludes it (CR 109.2). The self-move legs
-//! ([`MOVE_SELF`], [`MOVE_SELF_EXILE`]) take the ability's own source away as
+//! ([`MOVE_SELF`], [`MOVE_SELF_EXILE`], [`MOVE_SELF_BOTTOM`]) take the ability's own source away as
 //! the cost is paid (CR 118.3, 602.2b), so its effect reads the source's
 //! last-known information (CR 608.2h).
 
@@ -43,6 +43,8 @@ pub use crate::part::LOYALTY_REMOVE_X;
 /// no filter, so no `Choose` decision; the source is gone before the ability
 /// resolves, which reads its last-known information (CR 608.2h).
 pub use crate::part::MOVE_SELF;
+/// [`MOVE_SELF`], to the bottom of its owner's library (CR 118.3, 401.7).
+pub use crate::part::MOVE_SELF_BOTTOM;
 /// [`MOVE_SELF`], to exile (CR 118.3, 406.2).
 pub use crate::part::MOVE_SELF_EXILE;
 /// Activate only once (CR 602.5b): tracked per object and ability for the
@@ -207,6 +209,9 @@ pub use crate::part::EXERT_SELF;
 /// exiled only graveyard cards are offered; a graveyard card passes whatever
 /// the filter says, which only tests a permanent (CR 701.61a).
 pub use crate::part::FORAGE;
+/// Get counters as a player (CR 122.1f, 122.6): how many in the low byte of [`Leg::n`](crate::spell::Leg::n), the
+/// kind in the high one.
+pub use crate::part::GET_COUNTERS;
 /// Activate no more than `n` times each turn (CR 602.5, 602.5b): tracked on
 /// the object and the ability, freed when the turn ends, and paid as the
 /// ability is activated by one more use. `n` is 1 to
@@ -284,6 +289,9 @@ pub use crate::part::TAP_POWER_SADDLE;
 /// cost. Read at the cost stage as a [`crate::spell::leg::LIFE`] of that many; `n` is 1.
 pub use crate::part::LIFE_X;
 
+/// Blight X, the X announced with the spell and at most the greatest toughness among the caster's creatures (CR
+/// 107.3a, 701.68a).
+pub use crate::part::BLIGHT_X;
 /// Discard as many cards as the X the caster announces for a spell, though no
 /// `{X}` of its mana cost shows it (CR 107.3a, 601.2b, 701.9a): an additional
 /// cost of a spell. Read at the cost stage as a [`crate::spell::leg::DISCARD`]
@@ -366,9 +374,12 @@ pub const ANYONE: u16 = 0x0200;
 
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,
-/// permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record), or mana with helpers ([`HELPED_X`]).
+/// permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record), counters ([`BLIGHT_X`]), or mana with helpers ([`HELPED_X`]).
 pub const fn pays_x(k: u8) -> bool {
-    k == HELPED_X || k == LIFE_X || k == DISCARD_X || k == EXILE_GY_X || k == SACRIFICE_X
+    matches!(
+        k,
+        HELPED_X | LIFE_X | DISCARD_X | EXILE_GY_X | SACRIFICE_X | BLIGHT_X
+    )
 }
 
 /// Whether `k` is a tap-for-total-power leg: crew's, saddle's or another ability's (CR 702.122a,

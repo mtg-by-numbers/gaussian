@@ -113,8 +113,8 @@ impl Deck {
     }
     fn admit(&mut self) -> u128 {
         if self.rarely(15) {
-            let ability = self.often(50);
-            typed::bits([7 + self.below(2)], false, ability).expect("one rank")
+            let kind = if self.often(50) { typed::ABILITY } else { typed::SPELL };
+            typed::bits([7 + self.below(2)], false, Some(kind)).expect("one rank")
         } else if self.rarely(15) {
             1 << 3 | 1 << 77
         } else if self.often(40) {

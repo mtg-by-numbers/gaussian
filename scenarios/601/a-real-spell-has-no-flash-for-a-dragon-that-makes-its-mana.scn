@@ -1,0 +1,29 @@
+# The one Dragon to behold is a card in hand, and a mana ability has to discard it for the last mana
+# (CR 601.2g, 601.2h, 601.3c): in another player's turn the spell can't be cast.
+scenario a-real-spell-has-no-flash-for-a-dragon-that-makes-its-mana
+cites 601.3c
+source cr-rule 601.3c
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Breath" oracle 82aa1402-4b1c-4343-aba5-dd3271cc1ac5
+def "Stand-in Wyrm" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Imp" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+
+[setup]
+card p1 hand "Stand-in Breath" as @breath
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Wyrm" as @egg
+card p1 battlefield "Stand-in Imp" as @imp
+mana p1 {R}
+turn p2 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[expect]
+decision p1 priority
+not-castable @breath

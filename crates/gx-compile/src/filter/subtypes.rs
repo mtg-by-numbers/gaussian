@@ -24,6 +24,8 @@ pub const EXTRA_NAME_CAP: u16 = 0x2FFF;
 pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
     mana: std::cell::RefCell<Vec<gx_prog::mana_only::Row>>,
+    /// What its mana of a chosen type is for ([`Self::typed_mana_row`]).
+    typed_mana: std::cell::RefCell<Vec<gx_prog::mana_only::Typed>>,
     /// What the program's cards ask about where mana came from ([`Self::mana_source`]).
     sources: std::cell::RefCell<Vec<gx_prog::filter::Filter>>,
     /// The rare counter names its cards use ([`Self::rare_counter`]), each at its place.
@@ -75,10 +77,30 @@ impl Subtypes {
         Ok(class(k as u8))
     }
 
+    /// The place of `row` among the program's rows of mana of a chosen type (`Program::typed_mana`), one for each
+    /// distinct row in compile order. A fourth refuses `compile:mana chosen type`.
+    pub fn typed_mana_row(&self, row: gx_prog::mana_only::Typed) -> Result<u8, Refusal> {
+        let mut list = self.typed_mana.borrow_mut();
+        let k = list.iter().position(|x| *x == row).unwrap_or(list.len());
+        if k >= gx_prog::mana_only::TYPED_ROWS {
+            return Err("compile:mana chosen type".to_owned());
+        }
+        if k == list.len() {
+            list.push(row);
+        }
+        Ok(k as u8)
+    }
+
+    /// The program's rows of mana of a chosen type ([`Self::typed_mana_row`]).
+    pub fn typed_mana(&self) -> Vec<gx_prog::mana_only::Typed> {
+        self.typed_mana.borrow().clone()
+    }
+
     /// Empties the rows of what restricted mana may be spent on, and nothing else: for one that judges card after
     /// card, each as a program of its own would. Never between two cards of one program, whose classes would mix.
     pub fn next_judged(&self) {
         self.mana.borrow_mut().clear();
+        self.typed_mana.borrow_mut().clear();
         self.sources.borrow_mut().clear();
         self.rare_counters.borrow_mut().clear();
     }

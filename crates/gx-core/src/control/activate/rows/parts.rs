@@ -412,7 +412,7 @@ const fn goes(p: Part) -> Goes {
         To::Stays => Goes::Stays,
         To::Sacrificed | To::Discarded | To::Forage => Goes::Yard,
         To::Hand => Goes::Hand,
-        To::Exile | To::Library => Goes::Away,
+        To::Exile | To::Library | To::Bottom => Goes::Away,
     }
 }
 

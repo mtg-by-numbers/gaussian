@@ -768,6 +768,11 @@ pub trait Program {
     fn chosen_type_mana(&self) -> bool {
         false
     }
+    /// What the mana limited to the type its source chose is for, at most three rows
+    /// (`mana::typed_row`, CR 106.6).
+    fn typed_mana(&self) -> &[gx_prog::mana_only::Typed] {
+        &[]
+    }
     /// Whether subtype `id` is a creature type for changeling and
     /// `ALL_CREATURE_TYPES` (CR 205.3m, 702.73a). Consults [`Self::subtype_types`]
     /// when non-zero; falls back to excluding basic land subtypes otherwise.

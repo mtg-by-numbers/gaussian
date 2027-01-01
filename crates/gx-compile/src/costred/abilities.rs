@@ -2,7 +2,7 @@
 //! 118.7): the one a change of spell costs has, marked [`flag::ABILITIES`], with the sort of ability in `which`.
 //!
 //! Refused by name: coloured mana, a number that is counted, and a target of any other ability than equip, which has
-//! one target.
+//! one target, or together with a floor.
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -46,6 +46,10 @@ pub(super) fn row(
         Filter::HasTargetMatching(of) => (&**of, flag::TARGETING),
         f => (f, 0),
     };
+    // CR 601.2f: what a floor keeps is known before the target is (`gx-core` `activate::costs::reduce`).
+    if floor != 0 && targeting != 0 {
+        return Err("engine:ability cost floor by target".into());
+    }
     rows.mods.push(costmod::CostMod {
         flags: who_of(m.who)
             | flag::ABILITIES

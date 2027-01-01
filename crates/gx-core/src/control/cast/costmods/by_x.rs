@@ -169,7 +169,11 @@ fn admits_steady<G: GameStore>(
     if !restricted || per == 0 || gx_state::mutant::on("restricted-mana-reads-x-as-zero") {
         return 0;
     }
-    let atoms = prog.mana_only().iter().filter_map(|r| r.spells.as_ref());
+    let atoms = prog
+        .mana_only()
+        .iter()
+        .chain(prog.typed_mana().iter().map(|r| &r.of_type))
+        .filter_map(|r| r.spells.as_ref());
     let atoms = atoms.flat_map(|f| f.atoms.iter().take(usize::from(f.atoms_n)));
     let top = atoms
         .filter(|a| a.kind == atom::MANA_VALUE)

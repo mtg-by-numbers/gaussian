@@ -246,8 +246,9 @@ pub enum CostPart {
     LoyaltyX,
     /// Pay any one of these costs (CR 118.8).
     OneOf(Vec<Cost>),
-    /// Reveal a card passing the filter from your hand (CR 701.4).
-    Behold(Filter),
+    /// Behold this many different objects that pass the filter: permanents you control and cards you reveal from
+    /// your hand (CR 701.4a).
+    Behold(Filter, u8),
     // M1c pay-any (D-LABEL)
     /// Pay this mana cost any number of times, the number picked as the
     /// payment is made ("pay any amount of {R}", CR 107.1b, 118.1).
@@ -364,6 +365,13 @@ pub enum CostPart {
     PutCountersOn {
         /// What the chosen permanent must be.
         filter: Filter,
+        /// The kind.
+        counter: Counter,
+        /// How many, 1 to 255.
+        count: u8,
+    },
+    /// The payer gets `count` counters of a kind a player can have (CR 118.3, 122.1f, 122.6).
+    GetCounters {
         /// The kind.
         counter: Counter,
         /// How many, 1 to 255.

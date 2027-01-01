@@ -61,6 +61,8 @@ group! {
     ActivationBanUnread,
     /// Such a ban during combat holds in every phase (CR 506.1).
     CombatBanAlways,
+    /// Such a ban during its controller's turn holds in every turn (CR 102.1).
+    OwnTurnBanAlways,
     /// A rule about objects does not read what was chosen for its permanent (CR 607.2d).
     ObjectRuleReadsNoChoice,
     /// "Can't crew" is not read (CR 702.122d).
@@ -159,6 +161,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UntapLimitOnAnything, "untap-limit-on-anything"),
     (M::ActivationBanUnread, "activation-ban-unread"),
     (M::CombatBanAlways, "combat-ban-always"),
+    (M::OwnTurnBanAlways, "own-turn-ban-always"),
     (M::ObjectRuleReadsNoChoice, "object-rule-reads-no-choice"),
     (M::CrewBanUnread, "crew-ban-unread"),
     (M::TapByToughnessUnread, "tap-by-toughness-unread"),
@@ -419,11 +422,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::CombatBanAlways, &["506.1"], &[COMBAT_INSTANTS]),
+    (M::OwnTurnBanAlways, &["101.2"], &["a-real-ban-in-your-turn-binds-no-one-in-the-next"]),
     (
         M::ActivationBanUnread,
         &["101.2", "606.1", "607.2", "702.29a"],
         &[
             COMBAT_INSTANTS,
+            "a-real-ban-in-your-turn-binds-the-opponents-alone",
             "a-real-ban-on-abilities-of-creatures-leaves-their-mana-abilities",
             "a-real-ability-on-the-stack-resolves-though-its-creatures-may-use-none-now",
             "a-real-ban-on-a-chosen-name-reaches-a-card-in-a-hand",
@@ -583,6 +588,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UntapLimitOnAnything, "gx-core::control::step"),
     (M::ActivationBanUnread, "gx-core::control::player_rules"),
     (M::CombatBanAlways, "gx-core::control::player_rules"),
+    (M::OwnTurnBanAlways, "gx-core::control::player_rules"),
     (M::ObjectRuleReadsNoChoice, "gx-core::control::player_rules"),
     (M::CrewBanUnread, "gx-core::control::player_rules"),
     (M::TapByToughnessUnread, "gx-core::control::player_rules"),

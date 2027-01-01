@@ -92,6 +92,7 @@ fn takes_nothing(k: u8) -> bool {
                 | leg::REMOVE_COUNTERS_SELF
                 | spell_legs::MOVE_SELF
                 | spell_legs::MOVE_SELF_EXILE
+                | spell_legs::MOVE_SELF_BOTTOM
                 | spell_legs::UNTAP_SELF
         )
 }

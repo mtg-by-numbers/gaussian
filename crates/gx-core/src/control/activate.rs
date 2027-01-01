@@ -486,10 +486,9 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
-    // CR 101.2, 602.5: a rule against activating it. None of them is about a mana ability.
+    // CR 101.2, 602.5: a rule against activating it.
     let prog = cx.env.derive.prog;
-    if !ab.mana
-        && player_rules::may_ban(prog)
+    if player_rules::may_ban(prog)
         && player_rules::unusable(prog, cx.g, &cx.d.view(), (seat, usize::from(slot)), ab)
     {
         return Ok(false);

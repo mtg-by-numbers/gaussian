@@ -16,6 +16,12 @@ group! {
     /// The unit pays a Kindred spell of the type, which is no creature spell (wrong, CR 106.6,
     /// 308.1). Engine point `chosen-mana-pays-kindred`.
     PaysKindred,
+    /// A unit for spells of the type with other words beside pays whatever is of the type (wrong,
+    /// CR 106.6). Engine point `typed-mana-row-pays-its-type`.
+    RowPaysItsType,
+    /// A unit that pays some spells of any type beside those of its own pays only its own (wrong,
+    /// CR 106.6). Engine point `typed-mana-other-spells-lost`.
+    OtherSpellsLost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +29,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PaysAnyCreature, "chosen-mana-pays-any-creature"),
     (M::FollowsSource, "chosen-mana-follows-source"),
     (M::PaysKindred, "chosen-mana-pays-kindred"),
+    (M::RowPaysItsType, "typed-mana-row-pays-its-type"),
+    (M::OtherSpellsLost, "typed-mana-other-spells-lost"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -45,6 +53,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["106.6"],
         &["mana-of-a-chosen-type-pays-only-creature-spells-of-it"],
     ),
+    (
+        M::RowPaysItsType,
+        &["106.6"],
+        &["mana-for-a-creature-spell-of-a-chosen-type-is-not-for-an-instant-of-it"],
+    ),
+    (
+        M::OtherSpellsLost,
+        &["106.6"],
+        &["mana-for-a-chosen-type-or-a-legend-pays-both-and-no-other"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -52,4 +70,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PaysAnyCreature, "gx-core::mana::typed"),
     (M::FollowsSource, "gx-core::mana::typed"),
     (M::PaysKindred, "gx-core::control::admit"),
+    (M::RowPaysItsType, "gx-core::control::admit"),
+    (M::OtherSpellsLost, "gx-core::control::admit"),
 ];

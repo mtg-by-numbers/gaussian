@@ -11,12 +11,15 @@
 //! the window, or one another permission allows ([`super::flash::ok`]),
 //! pays the printed cost.
 //!
+//! A record can have a part that is no mana instead ("if you behold a Dragon"): [`wanted`] while the card is
+//! listed, [`leg`] as stage `COSTS` pays it.
+//!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use core::mem::offset_of;
 
 use gx_prog::casting::{Casting, rider};
-use gx_prog::spell::{Pips, Spell, Timing};
+use gx_prog::spell::{Leg, Pips, Spell, Timing};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -24,8 +27,8 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_view::derive::Program;
 
 use super::flag::FLASH_FOR;
-use super::{Listing, header_byte, main_phase, stack_empty};
-use crate::control::{Ctx, GameStore, StepError};
+use super::{FLAGS, Listing, header_byte, main_phase, stack_empty};
+use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
 /// The flash-for record of face `face` of `card`, if it has one.
 fn record(prog: &dyn Program, (card, face): (u16, u8)) -> Option<&Casting> {
@@ -75,6 +78,66 @@ pub(super) fn timely<
         || (records && listed(cx, (seat, slot), card_face, spell, own)?))
 }
 
+/// Whether `rec` is a permission of this kind with a part that is no mana: few cards have one, and every listing asks.
+#[inline]
+pub(super) fn beside(rec: &Casting) -> bool {
+    rec.flash_for() && rec.alt.kind != 0
+}
+
+/// The part, that is no mana, of the record's cost ([`Casting::alt`]), if it has one.
+fn part_of(rec: &Casting) -> Option<Leg> {
+    Some(rec.alt).filter(|l| l.kind != 0)
+}
+
+/// The part, that is no mana, which a cast of the card `(card, face)` in `slot` by `seat` would pay now to be cast as
+/// though it had flash: `None` where it needs no such permission, so [`timely`] holds without it.
+#[cold]
+#[inline(never)]
+pub(super) fn wanted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    recs: &[Casting],
+) -> Result<Option<Leg>, StepError> {
+    let Some(l) = recs.iter().find(|c| c.flash_for()).and_then(part_of) else {
+        return Ok(None);
+    };
+    let asked = super::flash::Asked {
+        slot,
+        card,
+        face,
+        down: None,
+    };
+    let free = memo.sorcery_ok(cx, seat, asked)?
+        || super::origin::exile_rule::flash(cx, seat, (slot, face));
+    Ok((!free).then_some(l))
+}
+
+/// The part, that is no mana, that the cast in frame `f` of the card in `slot` pays for the permission it used
+/// (CR 601.2b, 601.2h, 601.3c).
+pub(super) fn leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    slot: u16,
+) -> Option<Leg> {
+    // Engine point: the permission costs nothing beside mana.
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & FLASH_FOR == 0
+        || gx_state::mutant::on("flash-for-part-unpaid")
+    {
+        return None;
+    }
+    let s = cx.g.regions().slots.get(usize::from(slot))?;
+    let of = (s.card, s.face);
+    record(cx.env.derive.prog, of).and_then(part_of)
+}
+
 /// The listing outside the sorcery-timing window (CR 601.3c): `true` when
 /// face `face` of `card` has a flash-for record whose condition, if it has one
 /// (`affinity::holds`), holds for `seat`, with `own` taking `spell`
@@ -95,6 +158,15 @@ fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if !super::affinity::holds(cx, (seat, slot), card_face, rec)? {
         return Ok(false);
+    }
+    // CR 601.2b, 118.3: a part that cannot be paid cannot be chosen.
+    if let Some(l) = part_of(rec) {
+        let o = super::required_cost::slot_obj(cx, slot);
+        if !super::required_cost::leg_payable(cx, o, seat, &l)?
+            && !gx_state::mutant::on("flash-for-part-unasked")
+        {
+            return Ok(false);
+        }
     }
     let mut s = *spell;
     plus(&mut s.additional, &rec.pips);

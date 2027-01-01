@@ -162,8 +162,8 @@ pub(super) fn combat_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// chose (`crate::mana::typed`; CR 106.6, 205.3m, 702.73a) for a creature spell
 /// (or, with `ability`, an ability of a creature) of printed or current
 /// subtypes `subs`, every creature type when `all`: 0 for a program without such
-/// mana or an object that is no creature (a Kindred spell is no creature
-/// spell). More than five creature types is a capacity stall.
+/// mana; without a kind bit, which only a row of `Program::typed_mana` pays, for an object that
+/// is no creature (a Kindred spell is no creature spell). More than five creature types is a capacity stall.
 pub fn typed_bits(
     prog: &dyn Program,
     types: u16,
@@ -173,12 +173,15 @@ pub fn typed_bits(
 ) -> Result<u128, StepError> {
     // The wrong engine takes a Kindred spell of a creature type for a creature spell.
     let creature = types & ty::CREATURE != 0 || gx_state::mutant::on("chosen-mana-pays-kindred");
-    if !prog.chosen_type_mana() || !creature {
+    // CR 106.6: a row may name spells and sources that are no creatures.
+    if !prog.chosen_type_mana() || !creature && prog.typed_mana().is_empty() {
         return Ok(0);
     }
+    use crate::mana::typed::{ABILITY, SPELL};
+    let kind = creature.then_some(if ability { ABILITY } else { SPELL });
     let ranks = subs.iter().map(|&id| prog.creature_rank(id));
     let asks = crate::mana::typed::asks(prog.typed_mana_asks());
-    let bits = crate::mana::typed::bits(ranks, all, ability);
+    let bits = crate::mana::typed::bits(ranks, all, kind);
     bits.map(|b| b | asks).ok_or_else(|| {
         StepError::Stall(gx_state::journal::CapacityExceeded {
             what: gx_state::journal::Capacity::TypedMana,
@@ -207,7 +210,7 @@ pub fn typed_source(
     let m = typed_bits(prog, types, subs, all, true)?;
     // The wrong engine treats a card in a hand like a permanent.
     let off = !on_bf && !gx_state::mutant::on("chosen-mana-ability-zone-ignored");
-    Ok(if off && m != 0 {
+    Ok(if off && m >> crate::mana::typed::ABILITY & 1 != 0 {
         m | 1u128 << crate::mana::typed::SPELL
     } else {
         m

@@ -142,7 +142,7 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let b = m.trailing_zeros() as usize;
         m &= m - 1;
         let si = base + b;
-        let (st, mut on) = live_slot(&v, slots.get(si), bf, si);
+        let (st, mut on) = live_slot(&v, slots.get(si), bf, (si, mana));
         if on && let Some(c) = want.as_deref_mut().and_then(|w| w.get_mut(b)) {
             let tapped = st & status::TAPPED != 0 && !super::pay::tapped_haste_point(&v, si);
             *c = act_sets::to_decode(&v, si, mana, tapped);
@@ -153,15 +153,16 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     live
 }
 
-/// The status of the permanent in slot `si`, and whether its abilities may be
-/// activated: it is on the battlefield (zone `bf`), phased in, and not detained.
+/// The status of the permanent in slot `si`, and whether its abilities, its mana
+/// abilities with `mana`, may be activated: it is on the battlefield (zone `bf`), phased in, and not detained.
 #[inline(always)]
-fn live_slot(v: &View<'_>, s: Option<&Slot>, bf: u8, si: usize) -> (u16, bool) {
+fn live_slot(v: &View<'_>, s: Option<&Slot>, bf: u8, (si, mana): (usize, bool)) -> (u16, bool) {
     let st = s
         .filter(|s| s.zone == bf)
         .map_or(status::PHASED_OUT, |s| s.status);
-    // CR 701.35a: a detained permanent's abilities can't be activated.
-    let on = st & status::PHASED_OUT == 0 && !gx_view::chars::cant_activate(v, si);
+    // CR 701.35a, 602.5: a detained permanent's abilities can't be activated, nor the mana abilities of one that a
+    // rule keeps from them.
+    let on = st & status::PHASED_OUT == 0 && !gx_view::chars::cant_activate(v, si, mana);
     (st, on)
 }
 
@@ -206,7 +207,7 @@ fn want_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> u64 {
     let v = cx.d.view();
     let r = cx.g.regions();
-    let (st, on) = live_slot(&v, r.slots.get(si), zone::battlefield(r.n), si);
+    let (st, on) = live_slot(&v, r.slots.get(si), zone::battlefield(r.n), (si, mana));
     if !on {
         return 0;
     }

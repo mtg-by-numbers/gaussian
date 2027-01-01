@@ -138,7 +138,7 @@ fn payment_chosen_lowers_to_paid() {
 }
 
 /// CR 701.4a: "you may behold a Dragon" (`71cb48e2`) is a payment whose one
-/// part is `CostPart::Behold` with the type as its quality; a count past one
+/// part is `CostPart::Behold` with the type as its quality and the count; none
 /// keeps a refusal by name.
 #[test]
 fn a_behold_is_a_part() {
@@ -147,13 +147,18 @@ fn a_behold_is_a_part() {
     let Effect::Pay(p) = e else { panic!("{e:?}") };
     assert_eq!(
         p.cost.parts,
-        vec![CostPart::Behold(gx_ir::filter::Filter::Subtype(
-            "Dragon".into()
-        ))]
+        vec![CostPart::Behold(
+            gx_ir::filter::Filter::Subtype("Dragon".into()),
+            1
+        )]
     );
     let two = parts.replace(r#""args":1,"kind""#, r#""args":2,"kind""#);
+    let e = ability::effect(&op(YOU, true, &two)).expect("lowers");
+    let Effect::Pay(p) = e else { panic!("{e:?}") };
+    assert!(matches!(p.cost.parts[..], [CostPart::Behold(_, 2)]));
+    let none = parts.replace(r#""args":1,"kind""#, r#""args":0,"kind""#);
     assert_eq!(
-        ability::effect(&op(YOU, true, &two)).err().as_deref(),
+        ability::effect(&op(YOU, true, &none)).err().as_deref(),
         Some("shape:behold count")
     );
 }

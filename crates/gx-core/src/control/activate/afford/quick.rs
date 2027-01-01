@@ -134,7 +134,10 @@ fn hurts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// could take the life first; what the source itself takes, [`quick`] keeps apart ([`hurts`]).
 pub(super) fn lone(prog: &dyn Program, ab: &Ability<'_>) -> bool {
     ab.costs.iter().all(|l| match l.kind {
-        leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => true,
+        leg::SACRIFICE_SELF
+        | spell_legs::MOVE_SELF
+        | spell_legs::MOVE_SELF_EXILE
+        | spell_legs::MOVE_SELF_BOTTOM => true,
         leg::LIFE => !prog.has_mana_trigger(),
         _ => question::passive(l),
     })

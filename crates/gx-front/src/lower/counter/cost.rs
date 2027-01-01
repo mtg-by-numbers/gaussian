@@ -20,14 +20,19 @@ pub(in crate::lower) fn part(op: &str, a: &Value) -> Option<Result<CostPart, Ref
     }
 }
 
-/// One placement that puts a constant number of counters on the source, or on one permanent the
-/// payer chooses ([`chosen`]).
+/// One placement that puts a constant number of counters on the source, on one permanent the
+/// payer chooses ([`chosen`]), or on the payer.
 fn put(a: &Value) -> Option<Result<CostPart, Refusal>> {
     let [p] = a.arr()? else {
         return None;
     };
-    let kind = object_kind(p.get("kind").unwrap_or(&Value::Null)).ok()?;
     let count = constant(p.get("amount").unwrap_or(&Value::Null));
+    if payer_only(p.get("recipients").unwrap_or(&Value::Null)) && null(p.get("selection")) {
+        let counter = super::kind(p.get("kind").unwrap_or(&Value::Null)).ok()?;
+        let get = |count| CostPart::GetCounters { counter, count };
+        return counter.on_player().then(|| count.map(get));
+    }
+    let kind = object_kind(p.get("kind").unwrap_or(&Value::Null)).ok()?;
     if source_only(p.get("recipients").unwrap_or(&Value::Null)) && null(p.get("selection")) {
         return Some(count.map(|count| CostPart::PutCountersOnSource { kind, count }));
     }
@@ -159,6 +164,13 @@ fn controller_or_null(p: Option<&Value>) -> bool {
         Some("One") => kind(args(p)) == Some("AbilityController"),
         _ => false,
     }
+}
+
+/// Whether a `Recipients` names exactly the player who pays for a ward (CR 702.21a).
+fn payer_only(r: &Value) -> bool {
+    kind(r) == Some("Players")
+        && kind(args(r)) == Some("One")
+        && kind(args(args(r))) == Some("WardPayer")
 }
 
 /// Whether a `Recipients` names exactly the source.

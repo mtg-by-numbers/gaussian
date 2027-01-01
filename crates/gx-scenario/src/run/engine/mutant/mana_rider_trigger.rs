@@ -85,7 +85,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LimitedManaGivesNothing,
         &["106.6"],
-        &["a-real-sprouts-mana-makes-a-legendary-spell-uncounterable"],
+        &[
+            "a-real-sprouts-mana-makes-a-legendary-spell-uncounterable",
+            "mana-of-a-chosen-type-makes-its-creature-spell-uncounterable",
+        ],
     ),
 ];
 

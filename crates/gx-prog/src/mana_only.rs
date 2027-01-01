@@ -100,6 +100,25 @@ impl Row {
     }
 }
 
+/// The attribute nibble of a mana word of row `k` of `Program::typed_mana` (`gx_state::event::mana::typed_row`).
+#[must_use]
+pub const fn typed_attr(k: u8) -> u16 {
+    (k as u16 + 1) << 2
+}
+
+/// The most rows of `Program::typed_mana`.
+pub const TYPED_ROWS: usize = 3;
+
+/// What mana of the creature type its source chose may be spent on, where the unit's attributes have no name for
+/// it (CR 106.6, 205.3m, 607.2d).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Typed {
+    /// The spells and sources it pays for if they are of the type; what it gives such a spell.
+    pub of_type: Row,
+    /// The spells it pays for whatever their types.
+    pub any: Option<Filter>,
+}
+
 impl Row {
     /// Whether two copies of one card may differ in what this row says of them as spells: it reads something
     /// besides the printed types, colours, mana value and subtypes (the zone a spell is cast from, whose card it

@@ -37,6 +37,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::PayEnergyAnyAmount
             | CostPart::PayEnergyOneOrMore
             | CostPart::CollectEvidence(_)
+            | CostPart::GetCounters { .. }
             | CostPart::Blight(_) => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
@@ -75,7 +76,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                     cost(x, seen);
                 }
             }
-            CostPart::Behold(f) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
+            CostPart::Behold(f, _) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
         }
     }
 }

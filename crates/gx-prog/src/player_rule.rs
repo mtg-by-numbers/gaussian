@@ -386,6 +386,8 @@ pub mod unusable {
 
     /// The bit for a ban that holds only during combat (CR 506.1).
     pub const IN_COMBAT: u8 = 1;
+    /// The bit for a ban that holds only during its controller's turn (CR 102.1).
+    pub const YOUR_TURN: u8 = 2;
 
     /// `n` of the abilities `which`, without a condition.
     pub const fn pack(which: u8) -> u8 {

@@ -42,7 +42,7 @@ fn without_other(f: &Filter) -> Filter {
 /// A move cost leg (CR 118.3, 602.2b): a permanent the activator controls
 /// returns to its owner's hand (CR 400.3) or is exiled (CR 406.2), the
 /// activator choosing; or the ability's own source does, one object and no
-/// choice (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, CR 602.2b, 608.2h).
+/// choice (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, `::MOVE_SELF_BOTTOM`, CR 602.2b, 608.2h).
 /// "Another" is a filter atom the payment reads against the source (CR 109.2);
 /// moving more than the source itself, other zones and other destinations stay
 /// refused.
@@ -61,16 +61,18 @@ pub(crate) fn move_leg(
     // CR 602.2b: "exile this" / "return this to its owner's hand" moves the
     // source, which the activator chose nothing for; the ability's effect
     // then reads its last-known information (CR 608.2h).
-    if let (ObjSet::One(ObjRef::Source), Destination::Hand | Destination::Exile) = (set, to) {
+    let own = match to {
+        Destination::Hand => Some(gx_prog::spell_legs::MOVE_SELF),
+        Destination::Exile => Some(gx_prog::spell_legs::MOVE_SELF_EXILE),
+        Destination::LibraryBottom => Some(gx_prog::spell_legs::MOVE_SELF_BOTTOM),
+        _ => None,
+    };
+    if let (ObjSet::One(ObjRef::Source), Some(kind)) = (set, own) {
         if count != 1 {
             return Err("engine:cost move source count".into());
         }
         return Ok(spell::Leg {
-            kind: if to == Destination::Hand {
-                gx_prog::spell_legs::MOVE_SELF
-            } else {
-                gx_prog::spell_legs::MOVE_SELF_EXILE
-            },
+            kind,
             n: 1,
             filter: gx_prog::filter::Filter::ANY,
         });
@@ -290,6 +292,7 @@ pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
                 | spell_legs::SACRIFICE_ALL
                 | spell_legs::MOVE_SELF
                 | spell_legs::MOVE_SELF_EXILE
+                | spell_legs::MOVE_SELF_BOTTOM
         )
     });
 }
@@ -513,16 +516,15 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
+        CostPart::GetCounters { counter, count } => get_leg(*counter, *count)?,
         CostPart::Blight(_)
         | CostPart::RemoveCountersFrom { .. }
         | CostPart::PutCountersOn { .. } => kw_leg(part, st)?,
         CostPart::MoveAll { set, to } => move_all_leg(set, *to, st)?,
         CostPart::OneOf(opts) => forage_leg(opts, st)?,
-        CostPart::Behold(f) => behold_leg(f, st)?,
+        CostPart::Behold(f, n) => behold_leg(f, *n, st)?,
         // CR 701.20a: any number of them is none at least.
-        CostPart::RevealCards { count, filter } => {
-            reveal_leg(count.map_or(0, u16::from), filter, st)?
-        }
+        CostPart::RevealCards { count, filter } => reveal_leg(*count, filter, st)?,
         other => return Err(part_reason(other).into()),
     })
 }
@@ -551,13 +553,29 @@ fn remove_self_leg(
     })
 }
 
-/// A behold or reveal cost (CR 701.4a, 702.57b): one beheld object of a
+/// Counters that the payer gets (CR 118.3, 122.1f): how many in the low byte, their kind in the high one.
+fn get_leg(counter: gx_ir::effect::Counter, count: u8) -> Result<spell::Leg, Refusal> {
+    let kind = crate::routine::counter::seat_of(counter)?;
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::GET_COUNTERS,
+        n: u16::from(count) | u16::from(kind) << 8,
+        filter: gx_prog::filter::Filter::ANY,
+    })
+}
+
+/// A behold or reveal cost (CR 701.4a, 702.57b): `n` beheld objects, each a
 /// permanent the payer controls or a card in their hand (`gx-core`
 /// `activate::costs`).
-fn behold_leg(f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+fn behold_leg(f: &Filter, n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    // Wrong compile (CR 701.4a): one object is enough.
+    let n = if crate::toggle::on("behold-several-is-one") {
+        1
+    } else {
+        n
+    };
     Ok(spell::Leg {
         kind: gx_prog::spell_legs::BEHOLD,
-        n: 1,
+        n: n.into(),
         filter: filter::compile(f, Site::Other, st)?,
     })
 }
@@ -599,10 +617,10 @@ fn put_minus_leg(f: &Filter, n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal
 
 /// `n` cards of the payer's hand shown to every player (CR 701.20a); 0 is any number, which only a price as
 /// a permanent enters may have (`crate::enter`).
-fn reveal_leg(n: u16, f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+fn reveal_leg(n: Option<u8>, f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     Ok(spell::Leg {
         kind: gx_prog::part::REVEAL,
-        n,
+        n: n.map_or(0, u16::from),
         filter: filter::compile(f, Site::Other, st)?,
     })
 }
