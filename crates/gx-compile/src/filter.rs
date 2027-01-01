@@ -855,7 +855,7 @@ fn how_it_entered(f: &Filter, neg: bool, site: Site) -> Option<Result<Lit, Refus
         _ => return None,
     };
     Some(match site {
-        Site::EventGroup => Ok(lit),
+        Site::EventGroup | Site::TriggerSubject => Ok(lit),
         _ => Err("engine:how it entered filter site".into()),
     })
 }

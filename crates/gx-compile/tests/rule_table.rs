@@ -117,7 +117,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     ncd.4 = pr.into();
     let mut ota = bs(OnlyTheseAttack, "OnlyTheseAttack/0", "only these attack");
     ota.4 = pr.into();
-    let table: [Row; 92] = [
+    let table: [Row; 93] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -173,6 +173,18 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             "CantAttackUnless/1",
         ),
         eo(Goad, GOAD, "goad", "goad:GoadedBySource"),
+        eo(
+            TriggersAgain(Box::new(gx_ir::again::TriggersAgain {
+                causes: Vec::new(),
+                sources: Filter::Any,
+                never: false,
+                condition: None,
+                granted: false,
+            })),
+            THAT_COMBAT,
+            "trigger rule",
+            "engine:trigger rule part",
+        ),
         plain(IgnoreDefender, IGNORE_DEFENDER),
         plain(ToughnessDamage, TOUGHNESS_DAMAGE),
         plain(CantActivate, CANT_ACTIVATE),
@@ -347,9 +359,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | PlotsTop(_)
             | AdditionalVote(_)
             | CantSearch
+            | SearchTop(_)
             | CantBecomeMonarch
             | CantBeRegenerated
             | CantHappen(_)
+            | TriggersAgain(_)
             | DecidesBlocks
             | NextSpellFlash(_)
             | NextSpell { .. }

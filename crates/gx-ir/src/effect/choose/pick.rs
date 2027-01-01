@@ -88,4 +88,6 @@ pub enum PickRule {
     DifferentNames,
     /// "With total mana value 4 or less": the sum over all of them.
     TotalAtMost(Prop, Value),
+    /// Each pick is a different object from those picked before it (CR 608.2d, 101.4).
+    Unpicked,
 }

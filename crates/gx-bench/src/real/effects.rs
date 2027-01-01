@@ -65,6 +65,19 @@ fn suspect_part(s: Suspect) -> (u8, Op, u64, i16, i16) {
 
 /// The layer part of `e`, a part of an effect a routine of the card of `g` makes.
 fn part_of(e: &EffectPart, g: Grants) -> Part {
+    if e.trigger_again {
+        return Part {
+            ext: 0,
+            layer: layer::RULES,
+            op: Op::Rule,
+            arg: 0,
+            p: gx_core::control::combat::require::TRIGGERS_AGAIN,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        };
+    }
     let (layer, op, arg, p, t) = match e.op {
         COp::Rule(b)
             if b & gx_compile::rule::GRANTED == 0

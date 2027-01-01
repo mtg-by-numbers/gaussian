@@ -97,10 +97,6 @@ const fn cycles_now(fills: u16) -> bool {
     fills == GOING || fills == PERMITTED
 }
 
-/// The refusal of "double-faced" of a permanent. A token has two faces or one by what it was made
-/// from (CR 707.8a), which the site does not read.
-const TWO_FACES_SITE: &str = "engine:double-faced permanent";
-
 /// Refuses what `f` asks of an object's face or abilities where the engine does not fill it: `fills`
 /// is what it does fill there (CR 702.51a).
 pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super::Refusal> {
@@ -139,8 +135,8 @@ pub(super) fn check(f: &gx_prog::filter::Filter, fills: u16) -> Result<(), super
     if !lies && (asks(REINFORCE) || asks(CYCLING) && !cycles_now(fills)) {
         return Err(PRINTED_SITE.into());
     }
-    if asks(TWO_FACES) && (fills != super::fills::ROUTINE || f.only_zone(zone_bit::BATTLEFIELD)) {
-        return Err(TWO_FACES_SITE.into());
+    if asks(TWO_FACES) && fills != super::fills::ROUTINE {
+        return Err(SITE.into());
     }
     Ok(())
 }
@@ -155,6 +151,7 @@ pub(super) const fn fact(f: &Filter) -> i16 {
         Filter::Designated(Designation::Prepared) => fact::PREPARED,
         Filter::Designated(Designation::Saddled) => fact::SADDLED,
         Filter::Designated(Designation::PaidOption) => fact::PAID_OPTION,
+        Filter::Designated(Designation::Embalmed) => fact::EMBALMED,
         Filter::Alone => fact::ALONE,
         _ => fact::ENTERED,
     }

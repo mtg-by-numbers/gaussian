@@ -94,6 +94,34 @@ pub fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             r.one = super::origin::permit::used(cx, seat, (r.obj.slot, r.face), Some(how)).one;
         }
     }
+    // CR 601.3b, 614.1c: what the rules beside the top-of-library permission used have its permanent enter
+    // with: the plain or `RIDER` way reads one permission, a limited or granting way its own (`Way::Own`).
+    let top_enters = if let Ok(r) = &made
+        && r.cast_as == super::origin::TOP
+    {
+        let way = if !by_top_rule(r.cast_as, r.burn, r.price) {
+            super::origin::top_permit::Way::Own
+        } else {
+            let (_, _, mode) = faces::split(arg);
+            if mode == super::origin::top_permit::RIDER {
+                super::origin::top_permit::Way::Rider
+            } else {
+                super::origin::top_permit::Way::Plain
+            }
+        };
+        cx.g.regions()
+            .slots
+            .get(usize::from(r.obj.slot))
+            .map(|s| (r.seat, (r.obj.slot, s.card, r.face), way))
+    } else {
+        None
+    };
+    if let Some((seat, at, way)) = top_enters {
+        let bits = super::origin::top_permit::enters_for(cx, seat, at, way)?;
+        if let Ok(r) = &mut made {
+            r.enters |= bits;
+        }
+    }
     // CR 122.1h, 614.1c: finality counter rider of a standing exile permission (covering printed,
     // multi-face, prototype, adventure, and face-down casts from exile, excluding unrelated exile
     // permissions and casts during resolution).

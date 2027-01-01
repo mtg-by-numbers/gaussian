@@ -89,6 +89,7 @@ pub(super) fn permission(a: &Value) -> Option<&Value> {
                 || one_set(cards)
                 || own_card(cards)
                 || paid_card(cards)
+                || bound_card(cards)
                 || among_exiled(cards)
         }
         "Graveyard" => {
@@ -109,6 +110,26 @@ fn either_zone(p: &Value) -> bool {
 /// Whether the permission `p` exiles its spell instead of it going to a graveyard (CR 614.1a).
 fn exiles(p: &Value) -> bool {
     p.get("terms").and_then(|t| t.get("into_exile")) == Some(&Value::Bool(true))
+}
+
+/// Whether `cards` is the card a loop binds (CR 608.2c): a `ForEachObject` over the cards an
+/// instruction exiled.
+fn bound_card(cards: &Value) -> bool {
+    kind(cards) == Some("One") && kind(args(cards)) == Some("Bound")
+}
+
+/// The move an `InSet` conjunct of the zone filter `cards` names: those among the cards it moved.
+fn exiled_move(cards: &Value) -> Option<&Value> {
+    let f = args(cards).get("filter")?;
+    let all = match kind(f) {
+        Some("AllOf") => args(f).arr().unwrap_or(&[]),
+        _ => std::slice::from_ref(f),
+    };
+    all.iter().find_map(|x| {
+        (kind(x) == Some("InSet") && matches!(kind(args(x)), Some("Earlier" | "Transition")))
+            .then(|| moved(args(x)))
+            .flatten()
+    })
 }
 
 /// Whether `cards` is one target of the ability.
@@ -366,7 +387,7 @@ fn any(v: &Value, all: &Value, hides: bool) -> bool {
             );
             let cards = p.get("cards").filter(|c| c.get(AS_IT_IS).is_none());
             cards.and_then(cards_of).map_or_else(
-                || cards.is_some_and(among_exiled) && wants(args(v), p),
+                || cards.is_some_and(|c| among_exiled(c) || bound_card(c)) && wants(args(v), p),
                 |r| hides || wants(args(v), p) || lasts && from_elsewhere(all, r),
             )
         });
@@ -398,7 +419,7 @@ fn one_form(v: &Value) -> Value {
             Some(r) => args(&in_exile(r)).get("objects").cloned(),
             None => cards_of(cards).map(in_exile),
         }
-        .or_else(|| among_exiled(cards).then(|| cards.clone()))
+        .or_else(|| (among_exiled(cards) || bound_card(cards)).then(|| cards.clone()))
         .map(|set| match kind(&set) {
             Some("InZone") => set,
             _ => with(&set, AS_IT_IS, Value::Bool(true)),
@@ -559,14 +580,18 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
     if d.str() == Some("EndOfTurn") {
         return Some(GrantUntil::EndOfTurn);
     }
-    let own = || cards_of(cards).or_else(|| moved(args(cards).get("objects")?));
+    let own = || {
+        cards_of(cards)
+            .or_else(|| exiled_move(cards))
+            .or_else(|| moved(args(cards).get("objects")?))
+    };
     // No stated end: for as long as the card is that object (CR 611.2a, 400.7).
     if d.str() == Some("Indefinite") && (own_card(cards) || own().is_some()) {
         return Some(GrantUntil::WhileThere);
     }
     let same = |v: &Value| (v == who).then_some(());
     match only(d)? {
-        ("UntilEndOfNextTurn", p) => same(p).map(|()| GrantUntil::EndOfNextTurn),
+        ("UntilEndOfNextTurn", p) => owner_next_turn(p, &same),
         ("UntilNextTurn", p) => same(p).map(|()| GrantUntil::NextTurn),
         ("DuringNextTurn", p) => same(p).map(|()| GrantUntil::DuringNextTurn),
         ("UntilNext", u) => {
@@ -602,12 +627,32 @@ fn until(a: &Value, who: &Value, p: &Value) -> Option<GrantUntil> {
             }
             // Or those among the cards in exile that the permission is for, said again.
             let again = cards.get(AS_IT_IS).is_some() && among_exiled(x) && args(x) == args(cards);
-            (kept || again || same()?).then_some(match exiler_attacked(p) {
-                true => GrantUntil::TurnsExilerAttacked,
-                false => GrantUntil::WhileThere,
-            })
+            (kept || again || same()?).then_some(while_exiled_until(p))
         }
         _ => None,
+    }
+}
+
+/// The end of the owning player's next turn (CR 611.2a).
+fn owner_next_turn(p: &Value, same: &impl Fn(&Value) -> Option<()>) -> Option<GrantUntil> {
+    same(p)?;
+    // Wrong lowering (`owner-next-turn-never-ends`, CR 611.2a).
+    if crate::toggle::on("owner-next-turn-never-ends") && kind(p) == Some("OwnerOf") {
+        Some(GrantUntil::WhileThere)
+    } else {
+        Some(GrantUntil::EndOfNextTurn)
+    }
+}
+
+/// For as long as the card remains exiled (CR 611.2a), as far as it leaves at end of turn instead.
+fn while_exiled_until(p: &Value) -> GrantUntil {
+    // Wrong lowering (`while-exiled-ends-with-turn`, CR 611.2a).
+    if crate::toggle::on("while-exiled-ends-with-turn") {
+        GrantUntil::EndOfTurn
+    } else if exiler_attacked(p) {
+        GrantUntil::TurnsExilerAttacked
+    } else {
+        GrantUntil::WhileThere
     }
 }
 
@@ -632,7 +677,10 @@ fn exiler_attacked(p: &Value) -> bool {
 fn tapped(p: &Value) -> bool {
     let t = p.get("terms").filter(|t| !t.is_null());
     p.get("action").and_then(Value::str) == Some("PlayLand")
-        && t.is_some_and(|t| super::permit::entering(t) == Ok(Some((true, Vec::new()))))
+        && t.is_some_and(|t| {
+            super::permit::entering(t)
+                .is_ok_and(|e| e.is_some_and(|e| e.tapped && e.counters.is_empty() && !e.creature))
+        })
 }
 
 /// The generic mana that the cost `v` of a permission is beside the spell's own ("a spell cast this way costs {2} more",
@@ -714,6 +762,7 @@ pub(super) fn effect(a: &Value) -> Option<Result<Effect, Refusal>> {
             one_set(c)
                 || own_card(c)
                 || paid_card(c)
+                || bound_card(c)
                 || target(c)
                 || event_dest(c)
                 || c.get(AS_IT_IS).is_some()
@@ -774,7 +823,17 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
     };
     Ok(PlayTerms {
         player: match owner_of_it(who, p) {
-            Some(r) => r,
+            Some(r) => {
+                // Wrong lowering (`bound-owner-is-controller`, CR 108.3).
+                if crate::toggle::on("bound-owner-is-controller")
+                    && p.get("cards").is_some_and(bound_card)
+                    && let PlayerRef::OwnerOf(ObjRef::Bound(n)) = r
+                {
+                    PlayerRef::ControllerOf(ObjRef::Bound(n))
+                } else {
+                    r
+                }
+            }
             None => player_ref(who)?,
         },
         until,
@@ -795,13 +854,32 @@ pub(super) fn play(a: &Value, p: &Value) -> Result<PlayTerms, Refusal> {
 
 /// The owner of the one card that the permission `p` is for, when `who` is that player: "its owner may play it" (CR 108.3).
 fn owner_of_it(who: &Value, p: &Value) -> Option<PlayerRef> {
-    let of = moved(args(who)).filter(|_| kind(who) == Some("OwnerOf"))?;
+    if kind(who) != Some("OwnerOf") {
+        return None;
+    }
     let cards = p.get("cards")?;
-    let own = cards_of(cards).or_else(|| moved(args(cards).get("objects")?))?;
-    let (ObjSet::Moved(k) | ObjSet::MovedWhere(k, _)) = set(cards).ok()? else {
+    let own = set(cards).ok()?;
+    if bound_card(cards) {
+        let (Some(ObjSet::One(ObjRef::Bound(k))), Ok(ObjRef::Bound(n))) =
+            (Some(own), crate::lower::filter::obj_ref(args(who)))
+        else {
+            return None;
+        };
+        return (k == n).then_some(PlayerRef::OwnerOf(ObjRef::Bound(k)));
+    }
+    let of = moved(args(who))?;
+    let own = cards_of(cards)
+        .or_else(|| exiled_move(cards))
+        .or_else(|| moved(args(cards).get("objects")?))?;
+    let (ObjSet::Moved(k) | ObjSet::MovedWhere(k, _)) = own_set(cards)? else {
         return None;
     };
     (own == of).then_some(PlayerRef::OwnerOf(ObjRef::Moved(k)))
+}
+
+/// The set `cards` alone, for [`owner_of_it`] (a bound loop card is not a moved set).
+fn own_set(cards: &Value) -> Option<ObjSet> {
+    set(cards).ok()
 }
 
 /// The permission `p` without its one term that a spell cast by an opponent of the ability's controller costs {`n`} more,
@@ -887,7 +965,7 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
     let mut play = play(a, p)?;
     let exile =
         matches!(p.get("origins").and_then(Value::arr), Some([Value::Str(z)]) if z == "Exile");
-    let cards = match set(p.get("cards").ok_or_else(deny)?)? {
+    let mut cards = match set(p.get("cards").ok_or_else(deny)?)? {
         ObjSet::One(ObjRef::Source) if exile => ObjSet::One(ObjRef::SourceBecame),
         // Wrong lowering (scenario mutant `AmongExiledIsEach`, CR 608.2c).
         ObjSet::MovedWhere(k, _) if crate::toggle::on("among-exiled-is-each") => ObjSet::Moved(k),
@@ -899,10 +977,25 @@ fn grant(a: &Value, p: &Value) -> Result<Effect, Refusal> {
             | ObjRef::SourceBecame
             | ObjRef::EventDestination
             | ObjRef::Target(_)
-            | ObjRef::Paid(_),
+            | ObjRef::Paid(_)
+            | ObjRef::Bound(_),
         )) => s,
         _ => return Err(deny()),
     };
+    // Wrong lowering (`bound-card-permission-is-source`, CR 608.2c): the cards a loop binds
+    // become the source itself, which is not in exile.
+    if crate::toggle::on("bound-card-permission-is-source")
+        && matches!(cards, ObjSet::One(ObjRef::Bound(_)))
+    {
+        cards = ObjSet::One(ObjRef::Source);
+    }
+    // The card a loop binds is one of the cards the move exiled (CR 608.2c, 611.2a).
+    if let ObjSet::One(ObjRef::Bound(n)) = cards {
+        cards = ObjSet::MovedWhere(
+            n,
+            Box::new(gx_ir::filter::Filter::Zone(gx_ir::filter::Zone::Exile)),
+        );
+    }
     // Wrong lowering (scenario mutant `EventGroupPermitThisTurnOnly`, CR 611.2a).
     if cards == ObjSet::EventGroup && crate::toggle::on("event-group-permit-this-turn-only") {
         play.until = GrantUntil::EndOfTurn;

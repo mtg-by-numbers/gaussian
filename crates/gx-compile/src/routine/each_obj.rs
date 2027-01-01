@@ -93,7 +93,58 @@ pub(super) fn each_obj_ops(
         // CR 608.2c, 611.2c: the group an earlier effect acted on.
         ObjSet::Affected(k) if !alone => affected::each_ops(*k, c, t, emit),
         ObjSet::Held if t.held => each_obj_ops(&ObjSet::EventGroup, opts, t, c, emit),
+        ObjSet::EventGroupWhere(f) => each_group_where(f, alone, t, c, emit),
         set => each_zone_ops(set, alone, t, c, emit),
+    }
+}
+
+/// Emits `emit` over the members of the trigger's event group that pass `f`
+/// (CR 603.2c, 608.2c): a `FOR_EACH_OBJ` loop over the group with the test.
+fn each_group_where(
+    f: &Filter,
+    alone: bool,
+    t: &mut Text<'_>,
+    c: &mut Compiled,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
+    let group = event_group_filter_ref(c);
+    let all = Filter::Permanent;
+    let drop = crate::toggle::on("event-group-where-ignores-filter")
+        || (crate::toggle::on("suspect-pick-offers-suspected") && suspects(f));
+    let f = if drop { &all } else { f };
+    let test = filter_ref(c, f, t)?;
+    let (yes, r) = (t.reg()?, t.reg()?);
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("TEST r{yes}, {test}, r{r}"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    emit(&format!("r{r}"), &mut t.lines);
+    let next = t.pc();
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{yes}, #{next}");
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{r}, {group}, #{end}");
+    }
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    Ok(())
+}
+
+/// Whether `f` tests the suspected designation (CR 701.60c).
+fn suspects(f: &Filter) -> bool {
+    match f {
+        Filter::Designated(gx_ir::filter::Designation::Suspected) => true,
+        Filter::Not(x) => suspects(x),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(suspects),
+        _ => false,
     }
 }
 

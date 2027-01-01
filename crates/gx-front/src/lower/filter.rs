@@ -1580,7 +1580,15 @@ fn present_state_only(f: &Value) -> bool {
         Some("ControlledBy" | "OwnedBy") => kind(args(f)) != Some("Matching"),
         Some("State") => matches!(
             args(f).str(),
-            Some("Transformed" | "FaceDown" | "Equipped" | "Enchanted" | "Unblocked" | "Commander")
+            Some(
+                "Transformed"
+                    | "FaceDown"
+                    | "Equipped"
+                    | "Enchanted"
+                    | "Unblocked"
+                    | "Commander"
+                    | "Suspected"
+            )
         ),
         Some(
             "Any"
@@ -1643,7 +1651,7 @@ fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
     let f_node = a.get("filter").unwrap_or(&Value::Null);
     if a.get("objects").and_then(kind) == Some("EventGroup") {
         let f = filter(f_node)?;
-        return match how_it_came(&f) {
+        return match how_it_came(&f) || present_state_only(f_node) {
             true => Ok(ObjSet::EventGroupWhere(Box::new(f))),
             false => Err(shape("event group test")),
         };

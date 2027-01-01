@@ -53,6 +53,7 @@ mod follow;
 mod library;
 mod sticker;
 pub(crate) use library::ScryState;
+pub use library::aura_stays_unattached;
 pub(crate) use library::put_flag;
 pub(crate) use library::zones_head;
 pub(crate) use library::{Onto, entering_barred};

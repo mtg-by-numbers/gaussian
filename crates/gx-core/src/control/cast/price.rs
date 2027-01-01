@@ -43,6 +43,8 @@ pub(super) const GAINS_HASTE: u16 = 0x100;
 /// Beside the price: what the permission has the permanent enter with, the bits of
 /// `gx_prog::player_rule::enters` from here up (CR 614.1c, 614.1d).
 const ENTERS: u16 = 9;
+/// Beside the price: the creature spell enters with an additional +1/+1 counter (CR 614.1c).
+const PLUS: u16 = 0x40;
 /// Beside the price: the spell is cast with retrace, so a land card is discarded for it (CR 702.81a). The
 /// face cast keeps its own cast-as mode, which the spell has on the stack.
 pub(super) const RETRACED: u16 = 0x8000;
@@ -65,23 +67,29 @@ const fn how_number(word: u16) -> u16 {
     (word & HOW_LOWS) >> HOW_LOW | if word & HOW_HIGH != 0 { 8 } else { 0 }
 }
 /// The bits of the price itself.
-const PRICE: u16 = 0x7F;
+const PRICE: u16 = 0x3F;
 
 /// The price in `word`, without what stands beside it.
 pub(super) const fn alone(word: u16) -> u16 {
     word & PRICE
 }
 // No two of them share a bit, and each way has a number that is read as it was written.
-const _: () = assert!((HOW_LOWS | HOW_HIGH) & (RETRACED | GAINS_HASTE | PRICE | 7 << ENTERS) == 0);
+const _: () =
+    assert!((HOW_LOWS | HOW_HIGH) & (RETRACED | GAINS_HASTE | PLUS | PRICE | 7 << ENTERS) == 0);
+const _: () =
+    assert!(PLUS & (RETRACED | GAINS_HASTE | PRICE | 7 << ENTERS | HOW_LOWS | HOW_HIGH) == 0);
 const _: () = {
     let mut n = 0;
     while n <= How::LAST {
-        assert!(how_number(how_bits(n)) == n && how_bits(n) & PRICE == 0);
+        assert!(how_number(how_bits(n)) == n && how_bits(n) & (PRICE | PLUS) == 0);
         n += 1;
     }
 };
-const _: () =
-    assert!(enters::TAPPED | enters::FINALITY | enters::INTO_EXILE == 7 && How::LAST < 16);
+const _: () = assert!(
+    enters::TAPPED | enters::FINALITY | enters::INTO_EXILE == 7
+        && How::LAST <= PRICE
+        && How::LAST < 16
+);
 
 const AT: usize = offset_of!(CastFrame, ability);
 
@@ -98,7 +106,11 @@ pub(super) fn give_enters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     enters: u8,
 ) -> Result<(), StepError> {
     let at = usize::from(cx.g.regions().control.top) + AT;
-    let w = cx.read(at, 2) as u16 | u16::from(enters) << ENTERS;
+    let mut w = cx.read(at, 2) as u16
+        | u16::from(enters & (enters::TAPPED | enters::FINALITY | enters::INTO_EXILE)) << ENTERS;
+    if enters & enters::CREATURE_PLUS != 0 {
+        w |= PLUS;
+    }
     cx.set(at, 2, u64::from(w))
 }
 
@@ -109,7 +121,13 @@ pub(super) fn mark_enters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     at: usize,
     spell: ObjRef,
 ) -> Result<(), StepError> {
-    let w = (cx.read(at + AT, 2) as u16 >> ENTERS) as u8;
+    let word = cx.read(at + AT, 2) as u16;
+    let w = ((word >> ENTERS) as u8 & (enters::TAPPED | enters::FINALITY | enters::INTO_EXILE))
+        | if word & PLUS != 0 {
+            enters::CREATURE_PLUS
+        } else {
+            0
+        };
     if w == 0 {
         return Ok(());
     }
@@ -120,6 +138,7 @@ pub(super) fn mark_enters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     for (bit, id) in [
         (enters::TAPPED, link::ENTERS_TAPPED),
         (enters::FINALITY, link::ENTERS_WITH_FINALITY),
+        (enters::CREATURE_PLUS, link::ENTERS_WITH_PLUS),
     ] {
         // Engine point (CR 614.1c): wrong, the permission's rider is forgotten.
         if w & bit == 0 || gx_state::mutant::on("permit-enters-forgotten") {

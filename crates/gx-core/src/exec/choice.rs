@@ -377,7 +377,7 @@ impl Exec<'_> {
                 // CR 700.9: the attachment state of the live object.
                 let st = (&*r.slots, &*r.counter_spill);
                 gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
-                gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
+                gx_view::chars::fill_printed(&mut c, f, prog, r.patches, r.slots.get(si)); // CR 702.29b
                 gx_view::chars::fill_family(&mut c, f, (v.chars_spill, &*r.patches), prog, &e); // CR 702.51a
                 crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
                 crate::filter_cx::shared::fill(&mut c, f, g, (&v, prog), (si, &cx)); // CR 109.3

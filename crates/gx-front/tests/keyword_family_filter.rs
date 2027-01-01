@@ -132,6 +132,8 @@ fn release_family_cards() {
         // "exiles all cards with flashback" and "cards with flashback you own in exile".
         ("37feb05b-1f69-4d0d-837c-592461a431e0", "HasFamily(Flashback)"),
         ("d3455e93-3a05-42db-945d-c4c85f4ac827", "HasFamily(Flashback)"),
+        // "If it's a double-faced card, you may transform it" of a card put onto battlefield.
+        ("62916107-14c0-4516-9fed-a032b1a80e5d", "HasFamily(DoubleFaced)"),
     ];
     for (id, needle) in lowers {
         let lowered = ix

@@ -1,0 +1,46 @@
+# The rule is said of an opponent's search only: its controller's own search
+# sees the whole library (CR 701.23, 109.5).
+scenario an-own-search-is-not-touched-by-the-top-four-rule
+cites 701.23
+source cr-rule 701.23a
+seats 2
+format duel
+tag decision oracle
+def "Stand-in Warden" oracle d9517c5d-66d0-4178-96fb-a8c04f311ad8
+def "Stand-in Druid" oracle f30aa897-7027-47e7-ae58-73cbc448c1f0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4
+card p1 battlefield "Stand-in Warden" as @warden
+card p1 hand "Stand-in Druid" as @druid
+card p1 library "Stand-in Forest" as @near
+card p1 library "Stand-in Bear" x 3
+card p1 library "Stand-in Forest" as @far
+card p2 library "Stand-in Bear" x 5
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @druid
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @near
+   offered choose @far
+
+[actions]
+p1 choose @far
+
+[expect]
+decision p1 priority main1
+zone @far hand
+count p1 library 4
+events Shuffle 1

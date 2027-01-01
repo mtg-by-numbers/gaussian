@@ -248,16 +248,15 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     if shared(x, t) {
         return Err("engine:pick in two branches".into());
     }
-    c.picks_group |= matches!(x.from, ObjSet::EventGroup);
     // CR 608.2h, 707.2: picking one object of a trigger's event group keeps departed members
     // (by slot) and recovers the chosen member's exact event-time `ObjRef` (with its old
     // incarnation for LKI) into a pinned scalar register, when what the body does with it is
     // read it (a copy of the card). An instruction that acts on the picked card itself moves or
     // changes it and needs it still there (CR 608.2b, 608.2d, 400.7), so that pick offers only
     // the live members.
-    if matches!(x.from, ObjSet::EventGroup)
+    let group = matches!(x.from, ObjSet::EventGroup | ObjSet::EventGroupWhere(_));
+    if group
         && matches!(x.n, Some(gx_ir::value::Value::Fixed(1)))
-        && !x.up_to
         && x.each.is_none()
         && x.rest.is_none()
         && x.also.is_empty()
@@ -270,12 +269,13 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         results::leave(t, usize::from(x.keep), Place::Card(reg));
         return Ok(());
     }
+    c.picks_group |= matches!(x.from, ObjSet::EventGroup);
     let enter = one_instruction_put(x, t.effects);
     let (set, rest) = match x.each {
         Some(seats) => by_each(x, seats, enter, c, t)?,
         None => {
             let set = empty(t)?;
-            let rest = offered(x, &x.from, (set, enter, &|mode| mode), c, t)?;
+            let rest = offered(x, &x.from, (set, enter, &|mode| mode), None, c, t)?;
             (set, rest)
         }
     };
@@ -298,21 +298,32 @@ fn event_group_one(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, R
     let out = t.reg()?;
     let mark = t.next;
     let set = empty(t)?;
+    // CR 608.2c, 608.2h, 707.2: "a card from among them" (an optional pick) chooses an object that
+    // is still there, or the look-back member the event moved to its public zone, while "one of
+    // them" copied by a mandatory pick keeps a departed member for its last known information.
     // Scoped wrong compile (CR 608.2h): only live members of the event group are offered.
-    let add_code = if crate::toggle::on("event-group-pick-live-only") {
-        0
+    let add_code = if x.up_to || crate::toggle::on("event-group-pick-live-only") {
+        3
     } else {
         2
     };
-    super::each_obj(&ObjSet::EventGroup, true, false, t, c, |o| {
+    super::each_obj(&x.from, true, false, t, c, |o| {
         format!("SET_ADD s{set}, {o}, #{add_code}")
     })?;
     t.release(mark, c);
     let one = t.reg()?;
     t.lines.push(format!("COUNT_SET r{one}, s{set}, #0"));
-    t.lines.push(format!("EQ r{one}, r{one}, #1"));
-    let skip_choose = t.pc();
-    t.lines.push(String::new());
+    // CR 608.2d: an optional pick must be asked even with one candidate, so the player may
+    // decline; a mandatory pick of the one candidate takes it unasked.
+    let skip_choose = if x.up_to {
+        None
+    } else {
+        t.lines.push(format!("EQ r{one}, r{one}, #1"));
+        Some(t.pc())
+    };
+    if skip_choose.is_some() {
+        t.lines.push(String::new());
+    }
     let rule = rule_of(x, c, t)?;
     let k = word(x, false, &|mode| mode, c, t)?;
     let op = if x.at_random {
@@ -322,7 +333,9 @@ fn event_group_one(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, R
     };
     t.lines.push(format!("{op} r{set}, #{rule}, r{k}"));
     let after_choose = t.pc();
-    if let Some(l) = t.lines.get_mut(skip_choose) {
+    if let Some(at) = skip_choose
+        && let Some(l) = t.lines.get_mut(at)
+    {
         *l = format!("JUMP_IF r{one}, #{after_choose}");
     }
     t.release(mark, c);
@@ -416,10 +429,10 @@ fn by_each(
     let done = match &votes {
         Some(votes) => players::votes::each((s, Some(set)), c, t, |c, t| {
             t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
-            offered(&one, &from, (set, enter, &told), c, t)?;
+            offered(&one, &from, (set, enter, &told), Some(all), c, t)?;
             votes.vote(set, c, t)
         }),
-        None => offered(&one, &from, (set, enter, &told), c, t).map(|_| ()),
+        None => offered(&one, &from, (set, enter, &told), Some(all), c, t).map(|_| ()),
     };
     t.bound.pop();
     done?;
@@ -448,6 +461,7 @@ fn offered(
     x: &Pick,
     from: &ObjSet,
     (set, enter, told): (u8, bool, &dyn Fn(u8) -> u8),
+    picked: Option<u8>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<u8>, Refusal> {
@@ -455,6 +469,7 @@ fn offered(
     mill_this_way::collect_into(from, set, c, t)?;
     c.regs = c.regs.max(t.next);
     t.next = mark;
+    drop_picked(x, set, picked, t);
     let rest = match x.rest {
         Some(_) => {
             let r = empty(t)?;
@@ -589,6 +604,17 @@ pub(super) fn left_over(r: u8, set: u8, t: &mut Text<'_>) {
     t.lines.push(format!("SET_OP s{r}, s{set}, #{DIFFERENCE}"));
 }
 
+/// Remove from the offered set `set` the cards picked before (`picked`), for a pick that must be of
+/// an object not picked before (CR 608.2d). Wrong compile (`unpicked-not-dropped`): dropped none.
+fn drop_picked(x: &Pick, set: u8, picked: Option<u8>, t: &mut Text<'_>) {
+    if x.rule == Some(PickRule::Unpicked)
+        && let Some(all) = picked
+        && !crate::toggle::on("unpicked-not-dropped")
+    {
+        left_over(set, all, t);
+    }
+}
+
 /// `CHOOSE_HAND`'s second operand: what the picks have in common or add up to (CR 608.2d).
 fn rule_of(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal> {
     let Some(r) = &x.rule else { return Ok(0) };
@@ -602,12 +628,13 @@ fn rule_of(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal>
     };
     // One card of two names shuts out two others, and one of a high value two of low ones: with a
     // least number, a list could be begun that ends too short. One power shuts out only its equals.
-    if !(x.up_to || x.n.is_none() || matches!(r, PickRule::Different(_))) {
+    if !(x.up_to || x.n.is_none() || matches!(r, PickRule::Different(_) | PickRule::Unpicked)) {
         return Err("engine:pick rule with a least number".into());
     }
     Ok(match r {
         PickRule::DifferentNames => rule::DIFFERENT_NAME,
         PickRule::Different(p) => of(*p, rule::DIFFERENT_POWER, rule::DIFFERENT_MANA_VALUE)?,
+        PickRule::Unpicked => 0,
         PickRule::TotalAtMost(p, n) => {
             let kind = of(*p, rule::TOTAL_POWER, rule::TOTAL_MANA_VALUE)?;
             match n {

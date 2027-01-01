@@ -289,6 +289,10 @@ pub mod seats {
     /// The players the resolving object's run word still names as targets (CR 115.4, 608.2b); the high byte is the entry
     /// of its targets run the picks start at, as `RUN_WORD` names it.
     pub const PICKED: u16 = 4;
+    /// Every opponent of the ability's controller, the next player in turn order after that controller first
+    /// (CR 101.4): "starting with the next opponent in turn order, each opponent ...". SLOTS: 12-29 bugs 1 `PICKED` = 4,
+    /// next free 5.
+    pub const OPPONENTS_FROM_YOU: u16 = 5;
     /// Where the set stands in a word that keeps who was in it, one bit a seat below: a
     /// `FOR_EACH_SEAT` over a register visits those, whoever leaves meanwhile (CR 800.4g).
     pub const KEPT: u32 = 8;

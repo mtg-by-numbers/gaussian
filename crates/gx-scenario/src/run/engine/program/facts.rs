@@ -8,8 +8,8 @@ use gx_prog::enter::{Entry, counted};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
-use gx_view::ce::part::layer;
 use gx_view::ce::part::static_cond::{TEN_PERMANENTS, UNLESS_OTHER_POWER, gate};
+use gx_view::ce::part::{layer, zone_bit};
 
 /// The facts of the rows' lane-filled fields: with none set the engine
 /// reads nothing (`ScenarioProgram::has_*`).
@@ -21,6 +21,8 @@ pub(super) struct Has {
     pub(super) player_rules: bool,
     /// Any def's extra-trigger ability (`Program::has_trigger_again`, CR 603.2d).
     pub(super) again: bool,
+    /// Any effect is a made trigger rule (`Program::has_made_trigger_rule`, CR 603.2d, 611.2b).
+    pub(super) made_again: bool,
     /// Any def's play permission (`Program::has_play_permits`, CR 601.3).
     pub(super) play_permits: bool,
     /// Any def's freedom with loyalty abilities (`Program::has_loyalty_grants`, CR 606.3).
@@ -40,6 +42,8 @@ pub(super) struct Has {
     pub(super) entries: bool,
     pub(super) turn_entries: bool,
     pub(super) entry_grants: bool,
+    /// Any def has an entry grant that works from its owner's graveyard (CR 113.6b, 614.1c).
+    pub(super) yard_entry_grants: bool,
     pub(super) class_levels: bool,
     pub(super) static_conds: bool,
     pub(super) dynamic_static_conds: bool,
@@ -93,21 +97,14 @@ impl ScenarioProgram {
             // A turn rule (CR 611.2a) holds the flag too: see `Program::has_player_rules`.
             player_rules: any(|r| !r.player_rules.is_empty()) || turn_rules(rows),
             again: any(|r| !r.again.is_empty()),
-            play_permits: any(|r| {
-                r.player_rules
-                    .iter()
-                    .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.what()))
-            }),
-            loyalty_grants: any(|r| {
-                r.player_rules
-                    .iter()
-                    .any(|p| p.what() == gx_prog::player_rule::kind::LOYALTY_GRANT)
-            }),
-            retain_mana: any(|r| {
-                r.player_rules
-                    .iter()
-                    .any(|p| p.what() == gx_prog::player_rule::kind::RETAIN_MANA)
-            }),
+            made_again: self
+                .parts
+                .values()
+                .chain(self.effects.values())
+                .any(made_again),
+            play_permits: any(play_permits),
+            loyalty_grants: any(|r| says(r, gx_prog::player_rule::kind::LOYALTY_GRANT)),
+            retain_mana: any(|r| says(r, gx_prog::player_rule::kind::RETAIN_MANA)),
             mana_spent: {
                 fn cond_ms(c: &gx_prog::spell::Cond) -> bool {
                     c.kind == gx_prog::spell::cond::MANA_SPENT
@@ -138,6 +135,7 @@ impl ScenarioProgram {
             entries: any(enters),
             turn_entries: any(|r| r.turn_entry != Entry::NONE),
             entry_grants: any(|r| !r.grants.is_empty()),
+            yard_entry_grants: any(yard_entry_grants),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
             unless_rules: any(|r| r.static_conds.contains(&UNLESS_OTHER_POWER)),
@@ -162,6 +160,35 @@ impl ScenarioProgram {
         self.basic_lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
             .map(|n| self.ids.get(n).unwrap_or(0));
     }
+}
+
+/// Whether `p` is the rule of an effect that a triggered ability triggers an additional time (CR 603.2d).
+fn made_again(p: &gx_view::ce::part::Part) -> bool {
+    p.layer == layer::RULES
+        && p.op == gx_view::ce::part::Op::Rule
+        && p.arg == 0
+        && p.p == gx_core::control::combat::require::TRIGGERS_AGAIN
+}
+
+/// Whether `r` has a player rule of the kind `kind` (`gx_prog::player_rule::kind`).
+fn says(r: &super::Row, kind: u8) -> bool {
+    r.player_rules.iter().any(|p| p.what() == kind)
+}
+
+/// Whether `r` gives a seat a permit or shows a rule (`Program::has_play_permits`, CR 601.3).
+fn play_permits(r: &super::Row) -> bool {
+    r.player_rules
+        .iter()
+        .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.what()))
+}
+
+/// Whether `r` has an entry grant that works from its owner's graveyard
+/// (`Program::has_yard_entry_grants`, CR 113.6b, 614.1c).
+fn yard_entry_grants(r: &super::Row) -> bool {
+    !r.grants.is_empty()
+        && r.statics
+            .iter()
+            .any(|st| st.parts == 0 && st.zones & zone_bit::GRAVEYARD != 0)
 }
 
 /// Whether any routine of `r`, one of a trigger it grants included, answers `asks`.

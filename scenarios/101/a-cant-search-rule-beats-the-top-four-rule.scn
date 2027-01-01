@@ -1,0 +1,36 @@
+# A rule that a player can't search a library at all stops the search before
+# the top-four rule can change it (CR 101.2, 701.23a).
+scenario a-cant-search-rule-beats-the-top-four-rule
+cites 101.2
+source cr-rule 101.2
+seats 2
+format duel
+tag decision oracle
+def "Stand-in Warden" oracle d9517c5d-66d0-4178-96fb-a8c04f311ad8
+def "Stand-in Orb" oracle 5794b58e-f3b6-4637-b288-283b3a72a718
+def "Stand-in Druid" oracle f30aa897-7027-47e7-ae58-73cbc448c1f0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @warden
+card p1 battlefield "Stand-in Orb" as @orb
+card p2 hand "Stand-in Druid" as @druid
+card p2 library "Stand-in Forest" as @near
+card p2 library "Stand-in Bear" x 2
+mana p2 {1}{G}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @druid
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+zone @near library
+count p2 library 3
+events Shuffle 0

@@ -398,10 +398,13 @@ impl super::Filter {
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::PAIRED)
     }
 
-    /// Whether an atom tests [`atom::WAS_CAST`] (CR 601.2a): the engine writes where a card
-    /// spell was cast from for every card only then ([`crate::rare::WAS_CAST`]).
+    /// Whether an atom tests [`atom::WAS_CAST`] (CR 601.2a) or the zone the spell was cast from
+    /// ([`Self::reads_cast_from`]): the engine writes where a card spell was cast from for every
+    /// card only then ([`crate::rare::WAS_CAST`]).
     pub fn reads_was_cast(&self) -> bool {
-        (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::WAS_CAST)
+        self.reads_cast_from()
+            || (self.atoms.iter().take(self.atoms_n.into()))
+                .any(|a| a.kind == super::atom::WAS_CAST)
     }
 
     /// Whether an atom tests [`atom::COUNTERS_PUT`] (CR 122.6): the engine marks each put only

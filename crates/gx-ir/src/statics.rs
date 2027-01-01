@@ -425,10 +425,11 @@ fn terms(c: &Change) -> i32 {
         Change::CastEnters {
             tapped,
             finality,
+            plus,
             exiled,
             heard,
             flash,
-        } => of(&[*flash, *heard, *tapped, *finality, *exiled]),
+        } => of(&[*flash, *heard, *tapped, *finality, *exiled, *plus]),
         Change::CostInstead {
             once,
             your_turn,

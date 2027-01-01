@@ -1204,7 +1204,7 @@ fn drawers(e: &Effect) -> Option<PlayerSet> {
         Effect::Draw(who, _) => Some(*who),
         Effect::ForEachPlayer(x) => match drawers(within(e)?)? {
             PlayerSet::One(PlayerRef::Bound(b)) if b == x.binding => Some(match x.seats {
-                Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
+                Seats::Opponents | Seats::OpponentsFromYou => PlayerSet::Opponents(PlayerRef::You),
                 Seats::All | Seats::AllFromYou | Seats::Voters => PlayerSet::All,
             }),
             who => Some(who),

@@ -494,7 +494,7 @@ fn leaves_duration(d: &Value) -> Option<Duration> {
 /// The "for as long as" durations of the source (CR 611.2b): it stays on the
 /// battlefield, its ability's controller controls it, or it remains tapped.
 /// Wrong lowerings sit behind toggles for the scenarios' wrong engines.
-fn while_duration(d: &Value) -> Option<Duration> {
+pub(super) fn while_duration(d: &Value) -> Option<Duration> {
     let on = crate::toggle::on;
     if while_source(d) {
         return Some(match () {

@@ -205,6 +205,8 @@ pub enum Change {
         tapped: bool,
         /// With a finality counter.
         finality: bool,
+        /// With an additional +1/+1 counter, only when it is a creature spell (CR 614.1c).
+        plus: bool,
         /// None of this, but the spell itself is exiled where it would be put into a graveyard (CR 614.1a).
         exiled: bool,
         /// None of this, but an ability of the permanent hears that the permission was used, for a spell or a

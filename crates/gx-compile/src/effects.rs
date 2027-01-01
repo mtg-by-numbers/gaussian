@@ -193,6 +193,9 @@ pub struct EffectPart {
     /// Of the first part of an effect that lasts until it is paid for: that cost (CR 116.2c, 611.2a),
     /// served by `Program::end_cost`.
     pub end_cost: Option<gx_prog::spell::Pips>,
+    /// A made trigger rule (CR 603.2d, 611.2b): the part has no rule bit and is a marker rules part
+    /// (`Part.p` = `gx_core::control::combat::require::TRIGGERS_AGAIN`), read by `gx-core::trigger::again`.
+    pub trigger_again: bool,
 }
 
 /// One routine's effects: effect `k`'s parts are part indices `k * 8 + i`.
@@ -218,6 +221,7 @@ impl EffectPart {
             live: None,
             block: None,
             end_cost: None,
+            trigger_again: false,
         }
     }
 }

@@ -1,0 +1,89 @@
+# CR 701.23a, 701.20e: an opponent's effect that looks at the top five cards of
+# its controller's library and puts one into hand is a look, not a search, so
+# Stand-in Warden's top-four search rule must not shrink the five cards offered.
+scenario an-opponent-looks-at-five-cards-all-five-offered
+cites 701.23a 701.20e
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle library
+def "Stand-in Warden" oracle d9517c5d-66d0-4178-96fb-a8c04f311ad8
+def "Stand-in Study" oracle 49491601-e272-4603-9348-185a2953bd4b
+def "Stand-in Fetch" oracle 4acb6612-54e8-428d-acb6-c7259a5ad6a8
+def "Stand-in Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Watcher" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+tape shuffle p2 1 2
+card p1 battlefield "Stand-in Warden" as @warden
+card p2 battlefield "Stand-in Study" as @study
+card p2 hand "Stand-in Fetch" as @fetch
+mana p2 {2}{U}{U}{G}{W}
+card p2 library "Stand-in Brute" as @a
+card p2 library "Stand-in Field" as @b
+card p2 library "Stand-in Brute" as @c
+card p2 library "Stand-in Field" as @d
+card p2 library "Stand-in Watcher" as @fifth
+card p2 library "Stand-in Brute" as @sixth
+card p2 library "Stand-in Field" as @land
+card p2 library "Stand-in Brute" as @prey
+card p1 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p2
+
+[actions]
+p2 activate @study
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @fifth
+offered choose @a
+not-offered choose done
+known @fifth p2
+hidden-from @fifth p1
+known @fifth p2
+hidden-from @fifth p1
+
+[actions]
+p2 choose @fifth
+
+[expect]
+decision p1 priority main1
+zone @fifth hand
+zone @a exile
+zone @b exile
+zone @c exile
+zone @d exile
+zone @sixth library
+
+[actions]
+p1 pass
+p2 cast @fetch
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @sixth
+offered choose @prey
+not-offered choose @land
+known @land p2
+
+[actions]
+p2 choose @sixth
+
+[expect]
+decision p1 priority main1
+zone @sixth hand
+zone @land library
+count p2 library 2
+events Shuffle 1

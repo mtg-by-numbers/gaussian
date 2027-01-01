@@ -173,7 +173,7 @@ fn at_once(x: &ForEach) -> Option<Effect> {
     let seats = match x.seats {
         Seats::AllFromYou | Seats::Voters => return None,
         Seats::All => EachSeats::All,
-        Seats::Opponents => EachSeats::Opponents,
+        Seats::Opponents | Seats::OpponentsFromYou => EachSeats::Opponents,
     };
     let own = matches!(act, ChooseActKind::Sacrifice) && !names_seat(set);
     (!own).then(|| {
@@ -296,7 +296,7 @@ fn read_after(
     let who = match x.seats {
         Seats::AllFromYou | Seats::Voters => return Ok(false),
         Seats::All => PlayerSet::All,
-        Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
+        Seats::Opponents | Seats::OpponentsFromYou => PlayerSet::Opponents(PlayerRef::You),
     };
     match one {
         // CR 101.4, 608.2d: `chosen` asks every seat and moves the cards at once.

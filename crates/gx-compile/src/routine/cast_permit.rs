@@ -191,8 +191,16 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
     } else {
         super::value::player(&x.play.player, t)?
     };
-    let Some(cards) = own_of(&x.cards, x.play.player) else {
-        return super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
+    // A permission for the card a loop binds, said as one of the cards the move exiled (CR 608.2c, 611.2a).
+    let cards = match (&x.cards, x.play.player) {
+        (
+            ObjSet::MovedWhere(_, f),
+            PlayerRef::OwnerOf(ObjRef::Bound(n)) | PlayerRef::ControllerOf(ObjRef::Bound(n)),
+        ) if **f == Filter::Zone(gx_ir::filter::Zone::Exile) => ObjSet::One(ObjRef::Bound(n)),
+        (other, _) => other.clone(),
+    };
+    let Some(cards) = own_of(&cards, x.play.player) else {
+        return super::each_obj::each_obj(&cards, false, false, t, c, |o| {
             format!("PERMIT {o}, {who}, #{i}")
         });
     };

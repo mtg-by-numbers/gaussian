@@ -82,6 +82,8 @@ fn sets(a: &Value, one: Option<&Value>) -> Result<Vec<ObjSet>, Refusal> {
     let object = field(x, "object");
     Ok(vec![if kind(object) == Some("EventSubject") {
         ObjSet::EventGroup
+    } else if kind(object) == Some(crate::lower::lanes::m1p_delayed::HELD_SET) {
+        ObjSet::Held
     } else {
         ObjSet::One(obj_ref(object)?)
     }])

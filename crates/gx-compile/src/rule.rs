@@ -32,6 +32,9 @@ pub(crate) enum Kind {
     NoRegen,
     /// Rows of the can't class, not a part (`crate::replace::cant`).
     CantHappen,
+    /// A made rule that makes a triggered ability of its object trigger an additional time
+    /// (CR 603.2d, 611.2b): one marked rules part, read by `gx-core::trigger::again`.
+    TriggersAgain,
 }
 
 /// Whether `x` is a rule for players or for no combat damage, which no static of objects holds.
@@ -87,6 +90,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::NoCombatDamage | Rule::OnlyTheseAttack => Kind::NoCombatDamage,
         Rule::CantBeRegenerated => Kind::NoRegen,
         Rule::CantHappen(_) => Kind::CantHappen,
+        Rule::TriggersAgain(_) => Kind::TriggersAgain,
         // Every other rule is about a player; `tests/rule_table.rs` names each and what it does.
         _ => Kind::Seat,
     }
@@ -190,7 +194,8 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         | Kind::Blocker
         | Kind::NoCombatDamage
         | Kind::NoRegen
-        | Kind::CantHappen => None,
+        | Kind::CantHappen
+        | Kind::TriggersAgain => None,
     }
 }
 
@@ -246,6 +251,7 @@ pub(crate) fn refusal(x: &Rule, site: &str) -> Refusal {
         Kind::Goad => "goad",
         Kind::NoRegen => "regeneration ban",
         Kind::CantHappen => "event ban",
+        Kind::TriggersAgain => "trigger rule",
         Kind::Flag(_) | Kind::TurnSeat | Kind::Tax | Kind::Blocker | Kind::NoCombatDamage => {
             "combat tax"
         }

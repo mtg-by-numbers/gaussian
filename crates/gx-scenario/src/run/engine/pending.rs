@@ -369,6 +369,18 @@ impl CoreEngine {
         }
     }
 
+    /// Whether the Aura card `handle` names put onto the battlefield under `seat`
+    /// would stay where it is for want of a permanent to enchant (CR 303.4g,
+    /// 303.4i): the engine's own entry rule, not a reading of its type line.
+    pub fn aura_stays_unattached(&mut self, seat: u8, handle: &str) -> Option<bool> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.aura_stays_unattached(seat, handle)),
+            Some(Either::N4(g)) => Some(g.aura_stays_unattached(seat, handle)),
+            Some(Either::N8(g)) => Some(g.aura_stays_unattached(seat, handle)),
+            None => None,
+        }
+    }
+
     /// Whether the card `handle` names offers to forage (CR 701.61a).
     pub fn forages(&mut self, handle: &str) -> bool {
         match &mut self.game {
@@ -548,6 +560,26 @@ impl<G: Layout> Game<G> {
             _ => false,
         }
     }
+    fn aura_stays_unattached(&mut self, seat: u8, handle: &str) -> bool {
+        let Some(si) = self.live_slot(handle).or_else(|| self.follow(handle)) else {
+            return false;
+        };
+        // Only a card of their hand is left out so: a search leaves out what it does not look for.
+        let hand = gx_state::zone::hand(usize::from(seat));
+        if self
+            .g
+            .regions()
+            .slots
+            .get(si)
+            .is_none_or(|s| s.zone != hand)
+        {
+            return false;
+        }
+        let mut pcx = gx_view::derive::PullCx::new(&self.prog, &mut *self.walk);
+        gx_core::exec::aura_stays_unattached(&mut *self.g, &mut *self.d, &mut pcx, (si, seat))
+            .unwrap_or(false)
+    }
+
     fn forages(&mut self, handle: &str) -> bool {
         let card = self.bound(handle).map(|b| b.card);
         matches!((&self.prog, card), (super::Prog::Real(book), Some(c)) if book.forages(c))

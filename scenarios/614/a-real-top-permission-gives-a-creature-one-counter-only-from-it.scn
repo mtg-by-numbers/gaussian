@@ -1,0 +1,156 @@
+# Oracle id 529178e8-425e-4d59-948c-ca7d0663f6ff: a creature spell cast from the
+# top of the library by this permission enters with an additional +1/+1 counter
+# (CR 614.1c). The counter is only for a creature spell cast by this permission:
+# a plain top permission gives none, a noncreature spell with the subtype gives
+# none, a land is played rather than cast and gives none, a cast from the hand
+# gives none, and two copies of the source give only one. The counter is fixed
+# as the spell is cast, so a source that leaves while it is on the stack does
+# not take it away. A source owned by one player and controlled by another
+# gives the permission and its rider to its controller.
+scenario a-real-top-permission-gives-a-creature-one-counter-only-from-it
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast zones counters oracle multiplayer
+def "Stand-in Host" oracle 529178e8-425e-4d59-948c-ca7d0663f6ff
+def "Stand-in Plain Host" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Mirror" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+def "Stand-in Mutant" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+def "Stand-in Ninja" oracle 2519ccc0-c206-41fb-aa15-2ef88025ff96
+def "Stand-in Turtle" oracle 2dd50d7f-941f-4deb-a15c-ee2357844c35
+def "Stand-in Banner" oracle 126c75c0-414b-4e55-8747-2b5566ce716f
+def "Stand-in Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {W}{G}{U}{U}{B}{B}{B}{B}{B}{1}{1}{1}{1}{1}{1}{1}{1}
+card p1 battlefield "Stand-in Mirror" as @mirror
+card p1 battlefield "Stand-in Host" as @host
+card p1 battlefield "Stand-in Host" as @twin
+card p1 battlefield "Stand-in Plain Host" as @plain
+card p2 battlefield "Stand-in Host" as @foreign controller p1
+card p1 hand "Stand-in Mutant" as @hand
+card p1 library "Stand-in Mutant" as @m_host
+card p1 library "Stand-in Banner" as @banner
+card p1 library "Stand-in Land" as @land
+card p1 library "Stand-in Turtle" as @m_twin
+card p1 library "Stand-in Ninja" as @m_gone
+card p1 library "Stand-in Mutant" as @m_foreign
+card p1 library "Stand-in Bear" as @bear_p1
+card p1 library "Stand-in Bear" x 10
+card p2 library "Stand-in Bear" x 10
+card p3 library "Stand-in Bear" x 10
+card p4 library "Stand-in Bear" x 10
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @m_host top
+castable-as @m_host top-rider
+
+# This permission's own top cast of a creature spell: one +1/+1 counter.
+[actions]
+p1 cast @m_host as top-rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m_host battlefield
+counter @m_host +1/+1 1
+
+# A noncreature spell with the subtype the permission names: the kind test keeps
+# the counter off.
+[actions]
+p1 cast @banner as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @banner battlefield
+counter @banner +1/+1 0
+
+# A land played from the top is played, not cast: no +1/+1 counter.
+not-castable-as @land top
+playable @land
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+counter @land +1/+1 0
+
+# Two copies of the source both allow this cast; the rider gives one counter.
+[actions]
+p1 cast @m_twin as top-rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m_twin battlefield
+counter @m_twin +1/+1 1
+
+# The source leaves while the spell is on the stack: the rider was fixed at the cast.
+[actions]
+p1 cast @m_gone as top-rider
+p1 op DESTROY @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @host graveyard
+zone @m_gone battlefield
+counter @m_gone +1/+1 1
+
+# A creature cast from the hand is not cast by this permission: no counter.
+[actions]
+p1 cast @hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hand battlefield
+counter @hand +1/+1 0
+
+# With the own copies gone, the copy owned by p2 and controlled by p1 still gives
+# p1 this permission and its counter.
+[actions]
+p1 op DESTROY @twin
+
+[expect]
+zone @twin graveyard
+zone @host graveyard
+
+[actions]
+p1 cast @m_foreign as top-rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m_foreign battlefield
+counter @m_foreign +1/+1 1
+
+# A plain top permission casts a creature spell with no additional counter.
+[actions]
+p1 cast @bear_p1 as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear_p1 battlefield
+counter @bear_p1 +1/+1 0

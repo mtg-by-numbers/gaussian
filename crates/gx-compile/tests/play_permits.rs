@@ -469,6 +469,7 @@ fn flash_goes_with_one_permission_of_its_face() {
     let flash = Change::CastEnters {
         tapped: false,
         finality: false,
+        plus: false,
         exiled: false,
         heard: false,
         flash: true,

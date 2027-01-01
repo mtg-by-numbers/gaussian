@@ -191,9 +191,11 @@ impl Exec<'_> {
     }
 
     /// The seat a walk over seat set `set` begins at: the ability's controller for
-    /// [`seat_set::FROM_YOU`] (CR 701.38a), else the active player (CR 101.4).
+    /// [`seat_set::FROM_YOU`] (CR 701.38a) and [`seat_set::OPPONENTS_FROM_YOU`] (CR 101.4), else the
+    /// active player (CR 101.4).
     fn first_asked(&self, set: u16) -> usize {
-        let you = set == seat_set::FROM_YOU && !gx_state::mutant::on("from-you-from-active");
+        let you = matches!(set, seat_set::FROM_YOU | seat_set::OPPONENTS_FROM_YOU)
+            && !gx_state::mutant::on("from-you-from-active");
         self.ctx_of(if you { Ctx::Controller } else { Ctx::Active }) as usize
     }
 

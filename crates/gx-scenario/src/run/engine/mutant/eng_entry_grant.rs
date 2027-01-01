@@ -17,6 +17,20 @@ group! {
     /// The object as it would enter lacks what an effect changed of the permanent spell it was
     /// (wrong, CR 400.7a, 614.12).
     EnteringSpellEffectsUnread,
+    /// A grant that works from its owner's graveyard is not read from the
+    /// graveyard, so a card there grants nothing (wrong, CR 113.6b, 614.1c).
+    YardGrantSkipped,
+    /// A grant that works from its owner's graveyard is read for the seat of
+    /// the entering object rather than the card's owner (wrong, CR 614.1c, 614.12).
+    YardGrantAnySeat,
+    /// An embalm token enters without the exceptions its own embalm gives
+    /// (wrong, CR 702.128a, 707.9b).
+    EmbalmExceptionsDropped,
+    /// Whether the object was made by its own embalm is not read as it enters,
+    /// so its copy condition fails (wrong, CR 702.128a, 614.12).
+    EmbalmConditionUnread,
+    /// A graveyard-scoped entry grant works from the battlefield too (wrong, CR 113.6b).
+    YardGrantOnBattlefield,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +38,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EntryGrantReadsPrintedOnly, "entry-grant-reads-printed-only"),
     (M::EntryGrantRowIgnored, "entry-grant-row-ignored"),
     (M::EnteringSpellEffectsUnread, "entry-reads-spell-effects-dropped"),
+    (M::YardGrantSkipped, "yard-entry-grant-skipped"),
+    (M::YardGrantAnySeat, "yard-entry-grant-any-seat"),
+    (M::EmbalmExceptionsDropped, "embalm-exceptions-dropped"),
+    (M::EmbalmConditionUnread, "embalm-condition-unread"),
+    (
+        M::YardGrantOnBattlefield,
+        "yard-entry-grant-on-battlefield",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -55,6 +77,39 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-grant-of-counters-reads-a-red-spell-made-colourless-later",
         ],
     ),
+    (
+        M::YardGrantSkipped,
+        &["614.1c", "614.12"],
+        &["a-graveyard-entry-grant-reads-the-human-type-as-it-enters"],
+    ),
+    (
+        M::YardGrantAnySeat,
+        &["614.1c", "614.12"],
+        &["a-graveyard-entry-grant-does-not-reach-another-players-human"],
+    ),
+    (
+        M::EmbalmExceptionsDropped,
+        &["702.128a", "707.9b"],
+        &[
+            "an-embalmed-token-that-copies-a-creature-keeps-its-embalm-exceptions",
+            "an-embalmed-token-that-declines-to-copy-is-a-zero-size-zombie",
+            "an-embalmed-token-that-copies-a-legend-is-still-embalmed",
+        ],
+    ),
+    (
+        M::EmbalmConditionUnread,
+        &["702.128a", "614.12"],
+        &["an-embalmed-token-that-copies-a-creature-keeps-its-embalm-exceptions"],
+    ),
+    (
+        M::YardGrantOnBattlefield,
+        &["113.6b", "614.1c", "614.12"],
+        &[
+            "a-graveyard-entry-grant-is-not-read-from-the-battlefield",
+            "a-graveyard-entry-grant-works-once-the-source-is-in-a-graveyard",
+            "a-graveyard-entry-grant-counts-only-the-graveyard-copy",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -65,4 +120,12 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::EntryGrantRowIgnored, "gx-core::act::entering::grant"),
     (M::EnteringSpellEffectsUnread, "gx-core::act::entering::remove_all"),
+    (M::YardGrantSkipped, "gx-core::act::entering::grant"),
+    (M::YardGrantAnySeat, "gx-core::act::entering::grant"),
+    (M::EmbalmExceptionsDropped, "gx-core::exec::faces"),
+    (M::EmbalmConditionUnread, "gx-core::act::entering::grant"),
+    (
+        M::YardGrantOnBattlefield,
+        "gx-core::act::entering::gate",
+    ),
 ];

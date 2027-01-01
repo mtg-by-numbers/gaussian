@@ -1,0 +1,59 @@
+# Walker first ability with two creature cards exiled from the graveyard in one batch.
+# Before the trigger resolves, one card returns from exile to the battlefield: the ruling
+# says it can no longer be chosen; only the card still in exile is offered.
+scenario a-real-planeswalker-card-returned-from-exile-is-not-offered
+cites 707.2
+source cr-rule 707.2
+seats 4
+format commander
+tag oracle trigger exile copy multiplayer
+def "Stand-in Walker" oracle 0a094c5f-cefb-4ba1-90c8-dd78ae8efe95
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @k counter loyalty 10
+card p1 battlefield "Stand-in Bear" as @tok token
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Ox" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @a @b
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @tok
+
+[expect]
+stack 1
+
+[actions]
+p1 op MOVE @b battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+decision p1 choose
+offered choose @a
+not-offered choose @b
+offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+power @tok 2
+toughness @tok 2
+has-keyword @tok flying
+decision p1 priority

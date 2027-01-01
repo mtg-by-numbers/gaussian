@@ -206,6 +206,13 @@ group! {
     /// A card in exile is offered as its front where a permission is of another face alone (CR 601.3e, 712.8c broken).
     /// Engine point `permit-asks-any-face` in `gx-core::control::cast::origin::exile_permit`.
     PermitAsksAnyFace,
+    /// A play permission's counter on a creature spell is given to a noncreature spell too (CR 614.1c broken).
+    /// Engine point `permit-counter-ignores-kind` in `gx-core::control::cast::origin::rider`.
+    PermitCounterIgnoresKind,
+    /// A top-of-library cast takes the entering rider of every permission that passes, not the one used
+    /// (CR 601.3b, 614.1c broken). Engine point `permit-riders-of-all` in
+    /// `gx-core::control::cast::origin::top_permit`.
+    PermitRidersOfAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -275,6 +282,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PermitRowCostUnread, "permit-row-cost-unread"),
     (M::PermitCostListsPrintedFace, "permit-cost-lists-the-printed-face"),
     (M::PermitAsksAnyFace, "permit-asks-any-face"),
+    (M::PermitCounterIgnoresKind, "permit-counter-ignores-kind"),
+    (M::PermitRidersOfAll, "permit-riders-of-all"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -349,7 +358,32 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PermitEntersForgotten,
         &["614.1c"],
-        &["a-real-an-artifact-cast-from-the-graveyard-enters-tapped"],
+        &[
+            "a-real-an-artifact-cast-from-the-graveyard-enters-tapped",
+            "a-real-top-permission-gives-a-creature-one-counter-only-from-it",
+            "a-real-top-permission-and-an-exiling-permission-both-work-in-one-game",
+        ],
+    ),
+    (
+        M::PermitCounterIgnoresKind,
+        &["614.1c"],
+        &["a-real-top-permission-gives-a-creature-one-counter-only-from-it"],
+    ),
+    (
+        M::PermitRidersOfAll,
+        &["601.3b"],
+        &[
+            "a-top-limited-cast-does-not-get-hosts-counter",
+            "a-top-cast-that-gains-haste-does-not-get-the-other-permissions-counter",
+        ],
+    ),
+    (
+        M::PermitRidersOfAll,
+        &["614.1c"],
+        &[
+            "a-top-cast-by-the-plain-permission-gives-no-counter",
+            "a-real-top-permission-and-a-plain-one-cast-apart",
+        ],
     ),
     (
         M::TopLookedByAll,

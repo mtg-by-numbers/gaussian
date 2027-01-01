@@ -502,6 +502,7 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
             filter: copied(copy.get("objects").ok_or_else(|| shape("enter copy"))?)?,
             except,
             until_end_of_turn,
+            except_if: None,
             ..more
         }),
         ..Entry::default()
@@ -707,9 +708,66 @@ fn copy_condition(i: &Value, of: Option<i64>) -> Option<(&Value, &[Value])> {
     ok.then_some((args(set).get("filter")?, list("then")?))
 }
 
+/// An optional copy of the entering creature with an embalm exception: an `If` of the
+/// entering object whose two branches are optional copies of the same set, the fallback
+/// with no exceptions and the other with them (CR 614.1c, 702.128a, 707.9b).
+fn conditional_copy(a: &Value) -> Option<Result<Entry, Refusal>> {
+    let list = |k: &str| {
+        a.get(k)
+            .and_then(|b| b.get("instructions"))
+            .and_then(Value::arr)
+    };
+    let ([then], [other]) = (list("then")?, list("otherwise")?) else {
+        return None;
+    };
+    if kind(then) != Some("Optional") || kind(other) != Some("Optional") {
+        return None;
+    }
+    let mut full = match copy_entry(args(then)) {
+        Ok(e) => e,
+        Err(r) => return Some(Err(r)),
+    };
+    let mut plain = match copy_entry(args(other)) {
+        Ok(e) => e,
+        Err(r) => return Some(Err(r)),
+    };
+    let (Some(full_copy), Some(plain_copy)) = (full.copy.take(), plain.copy.take()) else {
+        return Some(Err(shape("enter condition")));
+    };
+    if !plain_copy.except.is_empty()
+        || full_copy.except.is_empty()
+        || full_copy.except_if.is_some()
+        || full_copy.filter != plain_copy.filter
+        || full_copy.tapped != plain_copy.tapped
+        || full_copy.with != plain_copy.with
+        || full_copy.counters_of != plain_copy.counters_of
+        || full_copy.gains != plain_copy.gains
+        || full_copy.then != plain_copy.then
+        || full_copy.until_end_of_turn != plain_copy.until_end_of_turn
+    {
+        return Some(Err(shape("enter condition")));
+    }
+    let cond = match a.get("condition").map(flow::condition) {
+        Some(Ok(c)) => c,
+        Some(Err(r)) => return Some(Err(r)),
+        None => return Some(Err(shape("enter condition"))),
+    };
+    let test = match cond {
+        gx_ir::flow::Cond::Is(ObjRef::Source, f) => f,
+        _ => return Some(Err(shape("enter condition"))),
+    };
+    let mut copy = full_copy;
+    copy.except_if = Some(test);
+    full.copy = Some(copy);
+    Some(Ok(full))
+}
+
 /// "Enters tapped unless ...": the `If` arguments `a` with a condition, a
 /// `then` that only sets it tapped and no `otherwise` (CR 614.1c, 608.2c).
 fn conditional(a: &Value) -> Result<Entry, Refusal> {
+    if let Some(r) = conditional_copy(a) {
+        return r;
+    }
     let list = |k: &str| {
         a.get(k)
             .and_then(|b| b.get("instructions"))

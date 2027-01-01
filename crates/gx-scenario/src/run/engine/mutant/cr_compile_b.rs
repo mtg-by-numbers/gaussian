@@ -81,6 +81,12 @@ group! {
     /// ordinary one, so it works from the battlefield alone and a card in the
     /// graveyard grants nothing (wrong, CR 113.6b, 604.2).
     YardStaticOnBattlefield,
+    /// A graveyard-scoped entry grant is compiled with no grant row, so a card
+    /// in the graveyard adds no counters (wrong, CR 113.6b, 614.1c).
+    YardEnterGrantDropped,
+    /// A compiled enter-copy condition is dropped, so its exceptions hold
+    /// whatever the copy was (wrong, CR 702.128a, 707.9b).
+    EnterCopyConditionDropped,
     /// Cards a player chooses from their own graveyard are chosen from their
     /// hand instead (wrong, CR 608.2d, 400.3).
     ChosenCardsFromHand,
@@ -404,6 +410,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     M::YardStaticOnBattlefield,
     &["113.6b"],
     &["a-real-graveyard-static-works-only-from-its-owners-graveyard"],
+),
+(
+    M::YardEnterGrantDropped,
+    &["614.1c", "614.12"],
+    &["a-graveyard-entry-grant-adds-one-counter-to-your-human"],
+),
+(
+    M::EnterCopyConditionDropped,
+    &["702.128a", "707.9b"],
+    &["a-copied-embalmed-token-is-not-itself-embalmed"],
 ),
 (
     M::ChosenCardsFromHand,
@@ -743,6 +759,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
     (M::YardAbilityFromHand, "gx-compile::cycling"),
     (M::YardStaticOnBattlefield, "gx-compile::cycling"),
+    (M::YardEnterGrantDropped, "gx-compile::cycling"),
+    (M::EnterCopyConditionDropped, "gx-compile::enter"),
     (M::ChosenCardsFromHand, "gx-compile::routine::put_from_hand"),
     (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
     (M::CreatedTokenAttachDropped, "gx-front::lower::attach"),
@@ -894,6 +912,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::GrantedProtectionColourless => "granted-protection-colourless",
         M::YardAbilityFromHand => "yard-ability-from-hand",
         M::YardStaticOnBattlefield => "yard-static-on-battlefield",
+        M::YardEnterGrantDropped => "yard-enter-grant-dropped",
+        M::EnterCopyConditionDropped => "enter-copy-condition-dropped",
         M::ChosenCardsFromHand => "chosen-cards-from-hand",
         M::ChosenCardsCountOne => "chosen-cards-count-one",
         M::CreatedTokenAttachDropped => "created-token-attach-dropped",

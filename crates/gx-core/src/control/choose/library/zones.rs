@@ -63,9 +63,10 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     at: u16,
     a: &Area,
     (f, fcx): (&pf::Filter, &FilterCx),
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
-    mark(cx, at, a.zones, (f, fcx), None, None)?;
-    look(cx, a)?;
+    mark(cx, at, a.zones, (f, fcx), None, None, search_top)?;
+    look(cx, a, search_top)?;
     let base = usize::from(at);
     if a.head & head::PUBLIC != 0 {
         let n = public(cx, base, a.owner);
@@ -80,15 +81,21 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 pub(crate) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Area,
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
     if a.head & head::HAND != 0 && a.owner != a.seat {
-        look_at_zone(cx, a.seat, (a.owner, zone::hand(usize::from(a.owner))))?;
+        look_at_zone(
+            cx,
+            a.seat,
+            (a.owner, zone::hand(usize::from(a.owner))),
+            usize::MAX,
+        )?;
     }
     // Engine point `search-looks-though-declined`: a library not searched is looked at.
     if a.head & head::LIBRARY == 0 && !gx_state::mutant::on("search-looks-though-declined") {
         return Ok(());
     }
-    look_at_library(cx, a.seat, a.owner)
+    look_at_library(cx, a.seat, a.owner, search_top)
 }
 
 /// How many candidates of the frame at `base` are in `seat`'s graveyard (at most 255).

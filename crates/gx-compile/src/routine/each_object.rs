@@ -99,6 +99,8 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
         {
             true
         }
+        // CR 611.2c: each card's permission is of the one instruction, so at one time.
+        Effect::PlayGrant(_) => true,
         Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
         // CR 611.2a, 608.2f: each of a set gained, all at one time.
         Effect::GainControlThen(_, ObjRef::Bound(_), then) if then.is_empty() => true,

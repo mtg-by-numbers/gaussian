@@ -188,6 +188,9 @@ pub struct CopyEntry {
     pub except: crate::tokens::CopyExcept,
     /// It is a copy only until end of turn; then it is the printed card again (CR 611.2a, 707.2).
     pub until_end_of_turn: bool,
+    /// A test of the entering creature: when it does not hold, the copy has no exceptions
+    /// (CR 614.1c, 707.9b): "except if this creature was embalmed".
+    pub except_if: Option<Filter>,
 }
 
 impl CopyEntry {
@@ -203,6 +206,7 @@ impl CopyEntry {
             then: None,
             except: crate::tokens::CopyExcept::default(),
             until_end_of_turn: false,
+            except_if: None,
         }
     }
 }

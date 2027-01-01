@@ -21,6 +21,30 @@ pub(super) fn left(ev: &gx_ir::ability::TriggerEvent) -> Option<Zone> {
     }
 }
 
+/// Whether `f` names the zone an object entered from ([`Filter::EnteredFrom`]) anywhere in its
+/// alternatives.
+fn names_entered_from(f: &Filter) -> bool {
+    match f {
+        Filter::EnteredFrom(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(names_entered_from),
+        _ => false,
+    }
+}
+
+/// Whether `ev` is an entry from any zone whose objects filter asks the zone it entered from
+/// (CR 603.6a), which the engine reads from the move too.
+pub(super) fn entered_froms(ev: &gx_ir::ability::TriggerEvent) -> bool {
+    use gx_ir::ability::TriggerEvent as T;
+    matches!(
+        ev,
+        T::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects,
+        } if names_entered_from(objects)
+    )
+}
+
 /// Whether `ev` is an entry from anywhere but a zone its filter names (CR 603.6a), which the engine reads
 /// from the move too.
 pub(super) fn excepts(ev: &gx_ir::ability::TriggerEvent) -> bool {

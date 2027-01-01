@@ -244,10 +244,21 @@ fn of_an_effect(check: Check) -> Result<Check, Refusal> {
     }
 }
 
+/// The part of a rule that needs nothing but its own words: one of `crate::rule::effect_op`, or
+/// "triggers an additional time" (CR 603.2d).
+fn plain_part(r: &Rule) -> Option<EffectPart> {
+    if matches!(r, Rule::TriggersAgain(_)) {
+        let mut p = EffectPart::new(Op::Rule(0), false);
+        p.trigger_again = true;
+        return Some(p);
+    }
+    crate::rule::effect_op(r).map(|op| EffectPart::new(op, false))
+}
+
 /// The part of effect `x` for its rule `r` (CR 611.2c).
 pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<EffectPart, Refusal> {
-    if let Some(op) = crate::rule::effect_op(r) {
-        return Ok(EffectPart::new(op, false));
+    if let Some(p) = plain_part(r) {
+        return Ok(p);
     }
     let one = matches!(
         x.on,

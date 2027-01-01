@@ -272,6 +272,11 @@ pub trait Program {
     fn has_entry_grants(&self) -> bool {
         false
     }
+    /// Whether some face carries an entry grant that works from its owner's
+    /// graveyard (CR 113.6b, 614.1c): a program without one walks no graveyard.
+    fn has_yard_entry_grants(&self) -> bool {
+        false
+    }
     /// The entering-counter grants face `face` of card `card` applies to
     /// *other* permanents its controller puts onto the battlefield (CR 614.1c,
     /// 614.12, 122.6). Empty by default.
@@ -648,6 +653,12 @@ pub trait Program {
     fn has_player_rules(&self) -> bool {
         false
     }
+    /// Whether some card has a rule that limits a search to the top cards of a
+    /// library ([`gx_prog::player_rule::kind::SEARCH_TOP`], CR 701.23, 614.1a): asked once
+    /// per program; a search asks nothing of the rules when false. False by default.
+    fn has_search_top(&self) -> bool {
+        false
+    }
     /// Whether some routine gives a seat a rule for the turn (`GRANT_RULE`,
     /// CR 611.2a): the readers of `marks::link::TURN_RULE` read nothing when false.
     fn has_turn_rules(&self) -> bool {
@@ -832,6 +843,11 @@ pub trait Program {
     /// additional time ([`trigger_again`](Self::trigger_again), CR 603.2d):
     /// the trigger path asks nothing more when false. False by default.
     fn has_trigger_again(&self) -> bool {
+        false
+    }
+    /// Whether any effect a card makes is a made trigger rule (CR 603.2d, 611.2b): the trigger path
+    /// asks this once per program and scans records only when true. False by default.
+    fn has_made_trigger_rule(&self) -> bool {
         false
     }
     /// Extra-trigger ability `k` of face `face` of card `card` (CR 603.2d),

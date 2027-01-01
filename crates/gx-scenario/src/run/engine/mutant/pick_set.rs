@@ -46,6 +46,11 @@ group! {
     /// A player-or-planeswalker recipient choice offers only the player and never their
     /// planeswalkers (wrong, CR 608.2d).
     RecipientChoicePlayerOnly,
+    /// A pick that must be of an object not picked before drops that constraint in lowering, so
+    /// the objects picked before are still offered to the next pick (wrong, CR 608.2d).
+    UnpickedIgnored,
+    /// The objects picked before are still offered to the next pick (wrong, CR 608.2d).
+    UnpickedNotDropped,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -71,6 +76,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::PlayOneOfThemCasts => Some("play-one-of-them-casts"),
         M::MinFoldInitializesZero => Some("min-fold-initializes-zero"),
         M::MaxFoldInitializesZero => Some("max-fold-initializes-zero"),
+        M::UnpickedIgnored => Some("unpicked-ignored"),
+        M::UnpickedNotDropped => Some("unpicked-not-dropped"),
         _ => None,
     }
 }
@@ -190,6 +197,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "enchanted-players-upkeep-damages-player-or-their-planeswalker",
         ],
     ),
+    (
+        M::UnpickedIgnored,
+        &["608.2d"],
+        &["a-real-sorcery-reveals-ten-and-opponents-pick-in-turn-order"],
+    ),
+    (
+        M::UnpickedNotDropped,
+        &["608.2d"],
+        &["a-real-sorcery-reveals-ten-and-opponents-pick-in-turn-order"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -202,6 +219,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickRuleIgnored, "gx-core::control::choose::rule"),
     (M::TotalPowerClampsAtStart, "gx-core::control::choose"),
     (M::RecipientChoicePlayerOnly, "gx-core::control::choose::mixed"),
+    (M::UnpickedIgnored, "gx-front::lower::lanes::pick_set"),
+    (M::UnpickedNotDropped, "gx-compile::routine::pick"),
     (M::FaceDownPileIsShown, "gx-front::lower::lanes::pick_set"),
     (M::FaceDownPileIsTold, "gx-compile::routine::pile"),
     (M::EachPickEntersUnderYou, "gx-front::lower::lanes::pick_set"),

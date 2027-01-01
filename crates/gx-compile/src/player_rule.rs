@@ -88,6 +88,7 @@ fn enters_rule(c: &Change) -> PlayerRule {
     let Change::CastEnters {
         tapped,
         finality,
+        plus,
         exiled,
         heard,
         flash,
@@ -100,6 +101,7 @@ fn enters_rule(c: &Change) -> PlayerRule {
         kind::PLAY_LIMITED_ENTERS,
         bit(*tapped, enters::TAPPED)
             | bit(*finality, enters::FINALITY)
+            | bit(*plus, enters::CREATURE_PLUS)
             | bit(*exiled, enters::INTO_EXILE)
             | bit(*heard, enters::HEARD)
             | bit(*flash, enters::FLASH),
@@ -124,6 +126,7 @@ fn changed(x: &Rule) -> Result<PlayerRule, Refusal> {
         Rule::AttacksWithOne { you } => of_kind(kind::ATTACKS_WITH_ONE, u8::from(*you)),
         Rule::AdditionalVote(may) => of_kind(kind::ADDITIONAL_VOTE, u8::from(*may)),
         Rule::CantSearch => of_kind(kind::CANT_SEARCH, 0),
+        Rule::SearchTop(n) => of_kind(kind::SEARCH_TOP, *n),
         Rule::CantBecomeMonarch => of_kind(kind::CANT_BECOME_MONARCH, 0),
         _ => of_kind(kind::RADIATION_GAINS, 0),
     })
@@ -161,6 +164,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             | Rule::AttacksWithOne { .. }
             | Rule::AdditionalVote(_)
             | Rule::CantSearch
+            | Rule::SearchTop(_)
             | Rule::CantBecomeMonarch => changed(x)?,
             Rule::PlotsTop(f) => plots_top(f.as_ref(), st)?,
             // The amount shares its byte with the condition (`gate`).
@@ -1365,6 +1369,7 @@ fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
             | kind::EXTRA_LANDS
             | kind::CANT_PLAY_LANDS
             | kind::CANT_SEARCH
+            | kind::SEARCH_TOP
             | kind::UNTAP_LIMIT
             | kind::FLASH_FOR
             | kind::HEXPROOF

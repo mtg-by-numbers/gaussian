@@ -55,6 +55,20 @@ use crate::control::cast::mode_of;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, OWN_FLASH_SAC, WARP_EXILE};
 
+/// What the rules beside a play permission (`enters`, the bits of `gx_prog::player_rule::enters`) have the
+/// permanent of a spell it casts enter with: the counter that tests the spell's kind only for a creature spell
+/// (CR 614.1c). `creature` is whether the spell is a creature spell.
+pub(in crate::control::cast) fn permit_enters(enters: u8, creature: bool) -> u8 {
+    use gx_prog::player_rule::enters as bits;
+    // Engine point (CR 614.1c): wrong, a noncreature spell gets the counter too.
+    let mask = if creature || gx_state::mutant::on("permit-counter-ignores-kind") {
+        0
+    } else {
+        bits::CREATURE_PLUS
+    };
+    (enters & !(bits::FLASH | bits::COST)) & !mask
+}
+
 /// The row staged with the entering move of the permanent spell in slot
 /// `si`, object `o`, moving to `dest`: the dash or blitz mark (with its delayed
 /// record written first); `None` for any other spell. The haste of a creature cast by suspend is an

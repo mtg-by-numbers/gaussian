@@ -382,6 +382,18 @@ fn in_order(seats: Seats, a: &Value) -> Result<(Seats, u8), Refusal> {
                 None => Seats::AllFromYou,
             }
         }
+        Some(x)
+            if kind(x) == Some("Seat")
+                && seats == Seats::Opponents
+                && kind(args(x).get("of").unwrap_or(&Value::Null)) == Some("AbilityController")
+                && args(x).get("side").and_then(Value::str) == Some("Next") =>
+        {
+            if crate::toggle::on("starting-seat-is-controller") {
+                Seats::AllFromYou
+            } else {
+                Seats::OpponentsFromYou
+            }
+        }
         _ => return Err(shape("for each starting player")),
     };
     if matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))) {

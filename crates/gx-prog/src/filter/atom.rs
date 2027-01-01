@@ -687,6 +687,8 @@ pub mod fact {
     pub const PREPARED: i16 = 11;
     /// Saddled (CR 702.171b).
     pub const SADDLED: i16 = 13;
+    /// Made by the card's own embalm ability (CR 702.128a).
+    pub const EMBALMED: i16 = 15;
     /// Entered the battlefield this turn (CR 400.7, 403.4).
     pub const ENTERED: i16 = 16;
     /// The only attacker, or the only blocker (CR 506.5): no bit of the facts word but the

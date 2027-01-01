@@ -237,6 +237,30 @@ pub fn scoped_static(
     crate::costred::row_in_command(m, st, &mut row.cost_mods)
 }
 
+/// A graveyard-scoped entry grant (CR 113.6b, 614.1c): the grant rows of the
+/// face, plus a static row with no parts whose `yard` flag says the grant works
+/// from its owner's graveyard alone.
+pub fn scoped_enter(x: &Scoped, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+    let Ability::Enter(e) = &x.ability else {
+        return Err("engine:scoped enter".into());
+    };
+    if x.zone != ScopeZone::Graveyard || x.cycling || x.reinforce || e.grants.is_empty() {
+        return Err("engine:scoped enter".into());
+    }
+    if crate::toggle::on("yard-enter-grant-dropped") {
+        return Ok(());
+    }
+    crate::enter::row_with_filters(e, st, &mut row.enter, &mut row.repl_filters)?;
+    if row.statics.len() == crate::statics::MAX_STATICS {
+        return Err("engine:static count".into());
+    }
+    row.statics.push(crate::statics::StaticRow {
+        yard: true,
+        ..Default::default()
+    });
+    Ok(())
+}
+
 /// The static of a graveyard scope as the face's static row, flagged
 /// [`crate::statics::StaticRow::yard`]: its source functions from its owner's graveyard alone
 /// (CR 113.6b, 604.2), its condition the static's own (CR 611.3a). Only a

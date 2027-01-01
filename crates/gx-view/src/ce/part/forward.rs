@@ -195,6 +195,9 @@ macro_rules! forward_program {
         fn has_entry_grants(&$s) -> bool {
             $inner.has_entry_grants()
         }
+        fn has_yard_entry_grants(&$s) -> bool {
+            $inner.has_yard_entry_grants()
+        }
         fn entry_grants(&$s, card: u16, face: u8) -> &[gx_prog::enter::Grant] {
             $inner.entry_grants(card, face)
         }
@@ -492,6 +495,9 @@ macro_rules! forward_program {
         fn has_player_rules(&$s) -> bool {
             $inner.has_player_rules()
         }
+        fn has_search_top(&$s) -> bool {
+            $inner.has_search_top()
+        }
         fn has_turn_rules(&$s) -> bool {
             $inner.has_turn_rules()
         }
@@ -665,6 +671,9 @@ macro_rules! forward_program {
         }
         fn has_trigger_again(&$s) -> bool {
             $inner.has_trigger_again()
+        }
+        fn has_made_trigger_rule(&$s) -> bool {
+            $inner.has_made_trigger_rule()
         }
         fn trigger_again(&$s, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
             $inner.trigger_again(card, face, k)

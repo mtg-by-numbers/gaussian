@@ -264,6 +264,31 @@ pub(in crate::exec) fn put_enter_spec(ins: &Instr) -> Option<(Arg, u16)> {
     }
 }
 
+/// Whether the card in slot `si` put onto the battlefield under `seat` is an Aura that
+/// would stay where it is for want of a permanent to enchant (CR 303.4g, 303.4i), the
+/// [`put_attached::no_host`] test that leaves it out of an offer.
+pub fn aura_stays_unattached<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    (si, seat): (usize, u8),
+) -> Result<bool, crate::replace::ReplError>
+where
+    G::Derived: Buffer,
+{
+    let r = g.regions();
+    let Some(sl) = r.slots.get(si).copied() else {
+        return Ok(false);
+    };
+    let bf = zone::battlefield(r.n);
+    let o = ObjRef {
+        slot: si as u16,
+        incarnation: sl.incarnation,
+    };
+    let ev = enter_event(pcx.prog, (o, sl.card), (bf, seat), 0);
+    put_attached::no_host(g, d, pcx, (&ev, &[]), (si, sl.card, seat, 0), Onto::Any)
+}
+
 /// Whether `PUT_ONTO_BATTLEFIELD` / `PUT_ATTACHED` of the object in slot `si` under `seat` with
 /// `flags` is forbidden by a `class::CANT` replacement (CR 608.2d, 101.2, 614.17), reusing
 /// [`crate::replace::barred`], or whether that card is an Aura that would stay where it is, with

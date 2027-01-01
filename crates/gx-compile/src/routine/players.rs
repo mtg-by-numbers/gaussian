@@ -120,7 +120,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         return Err("engine:library read after a batched shuffle".into());
     }
     if hoist > 0 {
-        super::dest::defer_all_seats(x.seats != Seats::Opponents, t);
+        super::dest::defer_all_seats(
+            !matches!(x.seats, Seats::Opponents | Seats::OpponentsFromYou),
+            t,
+        );
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -148,7 +151,8 @@ fn see_first(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
     }
     let library = ObjSet::Zone {
         zone: gx_ir::filter::Zone::Library,
-        players: (x.seats == Seats::Opponents).then_some(PlayerSet::Opponents(PlayerRef::You)),
+        players: matches!(x.seats, Seats::Opponents | Seats::OpponentsFromYou)
+            .then_some(PlayerSet::Opponents(PlayerRef::You)),
         filter: Filter::Card,
     };
     c.library = true;
@@ -172,7 +176,7 @@ fn choices(x: &ForEach) -> bool {
 /// The seats the loop visits, as `FOR_EACH_SEAT` names them.
 fn visited(x: &ForEach) -> Result<u16, Refusal> {
     Ok(match x.seats {
-        Seats::Opponents if counts_history(x)? => seats::EVERY_OPPONENT,
+        Seats::Opponents | Seats::OpponentsFromYou if counts_history(x)? => seats::EVERY_OPPONENT,
         of => super::seats::code(of),
     })
 }

@@ -819,8 +819,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return true;
     }
-    let v = d.view();
-    let si = slot_of(g, filter_subject(t, at));
+    let (v, si) = (d.view(), slot_of(g, filter_subject(t, at)));
     let Some(ch) = subject_chars_of(g, &v, prog, (t, at), si) else {
         return false;
     };
@@ -835,9 +834,10 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let by = crate::filter_cx::asked_by(g, &t.filter, (0, e.source));
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
+        let facts = si.and_then(|si| r.facts.get(si)).copied().unwrap_or(0);
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, ctl), (e.source, by));
-        add_cast_from(&mut c, &t.filter, at);
+        add_cast_from(&mut c, &t.filter, at, facts);
         fill_prepared_spell(&mut c, t, prog, slot);
         (c.worn, c.sig) = (c.worn | aims, c.sig | given);
         came_from(&mut c, (t, e), at, r.n);
@@ -1289,10 +1289,22 @@ fn given_convoke<B: ?Sized>(
 }
 
 /// CR 601.2a, 603.2: a subject filter that asks the zone the event's spell was
-/// cast from reads the zone the `CastCommitted` event carries.
-fn add_cast_from(c: &mut pf::Candidate, f: &pf::Filter, at: &Seen<'_>) {
-    if f.reads_cast_from() && at.ev.event_kind() == Some(K::CastCommitted) && cast_from_read() {
-        c.sig |= 1u128 << (pf::sig::CAST_FROM + u32::from(at.ev.cause));
+/// cast from reads the zone the `CastCommitted` event carries, and a moving
+/// permanent that was cast keeps the zone its spell was cast from (CR 400.7).
+fn add_cast_from(c: &mut pf::Candidate, f: &pf::Filter, at: &Seen<'_>, facts: u64) {
+    if !f.reads_cast_from() || !cast_from_read() {
+        return;
+    }
+    match at.ev.event_kind() {
+        Some(K::CastCommitted) => {
+            c.sig |= 1u128 << (pf::sig::CAST_FROM + u32::from(at.ev.cause));
+        }
+        Some(K::ZoneMove) => {
+            if let Some(code) = gx_state::facts::get(facts, gx_state::facts::ZONE).checked_sub(1) {
+                c.sig |= 1u128 << (pf::sig::CAST_FROM + code as u32);
+            }
+        }
+        _ => {}
     }
 }
 

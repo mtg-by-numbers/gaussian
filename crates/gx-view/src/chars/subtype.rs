@@ -19,7 +19,7 @@ pub use worn::{fill_host_entry, fill_host_of, fill_worn, fill_worn_walk, worn_no
 
 use super::pile_faces::value_faces;
 use super::{ChEntry, ID, ch_flag, kw};
-use crate::ce::part::{Op, Part, Program, copy_val, layout};
+use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
 use gx_prog::filter::{
     self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, atom,
@@ -567,6 +567,7 @@ pub fn fill_printed(
     c: &mut Candidate,
     f: &pf::Filter,
     prog: &dyn Program,
+    patches: &[Patch],
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
 ) {
     if f.reads_printed()
@@ -576,8 +577,9 @@ pub fn fill_printed(
         // Cycling can be lost, so the entry answers for it ([`super::abilities`]).
         c.printed =
             prog.printed_abilities(s.card, s.face) & !(atom::printed::NOW | atom::printed::CYCLING);
-        // CR 712.1: the compiler asks it of cards alone, and a copied face changes nothing of them.
-        if layout::double_faced(prog.layout(s.card)) {
+        // CR 707.8a, 712.1: a card's own faces, a token's by what made it, never a melded permanent.
+        if !gx_state::mutant::on("double-faced-unread") && super::copy::two_faced(prog, patches, s)
+        {
             c.printed |= atom::printed::TWO_FACES;
         }
         // Engine point (CR 702.77b): reinforce is lost in a library and on the
@@ -911,6 +913,7 @@ pub fn fill_face<'a>(
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
     e: &ChEntry,
 ) {
-    fill_printed(c, f, prog, slot);
+    let texts = texts.into();
+    fill_printed(c, f, prog, texts.patches, slot);
     fill_family(c, f, texts, prog, e);
 }

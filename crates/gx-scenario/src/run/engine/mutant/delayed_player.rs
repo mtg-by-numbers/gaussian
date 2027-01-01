@@ -73,6 +73,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-counter-adds-the-spells-mana-value-in-your-next-main-phase",
             "a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent",
+            "a-real-kicked-return-spell-counts-what-reached-the-hand",
         ],
     ),
     (

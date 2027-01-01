@@ -131,7 +131,7 @@ fn monarchs(k: &C) -> Option<(i16, bool)> {
         let d = one_holder(&w.cond, PlayerRef::Bound(w.binding))?;
         Some(match w.seats {
             Seats::All | Seats::AllFromYou | Seats::Voters => monarch::of(monarch::ANY, d as u8),
-            Seats::Opponents => monarch::of(monarch::OPPONENT, d as u8),
+            Seats::Opponents | Seats::OpponentsFromYou => monarch::of(monarch::OPPONENT, d as u8),
         })
     };
     match k {

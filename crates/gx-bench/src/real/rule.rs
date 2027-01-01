@@ -26,6 +26,7 @@ use gx_prog::again::Again;
 pub struct Rules {
     any: bool,
     any_again: bool,
+    any_made_again: bool,
     again: Vec<Vec<Again>>,
 }
 
@@ -52,7 +53,25 @@ impl Rules {
     pub fn of(rows: &[Row]) -> Self {
         Self {
             any: rows.iter().any(has),
-            any_again: rows.iter().any(|r| !r.again.is_empty()),
+            any_again: rows.iter().any(|r| {
+                !r.again.is_empty()
+                    || r.effects
+                        .spell
+                        .iter()
+                        .chain(r.effects.abilities.iter().flatten())
+                        .chain(r.effects.triggers.iter().flatten())
+                        .flatten()
+                        .any(|p| p.trigger_again)
+            }),
+            any_made_again: rows.iter().any(|r| {
+                r.effects
+                    .spell
+                    .iter()
+                    .chain(r.effects.abilities.iter().flatten())
+                    .chain(r.effects.triggers.iter().flatten())
+                    .flatten()
+                    .any(|p| p.trigger_again)
+            }),
             again: rows.iter().map(|r| r.again.clone()).collect(),
         }
     }
@@ -61,6 +80,11 @@ impl Rules {
     /// (`Program::has_trigger_again`).
     pub fn any_again(&self) -> bool {
         self.any_again
+    }
+
+    /// Whether some effect is a made trigger rule (`Program::has_made_trigger_rule`, CR 603.2d).
+    pub fn any_made_again(&self) -> bool {
+        self.any_made_again
     }
 
     /// Extra-trigger ability `k` of row `row` (`Program::trigger_again`).
@@ -131,6 +155,7 @@ pub struct Players {
     retains: bool,
     flash: bool,
     first_draw: bool,
+    search_top: bool,
 }
 
 impl Players {
@@ -162,7 +187,17 @@ impl Players {
                 .iter()
                 .flat_map(all)
                 .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.what())),
+            search_top: rows
+                .iter()
+                .flat_map(all)
+                .any(|p| p.what() == gx_prog::player_rule::kind::SEARCH_TOP),
         }
+    }
+
+    /// Whether some card limits a search to the top cards of a library
+    /// (`Program::has_search_top`, CR 701.23, 614.1a).
+    pub fn search_top(&self) -> bool {
+        self.search_top
     }
 
     /// Whether some card has a play permission (`Program::has_play_permits`,
@@ -206,6 +241,9 @@ macro_rules! again_methods {
     ($s:ident) => {
         fn has_trigger_again(&$s) -> bool {
             $s.rules.any_again()
+        }
+        fn has_made_trigger_rule(&$s) -> bool {
+            $s.rules.any_made_again()
         }
         fn trigger_again(&$s, card: u16, f: u8, k: u8) -> Option<gx_prog::again::Again> {
             $s.rules.again_of($s.dfc.row_of(card, f), k)

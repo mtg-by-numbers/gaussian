@@ -483,6 +483,10 @@ pub(super) fn abilities<'a>(
             Ability::Scoped(x) if matches!(x.ability, Ability::Static(_) | Ability::CostMod(_)) => {
                 crate::cycling::scoped_static(x, st, row, granted)?;
             }
+            // CR 113.6b, 614.1c: an entry grant that works from its owner's graveyard.
+            Ability::Scoped(x) if matches!(x.ability, Ability::Enter(_)) => {
+                crate::cycling::scoped_enter(x, st, row)?;
+            }
             Ability::Scoped(x) => {
                 let (t, e) = crate::cycling::row(x, st, row, granted)?;
                 ta.push(t);

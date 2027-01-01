@@ -1,0 +1,56 @@
+# An embalmed token may enter as a copy of a legendary creature, and still has
+# the embalm exceptions; the legend rule then keeps one of the two legends of
+# that name (CR 702.128a, 707.9b, 704.5j).
+scenario an-embalmed-token-that-copies-a-legend-is-still-embalmed
+cites 707.9b 702.128a 704.5j
+source cr-rule 702.128a
+seats 4
+format commander
+tag copy token keyword oracle legendary
+def "Stand-in Vizier" oracle 55bceb83-bbba-477f-98ce-6e0a80b91080
+def "Stand-in Chief" oracle 01c8d29f-4924-4d55-80bc-0c0c06bcb733
+
+[setup]
+card p1 graveyard "Stand-in Vizier" as @emb
+card p1 battlefield "Stand-in Chief" as @chief
+mana p1 {3}{U}{U}
+await-copy @tok @emb
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @emb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @chief
+
+[actions]
+p1 choose @chief
+
+[expect]
+decision p1 choose
+offered choose @tok
+offered choose @chief
+
+[actions]
+p1 choose @tok
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 1
+is-legendary @tok
+stats @tok 2 2
+colour @tok W
+subtype @tok Zombie
+subtype @tok Cleric
+mana-value @tok 0
+zone @chief graveyard

@@ -16,6 +16,7 @@ pub(super) const fn code(s: Seats) -> u16 {
     match s {
         Seats::All => seats::ALL,
         Seats::Opponents => seats::OPPONENTS,
+        Seats::OpponentsFromYou => seats::OPPONENTS_FROM_YOU,
         Seats::AllFromYou | Seats::Voters => seats::FROM_YOU,
     }
 }

@@ -1,0 +1,47 @@
+# An opponent's search looks only at the top four cards of the searched library
+# (CR 701.23, 614.1a), shrinking what may be found and leaving the shuffle over
+# the whole library.
+scenario an-opponents-search-takes-only-the-top-four-cards
+cites 701.23
+source cr-rule 701.23a
+seats 2
+format duel
+tag decision oracle
+def "Stand-in Warden" oracle d9517c5d-66d0-4178-96fb-a8c04f311ad8
+def "Stand-in Druid" oracle f30aa897-7027-47e7-ae58-73cbc448c1f0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p2 1 2 3 4
+card p1 battlefield "Stand-in Warden" as @warden
+card p2 hand "Stand-in Druid" as @druid
+card p2 library "Stand-in Forest" as @near
+card p2 library "Stand-in Bear" x 3
+card p2 library "Stand-in Forest" as @far
+mana p2 {1}{G}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @druid
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose yes
+
+[expect]
+decision p2 choose
+offered choose @near
+not-offered choose @far
+
+[actions]
+p2 choose @near
+
+[expect]
+decision p2 priority main1
+zone @near hand
+zone @far library
+count p2 library 4
+events Shuffle 1

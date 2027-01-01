@@ -1,0 +1,56 @@
+# Stand-in Host and Stand-in Haste Host both let p1 cast a power-4 Stand-in
+# Mutant from the top. Casting it as top-granted uses Haste Host's permission
+# (CR 601.3b): it gains haste but Host's "cast this way" +1/+1 counter does not
+# apply (CR 614.1c).
+scenario a-top-cast-that-gains-haste-does-not-get-the-other-permissions-counter
+cites 601.3b
+source cr-rule 601.3b
+seats 4
+format commander
+tag cast library permission counters haste oracle multiplayer
+def "Stand-in Host" oracle 529178e8-425e-4d59-948c-ca7d0663f6ff
+def "Stand-in Haste Host" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Stand-in Aberration" oracle 1d25b831-c1de-4f79-bbb3-1582eda96452
+def "Stand-in Mutant" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+def "Stand-in Filler" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Host" as @host
+card p1 battlefield "Stand-in Haste Host" as @dragon
+card p1 library "Stand-in Aberration" as @a
+card p1 library "Stand-in Mutant" as @m
+mana p1 {5}{G}{B}
+card p1 library "Stand-in Filler" x 10
+card p2 library "Stand-in Filler" x 10
+card p3 library "Stand-in Filler" x 10
+card p4 library "Stand-in Filler" x 10
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a top
+castable-as @a top-granted
+
+[actions]
+p1 cast @a as top-granted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+has-keyword @a haste
+counter @a +1/+1 0
+
+[actions]
+p1 cast @m as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield
+not-keyword @m haste
+counter @m +1/+1 1

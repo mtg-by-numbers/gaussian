@@ -346,6 +346,8 @@ pub enum Rule {
     AdditionalVote(bool),
     /// The player can't search a library, their own or another (CR 101.2, 701.23a).
     CantSearch,
+    /// A library a player searches is searched by looking only at its top `n` cards (CR 701.23, 614.1a).
+    SearchTop(u8),
     /// The player can't become the monarch (CR 101.2, 726.1).
     CantBecomeMonarch,
     /// The spells and abilities that a player controls, those of the filter if there is one, can't cause
@@ -383,6 +385,11 @@ pub enum Rule {
     },
     /// The seat can't play lands from their hand (CR 305.1, 101.2); lands from other zones stay playable.
     CantPlayLandsFromHand,
+    /// An ability of the objects triggers an additional time (CR 603.2d, 611.2b): a rule made by a
+    /// continuous effect (a card's `CreateTriggerRule`); printed extra-trigger abilities are
+    /// `Ability::TriggersAgain`. A marker rules part (`p` = `gx_core::control::combat::require::TRIGGERS_AGAIN`)
+    /// with no view bit and no rule bit.
+    TriggersAgain(Box<crate::again::TriggersAgain>),
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -509,7 +516,10 @@ impl Rule {
             Self::NoMaxHandSize => (7, 0),
             Self::ExtraLands(n) => (8, i32::from(*n)),
             Self::Hexproof => (9, 0),
-            Self::Shroud | Self::PlayerProtection(_) | Self::NoWardTriggers => (9, hash_of(self)),
+            Self::Shroud
+            | Self::PlayerProtection(_)
+            | Self::NoWardTriggers
+            | Self::TriggersAgain(_) => (9, hash_of(self)),
             Self::MustBeBlockedByAll => (10, 0),
             Self::MustBeBlocked => (11, 0),
             Self::MustBeBlockedByAllMatching(f) => (12, hash_of(f)),
@@ -583,6 +593,7 @@ impl Rule {
             Self::AdditionalVote(may) => (64, i32::from(*may)),
             Self::CantBeCounteredBySpells(m) => (65, i32::from(*m)),
             Self::CantSearch | Self::CantBecomeMonarch | Self::DamageStays => (62, hash_of(self)),
+            Self::SearchTop(n) => (63, i32::from(*n)),
             Self::KeepsAtZeroLoyalty | Self::PositivePower => (62, hash_of(self)),
             _ => unreachable!(),
         };

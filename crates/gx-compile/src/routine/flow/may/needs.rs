@@ -257,14 +257,20 @@ fn met(need: Need, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal
             let obj = crate::routine::resolve_obj(o, t)?;
             let d = t.reg()?;
             let probe = gx_prog::op::face_can::pack(d);
-            t.lines.push(format!("SET_FACE {obj}, #{code}, #{probe}"));
+            crate::routine::if_there(&obj, t, |t| {
+                t.lines.push(format!("SET_FACE {obj}, #{code}, #{probe}"));
+                Ok(())
+            })?;
             Ok(format!("r{d}"))
         }
         Need::TurnUp(o) => {
             let obj = crate::routine::resolve_obj(o, t)?;
             let d = t.reg()?;
             let probe = gx_prog::op::face_can::pack_turn_up(d);
-            t.lines.push(format!("SET_FACE {obj}, #0, #{probe}"));
+            crate::routine::if_there(&obj, t, |t| {
+                t.lines.push(format!("SET_FACE {obj}, #0, #{probe}"));
+                Ok(())
+            })?;
             Ok(format!("r{d}"))
         }
     }

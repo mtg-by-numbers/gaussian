@@ -141,6 +141,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
     }
     match w {
         "top" => Some((TOP, 0)),
+        // CR 601.3b, 614.1c: the top cast by a permission with an entering rider
+        // (`gx_core::control::cast::origin::top_permit::RIDER`).
+        "top-rider" => Some((7, 0)),
         // CR 611.2c: the top cast of a permission that grants a keyword
         // (`gx_core::control::cast::origin::top_permit::GRANT_FACE`).
         "top-granted" => Some((TOP, 1)),

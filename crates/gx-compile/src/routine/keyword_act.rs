@@ -100,7 +100,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::RollToVisit(p) => attraction::roll(p, t),
         KeywordAct::Suspect(s) => suspect::suspect(s, c, t),
         KeywordAct::Unsuspect(s) => suspect::unsuspect(s, c, t),
-        KeywordAct::AttachChosen { .. } => super::attach::chosen(a, false, c, t),
+        KeywordAct::AttachChosen { .. } => super::attach::chosen(a, false, &[], c, t),
         KeywordAct::Clash { with, won, lost } => super::clash::line(*with, (won, lost), c, t),
         KeywordAct::ChosePlayer {
             binding,
@@ -128,6 +128,12 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::EndTurn => end(END_TURN, t),
         KeywordAct::EndCombat => end(END_COMBAT, t),
         KeywordAct::TurnFaceUp(s) => on_battlefield(s, "TURN_FACE_UP", "", c, t),
+        // Wrong compile (scenario mutant): an unattach of the object a delayed trigger holds does nothing.
+        KeywordAct::Unattach(gx_ir::filter::ObjSet::Held)
+            if crate::toggle::on("held-unattach-dropped") =>
+        {
+            Ok(())
+        }
         KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", "", c, t),
         KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", "", c, t),
         // CR 702.171b: the engine clears it as the turn ends.

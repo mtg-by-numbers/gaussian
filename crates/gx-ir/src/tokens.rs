@@ -129,6 +129,9 @@ pub struct CopyExcept {
     pub this_ability: bool,
     /// "Its name is X": the copy's name, a copiable value (CR 707.9b, 201.2).
     pub name: Option<String>,
+    /// The copy was made by the card's own embalm ability (CR 702.128a): its token
+    /// enters marked as embalmed for the entry that asks whether it was.
+    pub embalmed: bool,
 }
 
 impl CopyExcept {
@@ -145,6 +148,7 @@ impl CopyExcept {
             && self.add_abilities.is_empty()
             && !self.this_ability
             && self.name.is_none()
+            && !self.embalmed
     }
 }
 

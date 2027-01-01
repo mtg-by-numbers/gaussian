@@ -67,6 +67,8 @@ group! {
     CastTargetsUnread,
     /// An extra-trigger ability that names emblems you own skips emblems in the command zone (wrong, CR 114.2, 603.2d).
     ExtraTriggerSkipsEmblems,
+    /// A made extra-trigger rule (a continuous effect's `CreateTriggerRule`, CR 603.2d, 611.2b) is not counted.
+    MadeExtraTriggersUncounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -92,6 +94,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TriggerRowsReachEveryZone, "trigger-rows-reach-every-zone"),
     (M::OwnGraveyardTriggerIsDying, "own-graveyard-trigger-is-dying"),
     (M::ExtraTriggerSkipsEmblems, "extra-trigger-skips-emblems"),
+    (M::MadeExtraTriggersUncounted, "made-extra-triggers-uncounted"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -193,6 +196,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2d"],
         &["a-real-equipment-doubles-death-triggers-of-the-equipped-creature-and-your-emblem"],
     ),
+    (
+        M::MadeExtraTriggersUncounted,
+        &["603.2d"],
+        &[
+            "a-made-row-extra-trigger-plain",
+            "a-made-row-extra-trigger-two-copies",
+            "a-made-row-controller-changed",
+            "a-made-row-extra-trigger-own-targets",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -218,4 +231,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TriggerRowsReachEveryZone, "gx-core::trigger::again"),
     (M::OwnGraveyardTriggerIsDying, "gx-core::trigger::again"),
     (M::ExtraTriggerSkipsEmblems, "gx-core::trigger::again"),
+    (M::MadeExtraTriggersUncounted, "gx-core::trigger::again"),
 ];

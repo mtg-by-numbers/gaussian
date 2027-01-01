@@ -1,0 +1,57 @@
+# CR 707.2: when two creature cards you control are put into exile together,
+# Walker's controller may choose either of them and a token becomes a copy of
+# it with flying.
+scenario a-real-planeswalker-copies-one-creature-card-of-the-exile-batch-onto-a-token
+cites 707.2
+source cr-rule 707.2
+seats 4
+format commander
+tag oracle trigger copy exile
+def "Stand-in Walker" oracle 0a094c5f-cefb-4ba1-90c8-dd78ae8efe95
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 5
+card p1 battlefield "Stand-in Bear" as @mine
+card p1 battlefield "Stand-in Ox" as @ox
+card p1 battlefield "Stand-in Bear" token as @t1
+card p1 battlefield "Stand-in Bear" token as @t2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @mine @ox
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @t1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mine
+offered choose @ox
+
+[actions]
+p1 choose @ox
+
+[expect]
+power @t1 3
+toughness @t1 3
+has-keyword @t1 flying
+decision p1 priority

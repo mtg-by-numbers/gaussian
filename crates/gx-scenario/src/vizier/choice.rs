@@ -1719,6 +1719,36 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// Whether a named object the engine left out because it is an Aura with nothing
+    /// to wear (CR 303.4g, 608.2d) is declined instead: none where nothing was asked,
+    /// else the open pick's decline. Every other unoffered object stays a difference.
+    fn declines_unfit_aura(
+        &mut self,
+        by: usize,
+        items: &[Arg],
+        picked: &[usize],
+    ) -> Result<bool, Refusal> {
+        if items.is_empty() || picked.len() != items.len() {
+            return Ok(false);
+        }
+        for item in items {
+            let Arg::Handle(h) = item else {
+                return Ok(false);
+            };
+            if !matches!(self.eng.aura_stays_unattached(by as u8, h), Some(true)) {
+                return Ok(false);
+            }
+        }
+        let Some(p) = self.pending_choice()? else {
+            return Ok(true);
+        };
+        if picked.iter().any(|&s| super::ordinals::offers(&p, s)) {
+            return Ok(false);
+        }
+        self.cancel_or_decline(by)?;
+        Ok(true)
+    }
+
     fn choose_target_list(
         &mut self,
         by: usize,
@@ -1734,6 +1764,9 @@ impl Driver<'_> {
         } else {
             "list"
         };
+        if self.declines_unfit_aura(by, &items, picked)? {
+            return Ok(());
+        }
         let mut args = Vec::with_capacity(items.len() + 1);
         args.push(Arg::Word(word.into()));
         args.extend(items.iter().cloned());

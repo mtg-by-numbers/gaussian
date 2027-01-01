@@ -79,6 +79,11 @@ pub(crate) fn line(
     c.regs = c.regs.max(q + 1);
     let read =
         |t: &mut Text<'_>, obj: &str| t.lines.push(format!("COPY_VALUE r{p}, {obj}, #{except}"));
+    let of = if crate::toggle::on("picked-copy-is-source") && matches!(of, ObjRef::Moved(_)) {
+        ObjRef::Source
+    } else {
+        of
+    };
     let obj = match of {
         ObjRef::Target(_) | ObjRef::Paid(_) => crate::routine::m1p::copytok::copied_operand(of, t)?,
         // CR 603.2, 608.2h: the event's object, as it last existed once it has left.

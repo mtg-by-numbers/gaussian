@@ -50,7 +50,7 @@
 use core::mem::offset_of;
 use core::ops::ControlFlow;
 
-use gx_prog::player_rule::{PlayerRule, kind, limited, permit, yards};
+use gx_prog::player_rule::{PlayerRule, enters, kind, limited, permit, yards};
 use gx_prog::spell::Pips;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -89,6 +89,20 @@ const TYPES_OF: [u16; 5] = [
     ty::ENCHANTMENT,
     ty::PLANESWALKER,
 ];
+
+/// The operand mode of a top-of-library cast by a permission with an entering rider
+/// ([`enters::TAPPED`], [`enters::FINALITY`], [`enters::INTO_EXILE`], [`enters::CREATURE_PLUS`]): it is the
+/// operand's free mode nibble, rewritten to [`TOP`] by [`faces::begin`], and is no `cast_as` value.
+pub(in crate::control::cast) const RIDER: u8 = 7;
+
+/// Which top-of-library cast way is used, for [`enters_for`]: a cast that reads no `PLAY_FROM_TOP`
+/// permission (`Own`: a limited or granting cast), the plain `top` way, or the [`RIDER`] way.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::control::cast) enum Way {
+    Own,
+    Plain,
+    Rider,
+}
 
 /// A permanent that grants one permission: its object, and its rule by place
 /// in the program (the `idx`th player rule of `(card, face)`), with the
@@ -781,8 +795,76 @@ pub(super) fn offer<
         && each_turn::push(cx, seat, at, sink, memo, kinds)
 }
 
-/// Whether a `PLAY_FROM_TOP` rule of `seat`'s covers `(slot, card)`, whether one that grants a keyword does, and
-/// whether one that lets the spell be cast as though it had flash does.
+/// Whether the rules beside the `PLAY_FROM_TOP` permission of `s` have its permanent enter with a rider
+/// (CR 614.1c, 614.1d, 614.1a).
+pub(super) fn has_rider(prog: &dyn Program, s: &Src) -> bool {
+    each_turn::all_of(prog, s)
+        & (enters::TAPPED | enters::FINALITY | enters::INTO_EXILE | enters::CREATURE_PLUS)
+        != 0
+}
+
+/// What the rules beside the `PLAY_FROM_TOP` permission that lets `seat` cast `face` of `(slot, card)` have its
+/// permanent enter with (`gx_prog::player_rule::enters`, CR 614.1c, 614.1d): the counter on a creature spell only.
+/// `way` is the cast's way: the plain `top` way reads only the permissions without an entering rider where any
+/// passes, and the one with it where none does; the [`RIDER`] way only the one with it; [`Way::Own`] none, as a
+/// limited or granting cast reads its own permission (CR 601.3b).
+/// A program with no play permission pays one `Program::has_play_permits` test here and nothing else.
+pub(in crate::control::cast) fn enters_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    way: Way,
+) -> Result<u8, StepError> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_play_permits() {
+        return Ok(0);
+    }
+    // Engine point (CR 601.3b, 614.1c): wrong, the rider of every passing permission is added.
+    let all = gx_state::mutant::on("permit-riders-of-all");
+    if way == Way::Own && !all {
+        return Ok(0);
+    }
+    cx.pull(ViewId::Chars)?;
+    let entry = entry_as(cx, seat, (slot, face));
+    let creature = prog.face(card, face).types & ty::CREATURE != 0;
+    let (mut plain, mut rider) = (false, 0u8);
+    let _ = each_walk(
+        prog,
+        cx.g,
+        &cx.d.view(),
+        seat,
+        |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE == 0,
+        |g, s| {
+            if passes_face(prog, g, seat, (card, face), entry, s) {
+                let bits = super::rider::permit_enters(each_turn::all_of(prog, s), creature)
+                    & (enters::TAPPED
+                        | enters::FINALITY
+                        | enters::INTO_EXILE
+                        | enters::CREATURE_PLUS);
+                if all || has_rider(prog, s) {
+                    rider |= bits;
+                } else {
+                    plain = true;
+                }
+            }
+            ControlFlow::<()>::Continue(())
+        },
+    );
+    Ok(if all || way == Way::Rider || !plain {
+        rider
+    } else {
+        0
+    })
+}
+
+/// Whether a `PLAY_FROM_TOP` rule of `seat`'s covers `(slot, card)`: one with no entering rider, one
+/// with one, whether one that grants a keyword does, and whether one that lets the spell be cast as
+/// though it had flash does.
 fn top_match<
     J: Journal,
     L: FullLog + ?Sized,
@@ -795,10 +877,10 @@ fn top_match<
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card): (u16, u16),
-) -> (bool, bool, bool) {
+) -> (bool, bool, bool, bool) {
     let prog = cx.env.derive.prog;
     let entry = entry_as(cx, seat, (slot, 0));
-    let (mut hit, mut grants, mut flash) = (false, false, false);
+    let (mut plain, mut ride, mut grants, mut flash) = (false, false, false, false);
     let _ = each_listed(
         cx,
         memo,
@@ -806,18 +888,23 @@ fn top_match<
         |r| r.kind == kind::PLAY_FROM_TOP,
         |g, s| {
             if passes(prog, g, seat, card, entry, s) {
-                hit |= s.n & permit::GRANT_HASTE == 0;
-                grants |= s.n & permit::GRANT_HASTE != 0;
+                if s.n & permit::GRANT_HASTE != 0 {
+                    grants = true;
+                } else if has_rider(prog, s) {
+                    ride = true;
+                } else {
+                    plain = true;
+                }
                 flash |= each_turn::flashes(prog, s);
             }
-            if hit && grants && flash {
+            if plain && ride && flash && grants {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
             }
         },
     );
-    (hit, grants, flash)
+    (plain, ride, grants, flash)
 }
 
 /// Whether a static `PLAY_FROM_TOP` rule covers face `face` of `(slot, card)`, and whether any
@@ -1003,9 +1090,9 @@ fn push<
         let Some(spell) = prog.spell(card, 0) else {
             return true;
         };
-        let (hit, grants, flash) = top_match(cx, memo, seat, (slot, card));
+        let (plain, ride, grants, flash) = top_match(cx, memo, seat, (slot, card));
         // The wrong engine offers the card whatever the filter says.
-        let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
+        let hit = plain || ride || gx_state::mutant::on("permit-top-ignores-filter");
         if !(hit || grants) {
             return true;
         }
@@ -1015,9 +1102,13 @@ fn push<
         // CR 601.3e: a rule with flash opens the time of its own cast alone.
         let hit =
             hit && (ok || flash && castable(cx, seat, (slot, card, 0), &quick(spell), memo, own));
+        // CR 601.3b: when both a permission with an entering rider and one without pass, the ways are
+        // offered apart: `top` uses the one without, `RIDER` the one with.
+        let apart = plain && ride && hit;
         // CR 611.2c: a rule that grants a keyword is cast in its own mode.
         return (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
-            && (!(ok && grants) || sink.push(code(class::CAST, operand(slot, grant::FACE, TOP))));
+            && (!(ok && grants) || sink.push(code(class::CAST, operand(slot, grant::FACE, TOP))))
+            && (!apart || sink.push(code(class::CAST, operand(slot, 0, RIDER))));
     }
     if z == Some(zone::hand(n)) && kinds.has(Kinds::FREE_HAND) {
         let Some(mut spell) = prog.spell(card, 0) else {

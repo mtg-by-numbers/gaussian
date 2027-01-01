@@ -604,6 +604,7 @@ fn flash_from_the_top_lowers_beside_the_permission() {
     let rider = Change::CastEnters {
         tapped: false,
         finality: false,
+        plus: false,
         exiled: false,
         heard: false,
         flash: true,
@@ -624,6 +625,7 @@ fn spells_from_the_graveyard_that_are_exiled_after_lower() {
     let rider = Change::CastEnters {
         tapped: false,
         finality: false,
+        plus: false,
         exiled: true,
         heard: false,
         flash: false,

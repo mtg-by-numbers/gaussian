@@ -699,6 +699,9 @@ impl Program for ScenarioProgram {
     fn turn_entry(&self, card: u16, face: u8) -> Entry { self.face_at(card, face).map_or(Entry::NONE, |r| r.turn_entry) }
     #[rustfmt::skip]
     fn has_entry_grants(&self) -> bool { self.has.entry_grants }
+    fn has_yard_entry_grants(&self) -> bool {
+        self.has.yard_entry_grants
+    }
     fn entry_grants(&self, card: u16, face: u8) -> &[Grant] {
         self.face_at(card, face)
             .map_or(&[], |r| r.grants.as_slice())
@@ -747,6 +750,9 @@ impl Program for ScenarioProgram {
     }
     fn has_trigger_again(&self) -> bool {
         self.has.again
+    }
+    fn has_made_trigger_rule(&self) -> bool {
+        self.has.made_again
     }
     fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
         self.face_at(card, face)

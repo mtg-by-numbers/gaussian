@@ -594,3 +594,78 @@ fn a_counted_mana_of_any_one_colour_needs_the_colour() {
     );
     illegal(&state, "A activate $src ability printed 2 choosing { variable x = 2; };");
 }
+
+
+/// A creature whose enters ability may put an Aura card from hand onto the battlefield
+/// attached to it; an Aura that enchants a land; an Aura that enchants a creature.
+const RESEARCHERS: &str = "df2d2c52-475b-4057-9cf8-7886700f0fae";
+const LAND_AURA: &str = "706ae742-1807-44b7-a4fa-f2e26f61519a";
+const CREATURE_AURA: &str = "9d2d6479-531c-4ce1-b52b-00e36fa63b64";
+
+/// CR 303.4g, 608.2d: an Aura that would stay for want of a permanent to enchant is
+/// left out of a "you may put"; naming it is none where nothing was asked, and a
+/// decline where it stood beside a card the engine offered. A creature card left out
+/// is still a difference.
+#[test]
+fn an_aura_left_out_for_want_of_a_host_is_named_without_putting_it() {
+    if !have_release() {
+        return;
+    }
+    let alone = "mana A = { blue: 2, colorless: 1 };\n".to_owned()
+        + &card("researchers", RESEARCHERS, "A", "hand")
+        + &card("aura", LAND_AURA, "A", "hand");
+    let beside = alone.clone() + &card("fit", CREATURE_AURA, "A", "hand");
+    let with_bear = beside.clone() + &card("bear", BEAR, "A", "hand");
+    let cast = "A cast $researchers;";
+    let pick = "A choose for $researchers choice 0 = [$aura];";
+    legal(
+        &alone,
+        &format!("{cast}\n{pick}"),
+        &["$aura.zone = A.hand", "$researchers.zone = battlefield"],
+    );
+    legal(
+        &alone,
+        &format!("{cast}\nA choose for $researchers choice 0 = true;\n{pick}"),
+        &["$aura.zone = A.hand"],
+    );
+    legal(
+        &beside,
+        &format!("{cast}\n{pick}"),
+        &["$aura.zone = A.hand", "$fit.zone = A.hand"],
+    );
+    illegal(
+        &with_bear,
+        &format!("{cast}\nA choose for $researchers choice 0 = [$bear];"),
+    );
+    illegal(
+        &with_bear,
+        &format!("{cast}\n{pick}\nA choose for $researchers choice 0 = [$bear];"),
+    );
+}
+
+/// A search for creature cards with different names and the mana value of its X.
+const CREATURE_SEARCH: &str = "d2043685-f091-444f-9c35-d238afa24d7b";
+const ATTACK_AURA: &str = "5f5e0b10-c8cf-450c-bfd3-bcb0528ec330";
+
+/// CR 701.23a: a search for creature cards does not find an Aura, and that the Aura would
+/// have nothing to enchant is no reason to take the name for a decline.
+#[test]
+fn an_aura_a_search_does_not_look_for_is_a_difference() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { green: 2, colorless: 2 };\n".to_owned()
+        + &card("search", CREATURE_SEARCH, "A", "hand")
+        + &card("bear", BEAR, "A", "library")
+        + &card("aura", ATTACK_AURA, "A", "library");
+    let cast = "A cast $search choosing { variable x = 2; };";
+    legal(
+        &state,
+        &format!("{cast}\nA choose for $search choice 0 = [$bear];"),
+        &["$bear.zone = A.hand"],
+    );
+    illegal(
+        &state,
+        &format!("{cast}\nA choose for $search choice 0 = [$aura];"),
+    );
+}

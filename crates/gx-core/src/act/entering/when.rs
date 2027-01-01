@@ -193,6 +193,7 @@ where
     };
     let e = ent.entry(pcx.prog);
     let mut as_there = chars::candidate(pcx.prog, &e, me, f, None);
+    as_there.desig |= ent.desig();
     chars::fill_family(
         &mut as_there,
         f,

@@ -53,6 +53,25 @@ pub(super) use row::{cond, members};
 pub(super) use union::is_batch;
 use union::{act, batch_ones_of, draw_or_mill_union, union_draw_or_mill};
 
+/// The `then` arm an `If` compiles; a wrong compile (`optional-pick-body-dropped`) drops it
+/// when it is the body after a pick (CR 608.2c).
+fn then_arm<'a>(k: &C, then: &'a [Effect]) -> &'a [Effect] {
+    if crate::toggle::on("optional-pick-body-dropped") && pick_guard(k) {
+        &[]
+    } else {
+        then
+    }
+}
+
+/// Whether `k` is "at least one object was picked" (`Compare(Count(Moved(_)), Ge, 1)`).
+fn pick_guard(k: &C) -> bool {
+    matches!(
+        k,
+        C::Compare(Value::Count(s), Cmp::Ge, Value::Fixed(1))
+            if matches!(&**s, gx_ir::filter::ObjSet::Moved(_))
+    )
+}
+
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let Some(res) = super::sacrifice::counted_if(e, c, t) {
@@ -107,7 +126,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             if matches!(k, gx_ir::flow::Cond::AltCostPaid(_)) && t.effects.len() == 1 {
                 t.other_arm = jump..skip;
             }
-            super::created::branch_lines(k, then, c, t)?;
+            super::created::branch_lines(k, then_arm(k, then), c, t)?;
             t.other_arm = 0..0;
             t.this_way.rejoin(left_before, left_otherwise);
             super::pay::close(c, [p0, p1, super::pay::ordinal(t)]);

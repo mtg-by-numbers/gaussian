@@ -377,6 +377,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-trigger-hears-a-creature-cast-from-a-graveyard",
             "a-real-trigger-remembers-a-creature-that-left-before-it-resolves",
             "a-real-graveyard-cast-trigger-copies-the-first-spell",
+            "a-real-enchantment-exiles-creatures-and-lets-owners-play-them-while-exiled",
         ],
     ),
     (M::AttachedCountAsksNothing, &["608.2h"], &["a-real-trigger-draws-nothing-for-another-players-aura", "a-real-trigger-draws-for-each-of-your-auras-on-the-creature-that-died"]),

@@ -82,6 +82,7 @@ fn exceptions(eternalize: bool) -> CopyExcept {
         set_pt,
         // Mutant: the token keeps the card's mana cost.
         no_mana_cost: !toggle::on("embalm-cost-kept"),
+        embalmed: !eternalize,
         ..CopyExcept::default()
     }
 }

@@ -107,6 +107,8 @@ pub(crate) struct Entering {
     token: bool,
     /// Whether it enters face down (CR 708.2a); a token that copies a face-down permanent does not.
     down: bool,
+    /// Whether this is the token its card's own embalm ability made (CR 702.128a).
+    pub(crate) embalmed: bool,
 }
 
 impl Entering {
@@ -135,6 +137,11 @@ impl Entering {
     /// The seat that will control it.
     pub(crate) const fn controller(&self) -> u8 {
         self.ctl
+    }
+
+    /// The designation bits it has as it enters: embalmed if its own embalm made it (CR 702.128a).
+    pub(crate) const fn desig(&self) -> u16 {
+        if self.embalmed { 1u16 << 15 } else { 0 }
     }
 
     /// The object as a `chars` entry, for a filter row to test (CR 614.12): the face or face-down
@@ -208,6 +215,7 @@ impl Entering {
             seen: None,
             token: false,
             down: false,
+            embalmed: false,
         }
     }
 }
@@ -224,6 +232,16 @@ fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant, subtype: u16) 
             || (subtype != 0 && e.changeling && prog.is_creature_subtype(subtype)))
 }
 
+/// The seat whose filter and choice a grant reads: the granter's controller, or the
+/// entering object's under the engine point that reads a grant for any seat (CR 614.1c).
+fn grant_ctl(granter: &Granter<'_>, entering_ctl: u8) -> u8 {
+    if gx_state::mutant::on("yard-entry-grant-any-seat") {
+        entering_ctl
+    } else {
+        granter.ctl
+    }
+}
+
 /// Whether the object `me` that enters as `ent` passes filter row `k` of the granter in slot
 /// `granter` as it would exist on the battlefield (CR 614.1c, 614.12).
 #[cold]
@@ -236,7 +254,7 @@ fn passes_row<G: EmitStore + ?Sized>(
     (granter, k): (&Granter<'_>, u16),
 ) -> bool {
     let si = usize::from(granter.slot);
-    let (Some(e), Some(source)) = (chars::get(ch, si), crate::chosen::obj_of(g, si)) else {
+    let (Some(_e), Some(source)) = (chars::get(ch, si), crate::chosen::obj_of(g, si)) else {
         return false;
     };
     let Some(f) = prog.repl_filter(granter.at.0, granter.at.1, k) else {
@@ -247,12 +265,13 @@ fn passes_row<G: EmitStore + ?Sized>(
         return true;
     }
     let fx = FilterCx {
-        controller: e.controller(),
+        controller: grant_ctl(granter, ent.ctl),
         source,
         ..FilterCx::default()
     };
     let as_it_enters = ent.entry(prog);
     let mut c = chars::candidate(prog, &as_it_enters, me, f, None);
+    c.desig |= ent.desig();
     chars::fill_family(
         &mut c,
         f,
@@ -294,11 +313,13 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
             && gx_state::mutant::on("entering-copy-of-face-down-unread"))
     {
         let f = (copy_val::card(v), copy_val::face(v));
+        let embalmed = ent.embalmed;
         ent = Entering::face(
             (g, prog),
             f,
             (Exceptions::named(rows, copy_val::patch(v)), ent.ctl),
         );
+        ent.embalmed = embalmed;
     }
     Some(ent)
 }
@@ -339,9 +360,10 @@ fn printed_info<G: EmitStore + ?Sized>(
 ) -> Option<Entering> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::own::create_ctl(ev));
-        return Some(
-            Entering::face((g, prog), (card, face), (Exceptions::of(rows, ev), ctl)).made(),
-        );
+        let mut ent =
+            Entering::face((g, prog), (card, face), (Exceptions::of(rows, ev), ctl)).made();
+        ent.embalmed = pending_embalm(rows, ev);
+        return Some(ent);
     }
     let r = g.regions();
     let slot = r.slots.get(si)?;
@@ -354,6 +376,20 @@ fn printed_info<G: EmitStore + ?Sized>(
     };
     let down = shown.1 & copy_val::PROFILE != 0;
     Some(Entering::face((g, prog), shown, (Exceptions::NONE, ctl)).lying(down))
+}
+
+/// Whether the batch carries a `Designate` row marking the token `ev` creates as
+/// made by its card's own embalm ability (CR 702.128a), read before it is written.
+fn pending_embalm(rows: &[Event], ev: &Event) -> bool {
+    if gx_state::mutant::on("embalm-condition-unread") {
+        return false;
+    }
+    let slot = gx_state::store::ObjRef::from_u32(ev.a).slot;
+    rows.iter().any(|r| {
+        r.kind == gx_state::event::EventKind::Designate as u8
+            && gx_state::store::ObjRef::from_u32(r.a).slot == slot
+            && r.c() & 0xff == u32::from(gx_state::facts::id::EMBALMED)
+    })
 }
 
 /// What `ev` puts onto the battlefield as it would exist there (CR 614.12, 701.7b).
@@ -450,6 +486,54 @@ impl<'a> Granters<'a> {
         list.flat_map(|x| x.grants).any(|gr| gr.becomes.is_some())
     }
 
+    /// Adds the granters in their owners' graveyards (CR 113.6b, 614.1c): the card
+    /// itself grants from there, its owner controls its grant.
+    fn add_yard<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        pcx: &mut PullCx<'a>,
+    ) -> Result<(), ReplError> {
+        if gx_state::mutant::on("yard-entry-grant-skipped") {
+            return Ok(());
+        }
+        let prog = pcx.prog;
+        if !prog.has_yard_entry_grants() {
+            return Ok(());
+        }
+        let r = g.regions();
+        let n = r.n;
+        for seat in 0..n {
+            let seg = zone::segment(r.order, r.zones, r.index, zone::graveyard(seat));
+            for &raw in seg {
+                let si = usize::from(raw);
+                let Some(s) = r.slots.get(si) else {
+                    continue;
+                };
+                let face = chars::printed_face(prog, s.card, s.face);
+                let grants = prog.entry_grants(s.card, face);
+                if s.status & (status::PHASED_OUT | status::FACE_DOWN) != 0
+                    || s.zone != zone::graveyard(usize::from(s.owner()))
+                    || !super::gate::is_yard_entry_grant(prog, s.card, face, grants)
+                {
+                    continue;
+                }
+                let k = self.n;
+                let Some(cell) = self.list.get_mut(k) else {
+                    return Err(ReplError::Staging);
+                };
+                *cell = Granter {
+                    ctl: s.owner(),
+                    slot: raw,
+                    chosen: 0,
+                    at: (s.card, face),
+                    grants,
+                };
+                self.n += 1;
+            }
+        }
+        Ok(())
+    }
+
     /// Reads, once and before the batch is written (CR 614.12), the amount of
     /// each grant that reads its granter: its toughness or its counters of the
     /// kind it adds (CR 614.1c, 208.1, 122.1).
@@ -540,7 +624,7 @@ impl<'a> Granters<'a> {
                     continue;
                 }
                 for at in chars::value_faces(prog, r.patches, e.copy) {
-                    let grants = prog.entry_grants(at.0, at.1);
+                    let grants = super::gate::battlefield_grants_of(prog, at.0, at.1);
                     if grants.is_empty() {
                         continue;
                     }
@@ -559,6 +643,7 @@ impl<'a> Granters<'a> {
                 }
             }
         }
+        out.add_yard(g, pcx)?;
         // A chosen-type grant reads the mark its granter's own entry wrote
         // (CR 607.2, 205.3m): once per granter that carries one, and none
         // when no face on the battlefield names a chosen type.
@@ -798,7 +883,7 @@ where
         let Some(&granter) = granters.list.get(gi) else {
             continue;
         };
-        let ctl = granter.ctl;
+        let ctl = grant_ctl(&granter, ent.ctl);
         for (k, gr) in grants_of(&granter) {
             // Engine point (CR 614.12, 113.10): a granted choice reaches the
             // objects of every seat, not only the granter's controller's.

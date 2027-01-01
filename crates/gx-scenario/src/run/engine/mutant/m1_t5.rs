@@ -65,6 +65,9 @@ group! {
     /// so target count and division at 601.2c/601.2d read `AltCostPaid(Madness)` as false (wrong,
     /// CR 601.2b, 702.35a). Engine point `madness-alt-cost-late` in `gx-core::control::cast::origin::alt_ask`.
     MadnessAltCostLate,
+    /// "Starting with the next opponent in turn order" starts with the ability's controller instead
+    /// (wrong, CR 101.4). Lowering toggle `starting-seat-is-controller` in `gx-front::lower::players`.
+    StartingSeatIsController,
 }
 
 /// The `gx-compile::toggle` name each wrong-compile variant turns on.
@@ -77,6 +80,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::EachFlipActsBeforeTheNext => Some("each-flip-acts-before-the-next"),
         M::EachPlayerSacrificesOthersToo => Some("each-player-sacrifices-others-too"),
         M::PickOfAnySeat => Some("pick-of-any-seat"),
+        M::StartingSeatIsController => Some("starting-seat-is-controller"),
         _ => None,
     }
 }
@@ -117,6 +121,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EachFlipActsBeforeTheNext,
         &["705.2"],
         &["a-real-entry-flips-a-coin-for-each-opponent-before-any-flip-has-its-effect"],
+    ),
+    (
+        M::StartingSeatIsController,
+        &["101.4"],
+        &["a-real-sorcery-reveals-ten-and-opponents-pick-in-turn-order"],
     ),
     (
         M::DividedSharesSwapped,
@@ -247,6 +256,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DividedSharesApart, "gx-compile::routine::divided"),
     (M::EachPlayerActsInTurn, "gx-compile::routine::players"),
     (M::EachFlipActsBeforeTheNext, "gx-front::lower::players"),
+    (M::StartingSeatIsController, "gx-front::lower::players"),
     (M::EachPlayerSacrificesOthersToo, "gx-front::lower::sacrifice"),
     (M::PickOfAnySeat, "gx-compile::routine::sacrifice"),
 ];

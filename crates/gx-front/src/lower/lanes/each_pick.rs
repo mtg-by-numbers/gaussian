@@ -3,7 +3,7 @@
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
-//! | `ForEachPlayer { body: [ChooseObjects { result: r }] }`, then `Move { Selected(r) }`, nothing later reading `Selected(r)` | the loop with the move as the body's second instruction: `ForEachPlayer { body: [ChooseCards { to }] }` |
+//! | `ForEachPlayer { body: [ChooseObjects { result: r }] }`, then `Move { Selected(r) }`, a pick of the player's own cards, nothing later reading `Selected(r)` | the loop with the move as the body's second instruction: `ForEachPlayer { body: [ChooseCards { to }] }` |
 //!
 //! The move outside the loop moves every seat's pick, and the compiler gathers
 //! every seat's pick before the cards move (`gx-compile` `players::chosen`), so
@@ -63,6 +63,9 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     if ins[at + 2..].iter().any(|i| reads(i, r, "Selected")) {
         return None;
     }
+    // A pick from one kept set with each its chooser is one pick list over all the picks
+    // (`pick_set`); only a pick and move of the player's own cards is a loop of its own.
+    super::m1_t15::matched(&[pick.clone(), mv.clone()], 0)?;
     let grown = |v: &Value| match v {
         Value::Obj(kv) => Value::Obj(
             kv.iter()
