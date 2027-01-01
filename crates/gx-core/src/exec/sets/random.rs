@@ -25,13 +25,16 @@
 //! 400.7), so the fold clears their bits from every set register of the tail,
 //! this register included.
 //!
-//! Cost: none when absent (only position `RANDOM` routes here); present, one
+//! A set that is not in a library gets a random order as a loop takes its members (`take_at_random`, the
+//! `RANDOM_ORDER` form of `FOR_EACH_IN`): a shuffled face-down pile (CR 701.24a).
+//!
+//! Cost: none when absent (only position `RANDOM` and that form route here); present, one
 //! `Chance` row per card but the last and one `LibraryRandomBottom` row per
 //! library.
 
-use gx_prog::op::{Instr, OWNER_SAW_MOVE, SHOWN_MOVE};
+use gx_prog::op::{Arg, Instr, OWNER_SAW_MOVE, RANDOM_ORDER, SHOWN_MOVE};
 use gx_state::event::emit::seen;
-use gx_state::event::{EmitStore, Event, EventKind as K, Purpose};
+use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
 use gx_state::store::ObjRef;
@@ -65,6 +68,69 @@ impl Exec<'_> {
             return self.move_set::<J, L, G, C>(g, d, log, chance, ins, pc);
         }
         self.random_bottom::<J, L, G, C>(g, d, log, chance, ins, pc)
+    }
+
+    /// `FOR_EACH_IN dst, s | RANDOM_ORDER, #end` (CR 701.24a, 708.6): one member of set register `s`, drawn
+    /// among those left, goes to `dst` and out of the set; with the set empty, jumps to `#end`. One `Chance` row a
+    /// member but the last, written at once, as the loop runs inside a batch that holds its moves.
+    pub(in crate::exec) fn take_at_random<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: ChanceSource,
+    >(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        chance: &mut C,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let set = Arg::Imm(Self::imm(b) & !RANDOM_ORDER);
+        let (t, reg) = self.set_reg(g, set, pc, op)?;
+        let (mut si, mut left) = (0, 0u32);
+        while let Some(o) = Self::member_from(g, t, reg, si) {
+            si = usize::from(ObjRef::from_u32(o).slot) + 1;
+            left += 1;
+        }
+        if left == 0 {
+            self.pc = Self::imm(c);
+            return Ok(());
+        }
+        let mut x = 0;
+        if left > 1 {
+            let (drawn, next) = self.chance(g, chance, Purpose::Pick, left, pc)?;
+            let row = Event::chance(0, Purpose::Pick, left, drawn, C::FLAG);
+            emit::<J, L, G>(g, d, log, &row, &[]).map_err(|err| ExecError::Emit {
+                pc,
+                row: 0,
+                err,
+            })?;
+            // The row has moved the header's generator on: the next draw starts from there.
+            self.commit(0, next);
+            self.rng = None;
+            x = drawn;
+        }
+        let (mut si, mut taken) = (0, None);
+        for _ in 0..=x {
+            let o = Self::member_from(g, t, reg, si).ok_or(ExecError::Operand { pc, op })?;
+            let o = ObjRef::from_u32(o);
+            si = usize::from(o.slot) + 1;
+            taken = Some(o);
+        }
+        let o = taken.ok_or(ExecError::Operand { pc, op })?;
+        let slot = usize::from(o.slot);
+        let at = reg + slot / 64 * 8;
+        let word = Self::word(g, at) & !(1 << (slot % 64));
+        Self::put_word::<J, L, G>(g, d, log, at, word, pc)?;
+        self.set(a, o.to_u32());
+        Ok(())
     }
 
     /// The members of the set go to the bottom of their libraries in a random

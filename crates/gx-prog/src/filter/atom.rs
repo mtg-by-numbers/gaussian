@@ -1053,8 +1053,10 @@ pub mod family {
         /// Islandwalk (CR 702.14a). No side table names it: it is read from the landwalks that the object has as
         /// blockers are declared, those of its face and those it was given.
         pub const ISLANDWALK: u8 = 8;
+        /// Disguise (CR 702.168a): the face's keyword.
+        pub const DISGUISE: u8 = 9;
         /// How many there are.
-        pub const COUNT: u8 = 9;
+        pub const COUNT: u8 = 10;
         // A face's words fill one u16, and no number reaches the bit that marks one.
         const _: () = assert!(COUNT <= 16 && (COUNT as u16) < super::WORD);
     }

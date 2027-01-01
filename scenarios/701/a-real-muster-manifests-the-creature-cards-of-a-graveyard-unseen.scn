@@ -22,6 +22,7 @@ card p3 library "Filler Card" x 6
 card p4 library "Filler Card" x 6
 turn p1 main1
 priority p1
+tape pick 2 1
 
 [actions]
 p1 cast @s target p2

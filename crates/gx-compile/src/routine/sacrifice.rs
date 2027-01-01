@@ -606,6 +606,11 @@ pub(super) fn move_this_way(
         u16::from(cause) | t.this_way.lki_flag() | public
     ));
     record_this_way(t);
+    if d == Destination::ExilePileShuffled {
+        let key = t.this_way.key();
+        t.this_way.piles.push(key);
+        c.unordered += 1;
+    }
     super::look_back::arrived(tested, reg, t)?;
     // A later return of that set writes what it makes into the target's register (CR 400.7j, 603.7c).
     if let (ObjSet::One(ObjRef::Target(i)), true) = (s, t.this_way.read()) {

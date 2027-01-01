@@ -704,7 +704,10 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
         K::PushAbility => push_ability_operands(o, f, ev, a.as_ref(), b.as_ref(), h.left),
         K::Chance => {
             o.int("bound", i64::from(ev.a));
-            o.int("value", i64::from(ev.b));
+            // CR 701.24a, 406.3: which of several was picked would tell the order of a shuffled pile.
+            if ev.cause != gx_state::event::Purpose::Pick as u8 {
+                o.int("value", i64::from(ev.b));
+            }
             o.int("cause", i64::from(ev.cause));
         }
         K::LinkSet => {
