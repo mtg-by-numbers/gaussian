@@ -163,6 +163,26 @@ pub(super) use value::player;
 
 pub mod counter;
 
+/// The routine code of a token creation's rider row (CR 614.1a, 111.1):
+/// `REPEAT` with the mode bits [`gx_prog::repl::routine::TOKEN_PLUS`] or
+/// [`gx_prog::repl::routine::TOKEN_SWAP`] and the next rider index.
+pub(crate) fn token_rider_code(instead: bool, that_many: bool, rider: u16) -> u16 {
+    use gx_prog::repl::routine::{REPEAT, TOKEN_PLUS, TOKEN_SWAP, TOKEN_THAT_MANY, code};
+    // Wrong compile (scenario mutant, CR 614.1a): the rider is left out of
+    // the compiled routine, so the creation repeats once and adds no token.
+    if crate::toggle::on("instead-token-rider-omitted") {
+        return code(REPEAT, 0);
+    }
+    let mode = if instead {
+        TOKEN_SWAP
+    } else if that_many {
+        TOKEN_PLUS | TOKEN_THAT_MANY
+    } else {
+        TOKEN_PLUS
+    };
+    code(REPEAT, mode | rider)
+}
+
 /// A compiled routine: its ops (`RET` last), the mana it adds (one constant
 /// `kI` per entry: type WUBRG C as 0 to 5, amount), the filter words after
 /// them, and what the 605.1a bit reads.

@@ -1,0 +1,59 @@
+# CR 303.4f: a doubler (84dc94b2) makes two tokens of one Aura copy (3a646245 copying 9d2d6479). Each is asked what it
+# enchants; they take different creatures, one of them another player's.
+scenario two-real-aura-tokens-of-one-doubled-creation-go-on-two-hosts
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format commander
+tag oracle trigger token replacement multiplayer
+def "Stand-in ec49dfcf" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in 84dc94b2" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Stand-in 9d2d6479" oracle 9d2d6479-531c-4ce1-b52b-00e36fa63b64
+def "Stand-in 3a646245" oracle 3a646245-b8b7-4f91-a312-d5eea9a9e49a
+
+[setup]
+card p1 battlefield "Stand-in 84dc94b2"
+card p1 battlefield "Stand-in ec49dfcf" as @one
+card p1 battlefield "Stand-in ec49dfcf" as @two
+card p3 battlefield "Stand-in ec49dfcf" as @far
+card p1 battlefield "Stand-in 9d2d6479" as @a attached @one
+card p1 battlefield "Stand-in 3a646245"
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @two
+offered choose @far
+
+[actions]
+p1 choose @two
+
+[expect]
+decision p1 choose
+offered choose @two
+offered choose @far
+
+[actions]
+p1 choose @far
+
+[expect]
+tokens p1 2
+stats @one 4 2
+stats @two 4 2
+stats @far 4 2

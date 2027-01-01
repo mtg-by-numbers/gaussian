@@ -1,0 +1,80 @@
+# CR 303.4f: one spell (1515b0c2) exiles an Aura an opponent controls and each
+# other player creates a token copy of it. Each token is an Aura entering under
+# its own controller, who chooses what it enchants: p1, p3 and p4 each choose,
+# and the exiling spell's controller does not choose for the others.
+scenario each-real-aura-token-of-one-exile-chooses-its-own-host
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format commander
+tag oracle spell token aura multiplayer
+def "Stand-in 1515b0c2" oracle 1515b0c2-1b55-4cd4-ad81-fb6b1f3e8188
+def "Stand-in 9d2d6479" oracle 9d2d6479-531c-4ce1-b52b-00e36fa63b64
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in 1515b0c2" as @spell
+mana p1 {3}{W}{U}
+card p1 battlefield "Stand-in 14c8f55d" as @one
+card p2 battlefield "Stand-in 14c8f55d" as @two
+card p3 battlefield "Stand-in 14c8f55d" as @far
+card p4 battlefield "Stand-in 14c8f55d" as @last
+card p2 battlefield "Stand-in 9d2d6479" as @a attached @two
+await-copy @t1 @a
+await-copy @t2 @a
+await-copy @t3 @a
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+decision p1 choose
+offered choose @one
+offered choose @two
+offered choose @far
+offered choose @last
+
+[actions]
+p1 choose @two
+
+[expect]
+decision p3 choose
+offered choose @one
+offered choose @two
+offered choose @far
+offered choose @last
+
+[actions]
+p3 choose @one
+
+[expect]
+decision p4 choose
+offered choose @one
+offered choose @two
+offered choose @far
+offered choose @last
+
+[actions]
+p4 choose @far
+
+[expect]
+tokens p1 1 enchantment
+tokens p2 0 enchantment
+tokens p3 1 enchantment
+tokens p4 1 enchantment
+stats @two 4 2
+stats @one 4 2
+stats @far 4 2
+stats @last 2 2
+decision p1 priority main1

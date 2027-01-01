@@ -25,20 +25,13 @@ pub(super) fn token_rider(
     if rider >= routine::COPY_OF_HOST {
         return Err("engine:replacement riders".into());
     }
-    let mode = if instead {
-        routine::TOKEN_SWAP
-    } else if that_many {
-        routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY
-    } else {
-        routine::TOKEN_PLUS
-    };
     Ok(ReplDef {
         kind: kind::ZONE_MOVE,
         zq: ENTER,
         qualifier: qual::CREATED,
         class: class::OTHER,
         flags: 0,
-        routine: routine::code(routine::REPEAT, mode | rider),
+        routine: crate::routine::token_rider_code(instead, that_many, rider),
         affected: filter::YOU,
         source: filter::ANY,
     })
