@@ -140,7 +140,7 @@ class WorkflowRegressionTests(unittest.TestCase):
             self.assertIn("timeout-minutes: 30", job_block(text, name))
         for name in ("census", "bench-merge", "coverage-build", "coverage-run", "coverage", "stream", "m1-floors",
                      "deck-cost-deps", "deck-cost-build", "deck-cost", "evidence-ledger", "evidence-games",
-                     "evidence", "drift-plan", "drift-retro", "parity"):
+                     "evidence", "drift-plan", "drift-retro"):
             self.assertRegex(job_block(text, name), r"timeout-minutes: 10\b", name)
 
     def test_pins_bench_builds_once_and_shards_only_measure(self):
@@ -255,19 +255,13 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertIn("needs: deck-cost-deps\n", job_block(text, "deck-cost-build"))
         self.assertIn("needs.deck-cost-deps.outputs.due == '1'", job_block(text, "deck-cost"))
 
-    def test_pins_parity_ships_its_patch_even_when_it_alerts(self):
-        # #3436: the standing lockstep run publishes the number, then fails on PARITY DROP or STALE.
+    def test_pins_no_longer_runs_the_standing_lockstep(self):
+        # The daily comparison with another engine is off (owner 01-01); its script and summary stay.
         text = PINS_YML.read_text(encoding="utf-8")
-        job = job_block(text, "parity")
-        self.assertIn("if: github.event_name != 'push'", job)
-        run = step_run_block(job, "standing lockstep run")
-        for needle in ("tools/xengine/parity/standing.sh", "pins.py --only-ours", "> parity.patch", 'exit "$rc"'):
-            self.assertIn(needle, run)
-        self.assertLess(run.index("> parity.patch"), run.index('exit "$rc"'))
-        self.assertIn("always() && steps.d.outputs.changed == '1'", job)
-        opener = job_block(text, "open")
-        self.assertIn("parity]", opener)
-        self.assertIn("needs.parity.outputs.changed == '1'", opener)
+        with self.assertRaises(AssertionError):
+            job_block(text, "parity")
+        self.assertNotIn("standing.sh", text)
+        self.assertNotIn("parity", job_block(text, "open").split("steps:")[0])
 
     def test_pins_m1_floors_ships_its_patch(self):
         # #2427: the deck counts are floors written only by this job.
